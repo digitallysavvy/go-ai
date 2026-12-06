@@ -20,6 +20,7 @@ package kindsmatrix
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
-	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // ReferenceCommit is the commit the goldens come from.
@@ -283,9 +284,9 @@ func AcyclicKinds() []string {
 //
 // A value that reaches itself through pointers alone is that error on every
 // Go release: encoding/json reports it up to Go 1.26, and Go 1.27's encoder
-// would not stop on it (ptrloop).
+// would not stop on it (cycleguard.CheckEncode).
 func Encode(v any) ([]byte, error) {
-	if err := ptrloop.Find(v); err != nil {
+	if err := cycleguard.FindJSONLoop(v); err != nil && !errors.Is(err, cycleguard.ErrTooDeep) {
 		return nil, err
 	}
 	return json.Marshal(v)

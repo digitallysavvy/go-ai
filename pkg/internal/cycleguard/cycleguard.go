@@ -253,7 +253,10 @@ func check(v interface{}, jsonView bool) (bool, error) {
 
 type cycleWalk struct {
 	path *Path
-	done map[Ref]struct{}
+	// pathv is the storage of path for a walk that sets path to &pathv (no
+	// separate allocation).
+	pathv Path
+	done  map[Ref]struct{}
 	// json selects the encoding/json view of a struct (exported fields
 	// only, marshalers are leaves); otherwise it is the fmt view (every
 	// field, Error / String / Format methods are leaves).
@@ -271,11 +274,25 @@ type cycleWalk struct {
 	nested bool
 	// err is why the walk stopped: ErrCycle or ErrTooDeep.
 	err error
+	// cycType is the type of the container whose second visit ended the walk.
+	cycType reflect.Type
+	// decode selects the view of a decoder: a value with an UnmarshalJSON /
+	// UnmarshalText method (on its pointer) is a leaf, a marshaler is not.
+	decode bool
 	// steps counts calls of walk; a test asserts that a shared DAG is
 	// walked in a number of steps linear in its size (the done memo).
 	steps int
 	// bound is the step bound of the test hook (budget_hook.go): 0 in production.
 	bound int
+}
+
+// remember records a finished container (the memo is allocated on first use:
+// a value with no container worth remembering costs no map).
+func (w *cycleWalk) remember(r Ref) {
+	if w.done == nil {
+		w.done = map[Ref]struct{}{}
+	}
+	w.done[r] = struct{}{}
 }
 
 // smallLeaf is the length up to which a container with no container inside
@@ -285,9 +302,12 @@ const smallLeaf = 8
 var (
 	jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
 	textMarshalerType = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
-	errorType         = reflect.TypeOf((*error)(nil)).Elem()
-	stringerType      = reflect.TypeOf((*fmt.Stringer)(nil)).Elem()
-	formatterType     = reflect.TypeOf((*fmt.Formatter)(nil)).Elem()
+
+	jsonUnmarshalerType = reflect.TypeOf((*json.Unmarshaler)(nil)).Elem()
+	textUnmarshalerType = reflect.TypeOf((*encoding.TextUnmarshaler)(nil)).Elem()
+	errorType           = reflect.TypeOf((*error)(nil)).Elem()
+	stringerType        = reflect.TypeOf((*fmt.Stringer)(nil)).Elem()
+	formatterType       = reflect.TypeOf((*fmt.Formatter)(nil)).Elem()
 )
 
 // jsonFields returns the index paths of the struct fields encoding/json
@@ -470,6 +490,13 @@ func (w *cycleWalk) leaf(rv reflect.Value) bool {
 	if w.tags || w.plain {
 		return false
 	}
+	if w.decode {
+		if t.Kind() == reflect.Pointer {
+			return t.Implements(jsonUnmarshalerType) || t.Implements(textUnmarshalerType)
+		}
+		pt := reflect.PointerTo(t)
+		return pt.Implements(jsonUnmarshalerType) || pt.Implements(textUnmarshalerType)
+	}
 	if w.json {
 		if t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType) {
 			return true
@@ -562,7 +589,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		if w.walk(rv.Elem()) {
 			return true
 		}
-		w.done[ref] = struct{}{}
+		w.remember(ref)
 		w.nested = true
 		return false
 	case reflect.Struct:
@@ -598,7 +625,8 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		// A container of scalars (a []byte, a []float64 embedding, a
 		// map[string]string) holds no reference and cannot be on a cycle:
 		// walking its elements one by one costs ~10 ns per element.
-		if rv.Kind() != reflect.Pointer && scalarKind(rv.Type().Elem().Kind()) {
+		if rv.Kind() != reflect.Pointer && scalarKind(rv.Type().Elem().Kind()) &&
+			!(w.json && rv.Kind() == reflect.Map && !scalarKind(rv.Type().Key().Kind())) {
 			return false
 		}
 	default:
@@ -607,6 +635,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 	ref, err := w.path.EnterValue(rv)
 	if err != nil {
 		w.err = err
+		w.cycType = rv.Type()
 		return true
 	}
 	if ref.typ == nil {
@@ -627,7 +656,13 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 	case reflect.Map:
 		size = rv.Len()
 		iter := rv.MapRange()
+		// The encoder writes a map key through its own encoding too: a key
+		// that holds a pointer or an interface (map[any]T) is walked.
+		keys := w.json && !scalarKind(rv.Type().Key().Kind())
 		for iter.Next() {
+			if keys && w.walk(iter.Key()) {
+				return true
+			}
 			if w.walk(iter.Value()) {
 				return true
 			}
@@ -645,7 +680,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 	// repeat exponentially, while a short list of scalars is cheaper to walk
 	// again than to look up.
 	if w.nested || size > smallLeaf {
-		w.done[ref] = struct{}{}
+		w.remember(ref)
 	}
 	w.nested = true
 	return false
@@ -679,6 +714,7 @@ func (w *cycleWalk) walkItems(rv reflect.Value, items []jsonItem) bool {
 		ref, err := w.path.EnterValue(f)
 		if err != nil {
 			w.err = err
+			w.cycType = f.Type()
 			return true
 		}
 		key := Ref{ptr: ref.ptr, len: -1, typ: rv.Type()}
@@ -692,7 +728,7 @@ func (w *cycleWalk) walkItems(rv reflect.Value, items []jsonItem) bool {
 		if bad {
 			return true
 		}
-		w.done[key] = struct{}{}
+		w.remember(key)
 		w.nested = true
 	}
 	return false

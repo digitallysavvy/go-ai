@@ -24,7 +24,6 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
-	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 )
 
 // ajvOptions are test-only settings of one walk; production passes the zero
@@ -599,8 +598,8 @@ func r111grefAjvMarshal(v interface{}) (b []byte, ok bool, pv interface{}, panic
 		}
 	}()
 	// A pointer loop is an error from encoding/json up to Go 1.26; Go 1.27's
-	// encoder would not stop on it (ptrloop).
-	if ptrloop.Find(v) != nil {
+	// encoder would not stop on it (cycleguard.CheckEncode).
+	if cycleguard.FindJSONLoop(v) != nil {
 		return nil, false, nil, false
 	}
 	b, err := json.Marshal(v)

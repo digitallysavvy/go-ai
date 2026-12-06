@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
-	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 )
 
 // maxPanicText bounds the panic value quoted in a MarshalPanicError.
@@ -41,7 +40,7 @@ func (e *MarshalPanicError) Unwrap() error { return cycleguard.ErrMarshalPanic }
 // the option walkers, which read typed option values through encoding/json
 // (HTML escaping, a NaN is an error).
 func StdMarshalRecovering(v interface{}) ([]byte, error) {
-	if err := ptrloop.Check(v); err != nil {
+	if err := cycleguard.CheckEncode(v); err != nil {
 		return nil, err
 	}
 	return recovering(json.Marshal, v)
@@ -114,8 +113,8 @@ func marshalNullable(v interface{}) ([]byte, error) {
 
 func marshal(v interface{}) ([]byte, error) {
 	// A value that reaches itself through pointers alone is an error from
-	// encoding/json up to Go 1.26; on Go 1.27 it would not stop (see ptrloop).
-	if err := ptrloop.Check(v); err != nil {
+	// encoding/json up to Go 1.26; on Go 1.27 it would not stop (see cycleguard.CheckEncode).
+	if err := cycleguard.CheckEncode(v); err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer

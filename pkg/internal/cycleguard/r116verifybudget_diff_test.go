@@ -1,13 +1,14 @@
-package cycleguard
+package cycleguard_test
 
 import (
 	"os"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/vboracle"
 )
 
-// Check over generated values (plain and shared) against the export 8c5fdb72b:
+// cycleguard.Check over generated values (plain and shared) against the export 8c5fdb72b:
 // the error text must be identical (an embedded pointer is now a container of
 // the walk, which must not change a verdict for any acyclic value).
 func TestR116verifybudgetGolden(t *testing.T) {
@@ -16,9 +17,9 @@ func TestR116verifybudgetGolden(t *testing.T) {
 		t.Skip("R116VB_GOLDEN not set")
 	}
 	calls := map[string]func(any) (any, error){
-		"cycleguard.Check":           func(v any) (any, error) { return nil, Check(v) },
-		"cycleguard.CheckContainers": func(v any) (any, error) { return nil, CheckContainers(v) },
-		"cycleguard.CheckValidate":   func(v any) (any, error) { return nil, CheckValidate(v) },
+		"cycleguard.Check":           func(v any) (any, error) { return nil, cycleguard.Check(v) },
+		"cycleguard.CheckContainers": func(v any) (any, error) { return nil, cycleguard.CheckContainers(v) },
+		"cycleguard.CheckValidate":   func(v any) (any, error) { return nil, cycleguard.CheckValidate(v) },
 	}
 	for _, share := range []bool{false, true} {
 		suffix := map[bool]string{false: "plain", true: "shared"}[share]

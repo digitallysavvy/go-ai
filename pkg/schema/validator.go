@@ -13,7 +13,6 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
-	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 )
 
 // errCircularRef is wrapped into the error returned when a $ref cycle is
@@ -567,8 +566,8 @@ func encodesItself(v interface{}) bool {
 // a crash of the validation call.
 func marshalCaller(what string, v interface{}) ([]byte, error) {
 	// A value that reaches itself through pointers alone is an error from
-	// encoding/json up to Go 1.26; Go 1.27 would not stop (see ptrloop).
-	if err := ptrloop.Check(v); err != nil {
+	// encoding/json up to Go 1.26; Go 1.27 would not stop (see cycleguard.CheckEncode).
+	if err := cycleguard.CheckEncode(v); err != nil {
 		return nil, err
 	}
 	return cycleguard.CatchMarshal(what, func() ([]byte, error) { return json.Marshal(v) })

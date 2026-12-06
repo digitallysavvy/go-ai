@@ -1,4 +1,4 @@
-package cycleguard
+package cycleguard_test
 
 import (
 	"bytes"
@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial/fmtcheck"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
-func r112fmtcycleSprintf(v any) string { return Sprintf("value %v", v) }
-func r112fmtcycleErrorf(v any) string  { return Errorf("wrapped: %v", v).Error() }
+func r112fmtcycleSprintf(v any) string { return cycleguard.Sprintf("value %v", v) }
+func r112fmtcycleErrorf(v any) string  { return cycleguard.Errorf("wrapped: %v", v).Error() }
 func r112fmtcycleFprintf(v any) string {
 	var b bytes.Buffer
-	_, _ = Fprintf(&b, "<%s>", v)
+	_, _ = cycleguard.Fprintf(&b, "<%s>", v)
 	return b.String()
 }
 
@@ -28,7 +29,7 @@ func init() {
 	}
 }
 
-// Sprintf, Errorf and Fprintf print any value of every adversarial kind
+// cycleguard.Sprintf, cycleguard.Errorf and cycleguard.Fprintf print any value of every adversarial kind
 // (cycles, pointers, marshalers, deep chains) without a fatal overflow, in a
 // child process.
 func TestR112fmtcycleFormattersSurviveEveryKind(t *testing.T) {
@@ -75,19 +76,19 @@ func TestR112fmtcycleFormattersMatchFmtForOrdinaryValues(t *testing.T) {
 	}
 	for _, tc := range cases {
 		want := fmt.Sprintf(tc.format, tc.args...)
-		if got := Sprintf(tc.format, tc.args...); got != want {
+		if got := cycleguard.Sprintf(tc.format, tc.args...); got != want {
 			t.Errorf("Sprintf(%q): got %q, want %q", tc.format, got, want)
 		}
-		if got := Errorf(tc.format, tc.args...).Error(); got != want {
+		if got := cycleguard.Errorf(tc.format, tc.args...).Error(); got != want {
 			t.Errorf("Errorf(%q): got %q, want %q", tc.format, got, want)
 		}
 		var b bytes.Buffer
-		_, _ = Fprintf(&b, tc.format, tc.args...)
+		_, _ = cycleguard.Fprintf(&b, tc.format, tc.args...)
 		if b.String() != want {
 			t.Errorf("Fprintf(%q): got %q, want %q", tc.format, b.String(), want)
 		}
 	}
-	wrapped := Errorf("outer: %w", cause)
+	wrapped := cycleguard.Errorf("outer: %w", cause)
 	if !errors.Is(wrapped, cause) || wrapped.Error() != "outer: cause" {
 		t.Errorf("Errorf lost the %%w wrap: %v", wrapped)
 	}
@@ -96,12 +97,12 @@ func TestR112fmtcycleFormattersMatchFmtForOrdinaryValues(t *testing.T) {
 func TestR112fmtcycleCyclicOperandReadsAsMarker(t *testing.T) {
 	m := map[string]any{}
 	m["self"] = m
-	got := Sprintf("a=%v b=%d", m, 3)
+	got := cycleguard.Sprintf("a=%v b=%d", m, 3)
 	if want := "a=[circular map[string]interface {}] b=3"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 	// only the cyclic operand is replaced
-	if got := Sprintf("%v|%v", 1, m); got != "1|[circular map[string]interface {}]" {
+	if got := cycleguard.Sprintf("%v|%v", 1, m); got != "1|[circular map[string]interface {}]" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -112,13 +113,13 @@ func TestR112fmtcycleCyclicOperandReadsAsMarker(t *testing.T) {
 func TestR112fmtcycleTypeVerbKeepsTheType(t *testing.T) {
 	m := map[string]any{}
 	m["self"] = m
-	if got, want := Sprintf("got %T", m), "got map[string]interface {}"; got != want {
+	if got, want := cycleguard.Sprintf("got %T", m), "got map[string]interface {}"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if got := Sprintf("%T %d %v", m, 3, m); got != "map[string]interface {} 3 [circular map[string]interface {}]" {
+	if got := cycleguard.Sprintf("%T %d %v", m, 3, m); got != "map[string]interface {} 3 [circular map[string]interface {}]" {
 		t.Errorf("got %q", got)
 	}
-	if got := Sprintf("%[1]T %[1]v", m); got != "[circular map[string]interface {}] [circular map[string]interface {}]" && got != "string [circular map[string]interface {}]" {
+	if got := cycleguard.Sprintf("%[1]T %[1]v", m); got != "[circular map[string]interface {}] [circular map[string]interface {}]" && got != "string [circular map[string]interface {}]" {
 		t.Errorf("explicit index form: %q", got)
 	}
 }

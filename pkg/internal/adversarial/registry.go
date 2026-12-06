@@ -3,6 +3,7 @@ package adversarial
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -10,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // CyclePolicy says what an entry must do with a cyclic value.
@@ -238,7 +239,10 @@ func FuzzBody(e Entry) func(t *testing.T, data []byte) {
 // it up to Go 1.26), where Go 1.27's encoder would recurse until the stack is
 // exhausted.
 func marshal(v any) ([]byte, error) {
-	if err := ptrloop.Find(v); err != nil {
+	// Only a loop is the check's to report here: a value nested deeper than
+	// the walk goes is the encoder's to judge (it has no limit up to Go 1.26
+	// and one of 10000 levels from Go 1.27).
+	if err := cycleguard.FindJSONLoop(v); err != nil && !errors.Is(err, cycleguard.ErrTooDeep) {
 		return nil, err
 	}
 	return json.Marshal(v)

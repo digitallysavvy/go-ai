@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
-	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 )
 
 // jsNumberSentinel prefixes the string that stands in for a number beyond
@@ -41,7 +40,7 @@ func decodeJS(data []byte, v interface{}) error {
 	}
 	// A target that reaches itself through pointers and interfaces (a *any
 	// that points at itself) does not end on Go 1.27's decoder either.
-	if err := ptrloop.Check(v); err != nil {
+	if err := cycleguard.CheckDecode(v); err != nil {
 		return err
 	}
 	err := json.Unmarshal(data, v)

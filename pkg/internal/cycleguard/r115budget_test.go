@@ -1,4 +1,4 @@
-package cycleguard
+package cycleguard_test
 
 import (
 	"fmt"
@@ -7,12 +7,13 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // r115budgetWalk is a copy walker over map[string]any / []any: one unit of
 // work per value, Enter / Leave per container. It stops when the budget is
 // exceeded and reports whether it did.
-func r115budgetWalk(b *Budget, v any) (exceeded bool) {
+func r115budgetWalk(b *cycleguard.Budget, v any) (exceeded bool) {
 	b.Work(1)
 	tok := b.Enter(v)
 	defer b.Leave(tok)
@@ -42,8 +43,8 @@ func TestR115budgetPlainTreeNeverExceeded(t *testing.T) {
 	for i := 0; i < 800000; i++ {
 		tree = append(tree, map[string]any{"k": []any{i, "s", map[string]any{"z": 1}}})
 	}
-	for _, limit := range []int{100, 1 << 12, WorkLimit} {
-		b := NewBudget(limit)
+	for _, limit := range []int{100, 1 << 12, cycleguard.WorkLimit} {
+		b := cycleguard.NewBudget(limit)
 		if r115budgetWalk(b, tree) || b.Exceeded() || b.Reentered() || b.Repeated() != 0 {
 			t.Fatalf("limit %d: plain tree of %d units: exceeded %v reentered %v repeated %d", limit, b.Total(), b.Exceeded(), b.Reentered(), b.Repeated())
 		}
@@ -65,7 +66,7 @@ func TestR115budgetModestSharingNeverExceeded(t *testing.T) {
 		for i := range places {
 			places[i] = obj
 		}
-		b := NewBudget(WorkLimit)
+		b := cycleguard.NewBudget(cycleguard.WorkLimit)
 		if r115budgetWalk(b, places) {
 			t.Fatalf("%d-map object from 1,000 places: exceeded after %d units (repeated %d)", c, b.Total(), b.Repeated())
 		}
@@ -79,7 +80,7 @@ func TestR115budgetModestSharingNeverExceeded(t *testing.T) {
 	for i := 0; i < 1<<20; i++ {
 		big = append(big, map[string]any{"i": i, "s": small})
 	}
-	b := NewBudget(WorkLimit)
+	b := cycleguard.NewBudget(cycleguard.WorkLimit)
 	if r115budgetWalk(b, big) {
 		t.Fatalf("a 1M-map tree sharing one small map was rejected after %d units", b.Total())
 	}
@@ -90,8 +91,8 @@ func TestR115budgetModestSharingNeverExceeded(t *testing.T) {
 func TestR115budgetLaddersExceededAfterBoundedWork(t *testing.T) {
 	for _, l := range []string{"map", "slice"} {
 		l := l
-		adversarial.AssertLinearSteps(t, "Budget", l, 24, 2*WorkLimit, func(levels int) int {
-			b := NewBudget(WorkLimit)
+		adversarial.AssertLinearSteps(t, "Budget", l, 24, 2*cycleguard.WorkLimit, func(levels int) int {
+			b := cycleguard.NewBudget(cycleguard.WorkLimit)
 			var v any
 			if l == "map" {
 				v = adversarial.LadderMap(levels)
@@ -105,12 +106,12 @@ func TestR115budgetLaddersExceededAfterBoundedWork(t *testing.T) {
 		})
 	}
 	for _, k := range []int{24, 30, 40, 60} {
-		b := NewBudget(WorkLimit)
+		b := cycleguard.NewBudget(cycleguard.WorkLimit)
 		if !r115budgetWalk(b, adversarial.LadderMap(k)) {
 			t.Fatalf("%d levels not exceeded", k)
 		}
-		if b.Total() > WorkLimit+WorkLimit/8 {
-			t.Fatalf("%d levels: %d units before rejection, want at most the limit + slack (%d)", k, b.Total(), WorkLimit+WorkLimit/8)
+		if b.Total() > cycleguard.WorkLimit+cycleguard.WorkLimit/8 {
+			t.Fatalf("%d levels: %d units before rejection, want at most the limit + slack (%d)", k, b.Total(), cycleguard.WorkLimit+cycleguard.WorkLimit/8)
 		}
 	}
 }
@@ -124,19 +125,19 @@ func TestR115budgetSaturatingAddInt32(t *testing.T) {
 	pts := []int{0, 1, 2, max32 / 2, max32 - 2, max32 - 1, max32}
 	for _, a := range pts {
 		for _, b := range pts {
-			got := satAdd(a, b, max32)
+			got := cycleguard.SatAdd(a, b, max32)
 			want := int64(a) + int64(b)
 			if want > max32 {
 				want = max32
 			}
 			if int64(got) != want || got < 0 || got > max32 {
-				t.Fatalf("satAdd(%d, %d, int32 max) = %d, want %d", a, b, got, want)
+				t.Fatalf("cycleguard.SatAdd(%d, %d, int32 max) = %d, want %d", a, b, got, want)
 			}
 		}
 	}
-	// the Budget itself at counters beyond int32 range, as on a 64-bit int
-	b := NewBudget(WorkLimit)
-	b.work = math.MaxInt - 1
+	// the cycleguard.Budget itself at counters beyond int32 range, as on a 64-bit int
+	b := cycleguard.NewBudget(cycleguard.WorkLimit)
+	cycleguard.SetBudgetWork(b, math.MaxInt-1)
 	b.Work(1 << 30)
 	if b.Total() != math.MaxInt {
 		t.Fatalf("Total = %d after saturating", b.Total())
@@ -144,12 +145,12 @@ func TestR115budgetSaturatingAddInt32(t *testing.T) {
 }
 
 // Repeated counts the outermost re-visit only; an unpaired container (no
-// re-entry) never exceeds; a nil Budget is no limit.
+// re-entry) never exceeds; a nil cycleguard.Budget is no limit.
 func TestR115budgetRepeatedAndNil(t *testing.T) {
 	inner := map[string]any{"x": 1}
 	outer := map[string]any{"in": inner}
-	b := NewBudget(1 << 20)
-	b.probe = 0
+	b := cycleguard.NewBudget(1 << 20)
+	cycleguard.SetBudgetProbe(b, 0)
 	for i := 0; i < 2; i++ {
 		tok := b.Enter(outer)
 		b.Work(1)
@@ -162,7 +163,7 @@ func TestR115budgetRepeatedAndNil(t *testing.T) {
 	if got := b.Repeated(); got != 2 {
 		t.Fatalf("Repeated = %d, want 2 (outermost re-visit only)", got)
 	}
-	var nilBudget *Budget
+	var nilBudget *cycleguard.Budget
 	nilBudget.Work(5)
 	if nilBudget.Exceeded() || nilBudget.Total() != 0 || nilBudget.Repeated() != 0 || nilBudget.Reentered() {
 		t.Fatal("nil budget must be no limit")
@@ -178,15 +179,15 @@ func TestR115budgetRepeatedAndNil(t *testing.T) {
 func TestR115budgetCountJSONBoundedWork(t *testing.T) {
 	for _, l := range adversarial.Ladders {
 		l := l
-		adversarial.AssertLinearSteps(t, "CountJSON", l.Name, 24, 2*WorkLimit, func(levels int) int {
-			b := NewBudget(WorkLimit)
+		adversarial.AssertLinearSteps(t, "CountJSON", l.Name, 24, 2*cycleguard.WorkLimit, func(levels int) int {
+			b := cycleguard.NewBudget(cycleguard.WorkLimit)
 			if !b.CountJSON(l.Build(levels)) {
 				t.Fatalf("%s ladder of %d levels not exceeded", l.Name, levels)
 			}
 			return b.Total()
 		})
 	}
-	if JSONExceeds(adversarial.LadderPtr(4), WorkLimit) {
+	if cycleguard.JSONExceeds(adversarial.LadderPtr(4), cycleguard.WorkLimit) {
 		t.Fatal("a 4-level ladder is not exceeded")
 	}
 	_ = reflect.TypeOf

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 type named string
@@ -322,9 +322,9 @@ func TestCyclicLinksBack(t *testing.T) {
 	}
 
 	// Oracle: encoding/json reports every one of them as a cycle (a pointer
-	// loop is ptrloop's to report: Go 1.27's encoder would not stop on it).
+	// loop is cycleguard's to report: Go 1.27's encoder would not stop on it).
 	for name, v := range map[string]any{"node": &n, "selfPtr": s, "tree": tr, "any": m} {
-		err := ptrloop.Find(v)
+		err := cycleguard.FindJSONLoop(v)
 		if err == nil {
 			_, err = json.Marshal(v)
 		}
