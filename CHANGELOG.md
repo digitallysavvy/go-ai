@@ -327,7 +327,8 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   have no controlling terminal (opening `/dev/tty` fails at once instead of
   prompting), terminal signals such as Ctrl-C do not reach them, and children
   they leave running are stopped with them. A process that starts its own
-  session (`setsid`) is out of reach. Process-tree stopping on Windows is
+  session (`setsid`) or changes its own process group (`setpgid`) is out of
+  reach. Process-tree stopping on Windows is
   implemented but was not executed in testing. See the
   [migration entry](./docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#commands-own-session).
 - The fx guarded write runs every sandbox command under a Go-side deadline
