@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -67,11 +68,13 @@ func EnterPTY(t *testing.T) bool {
 			t.Fatalf("the pty child has no controlling terminal: %v", err)
 		}
 		_ = f.Close()
+		t.Log(innerMarker)
 		return true
 	}
 	master, slave, err := openPTY()
 	if err != nil {
-		t.Skipf("no pty on this system: %v", err)
+		skipOrFail(t, "no pty on this system: %v", err)
+		return false
 	}
 	defer func() { _ = master.Close() }()
 	cmd := exec.Command(os.Args[0], "-test.run=^"+regexp.QuoteMeta(t.Name())+"$", "-test.v", "-test.count=1")
@@ -80,7 +83,8 @@ func EnterPTY(t *testing.T) bool {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	if err := cmd.Start(); err != nil {
 		_ = slave.Close()
-		t.Skipf("cannot start a child on a pty: %v", err)
+		skipOrFail(t, "cannot start a child on a pty: %v", err)
+		return false
 	}
 	_ = slave.Close()
 	var out bytes.Buffer
@@ -102,10 +106,34 @@ func EnterPTY(t *testing.T) bool {
 	if err != nil {
 		t.Fatalf("the pty child failed: %v\n%s", err, strings.TrimSpace(out.String()))
 	}
-	if !strings.Contains(out.String(), "--- PASS: "+t.Name()) && !strings.Contains(out.String(), "--- SKIP: "+t.Name()) {
-		t.Fatalf("the pty child did not report the test as passed:\n%s", out.String())
+	got := out.String()
+	if ptyExpected() && strings.Contains(got, "--- SKIP:") {
+		t.Fatalf("the pty child skipped a test on %s, where the pty kit must work (a skipped cell is an untested claim):\n%s", runtime.GOOS, got)
+	}
+	if !strings.Contains(got, "--- PASS: "+t.Name()) && !strings.Contains(got, "--- SKIP: "+t.Name()) {
+		t.Fatalf("the pty child did not report the test as passed:\n%s", got)
+	}
+	if ptyExpected() && !strings.Contains(got, innerMarker) {
+		t.Fatalf("the pty child never reached its cells (no %q line):\n%s", innerMarker, got)
 	}
 	return false
+}
+
+const innerMarker = "goai-pty-inner: controlling terminal present, running the cells"
+
+// ptyExpected reports whether the pty kit is supposed to work here: Linux and
+// macOS, where a skip of the inner run is a failure of the outer test.
+func ptyExpected() bool { return runtime.GOOS == "linux" || runtime.GOOS == "darwin" }
+
+// skipOrFail skips where the kit has no pty support (other unix systems, or a
+// sandbox without one outside CI) and FAILS on linux / darwin when CI=true, so
+// a silent skip cannot hide an untested claim.
+func skipOrFail(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if ptyExpected() && os.Getenv("CI") != "" {
+		t.Fatalf(format, args...)
+	}
+	t.Skipf(format, args...)
 }
 
 // RunTTYCells runs every cell through call (the user of procgroup under

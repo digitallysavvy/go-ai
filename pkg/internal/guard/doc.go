@@ -49,6 +49,8 @@
 //	| caller code whose Goexit must be survived on a goroutine    | CallIsolated(ctx, what,  |
 //	| that must go on (an approval function, a close path), or    | fn, late)                |
 //	| that must stop waiting when ctx ends; NOT per chunk / token |                          |
+//	| an error value caller code returned, whose methods must be  | Inspect / ErrorText /    |
+//	| read (Is, As, Unwrap, Error)                                | ErrorIs (see below)      |
 //
 // # The hot-path pattern
 //
@@ -120,11 +122,138 @@
 // must come from NewWorker (a nil or zero Worker panics saying so; Close of one
 // is a no-op) and must not be copied (go vet reports it).
 //
-// With GODEBUG=panicnil=1 (not the default) a panic(nil) is indistinguishable
-// from a Goexit and reads as one.
+// GODEBUG=panicnil=1 is supported best effort, see "# GODEBUG=panicnil=1".
 //
 // Fault.Error is one text for every site. A site whose existing tests pin its
 // own wording builds the error from What, Kind and Text instead.
+//
+// # Reading the error caller code returned: Inspect
+//
+// An error value that came back from caller code (a tool, a credential
+// function, a MarshalJSON, an io.Reader, a RoundTripper, a sandbox) has methods
+// (Error, Is, As, Unwrap, Format, String) that are caller code too: errors.Is,
+// errors.As, errors.Unwrap, err.Error() and an fmt verb run them, and they may
+// panic, call runtime.Goexit or block. A site reads such an error ONLY through
+//
+//	Inspect(ctx, what, err, read)           // read(err) runs on a helper goroutine
+//	InspectWith(ctx, what, err, arg, read)  // read(err, arg): a local input, by value
+//	ErrorText(ctx, what, err, fallback)
+//	ErrorIs(ctx, what, err, target)         // ErrorText and ErrorIs are built on these
+//
+// They return read's result and a nil fault; the zero result and one fault
+// (Panic, Goexit) when read faulted; the zero result and a fault of Kind
+// Abandoned when ctx ended first, without waiting for the helper: what the
+// helper produces later is discarded inside the package, never observable by the
+// caller. An Abandoned (and a Canceled) fault is errors.Is context.Canceled or
+// context.DeadlineExceeded as ctx.Err() says AND errors.Is the cause the context
+// was ended with (Unwrap returns the cause); its Error text never calls the
+// cause. A nil error is not read (zero result, nil fault). A nil, Background,
+// TODO or WithoutCancel ctx waits for read: the site's row says why that is
+// right. They are not for per-chunk or per-token paths and are not called with a
+// lock held. ErrorText returns at most MaxErrorText bytes, valid UTF-8, a copy.
+//
+// Cost: each costs the allocations of CallIsolated plus one (the hand-off cell):
+// 5 against 4, measured and pinned (TestGuardInspectAllocationBound).
+//
+// # What read may be (the shapes the lint accepts)
+//
+// The helper may still be running after the call returned, so read must write
+// nothing the caller can see and must not share a variable with it. The rule is
+// structural: the read argument is a FUNCTION LITERAL written at the call (not a
+// named function, a variable or a method value), and it captures NOTHING
+// function-local. Inside it only its own parameters and locals, and
+// package-level identifiers (sentinel errors, types, functions, constants; a
+// package-level variable only read), may be referenced. It reads the inspected
+// error through its parameter and returns what it learned (a small struct for
+// several answers):
+//
+//	type waitInfo struct{ own, benign bool }
+//	info, f := guard.Inspect(ctx, "sandbox Wait error", err, func(e error) waitInfo {
+//		var g *guard.Fault // declared inside: free to write
+//		return waitInfo{errors.As(e, &g), errors.Is(e, context.Canceled)}
+//	})
+//
+// A local input goes through InspectWith: arg is passed by value at the call and
+// handed to read, which stays a literal that captures nothing. The type of arg is
+// a basic type, a string, an error, or a struct or array of those (checked by the
+// lint): a pointer, map, slice, channel or function that the caller can still
+// write would bring the race back.
+//
+//	n, f := guard.InspectWith(ctx, "reply", err, limit, func(e error, max int) int {
+//		return min(len(e.Error()), max)
+//	})
+//
+// A decision that has to be made before a later, riskier read (a protection
+// check, then a text) is its own call (ErrorIs, then Inspect), so the decision
+// survives a fault of the second read.
+//
+// # Passing the error on after inspecting it
+//
+// A site that inspected err still hands the ORIGINAL value on: return it, store
+// it in a field or a named result, put it in a composite literal or a channel,
+// compare it with nil, assign to the variable. What the lint refuses, after the
+// call and in the same function body, is the same identifier as the receiver of
+// a method call (err.Error(), the method value err.Error), an argument of
+// errors.Is / As / Unwrap / Join, an operand of an fmt, log or slog call, or type
+// asserted / type-switched: each runs a method of caller code on this goroutine.
+// Never wrap the error with %w (or a wrapper type whose Error calls the inner
+// one) and then read the wrapper: that moves caller code to whoever formats the
+// wrapper, and does not make it safe.
+//
+//	text := guard.ErrorText(ctx, "host tool error", err, "") // inspected once, here
+//	return &hostToolFailure{err: err, text: text}            // passed on unchanged
+//
+// A caller that later formats the stored error (a logger, a UI) is a site of its
+// own and inspects it the same way.
+//
+// # The rule for a fault of Inspect (fail closed)
+//
+// The calls do not choose; the sites follow one rule. A decision that denies,
+// cancels or protects (a write-protection check, an approval, a "was this our
+// own cancel" test that gates a security-relevant path) FAILS CLOSED on any fault,
+// Abandoned included: "the error could not be read" is "not allowed", "protected",
+// "denied", never "allowed". A classification that only picks a message or a log
+// line keeps the earlier value (the error as it was, a fixed text) on any fault.
+// Every site is a row of inspect_sites.tsv with what bounds its ctx and which of
+// fail-closed, fixed-text or keep-earlier-value it does. A row may always say
+// "unbounded: <why>"; the lint refuses a row that does not when it can see a ctx
+// that never ends. A ctx read from a struct field: the row names the field and
+// says who sets it.
+//
+// # Outside the lints
+//
+// The lints read ONE function body on resolved identities (an aliased import, a
+// dot import or guard.Inspect[T] is the same site; a method value or a variable
+// holding an entry point is itself a finding). They do not follow values: an alias
+// of the error (a copy into a local, a field, a slice or map element, a struct
+// copy), an inspected field or index, a helper that is handed the error, a
+// function that later formats what the inspecting function returned or stored,
+// a goroutine started with it. Those are NOT these lints' job: the whole-module
+// analyzer pkg/internal/analyzers/callerreach (branch oct27-analyzers) follows
+// values across functions and is the check for them. Also out of reach of the
+// lint of locks: a lock held by a CALLER of the function that inspects, a
+// sync.Once reached through a type of another package. And of the lint of read:
+// a function the read literal CALLS that writes shared state (the literal itself
+// writes nothing outside; its callees are trusted to be pure reads). Each of
+// these is pinned as "not seen" in the plants, so a lint that learns one must
+// change this paragraph.
+//
+// # GODEBUG=panicnil=1
+//
+// By default a panic(nil) is a *runtime.PanicNilError and every form reports it
+// as Kind Panic. With GODEBUG=panicnil=1 (or a //go:debug line) recover returns
+// nil for panic(nil), the same as for a Goexit, and the guard tells them apart
+// by asking the stack whether a Goexit is unwinding. Supported best effort:
+//   - Kind Panic: a panic(nil) in the guarded function of Go, Call, CallIsolated,
+//     Inspect and Worker.Do, in any nesting that is not inside a Goexit.
+//   - May report Kind Goexit instead: a panic(nil) that Call or a nested Worker.Do
+//     recovers while the goroutine is already unwinding a Goexit.
+//   - Never changed by it: a Worker has exactly one loop goroutine while it is
+//     open, whatever Kind a fault was given (the goroutine's own exit starts its
+//     replacement), and Go, CallIsolated and Inspect report each fault once.
+//
+// Changing GODEBUG at run time (os.Setenv after the first fault) is out of scope:
+// the setting is read once.
 //
 // # Goexit and Call
 //

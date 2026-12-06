@@ -20,10 +20,17 @@ const (
 	fkPanicErrorPanics  // a value whose Error method panics
 	fkPanicStringGoexit // a value whose String method calls runtime.Goexit
 	fkGoexit
+	// The shapes of R2-L7: faults that interleave a Goexit and a panic in deferred
+	// calls. The goroutine ends in each of them (goexits() is true); the Kind is
+	// the one the guard's recover sees first.
+	fkGoexitThenDeferPanic   // Goexit; a deferred call panics: Kind Panic
+	fkPanicThenDeferGoexit   // panic; a deferred call Goexits: Kind Goexit
+	fkGoexitDeferPanicTwice  // Goexit; a deferred call Goexits and its deferred call panics: Kind Panic
+	fkPanicDeferGoexitPanics // panic; a deferred call panics and its deferred call Goexits: Kind Goexit
 	fkCount
 )
 
-var fkNames = [...]string{"none", "panic-error", "panic-string", "panic-nil", "panic-error-panics", "panic-string-goexit", "goexit"}
+var fkNames = [...]string{"none", "panic-error", "panic-string", "panic-nil", "panic-error-panics", "panic-string-goexit", "goexit", "goexit-then-defer-panic", "panic-then-defer-goexit", "goexit-defer-panic-twice", "panic-defer-goexit-panics"}
 
 func (k fk) String() string { return fkNames[k] }
 
@@ -52,6 +59,24 @@ func fire(k fk) {
 		panic(stringGoexit{})
 	case fkGoexit:
 		runtime.Goexit()
+	case fkGoexitThenDeferPanic:
+		defer func() { panic("deferred") }()
+		runtime.Goexit()
+	case fkPanicThenDeferGoexit:
+		defer runtime.Goexit()
+		panic("first")
+	case fkGoexitDeferPanicTwice:
+		defer func() {
+			defer func() { panic("deferred twice") }()
+			runtime.Goexit()
+		}()
+		runtime.Goexit()
+	case fkPanicDeferGoexitPanics:
+		defer func() {
+			defer runtime.Goexit()
+			panic("second")
+		}()
+		panic("first")
 	}
 }
 
@@ -62,7 +87,20 @@ type want struct {
 	check func(string) bool
 }
 
-func (k fk) goexits() bool { return k == fkGoexit }
+// goexits reports whether the goroutine that commits k ends (a Goexit, alone or
+// interleaved with a panic in a deferred call): a Call cannot survive it.
+func (k fk) goexits() bool {
+	return k == fkGoexit || k >= fkGoexitThenDeferPanic
+}
+
+// hostKind is the fault a Go that hosts a Call of k reports when the goroutine
+// ends: a Goexit, whatever Kind the shape had at the Call.
+func (k fk) hostKind() fk {
+	if k.goexits() {
+		return fkGoexit
+	}
+	return k
+}
 
 // expectFault is the contract's prediction for a body that commits k under the
 // name what: nil for a normal return.
@@ -70,8 +108,12 @@ func expectFault(k fk) *want {
 	switch k {
 	case fkNone:
 		return nil
-	case fkGoexit:
+	case fkGoexit, fkPanicThenDeferGoexit, fkPanicDeferGoexitPanics:
 		return &want{kind: Goexit, check: func(s string) bool { return s == "" }}
+	case fkGoexitThenDeferPanic:
+		return &want{kind: Panic, check: func(s string) bool { return s == "deferred" }}
+	case fkGoexitDeferPanicTwice:
+		return &want{kind: Panic, check: func(s string) bool { return s == "deferred twice" }}
 	case fkPanicErr:
 		return &want{kind: Panic, check: func(s string) bool { return s == "boom" }}
 	case fkPanicString:
