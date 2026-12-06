@@ -474,6 +474,12 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		}
 	}
 
+	// A cancelled ctx (the refresh above was cut short by it, or the caller
+	// is gone) must not turn into a redirect of the end user.
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+
 	// Start a new authorization flow and persist the AS pin before redirecting.
 	var state string
 	if stateProvider, ok := provider.(OAuthStateProvider); ok {

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // UnauthorizedError is returned (and reported through the transport's error
@@ -36,15 +38,18 @@ type transportAuth struct {
 
 	mu       sync.Mutex
 	inflight *authFlight
+	// life bounds every flight started since the last close; it is created
+	// by the first flight after a close (a reconnect starts a new lifetime).
+	life       context.Context
+	lifeCancel context.CancelFunc
 }
 
 type authFlight struct {
 	done   chan struct{}
 	result AuthResult
 	err    error
-	// canceled is set when the flow failed because the caller that ran it
-	// canceled its ctx.
-	canceled bool
+	// fault is set when the flow panicked or ended its goroutine.
+	fault *guard.Fault
 }
 
 func newTransportAuth(provider OAuthClientProvider, serverURL string, httpClient *http.Client) *transportAuth {
@@ -100,59 +105,81 @@ func (a *transportAuth) authorize(ctx context.Context, resp *http.Response) erro
 	return nil
 }
 
-func (a *transportAuth) authorizeOnce(ctx context.Context, resourceMetadataURL *url.URL, scope string) (AuthResult, error) {
-	for {
-		a.mu.Lock()
-		flight := a.inflight
-		if flight == nil {
-			flight = &authFlight{done: make(chan struct{})}
-			a.inflight = flight
-			a.mu.Unlock()
-			a.runFlight(ctx, flight, resourceMetadataURL, scope)
-			return flight.result, flight.err
-		}
-		a.mu.Unlock()
-
-		select {
-		case <-flight.done:
-			// TS authorizeOnce shares one auth() promise that no request's
-			// abort signal cancels. Go runs the flow under the first caller's
-			// ctx, so a flow that ended because that caller gave up is not
-			// this caller's result: run it again.
-			if flight.canceled && ctx.Err() == nil {
-				continue
-			}
-			return flight.result, flight.err
-		case <-ctx.Done():
-			return "", ctx.Err()
-		}
+// close ends the transport's lifetime: a flight in progress is cancelled
+// (nothing redirects, its callers get the cancellation) and the next flight
+// starts a new lifetime.
+func (a *transportAuth) close() {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	cancel := a.lifeCancel
+	a.life, a.lifeCancel = nil, nil
+	a.mu.Unlock()
+	if cancel != nil {
+		cancel()
 	}
 }
 
-// runFlight runs the shared OAuth flow and always releases it, like TS
-// authorizeOnce's `.finally(() => { this.authPromise = undefined })`: a
-// provider callback that panics must not leave the flight in place, or every
-// later 401 would wait on it until its own ctx ended. The waiters then see an
-// error and the panic continues in the caller that ran the flow.
-func (a *transportAuth) runFlight(ctx context.Context, flight *authFlight, resourceMetadataURL *url.URL, scope string) {
-	completed := false
-	defer func() {
-		if !completed {
-			flight.err = errAuthFlowPanicked
+// authorizeOnce shares one OAuth flow between concurrent 401 responses. As in
+// TS authorizeOnce, the flow is not tied to any request: it runs detached from
+// the ctx of the caller that started it (values kept, cancellation dropped),
+// bounded by the transport's lifetime (close). Each caller waits under its own
+// ctx and gets its own ctx error if it leaves early; a caller that leaves
+// never fails the others and never causes a redirect to authorization.
+func (a *transportAuth) authorizeOnce(ctx context.Context, resourceMetadataURL *url.URL, scope string) (AuthResult, error) {
+	a.mu.Lock()
+	flight := a.inflight
+	starter := flight == nil
+	if starter {
+		flight = &authFlight{done: make(chan struct{})}
+		a.inflight = flight
+		if a.life == nil {
+			a.life, a.lifeCancel = context.WithCancel(context.Background())
 		}
-		flight.canceled = flight.err != nil && ctx.Err() != nil
+		a.startFlight(ctx, a.life, flight, resourceMetadataURL, scope)
+	}
+	a.mu.Unlock()
+
+	select {
+	case <-flight.done:
+		if starter && flight.fault != nil && flight.fault.Kind == guard.Panic {
+			// The panic continues in the request that started the flow.
+			panic(flight.fault.Value)
+		}
+		return flight.result, flight.err
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+// startFlight runs the shared OAuth flow on its own goroutine and always
+// releases it, like TS authorizeOnce's `.finally(() => { this.authPromise =
+// undefined })`: a provider callback that panics or ends its goroutine must
+// not leave the flight in place, or every later 401 would wait on it until its
+// own ctx ended. The waiters then see errAuthFlowPanicked.
+func (a *transportAuth) startFlight(ctx, life context.Context, flight *authFlight, resourceMetadataURL *url.URL, scope string) {
+	flowCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(life, cancel)
+	guard.Go("OAuth authorization", func() {
+		flight.result, flight.err = Auth(flowCtx, a.provider, AuthOptions{
+			ServerURL:           a.serverURL,
+			ResourceMetadataURL: resourceMetadataURL,
+			Scope:               scope,
+			HTTPClient:          a.httpClient,
+		})
+	}, func(f *guard.Fault) {
+		stop()
+		cancel()
+		if f != nil {
+			flight.fault = f
+			flight.result, flight.err = "", errAuthFlowPanicked
+		}
 		a.mu.Lock()
 		a.inflight = nil
 		a.mu.Unlock()
 		close(flight.done)
-	}()
-	flight.result, flight.err = Auth(ctx, a.provider, AuthOptions{
-		ServerURL:           a.serverURL,
-		ResourceMetadataURL: resourceMetadataURL,
-		Scope:               scope,
-		HTTPClient:          a.httpClient,
 	})
-	completed = true
 }
 
 // errAuthFlowPanicked is what requests waiting on a shared OAuth flow get when

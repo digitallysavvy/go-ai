@@ -348,6 +348,7 @@ func (t *SSETransport) closeStream(gen uint64) bool {
 
 // Close closes the SSE stream and clears the locked endpoint.
 func (t *SSETransport) Close() error {
+	t.auth.close()
 	t.closeWithoutCallback()
 	return nil
 }

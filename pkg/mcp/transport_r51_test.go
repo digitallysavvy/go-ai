@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -134,11 +133,10 @@ func (g *gatedRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 }
 
-// TS openInboundSse runs authorizeOnce for a 401 untied to the abort signal:
-// close() neither waits for it nor cancels it, and its failure is still
-// reported through onerror. Go canceled the flow with the inbound GET, so the
-// report was a context cancellation instead of the flow's own failure.
-func TestHTTPTransportInboundAuthSurvivesClose(t *testing.T) {
+// The inbound GET's 401 recovery runs the shared OAuth flow, not tied to the
+// GET itself: Close does not wait for it, but it is bounded by the transport's
+// lifetime, so Close ends it and what is reported is the cancellation.
+func TestHTTPTransportInboundAuthEndsOnClose(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
@@ -167,17 +165,13 @@ func TestHTTPTransportInboundAuthSurvivesClose(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("Close waited for the OAuth flow")
 	}
-	close(rt.release)
 	select {
 	case err := <-reported:
-		if !errors.Is(err, errAuthServerDown) || errors.Is(err, context.Canceled) {
-			t.Fatalf("reported %v, want the OAuth flow's own failure", err)
-		}
-		if strings.Contains(err.Error(), "context canceled") {
-			t.Fatalf("reported %v", err)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("reported %v, want the cancellation of the ended flow", err)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("OAuth flow failure never reported")
+		t.Fatal("the ended OAuth flow was never reported")
 	}
 	waitBGIdle(t, tr)
 }
