@@ -419,6 +419,11 @@ func directives() error {
 		usable += len(v)
 	}
 	fmt.Printf("attached directives: %d, of which on usable tests: %d; unattached: %d; problems: %d\n", len(scan.All), usable, len(scan.Unattached), len(probs))
+	kinds := map[string]int{}
+	for _, d := range scan.All {
+		kinds[d.Kind]++
+	}
+	fmt.Printf("attached by kind: func %d, literal run %d, non-literal run %d, table row %d\n", kinds[tsmap.KindFunc], kinds[tsmap.KindLitRun], kinds[tsmap.KindNonLitRun], kinds[tsmap.KindRow])
 	for _, p := range probs {
 		fmt.Println(p)
 	}
