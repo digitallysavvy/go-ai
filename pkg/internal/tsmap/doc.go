@@ -30,25 +30,41 @@
 //     only by runtime.GOOS / runtime.GOARCH / testing.Short() (those rows have
 //     status covered-conditional, counted and printed separately); and the
 //     test (and the cited t.Run body) contains a call that can fail it:
-//     t.Error*, t.Fatal*, t.Fail*, or a call that passes t on. A reference
+//     t.Error*, t.Fatal*, t.Fail*, or a call that passes t on, reached before
+//     any top-level return (a test that returns first is not a check). A reference
 //     outside the Go directories of the row's TS package (Scope) needs a reason
 //     in the xpkg column and a "// TS:" comment on that test. A cite row must
 //     still find its "// TS:" comment on the test it names;
-//   - a "// TS:" comment sits above a t.Run whose name is not a string literal;
+//   - a "// TS:" comment attaches to nothing (a blank line after it, a floating
+//     comment: file:line is printed), matches no TS case (the nearest TS titles
+//     of that file are printed: the directive must carry the TS title VERBATIM,
+//     placeholders such as %s and $name included, not the expanded text of a
+//     table row), or a second directive names the same case;
 //   - a covered-by-fixture row names a recording or case file that does not
 //     hold the case; a replay driver or loader that is not built by a default
 //     run or cannot fail; a driver other than the test that replays the
-//     recording (fal and azure have their own); a loader that does not load
-//     the file; or a case the replay does not run: in the suite's Skip list or
+//     recording (fal and azure have their own); a loader that is not the test
+//     that replays the file; a loader that does not load the file; a tscases case
+//     none of whose expectations the runner evaluates (a snapshot of an
+//     expression it does not read, with path snapshots off); or a case the
+//     replay does not run: in the suite's Skip list or
 //     the loader's skip map, dropped by tsfixture.Run / RunFn, its model skipped
 //     by SkipModel, request-only (no LanguageResults, or SkipResults), or listed
 //     in replay_census.tsv (cases a default run skips, written by
-//     `tsmapgen replay-census`, which RUNS the replays);
-//   - a not-applicable row's reason is not "<code>[:<arg>] <text>": the code
-//     must be one of ReasonCodes; an anchor or path must be a key of anchorRules
-//     (na.go), exist, carry that rule's DocWords, and the case must carry one of
-//     its RowWords; a code with no anchor needs a word of the code's list in
-//     the text or the case title; the text needs 20 characters;
+//     `tsmapgen replay-census`, which RUNS the replays; its "#count" header lines
+//     record the number of run-skipped cases per suite, and the checker fails when
+//     the file holds fewer, so deleting a row fails). Fixture rows of
+//     lazy-schemas.test.ts and census rows of kind unobservable are not fixture
+//     rows: the replay cannot see what they assert;
+//   - a not-applicable row is not from the two committed tables: na_paths.tsv (TS
+//     path glob, reason code, the docs anchor or Go file that documents the area
+//   - the checker only verifies it exists - base names excepted, reason) or
+//     na_cases.tsv (case key, reason code, one-sentence reason), or its reason
+//     differs from its table row. Whether a case really is not applicable is NOT
+//     checked: it is established by hand samples (measured: bridge path rule
+//     20/20 and 54/54 applicable, old-report rows 18/20 and 101/106). A reason of
+//     the form "covered by X unit tests" is a coverage claim: the row is missing
+//     until a directive exists;
 //   - the append-only tables are violated: every settled row (covered,
 //     covered-conditional, fixture, not-applicable) must be in
 //     pkg/internal/registrylint/tsmap_ledger.tsv and every ledger key must still
@@ -56,9 +72,14 @@
 //     every known case must still be in the snapshot. Both live under
 //     pkg/internal/registrylint/, which `cichecks appendonly` protects against
 //     the merge base on pull requests: removing or changing a row needs a commit
-//     saying Spec-Change(<file>): <reason>. So in the default pull-request CI a
+//     saying Spec-Change(<file>): <reason>. So in a default pull-request CI a
 //     covered case cannot go back to missing, and a case cannot vanish from the
-//     snapshot, unseen; raising a number is no longer a way round it;
+//     snapshot, unseen. LIMITS: protection starts with the first pull request
+//     AFTER the one that introduces the tables (its base has none, so that
+//     pull request can edit them freely), and holds only if the cichecks
+//     appendonly job is a REQUIRED check on pull requests; it does not run on a
+//     direct push or a ci/* scratch branch. The infra owner should make it
+//     required and set TSMAP_BASE_REF in it;
 //   - a missing or error-not-compared row is not in missing_allow.tsv, or an
 //     allow row is no longer missing. With TSMAP_BASE_REF set to the merge base
 //     the allow list may not hold a key the base's list lacks (extra strength).
@@ -84,7 +105,10 @@
 // under 95% measured precision does not count as coverage):
 //
 //  1. cite: a "// TS: <ts test file> :: <describe chain> > <title>" comment line
-//     directly above a Go test function or above a t.Run call (the TS path may
+//     directly above a Go test function, above a t.Run call, or above a table
+//     row (a composite literal element) of a test function; a directive above a
+//     row or above a t.Run whose name is not a string literal attaches to the
+//     enclosing test function, and the content rule applies to that function (the TS path may
 //     omit the packages/ prefix; the chain and title are exactly the chain_title
 //     column of the map, with " #2" for a repeated title). Several lines may sit
 //     above one test. This is the only prose-free way to port a case; a prose
@@ -96,8 +120,11 @@
 //     really runs (see above).
 //  4. oldmap:named: a Go test named by the old coverage report that contains the
 //     whole title or at least 75% of its words.
-//  5. title: a t.Run literal or table name exactly equal to a TS title of 24+
-//     characters that is unique in the TS package.
+//  5. title: a t.Run literal or table name equal to a TS title of 24+ characters
+//     that is unique in the TS package, compared NORMALISED (NormLoose: lower
+//     case, punctuation and placeholders removed, a leading "should" dropped,
+//     words lightly stemmed, so "should produce x" matches "produces x"). Exact
+//     comparison would lose 36 rows (more than the 20 allowed), so it is kept.
 //
 // The similarity rule and the name-plus-file rule were removed (measured 83%
 // and an unproven bias): a Go test that ports a case but is not found is a
