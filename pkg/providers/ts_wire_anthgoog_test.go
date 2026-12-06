@@ -27,7 +27,6 @@ func init() {
 		LanguageResults: true,
 		Skip: map[string]string{
 			"splits more than 16 fields into parallel calls under the union parameter limit":  "the two extraction calls run in parallel and reach the replay server in either order, which serves the recorded responses in sequence; replayed natively by anthropic TestPort2provaSplitsMoreThan16FieldsIntoParallelCalls (port wave 2)",
-			"~JSON response tool (thinking true) > should preserve allowed inline tools with": "recorded at a94c76e688 with claude-opus-4-8; TS 13b242c3de (ai@7.0.187) converts budget thinking to adaptive on that model and moved the test to claude-opus-4-6, which Go follows (r112 provport); re-record at cb13b44329 (pnpm, owner approval). Replayed natively by anthropic TestR112provportBudgetThinkingConvertedToAdaptive",
 			"~should not strip temperature":                                                                                   "the TS test passes topK 0.1; Go TopK is an int",
 			"AnthropicLanguageModel > doGenerate > should send the model id and settings":                                     "the TS test passes topK 0.1; Go TopK is an int",
 			"~when transformRequestBody is provided":                                                                          "the transform is code in the TS test; Go has Config.TransformRequestBody",
