@@ -3,10 +3,12 @@ package mcp
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -345,7 +347,7 @@ func parseMCPMessageChecked(data []byte, checkPrototype bool) (*MCPMessage, erro
 		// <text>.\nError message: SyntaxError: Object contains forbidden
 		// prototype property").
 		if err := jsonexact.ParseError(data); err != nil {
-			return nil, err
+			return nil, boundedParseError(err)
 		}
 	}
 	if err := checkServerJSON(data, checkPrototype); err != nil {
@@ -361,6 +363,21 @@ func parseMCPMessageChecked(data []byte, checkPrototype bool) (*MCPMessage, erro
 		msg.ID = float64(id)
 	}
 	return msg, nil
+}
+
+// boundedParseError cuts the message a forbidden-prototype parse error echoes
+// to mcpMaxErrorBodyBytes (at a character boundary): the text is the server's,
+// and one line must not become a multi-megabyte error text. TS echoes it all.
+func boundedParseError(err error) error {
+	var parseErr *jsonexact.JSONParseError
+	if !errors.As(err, &parseErr) || len(parseErr.Text) <= mcpMaxErrorBodyBytes {
+		return err
+	}
+	cut := mcpMaxErrorBodyBytes
+	for cut > 0 && !utf8.RuneStart(parseErr.Text[cut]) {
+		cut--
+	}
+	return &jsonexact.JSONParseError{Text: parseErr.Text[:cut], Cause: parseErr.Cause}
 }
 
 // GetError extracts the error from a message
