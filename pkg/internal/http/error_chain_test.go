@@ -97,3 +97,31 @@ func TestMultipartReadErrorReachesTheCallerChain(t *testing.T) {
 		})
 	}
 }
+
+type textError string
+
+func (e textError) Error() string { return string(e) }
+
+// A transport error text longer than guard.MaxErrorText is cut at a character
+// boundary and ENDS with the visible truncation marker (the one the SDK's tools
+// use); an invalid byte becomes U+FFFD; a short text is unchanged.
+func TestTransportErrorTextTruncationIsMarked(t *testing.T) {
+	long := strings.Repeat("é", 100<<10) // 200 KiB, two bytes per character
+	got := TransportErrorCtx(context.Background(), textError(long))
+	text := got.Error()
+	if !strings.HasPrefix(text, "Cannot connect to API: éé") {
+		t.Fatalf("text starts %.40q", text)
+	}
+	if !strings.HasSuffix(text, "characters omitted.]") || !strings.Contains(text, "\n[Output truncated: ") {
+		t.Fatalf("a cut text must end with the truncation marker, ends %q", text[len(text)-60:])
+	}
+	if len(text) > 64<<10+200 {
+		t.Fatalf("text is %d bytes", len(text))
+	}
+	if bad := TransportErrorCtx(context.Background(), textError("a\xffb")).Error(); bad != "Cannot connect to API: a�b" {
+		t.Fatalf("invalid UTF-8 text = %q", bad)
+	}
+	if short := TransportErrorCtx(context.Background(), textError("boom")).Error(); short != "Cannot connect to API: boom" {
+		t.Fatalf("short text = %q", short)
+	}
+}

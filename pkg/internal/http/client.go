@@ -1132,7 +1132,36 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error) erro
 	if cls.canceled || (ctxErr != nil && ctxErr() != nil) || cls.clientTimeout || (ctxErr == nil && cls.deadlineNoHdr) {
 		return withAlso(err, also)
 	}
-	return &connectError{err: err, text: guard.ErrorText(rctx, "transport error text", err, transportFallbackText), deadline: cls.deadline, also: also}
+	return &connectError{err: err, text: transportErrorText(rctx, err), deadline: cls.deadline, also: also}
+}
+
+// transportErrorText reads err.Error() through guard.Inspect (fixed text on a
+// fault): at most guard.MaxErrorText bytes at a character boundary, valid UTF-8
+// (a bad byte becomes U+FFFD), and a cut text ends with the SDK's truncation
+// marker (the one of the tool output) so the cut is visible.
+func transportErrorText(ctx context.Context, err error) string {
+	type text struct {
+		s       string
+		omitted int // characters left out
+	}
+	t, fault := guard.Inspect(ctx, "transport error text", err, func(e error) text {
+		s := strings.ToValidUTF8(e.Error(), "\uFFFD")
+		if len(s) <= guard.MaxErrorText {
+			return text{s: s}
+		}
+		cut := guard.MaxErrorText
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		return text{s: strings.Clone(s[:cut]), omitted: utf8.RuneCountInString(s[cut:])}
+	})
+	if fault != nil {
+		return transportFallbackText
+	}
+	if t.omitted > 0 {
+		return t.s + fmt.Sprintf("\n[Output truncated: %d characters omitted.]", t.omitted)
+	}
+	return t.s
 }
 
 // withAlso returns err, or err with also added to its chain.
