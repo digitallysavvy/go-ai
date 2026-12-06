@@ -419,7 +419,7 @@ Ensure headers are set before writing:
 
 ## Resources
 
-- [Echo Documentation](https://echo.labstack.com/guide/)
+- [Echo Documentation](https://echo.labstack.com/docs/)
 - [Echo Middleware](https://echo.labstack.com/middleware/)
 - [Go AI SDK Documentation](../../../docs)
 - [OpenAI API](https://platform.openai.com/docs)
