@@ -1,56 +1,56 @@
-#key	ts_path	chain_title	status	go_ref	how
-213cefdb6914	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should bypass signing for non-POST requests	missing		
-554b168de1ab	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should bypass signing if POST request has no body	missing		
-fc3501effc43	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle a POST request with a string body and merge signed headers including user-agent	missing		
-fcf69587e0b4	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > shold handle a POST request with a Request object	missing		
-626992136de0	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should sign when input is a POST Request with body and no init	missing		
-6685870caa37	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle non-string body by stringifying it	missing		
-3c3621b7505e	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle Uint8Array body	missing		
-94c245145917	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle ArrayBuffer body	missing		
-d9f469b0d422	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should extract headers from a Headers instance	missing		
-19cc1cc88316	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle headers provided as an array	missing		
-6c8f911155d1	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should call original fetch if init is undefined	missing		
-ef184ce57ec2	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should correctly handle async credential providers	missing		
-9ed638298fce	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle async credential providers that reject	missing		
-fb476c3df9c3	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should send non-ASCII header values without signing them	missing		
-6f100ca9bf18	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should add x-api-key header with user-agent	missing		
-20e63f57b347	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should merge x-api-key header with existing headers	missing		
-94bb95871740	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work with Headers instance	missing		
-50dbaf3e374e	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work with headers as array	missing		
-ab2a95bf6ad6	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work with GET requests	missing		
-aeb10aaf5dde	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work when no headers are provided	missing		
-9ec3316e76ce	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work when init is undefined	missing		
-e9b34d01855b	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should override existing x-api-key header	missing		
-f2f166634891	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should use default fetch when no custom fetch provided	missing		
-1c28c1b98bdd	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should resolve default fetch lazily when no custom fetch provided	missing		
-02675df7ba00	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should handle empty string API key	missing		
-898441364ae3	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should preserve request body and other properties	missing		
-9fb6cc75f82f	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	createAnthropicAws > supports thread %s requests	missing		
-55fbf54845ca	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	createAnthropicAws > baseURL configuration > uses the default Claude Platform on AWS base URL with region templating	missing		
-6daf6d10aaa4	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	createAnthropicAws > baseURL configuration > reads AWS_REGION from the environment when region option is omitted	missing		
-fe276b5c64be	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	createAnthropicAws > baseURL configuration > prefers the baseURL option over the default template	missing		
-9796e69f67b4	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > apiKey option > sends x-api-key header when apiKey is provided	missing		
-aee7a0d9e734	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > apiKey option > reads apiKey from ANTHROPIC_AWS_API_KEY when option is omitted	missing		
-b47e3bdfe48c	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > SigV4 path > signs requests with SigV4 when apiKey is not provided	missing		
-845ed1911e8c	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > SigV4 path > honors a credentialProvider for dynamic SigV4 credentials	missing		
-fcc480d08017	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > SigV4 path > throws a guided error when SigV4 credentials are missing	missing		
-69a12aea9018	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > SigV4 path > wraps credentialProvider rejections with a guided message	missing		
-9c1de65153d5	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - workspaceId > sends the anthropic-version header on every request	missing		
-4421fa6aed89	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - workspaceId > sends the anthropic-workspace-id header on every request	missing		
-77c06f4cf558	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - workspaceId > reads workspaceId from ANTHROPIC_AWS_WORKSPACE_ID when option is omitted	missing		
-0494bc4aeee6	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - workspaceId > throws when workspaceId is not resolvable at request time	missing		
-a8abe8c9b645	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - region > throws when region is not resolvable at model creation time	missing		
-b4ffa3ba2fff	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - headers > merges custom headers with the workspace-id header	missing		
-88b9156fb4d1	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - supportedUrls > should support image/* URLs	missing		
-850575cc0e9d	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - supportedUrls > should support application/pdf URLs	missing		
-31e1967d7933	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > sets the provider name to anthropic-aws.messages on the model	missing		
-f0fd74a0d850	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > throws NoSuchModelError when embeddingModel is invoked	missing		
-d2cd11964ca6	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > throws NoSuchModelError when imageModel is invoked	missing		
-e4afb6b5ec1f	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > exposes files() returning an AnthropicFiles instance	missing		
-96a0870e4be1	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > exposes skills() returning an AnthropicSkills instance	missing		
-9959e4dc67eb	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > throws if the provider function is called with new	missing		
-d56cb776168e	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - auth precedence > prefers the API-key path when both apiKey and AWS SigV4 creds are present	missing		
-5718aaf4807b	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - streaming > forwards doStream through the SigV4 / api-key fetch wrapper and yields stream events	missing		
-f17ab3165d17	packages/anthropic-aws/src/region-validation.test.ts	${name} region validation > rejects %j before fetching	missing		
-9ada0bdb203a	packages/anthropic-aws/src/region-validation.test.ts	${name} region validation > uses the environment region	missing		
-443124c8eece	packages/anthropic-aws/src/region-validation.test.ts	${name} region validation > sends to a custom endpoint regardless of unused region %j	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+213cefdb6914	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should bypass signing for non-POST requests	missing			
+554b168de1ab	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should bypass signing if POST request has no body	missing			
+fc3501effc43	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle a POST request with a string body and merge signed headers including user-agent	missing			
+fcf69587e0b4	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > shold handle a POST request with a Request object	missing			
+626992136de0	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should sign when input is a POST Request with body and no init	missing			
+6685870caa37	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle non-string body by stringifying it	missing			
+3c3621b7505e	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle Uint8Array body	missing			
+94c245145917	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle ArrayBuffer body	missing			
+d9f469b0d422	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should extract headers from a Headers instance	missing			
+19cc1cc88316	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle headers provided as an array	missing			
+6c8f911155d1	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should call original fetch if init is undefined	missing			
+ef184ce57ec2	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should correctly handle async credential providers	missing			
+9ed638298fce	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle async credential providers that reject	missing			
+fb476c3df9c3	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should send non-ASCII header values without signing them	missing			
+6f100ca9bf18	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should add x-api-key header with user-agent	missing			
+20e63f57b347	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should merge x-api-key header with existing headers	missing			
+94bb95871740	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work with Headers instance	missing			
+50dbaf3e374e	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work with headers as array	missing			
+ab2a95bf6ad6	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work with GET requests	missing			
+aeb10aaf5dde	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work when no headers are provided	missing			
+9ec3316e76ce	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should work when init is undefined	missing			
+e9b34d01855b	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should override existing x-api-key header	missing			
+f2f166634891	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should use default fetch when no custom fetch provided	missing			
+1c28c1b98bdd	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should resolve default fetch lazily when no custom fetch provided	missing			
+02675df7ba00	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should handle empty string API key	missing			
+898441364ae3	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createApiKeyFetchFunction > should preserve request body and other properties	missing			
+9fb6cc75f82f	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	createAnthropicAws > supports thread %s requests	missing			
+55fbf54845ca	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	createAnthropicAws > baseURL configuration > uses the default Claude Platform on AWS base URL with region templating	missing			
+6daf6d10aaa4	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	createAnthropicAws > baseURL configuration > reads AWS_REGION from the environment when region option is omitted	missing			
+fe276b5c64be	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	createAnthropicAws > baseURL configuration > prefers the baseURL option over the default template	missing			
+9796e69f67b4	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > apiKey option > sends x-api-key header when apiKey is provided	missing			
+aee7a0d9e734	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > apiKey option > reads apiKey from ANTHROPIC_AWS_API_KEY when option is omitted	missing			
+b47e3bdfe48c	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > SigV4 path > signs requests with SigV4 when apiKey is not provided	missing			
+845ed1911e8c	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > SigV4 path > honors a credentialProvider for dynamic SigV4 credentials	missing			
+fcc480d08017	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > SigV4 path > throws a guided error when SigV4 credentials are missing	missing			
+69a12aea9018	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - authentication > SigV4 path > wraps credentialProvider rejections with a guided message	missing			
+9c1de65153d5	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - workspaceId > sends the anthropic-version header on every request	missing			
+4421fa6aed89	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - workspaceId > sends the anthropic-workspace-id header on every request	missing			
+77c06f4cf558	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - workspaceId > reads workspaceId from ANTHROPIC_AWS_WORKSPACE_ID when option is omitted	missing			
+0494bc4aeee6	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - workspaceId > throws when workspaceId is not resolvable at request time	missing			
+a8abe8c9b645	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - region > throws when region is not resolvable at model creation time	missing			
+b4ffa3ba2fff	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - headers > merges custom headers with the workspace-id header	missing			
+88b9156fb4d1	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - supportedUrls > should support image/* URLs	missing			
+850575cc0e9d	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - supportedUrls > should support application/pdf URLs	missing			
+31e1967d7933	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > sets the provider name to anthropic-aws.messages on the model	missing			
+f0fd74a0d850	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > throws NoSuchModelError when embeddingModel is invoked	missing			
+d2cd11964ca6	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > throws NoSuchModelError when imageModel is invoked	missing			
+e4afb6b5ec1f	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > exposes files() returning an AnthropicFiles instance	missing			
+96a0870e4be1	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > exposes skills() returning an AnthropicSkills instance	missing			
+9959e4dc67eb	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - model identity > throws if the provider function is called with new	missing			
+d56cb776168e	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - auth precedence > prefers the API-key path when both apiKey and AWS SigV4 creds are present	missing			
+5718aaf4807b	packages/anthropic-aws/src/anthropic-aws-provider.test.ts	anthropicAws provider - streaming > forwards doStream through the SigV4 / api-key fetch wrapper and yields stream events	missing			
+f17ab3165d17	packages/anthropic-aws/src/region-validation.test.ts	${name} region validation > rejects %j before fetching	missing			
+9ada0bdb203a	packages/anthropic-aws/src/region-validation.test.ts	${name} region validation > uses the environment region	missing			
+443124c8eece	packages/anthropic-aws/src/region-validation.test.ts	${name} region validation > sends to a custom endpoint regardless of unused region %j	missing			

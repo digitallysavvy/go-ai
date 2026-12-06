@@ -3,6 +3,7 @@ package tsmap
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -73,18 +74,26 @@ func TestTSMapIsComplete(t *testing.T) {
 		t.Logf("%s is not set: using the committed snapshot of %s", RepoEnv, PinnedCommit)
 	}
 
-	rep := Check(CheckInput{Root: repoRoot, Dir: ".", Snap: live, Map: rows, Allow: allow, ScopeOK: InScope})
+	in := CheckInput{Root: repoRoot, Dir: ".", Snap: live, Map: rows, Allow: allow, ScopeOK: InScope, Ceilings: Ceilings}
+	if ref := os.Getenv(BaseRefEnv); ref != "" {
+		out, err := exec.Command("git", "-C", repoRoot, "show", ref+":pkg/internal/tsmap/"+AllowFile).Output()
+		if err != nil {
+			t.Fatalf("%s=%s: reading the allow list of the base: %v", BaseRefEnv, ref, err)
+		}
+		if in.AllowBase, err = ReadAllow(out); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		t.Logf("%s is not set: the allow list is checked against the ceilings, not against a merge base", BaseRefEnv)
+	}
+	rep := Check(in)
 	printCounts(t, rep.Counts)
 	if n := len(rep.Problems); n > 0 {
-		shown := rep.Problems
-		if len(shown) > 60 {
-			shown = shown[:60]
-		}
 		var b strings.Builder
-		for _, p := range shown {
+		for _, p := range rep.Problems {
 			fmt.Fprintln(&b, " ", p)
 		}
-		t.Fatalf("%d problems (first %d):\n%s", n, len(shown), b.String())
+		t.Fatalf("%d problems:\n%s", n, b.String())
 	}
 }
 
@@ -151,4 +160,20 @@ func printCounts(t *testing.T, counts map[string]map[string]int) {
 	}
 	fmt.Fprintf(&b, "%-24s %8d %8d %8d %8d %8d\n", "TOTAL", tot[0], tot[1], tot[2], tot[3], tot[0]+tot[1]+tot[2]+tot[3])
 	t.Log(b.String())
+}
+
+// BaseRefEnv names the environment variable with a git ref of the merge base;
+// when set, the allow list may not hold a key the base's allow list lacks.
+const BaseRefEnv = "TSMAP_BASE_REF"
+
+// TestSnapshotMatchesPin ties the snapshot file to the constants in
+// snapshot_pin.go, which the generator does not write.
+func TestSnapshotMatchesPin(t *testing.T) {
+	b, err := os.ReadFile(SnapshotFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyPin(b, SnapshotSHA256, SnapshotCases); err != nil {
+		t.Fatal(err)
+	}
 }

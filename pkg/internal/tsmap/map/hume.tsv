@@ -1,11 +1,11 @@
-#key	ts_path	chain_title	status	go_ref	how
-2196dbc7ea85	packages/hume/src/hume-error.test.ts	humeErrorDataSchema > should parse Hume resource exhausted error	missing		
-15176af382f9	packages/hume/src/hume-speech-model.test.ts	doGenerate > should pass the model and text	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-d29d5edb7d8b	packages/hume/src/hume-speech-model.test.ts	doGenerate > should pass headers	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-0c023a5c37f3	packages/hume/src/hume-speech-model.test.ts	doGenerate > should pass options	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-5efb63e36ae0	packages/hume/src/hume-speech-model.test.ts	doGenerate > should return audio data with correct content type	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-07dbe40ff9d4	packages/hume/src/hume-speech-model.test.ts	doGenerate > should include response data with timestamp, modelId and headers	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-016d9cee02e7	packages/hume/src/hume-speech-model.test.ts	doGenerate > should use real date when no custom date provider is specified	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-024dd4a7321d	packages/hume/src/hume-speech-model.test.ts	doGenerate > should handle different audio formats	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-fe3ff1816910	packages/hume/src/hume-speech-model.test.ts	doGenerate > should include warnings if any are generated	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-7f91cbd39ee8	packages/hume/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+2196dbc7ea85	packages/hume/src/hume-error.test.ts	humeErrorDataSchema > should parse Hume resource exhausted error	missing			
+15176af382f9	packages/hume/src/hume-speech-model.test.ts	doGenerate > should pass the model and text	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+d29d5edb7d8b	packages/hume/src/hume-speech-model.test.ts	doGenerate > should pass headers	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+0c023a5c37f3	packages/hume/src/hume-speech-model.test.ts	doGenerate > should pass options	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+5efb63e36ae0	packages/hume/src/hume-speech-model.test.ts	doGenerate > should return audio data with correct content type	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+07dbe40ff9d4	packages/hume/src/hume-speech-model.test.ts	doGenerate > should include response data with timestamp, modelId and headers	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+016d9cee02e7	packages/hume/src/hume-speech-model.test.ts	doGenerate > should use real date when no custom date provider is specified	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+024dd4a7321d	packages/hume/src/hume-speech-model.test.ts	doGenerate > should handle different audio formats	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+fe3ff1816910	packages/hume/src/hume-speech-model.test.ts	doGenerate > should include warnings if any are generated	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+7f91cbd39ee8	packages/hume/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	

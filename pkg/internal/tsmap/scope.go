@@ -10,9 +10,9 @@ import "sort"
 // are listed by NoCounterpart and are not part of the map.
 var Scope = map[string][]string{
 	"ai": {"pkg/ai/...", "pkg/agent/...", "pkg/middleware/...", "pkg/telemetry/...", "pkg/schema/...",
-		"pkg/jsonparser/...", "pkg/registry/...", "pkg/modelcatalog/...", "pkg/core/..."},
+		"pkg/jsonparser/...", "pkg/registry/...", "pkg/modelcatalog/...", "pkg/core/...", "pkg/providerutils/prompt", "pkg/provider/types"},
 	"provider":         {"pkg/provider/..."},
-	"provider-utils":   {"pkg/providerutils/...", "pkg/internal/http/..."},
+	"provider-utils":   {"pkg/providerutils/...", "pkg/internal/http/...", "pkg/internal/fileutil/...", "pkg/internal/tsfixture", "pkg/providers/..."},
 	"mcp":              {"pkg/mcp/..."},
 	"code-mode":        {"pkg/codemode/..."},
 	"workflow":         {"pkg/workflow/..."},
@@ -26,7 +26,7 @@ var Scope = map[string][]string{
 	"tui":              {"pkg/tui/..."},
 	"test-server":      {"pkg/testutil/..."},
 
-	"harness":                {"pkg/harness"},
+	"harness":                {"pkg/harness/...", "pkg/ai"},
 	"harness-acp":            {"pkg/harness/acp/..."},
 	"harness-claude-code":    {"pkg/harness/claudecode/...", "pkg/harness/bridge/...", "pkg/harness/bridges/..."},
 	"harness-codex":          {"pkg/harness/codex/..."},
@@ -41,7 +41,7 @@ var Scope = map[string][]string{
 
 	"alibaba":           {"pkg/providers/alibaba/..."},
 	"amazon-bedrock":    {"pkg/providers/bedrock/..."},
-	"anthropic":         {"pkg/providers/anthropic/..."},
+	"anthropic":         {"pkg/providers/anthropic/...", "pkg/providerutils/prompt"},
 	"anthropic-aws":     {"pkg/providers/anthropicaws/..."},
 	"assemblyai":        {"pkg/providers/assemblyai/..."},
 	"azure":             {"pkg/providers/azure/..."},

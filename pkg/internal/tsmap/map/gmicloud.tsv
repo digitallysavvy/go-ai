@@ -1,13 +1,13 @@
-#key	ts_path	chain_title	status	go_ref	how
-65fcf342abcc	packages/gmicloud/src/gmicloud-chat-language-model.test.ts	GmicloudChatLanguageModel error handling > surfaces the engine diagnostic from error.details on a 400	covered-by-fixture	tswire:gmicloud.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-19da82e3f428	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > unwraps the engine diagnostic from error.details (max_tokens)	missing		
-f67186871397	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > unwraps the engine diagnostic from error.details (thinking tool_choice)	missing		
-4a688e06da0a	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > unwraps the engine diagnostic from error.details (image input)	missing		
-72b663e4ee31	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > falls back to the outer message when details is absent	covered	pkg/providers/gmicloud/errors_test.go:TestUnwrapGmicloudDetailsMessageFallsBackWhenDetailsAbsent	cite
-798259ec088c	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > falls back to the outer message when details is not JSON	covered	pkg/providers/gmicloud/errors_test.go:TestUnwrapGmicloudDetailsMessageFallsBackWhenDetailsNotJSON	cite
-659cc7682b4a	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > falls back to the outer message when details has no inner message	covered	pkg/providers/gmicloud/errors_test.go:TestUnwrapGmicloudDetailsMessageFallsBackWhenNoInnerMessage	cite
-9c46f3aa12da	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > rejects GMI’s plain-text 404 body, deferring to status text	covered	pkg/providers/gmicloud/errors_test.go:TestParseGmicloudProviderErrorRejectsPlainTextBody	cite
-404b57e1e837	packages/gmicloud/src/gmicloud-provider.test.ts	createGmicloud > defaults to the GMI Cloud endpoint and GMI_CLOUD_APIKEY	covered	pkg/providers/gmicloud/provider_test.go:TestNewDefaultsToGmiCloudEndpointAndEnvVar	cite
-d1025b0e1435	packages/gmicloud/src/gmicloud-provider.test.ts	createGmicloud > attaches the gmicloud error structure and includeUsage	missing		
-1fca722eae4c	packages/gmicloud/src/gmicloud-provider.test.ts	createGmicloud > respects a custom baseURL	covered	pkg/providers/gmicloud/provider_test.go:TestNewRespectsCustomBaseURL	cite
-1011326fcec9	packages/gmicloud/src/gmicloud-provider.test.ts	createGmicloud > throws NoSuchModelError for embedding and image models	covered	pkg/providers/gmicloud/provider_test.go:TestUnsupportedModelTypes	cite
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+65fcf342abcc	packages/gmicloud/src/gmicloud-chat-language-model.test.ts	GmicloudChatLanguageModel error handling > surfaces the engine diagnostic from error.details on a 400	covered-by-fixture	tswire:gmicloud.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+19da82e3f428	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > unwraps the engine diagnostic from error.details (max_tokens)	missing			
+f67186871397	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > unwraps the engine diagnostic from error.details (thinking tool_choice)	missing			
+4a688e06da0a	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > unwraps the engine diagnostic from error.details (image input)	missing			
+72b663e4ee31	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > falls back to the outer message when details is absent	missing			
+798259ec088c	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > falls back to the outer message when details is not JSON	missing			
+659cc7682b4a	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > falls back to the outer message when details has no inner message	missing			
+9c46f3aa12da	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > rejects GMI’s plain-text 404 body, deferring to status text	missing			
+404b57e1e837	packages/gmicloud/src/gmicloud-provider.test.ts	createGmicloud > defaults to the GMI Cloud endpoint and GMI_CLOUD_APIKEY	missing			
+d1025b0e1435	packages/gmicloud/src/gmicloud-provider.test.ts	createGmicloud > attaches the gmicloud error structure and includeUsage	missing			
+1fca722eae4c	packages/gmicloud/src/gmicloud-provider.test.ts	createGmicloud > respects a custom baseURL	missing			
+1011326fcec9	packages/gmicloud/src/gmicloud-provider.test.ts	createGmicloud > throws NoSuchModelError for embedding and image models	missing			

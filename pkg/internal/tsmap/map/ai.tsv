@@ -1,4 +1,4 @@
-#key	ts_path	chain_title	status	go_ref	how
-20443a7407f5	packages/ai/internal/index.test.ts	prepareCallSettings (deprecated alias) > should behave identically to prepareLanguageModelCallOptions	missing		
-fc70fd8f0a6c	packages/ai/internal/index.test.ts	prepareCallSettings (deprecated alias) > should throw the same errors as prepareLanguageModelCallOptions	missing		
-d32a419d900d	packages/ai/src/global.test.ts	global declaration compatibility > type-checks alongside patched versions $versions	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+20443a7407f5	packages/ai/internal/index.test.ts	prepareCallSettings (deprecated alias) > should behave identically to prepareLanguageModelCallOptions	missing			
+fc70fd8f0a6c	packages/ai/internal/index.test.ts	prepareCallSettings (deprecated alias) > should throw the same errors as prepareLanguageModelCallOptions	missing			
+d32a419d900d	packages/ai/src/global.test.ts	global declaration compatibility > type-checks alongside patched versions $versions	missing			

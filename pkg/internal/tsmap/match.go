@@ -33,6 +33,7 @@ const (
 const (
 	HowFixture  = "fixture"
 	HowOldMap   = "oldmap"
+	HowPath     = "path"
 	HowCases    = "tscases"
 	HowCite     = "cite"
 	HowTitle    = "title"
@@ -92,12 +93,18 @@ func lastTitle(ct string) string {
 
 // ---- wire recordings ----
 
+// WireCall is one model call of a recorded TS test.
+type WireCall struct {
+	Method, Cls, Provider, ModelID string
+}
+
 // WireEntry is one test of a TS-wire recording.
 type WireEntry struct {
 	Pkg, Recording, TSPath, Test string
 	Replayable                   bool
 	Methods                      []string // model methods the TS test called
-	Controlled                   bool     // an HTTP response the recording cannot carry (controlled stream)
+	Calls                        []WireCall
+	Controlled                   bool // an HTTP response the recording cannot carry (controlled stream)
 }
 
 // ReadRecordings reads the headline of every recording in dir.
@@ -125,6 +132,11 @@ func ReadRecordings(dir string) ([]WireEntry, error) {
 				Test  string `json:"test"`
 				Calls []struct {
 					Method string `json:"method"`
+					Model  struct {
+						Cls      string `json:"cls"`
+						Provider string `json:"provider"`
+						ModelID  string `json:"modelId"`
+					} `json:"model"`
 				} `json:"calls"`
 				HTTP []struct {
 					Response *struct {
@@ -137,8 +149,10 @@ func ReadRecordings(dir string) ([]WireEntry, error) {
 				return nil, fmt.Errorf("%s: %w", base, err)
 			}
 			var methods []string
+			var calls []WireCall
 			for _, c := range e.Calls {
 				methods = append(methods, c.Method)
+				calls = append(calls, WireCall{c.Method, c.Model.Cls, c.Model.Provider, c.Model.ModelID})
 			}
 			controlled := false
 			for _, h := range e.HTTP {
@@ -147,7 +161,7 @@ func ReadRecordings(dir string) ([]WireEntry, error) {
 				}
 			}
 			out = append(out, WireEntry{Controlled: controlled, Pkg: pkg, Recording: base, TSPath: path.Join("packages", pkg, e.File),
-				Test: e.Test, Replayable: len(e.Calls) > 0 && len(e.HTTP) > 0, Methods: methods})
+				Test: e.Test, Replayable: len(e.Calls) > 0 && len(e.HTTP) > 0, Methods: methods, Calls: calls})
 		}
 		_ = fh.Close()
 		if err := sc.Err(); err != nil {
@@ -168,16 +182,56 @@ func FixtureRef(recording string) string {
 type CaseEntry struct {
 	File        string // repo-relative path of the data file
 	Test        string
-	TopDescribe string
+	TopDescribe string // "" for files whose entries carry the whole chain in Test (langchain)
+	// What tsfixture.Run and tsfixture.RunFn look at to drop a case.
+	HasCall, RespOK, Suspect, RouteErr, HasAsserts bool
 }
 
-// ReadCaseFiles reads the (test, topDescribe) pairs of every
-// testdata/tscases/*.json.gz file under dir (repo-relative, recursive).
+// RunsIn reports whether the replay runs the case: tsfixture.Run drops one
+// without a usable recorded response or call (an error response, a suspect
+// extraction, a route without a response); tsfixture.RunFn drops one without
+// assertions. A loader that calls both runs the case if either does; one that
+// calls neither (a helper elsewhere) is read as both.
+func (e CaseEntry) RunsIn(t *GoTest) (bool, string) {
+	run := e.HasCall && e.RespOK && !e.Suspect && !e.RouteErr
+	fn := e.HasAsserts
+	switch {
+	case t.UsesRun && t.UsesRunFn:
+		return run || fn, "dropped by both tsfixture.Run and tsfixture.RunFn"
+	case t.UsesRun:
+		return run, "tsfixture.Run drops a case without a usable recorded response or call, or a suspect or error one"
+	case t.UsesRunFn:
+		return fn, "tsfixture.RunFn drops a case without assertions"
+	}
+	return run || fn, "dropped by the replay"
+}
+
+// ReadCaseFiles reads the cases of every testdata/tscases/*.json.gz file
+// under dir (repo-relative, recursive), with the filters of tsfixture.Run and
+// tsfixture.RunFn applied.
 func ReadCaseFiles(root, dir string) ([]CaseEntry, error) {
 	var out []CaseEntry
-	err := filepath.WalkDir(filepath.Join(root, dir), func(p string, e os.DirEntry, err error) error {
-		if err != nil || e.IsDir() || !strings.HasSuffix(p, ".json.gz") || filepath.Base(filepath.Dir(p)) != "tscases" {
+	rec := strings.HasSuffix(dir, "/...")
+	dir = strings.TrimSuffix(dir, "/...")
+	base := filepath.Join(root, filepath.FromSlash(dir))
+	if !rec {
+		base = filepath.Join(base, "testdata", "tscases")
+	}
+	err := filepath.WalkDir(base, func(p string, e os.DirEntry, err error) error {
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
 			return err
+		}
+		if e.IsDir() {
+			if p != base && !rec {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".json.gz") || filepath.Base(filepath.Dir(p)) != "tscases" {
+			return nil
 		}
 		fh, err := os.Open(p)
 		if err != nil {
@@ -193,9 +247,20 @@ func ReadCaseFiles(root, dir string) ([]CaseEntry, error) {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
+		type resp struct {
+			Error string `json:"error"`
+		}
 		type ent struct {
-			Test        string `json:"test"`
-			TopDescribe string `json:"topDescribe"`
+			Test        string          `json:"test"`
+			Name        string          `json:"name"`
+			TopDescribe string          `json:"topDescribe"`
+			Suspect     bool            `json:"suspect"`
+			Response    *resp           `json:"response"`
+			Call        json.RawMessage `json:"call"`
+			Routes      []struct {
+				Response *resp `json:"response"`
+			} `json:"routes"`
+			Asserts []json.RawMessage `json:"asserts"`
 		}
 		var list []ent
 		if json.Unmarshal(raw, &list) != nil {
@@ -208,9 +273,26 @@ func ReadCaseFiles(root, dir string) ([]CaseEntry, error) {
 			}
 		}
 		for _, x := range list {
-			if x.Test != "" && x.TopDescribe != "" {
-				out = append(out, CaseEntry{File: filepath.ToSlash(rel), Test: x.Test, TopDescribe: x.TopDescribe})
+			ce := CaseEntry{File: filepath.ToSlash(rel), Test: x.Test, TopDescribe: x.TopDescribe}
+			if ce.Test == "" && x.Name != "" {
+				ce.Test = x.Name
 			}
+			if ce.Test == "" {
+				continue
+			}
+			ce.HasCall = len(x.Call) > 0 && string(x.Call) != "null"
+			ce.RespOK = x.Response != nil && x.Response.Error == ""
+			ce.Suspect = x.Suspect
+			for _, r := range x.Routes {
+				if r.Response == nil || r.Response.Error != "" {
+					ce.RouteErr = true
+				}
+			}
+			ce.HasAsserts = len(x.Asserts) > 0
+			if x.Test == "" { // langchain-style entries: replayed by the loader as a whole
+				ce.HasCall, ce.RespOK, ce.HasAsserts = true, true, true
+			}
+			out = append(out, ce)
 		}
 		return nil
 	})
@@ -221,6 +303,10 @@ func ReadCaseFiles(root, dir string) ([]CaseEntry, error) {
 func CaseFileRef(dataFile string, loader *GoTest) string {
 	return "tscases:" + dataFile + "@" + loader.File + ":" + loader.Name
 }
+
+var hashSuffixRe = regexp.MustCompile(`#\d+$`)
+
+func stripHash(s string) string { return strings.TrimSpace(hashSuffixRe.ReplaceAllString(s, "")) }
 
 // ---- old map (Appendix A of the earlier hand-made coverage report) ----
 
@@ -274,331 +360,6 @@ func oldPath(p string) string {
 		return "packages/" + p
 	}
 	return "packages/ai/src/" + p
-}
-
-var goRefRe = regexp.MustCompile("([A-Za-z0-9_./-]+_test\\.go)(?::(Test[A-Za-z0-9_]+(?:/[^\\s`,;)(]+)?))?")
-
-// ---- the builder ----
-
-// BuildInput is what Build needs.
-type BuildInput struct {
-	Rows       []Row  // snapshot rows
-	GoRoot     string // repo root holding pkg/
-	Recordings []WireEntry
-	Wire       map[string]WireInfo // TS packages with a Go replay suite
-	Old        []OldRow
-}
-
-type caseInfo struct {
-	row     *Row
-	pkg     string
-	title   string
-	normT   string
-	fileTS  string // base name of the TS test file
-	flagStr string
-}
-
-// Build fills a map row for every in-scope snapshot row, mechanically.
-func Build(in BuildInput) ([]Row, error) {
-	var infos []*caseInfo
-	byPkgTitle := map[string]int{}
-	for i := range in.Rows {
-		r := &in.Rows[i]
-		pkg := TSPackage(r.Path)
-		if !InScope(pkg) {
-			continue
-		}
-		ci := &caseInfo{row: r, pkg: pkg, title: lastTitle(r.ChainTitle), fileTS: path.Base(r.Path), flagStr: r.Flags}
-		ci.normT = Norm(ci.title)
-		infos = append(infos, ci)
-		byPkgTitle[pkg+"\x00"+ci.normT]++
-	}
-	out := make([]Row, len(infos))
-	done := make([]bool, len(infos))
-	for i, ci := range infos {
-		out[i] = Row{Key: ci.row.Key, Path: ci.row.Path, ChainTitle: ci.row.ChainTitle, Status: StatusMissing}
-	}
-
-	// 1. fixtures
-	recByFile := map[string][]WireEntry{}
-	for _, e := range in.Recordings {
-		if w, ok := in.Wire[e.Pkg]; ok && w.Replays(e) {
-			recByFile[e.TSPath] = append(recByFile[e.TSPath], e)
-		}
-	}
-	for i, ci := range infos {
-		recs := recByFile[ci.row.Path]
-		if len(recs) == 0 {
-			continue
-		}
-		m := titleMatcher(ci.row.ChainTitle)
-		for _, e := range recs {
-			if m(e.Test) {
-				out[i].Status, out[i].Ref, out[i].How = StatusFixture, FixtureRef(e.Recording), HowFixture
-				done[i] = true
-				break
-			}
-		}
-	}
-
-	// 1b. extracted case files: (topDescribe, test) names exactly one case of
-	// the package, and a Go test of the package loads the data file.
-	byPkgCases := map[string][]int{}
-	for i, ci := range infos {
-		if !done[i] {
-			byPkgCases[ci.pkg] = append(byPkgCases[ci.pkg], i)
-		}
-	}
-	for pkg, idxs := range byPkgCases {
-		if !strings.HasPrefix(Scope[pkg][0], "pkg/providers/") && pkg != "openai-compatible" {
-			continue
-		}
-		ix, err := LoadGoIndex(in.GoRoot, Scope[pkg])
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range Scope[pkg] {
-			ents, err := ReadCaseFiles(in.GoRoot, strings.TrimSuffix(d, "/..."))
-			if err != nil {
-				return nil, err
-			}
-			for _, e := range ents {
-				var hit []int
-				for _, i := range idxs {
-					ci := infos[i]
-					chain := strings.Split(stripOcc(ci.row.ChainTitle), " > ")
-					if len(chain) < 2 || Norm(chain[0]) != Norm(e.TopDescribe) || !titleMatcher(ci.title)(e.Test) {
-						continue
-					}
-					hit = append(hit, i)
-				}
-				if len(hit) != 1 || done[hit[0]] {
-					continue
-				}
-				if loader := caseLoader(ix, e.File); loader != nil {
-					i := hit[0]
-					out[i].Status, out[i].Ref, out[i].How = StatusFixture, CaseFileRef(e.File, loader), HowCases
-					done[i] = true
-				}
-			}
-		}
-	}
-
-	// Go indexes per TS package, loaded on demand.
-	idx := map[string]*GoIndex{}
-	getIdx := func(pkg string) (*GoIndex, error) {
-		if ix := idx[pkg]; ix != nil {
-			return ix, nil
-		}
-		ix, err := LoadGoIndex(in.GoRoot, Scope[pkg])
-		if err != nil {
-			return nil, err
-		}
-		idx[pkg] = ix
-		return ix, nil
-	}
-
-	// 2. old map
-	type okey struct{ path, norm string }
-	oldBy := map[okey][]OldRow{}
-	for _, o := range in.Old {
-		k := okey{o.Path, Norm(o.Title)}
-		oldBy[k] = append(oldBy[k], o)
-	}
-	// The old report may leave out the outermost describe titles: a new row
-	// pairs with an old group when its normalised chain title equals the
-	// old title or ends with it.
-	newByPath := map[string][]int{}
-	for i, ci := range infos {
-		if !done[i] {
-			newByPath[ci.row.Path] = append(newByPath[ci.row.Path], i)
-		}
-	}
-	oldKeys := make([]okey, 0, len(oldBy))
-	for k := range oldBy {
-		oldKeys = append(oldKeys, k)
-	}
-	sort.Slice(oldKeys, func(a, b int) bool {
-		if oldKeys[a].path != oldKeys[b].path {
-			return oldKeys[a].path < oldKeys[b].path
-		}
-		return oldKeys[a].norm < oldKeys[b].norm
-	})
-	for _, k := range oldKeys {
-		olds := oldBy[k]
-		var idxs []int
-		for _, i := range newByPath[k.path] {
-			full := Norm(stripOcc(infos[i].row.ChainTitle))
-			if full == k.norm || strings.HasSuffix(full, " "+k.norm) {
-				idxs = append(idxs, i)
-			}
-		}
-		if len(olds) != len(idxs) {
-			continue
-		}
-		sort.Slice(olds, func(a, b int) bool { return olds[a].Line < olds[b].Line })
-		sort.Slice(idxs, func(a, b int) bool { return infos[idxs[a]].row.Line < infos[idxs[b]].row.Line })
-		for n, i := range idxs {
-			o := olds[n]
-			st := strings.ToLower(o.Status)
-			switch {
-			case strings.HasPrefix(st, "n/a") || strings.HasPrefix(st, "skipped"):
-				reason := strings.TrimSpace(strings.Trim(strings.TrimPrefix(strings.TrimPrefix(o.Status, "n/a"), "skipped"), " ()"))
-				if reason == "" || strings.HasPrefix(reason, "was ") {
-					reason = strings.TrimSpace(o.Col3 + " " + o.Rest)
-				} else if r := strings.TrimSpace(o.Rest); r != "" && len(reason) < MinReasonLength {
-					reason += ": " + r
-				}
-				reason = oneLine(reason)
-				if len(reason) >= MinReasonLength {
-					out[i].Status, out[i].Ref, out[i].How = StatusNA, reason, HowOldMap
-					done[i] = true
-				}
-			case strings.HasPrefix(st, "ported"):
-				ix, err := getIdx(infos[i].pkg)
-				if err != nil {
-					return nil, err
-				}
-				if ref := resolveOldRef(ix, o, infos[i].normT); ref != "" {
-					out[i].Status, out[i].Ref, out[i].How = StatusCovered, ref, HowOldMap
-					done[i] = true
-				}
-			}
-		}
-	}
-
-	// 3. cite / title / similarity
-	for i, ci := range infos {
-		if done[i] {
-			continue
-		}
-		ix, err := getIdx(ci.pkg)
-		if err != nil {
-			return nil, err
-		}
-		if ref, how := matchGo(ix, ci, byPkgTitle[ci.pkg+"\x00"+ci.normT] == 1); ref != "" {
-			out[i].Status, out[i].Ref, out[i].How = StatusCovered, ref, how
-		}
-	}
-	return out, nil
-}
-
-func oneLine(s string) string {
-	s = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ").Replace(s)
-	return strings.Join(strings.Fields(s), " ")
-}
-
-var testNameRe = regexp.MustCompile(`\bTest[A-Za-z0-9_]+`)
-
-// resolveOldRef finds the Go test an old "ported" row names (a Test function
-// name, with or without its file) and checks that it exists in the package's
-// Go directories. A name that is not found there is not used.
-func resolveOldRef(ix *GoIndex, o OldRow, normTitle string) string {
-	for _, text := range []string{o.Rest, o.Col3} {
-		files := map[string]bool{}
-		for _, m := range goRefRe.FindAllStringSubmatch(text, -1) {
-			files[path.Base(m[1])] = true
-		}
-		for _, name := range testNameRe.FindAllString(text, -1) {
-			if name == "TestTSWire" || name == "Test" {
-				continue
-			}
-			var hit *GoTest
-			for _, t := range ix.ByName(name) {
-				if hit == nil || files[path.Base(t.File)] && !files[path.Base(hit.File)] {
-					hit = t
-				}
-			}
-			if hit != nil {
-				return hit.File + ":" + hit.Name
-			}
-		}
-		// only a file: accept a test of it that names the title
-		for _, gf := range ix.SortedFiles() {
-			if !files[path.Base(gf.Path)] {
-				continue
-			}
-			for _, t := range gf.Tests {
-				if len(normTitle) >= MinCiteTitleLen && strings.Contains(t.Bag, " "+normTitle+" ") {
-					return gf.Path + ":" + t.Name
-				}
-			}
-		}
-	}
-	return ""
-}
-
-var stopTokens = map[string]bool{"should": true, "a": true, "the": true, "an": true, "of": true, "to": true, "is": true, "and": true, "when": true, "with": true}
-
-func tokenSet(s string) map[string]bool {
-	m := map[string]bool{}
-	for _, t := range strings.Fields(Norm(s)) {
-		if !stopTokens[t] {
-			m[t] = true
-		}
-	}
-	return m
-}
-
-func jaccard(a, b map[string]bool) (float64, int) {
-	common := 0
-	for t := range a {
-		if b[t] {
-			common++
-		}
-	}
-	u := len(a) + len(b) - common
-	if u == 0 {
-		return 0, 0
-	}
-	return float64(common) / float64(u), common
-}
-
-// matchGo applies the cite, title and sim rules.
-func matchGo(ix *GoIndex, ci *caseInfo, uniqueInPkg bool) (ref, how string) {
-	normT := ci.normT
-	needle := " " + normT + " "
-	tsBase := strings.ToLower(ci.fileTS)
-	var simBest *GoTest
-	simScore := 0.0
-	var simName string
-	ts := tokenSet(ci.title)
-	for _, gf := range ix.SortedFiles() {
-		cites := strings.Contains(gf.Text, tsBase)
-		for _, t := range gf.Tests {
-			if len(normT) >= MinCiteTitleLen && strings.Contains(t.Bag, needle) {
-				if cites {
-					return subRef(t, ci.title), HowCite
-				}
-				if len(normT) >= MinTitleLen && uniqueInPkg {
-					return subRef(t, ci.title), HowTitle
-				}
-			}
-			if uniqueInPkg && len(ts) >= SimMinCommon && !strings.Contains(ci.title, "$") && !strings.Contains(ci.title, "%") {
-				if t.nameToks == nil {
-					for _, nm := range t.Names {
-						t.nameToks = append(t.nameToks, tokenSet(nm))
-					}
-				}
-				for ni, nm := range t.Names {
-					j, common := jaccard(ts, t.nameToks[ni])
-					if common >= SimMinCommon && j >= SimThreshold && j > simScore {
-						simBest, simScore, simName = t, j, nm
-					}
-				}
-			}
-		}
-	}
-	if simBest != nil {
-		r := simBest.File + ":" + simBest.Name
-		for _, s := range simBest.Subs {
-			if s == simName {
-				r += "/" + s
-			}
-		}
-		return r, fmt.Sprintf("%s:%.2f", HowSim, simScore)
-	}
-	return "", ""
 }
 
 // subRef is the reference of a test, with the t.Run literal that names the

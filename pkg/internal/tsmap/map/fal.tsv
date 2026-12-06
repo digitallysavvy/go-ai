@@ -1,72 +1,72 @@
-#key	ts_path	chain_title	status	go_ref	how
-4c1c09268b25	packages/fal/src/fal-error.test.ts	falErrorDataSchema > should parse Fal resource exhausted error	missing		
-be89440eb857	packages/fal/src/fal-image-model.test.ts	FalImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId	missing		
-82310430bc6d	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should pass the correct parameters including size	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-619549ec164b	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should convert camelCase provider options to snake_case for API	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-8acf7cd00efa	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should accept deprecated snake_case provider options with warning	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-dc6e20fbe928	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should convert aspect ratio to size	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-1690213ada5e	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should pass headers	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-6aaf6df958cf	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should handle API errors	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-39050006c042	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > response metadata > should include timestamp, headers and modelId in response	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-dba57abf6353	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > providerMetaData > for lora	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-0f89e2f9f0e7	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > providerMetaData > for lcm	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-e3681fe8a7df	packages/fal/src/fal-image-model.test.ts	FalImageModel > constructor > should expose correct provider and model information	missing		
-026940914b33	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send edit request with files as data URI	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-5f283d6590c8	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send edit request with files and mask	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-b89c39ec9b08	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send edit request with URL-based file	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-9857b07903ac	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send edit request with base64 string data	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-13352455fcc9	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should warn when multiple files are provided	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-8af5f5a1d61e	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send files as image_urls for fal-ai/flux-2/edit	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-15509d6c32e1	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should not warn when multiple files provided with useMultipleImages	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-16b394be615b	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send single image as image_urls array when useMultipleImages is true	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-d7b5cf4d3a62	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should allow imageUrl via provider options	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-d03a82eeb324	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should allow maskUrl via provider options	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-f418d43986cf	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should parse single image response	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-5988cae08f6e	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should parse multiple images response	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-1be6f4d0e6c2	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should handle null file_name and file_size values	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-9a42e979c6af	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should handle empty timings object	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-42d176bbc665	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should handle null width and height values with images array only	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-80d190687295	packages/fal/src/fal-provider.test.ts	createFal > image > should construct an image model with default configuration	missing		
-6ad698cde03e	packages/fal/src/fal-provider.test.ts	createFal > image > should respect custom configuration options	missing		
-66e66f77581b	packages/fal/src/fal-provider.test.ts	createFal > video > should construct a video model with default configuration	missing		
-5608b8f7eb08	packages/fal/src/fal-provider.test.ts	createFal > video > should respect custom configuration options	missing		
-745ef7f02af3	packages/fal/src/fal-provider.test.ts	createFal > video > should support various video model IDs	missing		
-7f0e772ddd27	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should pass text and default output_format	covered	pkg/providers/fal/speech_model_test.go:TestFalSpeechModel_PassesTextAndDefaultOutputFormat	cite
-dc9deeaea867	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should pass headers	covered	pkg/providers/fal/speech_model_test.go:TestFalSpeechModel_PassesHeaders	cite
-31d60b70cb79	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should return audio data	covered	pkg/providers/fal/speech_model_test.go:TestFalSpeechModel_ReturnsAudioData	cite
-b7b809fddfc5	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should include response data with timestamp, modelId and headers	covered	pkg/providers/fal/speech_model_test.go:TestFalSpeechModel_ResponseMetadata	cite
-14ce128b549a	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should include warnings for unsupported settings	covered	pkg/providers/fal/speech_model_test.go:TestFalSpeechModel_WarningsForUnsupportedSettings	cite
-fbe241cc1b6e	packages/fal/src/fal-transcription-model.test.ts	doGenerate > transcription > should encode the request ID as a single URL path segment	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-a9fbf6a97301	packages/fal/src/fal-transcription-model.test.ts	doGenerate > transcription > should pass the model	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-da098f802e9c	packages/fal/src/fal-transcription-model.test.ts	doGenerate > transcription > should pass headers	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-2f0bdfb4cfe9	packages/fal/src/fal-transcription-model.test.ts	doGenerate > transcription > should extract the transcription text	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-74a99157f206	packages/fal/src/fal-transcription-model.test.ts	doGenerate > response headers > should include response data with timestamp, modelId and headers	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-59e13692d577	packages/fal/src/fal-transcription-model.test.ts	doGenerate > response metadata > should use real date when no custom date provider is specified	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-4aedf3a7398b	packages/fal/src/fal-video-model.test.ts	FalVideoModel > constructor > should expose correct provider and model information	missing		
-37b41cecc066	packages/fal/src/fal-video-model.test.ts	FalVideoModel > constructor > should support different model IDs	missing		
-830f9b48f261	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should submit to queue and return operation with responseUrl	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-2bfdbfd87eca	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass the correct request body	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-57871efc10de	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass the correct parameters including prompt	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-cc0840036128	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass seed when provided	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-3d3a64acdde6	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass seed when it is 0	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-f0b16c4ef37a	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass aspect ratio when provided	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-588f105ed65d	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should convert duration to string format	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-44c6f7c393bb	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass headers	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-5af9e8f3651f	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should return warnings array	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-5415229e6ead	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should throw error when no response URL returned	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-91987c40aa58	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should handle API errors from queue endpoint	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-0b0edae7e9f3	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should append webhookUrl as fal_webhook query parameter	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-00a2b04adaf4	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should send image_url with file data	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-fb2fac6d730a	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should send image_url with URL-based image	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-40aa653d8638	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass loop option	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-4211055137f9	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass motionStrength as motion_strength	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-731bb861b886	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass resolution option	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-40eaf76abca8	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass negativePrompt as negative_prompt	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-acb809ebba65	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass promptOptimizer as prompt_optimizer	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-72751f9a364c	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass through additional options	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-2897be1e1da2	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should return completed status with video data	missing		
-eabaebacf61d	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should return pending status when request is still in progress	missing		
-9931042b5fdf	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should include provider metadata in completed status	missing		
-0b1dbfd214ce	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should throw error when video URL is missing in completed response	missing		
-adde296d33d1	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should return error status for non-polling API errors	missing		
-605314985f3d	packages/fal/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+4c1c09268b25	packages/fal/src/fal-error.test.ts	falErrorDataSchema > should parse Fal resource exhausted error	missing			
+be89440eb857	packages/fal/src/fal-image-model.test.ts	FalImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId	missing			
+82310430bc6d	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should pass the correct parameters including size	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+619549ec164b	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should convert camelCase provider options to snake_case for API	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+8acf7cd00efa	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should accept deprecated snake_case provider options with warning	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+dc6e20fbe928	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should convert aspect ratio to size	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+1690213ada5e	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should pass headers	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+6aaf6df958cf	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > should handle API errors	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+39050006c042	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > response metadata > should include timestamp, headers and modelId in response	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+dba57abf6353	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > providerMetaData > for lora	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+0f89e2f9f0e7	packages/fal/src/fal-image-model.test.ts	FalImageModel > doGenerate > providerMetaData > for lcm	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+e3681fe8a7df	packages/fal/src/fal-image-model.test.ts	FalImageModel > constructor > should expose correct provider and model information	missing			
+026940914b33	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send edit request with files as data URI	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+5f283d6590c8	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send edit request with files and mask	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+b89c39ec9b08	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send edit request with URL-based file	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+9857b07903ac	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send edit request with base64 string data	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+13352455fcc9	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should warn when multiple files are provided	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+8af5f5a1d61e	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send files as image_urls for fal-ai/flux-2/edit	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+15509d6c32e1	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should not warn when multiple files provided with useMultipleImages	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+16b394be615b	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should send single image as image_urls array when useMultipleImages is true	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+d7b5cf4d3a62	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should allow imageUrl via provider options	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+d03a82eeb324	packages/fal/src/fal-image-model.test.ts	FalImageModel > Image Editing > should allow maskUrl via provider options	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+f418d43986cf	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should parse single image response	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+5988cae08f6e	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should parse multiple images response	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+1be6f4d0e6c2	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should handle null file_name and file_size values	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+9a42e979c6af	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should handle empty timings object	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+42d176bbc665	packages/fal/src/fal-image-model.test.ts	FalImageModel > response schema validation > should handle null width and height values with images array only	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+80d190687295	packages/fal/src/fal-provider.test.ts	createFal > image > should construct an image model with default configuration	missing			
+6ad698cde03e	packages/fal/src/fal-provider.test.ts	createFal > image > should respect custom configuration options	missing			
+66e66f77581b	packages/fal/src/fal-provider.test.ts	createFal > video > should construct a video model with default configuration	missing			
+5608b8f7eb08	packages/fal/src/fal-provider.test.ts	createFal > video > should respect custom configuration options	missing			
+745ef7f02af3	packages/fal/src/fal-provider.test.ts	createFal > video > should support various video model IDs	missing			
+7f0e772ddd27	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should pass text and default output_format	missing			
+dc9deeaea867	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should pass headers	missing			
+31d60b70cb79	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should return audio data	missing			
+b7b809fddfc5	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should include response data with timestamp, modelId and headers	missing			
+14ce128b549a	packages/fal/src/fal-speech-model.test.ts	FalSpeechModel.doGenerate > should include warnings for unsupported settings	missing			
+fbe241cc1b6e	packages/fal/src/fal-transcription-model.test.ts	doGenerate > transcription > should encode the request ID as a single URL path segment	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+a9fbf6a97301	packages/fal/src/fal-transcription-model.test.ts	doGenerate > transcription > should pass the model	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+da098f802e9c	packages/fal/src/fal-transcription-model.test.ts	doGenerate > transcription > should pass headers	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+2f0bdfb4cfe9	packages/fal/src/fal-transcription-model.test.ts	doGenerate > transcription > should extract the transcription text	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+74a99157f206	packages/fal/src/fal-transcription-model.test.ts	doGenerate > response headers > should include response data with timestamp, modelId and headers	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+59e13692d577	packages/fal/src/fal-transcription-model.test.ts	doGenerate > response metadata > should use real date when no custom date provider is specified	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+4aedf3a7398b	packages/fal/src/fal-video-model.test.ts	FalVideoModel > constructor > should expose correct provider and model information	missing			
+37b41cecc066	packages/fal/src/fal-video-model.test.ts	FalVideoModel > constructor > should support different model IDs	missing			
+830f9b48f261	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should submit to queue and return operation with responseUrl	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+2bfdbfd87eca	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass the correct request body	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+57871efc10de	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass the correct parameters including prompt	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+cc0840036128	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass seed when provided	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+3d3a64acdde6	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass seed when it is 0	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+f0b16c4ef37a	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass aspect ratio when provided	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+588f105ed65d	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should convert duration to string format	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+44c6f7c393bb	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass headers	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+5af9e8f3651f	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should return warnings array	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+5415229e6ead	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should throw error when no response URL returned	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+91987c40aa58	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should handle API errors from queue endpoint	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+0b0edae7e9f3	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should append webhookUrl as fal_webhook query parameter	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+00a2b04adaf4	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should send image_url with file data	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+fb2fac6d730a	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should send image_url with URL-based image	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+40aa653d8638	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass loop option	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+4211055137f9	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass motionStrength as motion_strength	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+731bb861b886	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass resolution option	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+40eaf76abca8	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass negativePrompt as negative_prompt	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+acb809ebba65	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass promptOptimizer as prompt_optimizer	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+72751f9a364c	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStart > should pass through additional options	covered-by-fixture	tswire:fal.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+2897be1e1da2	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should return completed status with video data	missing			
+eabaebacf61d	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should return pending status when request is still in progress	missing			
+9931042b5fdf	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should include provider metadata in completed status	missing			
+0b1dbfd214ce	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should throw error when video URL is missing in completed response	missing			
+adde296d33d1	packages/fal/src/fal-video-model.test.ts	FalVideoModel > doStatus > should return error status for non-polling API errors	missing			
+605314985f3d	packages/fal/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	

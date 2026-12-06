@@ -1,9 +1,9 @@
-#key	ts_path	chain_title	status	go_ref	how
-d14aa21a8766	packages/ai/src/test/mock-embedding-model.test.ts	MockEmbeddingModelV3 > returns array-backed embed results from the first entry	missing		
-9196a4c796a4	packages/ai/src/test/mock-embedding-model.test.ts	MockEmbeddingModelV4 > returns array-backed embed results from the first entry	missing		
-45e293048bc5	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV2 > returns array-backed generate results from the first entry	missing		
-10233b6df378	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV2 > returns array-backed stream results from the first entry	missing		
-9b149e53702b	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV3 > returns array-backed generate results from the first entry	missing		
-0c3a19c41879	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV3 > returns array-backed stream results from the first entry	missing		
-26cbaa58fa8f	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV4 > returns array-backed generate results from the first entry	missing		
-1451a2fd5b74	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV4 > returns array-backed stream results from the first entry	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+d14aa21a8766	packages/ai/src/test/mock-embedding-model.test.ts	MockEmbeddingModelV3 > returns array-backed embed results from the first entry	missing			
+9196a4c796a4	packages/ai/src/test/mock-embedding-model.test.ts	MockEmbeddingModelV4 > returns array-backed embed results from the first entry	missing			
+45e293048bc5	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV2 > returns array-backed generate results from the first entry	missing			
+10233b6df378	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV2 > returns array-backed stream results from the first entry	missing			
+9b149e53702b	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV3 > returns array-backed generate results from the first entry	missing			
+0c3a19c41879	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV3 > returns array-backed stream results from the first entry	missing			
+26cbaa58fa8f	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV4 > returns array-backed generate results from the first entry	missing			
+1451a2fd5b74	packages/ai/src/test/mock-language-model.test.ts	MockLanguageModelV4 > returns array-backed stream results from the first entry	missing			

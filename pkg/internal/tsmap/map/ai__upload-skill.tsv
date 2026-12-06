@@ -1,6 +1,6 @@
-#key	ts_path	chain_title	status	go_ref	how
-e7c0f757e902	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should delegate to api.uploadSkill	missing		
-3dacd377f455	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should return providerReference and warnings from the skills	missing		
-61e70dea3cf0	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should resolve SkillsV4 from ProviderV4 with skills() method	missing		
-ace35670708d	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should throw when ProviderV4 has no skills() method	missing		
-2516050d2e6a	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should pass providerOptions to the skills	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+e7c0f757e902	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should delegate to api.uploadSkill	missing			
+3dacd377f455	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should return providerReference and warnings from the skills	missing			
+61e70dea3cf0	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should resolve SkillsV4 from ProviderV4 with skills() method	missing			
+ace35670708d	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should throw when ProviderV4 has no skills() method	missing			
+2516050d2e6a	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should pass providerOptions to the skills	missing			

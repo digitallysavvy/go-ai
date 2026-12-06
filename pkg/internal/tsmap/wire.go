@@ -16,40 +16,101 @@ type WireInfo struct {
 	SkipLanguage bool            // language-model calls are covered elsewhere
 	SkipStream   bool            // tests that stream are skipped
 	Skip         map[string]bool // Skip keys: a test name, or "~" + a substring
+	// LanguageResults: the suite compares what language models return; without
+	// it a language call is replayed for its request only.
+	LanguageResults bool
+	// SkipResults keys: tests whose results are not compared.
+	SkipResults map[string]bool
+	// SkipModel is the static reading of the suite's SkipModel function (nil
+	// when it has none): it reports whether a model's calls are skipped.
+	SkipModel func(WireCall) bool
 }
 
-func isLanguageMethod(m string) bool { return m == "doGenerate" || m == "doStream" }
+// WireKind is the kind of a recorded call, as tsfixture.WireKind names it:
+// "" is a call the replay cannot run.
+func WireKind(c WireCall) string {
+	cls := c.Cls
+	switch {
+	case c.Method == "doEmbed":
+		return "embed"
+	case c.Method == "doRerank":
+		return "rerank"
+	case c.Method == "doDecide":
+		return "decide"
+	case c.Method == "doExtract":
+		return "extract"
+	case c.Method == "doStartBatch" || c.Method == "doGetBatchStatus" || c.Method == "doGetBatchResults" || c.Method == "doCancelBatch":
+		return "batch"
+	case (c.Method == "doStart" || c.Method == "doStatus") && strings.Contains(cls, "Video"):
+		return "video"
+	case c.Method == "doGenerate" || c.Method == "doStream":
+		switch {
+		case strings.Contains(cls, "Image"):
+			return "image"
+		case strings.Contains(cls, "Speech") && !strings.Contains(cls, "Translation"):
+			return "speech"
+		case strings.Contains(cls, "Transcription") && c.Method == "doGenerate":
+			return "transcription"
+		case strings.Contains(cls, "Video"):
+			return "video"
+		case strings.Contains(cls, "Language") || strings.Contains(cls, "Chat") || strings.Contains(cls, "Responses"):
+			return "language"
+		}
+	}
+	return ""
+}
 
-// Replays reports whether the Go suite replays the recorded test: it must
-// have a model call and an HTTP exchange, must not be in the suite's Skip
-// list, and must not be a language-model or streaming test the suite skips.
-func (w WireInfo) Replays(e WireEntry) bool {
-	if !e.Replayable || e.Controlled {
-		return false
+// NotReplayed says why the Go suite does not fully replay a recorded test
+// ("" when it does): the recording has no model call or HTTP exchange, is a
+// controlled stream, is in the suite's Skip list, has a call the replay does
+// not support, a model the suite's SkipModel skips, a language-only test of a
+// suite that skips language models or does not compare language results, a
+// streaming test the suite skips, or is in SkipResults (request only).
+func (w WireInfo) NotReplayed(e WireEntry) string {
+	if !e.Replayable {
+		return "no replayable call or HTTP exchange"
+	}
+	if e.Controlled {
+		return "controlled stream"
 	}
 	for k := range w.Skip {
 		if k == e.Test || (strings.HasSuffix(k, "*") && strings.HasPrefix(e.Test, strings.TrimSuffix(k, "*"))) ||
 			(strings.HasPrefix(k, "~") && strings.Contains(e.Test, k[1:])) {
-			return false
+			return "in the suite's Skip list"
 		}
 	}
-	allLang, anyStream := true, false
-	for _, m := range e.Methods {
-		if !isLanguageMethod(m) {
-			allLang = false
+	anyStream, allLang := false, true
+	for _, c := range e.Calls {
+		if WireKind(c) == "" {
+			return "unsupported call " + c.Method + " on " + c.Cls
 		}
-		if m == "doStream" {
+		if w.SkipModel != nil && w.SkipModel(c) {
+			return "model skipped by the suite's SkipModel"
+		}
+		if c.Method == "doStream" {
 			anyStream = true
+		}
+		if WireKind(c) != "language" {
+			allLang = false
 		}
 	}
 	if w.SkipLanguage && allLang {
-		return false
+		return "the suite skips language models"
 	}
 	if w.SkipStream && anyStream {
-		return false
+		return "the suite skips streaming tests"
 	}
-	return true
+	if w.SkipResults[e.Test] {
+		return "request only: the suite does not compare this test's results"
+	}
+	if !w.LanguageResults && allLang && len(e.Calls) > 0 {
+		return "request only: the suite does not compare language results"
+	}
+	return ""
 }
+
+// Replays reports whether the Go suite fully replays the recorded test.
+func (w WireInfo) Replays(e WireEntry) bool { return w.NotReplayed(e) == "" }
 
 func isWireSuiteType(e ast.Expr) bool {
 	sel, ok := e.(*ast.SelectorExpr)
@@ -81,6 +142,27 @@ func suiteInfo(c *ast.CompositeLit) WireInfo {
 			if id, ok := kv.Value.(*ast.Ident); ok && id.Name == "true" {
 				w.SkipLanguage = true
 			}
+		case "LanguageResults":
+			if id, ok := kv.Value.(*ast.Ident); ok && id.Name == "true" {
+				w.LanguageResults = true
+			}
+		case "SkipResults":
+			if m, ok := kv.Value.(*ast.CompositeLit); ok {
+				for _, e := range m.Elts {
+					if kv2, ok := e.(*ast.KeyValueExpr); ok {
+						if s, ok := strLit(kv2.Key); ok {
+							if w.SkipResults == nil {
+								w.SkipResults = map[string]bool{}
+							}
+							w.SkipResults[s] = true
+						}
+					}
+				}
+			}
+		case "SkipModel":
+			if fl, ok := kv.Value.(*ast.FuncLit); ok {
+				w.SkipModel = evalSkipModel(fl)
+			}
 		case "SkipStream":
 			if s, ok := strLit(kv.Value); ok && s != "" {
 				w.SkipStream = true
@@ -103,6 +185,17 @@ func suiteInfo(c *ast.CompositeLit) WireInfo {
 func (w *WireInfo) merge(o WireInfo) {
 	w.SkipLanguage = w.SkipLanguage || o.SkipLanguage
 	w.SkipStream = w.SkipStream || o.SkipStream
+	w.LanguageResults = w.LanguageResults || o.LanguageResults
+	if o.SkipModel != nil {
+		prev := w.SkipModel
+		w.SkipModel = func(c WireCall) bool { return o.SkipModel(c) || (prev != nil && prev(c)) }
+	}
+	for k := range o.SkipResults {
+		if w.SkipResults == nil {
+			w.SkipResults = map[string]bool{}
+		}
+		w.SkipResults[k] = true
+	}
 	if w.Skip == nil {
 		w.Skip = map[string]bool{}
 	}
@@ -204,4 +297,139 @@ func looksLikeSuite(c *ast.CompositeLit) bool {
 		}
 	}
 	return false
+}
+
+// evalSkipModel reads a suite's SkipModel function literal: a sequence of
+// `if <cond> { return "reason" }` statements whose conditions are built from
+// ==, !=, &&, ||, ! over m.Cls / m.Provider / m.ModelID and string literals,
+// and strings.HasPrefix / HasSuffix / Contains of those fields. A function
+// of any other shape is read as skipping every model (the safe direction:
+// the rows are not counted as replayed).
+func evalSkipModel(fl *ast.FuncLit) func(WireCall) bool {
+	type rule struct {
+		cond ast.Expr
+	}
+	var rules []rule
+	ok := true
+	for _, st := range fl.Body.List {
+		switch x := st.(type) {
+		case *ast.IfStmt:
+			if x.Else != nil || x.Init != nil || len(x.Body.List) != 1 || !returnsNonEmpty(x.Body.List[0]) {
+				ok = false
+				continue
+			}
+			rules = append(rules, rule{x.Cond})
+		case *ast.ReturnStmt: // the final `return ""`
+			if !returnsEmpty(x) {
+				ok = false
+			}
+		default:
+			ok = false
+		}
+	}
+	if !ok {
+		return func(WireCall) bool { return true }
+	}
+	return func(c WireCall) bool {
+		for _, r := range rules {
+			v, good := evalCond(r.cond, c)
+			if !good {
+				return true
+			}
+			if v {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func returnsNonEmpty(st ast.Stmt) bool {
+	r, ok := st.(*ast.ReturnStmt)
+	if !ok || len(r.Results) != 1 {
+		return false
+	}
+	s, ok := strLit(r.Results[0])
+	return ok && s != ""
+}
+
+func returnsEmpty(r *ast.ReturnStmt) bool {
+	if len(r.Results) != 1 {
+		return false
+	}
+	s, ok := strLit(r.Results[0])
+	return ok && s == ""
+}
+
+func fieldOf(e ast.Expr, c WireCall) (string, bool) {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	switch sel.Sel.Name {
+	case "Cls":
+		return c.Cls, true
+	case "Provider":
+		return c.Provider, true
+	case "ModelID":
+		return c.ModelID, true
+	}
+	return "", false
+}
+
+// evalCond evaluates the condition of a SkipModel rule; ok is false for a
+// construct it does not read.
+func evalCond(e ast.Expr, c WireCall) (v, ok bool) {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return evalCond(x.X, c)
+	case *ast.UnaryExpr:
+		if x.Op != gotoken.NOT {
+			return false, false
+		}
+		v, ok := evalCond(x.X, c)
+		return !v, ok
+	case *ast.BinaryExpr:
+		switch x.Op {
+		case gotoken.LAND, gotoken.LOR:
+			l, ok1 := evalCond(x.X, c)
+			r, ok2 := evalCond(x.Y, c)
+			if !ok1 || !ok2 {
+				return false, false
+			}
+			if x.Op == gotoken.LAND {
+				return l && r, true
+			}
+			return l || r, true
+		case gotoken.EQL, gotoken.NEQ:
+			f, ok1 := fieldOf(x.X, c)
+			lit, ok2 := strLit(x.Y)
+			if !ok1 || !ok2 {
+				return false, false
+			}
+			return (f == lit) == (x.Op == gotoken.EQL), true
+		}
+	case *ast.CallExpr:
+		sel, ok := x.Fun.(*ast.SelectorExpr)
+		if !ok || len(x.Args) != 2 {
+			return false, false
+		}
+		if id, ok := sel.X.(*ast.Ident); !ok || id.Name != "strings" {
+			return false, false
+		}
+		f, ok1 := fieldOf(x.Args[0], c)
+		lit, ok2 := strLit(x.Args[1])
+		if !ok1 || !ok2 {
+			return false, false
+		}
+		switch sel.Sel.Name {
+		case "HasPrefix":
+			return strings.HasPrefix(f, lit), true
+		case "HasSuffix":
+			return strings.HasSuffix(f, lit), true
+		case "Contains":
+			return strings.Contains(f, lit), true
+		}
+	}
+	return false, false
 }

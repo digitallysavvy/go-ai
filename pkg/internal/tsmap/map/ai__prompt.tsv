@@ -1,213 +1,213 @@
-#key	ts_path	chain_title	status	go_ref	how
-e5760a13b640	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > clones cross-realm byte views, buffers, dates, and shared references	missing		
-bae88eb9e71c	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > preserves a reference to the outer message array	missing		
-aa0b4d977e30	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > clones basic messages deeply	missing		
-3c8dbd57a70a	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > preserves URL instances while creating independent copies	missing		
-8f7292784f6d	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > clones Uint8Array and ArrayBuffer instances	missing		
-21537fe3f676	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > handles circular references in message content without crashing	missing		
-9e5087b5d2ea	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > clones Date instances	missing		
-efb618dac6b4	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > preserves own __proto__ keys without changing the prototype	missing		
-07b0a38623be	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > system message > should convert a string system message	missing		
-1bf087ba5732	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > system message > should convert a SystemModelMessage system message	missing		
-b249612edd1d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > system message > should convert an array of SystemModelMessage system messages	missing		
-789ccf926d5c	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > image parts > should download images for user image parts with URLs when model does not support image URLs	missing		
-047102c1333d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > image parts > should download images for user image parts with string URLs when model does not support image URLs	missing		
-65e1d8309cd9	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > image parts > should pass through provider reference for image parts without conversion	missing		
-e0766cded92b	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should pass through URLs when the model supports a particular URL	missing		
-534b9431d9d1	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should download the URL as an asset when the model does not support a URL	missing		
-7d0797d059ba	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should handle file parts with base64 string data	missing		
-5c78e494576d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should handle file parts with Uint8Array data	missing		
-09f88c26eeca	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should download files for user file parts with URL objects when model does not support downloads	missing		
-e16fb2bf10ac	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should download files for user file parts with string URLs when model does not support downloads	missing		
-f8bfdc303ff9	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should download files for user file parts with string URLs when model does not support the particular URL	missing		
-92d3dd2ac284	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > does not download URLs for user file parts for URL objects when model does support the URL	missing		
-f9500bf95604	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > it should default to downloading the URL when the model does not provider a supportsUrl function	missing		
-afe01f51dbac	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should handle file parts with filename	missing		
-318a285423ec	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should preserve filename when downloading file from URL	missing		
-5e6fab38c8b4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should prioritize user-provided mediaType over downloaded file mediaType	missing		
-ae22c977473f	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should use downloaded file mediaType as fallback when user provides generic mediaType	missing		
-1e64f87d3d89	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should pass through provider reference for file parts without conversion	missing		
-050d4ee48fd2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > provider options > should add provider options to messages	missing		
-2a2c938cf543	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > should download files when intermediate file cannot be downloaded	missing		
-9ee15cee6a8a	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > tool message > should combine 2 consecutive tool messages into a single tool message	missing		
-122eaf564539	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > tool message > should preserve provider options from an empty tool message when combining consecutive tool messages	missing		
-cf0e68511c3d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > tool message > should preserve provider options at tool message boundaries when combining consecutive tool messages	missing		
-a2c5e93d9f61	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > custom download function > should use custom download function to fetch URL content	missing		
-2b1282b2eb48	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > custom download function > should download URL content in tool results	missing		
-f2a70178cbc2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > custom download function > should download URL content in assistant tool results	missing		
-cd2bc6a3450d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > custom download function > should download URL content in deprecated file-url and image-url tool results	missing		
-015ac95e5d20	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > warnings > should collect the conversion warnings instead of logging them when warnings are passed	covered	pkg/ai/r100gen_steering_test.go:TestR100genConversionWarningsAreCollectedNotLogged	oldmap
-27c100d496e2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > text parts > should filter out empty text parts	missing		
-76e8f0e6ef3f	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > text parts > should pass through non-empty text parts	missing		
-d08ece5ea3be	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > image parts > should convert image string https url to URL object	missing		
-e1c03c7336c2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > image parts > should convert image string data url to base64 content	missing		
-9cdd88fbd3e4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > image parts > should prefer detected mediaType	missing		
-55d341380ef4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > file parts > should convert file string https url to URL object	missing		
-f689b3f69061	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > file parts > should convert file string data url to base64 content	missing		
-91082a8cb8a8	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > should include custom parts	covered	pkg/ai/r74_gen_test.go:TestR74Gen_CustomPartsInContent	title
-294d1f8b23d5	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > text parts > should ignore empty text parts when there are no provider options	missing		
-5d9de1a63eeb	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > text parts > should include empty text parts when there are provider options	missing		
-e88621b9ea8c	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning parts > should pass through provider options	missing		
-7208fdbdf072	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning parts > should support a mix of reasoning, redacted reasoning, and text parts	missing		
-07ece3120af7	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts with provider reference > should pass through provider reference for assistant file parts without conversion	missing		
-454a52fc6c08	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning-file parts > should convert reasoning-file part with base64 data	missing		verified-by-read
-bd730b247026	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning-file parts > should convert reasoning-file part with Uint8Array data	missing		
-e85f24bcd66c	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > tool call parts > should pass through provider options	missing		
-a73fc716d6aa	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > tool call parts > should include providerExecuted flag	missing		
-14729912a899	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > tool result parts > should include providerExecuted flag	missing		
-7780cbeae9c5	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > provider-executed tool calls and results > should include providerExecuted flag	missing		
-5f200c7325e6	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts > should convert file data correctly	missing		
-87ac43db5e96	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts > should preserve filename when present	missing		
-801f2fc67d63	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts > should handle provider options	missing		
-7c553bb846a4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should convert basic tool result message	missing		
-72b360a5aa0d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should convert tool result with provider metadata	missing		
-1a0442c0ce69	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should include error flag	missing		
-10fc0578e416	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-data and emit type: "file"	missing		
-e6779aacdf6f	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-reference and emit type: "file" with application default	missing		
-c9f2c7b3c68e	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-data and emit type: "file"	missing		
-2f0f66538485	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-url and emit type: "file" with mediaType "image"	missing		
-39586f056da9	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-file-reference and emit type: "file" with mediaType "image"	missing		
-b32ca86661a3	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-file-id with object fileId and emit type: "file" with mediaType "image"	missing		
-6d7688455561	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-id with object fileId and emit type: "file" with application default	missing		
-9d533a5fe242	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-url with mediaType	missing		
-b56fdf123cba	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-url without mediaType (inferred)	missing		
-16c150139d61	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-url without mediaType (not inferable)	missing		
-01bc3cff6dcc	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should fall back when file-url extension collides with Object.prototype (e.g. `.constructor`)	missing		
-e35c69a9cb32	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for deprecated types in assistant message tool-result content	missing		
-4425fa9a9cab	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit one DeprecationWarning per deprecated item	missing		
-bb979b2abc39	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should not emit warnings for non-deprecated content types	missing		
-e740767e5d7e	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should pass the new "file" shape through unchanged	missing		
-50f90180f650	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should include multipart content	missing		
-9255163d87e2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	legacy URL downloads in %s results > respects URL support (%s) and preserves file options	missing		
-c73ce730e73f	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	normalizes a legacy image data URL like a replacement file part	missing		
-f9ee0e12bfff	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	resolves the concrete media type of downloaded legacy %s tool content	missing		
-fa7de527d106	packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts	tool validation > should pass validation for provider-executed tools (deferred results)	missing		
-05b0d2a3aacf	packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts	tool validation > should reject an unresolved local approval (follow-up: %s)	missing		
-dd97572fa03c	packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts	tool validation > should preserve provider-executed tool-approval-response	missing		
-c3f906afcbb0	packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts	tool validation > should throw error for actual missing results	missing		
-47ae9641aeda	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > error cases > should return error type with string value when isError is true and output is string	missing		
-048b1ef4d34f	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > error cases > should return error type with JSON stringified value when isError is true and output is not string	missing		
-d467644bb269	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > error cases > should return error type with JSON stringified value for complex objects	missing		
-16551494ee27	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > tool with toModelOutput > should use tool.toModelOutput when available	missing		
-1e60a5e05743	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > tool with toModelOutput > should use tool.toModelOutput with complex output	missing		
-d339a6dab76d	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > tool with toModelOutput > should use tool.toModelOutput returning content type	missing		
-10575ef07084	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > this binding > should preserve `this` when calling a class-based tool.toModelOutput	missing		
-5054db18bc92	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > string output without toModelOutput > should return text type for string output	missing		
-56e910dc7d9f	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > string output without toModelOutput > should return text type for string output even with tool that has no toModelOutput	missing		
-7cb0e8e23b28	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > string output without toModelOutput > should return text type for empty string	missing		
-104f8881ce9d	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for object output	missing		
-62922a74e9db	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should JSON serialize object output	missing		
-789dfd6a268c	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should preserve %s properties	missing		
-9c39b9377d72	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for array output	missing		
-612132984e2d	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for number output	missing		
-eef67b648a00	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for boolean output	missing		
-55e56ebd15dd	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for null output	missing		
-d78aaa8f5976	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for complex nested object	missing		
-c182b02b4d5a	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > edge cases > should prioritize isError over tool.toModelOutput	missing		
-45fa20131996	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > edge cases > should handle undefined output in error text case	missing		
-96ffe599ba88	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > edge cases > should use null for undefined output in error json case	missing		
-2564162c06aa	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > edge cases > should use null for undefined output in non-error case	missing		
-726faa14dae5	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > arguments > should pass toolCallId to tool.toModelOutput	missing		
-1db3ef2154bd	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > arguments > should pass input to tool.toModelOutput	missing		
-d0548a5d6750	packages/ai/src/prompt/cross-realm-content.node.test.ts	cross-realm message validation > accepts tagged foreign file data: %s	missing		
-193b40e59fba	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > passes through string as-is	missing		
-f1c54c78336d	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > converts Uint8Array to base64	missing		
-6fe99c667a80	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > converts ArrayBuffer to base64	missing		
-7b3de22eb2fa	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > converts cross-realm Uint8Array to base64	missing		
-67df559ed8c4	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > converts cross-realm ArrayBuffer to base64	missing		
-3d1aec07eafe	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > preserves the bounds of a cross-realm subarray	missing		
-5c445c51aa36	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > returns Uint8Array as-is	missing		
-ccd561b7bb92	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > converts base64 string to Uint8Array	missing		
-2d93c74e42c7	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > converts ArrayBuffer to Uint8Array	missing		
-21832a461373	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > converts cross-realm Uint8Array to Uint8Array	missing		
-4db70e6c91a2	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > converts cross-realm ArrayBuffer to Uint8Array	missing		
-8f5c7cbeb71d	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a Uint8Array as { type: "data", data }	missing		
-09b8c34154fc	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a cross-realm Uint8Array as { type: "data", data }	missing		
-fdf691709bcd	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a cross-realm ArrayBuffer as { type: "data", data }	missing		
-be4bcc922cc9	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps an ArrayBuffer (converted to Uint8Array) as { type: "data", data }	missing		
-1ab5430029a6	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a base64 string that is not a URL as { type: "data", data }	missing		
-ee5012042a52	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > converts a URL string into { type: "url", url }	missing		
-faa2146f0777	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > preserves the original string when URL parsing changes a non-HTTP URI	missing		
-576b84c7d202	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > passes through a URL instance as { type: "url", url }	missing		
-75cce54bcd63	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > extracts base64 and media type from a data URL into { type: "data", data }	missing		
-92534185d2a4	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a provider reference as { type: "reference", reference }	missing		
-a7e1cda5c7e9	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: Uint8Array }	missing		
-d19ca5d66c13	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: cross-realm Uint8Array }	missing		
-89756e1def4e	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: cross-realm ArrayBuffer }	missing		
-3c6941a446ca	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: ArrayBuffer }	missing		
-1c3d8e7d0b8b	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: base64 string } that is not a URL	missing		
-08052e773015	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > rejects { type: "data", data: data URL string } — data URLs are not inline data	missing		
-87b600e06d2a	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "url", url } into { type: "url", url }	missing		
-9ff193cd037a	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > preserves the original opaque URI in a tagged URL	missing		
-bac6c3541c79	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "url", url } with data URL into base64 + mediaType	missing		
-d34264fbb409	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > passes through { type: "reference", reference }	missing		
-eba845587101	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > passes through { type: "text", text }	missing		
-1283382c519c	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy and tagged produce the same output > { type: "data", data: bytes } equals bare bytes	missing		
-84839ec43198	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy and tagged produce the same output > { type: "url", url } equals bare URL	missing		
-0505932d1abb	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy and tagged produce the same output > { type: "reference", reference } equals bare reference	missing		
-d107a5ac902d	packages/ai/src/prompt/message.test.ts	public message schemas > preserves the classic Zod surface for %s	missing		
-c39b6d2a1081	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > normalizes a typed overloaded provider error	missing		
-314649322275	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > uses provider-owned metadata without exposing the metadata wrapper as data	missing		
-51b185570170	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > normalizes a message-only "%s" provider error	missing		
-8433a32a5660	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > uses explicit status and retry metadata when available	missing		
-dd48eac66244	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > normalizes nested response failure payloads	missing		
-d7493ea438ea	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves provider type and code as separate discriminators	missing		
-024503c6fe02	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves the provider type and code when code is HTTP status %p	missing		
-79b904144d84	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > uses explicit status metadata for non-retryable provider errors	missing		
-4d82cd221828	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > uses conservative metadata for unknown message-only errors	missing		
-d54ebc8915dc	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > does not infer metadata from arbitrary provider type "%s"	missing		
-0fa1a138009e	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves existing Error instances	missing		
-de657997a1d7	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves non-AI SDK cross-realm Error instances	missing		
-26172c0c5345	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves cross-realm AI SDK errors	missing		
-9267c154006d	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves non-normalizable values	missing		
-4bc9040eae62	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > valid inputs > should not throw an error for valid settings	missing		
-0e48a7ff16fa	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > valid inputs > should allow undefined values for optional settings	missing		
-d08644d1c662	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > invalid inputs > maxOutputTokens > should throw InvalidArgumentError if maxOutputTokens is not an integer	missing		
-0761229205a1	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > invalid inputs > maxOutputTokens > should throw InvalidArgumentError if maxOutputTokens is less than 1	missing		
-6db553bfd5fc	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > invalid inputs > seed > should throw InvalidArgumentError if seed is not an integer	missing		
-2c355faeef03	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > reasoning > should pass through valid reasoning values	missing		
-4449e8fe9c21	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > reasoning > should pass through provider-default	missing		
-29d8b2536522	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > reasoning > should pass through undefined	missing		
-b1fa1c64b581	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > should return a new object with limited values	missing		
-286ae1c05c9e	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return undefined when timeout is undefined	missing		
-da1a3d204ea9	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return undefined when timeout is a number	missing		
-da3aacfd9fa8	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return undefined when toolMs is not set	missing		
-b137a3e254a2	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return toolMs when set	missing		
-4dac4f0b81c4	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return toolMs alongside other timeout values	missing		
-d16868d28327	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getTotalTimeoutMs > should return undefined when timeout is undefined	missing		
-043a65b90600	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getTotalTimeoutMs > should return the number directly when timeout is a number	missing		
-140ed80b4a6b	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getTotalTimeoutMs > should return totalMs from an object	missing		
-2ff3caf7ba90	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getTotalTimeoutMs > should return undefined when totalMs is not set	missing		
-bc685919adaf	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getStepTimeoutMs > should return undefined when timeout is undefined	missing		
-ceaa546755b9	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getStepTimeoutMs > should return undefined when timeout is a number	missing		
-dd7457a70883	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getStepTimeoutMs > should return stepMs from an object	missing		
-46d18bcdc3eb	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getFirstChunkTimeoutMs > should return undefined when timeout is undefined	missing		
-f30de5346de2	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getFirstChunkTimeoutMs > should return undefined when timeout is a number	missing		
-ea0b6d646a93	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getFirstChunkTimeoutMs > should return firstChunkMs from an object	missing		
-f4cb6c55edf5	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getChunkTimeoutMs > should return undefined when timeout is undefined	missing		
-37ef2617c725	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getChunkTimeoutMs > should return undefined when timeout is a number	missing		
-4b9dfc22c463	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getChunkTimeoutMs > should return chunkMs from an object	missing		
-9483b07c820c	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > returns auto when tool choice is not provided	missing		
-896a098bb1f5	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > handles string tool choice: none	missing		
-861cf0f9737d	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > handles object tool choice	missing		
-2006443bc18d	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > handles string tool choice: auto	missing		
-6b94d7b1184f	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > handles string tool choice: required	missing		
-2ddd45769d62	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > returns undefined when tools are not provided	missing		
-360b05c22818	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > returns all tools	missing		
-ebb4209b7df7	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > handles provider-defined tools	missing		
-5188336cb688	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > orders tools according to a partial toolOrder and appends omitted tools alphabetically	missing		
-f453efe39a48	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > preserves toolOrder entries before alphabetically sorting the remaining tools	missing		
-6f58ebf09f22	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > does not duplicate tools when toolOrder contains duplicate names	missing		
-4297bdfee339	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > passes through provider options	missing		
-659fd9bff69e	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > passes through strict mode settings	missing		
-fe30192aca74	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > passes through input examples	missing		
-48d3a0fde984	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > resolves function descriptions from toolsContext and sandbox	missing		
-d9691a5e3667	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should throw InvalidPromptError when messages contain a system message by default	missing		
-2a221109c9ea	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should throw InvalidPromptError when prompt messages contain a system message by default	missing		
-4e09e14a8304	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should allow system messages in messages when allowSystemInMessages is true	missing		
-7d47c9bdcb39	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should allow system messages in prompt messages when allowSystemInMessages is true	missing		
-4f78e2fb695b	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should throw InvalidPromptError when messages array is empty	missing		
-50d822da1fce	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should support SystemModelMessage instructions	missing		
-075cd3c16028	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should support array of SystemModelMessage instructions	missing		
-c8d8850ba36a	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should fall back to system when instructions is not defined	missing		
-5f6909ea8ad8	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should prefer instructions over system	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+e5760a13b640	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > clones cross-realm byte views, buffers, dates, and shared references	missing			
+bae88eb9e71c	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > preserves a reference to the outer message array	missing			
+aa0b4d977e30	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > clones basic messages deeply	missing			
+3c8dbd57a70a	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > preserves URL instances while creating independent copies	missing			
+8f7292784f6d	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > clones Uint8Array and ArrayBuffer instances	missing			
+21537fe3f676	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > handles circular references in message content without crashing	missing			
+9e5087b5d2ea	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > clones Date instances	missing			
+efb618dac6b4	packages/ai/src/prompt/clone-model-message.test.ts	cloneModelMessages > preserves own __proto__ keys without changing the prototype	missing			
+07b0a38623be	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > system message > should convert a string system message	missing			
+1bf087ba5732	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > system message > should convert a SystemModelMessage system message	missing			
+b249612edd1d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > system message > should convert an array of SystemModelMessage system messages	missing			
+789ccf926d5c	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > image parts > should download images for user image parts with URLs when model does not support image URLs	missing			
+047102c1333d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > image parts > should download images for user image parts with string URLs when model does not support image URLs	missing			
+65e1d8309cd9	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > image parts > should pass through provider reference for image parts without conversion	missing			
+e0766cded92b	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should pass through URLs when the model supports a particular URL	missing			
+534b9431d9d1	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should download the URL as an asset when the model does not support a URL	missing			
+7d0797d059ba	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should handle file parts with base64 string data	missing			
+5c78e494576d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should handle file parts with Uint8Array data	missing			
+09f88c26eeca	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should download files for user file parts with URL objects when model does not support downloads	missing			
+e16fb2bf10ac	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should download files for user file parts with string URLs when model does not support downloads	missing			
+f8bfdc303ff9	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should download files for user file parts with string URLs when model does not support the particular URL	missing			
+92d3dd2ac284	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > does not download URLs for user file parts for URL objects when model does support the URL	missing			
+f9500bf95604	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > it should default to downloading the URL when the model does not provider a supportsUrl function	missing			
+afe01f51dbac	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should handle file parts with filename	missing			
+318a285423ec	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should preserve filename when downloading file from URL	missing			
+5e6fab38c8b4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should prioritize user-provided mediaType over downloaded file mediaType	missing			
+ae22c977473f	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should use downloaded file mediaType as fallback when user provides generic mediaType	missing			
+1e64f87d3d89	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > file parts > should pass through provider reference for file parts without conversion	missing			
+050d4ee48fd2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > provider options > should add provider options to messages	missing			
+2a2c938cf543	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > user message > should download files when intermediate file cannot be downloaded	missing			
+9ee15cee6a8a	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > tool message > should combine 2 consecutive tool messages into a single tool message	missing			
+122eaf564539	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > tool message > should preserve provider options from an empty tool message when combining consecutive tool messages	missing			
+cf0e68511c3d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > tool message > should preserve provider options at tool message boundaries when combining consecutive tool messages	missing			
+a2c5e93d9f61	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > custom download function > should use custom download function to fetch URL content	missing			
+2b1282b2eb48	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > custom download function > should download URL content in tool results	missing			
+f2a70178cbc2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > custom download function > should download URL content in assistant tool results	missing			
+cd2bc6a3450d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > custom download function > should download URL content in deprecated file-url and image-url tool results	missing			
+015ac95e5d20	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelPrompt > warnings > should collect the conversion warnings instead of logging them when warnings are passed	covered	pkg/ai/r100gen_steering_test.go:TestR100genConversionWarningsAreCollectedNotLogged	oldmap:named	
+27c100d496e2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > text parts > should filter out empty text parts	missing			
+76e8f0e6ef3f	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > text parts > should pass through non-empty text parts	missing			
+d08ece5ea3be	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > image parts > should convert image string https url to URL object	missing			
+e1c03c7336c2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > image parts > should convert image string data url to base64 content	missing			
+9cdd88fbd3e4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > image parts > should prefer detected mediaType	missing			
+55d341380ef4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > file parts > should convert file string https url to URL object	missing			
+f689b3f69061	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > user message > file parts > should convert file string data url to base64 content	missing			
+91082a8cb8a8	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > should include custom parts	missing			
+294d1f8b23d5	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > text parts > should ignore empty text parts when there are no provider options	missing			
+5d9de1a63eeb	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > text parts > should include empty text parts when there are provider options	missing			
+e88621b9ea8c	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning parts > should pass through provider options	missing			
+7208fdbdf072	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning parts > should support a mix of reasoning, redacted reasoning, and text parts	missing			
+07ece3120af7	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts with provider reference > should pass through provider reference for assistant file parts without conversion	missing			
+454a52fc6c08	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning-file parts > should convert reasoning-file part with base64 data	missing		verified-by-read	
+bd730b247026	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning-file parts > should convert reasoning-file part with Uint8Array data	missing			
+e85f24bcd66c	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > tool call parts > should pass through provider options	missing			
+a73fc716d6aa	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > tool call parts > should include providerExecuted flag	missing			
+14729912a899	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > tool result parts > should include providerExecuted flag	missing			
+7780cbeae9c5	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > provider-executed tool calls and results > should include providerExecuted flag	missing			
+5f200c7325e6	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts > should convert file data correctly	missing			
+87ac43db5e96	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts > should preserve filename when present	missing			
+801f2fc67d63	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts > should handle provider options	missing			
+7c553bb846a4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should convert basic tool result message	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	sim:0.80	
+72b360a5aa0d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should convert tool result with provider metadata	missing			
+1a0442c0ce69	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should include error flag	missing			
+10fc0578e416	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-data and emit type: "file"	missing			
+e6779aacdf6f	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-reference and emit type: "file" with application default	missing			
+c9f2c7b3c68e	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-data and emit type: "file"	missing			
+2f0f66538485	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-url and emit type: "file" with mediaType "image"	missing			
+39586f056da9	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-file-reference and emit type: "file" with mediaType "image"	missing			
+b32ca86661a3	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-file-id with object fileId and emit type: "file" with mediaType "image"	missing			
+6d7688455561	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-id with object fileId and emit type: "file" with application default	missing			
+9d533a5fe242	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-url with mediaType	missing			
+b56fdf123cba	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-url without mediaType (inferred)	missing			
+16c150139d61	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-url without mediaType (not inferable)	missing			
+01bc3cff6dcc	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should fall back when file-url extension collides with Object.prototype (e.g. `.constructor`)	missing			
+e35c69a9cb32	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for deprecated types in assistant message tool-result content	missing			
+4425fa9a9cab	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit one DeprecationWarning per deprecated item	missing			
+bb979b2abc39	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should not emit warnings for non-deprecated content types	missing			
+e740767e5d7e	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should pass the new "file" shape through unchanged	missing			
+50f90180f650	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should include multipart content	missing			
+9255163d87e2	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	legacy URL downloads in %s results > respects URL support (%s) and preserves file options	missing			
+c73ce730e73f	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	normalizes a legacy image data URL like a replacement file part	missing			
+f9ee0e12bfff	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	resolves the concrete media type of downloaded legacy %s tool content	missing			
+fa7de527d106	packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts	tool validation > should pass validation for provider-executed tools (deferred results)	missing			
+05b0d2a3aacf	packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts	tool validation > should reject an unresolved local approval (follow-up: %s)	missing			
+dd97572fa03c	packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts	tool validation > should preserve provider-executed tool-approval-response	missing			
+c3f906afcbb0	packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts	tool validation > should throw error for actual missing results	missing			
+47ae9641aeda	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > error cases > should return error type with string value when isError is true and output is string	missing			
+048b1ef4d34f	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > error cases > should return error type with JSON stringified value when isError is true and output is not string	missing			
+d467644bb269	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > error cases > should return error type with JSON stringified value for complex objects	missing			
+16551494ee27	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > tool with toModelOutput > should use tool.toModelOutput when available	missing			
+1e60a5e05743	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > tool with toModelOutput > should use tool.toModelOutput with complex output	missing			
+d339a6dab76d	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > tool with toModelOutput > should use tool.toModelOutput returning content type	missing			
+10575ef07084	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > this binding > should preserve `this` when calling a class-based tool.toModelOutput	missing			
+5054db18bc92	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > string output without toModelOutput > should return text type for string output	missing			
+56e910dc7d9f	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > string output without toModelOutput > should return text type for string output even with tool that has no toModelOutput	missing			
+7cb0e8e23b28	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > string output without toModelOutput > should return text type for empty string	missing			
+104f8881ce9d	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for object output	missing			
+62922a74e9db	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should JSON serialize object output	missing			
+789dfd6a268c	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should preserve %s properties	missing			
+9c39b9377d72	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for array output	missing			
+612132984e2d	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for number output	missing			
+eef67b648a00	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for boolean output	missing			
+55e56ebd15dd	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for null output	missing			
+d78aaa8f5976	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > non-string output without toModelOutput > should return json type for complex nested object	missing			
+c182b02b4d5a	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > edge cases > should prioritize isError over tool.toModelOutput	missing			
+45fa20131996	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > edge cases > should handle undefined output in error text case	missing			
+96ffe599ba88	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > edge cases > should use null for undefined output in error json case	missing			
+2564162c06aa	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > edge cases > should use null for undefined output in non-error case	missing			
+726faa14dae5	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > arguments > should pass toolCallId to tool.toModelOutput	missing			
+1db3ef2154bd	packages/ai/src/prompt/create-tool-model-output.test.ts	createToolModelOutput > arguments > should pass input to tool.toModelOutput	missing			
+d0548a5d6750	packages/ai/src/prompt/cross-realm-content.node.test.ts	cross-realm message validation > accepts tagged foreign file data: %s	missing			
+193b40e59fba	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > passes through string as-is	missing			
+f1c54c78336d	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > converts Uint8Array to base64	missing			
+6fe99c667a80	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > converts ArrayBuffer to base64	missing			
+7b3de22eb2fa	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > converts cross-realm Uint8Array to base64	missing			
+67df559ed8c4	packages/ai/src/prompt/data-content.test.ts	convertDataContentToBase64String > converts cross-realm ArrayBuffer to base64	missing			
+3d1aec07eafe	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > preserves the bounds of a cross-realm subarray	missing			
+5c445c51aa36	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > returns Uint8Array as-is	missing			
+ccd561b7bb92	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > converts base64 string to Uint8Array	missing			
+2d93c74e42c7	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > converts ArrayBuffer to Uint8Array	missing			
+21832a461373	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > converts cross-realm Uint8Array to Uint8Array	missing			
+4db70e6c91a2	packages/ai/src/prompt/data-content.test.ts	convertDataContentToUint8Array > converts cross-realm ArrayBuffer to Uint8Array	missing			
+8f5c7cbeb71d	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a Uint8Array as { type: "data", data }	missing			
+09b8c34154fc	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a cross-realm Uint8Array as { type: "data", data }	missing			
+fdf691709bcd	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a cross-realm ArrayBuffer as { type: "data", data }	missing			
+be4bcc922cc9	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps an ArrayBuffer (converted to Uint8Array) as { type: "data", data }	missing			
+1ab5430029a6	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a base64 string that is not a URL as { type: "data", data }	missing			
+ee5012042a52	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > converts a URL string into { type: "url", url }	missing			
+faa2146f0777	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > preserves the original string when URL parsing changes a non-HTTP URI	missing			
+576b84c7d202	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > passes through a URL instance as { type: "url", url }	missing			
+75cce54bcd63	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > extracts base64 and media type from a data URL into { type: "data", data }	missing			
+92534185d2a4	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy bare shapes > wraps a provider reference as { type: "reference", reference }	missing			
+a7e1cda5c7e9	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: Uint8Array }	missing			
+d19ca5d66c13	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: cross-realm Uint8Array }	missing			
+89756e1def4e	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: cross-realm ArrayBuffer }	missing			
+3c6941a446ca	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: ArrayBuffer }	missing			
+1c3d8e7d0b8b	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "data", data: base64 string } that is not a URL	missing			
+08052e773015	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > rejects { type: "data", data: data URL string } — data URLs are not inline data	missing			
+87b600e06d2a	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "url", url } into { type: "url", url }	missing			
+9ff193cd037a	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > preserves the original opaque URI in a tagged URL	missing			
+bac6c3541c79	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "url", url } with data URL into base64 + mediaType	missing			
+d34264fbb409	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > passes through { type: "reference", reference }	missing			
+eba845587101	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > tagged shapes > passes through { type: "text", text }	missing			
+1283382c519c	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy and tagged produce the same output > { type: "data", data: bytes } equals bare bytes	missing			
+84839ec43198	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy and tagged produce the same output > { type: "url", url } equals bare URL	missing			
+0505932d1abb	packages/ai/src/prompt/file-part-data.test.ts	convertToLanguageModelV4FilePart > legacy and tagged produce the same output > { type: "reference", reference } equals bare reference	missing			
+d107a5ac902d	packages/ai/src/prompt/message.test.ts	public message schemas > preserves the classic Zod surface for %s	missing			
+c39b6d2a1081	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > normalizes a typed overloaded provider error	missing			
+314649322275	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > uses provider-owned metadata without exposing the metadata wrapper as data	missing			
+51b185570170	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > normalizes a message-only "%s" provider error	missing			
+8433a32a5660	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > uses explicit status and retry metadata when available	missing			
+dd48eac66244	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > normalizes nested response failure payloads	missing			
+d7493ea438ea	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves provider type and code as separate discriminators	missing			
+024503c6fe02	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves the provider type and code when code is HTTP status %p	missing			
+79b904144d84	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > uses explicit status metadata for non-retryable provider errors	missing			
+4d82cd221828	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > uses conservative metadata for unknown message-only errors	missing			
+d54ebc8915dc	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > does not infer metadata from arbitrary provider type "%s"	missing			
+0fa1a138009e	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves existing Error instances	missing			
+de657997a1d7	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves non-AI SDK cross-realm Error instances	missing			
+26172c0c5345	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves cross-realm AI SDK errors	missing			
+9267c154006d	packages/ai/src/prompt/normalize-stream-provider-error.test.ts	normalizeStreamProviderError > preserves non-normalizable values	missing			
+4bc9040eae62	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > valid inputs > should not throw an error for valid settings	missing			
+0e48a7ff16fa	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > valid inputs > should allow undefined values for optional settings	missing			
+d08644d1c662	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > invalid inputs > maxOutputTokens > should throw InvalidArgumentError if maxOutputTokens is not an integer	missing			
+0761229205a1	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > invalid inputs > maxOutputTokens > should throw InvalidArgumentError if maxOutputTokens is less than 1	missing			
+6db553bfd5fc	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > invalid inputs > seed > should throw InvalidArgumentError if seed is not an integer	missing			
+2c355faeef03	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > reasoning > should pass through valid reasoning values	missing			
+4449e8fe9c21	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > reasoning > should pass through provider-default	missing			
+29d8b2536522	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > reasoning > should pass through undefined	missing			
+b1fa1c64b581	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	prepareLanguageModelCallOptions > should return a new object with limited values	missing			
+286ae1c05c9e	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return undefined when timeout is undefined	missing			
+da1a3d204ea9	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return undefined when timeout is a number	missing			
+da3aacfd9fa8	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return undefined when toolMs is not set	missing			
+b137a3e254a2	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return toolMs when set	missing			
+4dac4f0b81c4	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getToolTimeoutMs > should return toolMs alongside other timeout values	missing			
+d16868d28327	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getTotalTimeoutMs > should return undefined when timeout is undefined	missing			
+043a65b90600	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getTotalTimeoutMs > should return the number directly when timeout is a number	missing			
+140ed80b4a6b	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getTotalTimeoutMs > should return totalMs from an object	missing			
+2ff3caf7ba90	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getTotalTimeoutMs > should return undefined when totalMs is not set	missing			
+bc685919adaf	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getStepTimeoutMs > should return undefined when timeout is undefined	missing			
+ceaa546755b9	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getStepTimeoutMs > should return undefined when timeout is a number	missing			
+dd7457a70883	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getStepTimeoutMs > should return stepMs from an object	missing			
+46d18bcdc3eb	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getFirstChunkTimeoutMs > should return undefined when timeout is undefined	missing			
+f30de5346de2	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getFirstChunkTimeoutMs > should return undefined when timeout is a number	missing			
+ea0b6d646a93	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getFirstChunkTimeoutMs > should return firstChunkMs from an object	missing			
+f4cb6c55edf5	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getChunkTimeoutMs > should return undefined when timeout is undefined	missing			
+37ef2617c725	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getChunkTimeoutMs > should return undefined when timeout is a number	missing			
+4b9dfc22c463	packages/ai/src/prompt/prepare-language-model-call-options.test.ts	timeout helpers (from request-options) > getChunkTimeoutMs > should return chunkMs from an object	missing			
+9483b07c820c	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > returns auto when tool choice is not provided	missing			
+896a098bb1f5	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > handles string tool choice: none	missing			
+861cf0f9737d	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > handles object tool choice	missing			
+2006443bc18d	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > handles string tool choice: auto	missing			
+6b94d7b1184f	packages/ai/src/prompt/prepare-tool-choice.test.ts	prepareToolChoice > handles string tool choice: required	missing			
+2ddd45769d62	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > returns undefined when tools are not provided	missing			
+360b05c22818	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > returns all tools	missing			
+ebb4209b7df7	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > handles provider-defined tools	missing			
+5188336cb688	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > orders tools according to a partial toolOrder and appends omitted tools alphabetically	missing			
+f453efe39a48	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > preserves toolOrder entries before alphabetically sorting the remaining tools	missing			
+6f58ebf09f22	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > does not duplicate tools when toolOrder contains duplicate names	missing			
+4297bdfee339	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > passes through provider options	missing			
+659fd9bff69e	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > passes through strict mode settings	missing			
+fe30192aca74	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > passes through input examples	missing			
+48d3a0fde984	packages/ai/src/prompt/prepare-tools.test.ts	prepareTools > resolves function descriptions from toolsContext and sandbox	missing			
+d9691a5e3667	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should throw InvalidPromptError when messages contain a system message by default	missing			
+2a221109c9ea	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should throw InvalidPromptError when prompt messages contain a system message by default	missing			
+4e09e14a8304	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should allow system messages in messages when allowSystemInMessages is true	missing			
+7d47c9bdcb39	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should allow system messages in prompt messages when allowSystemInMessages is true	missing			
+4f78e2fb695b	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should throw InvalidPromptError when messages array is empty	missing			
+50d822da1fce	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should support SystemModelMessage instructions	missing			
+075cd3c16028	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should support array of SystemModelMessage instructions	missing			
+c8d8850ba36a	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should fall back to system when instructions is not defined	missing			
+5f6909ea8ad8	packages/ai/src/prompt/standardize-prompt.test.ts	standardizePrompt > should prefer instructions over system	missing			

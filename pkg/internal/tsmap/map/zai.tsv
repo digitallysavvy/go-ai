@@ -1,17 +1,17 @@
-#key	ts_path	chain_title	status	go_ref	how
-d007314924d7	packages/zai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing		
-cb132a611594	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > maps Z.AI provider options and omits unsupported standard options	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-7a63dc143bc7	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > implements toolChoice none by omitting tools	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-15afeff35433	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > validates Z.AI provider options	covered	pkg/providers/zai/language_model_test.go:TestDoGenerateValidatesZaiProviderOptions	cite
-0cc56f366389	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > parses text, reasoning, tool calls, cached usage, and finish reason	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-3ac674c22871	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > maps the %s finish reason	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-dbe164f679b7	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > streams reasoning, text, usage, raw chunks, and tool-stream options	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-653aa84fa1ac	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > streams incremental tool-call arguments	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-066b4b5c7031	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > parses the documented Z.AI error envelope	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-a7b460ca4119	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > serializes and restores provider-specific model behavior	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-f0cea479a58d	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > exports constrained provider option types	missing		
-20f201f6bd37	packages/zai/src/zai-provider.test.ts	createZai > creates callable, languageModel, and chat models	missing		
-069695edf453	packages/zai/src/zai-provider.test.ts	createZai > uses the default endpoint, bearer authentication, and user agent	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-fbd2d6b6f590	packages/zai/src/zai-provider.test.ts	createZai > reads the API key from ZAI_API_KEY by default	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-03b6d72c4f20	packages/zai/src/zai-provider.test.ts	createZai > uses custom settings and removes a trailing slash from baseURL	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-f7fb681283a3	packages/zai/src/zai-provider.test.ts	createZai > throws NoSuchModelError for unsupported model types	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+d007314924d7	packages/zai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+cb132a611594	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > maps Z.AI provider options and omits unsupported standard options	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+7a63dc143bc7	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > implements toolChoice none by omitting tools	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+15afeff35433	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > validates Z.AI provider options	missing			
+0cc56f366389	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > parses text, reasoning, tool calls, cached usage, and finish reason	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+3ac674c22871	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > maps the %s finish reason	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+dbe164f679b7	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > streams reasoning, text, usage, raw chunks, and tool-stream options	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+653aa84fa1ac	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > streams incremental tool-call arguments	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+066b4b5c7031	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > parses the documented Z.AI error envelope	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+a7b460ca4119	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > serializes and restores provider-specific model behavior	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+f0cea479a58d	packages/zai/src/zai-chat-language-model.test.ts	ZaiChatLanguageModel > exports constrained provider option types	missing			
+20f201f6bd37	packages/zai/src/zai-provider.test.ts	createZai > creates callable, languageModel, and chat models	missing			
+069695edf453	packages/zai/src/zai-provider.test.ts	createZai > uses the default endpoint, bearer authentication, and user agent	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+fbd2d6b6f590	packages/zai/src/zai-provider.test.ts	createZai > reads the API key from ZAI_API_KEY by default	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+03b6d72c4f20	packages/zai/src/zai-provider.test.ts	createZai > uses custom settings and removes a trailing slash from baseURL	covered-by-fixture	tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+f7fb681283a3	packages/zai/src/zai-provider.test.ts	createZai > throws NoSuchModelError for unsupported model types	missing			

@@ -1,6 +1,8 @@
 package tsmap
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,77 +28,213 @@ func problemsText(r Report) string {
 	return b.String()
 }
 
-func TestCheckRules(t *testing.T) {
+// plantRoot builds a small repository tree for the checker: Go tests in good
+// and bad shapes, a docs file with one anchor, a case file with a loader, and
+// a TS-wire recording with its suite.
+func plantRoot(t *testing.T) string {
 	root := t.TempDir()
-	writeFile(t, root, "pkg/x/a_test.go", `package x
+	writeFile(t, root, docsDir+"/known-differences.mdx", "# Known differences\n\n## A documented thing\n")
+	writeFile(t, root, "pkg/ai/ok_test.go", `package ai
 
 import "testing"
 
-func TestFoo(t *testing.T) {
+func TestOK(t *testing.T) {
 	t.Run("sub one", func(t *testing.T) {})
 }
+
+func TestSkipped(t *testing.T) {
+	t.Skip("not now")
+}
+
+func TestEmpty(t *testing.T) {}
 `)
-	snap := []Row{
-		{Key: "k1", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > covered ok"},
-		{Key: "k2", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > covered with sub"},
-		{Key: "k3", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > covered bad test"},
-		{Key: "k4", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > covered bad sub"},
-		{Key: "k5", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > na short"},
-		{Key: "k6", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > na fine"},
-		{Key: "k7", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > missing allowed"},
-		{Key: "k8", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > missing not allowed"},
-		{Key: "k9", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > no row"},
-		{Key: "k10", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > covered missing file"},
-		{Key: "k11", Path: "packages/react/src/a.test.ts", ChainTitle: "d > out of scope"},
-		{Key: "k12", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > allowed but covered"},
-	}
-	m := []Row{
-		{Key: "k1", Path: snap[0].Path, ChainTitle: snap[0].ChainTitle, Status: StatusCovered, Ref: "pkg/x/a_test.go:TestFoo"},
-		{Key: "k2", Path: snap[1].Path, ChainTitle: snap[1].ChainTitle, Status: StatusCovered, Ref: "pkg/x/a_test.go:TestFoo/sub one"},
-		{Key: "k3", Path: snap[2].Path, ChainTitle: snap[2].ChainTitle, Status: StatusCovered, Ref: "pkg/x/a_test.go:TestBar"},
-		{Key: "k4", Path: snap[3].Path, ChainTitle: snap[3].ChainTitle, Status: StatusCovered, Ref: "pkg/x/a_test.go:TestFoo/nope"},
-		{Key: "k5", Path: snap[4].Path, ChainTitle: snap[4].ChainTitle, Status: StatusNA, Ref: "js only"},
-		{Key: "k6", Path: snap[5].Path, ChainTitle: snap[5].ChainTitle, Status: StatusNA, Ref: "ReadableStream tee mechanics exist only in JS"},
-		{Key: "k7", Path: snap[6].Path, ChainTitle: snap[6].ChainTitle, Status: StatusMissing},
-		{Key: "k8", Path: snap[7].Path, ChainTitle: snap[7].ChainTitle, Status: StatusMissing},
-		{Key: "k10", Path: snap[9].Path, ChainTitle: snap[9].ChainTitle, Status: StatusCovered, Ref: "pkg/x/gone_test.go:TestFoo"},
-		{Key: "k12", Path: snap[11].Path, ChainTitle: snap[11].ChainTitle, Status: StatusCovered, Ref: "pkg/x/a_test.go:TestFoo"},
-		{Key: "zz", Path: "packages/ai/src/a.test.ts", ChainTitle: "d > row without a case", Status: StatusMissing},
-	}
-	allow := map[string]string{"k7": "p", "k12": "p", "gone": "p"}
-	rep := Check(CheckInput{Root: root, Snap: snap, Map: m, Allow: allow, ScopeOK: InScope})
-	got := problemsText(rep)
-	for _, want := range []string{
-		"k3: covered row cites pkg/x/a_test.go:TestBar",
-		`k4: covered row cites pkg/x/a_test.go:TestFoo with sub-test "nope"`,
-		"k5: not-applicable row needs a reason",
-		"k8: missing TS test case not in the allow list",
-		"k9: TS case has no map row",
-		"k10: covered row cites pkg/x/gone_test.go",
-		"zz: map row has no TS case",
-		"k12: allow row is now covered",
-		"gone: allow row has no map row",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing problem %q in:\n%s", want, got)
+	writeFile(t, root, "pkg/ai/tagged_test.go", "//go:build integration\n\npackage ai\n\nimport \"testing\"\n\nfunc TestTagged(t *testing.T) { t.Log(1) }\n")
+	writeFile(t, root, "pkg/ai/other_windows_test.go", "package ai\n\nimport \"testing\"\n\nfunc TestWindowsOnly(t *testing.T) { t.Log(1) }\n")
+	writeFile(t, root, "pkg/x/other_test.go", "package x\n\nimport \"testing\"\n\nfunc TestOther(t *testing.T) { t.Log(1) }\n")
+	writeFile(t, root, "pkg/providers/zai/loader_test.go", `package zai
+
+import "testing"
+
+func TestLoadsA(t *testing.T) { _ = "testdata/tscases/a.json.gz" }
+func TestLoadsB(t *testing.T) { _ = "testdata/tscases/b.json.gz" }
+func TestSkipMap(t *testing.T) {
+	_ = "testdata/tscases/a.json.gz"
+	_ = map[string]string{"skipped by map": "why"}
+}
+`)
+	gz := func(rel, content string) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, compress(t, []byte(content)), 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
-	for _, bad := range []string{"k1:", "k2:", "k6:", "k7:", "k11:"} {
-		if strings.Contains(got, bad) {
-			t.Errorf("unexpected problem %q in:\n%s", bad, got)
-		}
+	gz("pkg/providers/zai/testdata/tscases/a.json.gz", `[{"test":"case one","topDescribe":"D","call":{"a":1},"response":{"kind":"json"},"asserts":[{}]},`+
+		`{"test":"dropped","topDescribe":"D","call":null,"response":null,"asserts":[]},`+
+		`{"test":"skipped by map","topDescribe":"D","call":{"a":1},"response":{"kind":"json"},"asserts":[{}]}]`)
+	gz("pkg/providers/testdata/tswire/zai.jsonl.gz",
+		`{"file":"src/a.test.ts","test":"D > wire one","calls":[{"method":"doEmbed","model":{"cls":"ZaiEmbeddingModel"}}],"http":[{"response":{"type":"json"}}]}`+"\n"+
+			`{"file":"src/a.test.ts","test":"D > wire skipped","calls":[{"method":"doEmbed","model":{"cls":"ZaiEmbeddingModel"}}],"http":[{"response":{"type":"json"}}]}`+"\n")
+	writeFile(t, root, "pkg/providers/ts_wire_registry_test.go", `package providers_test
+
+var wireSuites = map[string]tsfixture.WireSuite{
+	"zai": {LanguageResults: true, Skip: map[string]string{"D > wire skipped": "why"}},
+}
+`)
+	writeFile(t, root, "pkg/providers/ts_wire_test.go", "package providers_test\n\nimport \"testing\"\n\nfunc TestTSWire(t *testing.T) { t.Log(1) }\n")
+	return root
+}
+
+type plant struct {
+	name string
+	row  Row
+	want string // substring of the expected problem; "" = must pass
+}
+
+func zaiRow(key, status, ref string) Row {
+	return Row{Key: key, Path: "packages/zai/src/a.test.ts", ChainTitle: "D > " + key, Status: status, Ref: ref, How: "test"}
+}
+
+func TestCheckRejectsWrongRows(t *testing.T) {
+	root := plantRoot(t)
+	aiRow := func(key, status, ref string) Row {
+		return Row{Key: key, Path: "packages/ai/src/a.test.ts", ChainTitle: "D > " + key, Status: status, Ref: ref, How: "test"}
 	}
-	if rep.Counts["ai"][StatusCovered] != 6 || rep.Counts["ai"][StatusMissing] != 3 {
-		t.Errorf("counts = %v", rep.Counts["ai"])
+	na := func(key, reason string) Row { return aiRow(key, StatusNA, reason) }
+	plants := []plant{
+		{"good test", aiRow("good", StatusCovered, "pkg/ai/ok_test.go:TestOK"), ""},
+		{"good sub-test", aiRow("goodsub", StatusCovered, "pkg/ai/ok_test.go:TestOK/sub one"), ""},
+		{"P1 unconditional skip", aiRow("p1", StatusCovered, "pkg/ai/ok_test.go:TestSkipped"), "empty or starts with an unconditional skip"},
+		{"P1 empty body", aiRow("p1b", StatusCovered, "pkg/ai/ok_test.go:TestEmpty"), "empty or starts with an unconditional skip"},
+		{"P2 build tag", aiRow("p2", StatusCovered, "pkg/ai/tagged_test.go:TestTagged"), "does not build"},
+		{"P2 file-name suffix", aiRow("p2b", StatusCovered, "pkg/ai/other_windows_test.go:TestWindowsOnly"), "does not build"},
+		{"P3 outside the package's directories", aiRow("p3", StatusCovered, "pkg/x/other_test.go:TestOther"), "outside the Go directories"},
+		{"P3 cross-package reason without a directive", func() Row {
+			r := aiRow("p3b", StatusCovered, "pkg/x/other_test.go:TestOther")
+			r.Xpkg = "intended, honest, long enough reason"
+			return r
+		}(), "carries no"},
+		{"missing test", aiRow("m1", StatusCovered, "pkg/ai/ok_test.go:TestNope"), "no such Test function"},
+		{"missing sub-test", aiRow("m2", StatusCovered, "pkg/ai/ok_test.go:TestOK/nope"), "no t.Run literal"},
+		{"P10 arbitrary n/a text", na("p10", "this reason is long enough but has no code"), "must start with one of the codes"},
+		{"n/a code without text", na("na1", "js-runtime short"), "free text"},
+		{"n/a good", na("na2", "js-runtime the JS prototype chain has no Go counterpart"), ""},
+		{"n/a documented anchor exists", na("na3", "documented-difference:a-documented-thing the docs list this difference"), ""},
+		{"n/a documented anchor missing", na("na4", "documented-difference:no-such-anchor the docs list this difference"), "does not exist"},
+		{"n/a no-go-counterpart needs a path", na("na5", "no-go-counterpart documented nowhere at all in the repo"), "needs the repo path"},
+		{"n/a no-go-counterpart path exists", na("na6", "no-go-counterpart:pkg/x/other_test.go the area has no Go counterpart"), ""},
+		{"n/a no-go-counterpart path missing", na("na7", "no-go-counterpart:pkg/none.go the area has no Go counterpart"), "no such file"},
+		{"P5 tscases loader does not load the file", zaiRow("case one", StatusFixture, "tscases:pkg/providers/zai/testdata/tscases/a.json.gz@pkg/providers/zai/loader_test.go:TestLoadsB"), "does not load"},
+		{"tscases good", zaiRow("case one", StatusFixture, "tscases:pkg/providers/zai/testdata/tscases/a.json.gz@pkg/providers/zai/loader_test.go:TestLoadsA"), ""},
+		{"tscases case the replay drops", zaiRow("dropped", StatusFixture, "tscases:pkg/providers/zai/testdata/tscases/a.json.gz@pkg/providers/zai/loader_test.go:TestLoadsA"), "never runs this case"},
+		{"tscases case in the loader's skip map", zaiRow("skipped by map", StatusFixture, "tscases:pkg/providers/zai/testdata/tscases/a.json.gz@pkg/providers/zai/loader_test.go:TestSkipMap"), "skip map"},
+		{"P4 recording in the suite's skip list", zaiRow("wire skipped", StatusFixture, "tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire"), "has no replayable test"},
+		{"tswire good", zaiRow("wire one", StatusFixture, "tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire"), ""},
+	}
+	// each plant is checked on its own, so one wrong row cannot hide another
+	for _, p := range plants {
+		p := p
+		t.Run(p.name, func(t *testing.T) {
+			snap := []Row{{Key: p.row.Key, Path: p.row.Path, ChainTitle: p.row.ChainTitle}}
+			if p.row.How == "test" && strings.HasPrefix(p.row.Ref, "tswire:") {
+				p.row.How = HowFixture
+			}
+			ceil := map[string]int{TSPackage(p.row.Path): 0}
+			rep := Check(CheckInput{Root: root, Snap: snap, Map: []Row{p.row}, Allow: map[string]string{}, ScopeOK: InScope, Ceilings: ceil})
+			got := problemsText(rep)
+			if p.want == "" && got != "" {
+				t.Fatalf("a correct row was rejected:\n%s", got)
+			}
+			if p.want != "" && !strings.Contains(got, p.want) {
+				t.Fatalf("plant slipped: want a problem containing %q, got:\n%s", p.want, got)
+			}
+		})
 	}
 }
 
-func TestCheckFlagsMapRowForOutOfScopePackage(t *testing.T) {
-	snap := []Row{{Key: "k", Path: "packages/react/src/a.test.ts", ChainTitle: "x"}}
-	m := []Row{{Key: "k", Path: "packages/react/src/a.test.ts", ChainTitle: "x", Status: StatusMissing}}
-	got := problemsText(Check(CheckInput{Root: t.TempDir(), Snap: snap, Map: m, Allow: map[string]string{"k": ""}, ScopeOK: InScope}))
-	if !strings.Contains(got, "without a Go counterpart") {
-		t.Fatalf("got %q", got)
+func TestCheckPlantsOfTheBacklog(t *testing.T) {
+	root := plantRoot(t)
+	mk := func(key, status string) (Row, Row) {
+		s := Row{Key: key, Path: "packages/ai/src/a.test.ts", ChainTitle: "D > " + key}
+		m := s
+		m.Status = status
+		if status == StatusCovered {
+			m.Ref = "pkg/ai/ok_test.go:TestOK"
+		}
+		return s, m
+	}
+	s1, m1 := mk("a1", StatusMissing)
+	s2, m2 := mk("a2", StatusMissing)
+	s3, m3 := mk("a3", StatusCovered)
+	snap := []Row{s1, s2, s3}
+	rows := []Row{m1, m2, m3}
+	base := func() CheckInput {
+		return CheckInput{Root: root, Snap: snap, Map: rows, ScopeOK: InScope,
+			Allow: map[string]string{"a1": "p", "a2": "p"}, Ceilings: map[string]int{"ai": 2}}
+	}
+	if got := problemsText(Check(base())); got != "" {
+		t.Fatalf("a consistent map failed:\n%s", got)
+	}
+	// P8: an allow row for a covered case
+	in := base()
+	in.Allow = map[string]string{"a1": "p", "a2": "p", "a3": "p"}
+	if got := problemsText(Check(in)); !strings.Contains(got, "a3: allow row is now covered") {
+		t.Errorf("P8 slipped:\n%s", got)
+	}
+	// P9: a covered case turned into a missing one and added to the allow
+	// list: the allow list grows beyond the package ceiling and the base
+	in = base()
+	in.Map = []Row{m1, m2, {Key: "a3", Path: s3.Path, ChainTitle: s3.ChainTitle, Status: StatusMissing}}
+	in.Allow = map[string]string{"a1": "p", "a2": "p", "a3": "p"}
+	got := problemsText(Check(in))
+	if !strings.Contains(got, "above its ceiling 2") {
+		t.Errorf("P9 slipped (ceiling):\n%s", got)
+	}
+	in.Ceilings = map[string]int{"ai": 3} // the ceiling was raised with it
+	in.AllowBase = map[string]string{"a1": "p", "a2": "p"}
+	if got := problemsText(Check(in)); !strings.Contains(got, "a3: allow list grew") {
+		t.Errorf("P9 slipped (merge base):\n%s", got)
+	}
+	// a package without a ceiling cannot hold missing rows
+	in = base()
+	in.Ceilings = map[string]int{}
+	if got := problemsText(Check(in)); !strings.Contains(got, "above its ceiling 0") {
+		t.Errorf("a package without a ceiling passed:\n%s", got)
+	}
+	// P6 duplicate key, P7 row without a case, case without a row
+	in = base()
+	in.Map = append(append([]Row{}, rows...), m1, Row{Key: "zz", Path: s1.Path, ChainTitle: "D > nope", Status: StatusMissing})
+	got = problemsText(Check(in))
+	for _, want := range []string{"duplicate map row", "zz: map row has no TS case"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("plant slipped: %q in\n%s", want, got)
+		}
+	}
+	in = base()
+	in.Map = rows[:2]
+	if got := problemsText(Check(in)); !strings.Contains(got, "a3: TS case has no map row") {
+		t.Errorf("a case without a row slipped:\n%s", got)
+	}
+}
+
+func TestVerifyPinRejectsAnEditedSnapshot(t *testing.T) {
+	rows := RowsFromCases(ExtractFile("packages/x/src/a.test.ts", "it('a', () => {});\nit('b', () => {});\n"))
+	enc := EncodeSnapshot("deadbeef", rows)
+	sum := sha256.Sum256(enc)
+	pin := hex.EncodeToString(sum[:])
+	if err := VerifyPin(enc, pin, 2); err != nil {
+		t.Fatalf("the pinned snapshot was rejected: %v", err)
+	}
+	// P11: a case removed and the header hash and count recomputed: the body
+	// and the header agree, only the pin in Go source catches it
+	edited := EncodeSnapshot("deadbeef", rows[:1])
+	if _, err := DecodeSnapshot(edited); err != nil {
+		t.Fatalf("the edited snapshot must be self-consistent for this plant: %v", err)
+	}
+	if err := VerifyPin(edited, pin, 2); err == nil {
+		t.Fatal("P11 slipped: a consistently edited snapshot passed the pin")
 	}
 }
 
@@ -131,27 +269,39 @@ func TestBuildMatchesByCiteTitleAndSimilarity(t *testing.T) {
 
 import "testing"
 
-// Ports zai-chat.test.ts "should keep the reasoning content after tool calls".
-func TestCited(t *testing.T) {}
-
-func TestSimilar(t *testing.T) {
-	t.Run("reject an empty prompt before sending", func(t *testing.T) {})
+// Ports zai-chat.test.ts.
+func TestCited(t *testing.T) {
+	t.Run("should keep the reasoning content after tool calls", func(t *testing.T) {})
 }
+
+// A comment that holds the title verbatim does not count: should send the temperature setting to the endpoint.
+func TestCommentOnly(t *testing.T) {}
 `)
 	writeFile(t, root, "pkg/providers/zai/b_test.go", `package zai
 
 import "testing"
 
-// A title long enough to be found verbatim: should send the temperature setting to the endpoint.
-func TestUncited(t *testing.T) {}
+func TestUncited(t *testing.T) {
+	t.Run("should handle the long unique title of the provider", func(t *testing.T) {})
+}
+
+func TestSimilar(t *testing.T) {
+	t.Run("reject empty prompt before sending now", func(t *testing.T) {})
+}
+
+func TestNegated(t *testing.T) {
+	t.Run("should include the filename when it is provided", func(t *testing.T) {})
+}
 `)
 	mk := func(ct string) Row {
 		return Row{Key: Key("packages/zai/src/zai-chat.test.ts", ct, 1), Path: "packages/zai/src/zai-chat.test.ts", ChainTitle: ct}
 	}
 	rows := []Row{
 		mk("D > should keep the reasoning content after tool calls"),
-		mk("D > should send the temperature setting to the endpoint"),
+		mk("D > should handle the long unique title of the provider"),
 		mk("D > should reject an empty prompt before sending"),
+		mk("D > should send the temperature setting to the endpoint"),
+		mk("D > should not include the filename when it is not provided"),
 		mk("D > nothing like it in Go"),
 	}
 	out, err := Build(BuildInput{Rows: rows, GoRoot: root})
@@ -159,33 +309,227 @@ func TestUncited(t *testing.T) {}
 		t.Fatal(err)
 	}
 	want := []struct{ status, how, ref string }{
-		{StatusCovered, HowCite, "pkg/providers/zai/a_test.go:TestCited"},
-		{StatusCovered, HowTitle, "pkg/providers/zai/b_test.go:TestUncited"},
-		{StatusCovered, "sim", "pkg/providers/zai/a_test.go:TestSimilar/reject an empty prompt before sending"},
+		{StatusCovered, HowCite, "pkg/providers/zai/a_test.go:TestCited/should keep the reasoning content after tool calls"},
+		{StatusCovered, HowTitle, "pkg/providers/zai/b_test.go:TestUncited/should handle the long unique title of the provider"},
+		{StatusCovered, "sim", "pkg/providers/zai/b_test.go:TestSimilar/reject empty prompt before sending now"},
+		{StatusMissing, "", ""},
+		{StatusMissing, "", ""}, // sim must not match across a negation
 		{StatusMissing, "", ""},
 	}
 	for i, w := range want {
 		if out[i].Status != w.status || !strings.HasPrefix(out[i].How, w.how) || out[i].Ref != w.ref {
-			t.Errorf("row %d = %+v, want %+v", i, out[i], w)
+			t.Errorf("row %d (%s) = %+v, want %+v", i, rows[i].ChainTitle, out[i], w)
 		}
 	}
 }
 
+func TestBuildDirectiveCiteHasPrecedence(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "pkg/providers/zai/a_test.go", `package zai
+
+import "testing"
+
+// TS: zai/src/zai-chat.test.ts :: D > first case
+func TestPorts(t *testing.T) {
+	// TS: zai/src/zai-chat.test.ts :: D > second case
+	t.Run("any name at all", func(t *testing.T) {})
+}
+
+// TS: zai/src/zai-chat.test.ts :: D > cross package
+func TestSkippedPort(t *testing.T) {
+	t.Skip("later")
+}
+`)
+	writeFile(t, root, "pkg/ai/b_test.go", `package ai
+
+import "testing"
+
+// TS: zai/src/zai-chat.test.ts :: D > cross package
+func TestElsewhere(t *testing.T) { t.Log(1) }
+`)
+	mk := func(ct string) Row {
+		return Row{Key: Key("packages/zai/src/zai-chat.test.ts", ct, 1), Path: "packages/zai/src/zai-chat.test.ts", ChainTitle: ct}
+	}
+	rows := []Row{mk("D > first case"), mk("D > second case"), mk("D > cross package"), mk("D > no comment")}
+	out, err := Build(BuildInput{Rows: rows, GoRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out[0].Ref != "pkg/providers/zai/a_test.go:TestPorts" || out[0].How != HowCite || out[0].Xpkg != "" {
+		t.Errorf("function directive: %+v", out[0])
+	}
+	if out[1].Ref != "pkg/providers/zai/a_test.go:TestPorts/any name at all" {
+		t.Errorf("t.Run directive: %+v", out[1])
+	}
+	if out[2].Ref != "pkg/ai/b_test.go:TestElsewhere" || out[2].Xpkg == "" {
+		t.Errorf("a directive outside the package's directories must be covered with a cross-package reason, and a skipped test must not count: %+v", out[2])
+	}
+	if out[3].Status != StatusMissing {
+		t.Errorf("row without a comment: %+v", out[3])
+	}
+}
+
+func TestLooseNormalisation(t *testing.T) {
+	cases := [][2]string{
+		{"should reject an invalid prompt", "rejects an invalid prompt"},
+		{"should handle %s values", "handles values"},
+		{"Maps ${x} to y", "map to y"},
+	}
+	for _, c := range cases {
+		if NormLoose(c[0]) != NormLoose(c[1]) {
+			t.Errorf("NormLoose(%q) = %q, NormLoose(%q) = %q", c[0], NormLoose(c[0]), c[1], NormLoose(c[1]))
+		}
+	}
+	if NormLoose("should include a filename") == NormLoose("should not include a filename") {
+		t.Error("negation must not normalise away")
+	}
+}
+
+func TestGoModelFlags(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "pkg/a_test.go", `package a
+
+import "testing"
+
+var pkgSkip = map[string]string{"from a package var": "why"}
+
+func TestRuns(t *testing.T) {
+	tsfixture.Run(t, nil, nil, pkgSkip)
+	_ = map[string]string{"inline key": "why"}
+	for _, c := range []struct{ name string; n int }{{"positional table title", 1}} {
+		_ = c
+	}
+}
+
+func TestSkips(t *testing.T) { t.Skipf("x %d", 1) }
+func TestReturns(t *testing.T) { return }
+func TestConditional(t *testing.T) {
+	if testing.Short() {
+		t.Skip("short")
+	}
+	t.Log(1)
+}
+`)
+	gf, err := ParseGoFile(root, "pkg/a_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]*GoTest{}
+	for _, x := range gf.Tests {
+		by[x.Name] = x
+	}
+	if !by["TestRuns"].Usable || !by["TestRuns"].UsesRun || by["TestRuns"].UsesRunFn {
+		t.Errorf("TestRuns = %+v", by["TestRuns"])
+	}
+	for _, k := range []string{"from a package var", "inline key"} {
+		if !by["TestRuns"].SkipKeys[k] {
+			t.Errorf("skip key %q missing: %v", k, by["TestRuns"].SkipKeys)
+		}
+	}
+	found := false
+	for _, n := range by["TestRuns"].Names {
+		if n == "positional table title" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("a positional table title is not indexed")
+	}
+	for _, n := range []string{"TestSkips", "TestReturns"} {
+		if by[n].Usable {
+			t.Errorf("%s must not be usable", n)
+		}
+	}
+	if !by["TestConditional"].Usable {
+		t.Error("a conditional skip must stay usable")
+	}
+}
+
+func TestCaseEntryRunsIn(t *testing.T) {
+	apiCase := CaseEntry{HasCall: true, RespOK: true, HasAsserts: true}
+	fnCase := CaseEntry{HasAsserts: true}
+	dropped := CaseEntry{HasCall: true, RespOK: false}
+	run := &GoTest{UsesRun: true}
+	fn := &GoTest{UsesRunFn: true}
+	both := &GoTest{UsesRun: true, UsesRunFn: true}
+	for _, c := range []struct {
+		e    CaseEntry
+		t    *GoTest
+		want bool
+	}{{apiCase, run, true}, {fnCase, run, false}, {fnCase, fn, true}, {fnCase, both, true}, {dropped, run, false}, {dropped, both, false}} {
+		if got, _ := c.e.RunsIn(c.t); got != c.want {
+			t.Errorf("RunsIn(%+v, %+v) = %v, want %v", c.e, c.t, got, c.want)
+		}
+	}
+}
+
+func TestSkipModelIsReadFromSource(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "pkg/providers/ts_wire_registry_test.go", `package providers_test
+
+func init() {
+	wireSuites["google"] = tsfixture.WireSuite{
+		SkipModel: func(m tsfixture.WireModel) string {
+			if strings.HasPrefix(m.Provider, "google.vertex") {
+				return "replayed elsewhere"
+			}
+			return ""
+		},
+		SkipResults: map[string]string{"A > only the request": "why"},
+	}
+	wireSuites["bedrock"] = tsfixture.WireSuite{
+		LanguageResults: true,
+		SkipModel: func(m tsfixture.WireModel) string {
+			if m.Cls != "Chat" && m.Cls != "Image" {
+				return "elsewhere"
+			}
+			return ""
+		},
+	}
+	wireSuites["odd"] = tsfixture.WireSuite{LanguageResults: true, SkipModel: func(m tsfixture.WireModel) string { return helper(m) }}
+}
+`)
+	w, err := WireSuites(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(cls, prov string) WireEntry {
+		return WireEntry{Test: "A > t", Replayable: true, Calls: []WireCall{{"doEmbed", cls, prov, "m"}}}
+	}
+	if w["google"].Replays(call("X", "google.vertex.embedding")) || w["google"].Replays(WireEntry{Test: "A > only the request", Replayable: true, Calls: []WireCall{{"doEmbed", "X", "google", "m"}}}) {
+		t.Error("google: the vertex model and the SkipResults test must not count as replayed")
+	}
+	if !w["bedrock"].Replays(call("Chat", "p")) || w["bedrock"].Replays(call("Other", "p")) {
+		t.Error("bedrock SkipModel not read")
+	}
+	if w["odd"].Replays(call("Chat", "p")) {
+		t.Error("an unreadable SkipModel must skip everything")
+	}
+	lang := WireEntry{Test: "A > t", Replayable: true, Calls: []WireCall{{"doGenerate", "XLanguageModel", "p", "m"}}}
+	if w["google"].Replays(lang) != true {
+		// google has no LanguageResults here, so a language-only test is request only
+		t.Log("google language test is request only, as designed")
+	}
+	if reason := (WireInfo{}).NotReplayed(lang); !strings.Contains(reason, "request only") {
+		t.Errorf("a suite without LanguageResults replays a language test for its request only: %q", reason)
+	}
+}
+
 func TestWireReplays(t *testing.T) {
-	e := WireEntry{Test: "A > b", Replayable: true, Methods: []string{"doGenerate"}}
-	if !(WireInfo{}).Replays(e) {
+	e := WireEntry{Test: "A > b", Replayable: true, Methods: []string{"doGenerate"}, Calls: []WireCall{{"doGenerate", "XLanguageModel", "p", "m"}}}
+	if !(WireInfo{LanguageResults: true}).Replays(e) {
 		t.Error("plain entry must replay")
 	}
-	if (WireInfo{SkipLanguage: true}).Replays(e) {
+	if (WireInfo{SkipLanguage: true, LanguageResults: true}).Replays(e) {
 		t.Error("SkipLanguage must skip a language-only test")
 	}
-	if (WireInfo{SkipStream: true}).Replays(WireEntry{Replayable: true, Methods: []string{"doStream"}}) {
+	if (WireInfo{SkipStream: true, LanguageResults: true}).Replays(WireEntry{Replayable: true, Calls: []WireCall{{"doStream", "XLanguageModel", "p", "m"}}}) {
 		t.Error("SkipStream must skip a streaming test")
 	}
-	if (WireInfo{Skip: map[string]bool{"~> b": true}}).Replays(e) {
+	if (WireInfo{LanguageResults: true, Skip: map[string]bool{"~> b": true}}).Replays(e) {
 		t.Error("a ~ skip key must skip by substring")
 	}
-	if (WireInfo{Skip: map[string]bool{"A *": true}}).Replays(WireEntry{Test: "A > b", Replayable: true}) {
+	if (WireInfo{LanguageResults: true, Skip: map[string]bool{"A *": true}}).Replays(WireEntry{Test: "A > b", Replayable: true, Calls: []WireCall{{"doEmbed", "X", "p", "m"}}}) {
 		t.Error("a trailing * skip key must skip by prefix")
 	}
 	if (WireInfo{}).Replays(WireEntry{Replayable: true, Controlled: true}) || (WireInfo{}).Replays(WireEntry{}) {

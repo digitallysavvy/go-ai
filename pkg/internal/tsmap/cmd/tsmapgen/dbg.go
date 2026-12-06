@@ -87,3 +87,23 @@ func hasTitle(rows []tsmap.Row, o tsmap.OldRow) bool {
 	}
 	return false
 }
+
+// why lists the Go tests of a TS package that carry the given title as a
+// name, with the flags that decide whether the matcher may use them.
+func why(pkg, title string) error {
+	ix, err := tsmap.LoadGoIndex(".", tsmap.Scope[pkg])
+	if err != nil {
+		return err
+	}
+	want := tsmap.NormLoose(title)
+	for _, f := range ix.SortedFiles() {
+		for _, t := range f.Tests {
+			for i, n := range t.Names {
+				if i > 0 && tsmap.NormLoose(n) == want {
+					fmt.Printf("%s:%s name=%q usable=%v skipped=%v buildOK=%v\n", t.File, t.Name, n, t.Usable, t.Skipped, f.BuildOK)
+				}
+			}
+		}
+	}
+	return nil
+}

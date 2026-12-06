@@ -1,61 +1,61 @@
-#key	ts_path	chain_title	status	go_ref	how
-9318442394e8	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > seeds realpath and resolves chained symlinks	missing		
-abca398b1f88	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > keeps commands available while providing realpath on $name	missing		
-b5c25fadf8e2	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > bootstraps caller-provided sandboxes without replacing realpath	missing		
-e614e8bb69c3	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > preserves a registered realpath command without a filesystem stub	missing		
-e687475c4f1c	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > preserves trailing newlines in symlink targets	missing		
-492970f095d6	packages/sandbox-just-bash/src/just-bash-network-sandbox-session.test.ts	JustBashNetworkSandboxSession > rejects getPortEndpoint because ports are unsupported	missing		
-7cddf98298ac	packages/sandbox-just-bash/src/just-bash-network-sandbox-session.test.ts	JustBashNetworkSandboxSession > keeps getPortUrl as a compatibility wrapper	missing		
-7614d02974bb	packages/sandbox-just-bash/src/just-bash-network-sandbox-session.test.ts	JustBashNetworkSandboxSession > delegates destroy to stop	missing		
-0ae23efd7a16	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > description > mentions the current working directory	missing		
-3426a90066f1	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > returns capped prefixes and full lengths after completing the command	not-applicable	port wave 1 no just-bash sandbox twin in Go (port-tools: N/A) [port1 refresh, TS a457990a33]	oldmap
-76c7a67e9ea8	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > preserves code-unit truncation with a cap	not-applicable	port wave 1 no just-bash sandbox twin in Go (port-tools: N/A) [port1 refresh, TS a457990a33]	oldmap
-eeca7bc14b50	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > returns stdout, stderr, and exitCode	missing		
-ad00b97765c9	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > honours workingDirectory	missing		
-088dd84d1e36	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > resolves a relative workingDirectory against the sandbox cwd	missing		
-13d2762ea0db	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > makes per-command environment variables available	missing		
-c8870f9e99ac	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > throws when abortSignal is already aborted	missing		
-6bc912424117	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > writes and reads text files	missing		
-71b2f76d8e7d	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > resolves relative paths against the sandbox cwd	missing		
-0fb1e340f95e	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > returns null when reading a missing file	missing		
-0f68b87af6a5	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > round-trips binary payloads	missing		
-d3e72d529597	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > writeFile and readFile stream through the VFS	missing		
-c2a627539307	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat returns the type and size of a file	missing		
-31b7115b5017	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat returns directory for a directory	missing		
-17be5327566e	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat follows symbolic links	missing		
-159693463be5	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat returns null for a missing path	missing		
-c0f4ed79d0de	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory lists entries with their types	missing		
-551f2d765e44	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat returns null for a broken symbolic link	missing		
-658baa0d8b1a	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory lists a directory through a symbolic link	missing		
-363044ad4022	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory returns null for a broken symbolic link	missing		
-14c111b59a9b	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory falls back to lstat without readdirWithFileTypes	missing		
-c427756ae549	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory returns null for a missing directory	missing		
-2cf9343f6033	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory rejects for a file	missing		
-dd04b816ac70	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > writeTextFile rejects for a directory and keeps its contents	missing		
-bfad822b96a2	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile deletes a file	missing		
-e182ed7250ae	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile deletes a broken symbolic link	missing		
-d9ffe61cb98f	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > path methods reject when the signal is already aborted	missing		
-514bdb3ab639	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile returns false for a missing file	missing		
-ef89a0352426	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile rejects for a directory	missing		
-45e11f268c18	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile rejects for a directory whose name contains "not found"	missing		
-3c5cf15274c8	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile rejects for a symbolic link to a directory with a trailing slash	missing		
-b23ac12c64b1	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile deletes a symbolic link to a directory but not the directory	missing		
-70087735c997	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > rejects writable stdin before setup or command execution	missing		
-3dee6845a807	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > omits stdin when the option is %s	missing		
-e714a3fbc23c	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > preserves a pre-aborted signal when writable stdin is requested	missing		
-c1f08b8b9f8b	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > installs realpath before starting the first process	missing		
-c53f6151610e	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > streams stdout and stderr and resolves wait() with exit code	missing		
-d92c6603e935	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > makes per-command environment variables available	missing		
-d2277378cee7	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > shares the VFS with file operations	missing		
-50931b7c91fa	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > non-zero exit codes are surfaced via wait()	missing		
-36cdde7e476d	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > kill() terminates the process	missing		
-4907a74c7c85	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > abortSignal aborts a running process	missing		
-bb416da44974	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > prepares every new sandbox after installing realpath	missing		
-7cc6330634ca	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > adapts native sessions synchronously and delegates lifecycle calls	missing		
-b150c3052d39	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > installs realpath on first use of a native basic or network adaptation	missing		
-4fa8496ea240	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > does not replace a native realpath command	missing		
-3667412070b8	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > rejects a supplied native sandbox in the async creator	missing		
-8cf355a89b43	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > accepts a custom ID as an in-process label without native lookup	missing		
-2624415f757b	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > reports that reattaching by ID is unsupported	missing		
-86dca1c40132	packages/sandbox-just-bash/src/utils.test.ts	ensureRealpath > prepares a sandbox only once across concurrent calls	missing		
-7a06653356f5	packages/sandbox-just-bash/src/utils.test.ts	ensureRealpath > retries after preparation fails	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+9318442394e8	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > seeds realpath and resolves chained symlinks	missing			
+abca398b1f88	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > keeps commands available while providing realpath on $name	missing			
+b5c25fadf8e2	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > bootstraps caller-provided sandboxes without replacing realpath	missing			
+e614e8bb69c3	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > preserves a registered realpath command without a filesystem stub	missing			
+e687475c4f1c	packages/sandbox-just-bash/src/just-bash-legacy-sandbox-provider.test.ts	JustBashSandboxProvider > preserves trailing newlines in symlink targets	missing			
+492970f095d6	packages/sandbox-just-bash/src/just-bash-network-sandbox-session.test.ts	JustBashNetworkSandboxSession > rejects getPortEndpoint because ports are unsupported	missing			
+7cddf98298ac	packages/sandbox-just-bash/src/just-bash-network-sandbox-session.test.ts	JustBashNetworkSandboxSession > keeps getPortUrl as a compatibility wrapper	missing			
+7614d02974bb	packages/sandbox-just-bash/src/just-bash-network-sandbox-session.test.ts	JustBashNetworkSandboxSession > delegates destroy to stop	missing			
+0ae23efd7a16	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > description > mentions the current working directory	missing			
+3426a90066f1	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > returns capped prefixes and full lengths after completing the command	missing			
+76c7a67e9ea8	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > preserves code-unit truncation with a cap	missing			
+eeca7bc14b50	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > returns stdout, stderr, and exitCode	missing			
+ad00b97765c9	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > honours workingDirectory	missing			
+088dd84d1e36	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > resolves a relative workingDirectory against the sandbox cwd	missing			
+13d2762ea0db	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > makes per-command environment variables available	missing			
+c8870f9e99ac	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > run > throws when abortSignal is already aborted	missing			
+6bc912424117	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > writes and reads text files	missing			
+71b2f76d8e7d	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > resolves relative paths against the sandbox cwd	missing			
+0fb1e340f95e	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > returns null when reading a missing file	missing			
+0f68b87af6a5	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > round-trips binary payloads	missing			
+d3e72d529597	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > file I/O > writeFile and readFile stream through the VFS	missing			
+c2a627539307	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat returns the type and size of a file	missing			
+31b7115b5017	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat returns directory for a directory	missing			
+17be5327566e	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat follows symbolic links	missing			
+159693463be5	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat returns null for a missing path	missing			
+c0f4ed79d0de	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory lists entries with their types	missing			
+551f2d765e44	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > stat returns null for a broken symbolic link	missing			
+658baa0d8b1a	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory lists a directory through a symbolic link	missing			
+363044ad4022	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory returns null for a broken symbolic link	missing			
+14c111b59a9b	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory falls back to lstat without readdirWithFileTypes	missing			
+c427756ae549	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory returns null for a missing directory	missing			
+2cf9343f6033	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > listDirectory rejects for a file	missing			
+dd04b816ac70	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > writeTextFile rejects for a directory and keeps its contents	missing			
+bfad822b96a2	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile deletes a file	missing			
+e182ed7250ae	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile deletes a broken symbolic link	missing			
+d9ffe61cb98f	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > path methods reject when the signal is already aborted	missing			
+514bdb3ab639	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile returns false for a missing file	missing			
+ef89a0352426	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile rejects for a directory	missing			
+45e11f268c18	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile rejects for a directory whose name contains "not found"	missing			
+3c5cf15274c8	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile rejects for a symbolic link to a directory with a trailing slash	missing			
+b23ac12c64b1	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > path methods > deleteFile deletes a symbolic link to a directory but not the directory	missing			
+70087735c997	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > rejects writable stdin before setup or command execution	missing			
+3dee6845a807	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > omits stdin when the option is %s	missing			
+e714a3fbc23c	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > preserves a pre-aborted signal when writable stdin is requested	missing			
+c1f08b8b9f8b	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > installs realpath before starting the first process	missing			
+c53f6151610e	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > streams stdout and stderr and resolves wait() with exit code	missing			
+d92c6603e935	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > makes per-command environment variables available	missing			
+d2277378cee7	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > shares the VFS with file operations	missing			
+50931b7c91fa	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > non-zero exit codes are surfaced via wait()	missing			
+36cdde7e476d	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > kill() terminates the process	missing			
+4907a74c7c85	packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts	JustBashSandboxSession > spawn > abortSignal aborts a running process	missing			
+bb416da44974	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > prepares every new sandbox after installing realpath	missing			
+7cc6330634ca	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > adapts native sessions synchronously and delegates lifecycle calls	missing			
+b150c3052d39	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > installs realpath on first use of a native basic or network adaptation	missing			
+4fa8496ea240	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > does not replace a native realpath command	missing			
+3667412070b8	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > rejects a supplied native sandbox in the async creator	missing			
+8cf355a89b43	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > accepts a custom ID as an in-process label without native lookup	missing			
+2624415f757b	packages/sandbox-just-bash/src/just-bash-sandbox.test.ts	new just-bash sandbox sessions > reports that reattaching by ID is unsupported	missing			
+86dca1c40132	packages/sandbox-just-bash/src/utils.test.ts	ensureRealpath > prepares a sandbox only once across concurrent calls	missing			
+7a06653356f5	packages/sandbox-just-bash/src/utils.test.ts	ensureRealpath > retries after preparation fails	missing			

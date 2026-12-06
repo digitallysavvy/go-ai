@@ -1,62 +1,62 @@
-#key	ts_path	chain_title	status	go_ref	how
-d1c464579f57	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > supports callback approval without interrupting	missing		
-ad1108037665	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > replays completed calls without repeating their side effects	covered	pkg/codemode/approval_continuation_test.go:TestContinueCodeModeApproval_ReplaysCompletedCallsWithoutRepeatingSideEffects	cite
-0ffeb47b21df	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > denies an approval without executing the pending tool	covered	pkg/codemode/approval_continuation_test.go:TestContinueCodeModeApproval_DeniesWithoutExecutingPendingTool	cite
-b5a7d48ed694	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > rejects interrupt envelopes that do not match the signed ledger	covered	pkg/codemode/approval_continuation_test.go:TestIsCodeModeApprovalInterrupt_RejectsForgedInterrupt	cite
-08a6e282c29b	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > exposes run approval batches one at a time	covered	pkg/codemode/approval_continuation_test.go:TestContinueCodeModeApproval_PromiseAllBatchesBothCallsTogether	cite
-70d037aa5aac	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > supports generic host interruptions	covered	pkg/codemode/continuation_test.go:TestContinueCodeModeInterrupt_GenericHostInterruption	cite
-f172cd7b8020	packages/code-mode/src/core.test.ts	core execution > runs JavaScript and returns a JSON value	missing		
-e2690d74d5f1	packages/code-mode/src/core.test.ts	core execution > returns undefined when the script has no return value	missing		
-9da71da11bfc	packages/code-mode/src/core.test.ts	core execution > strips simple TypeScript annotations	covered	pkg/codemode/strip_types_test.go:TestStripTypeScriptAnnotations_TSCoreTests/strips simple TypeScript annotations	cite
-96d51e2ce35a	packages/code-mode/src/core.test.ts	core execution > strips interface and satisfies syntax from snippets	covered	pkg/codemode/strip_types_test.go:TestStripTypeScriptAnnotations_TSCoreTests/strips interface and satisfies syntax from snippets	cite
-ba94e04d31d1	packages/code-mode/src/core.test.ts	core execution > exposes JSON parse and stringify in the sandbox	missing		
-f5535dbe9bf9	packages/code-mode/src/core.test.ts	core execution > creates a fresh global scope for each invocation	missing		
-22f2c0e415d6	packages/code-mode/src/core.test.ts	core execution > handles many rapid independent invocations	missing		
-ab84c2ffa200	packages/code-mode/src/e2e/code-mode-haiku.e2e.test.ts	uses code mode to project only needed fields from larger tool responses	missing		
-737029e38e2a	packages/code-mode/src/e2e/code-mode-haiku.e2e.test.ts	uses code mode with a nested host tool whose name is not a JavaScript identifier	missing		
-4df535dda5ea	packages/code-mode/src/e2e/code-mode-haiku.e2e.test.ts	uses code mode over two turns to assemble a compact quote from several tools	missing		
-e83408a1a0bc	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > fails clearly for unknown tools	missing		
-382e22b763db	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > fails clearly for tools without execute	missing		
-70de644d0c23	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > validates tool input before execute	missing		
-2df27cb3980c	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > does not execute tools that require approval	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_DoesNotExecuteToolsThatRequireApproval	cite
-d78053caed5c	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > sanitizes tool throws	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_SanitizesToolThrows	cite
-c62266c49807	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > names the tool for unawaited calls	covered	pkg/codemode/r87c_carry_test.go:TestR87ccarryDetachedNamesTheToolForUnawaitedCalls	oldmap
-13e96b278c97	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > names the tool for calls still pending on return	covered	pkg/codemode/r87c_carry_test.go:TestR87ccarryDetachedNamesTheToolForCallsStillPendingOnReturn	oldmap
-14df46fa028b	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > inserts tool names containing $ patterns literally	covered	pkg/codemode/r87c_carry_test.go:TestR87ccarryDetachedInsertsDollarPatternsLiterally	cite
-9043810eb788	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > propagates syntax errors from the sandbox	missing		
-faa7446e7a2e	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > propagates runtime exceptions from the sandbox	missing		
-92f22e680aee	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > rejects non-JSON-serializable results	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_RejectsNonJSONSerializableResults	cite
-18af45395855	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > uses JSON.stringify semantics for non-finite numeric results	missing		
-d3a98812d744	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > uses JSON.stringify semantics for function values in returned objects	missing		
-5cb1b2fbed67	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > rejects circular tool inputs before execute	missing		
-1c856e6c8f42	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > enforces max result size	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_EnforcesMaxResultSize	cite
-48c1222d6699	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > enforces max tool input size before execute	missing		
-0167f68f61f4	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > enforces max tool output size	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_EnforcesMaxToolOutputSize	cite
-55ecf3810d1f	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > rejects circular tool outputs	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_RejectsCircularToolOutputs	cite
-324ee5a916d7	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > uses JSON.stringify semantics for host tool outputs	missing		
-8178e1f4d7aa	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > omits undefined object properties from host tool outputs	missing		
-7d2a123b648f	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > supports tool names that are not host-function identifiers	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_DefaultOuterToolCallIdIsUniquePerInvocation	cite
-0aaefcf15580	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > maps CPU time limit failures to CodeModeCpuTimeoutError	missing		
-a0aaf41d30fe	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > does not count tool wait time toward cpuTimeoutMs	missing		
-04a0933c9897	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > applies maxToolOutputBytes to interrupt resolutions	covered	pkg/codemode/continuation_test.go:TestContinueCodeModeInterrupt_MaxToolOutputBytesAppliesToResolution	cite
-c4c3e04e8515	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > accepts legacy short continuation signing keys	covered	pkg/codemode/continuation_test.go:TestContinueCodeModeInterrupt_AcceptsShortSigningKey	cite
-b46e2f9232ab	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > exports a serializable direct tool call marker	missing		
-9cf98a7c278f	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > calls an AI SDK tool with validated input	missing		
-0458067fe584	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > chains multiple tool calls	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_ChainsMultipleToolCalls	cite
-df4b122dd1c1	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > round-trips undefined tool outputs	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_RoundTripsUndefinedToolOutputs	cite
-5a48272ff080	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > uses the final output from async iterable tools	missing		
-b90435f94c6c	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > resets Date.now to host time after async tool calls	missing		
-dc3707cb82e1	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > forwards context to nested tools	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_ForwardsContextToNestedTools	cite
-d260889dbcff	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > passes abort signals to nested tools	covered	pkg/codemode/run_code_mode_test.go:TestRunCodeMode_ContextCancellationAbortsInFlightNestedToolCall	cite
-90a7c3e12152	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > returns an AI SDK tool that executes code mode	covered	pkg/codemode/code_mode_tool_test.go:TestCreateCodeModeTool_ExecutesCodeMode	cite
-1e380fb76651	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > late-binds host tools through generateText	covered	pkg/codemode/code_mode_tool_test.go:TestCodeModeTool_BindReturnsWorkingTool	cite
-0878d03be08f	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > announces changed tools in conversation while keeping the model tool stable	covered	pkg/codemode/code_mode_tool_test.go:TestCodeModeTool_PrepareModelMessage_AnnouncesBoundTools	cite
-b21ba967fe4b	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > includes TypeScript signatures and examples for provided tools	missing		
-bc6270dc3083	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > renders bracket access examples for tool names that are not valid identifiers	missing		
-2f763663b12b	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > renders nested JSON-schema shapes for non-Zod tools	missing		
-00a4570d1512	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > is explicit when no host tools are available	missing		
-33037a5b77a9	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > uses a stable description for conversation discovery	missing		
-be7ff4b3a7cc	packages/code-mode/src/tool-search.test.ts	tool search through code mode > discovers tools between sandbox executions and resets discovery between generations	covered	pkg/codemode/tool_search_integration_test.go:TestCodeModeWithToolSearch_DiscoversAndResetsPerGeneration	cite
-d1bf96dd7ca6	packages/code-mode/src/tool-search.test.ts	tool search through code mode > rejects search with description discovery before calling the model	covered	pkg/codemode/tool_search_integration_test.go:TestCodeModeWithToolSearch_RejectsDescriptionDiscoveryBeforeCallingModel	cite
-3a81980077a6	packages/code-mode/src/utils/options.test.ts	options validation > rejects invalid positive integer option %s	missing		
-e8b79279f2a1	packages/code-mode/src/utils/options.test.ts	options validation > rejects invalid maxWorkers values	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+d1c464579f57	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > supports callback approval without interrupting	missing			
+ad1108037665	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > replays completed calls without repeating their side effects	missing			
+0ffeb47b21df	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > denies an approval without executing the pending tool	missing			
+b5a7d48ed694	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > rejects interrupt envelopes that do not match the signed ledger	missing			
+08a6e282c29b	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > exposes run approval batches one at a time	missing			
+70d037aa5aac	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > supports generic host interruptions	missing			
+f172cd7b8020	packages/code-mode/src/core.test.ts	core execution > runs JavaScript and returns a JSON value	missing			
+e2690d74d5f1	packages/code-mode/src/core.test.ts	core execution > returns undefined when the script has no return value	missing			
+9da71da11bfc	packages/code-mode/src/core.test.ts	core execution > strips simple TypeScript annotations	covered	pkg/codemode/strip_types_test.go:TestStripTypeScriptAnnotations_TSCoreTests/strips simple TypeScript annotations	cite	
+96d51e2ce35a	packages/code-mode/src/core.test.ts	core execution > strips interface and satisfies syntax from snippets	covered	pkg/codemode/strip_types_test.go:TestStripTypeScriptAnnotations_TSCoreTests/strips interface and satisfies syntax from snippets	cite	
+ba94e04d31d1	packages/code-mode/src/core.test.ts	core execution > exposes JSON parse and stringify in the sandbox	missing			
+f5535dbe9bf9	packages/code-mode/src/core.test.ts	core execution > creates a fresh global scope for each invocation	missing			
+22f2c0e415d6	packages/code-mode/src/core.test.ts	core execution > handles many rapid independent invocations	missing			
+ab84c2ffa200	packages/code-mode/src/e2e/code-mode-haiku.e2e.test.ts	uses code mode to project only needed fields from larger tool responses	missing			
+737029e38e2a	packages/code-mode/src/e2e/code-mode-haiku.e2e.test.ts	uses code mode with a nested host tool whose name is not a JavaScript identifier	missing			
+4df535dda5ea	packages/code-mode/src/e2e/code-mode-haiku.e2e.test.ts	uses code mode over two turns to assemble a compact quote from several tools	missing			
+e83408a1a0bc	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > fails clearly for unknown tools	missing			
+382e22b763db	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > fails clearly for tools without execute	missing			
+70de644d0c23	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > validates tool input before execute	missing			
+2df27cb3980c	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > does not execute tools that require approval	missing			
+d78053caed5c	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > sanitizes tool throws	missing			
+c62266c49807	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > names the tool for unawaited calls	missing			
+13e96b278c97	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > names the tool for calls still pending on return	covered	pkg/codemode/r87c_carry_test.go:TestR87ccarryDetachedNamesTheToolForCallsStillPendingOnReturn	sim:0.80	
+14df46fa028b	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > inserts tool names containing $ patterns literally	missing			
+9043810eb788	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > propagates syntax errors from the sandbox	missing			
+faa7446e7a2e	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > propagates runtime exceptions from the sandbox	missing			
+92f22e680aee	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > rejects non-JSON-serializable results	missing			
+18af45395855	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > uses JSON.stringify semantics for non-finite numeric results	missing			
+d3a98812d744	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > uses JSON.stringify semantics for function values in returned objects	missing			
+5cb1b2fbed67	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > rejects circular tool inputs before execute	missing			
+1c856e6c8f42	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > enforces max result size	missing			
+48c1222d6699	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > enforces max tool input size before execute	missing			
+0167f68f61f4	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > enforces max tool output size	missing			
+55ecf3810d1f	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > rejects circular tool outputs	missing			
+324ee5a916d7	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > uses JSON.stringify semantics for host tool outputs	missing			
+8178e1f4d7aa	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > omits undefined object properties from host tool outputs	missing			
+7d2a123b648f	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > supports tool names that are not host-function identifiers	missing			
+0aaefcf15580	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > maps CPU time limit failures to CodeModeCpuTimeoutError	missing			
+a0aaf41d30fe	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > does not count tool wait time toward cpuTimeoutMs	missing			
+04a0933c9897	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > applies maxToolOutputBytes to interrupt resolutions	missing			
+c4c3e04e8515	packages/code-mode/src/run-compatibility.test.ts	run compatibility adapter > accepts legacy short continuation signing keys	missing			
+b46e2f9232ab	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > exports a serializable direct tool call marker	missing			
+9cf98a7c278f	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > calls an AI SDK tool with validated input	missing			
+0458067fe584	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > chains multiple tool calls	missing			
+df4b122dd1c1	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > round-trips undefined tool outputs	missing			
+5a48272ff080	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > uses the final output from async iterable tools	missing			
+b90435f94c6c	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > resets Date.now to host time after async tool calls	missing			
+dc3707cb82e1	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > forwards context to nested tools	missing			
+d260889dbcff	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > passes abort signals to nested tools	missing			
+90a7c3e12152	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > returns an AI SDK tool that executes code mode	missing			
+1e380fb76651	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > late-binds host tools through generateText	missing			
+0878d03be08f	packages/code-mode/src/tool-invocation.test.ts	AI SDK tool bridge > announces changed tools in conversation while keeping the model tool stable	missing			
+b21ba967fe4b	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > includes TypeScript signatures and examples for provided tools	missing			
+bc6270dc3083	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > renders bracket access examples for tool names that are not valid identifiers	missing			
+2f763663b12b	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > renders nested JSON-schema shapes for non-Zod tools	missing			
+00a4570d1512	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > is explicit when no host tools are available	missing			
+33037a5b77a9	packages/code-mode/src/tool-prompt.test.ts	code mode prompt > uses a stable description for conversation discovery	missing			
+be7ff4b3a7cc	packages/code-mode/src/tool-search.test.ts	tool search through code mode > discovers tools between sandbox executions and resets discovery between generations	missing			
+d1bf96dd7ca6	packages/code-mode/src/tool-search.test.ts	tool search through code mode > rejects search with description discovery before calling the model	missing			
+3a81980077a6	packages/code-mode/src/utils/options.test.ts	options validation > rejects invalid positive integer option %s	missing			
+e8b79279f2a1	packages/code-mode/src/utils/options.test.ts	options validation > rejects invalid maxWorkers values	missing			

@@ -2,10 +2,12 @@ package tsmap
 
 import (
 	"go/ast"
+	"go/build"
 	"go/parser"
 	gotoken "go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,9 +26,32 @@ type GoTest struct {
 	Bag   string // normalised text: names + comments, for containment checks
 
 	nameToks []map[string]bool
+	// Skipped is set when the body is empty or begins with an unconditional
+	// t.Skip / t.SkipNow / t.Skipf: the test runs nothing.
+	Skipped bool
+	// SkipKeys are the keys of map[string]string literals the body (or a
+	// package-level variable it names) holds: the skip maps of tsfixture.Run.
+	SkipKeys map[string]bool
+	// Directives are the "// TS: <path> :: <chain> > <title>" comments
+	// directly above the function (Sub empty) or above one of its t.Run calls.
+	Directives []Directive
+	// Usable is set when the test runs something in CI's default run: its
+	// file is built on Linux and its body is not skipped.
+	Usable bool
+	lbag   string
+	// UsesRun / UsesRunFn: the body calls tsfixture.Run / tsfixture.RunFn.
+	UsesRun, UsesRunFn bool
 	// Fixtures are the string literals of the body that name a .json /
 	// .json.gz data file.
 	Fixtures []string
+}
+
+// Directive is a "// TS: <ts test file> :: <describe chain> > <title>" comment
+// attached to a test function or to one of its t.Run calls.
+type Directive struct {
+	Path       string // TS test file path as written
+	ChainTitle string // chain and title joined with " > "
+	Sub        string // t.Run literal the comment sits above; "" for the function
 }
 
 // GoFile is a parsed _test.go file.
@@ -35,6 +60,9 @@ type GoFile struct {
 	Tests []*GoTest
 	// Text is the lower-cased file text, for citations of TS file names.
 	Text string
+	// BuildOK reports that the file is built by a default Linux run: no
+	// build constraint or file-name suffix excludes it.
+	BuildOK bool
 }
 
 // GoIndex holds parsed Go test files by repo-relative path.
@@ -92,6 +120,121 @@ func splitCamel(s string) string {
 
 var tableKeys = map[string]bool{"name": true, "desc": true, "title": true, "description": true, "label": true, "scenario": true, "tsName": true, "tsTitle": true}
 
+// linuxContext is the build context of CI's default run.
+var linuxContext = build.Context{GOOS: "linux", GOARCH: "amd64", Compiler: "gc", ReleaseTags: build.Default.ReleaseTags}
+
+var replacesRe = regexp.MustCompile(`(?i)\b(replaces|replaced by|instead of the ts|rather than the ts|in place of)\b`)
+
+// replacesTS reports a comment that names a TS test to say the Go test stands
+// in for it rather than ports it.
+func replacesTS(c string) bool { return replacesRe.MatchString(c) }
+
+var directiveRe = regexp.MustCompile(`^// TS: (\S+) :: (.+?)\s*$`)
+
+// directivesOf returns the "// TS: ..." lines of a comment group.
+func directivesOf(cg *ast.CommentGroup, sub string) []Directive {
+	var out []Directive
+	for _, c := range cg.List {
+		if m := directiveRe.FindStringSubmatch(c.Text); m != nil {
+			out = append(out, Directive{Path: m[1], ChainTitle: m[2], Sub: sub})
+		}
+	}
+	return out
+}
+
+// bodyIsSkipped reports an empty body or one that starts with an
+// unconditional skip or return.
+func bodyIsSkipped(b *ast.BlockStmt) bool {
+	if len(b.List) == 0 {
+		return true
+	}
+	switch st := b.List[0].(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.ExprStmt:
+		if c, ok := st.X.(*ast.CallExpr); ok {
+			if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
+				switch sel.Sel.Name {
+				case "Skip", "Skipf", "SkipNow":
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// packageSkipMaps returns the keys of package-level map[string]string
+// variables, by variable name.
+func packageSkipMaps(f *ast.File) map[string][]string {
+	out := map[string][]string{}
+	for _, d := range f.Decls {
+		gd, ok := d.(*ast.GenDecl)
+		if !ok || gd.Tok != gotoken.VAR {
+			continue
+		}
+		for _, sp := range gd.Specs {
+			vs, ok := sp.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, v := range vs.Values {
+				if i < len(vs.Names) {
+					if keys := mapLitKeys(v); keys != nil {
+						out[vs.Names[i].Name] = keys
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// mapLitKeys returns the string keys of a map composite literal.
+func mapLitKeys(e ast.Expr) []string {
+	c, ok := e.(*ast.CompositeLit)
+	if !ok {
+		return nil
+	}
+	if _, ok := c.Type.(*ast.MapType); !ok {
+		return nil
+	}
+	var keys []string
+	for _, el := range c.Elts {
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			if lit, ok := kv.Key.(*ast.BasicLit); ok && lit.Kind == gotoken.STRING {
+				if s, err := strconv.Unquote(lit.Value); err == nil {
+					keys = append(keys, s)
+				}
+			}
+		}
+	}
+	if keys == nil {
+		keys = []string{}
+	}
+	return keys
+}
+
+// skipKeysOf collects the keys of the map literals in a body and of the
+// package-level maps the body names.
+func skipKeysOf(b *ast.BlockStmt, pkg map[string][]string) map[string]bool {
+	out := map[string]bool{}
+	ast.Inspect(b, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CompositeLit:
+			for _, k := range mapLitKeys(x) {
+				out[k] = true
+			}
+		case *ast.Ident:
+			for _, k := range pkg[x.Name] {
+				out[k] = true
+			}
+		}
+		return true
+	})
+	return out
+}
+
 // ParseGoFile parses one test file.
 func ParseGoFile(root, rel string) (*GoFile, error) {
 	full := filepath.Join(root, rel)
@@ -105,7 +248,15 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 		return nil, err
 	}
 	gf := &GoFile{Path: filepath.ToSlash(rel), Text: strings.ToLower(string(src))}
-	// comments by position
+	ok, _ := linuxContext.MatchFile(filepath.Dir(full), filepath.Base(full))
+	gf.BuildOK = ok
+	pkgSkip := packageSkipMaps(f)
+	lineOf := func(p gotoken.Pos) int { return fset.Position(p).Line }
+	// comment groups by the line they end on, for directives
+	groupEnd := map[int]*ast.CommentGroup{}
+	for _, cg := range f.Comments {
+		groupEnd[lineOf(cg.End())] = cg
+	}
 	for _, d := range f.Decls {
 		fd, ok := d.(*ast.FuncDecl)
 		if !ok || fd.Recv != nil || fd.Body == nil || (!strings.HasPrefix(fd.Name.Name, "Test") && !strings.HasPrefix(fd.Name.Name, "Fuzz")) {
@@ -116,15 +267,20 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 		bag.WriteString(Norm(splitCamel(fd.Name.Name)))
 		t.Names = append(t.Names, splitCamel(fd.Name.Name))
 		if fd.Doc != nil {
-			bag.WriteString(" ")
-			bag.WriteString(Norm(fd.Doc.Text()))
+			if !replacesTS(fd.Doc.Text()) {
+				bag.WriteString(" ")
+				bag.WriteString(Norm(fd.Doc.Text()))
+			}
+			t.Directives = append(t.Directives, directivesOf(fd.Doc, "")...)
 		}
 		for _, cg := range f.Comments {
-			if cg.Pos() >= fd.Body.Lbrace && cg.End() <= fd.Body.Rbrace {
+			if cg.Pos() >= fd.Body.Lbrace && cg.End() <= fd.Body.Rbrace && !replacesTS(cg.Text()) {
 				bag.WriteString(" ")
 				bag.WriteString(Norm(cg.Text()))
 			}
 		}
+		t.Skipped = bodyIsSkipped(fd.Body)
+		t.SkipKeys = skipKeysOf(fd.Body, pkgSkip)
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.BasicLit:
@@ -134,10 +290,34 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 					}
 				}
 			case *ast.CallExpr:
+				if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+					if id, ok := sel.X.(*ast.Ident); ok && id.Name == "tsfixture" {
+						switch sel.Sel.Name {
+						case "Run":
+							t.UsesRun = true
+						case "RunFn":
+							t.UsesRunFn = true
+						}
+					}
+				}
 				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Run" && len(x.Args) >= 1 {
 					if lit, ok := x.Args[0].(*ast.BasicLit); ok && lit.Kind == gotoken.STRING {
 						if s, err := strconv.Unquote(lit.Value); err == nil {
+							if cg := groupEnd[lineOf(x.Pos())-1]; cg != nil {
+								t.Directives = append(t.Directives, directivesOf(cg, s)...)
+							}
 							t.Subs = append(t.Subs, s)
+							t.Names = append(t.Names, s)
+							bag.WriteString(" ")
+							bag.WriteString(Norm(s))
+						}
+					}
+				}
+			case *ast.CompositeLit:
+				// a positional table row: {"title", ...}
+				if x.Type == nil && len(x.Elts) > 1 {
+					if lit, ok := x.Elts[0].(*ast.BasicLit); ok && lit.Kind == gotoken.STRING {
+						if s, err := strconv.Unquote(lit.Value); err == nil && len(s) > 3 {
 							t.Names = append(t.Names, s)
 							bag.WriteString(" ")
 							bag.WriteString(Norm(s))
@@ -158,6 +338,7 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 			return true
 		})
 		t.Bag = " " + bag.String() + " "
+		t.Usable = gf.BuildOK && !t.Skipped
 		gf.Tests = append(gf.Tests, t)
 	}
 	return gf, nil
@@ -264,4 +445,24 @@ func ParseRef(ref string) (file, name, sub string, ok bool) {
 		name, sub = name[:j], name[j+1:]
 	}
 	return file, name, sub, name != ""
+}
+
+// LBag is Bag with every word lightly stemmed (see NormLoose).
+func (t *GoTest) LBag() string {
+	if t.lbag == "" {
+		toks := strings.Fields(t.Bag)
+		for i, w := range toks {
+			toks[i] = stem(w)
+		}
+		t.lbag = " " + strings.Join(toks, " ") + " "
+	}
+	return t.lbag
+}
+
+func (t *GoTest) ensureNameToks() {
+	if t.nameToks == nil {
+		for _, nm := range t.Names {
+			t.nameToks = append(t.nameToks, tokenSet(nm))
+		}
+	}
 }

@@ -30,12 +30,14 @@ type Row struct {
 	Path       string
 	ChainTitle string
 	Kind       string // snapshot only
-	Line       int    // snapshot only
+	LineNo     int    // snapshot only
 	Flags      string // snapshot only, comma separated
 	Each       int    // snapshot only
 	Status     string // map only
 	Ref        string // map only: Go reference, or the reason of a not-applicable row
 	How        string // map only: how the row was filled
+	Ref2       string // internal: the Go part of a fixture reference
+	Xpkg       string // map only: why the Go reference is outside the Go directories of the TS package ("" when inside)
 }
 
 func esc(s string) string {
@@ -83,7 +85,7 @@ func RowsFromCases(cases []Case) []Row {
 		keys, cts := UniqueKeys(cases[i:j])
 		for k, c := range cases[i:j] {
 			rows = append(rows, Row{Key: keys[k], Path: c.Path, ChainTitle: cts[k], Kind: c.Kind,
-				Line: c.Line, Flags: strings.Join(c.Flags, ","), Each: c.Each})
+				LineNo: c.Line, Flags: strings.Join(c.Flags, ","), Each: c.Each})
 		}
 		i = j
 	}
@@ -99,7 +101,7 @@ const snapshotHeader = "#tsmap ts_cases v1"
 func EncodeSnapshot(commit string, rows []Row) []byte {
 	var body bytes.Buffer
 	for _, r := range rows {
-		fmt.Fprintf(&body, "%s\t%s\t%s\t%s\t%d\t%s\t%d\n", r.Key, esc(r.Path), esc(r.ChainTitle), r.Kind, r.Line, r.Flags, r.Each)
+		fmt.Fprintf(&body, "%s\t%s\t%s\t%s\t%d\t%s\t%d\n", r.Key, esc(r.Path), esc(r.ChainTitle), r.Kind, r.LineNo, r.Flags, r.Each)
 	}
 	sum := sha256.Sum256(body.Bytes())
 	var out bytes.Buffer
@@ -162,7 +164,7 @@ func DecodeSnapshot(data []byte) (*Snapshot, error) {
 		}
 		ln, _ := strconv.Atoi(f[4])
 		each, _ := strconv.Atoi(f[6])
-		s.Rows = append(s.Rows, Row{Key: f[0], Path: unesc(f[1]), ChainTitle: unesc(f[2]), Kind: f[3], Line: ln, Flags: f[5], Each: each})
+		s.Rows = append(s.Rows, Row{Key: f[0], Path: unesc(f[1]), ChainTitle: unesc(f[2]), Kind: f[3], LineNo: ln, Flags: f[5], Each: each})
 	}
 	if wantN >= 0 && wantN != len(s.Rows) {
 		return nil, fmt.Errorf("snapshot has %d rows, header says %d", len(s.Rows), wantN)
@@ -171,14 +173,14 @@ func DecodeSnapshot(data []byte) (*Snapshot, error) {
 }
 
 // MapHeader is the first line of every map file.
-const MapHeader = "#key\tts_path\tchain_title\tstatus\tgo_ref\thow"
+const MapHeader = "#key\tts_path\tchain_title\tstatus\tgo_ref\thow\txpkg"
 
 // WriteMap writes rows (sorted by path, then key order given) as a map file.
 func WriteMap(path string, rows []Row) error {
 	var b bytes.Buffer
 	b.WriteString(MapHeader + "\n")
 	for _, r := range rows {
-		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\t%s\n", r.Key, esc(r.Path), esc(r.ChainTitle), r.Status, esc(r.Ref), r.How)
+		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Key, esc(r.Path), esc(r.ChainTitle), r.Status, esc(r.Ref), r.How, esc(r.Xpkg))
 	}
 	return os.WriteFile(path, b.Bytes(), 0o644)
 }
@@ -194,10 +196,10 @@ func ReadMap(data []byte) ([]Row, error) {
 			continue
 		}
 		f := strings.Split(ln, "\t")
-		if len(f) != 6 {
+		if len(f) != 7 {
 			return nil, fmt.Errorf("bad map row %q", ln)
 		}
-		rows = append(rows, Row{Key: f[0], Path: unesc(f[1]), ChainTitle: unesc(f[2]), Status: f[3], Ref: unesc(f[4]), How: f[5]})
+		rows = append(rows, Row{Key: f[0], Path: unesc(f[1]), ChainTitle: unesc(f[2]), Status: f[3], Ref: unesc(f[4]), How: f[5], Xpkg: unesc(f[6])})
 	}
 	return rows, sc.Err()
 }
@@ -272,3 +274,6 @@ func MapGroup(p string) string {
 	}
 	return pkg
 }
+
+// Line is the source line of the case, 0 when the row does not carry it.
+func (r *Row) Line() int { return r.LineNo }

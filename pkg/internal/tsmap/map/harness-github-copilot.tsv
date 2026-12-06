@@ -1,43 +1,43 @@
-#key	ts_path	chain_title	status	go_ref	how
-cb2ab5c410ce	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > fills in the gateway model when stream-start reports no model	missing		
-0990a92596be	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > keeps a model reported by the ACP bridge	missing		
-cef91e43b635	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > fills in the gateway model for continued turns	missing		
-ca8e1888caf6	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > forwards other parts unchanged	missing		
-acc0602eb554	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > preserves the wrapped harness and session properties	missing		
-6e86af2c825b	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > configures the GitHub Copilot ACP agent	missing		
-bb05dd1612c9	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > brokers GitHub credentials using their sandbox placeholders	covered	pkg/harness/githubcopilot/githubcopilot_test.go:TestCredentialBrokering_SandboxPlaceholders	title
-98ba56d74be7	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > formats the %s sandbox placeholder as a GitHub OAuth token	covered	pkg/harness/githubcopilot/githubcopilot_test.go:TestCredentialForwarding_FormatsPlaceholder	title
-339ccc043600	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > does not format real credentials or unrelated placeholders	covered	pkg/harness/githubcopilot/githubcopilot_test.go:TestCredentialForwarding_PassesThroughUnrelated	title
-7da491a0b4b0	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > brokers GitHub credentials for the configured enterprise host	covered	pkg/harness/githubcopilot/githubcopilot_test.go:TestCredentialBrokering_EnterpriseHost	title
-03f9f0895451	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > brokers the AI Gateway provider credential	covered	pkg/harness/githubcopilot/githubcopilot_test.go:TestCredentialBrokering_AIGatewayProvider	title
-2172de2a6eb0	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > applies headers to direct Copilot model request routes	covered	pkg/harness/githubcopilot/githubcopilot_test.go:TestCredentialBrokering_DirectHeaders	title
-7d3ecce83907	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > exposes host tools through an HTTP MCP server	missing		
-7bd8cef6f278	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > routes instructions to the home-directory copilot-instructions.md file	missing		
-431e6f39cf7e	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > forwards launch and bridge settings	covered	pkg/harness/githubcopilot/githubcopilot_test.go:TestBuildConfig_ForwardsLaunchAndBridgeSettings	oldmap
-e4fe994186ba	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > encodes the %s reasoning effort	missing		
-0222e22f2032	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > classifies built-in and configured MCP title prefixes	covered	pkg/harness/githubcopilot/githubcopilot_test.go:TestIsMCPToolCall	title
-6f0e59b21ded	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > uses loose schemas for captured Copilot tool inputs	missing		
-d4e3dfd4418d	packages/harness-github-copilot/src/github-copilot-harness.test.ts	resolveHostToolCall > resolves the captured host tool call update	missing		
-f9318c02e636	packages/harness-github-copilot/src/github-copilot-harness.test.ts	resolveHostToolCall > does not resolve the shortened permission request title	missing		
-873e7fd2404a	packages/harness-github-copilot/src/github-copilot-harness.test.ts	resolveHostToolCall > does not resolve a mismatched tool call: %j	missing		verified-by-read
-8b8b11c28e52	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > uses an explicit authentication environment without native discovery	covered	pkg/harness/githubcopilot/subscription_test.go:TestResolveSubscriptionEnvironment_ExplicitEnvironment	title
-07bff346ba62	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > does not inspect native credentials for explicit Gateway auth	covered	pkg/harness/githubcopilot/subscription_test.go:TestResolveSubscriptionEnvironment_GatewaySkipsDiscovery	title
-215669156acd	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > does not inspect native credentials when auto selects Gateway auth	missing		
-6b7eb27f3a27	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > prefers %s over native credentials	covered	pkg/harness/githubcopilot/subscription_test.go:TestResolveSubscriptionEnvironment_PrefersDirectCredential	title
-c8763bdb9a15	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > discovers native credentials for direct auth even with Gateway credentials	covered	pkg/harness/githubcopilot/subscription_test.go:TestResolveSubscriptionEnvironment_DiscoversForDirectAuth	title
-3f2496814119	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > keeps the original environment when discovery finds no token	covered	pkg/harness/githubcopilot/subscription_test.go:TestResolveSubscriptionEnvironment_NoTokenFound	title
-6805de1cd067	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > reads the last logged-in account from the macOS Keychain	covered	pkg/harness/githubcopilot/jsonc_test.go:TestParseJSONC	title
-0708b94c1b66	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > reads the selected account from Linux Secret Service	missing		
-d08d038f4c7f	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > reads the selected account from Windows Credential Manager	missing		
-1f57044fca87	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > does not read a secure credential on unsupported platforms	missing		
-84b398adcbe7	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > uses the first logged-in account when no last account is stored	covered	pkg/harness/githubcopilot/subscription_test.go:TestReadSubscription_FirstLoggedInAccount	title
-c38d81cf7d41	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > falls back to the plaintext token without writing native state	covered	pkg/harness/githubcopilot/subscription_test.go:TestReadSubscription_PlaintextFallback	title
-b64f61c621cc	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > does not select another stored account when the selected account has no token	missing		
-656e2df6d2ec	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > uses the selected account host for the gh fallback	covered	pkg/harness/githubcopilot/subscription_test.go:TestReadSubscription_GhFallbackForSelectedAccount	title
-bbe8aeed946c	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > uses the configured host for gh when no native account is stored	missing		
-7f8bf590342d	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > does not execute gh when it is unavailable on the host	covered	pkg/harness/githubcopilot/subscription_test.go:TestReadSubscription_NoGhExecutable	title
-81f881f44747	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > returns no token when gh returns %j	missing		
-5fe943073f1a	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > ignores malformed native configuration	covered	pkg/harness/githubcopilot/jsonc_test.go:TestParseJSONC_Malformed	title
-06129c4ebc25	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	findHostGitHubCliExecutable > finds an executable in a Unix PATH	covered	pkg/harness/githubcopilot/subscription_test.go:TestFindGitHubCliExecutable_Unix	title
-b4086e62d21d	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	findHostGitHubCliExecutable > honors PATHEXT when finding a Windows executable	missing		
-42c0f87f6bb0	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	findHostGitHubCliExecutable > returns undefined without a host PATH	covered	pkg/harness/githubcopilot/subscription_test.go:TestFindGitHubCliExecutable_NoPath	title
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+cb2ab5c410ce	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > fills in the gateway model when stream-start reports no model	missing			
+0990a92596be	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > keeps a model reported by the ACP bridge	missing			
+cef91e43b635	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > fills in the gateway model for continued turns	missing			
+ca8e1888caf6	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > forwards other parts unchanged	missing			
+acc0602eb554	packages/harness-github-copilot/src/github-copilot-gateway-model.test.ts	withGitHubCopilotGatewayModel > preserves the wrapped harness and session properties	missing			
+6e86af2c825b	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > configures the GitHub Copilot ACP agent	missing			
+bb05dd1612c9	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > brokers GitHub credentials using their sandbox placeholders	missing			
+98ba56d74be7	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > formats the %s sandbox placeholder as a GitHub OAuth token	missing			
+339ccc043600	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > does not format real credentials or unrelated placeholders	missing			
+7da491a0b4b0	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > brokers GitHub credentials for the configured enterprise host	missing			
+03f9f0895451	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > brokers the AI Gateway provider credential	covered	pkg/harness/githubcopilot/githubcopilot_test.go:TestCredentialBrokering_AIGatewayProvider	sim:1.00	
+2172de2a6eb0	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > applies headers to direct Copilot model request routes	missing			
+7d3ecce83907	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > exposes host tools through an HTTP MCP server	missing			
+7bd8cef6f278	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > routes instructions to the home-directory copilot-instructions.md file	missing			
+431e6f39cf7e	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > forwards launch and bridge settings	missing			
+e4fe994186ba	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > encodes the %s reasoning effort	missing			
+0222e22f2032	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > classifies built-in and configured MCP title prefixes	missing			
+6f0e59b21ded	packages/harness-github-copilot/src/github-copilot-harness.test.ts	createGitHubCopilot > uses loose schemas for captured Copilot tool inputs	missing			
+d4e3dfd4418d	packages/harness-github-copilot/src/github-copilot-harness.test.ts	resolveHostToolCall > resolves the captured host tool call update	missing			
+f9318c02e636	packages/harness-github-copilot/src/github-copilot-harness.test.ts	resolveHostToolCall > does not resolve the shortened permission request title	missing			
+873e7fd2404a	packages/harness-github-copilot/src/github-copilot-harness.test.ts	resolveHostToolCall > does not resolve a mismatched tool call: %j	missing		verified-by-read	
+8b8b11c28e52	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > uses an explicit authentication environment without native discovery	missing			
+07bff346ba62	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > does not inspect native credentials for explicit Gateway auth	missing			
+215669156acd	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > does not inspect native credentials when auto selects Gateway auth	missing			
+6b7eb27f3a27	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > prefers %s over native credentials	missing			
+c8763bdb9a15	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > discovers native credentials for direct auth even with Gateway credentials	missing			
+3f2496814119	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	resolveGitHubCopilotSubscriptionEnvironment > keeps the original environment when discovery finds no token	missing			
+6805de1cd067	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > reads the last logged-in account from the macOS Keychain	missing			
+0708b94c1b66	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > reads the selected account from Linux Secret Service	missing			
+d08d038f4c7f	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > reads the selected account from Windows Credential Manager	missing			
+1f57044fca87	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > does not read a secure credential on unsupported platforms	missing			
+84b398adcbe7	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > uses the first logged-in account when no last account is stored	missing			
+c38d81cf7d41	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > falls back to the plaintext token without writing native state	missing			
+b64f61c621cc	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > does not select another stored account when the selected account has no token	missing			
+656e2df6d2ec	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > uses the selected account host for the gh fallback	missing			
+bbe8aeed946c	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > uses the configured host for gh when no native account is stored	missing			
+7f8bf590342d	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > does not execute gh when it is unavailable on the host	missing			
+81f881f44747	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > returns no token when gh returns %j	missing			
+5fe943073f1a	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	readGitHubCopilotSubscription > ignores malformed native configuration	missing			
+06129c4ebc25	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	findHostGitHubCliExecutable > finds an executable in a Unix PATH	missing			
+b4086e62d21d	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	findHostGitHubCliExecutable > honors PATHEXT when finding a Windows executable	missing			
+42c0f87f6bb0	packages/harness-github-copilot/src/github-copilot-subscription.test.ts	findHostGitHubCliExecutable > returns undefined without a host PATH	missing			

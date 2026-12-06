@@ -13,6 +13,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"os"
@@ -41,6 +43,10 @@ func main() {
 		err = crosscheck()
 	case "allow-init":
 		err = allowInit(len(os.Args) > 2 && os.Args[2] == "-force")
+	case "eval":
+		err = evalSample(os.Args[2])
+	case "why":
+		err = why(os.Args[2], os.Args[3])
 	case "oldstats":
 		err = oldstats(os.Args[2])
 	case "show":
@@ -73,7 +79,13 @@ func extract() error {
 	}
 	rows := tsmap.RowsFromCases(cases)
 	fmt.Printf("%d test files, %d cases\n", len(files), len(rows))
-	return os.WriteFile(filepath.Join(dir, tsmap.SnapshotFile), tsmap.EncodeSnapshot(tsmap.PinnedCommit, rows), 0o644)
+	enc := tsmap.EncodeSnapshot(tsmap.PinnedCommit, rows)
+	if err := os.WriteFile(filepath.Join(dir, tsmap.SnapshotFile), enc, 0o644); err != nil {
+		return err
+	}
+	sum := sha256.Sum256(enc)
+	fmt.Printf("review the snapshot diff, then set in snapshot_pin.go:\n\tSnapshotSHA256 = %q\n\tSnapshotCases  = %d\n", hex.EncodeToString(sum[:]), len(rows))
+	return nil
 }
 
 func build(args []string) error {
@@ -179,5 +191,22 @@ func allowInit(force bool) error {
 		}
 		return missing[i].Key < missing[j].Key
 	})
-	return tsmap.WriteAllow(filepath.Join(dir, tsmap.AllowFile), missing)
+	if err := tsmap.WriteAllow(filepath.Join(dir, tsmap.AllowFile), missing); err != nil {
+		return err
+	}
+	return tsmap.WriteCeilings(filepath.Join(dir, "ceilings.go"), missing)
+}
+
+// evalSample measures the committed map against a hand-read verdict file.
+func evalSample(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	rows, err := tsmap.LoadMapDir(dir)
+	if err != nil {
+		return err
+	}
+	fmt.Print(tsmap.Eval(rows, tsmap.ParseSample(b)))
+	return nil
 }

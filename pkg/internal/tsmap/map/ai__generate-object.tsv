@@ -1,127 +1,127 @@
-#key	ts_path	chain_title	status	go_ref	how
-4cd074ca0ab2	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.object > should parse structured output text while preserving raw callback text and response metadata	missing		
-a2554ca449bd	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.object > should generate object	missing		
-d0d4592d4a0d	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.object > should use name and description	missing		
-2b6544615985	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > should return warnings	missing		
-829ad8e6bcd5	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > should call logWarnings with the correct warnings	covered	pkg/ai/r72_gen_test.go:TestR72Gen_StreamObjectLogsWarningsOnFinishPart	cite
-a66fec5fbc26	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > should call logWarnings with empty array when no warnings are present	missing		
-9314549328e6	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.request > should contain request information	missing		
-676ef319cf02	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.response > should contain response information	missing		
-8732e64a52ff	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > zod schema > should generate object when using zod transform	missing		
-c9860d39d8d7	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > zod schema > should generate object when using zod prePreprocess	missing		
-a5f16f9206b8	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > custom schema > should generate object	missing		
-be1bffb8cae2	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.toJsonResponse > should return JSON response	missing		
-c92bab500a7a	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.providerMetadata > should contain provider metadata	missing		
-1e0c433735bc	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.headers > should pass headers to model	missing		
-84bb7cf86867	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should be able to repair a JSONParseError	covered	pkg/ai/r72_gen_test.go:TestR72Gen_ObjectParseFailureIsJSONParseError	cite
-c8477c605f16	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should be able to repair a TypeValidationError	missing		
-e3f84708db85	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should be able to handle repair that returns null	missing		
-f08bb242e38d	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should support the deprecated experimental_repairText option	missing		
-50cef2690897	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should prefer repairText over experimental_repairText	missing		
-ca82cec6e965	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.providerOptions > should pass provider options to model	missing		
-ee4ced9b5352	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when schema validation fails	missing		
-42387edc2fa5	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when parsing fails	covered	pkg/ai/r72_gen_test.go:TestR72Gen_ObjectParseFailureIsJSONParseError	cite
-e804d90ce71d	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when parsing fails with repairResponse	covered	pkg/ai/r72_gen_test.go:TestR72Gen_ObjectParseFailureIsJSONParseError	cite
-6b295ca7dc3b	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when no text is available	missing		
-94f65a69e625	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "array" > should generate an array with 3 elements	missing		
-60a1a10d996a	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "array" > should return transformed array elements	missing		
-ea2fc443d562	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "enum" > should generate an enum value	missing		
-95e83cbc1513	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "no-schema" > should generate object	missing		
-671010309a48	packages/ai/src/generate-object/generate-object.test.ts	generateObject > options.messages > should support models that use "this" context in supportedUrls	missing		
-e2b43e539a6e	packages/ai/src/generate-object/generate-object.test.ts	generateObject > reasoning > should include reasoning in the result	missing		
-f3c050656ceb	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStart > should call onStart before the model call	missing		
-2aa321e83035	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStart > should send correct information with text prompt	missing		
-f4fd420c5fd5	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStart > should accept deprecated experimental_telemetry as an alias for telemetry	missing		
-19613952b123	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepStart > should call onStepStart before the model call	missing		
-5a0c493c8226	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepStart > should provide stepNumber 0 and model info	missing		
-b3a23783db40	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepFinish > should call onStepFinish after the model call with raw result	missing		
-03ae799400b1	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepFinish > should provide the raw objectText and usage	covered	pkg/ai/r72_gen_test.go:TestR72Gen_GenerateObjectCallbackEvents	cite
-78551e8cd4db	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepFinish > should include reasoning in step finish event	missing		
-b57aa240b5dc	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onFinish > should call onFinish after parsing with the typed object	missing		
-2581f1a545f2	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onFinish > should provide the parsed object and metadata	covered	pkg/ai/r72_gen_test.go:TestR72Gen_GenerateObjectCallbackEvents	cite
-ab86d1a8b554	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onFinish > should include reasoning in finish event	missing		
-29b7aeab3b2f	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > callback ordering > should fire callbacks in order: onStart -> onStepStart -> onStepFinish -> onFinish	missing		
-9630d94c56a2	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > callback ordering > should correlate all events with the same callId	missing		
-3a0ba3ba4bbe	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > error handling in callbacks > should not break the generation when a callback throws	missing		
-47ecbdd91e33	packages/ai/src/generate-object/generate-object.test.ts	sanitizes provider request URLs in object results and callbacks	missing		
-136ce7bf4c27	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle basic case with prompt and schema	missing		
-19c23b52415c	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle only prompt, no schema	missing		
-6f7011299a84	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle only schema, no prompt	missing		
-ba32a075451b	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle no prompt, no schema	missing		
-3c6eecd87f54	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle custom schemaPrefix and schemaSuffix	missing		
-6dff517e8695	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle empty string prompt	missing		
-b428e8317c05	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle empty object schema	missing		
-dfcf29a9c62b	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle complex nested schema	missing		
-050468c19816	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle schema with special characters	missing		
-6d3b96dda5b1	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle very long prompt and schema	missing		
-d5bae6d78ce1	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle null values for optional parameters	missing		
-6dee87415ad0	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle undefined values for optional parameters	missing		
-f71cade5b034	packages/ai/src/generate-object/output-strategy.test.ts	array output strategy > should preserve root-level %s when wrapping the element schema	missing		
-27afd55d215e	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.objectStream > should send object deltas	missing		
-cc6b9eaf5e92	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.objectStream > should use name and description	missing		
-01c7e342de3d	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.objectStream > should suppress error in partialObjectStream	missing		
-eea2ce12a977	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.objectStream > should invoke onError callback with Error	missing		
-b31403303927	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.fullStream > should send full stream data	missing		
-5dad4024f9d0	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.textStream > should send text stream	missing		
-83f5a3b51697	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.toTextStreamResponse > should create a Response with a text stream	missing		
-19e16da6801c	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.pipeTextStreamToResponse > should write text deltas to a Node.js response-like object	missing		verified-by-read
-292a42c84148	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.usage > should resolve with token usage	missing		
-bf26bb10cf13	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.providerMetadata > should resolve with provider metadata	missing		
-ceec99307bff	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.response > should resolve with response information	missing		
-5a1008c7e5c8	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.request > should contain request information	missing		
-11284262b5ae	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.object > should resolve with typed object	missing		
-eead091325c7	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.object > should reject object promise when the streamed object does not match the schema	missing		
-0a0466a290e6	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.object > should not lead to unhandled promise rejections when the streamed object does not match the schema	missing		
-3716214ab6f3	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.finishReason > should resolve with finish reason	missing		
-85a8b2b72226	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > options.onFinish > should be called when a valid object is generated	missing		
-3826e87b8d30	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > options.onFinish > should be called when object doesn't match the schema	missing		
-205e61e96261	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > options.headers > should pass headers to model	missing		
-f88bd905c3d8	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > options.providerOptions > should pass provider options to model	missing		
-541160a59081	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > custom schema > should send object deltas	missing		
-ab27e8781c6c	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should reject pending result promises when doStream throws	missing		
-5bc23b92876d	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should not emit an unhandled rejection when a result promise is awaited after failure	missing		
-b2eed0a49d0f	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should not emit background errors when cancelled before the provider stream is registered	missing		
-64717cfcb02d	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should reject pending result promises and report failure for an error stream part	missing		
-4be1cb17e05f	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should preserve error parts and finish callbacks when onError throws	missing		
-f37ab982fe8f	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should preserve raw stream errors when onError throws	missing		
-23a408276422	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should throw NoObjectGeneratedError when schema validation fails	missing		
-d0b52d131dfb	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should throw NoObjectGeneratedError when parsing fails	covered	pkg/ai/r72_gen_test.go:TestR72Gen_ObjectParseFailureIsJSONParseError	cite
-66208b252496	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should throw NoObjectGeneratedError when no text is generated	missing		
-d3fd2e804d31	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should stream only complete objects in partialObjectStream	missing		
-624a249ee408	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should stream only complete objects in textStream	missing		
-35d5e462908e	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should have the correct object result	missing		
-588227f55ed0	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should call onFinish callback with full array	missing		
-50abe2199d5b	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should stream elements individually in elementStream	missing		
-fff518913ea7	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should stream only complete objects in partialObjectStream	missing		
-015065d6b583	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should stream only complete objects in textStream	missing		
-ef81b2557761	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should have the correct object result	missing		
-c6dfe7ae1806	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should call onFinish callback with full array	missing		
-79d1d83ad171	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should stream elements individually in elementStream	missing		
-fcde88c9cc82	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "enum" > should stream an enum value	covered	pkg/ai/ts_replay_streamobject_test.go:TestTSReplay_StreamObject_Enum	cite
-9d8e2b802a32	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "enum" > should not stream incorrect values	covered	pkg/ai/r72_gen_test.go:TestR72Gen_StreamObjectEnumAndArrayPartials	cite
-75efada65619	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "enum" > should handle ambiguous values	covered	pkg/ai/r72_gen_test.go:TestR72Gen_StreamObjectEnumAndArrayPartials	cite
-512727dafefe	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "enum" > should handle non-ambiguous values	covered	pkg/ai/r72_gen_test.go:TestR72Gen_StreamObjectEnumAndArrayPartials	cite
-dbf247207612	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "no-schema" > should send object deltas	missing		
-5b77093e6bea	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.messages > should support models that use "this" context in supportedUrls	missing		
-b0d6e33edba1	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should be able to repair a JSONParseError	covered	pkg/ai/r72_gen_test.go:TestR72Gen_ObjectParseFailureIsJSONParseError	cite
-8f208c2ffe26	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should be able to repair a TypeValidationError	missing		
-4cf43932103e	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should be able to handle repair that returns null	covered	pkg/ai/ts_replay_streamobject_test.go:TestTSReplay_StreamObject_RepairText	cite
-61b06fab666a	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should be able to repair JSON wrapped with markdown code blocks	covered	pkg/ai/r72_gen_test.go:TestR72Gen_ObjectParseFailureIsJSONParseError	cite
-6d9c0c20c0f7	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should throw NoObjectGeneratedError when parsing fails with repairText	covered	pkg/ai/ts_replay_streamobject_test.go:TestTSReplay_StreamObject_RepairText	cite
-9ed523759c38	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should support the deprecated experimental_repairText option	missing		
-f29a46cbf8d8	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should prefer repairText over experimental_repairText	covered	pkg/ai/ts_replay_streamobject_test.go:TestTSReplay_StreamObject_RepairText	cite
-ef4bffc03d76	packages/ai/src/generate-object/stream-object.test.ts	streamObject > warnings > should resolve warnings promise with undefined when no warnings are present	missing		
-233b827f1da0	packages/ai/src/generate-object/stream-object.test.ts	streamObject > warnings > should resolve warnings promise with warnings when warnings are present	missing		
-1bf0102d29f4	packages/ai/src/generate-object/stream-object.test.ts	streamObject > warnings > should call logWarnings with the correct warnings	covered	pkg/ai/r72_gen_test.go:TestR72Gen_StreamObjectLogsWarningsOnFinishPart	cite
-5f3d1a92467a	packages/ai/src/generate-object/stream-object.test.ts	streamObject > warnings > should call logWarnings with empty array when no warnings are present	missing		
-500ad6699e8b	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStart > should call onStart before the model call	missing		
-dccd49ec6328	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStart > should send correct information with text prompt	missing		
-eae0ebf4602c	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStart > should accept deprecated experimental_telemetry as an alias for telemetry	missing		
-60857ac8a91d	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStepStart > should call onStepStart before the model call	missing		
-1c136a2866d0	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStepStart > should provide stepNumber 0 and model info	missing		
-6bd9c48985a9	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStepFinish > should call onStepFinish after streaming completes	missing		
-15e4731b4c1f	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStepFinish > should provide the raw objectText and usage	covered	pkg/ai/r72_gen_test.go:TestR72Gen_GenerateObjectCallbackEvents	cite
-9b0949538040	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > callback ordering > should fire callbacks in order: onStart -> onStepStart -> doStream -> onStepFinish -> onFinish	missing		
-44164145c20b	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > callback ordering > should correlate all events with the same callId	missing		
-6ffc1d6abce4	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > error handling in callbacks > should not break the stream when a callback throws	missing		
-085038109c94	packages/ai/src/generate-object/stream-object.test.ts	sanitizes provider request URLs in streamed object results and callbacks	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+4cd074ca0ab2	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.object > should parse structured output text while preserving raw callback text and response metadata	missing			
+a2554ca449bd	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.object > should generate object	missing			
+d0d4592d4a0d	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.object > should use name and description	missing			
+2b6544615985	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > should return warnings	missing			
+829ad8e6bcd5	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > should call logWarnings with the correct warnings	missing			
+a66fec5fbc26	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > should call logWarnings with empty array when no warnings are present	missing			
+9314549328e6	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.request > should contain request information	missing			
+676ef319cf02	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.response > should contain response information	missing			
+8732e64a52ff	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > zod schema > should generate object when using zod transform	missing			
+c9860d39d8d7	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > zod schema > should generate object when using zod prePreprocess	missing			
+a5f16f9206b8	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > custom schema > should generate object	missing			
+be1bffb8cae2	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.toJsonResponse > should return JSON response	missing			
+c92bab500a7a	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > result.providerMetadata > should contain provider metadata	missing			
+1e0c433735bc	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.headers > should pass headers to model	missing			
+84bb7cf86867	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should be able to repair a JSONParseError	missing			
+c8477c605f16	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should be able to repair a TypeValidationError	missing			
+e3f84708db85	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should be able to handle repair that returns null	missing			
+f08bb242e38d	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should support the deprecated experimental_repairText option	missing			
+50cef2690897	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.repairText > should prefer repairText over experimental_repairText	missing			
+ca82cec6e965	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > options.providerOptions > should pass provider options to model	missing			
+ee4ced9b5352	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when schema validation fails	missing			
+42387edc2fa5	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when parsing fails	missing			
+e804d90ce71d	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when parsing fails with repairResponse	missing			
+6b295ca7dc3b	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when no text is available	missing			
+94f65a69e625	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "array" > should generate an array with 3 elements	missing			
+60a1a10d996a	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "array" > should return transformed array elements	missing			
+ea2fc443d562	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "enum" > should generate an enum value	missing			
+95e83cbc1513	packages/ai/src/generate-object/generate-object.test.ts	generateObject > output = "no-schema" > should generate object	missing			
+671010309a48	packages/ai/src/generate-object/generate-object.test.ts	generateObject > options.messages > should support models that use "this" context in supportedUrls	missing			
+e2b43e539a6e	packages/ai/src/generate-object/generate-object.test.ts	generateObject > reasoning > should include reasoning in the result	missing			
+f3c050656ceb	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStart > should call onStart before the model call	missing			
+2aa321e83035	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStart > should send correct information with text prompt	missing			
+f4fd420c5fd5	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStart > should accept deprecated experimental_telemetry as an alias for telemetry	missing			
+19613952b123	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepStart > should call onStepStart before the model call	missing			
+5a0c493c8226	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepStart > should provide stepNumber 0 and model info	missing			
+b3a23783db40	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepFinish > should call onStepFinish after the model call with raw result	missing			
+03ae799400b1	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepFinish > should provide the raw objectText and usage	missing			
+78551e8cd4db	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onStepFinish > should include reasoning in step finish event	missing			
+b57aa240b5dc	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onFinish > should call onFinish after parsing with the typed object	missing			
+2581f1a545f2	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onFinish > should provide the parsed object and metadata	missing			
+ab86d1a8b554	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > onFinish > should include reasoning in finish event	missing			
+29b7aeab3b2f	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > callback ordering > should fire callbacks in order: onStart -> onStepStart -> onStepFinish -> onFinish	missing			
+9630d94c56a2	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > callback ordering > should correlate all events with the same callId	missing			
+3a0ba3ba4bbe	packages/ai/src/generate-object/generate-object.test.ts	generateObject > callbacks > error handling in callbacks > should not break the generation when a callback throws	missing			
+47ecbdd91e33	packages/ai/src/generate-object/generate-object.test.ts	sanitizes provider request URLs in object results and callbacks	missing			
+136ce7bf4c27	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle basic case with prompt and schema	missing			
+19c23b52415c	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle only prompt, no schema	missing			
+6f7011299a84	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle only schema, no prompt	missing			
+ba32a075451b	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle no prompt, no schema	missing			
+3c6eecd87f54	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle custom schemaPrefix and schemaSuffix	missing			
+6dff517e8695	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle empty string prompt	missing			
+b428e8317c05	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle empty object schema	missing			
+dfcf29a9c62b	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle complex nested schema	missing			
+050468c19816	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle schema with special characters	missing			
+6d3b96dda5b1	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle very long prompt and schema	missing			
+d5bae6d78ce1	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle null values for optional parameters	missing			
+6dee87415ad0	packages/ai/src/generate-object/inject-json-instruction.test.ts	should handle undefined values for optional parameters	missing			
+f71cade5b034	packages/ai/src/generate-object/output-strategy.test.ts	array output strategy > should preserve root-level %s when wrapping the element schema	missing			
+27afd55d215e	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.objectStream > should send object deltas	missing			
+cc6b9eaf5e92	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.objectStream > should use name and description	missing			
+01c7e342de3d	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.objectStream > should suppress error in partialObjectStream	missing			
+eea2ce12a977	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.objectStream > should invoke onError callback with Error	missing			
+b31403303927	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.fullStream > should send full stream data	missing			
+5dad4024f9d0	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.textStream > should send text stream	missing			
+83f5a3b51697	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.toTextStreamResponse > should create a Response with a text stream	missing			
+19e16da6801c	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.pipeTextStreamToResponse > should write text deltas to a Node.js response-like object	missing		verified-by-read	
+292a42c84148	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.usage > should resolve with token usage	missing			
+bf26bb10cf13	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.providerMetadata > should resolve with provider metadata	missing			
+ceec99307bff	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.response > should resolve with response information	missing			
+5a1008c7e5c8	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.request > should contain request information	missing			
+11284262b5ae	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.object > should resolve with typed object	missing			
+eead091325c7	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.object > should reject object promise when the streamed object does not match the schema	missing			
+0a0466a290e6	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.object > should not lead to unhandled promise rejections when the streamed object does not match the schema	missing			
+3716214ab6f3	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.finishReason > should resolve with finish reason	missing			
+85a8b2b72226	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > options.onFinish > should be called when a valid object is generated	missing			
+3826e87b8d30	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > options.onFinish > should be called when object doesn't match the schema	missing			
+205e61e96261	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > options.headers > should pass headers to model	missing			
+f88bd905c3d8	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > options.providerOptions > should pass provider options to model	missing			
+541160a59081	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > custom schema > should send object deltas	missing			
+ab27e8781c6c	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should reject pending result promises when doStream throws	missing			
+5bc23b92876d	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should not emit an unhandled rejection when a result promise is awaited after failure	missing			
+b2eed0a49d0f	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should not emit background errors when cancelled before the provider stream is registered	missing			
+64717cfcb02d	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should reject pending result promises and report failure for an error stream part	missing			
+4be1cb17e05f	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should preserve error parts and finish callbacks when onError throws	missing			
+f37ab982fe8f	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should preserve raw stream errors when onError throws	missing			
+23a408276422	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should throw NoObjectGeneratedError when schema validation fails	missing			
+d0b52d131dfb	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should throw NoObjectGeneratedError when parsing fails	missing			
+66208b252496	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > error handling > should throw NoObjectGeneratedError when no text is generated	missing			
+d3fd2e804d31	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should stream only complete objects in partialObjectStream	missing			
+624a249ee408	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should stream only complete objects in textStream	missing			
+35d5e462908e	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should have the correct object result	missing			
+588227f55ed0	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should call onFinish callback with full array	missing			
+50abe2199d5b	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 3 elements > should stream elements individually in elementStream	missing			
+fff518913ea7	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should stream only complete objects in partialObjectStream	missing			
+015065d6b583	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should stream only complete objects in textStream	missing			
+ef81b2557761	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should have the correct object result	missing			
+c6dfe7ae1806	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should call onFinish callback with full array	missing			
+79d1d83ad171	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should stream elements individually in elementStream	missing			
+fcde88c9cc82	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "enum" > should stream an enum value	missing			
+9d8e2b802a32	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "enum" > should not stream incorrect values	missing			
+75efada65619	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "enum" > should handle ambiguous values	missing			
+512727dafefe	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "enum" > should handle non-ambiguous values	missing			
+dbf247207612	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "no-schema" > should send object deltas	missing			
+5b77093e6bea	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.messages > should support models that use "this" context in supportedUrls	missing			
+b0d6e33edba1	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should be able to repair a JSONParseError	missing			
+8f208c2ffe26	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should be able to repair a TypeValidationError	missing			
+4cf43932103e	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should be able to handle repair that returns null	missing			
+61b06fab666a	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should be able to repair JSON wrapped with markdown code blocks	missing			
+6d9c0c20c0f7	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should throw NoObjectGeneratedError when parsing fails with repairText	missing			
+9ed523759c38	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should support the deprecated experimental_repairText option	missing			
+f29a46cbf8d8	packages/ai/src/generate-object/stream-object.test.ts	streamObject > options.repairText > should prefer repairText over experimental_repairText	missing			
+ef4bffc03d76	packages/ai/src/generate-object/stream-object.test.ts	streamObject > warnings > should resolve warnings promise with undefined when no warnings are present	missing			
+233b827f1da0	packages/ai/src/generate-object/stream-object.test.ts	streamObject > warnings > should resolve warnings promise with warnings when warnings are present	missing			
+1bf0102d29f4	packages/ai/src/generate-object/stream-object.test.ts	streamObject > warnings > should call logWarnings with the correct warnings	missing			
+5f3d1a92467a	packages/ai/src/generate-object/stream-object.test.ts	streamObject > warnings > should call logWarnings with empty array when no warnings are present	missing			
+500ad6699e8b	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStart > should call onStart before the model call	missing			
+dccd49ec6328	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStart > should send correct information with text prompt	missing			
+eae0ebf4602c	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStart > should accept deprecated experimental_telemetry as an alias for telemetry	missing			
+60857ac8a91d	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStepStart > should call onStepStart before the model call	missing			
+1c136a2866d0	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStepStart > should provide stepNumber 0 and model info	missing			
+6bd9c48985a9	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStepFinish > should call onStepFinish after streaming completes	missing			
+15e4731b4c1f	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > onStepFinish > should provide the raw objectText and usage	missing			
+9b0949538040	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > callback ordering > should fire callbacks in order: onStart -> onStepStart -> doStream -> onStepFinish -> onFinish	missing			
+44164145c20b	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > callback ordering > should correlate all events with the same callId	missing			
+6ffc1d6abce4	packages/ai/src/generate-object/stream-object.test.ts	streamObject > callbacks > error handling in callbacks > should not break the stream when a callback throws	missing			
+085038109c94	packages/ai/src/generate-object/stream-object.test.ts	sanitizes provider request URLs in streamed object results and callbacks	missing			

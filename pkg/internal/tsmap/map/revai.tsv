@@ -1,9 +1,9 @@
-#key	ts_path	chain_title	status	go_ref	how
-bdc1a780aec6	packages/revai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing		
-d72de2168728	packages/revai/src/revai-error.test.ts	revaiErrorDataSchema > should parse Rev.ai resource exhausted error	missing		
-658067e68296	packages/revai/src/revai-transcription-model.test.ts	doGenerate > transcription > should encode the job ID as a single URL path segment in the poll and transcript URLs	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-2b12ac9d9be9	packages/revai/src/revai-transcription-model.test.ts	doGenerate > transcription > should pass the model	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-1ca309118730	packages/revai/src/revai-transcription-model.test.ts	doGenerate > transcription > should pass headers	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-e3b68df7d2df	packages/revai/src/revai-transcription-model.test.ts	doGenerate > transcription > should extract the transcription text	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-42a6f8e570de	packages/revai/src/revai-transcription-model.test.ts	doGenerate > response headers > should include response data with timestamp, modelId and headers	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
-2e42bfa6b17f	packages/revai/src/revai-transcription-model.test.ts	doGenerate > response metadata > should use real date when no custom date provider is specified	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+bdc1a780aec6	packages/revai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+d72de2168728	packages/revai/src/revai-error.test.ts	revaiErrorDataSchema > should parse Rev.ai resource exhausted error	missing			
+658067e68296	packages/revai/src/revai-transcription-model.test.ts	doGenerate > transcription > should encode the job ID as a single URL path segment in the poll and transcript URLs	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+2b12ac9d9be9	packages/revai/src/revai-transcription-model.test.ts	doGenerate > transcription > should pass the model	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+1ca309118730	packages/revai/src/revai-transcription-model.test.ts	doGenerate > transcription > should pass headers	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+e3b68df7d2df	packages/revai/src/revai-transcription-model.test.ts	doGenerate > transcription > should extract the transcription text	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+42a6f8e570de	packages/revai/src/revai-transcription-model.test.ts	doGenerate > response headers > should include response data with timestamp, modelId and headers	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+2e42bfa6b17f	packages/revai/src/revai-transcription-model.test.ts	doGenerate > response metadata > should use real date when no custom date provider is specified	covered-by-fixture	tswire:revai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	

@@ -1,16 +1,16 @@
-#key	ts_path	chain_title	status	go_ref	how
-a9c379296a81	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass tagged data through to files.uploadFile	missing		
-cdba65549273	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass tagged base64 string data through to files.uploadFile	missing		
-677862619429	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should default mediaType to text/plain for tagged text data	missing		
-9c18979b7ea7	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should default mediaType to application/octet-stream for stream data	missing		
-ff2a43dd5873	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should cancel stream data when the api has no files() method	missing		
-1e999c8d47bd	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should cancel stream data when the provider upload rejects	missing		
-9cea27ab062c	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should forward abortSignal and headers to files.uploadFile	missing		
-6fac69d7740d	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass byteSize/createdAt/expiresAt through from the provider result	missing		
-79fe97f8b3ec	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should forward providerOptions to files.uploadFile	missing		
-c86ce9db8912	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass undefined providerOptions when not provided	missing		
-2c92c04c6ed4	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass filename through to files.uploadFile	missing		
-2cdd7175334b	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass warnings from provider result	missing		
-78153a49d46e	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should resolve FilesV4 from ProviderV4 with files() method	missing		
-5a5da45ed07d	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should throw when ProviderV4 has no files() method	missing		
-af6aae1f119f	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should return result without providerMetadata when not provided	missing		
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+a9c379296a81	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass tagged data through to files.uploadFile	missing			
+cdba65549273	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass tagged base64 string data through to files.uploadFile	missing			
+677862619429	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should default mediaType to text/plain for tagged text data	missing			
+9c18979b7ea7	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should default mediaType to application/octet-stream for stream data	missing			
+ff2a43dd5873	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should cancel stream data when the api has no files() method	missing			
+1e999c8d47bd	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should cancel stream data when the provider upload rejects	missing			
+9cea27ab062c	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should forward abortSignal and headers to files.uploadFile	missing			
+6fac69d7740d	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass byteSize/createdAt/expiresAt through from the provider result	missing			
+79fe97f8b3ec	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should forward providerOptions to files.uploadFile	missing			
+c86ce9db8912	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass undefined providerOptions when not provided	missing			
+2c92c04c6ed4	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass filename through to files.uploadFile	missing			
+2cdd7175334b	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should pass warnings from provider result	missing			
+78153a49d46e	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should resolve FilesV4 from ProviderV4 with files() method	missing			
+5a5da45ed07d	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should throw when ProviderV4 has no files() method	missing			
+af6aae1f119f	packages/ai/src/upload-file/upload-file.test.ts	uploadFile > should return result without providerMetadata when not provided	missing			

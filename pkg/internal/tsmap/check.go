@@ -1,6 +1,8 @@
 package tsmap
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"os"
@@ -63,6 +65,11 @@ type CheckInput struct {
 	Map     []Row
 	Allow   map[string]string
 	ScopeOK func(pkg string) bool
+	// Ceilings caps the number of missing rows per TS package (nil: no cap
+	// check). AllowBase, when not nil, is the allow list of the merge base:
+	// the allow list may not hold a key the base does not.
+	Ceilings  map[string]int
+	AllowBase map[string]string
 }
 
 // Check verifies the map against the TS cases and the Go tests.
@@ -120,8 +127,8 @@ func Check(in CheckInput) Report {
 		case StatusFixture:
 			c.checkFixtureRef(r)
 		case StatusNA:
-			if len(strings.TrimSpace(r.Ref)) < MinReasonLength {
-				add(r.Key, "not-applicable row needs a reason of at least %d characters: %s :: %s", MinReasonLength, r.Path, r.ChainTitle)
+			if err := ValidateReason(in.Root, r.Ref); err != nil {
+				add(r.Key, "not-applicable row %s :: %s: %v", r.Path, r.ChainTitle, err)
 			}
 		case StatusMissing:
 			rep.Missing = append(rep.Missing, r)
@@ -142,6 +149,24 @@ func Check(in CheckInput) Report {
 			add(k, "allow row has no map row (%s): remove it", p)
 		} else if r.Status != StatusMissing {
 			add(k, "allow row is now %s: remove it from the allow list (%s)", r.Status, p)
+		}
+	}
+	if in.Ceilings != nil {
+		miss := map[string]int{}
+		for _, r := range rep.Missing {
+			miss[TSPackage(r.Path)]++
+		}
+		for pkg, n := range miss {
+			if lim, ok := in.Ceilings[pkg]; !ok || n > lim {
+				add("", "TS package %s has %d missing rows, above its ceiling %d (ceilings.go only goes down)", pkg, n, lim)
+			}
+		}
+	}
+	if in.AllowBase != nil {
+		for k, p := range in.Allow {
+			if _, ok := in.AllowBase[k]; !ok {
+				add(k, "allow list grew: %s is not in the allow list of the merge base", p)
+			}
 		}
 	}
 	sort.Slice(rep.Problems, func(i, j int) bool { return rep.Problems[i].Msg < rep.Problems[j].Msg })
@@ -183,13 +208,43 @@ func (c *refChecker) checkGoRef(r Row) {
 		return
 	}
 	ix := &GoIndex{Files: map[string]*GoFile{file: gf}}
-	if ix.Find(file, name, sub) == nil {
+	t := ix.Find(file, name, sub)
+	if t == nil {
 		if sub != "" {
 			c.add(r.Key, "covered row cites %s:%s with sub-test %q, but no t.Run literal has that name", file, name, sub)
 		} else {
 			c.add(r.Key, "covered row cites %s:%s, but that file has no such Test function", file, name)
 		}
+		return
 	}
+	switch {
+	case !gf.BuildOK:
+		c.add(r.Key, "covered row cites %s, which a default Linux run does not build (build constraint or file-name suffix)", file)
+	case t.Skipped:
+		c.add(r.Key, "covered row cites %s:%s, whose body is empty or starts with an unconditional skip or return", file, name)
+	}
+	pkg := TSPackage(r.Path)
+	inScope := InScopeDir(pkg, file)
+	switch {
+	case !inScope && r.Xpkg == "":
+		c.add(r.Key, "covered row cites %s, outside the Go directories of TS package %s (%s): fix the reference or give a cross-package reason in the xpkg column", file, pkg, strings.Join(Scope[pkg], ", "))
+	case r.Xpkg != "" && len(strings.TrimSpace(r.Xpkg)) < MinReasonLength:
+		c.add(r.Key, "xpkg reason of %s is shorter than %d characters", file, MinReasonLength)
+	}
+	if r.Xpkg != "" || r.How == HowCite {
+		if r.Xpkg != "" && !hasDirective(t, r, sub) {
+			c.add(r.Key, "cross-package covered row: %s:%s carries no \"// TS: %s :: %s\" comment", file, name, strings.TrimPrefix(r.Path, "packages/"), r.ChainTitle)
+		}
+	}
+}
+
+func hasDirective(t *GoTest, r Row, sub string) bool {
+	for _, d := range t.Directives {
+		if directiveKey(d.Path, d.ChainTitle) == directiveKey(r.Path, r.ChainTitle) && d.Sub == sub {
+			return true
+		}
+	}
+	return false
 }
 
 // fixture refs: "tswire:<recording>@<go file>:<Test>" or
@@ -211,7 +266,18 @@ func (c *refChecker) checkFixtureRef(r Row) {
 	} else if (&GoIndex{Files: map[string]*GoFile{file: gf}}).Find(file, name, "") == nil {
 		c.add(r.Key, "fixture row cites %s:%s, but that file has no such Test function", file, name)
 	}
-	c.pending = append(c.pending, Row{Key: r.Key, Path: r.Path, ChainTitle: r.ChainTitle, Ref: kind + ":" + src})
+	c.pending = append(c.pending, Row{Key: r.Key, Path: r.Path, ChainTitle: r.ChainTitle, Ref: kind + ":" + src, Ref2: goRef})
+}
+
+func namesFile(t *GoTest, dataFile string) bool {
+	base := path.Base(dataFile)
+	stem := strings.TrimSuffix(base, ".json.gz")
+	for _, f := range t.Fixtures {
+		if path.Base(f) == base || path.Base(f) == stem+".json" {
+			return true
+		}
+	}
+	return false
 }
 
 // finish checks the fixture data files named by the pending rows.
@@ -252,25 +318,101 @@ func (c *refChecker) finish(in CheckInput) {
 		case "tscases":
 			ents, ok := caseData[src]
 			if !ok {
-				ents, err = ReadCaseFiles(c.root, path.Dir(src))
+				ents, err = ReadCaseFiles(c.root, path.Dir(path.Dir(path.Dir(src))))
 				if err != nil {
 					c.add(r.Key, "reading %s: %v", src, err)
 					continue
 				}
 				caseData[src] = ents
 			}
-			found := false
-			m := titleMatcher(lastTitle(r.ChainTitle))
+			var entry *CaseEntry
 			chain := strings.Split(stripOcc(r.ChainTitle), " > ")
-			for _, e := range ents {
-				if e.File == src && Norm(chain[0]) == Norm(e.TopDescribe) && m(e.Test) {
-					found = true
+			for i, e := range ents {
+				if e.File != src {
+					continue
+				}
+				if e.TopDescribe != "" {
+					if Norm(chain[0]) == Norm(e.TopDescribe) && titleMatcher(lastTitle(r.ChainTitle))(e.Test) {
+						entry = &ents[i]
+					}
+				} else if titleMatcher(stripOcc(r.ChainTitle))(stripHash(e.Test)) {
+					entry = &ents[i]
+				}
+				if entry != nil {
 					break
 				}
 			}
-			if !found {
+			if entry == nil {
 				c.add(r.Key, "case file %s has no entry for %s :: %s", src, r.Path, r.ChainTitle)
+			} else {
+				loaderFile, loaderName, _, _ := ParseRef(r.Ref2)
+				lf := c.goFile(loaderFile)
+				var lt *GoTest
+				if lf != nil {
+					lt = (&GoIndex{Files: map[string]*GoFile{loaderFile: lf}}).Find(loaderFile, loaderName, "")
+				}
+				switch {
+				case lt == nil:
+					// reported by checkFixtureRef
+				case !lt.Usable:
+					c.add(r.Key, "loader %s:%s is skipped or not built by a default run", loaderFile, loaderName)
+				case !namesFile(lt, src):
+					c.add(r.Key, "loader %s:%s does not load %s", loaderFile, loaderName, src)
+				case lt.SkipKeys[entry.Test]:
+					c.add(r.Key, "loader %s:%s lists the case in a skip map: %s", loaderFile, loaderName, entry.Test)
+				default:
+					if runs, why := entry.RunsIn(lt); !runs {
+						c.add(r.Key, "loader %s:%s never runs this case: %s (%s :: %s)", loaderFile, loaderName, why, r.Path, r.ChainTitle)
+					}
+				}
 			}
 		}
 	}
+}
+
+// WriteCeilings writes ceilings.go for the missing rows: one ceiling per TS
+// package, the package's count.
+func WriteCeilings(p string, missing []Row) error {
+	n := map[string]int{}
+	for _, r := range missing {
+		n[TSPackage(r.Path)]++
+	}
+	var pkgs []string
+	for k := range n {
+		pkgs = append(pkgs, k)
+	}
+	sort.Strings(pkgs)
+	var b strings.Builder
+	b.WriteString(`package tsmap
+
+// Ceilings is the number of missing rows allowed per TS package: the size of
+// that package's part of missing_allow.tsv when the allow list was written.
+// TestTSMapIsComplete fails when a package has more missing rows than its
+// ceiling. A ceiling only goes down: lower it in the same change that covers a
+// case. Raising one, or adding a package, is a change of Go source in the diff
+// and needs the reviewer's agreement; the generator never raises it.
+var Ceilings = map[string]int{
+`)
+	for _, k := range pkgs {
+		fmt.Fprintf(&b, "\t%q: %d,\n", k, n[k])
+	}
+	b.WriteString("}\n")
+	return os.WriteFile(p, []byte(b.String()), 0o644)
+}
+
+// VerifyPin checks the snapshot bytes against the hash and case count pinned
+// in Go source (snapshot_pin.go).
+func VerifyPin(snapshot []byte, wantSHA256 string, wantCases int) error {
+	sum := sha256.Sum256(snapshot)
+	if got := hex.EncodeToString(sum[:]); got != wantSHA256 {
+		return fmt.Errorf("the snapshot has sha256 %s but snapshot_pin.go pins %s: review the snapshot change and update the pin", got, wantSHA256)
+	}
+	snap, err := DecodeSnapshot(snapshot)
+	if err != nil {
+		return err
+	}
+	if len(snap.Rows) != wantCases {
+		return fmt.Errorf("the snapshot has %d cases but snapshot_pin.go pins %d", len(snap.Rows), wantCases)
+	}
+	return nil
 }
