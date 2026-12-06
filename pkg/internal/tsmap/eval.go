@@ -2,6 +2,7 @@ package tsmap
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 )
@@ -15,25 +16,64 @@ type SampleRow struct {
 	Evidence string
 }
 
-// ParseSample reads the verdict file (tab separated, '#' lines skipped; the
-// header line starts with "#set").
+// ParseSample reads a verdict file of either format: round 1 ("#set" header:
+// set, stratum, N, key, path, line, chain, status, ref, how, id, verdict,
+// evidence) or round 2 ("#id" header: id, set, N, key, path, chain, status,
+// ref, how, verdict, evidence). Lines starting with '#' are skipped.
 func ParseSample(data []byte) []SampleRow {
 	var out []SampleRow
+	r2 := false
 	for _, ln := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(ln, "#id\t") {
+			r2 = true
+		}
 		if ln == "" || strings.HasPrefix(ln, "#") {
 			continue
 		}
 		f := strings.Split(ln, "\t")
-		if len(f) < 12 {
-			continue
+		switch {
+		case r2 && len(f) >= 10:
+			ev := ""
+			if len(f) > 10 {
+				ev = f[10]
+			}
+			out = append(out, SampleRow{Set: f[1], Key: f[3], Verdict: f[9], Evidence: ev})
+		case !r2 && len(f) >= 12:
+			ev := ""
+			if len(f) > 12 {
+				ev = f[12]
+			}
+			out = append(out, SampleRow{Set: f[0], Key: f[3], Verdict: f[11], Evidence: ev})
 		}
-		ev := ""
-		if len(f) > 12 {
-			ev = f[12]
-		}
-		out = append(out, SampleRow{Set: f[0], Key: f[3], Verdict: f[11], Evidence: ev})
 	}
 	return out
+}
+
+// Wilson is the 95% Wilson score interval of c successes in n trials.
+func Wilson(c, n int) (lo, hi float64) {
+	if n == 0 {
+		return 0, 1
+	}
+	const z = 1.96
+	p := float64(c) / float64(n)
+	d := 1 + z*z/float64(n)
+	mid := (p + z*z/(2*float64(n))) / d
+	w := z * math.Sqrt(p*(1-p)/float64(n)+z*z/(4*float64(n)*float64(n))) / d
+	return mid - w, mid + w
+}
+
+// ruleOf names the rule that filled a row: the how column, with the code of a
+// not-applicable reason.
+func ruleOf(r Row) string {
+	if r.Status == StatusNA {
+		code, _, _ := strings.Cut(strings.SplitN(r.Ref, " ", 2)[0], ":")
+		return "n/a " + code + " (" + r.How + ")"
+	}
+	how := r.How
+	if !strings.HasPrefix(how, "oldmap") {
+		how, _, _ = strings.Cut(how, ":")
+	}
+	return how
 }
 
 // Eval measures a map against hand-read verdicts.
@@ -60,11 +100,8 @@ func Eval(rows []Row, sample []SampleRow) string {
 		if !ok {
 			continue
 		}
-		how := r.How
-		if !strings.HasPrefix(how, "oldmap") {
-			how, _, _ = strings.Cut(how, ":")
-		}
-		isCov := r.Status == StatusCovered || r.Status == StatusFixture
+		how := ruleOf(r)
+		isCov := r.Status == StatusCovered || r.Status == StatusFixture || r.Status == StatusConditional
 		switch s.Set {
 		case "missing":
 			missN++
@@ -95,7 +132,7 @@ func Eval(rows []Row, sample []SampleRow) string {
 				}
 			}
 		default:
-			if !isCov {
+			if !isCov && r.Status != StatusNA {
 				continue
 			}
 			p := prec[how]
@@ -104,7 +141,7 @@ func Eval(rows []Row, sample []SampleRow) string {
 				prec[how] = p
 			}
 			p.n++
-			if s.Verdict == "C" {
+			if s.Verdict == "C" || s.Verdict == "X" || s.Verdict == "N" {
 				p.c++
 			} else {
 				wrongRows = append(wrongRows, fmt.Sprintf("  %s (%s) verdict %s: %s => %s | %s", s.Key, how, s.Verdict, r.ChainTitle, r.Ref, s.Evidence))
@@ -119,7 +156,12 @@ func Eval(rows []Row, sample []SampleRow) string {
 	b.WriteString("precision of rules on the hand-read covered / fixture sample (verdict C = correct):\n")
 	for _, k := range rules {
 		p := prec[k]
-		fmt.Fprintf(&b, "  %-18s %3d / %3d = %5.1f%%\n", k, p.c, p.n, 100*float64(p.c)/float64(p.n))
+		lo, hi := Wilson(p.c, p.n)
+		note := ""
+		if p.n < 30 {
+			note = "  (n < 30: the interval is too wide to show 95%)"
+		}
+		fmt.Fprintf(&b, "  %-34s %3d / %3d = %5.1f%%  95%% interval %5.1f-%5.1f%%%s\n", k, p.c, p.n, 100*float64(p.c)/float64(p.n), 100*lo, 100*hi, note)
 	}
 	fmt.Fprintf(&b, "recall on the %d-row missing sample: judged covered-uncited (a) %d, now covered %d; judged n/a (b, b-int, b-vend) %d, now n/a %d\n", missN, shouldCover, gotCover, shouldNA, gotNA)
 	fmt.Fprintf(&b, "rows of the missing sample newly covered: %d (wrong %d); newly n/a: %d (wrong %d)\n", newlyCovered, wrongCover, newlyNA, wrongNA)

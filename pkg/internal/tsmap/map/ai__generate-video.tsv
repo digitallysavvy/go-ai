@@ -1,12 +1,12 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
 92ecf650e159	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > returns upload confirmations without downloading or synthesizing files	missing			
-b47a1bf75836	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > counts uploads alongside downloadable videos across calls	covered	pkg/ai/r88_provc_test.go:TestR88provcGenerateVideoUploadedOutcome/uploads alongside downloadable videos across calls	sim:0.86	
+b47a1bf75836	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > counts uploads alongside downloadable videos across calls	missing			
 747b6531002f	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > accepts uploaded outcomes through the asynchronous start/status flow	missing			
 e96901b7d2c5	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should send args to doGenerate	missing			
 feb23eba6030	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should return warnings	missing			
 c50085a691da	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should call logWarnings with the correct warnings	missing			
 79916553e1aa	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should not call logWarnings when no warnings are present	missing			
-0a1fc8856065	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > base64 video data > should return generated videos with correct mime types	missing		verified-by-read	
+0a1fc8856065	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > base64 video data > should return generated videos with correct mime types	missing			
 39e75ccdd442	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > base64 video data > should return the first video	missing			
 5d623e9e5efc	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > binary video data > should return generated videos	missing			
 644b6459a043	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > URL video data > should fetch and return videos from URLs	missing			

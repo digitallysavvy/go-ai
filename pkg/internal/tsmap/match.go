@@ -17,16 +17,10 @@ import (
 
 // Matching thresholds (stated in the report).
 const (
-	// MinTitleLen is the least length of a normalised title that the
-	// containment rules (cite, title) accept.
+	// MinTitleLen is the least length of a normalised title the title rule accepts.
 	MinTitleLen = 24
-	// MinCiteTitleLen is the least length for the cite rule, where the Go file
-	// also names the TS test file.
+	// MinCiteTitleLen is the least title length oldmap's whole-title containment accepts.
 	MinCiteTitleLen = 12
-	// SimThreshold is the least token-set Jaccard similarity of the sim rule.
-	SimThreshold = 0.8
-	// SimMinCommon is the least number of shared tokens of the sim rule.
-	SimMinCommon = 3
 )
 
 // How a row was filled.
@@ -37,7 +31,6 @@ const (
 	HowCases    = "tscases"
 	HowCite     = "cite"
 	HowTitle    = "title"
-	HowSim      = "sim"
 	HowVerified = "verified-by-read"
 )
 
@@ -104,6 +97,7 @@ type WireEntry struct {
 	Replayable                   bool
 	Methods                      []string // model methods the TS test called
 	Calls                        []WireCall
+	HasError                     bool // a call ended in an error
 	Controlled                   bool // an HTTP response the recording cannot carry (controlled stream)
 }
 
@@ -131,7 +125,8 @@ func ReadRecordings(dir string) ([]WireEntry, error) {
 				File  string `json:"file"`
 				Test  string `json:"test"`
 				Calls []struct {
-					Method string `json:"method"`
+					Method string          `json:"method"`
+					Error  json.RawMessage `json:"error"`
 					Model  struct {
 						Cls      string `json:"cls"`
 						Provider string `json:"provider"`
@@ -154,13 +149,19 @@ func ReadRecordings(dir string) ([]WireEntry, error) {
 				methods = append(methods, c.Method)
 				calls = append(calls, WireCall{c.Method, c.Model.Cls, c.Model.Provider, c.Model.ModelID})
 			}
+			hasErr := false
+			for _, c := range e.Calls {
+				if len(c.Error) > 0 && string(c.Error) != "null" {
+					hasErr = true
+				}
+			}
 			controlled := false
 			for _, h := range e.HTTP {
 				if h.Response == nil || h.Response.Type == "controlled-stream" {
 					controlled = true
 				}
 			}
-			out = append(out, WireEntry{Controlled: controlled, Pkg: pkg, Recording: base, TSPath: path.Join("packages", pkg, e.File),
+			out = append(out, WireEntry{HasError: hasErr, Controlled: controlled, Pkg: pkg, Recording: base, TSPath: path.Join("packages", pkg, e.File),
 				Test: e.Test, Replayable: len(e.Calls) > 0 && len(e.HTTP) > 0, Methods: methods, Calls: calls})
 		}
 		_ = fh.Close()
@@ -172,8 +173,8 @@ func ReadRecordings(dir string) ([]WireEntry, error) {
 }
 
 // FixtureRef is the Go reference of a row replayed from a recording.
-func FixtureRef(recording string) string {
-	return "tswire:" + recording + "@pkg/providers/ts_wire_test.go:TestTSWire"
+func FixtureRef(recording, driver string) string {
+	return "tswire:" + recording + "@" + driver
 }
 
 // ---- extracted case files (testdata/tscases) ----
@@ -374,8 +375,8 @@ func subRef(t *GoTest, title string) string {
 	return t.File + ":" + t.Name
 }
 
-// caseLoader returns a Go test whose body names the data file.
-func caseLoader(ix *GoIndex, dataFile string) *GoTest {
+// CaseLoader returns a Go test whose body names the data file.
+func CaseLoader(ix *GoIndex, dataFile string) *GoTest {
 	base := path.Base(dataFile)
 	stem := strings.TrimSuffix(base, ".json.gz")
 	for _, gf := range ix.SortedFiles() {

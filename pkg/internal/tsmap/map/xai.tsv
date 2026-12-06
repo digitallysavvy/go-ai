@@ -24,7 +24,7 @@ dfeb4eaacfbe	packages/xai/src/files/xai-files.test.ts	XaiFiles > getFileMetadata
 34b163db75cf	packages/xai/src/files/xai-files.test.ts	XaiFiles > downloadFile > should expose the response content type as mediaType (parameters stripped)	missing			
 26734f282cef	packages/xai/src/files/xai-files.test.ts	XaiFiles > downloadFile > should omit mediaType when the response has no content type	missing			
 ee7250e5ac9f	packages/xai/src/files/xai-files.test.ts	XaiFiles > deleteFile > should delete a file via DELETE	missing			
-14cefb53feda	packages/xai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+14cefb53feda	packages/xai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing			
 e631772205e7	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > reads top-level response.done usage even when nested usage is empty	missing			
 14f83febf95e	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > retains duration usage on transcription completions	missing			
 a6e12721f980	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > retains gross totals without inventing modality splits	missing			
@@ -215,7 +215,7 @@ f1fd50a5474a	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prep
 921cb197695e	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prepareResponsesTools > mcp > should handle multiple tools including mcp	covered-by-fixture	tscases:pkg/providers/xai/testdata/tscases/prepare_tools.json.gz@pkg/providers/xai/r74_provb_test.go:TestR74ProvbTSCasesPrepareTools	tscases	
 ad69eb4347af	packages/xai/src/responses/xai-responses-raw-usage.test.ts	XaiResponsesLanguageModel raw usage > preserves complete raw usage through doGenerate parsing	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 488bebe1d0dd	packages/xai/src/responses/xai-responses-raw-usage.test.ts	XaiResponsesLanguageModel raw usage > preserves complete raw usage from the final doStream usage event	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-8fa12e5983f3	packages/xai/src/responses/xai-responses-raw-usage.test.ts	XaiResponsesLanguageModel raw usage > continues validating known usage field types	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+8fa12e5983f3	packages/xai/src/responses/xai-responses-raw-usage.test.ts	XaiResponsesLanguageModel raw usage > continues validating known usage field types	error-not-compared		error-not-compared	
 e46fdb330fd3	packages/xai/src/supports-reasoning-effort.test.ts	supportsReasoningEffort > should return true for %s	missing			
 352e462694d2	packages/xai/src/supports-reasoning-effort.test.ts	supportsReasoningEffort > should return false for %s	missing			
 5f835aefade8	packages/xai/src/supports-reasoning-effort.test.ts	supportsNoneReasoningEffort > should return true for %s	missing			
@@ -233,7 +233,7 @@ a280a314e431	packages/xai/src/xai-batch.test.ts	xAI batch > appends inputFileExp
 4d70cb205502	packages/xai/src/xai-batch.test.ts	xAI batch > lists and normalizes a page of batches	missing			
 f4ec9f7addb8	packages/xai/src/xai-batch.test.ts	xAI batch > omits the next cursor when there are no more batches	missing			
 8b780bb5f3db	packages/xai/src/xai-batch.test.ts	xAI batch > omits inconsistent request counts	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-586db135ba5a	packages/xai/src/xai-batch.test.ts	xAI batch > rejects result retrieval while the batch is pending	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+586db135ba5a	packages/xai/src/xai-batch.test.ts	xAI batch > rejects result retrieval while the batch is pending	error-not-compared		error-not-compared	
 67b3d58b7882	packages/xai/src/xai-batch.test.ts	xAI batch > paginates and converts successful and failed results	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 ac4bf3bfb505	packages/xai/src/xai-batch.test.ts	xAI batch > converts image generation results	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 142a89dacda6	packages/xai/src/xai-batch.test.ts	xAI batch > returns moderated image generation results as failed items	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -252,7 +252,7 @@ d7b402333b5f	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate
 6c30f3b4598a	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should send multiple files as images array	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 6aefa805f23a	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should send mixed file types as images array	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 90e11c3bb563	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should return base64 images from b64_json response	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-fe5570bff822	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should throw when an image is blocked by moderation	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+fe5570bff822	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should throw when an image is blocked by moderation	error-not-compared		error-not-compared	
 95f682bafce9	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should pass headers	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 5ee02a5cf320	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should pass provider options	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 5a47e87d893e	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should pass %s resolution provider option	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -273,7 +273,7 @@ e7810f6cb4e1	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate
 d0b623bc886e	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > warnings > should warn when seed is provided	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 20fcde42dd7f	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > warnings > should warn when mask is provided	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 4e020f2c8000	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > warnings > should not warn when multiple files are provided	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-14354186e233	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should handle API errors	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+14354186e233	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should handle API errors	error-not-compared		error-not-compared	
 451a377bcd4c	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should respect the abort signal	missing			
 c317b79bdeab	packages/xai/src/xai-provider.test.ts	xAIProvider > createXAI > should create an XAIProvider instance with default options	missing			
 39012ee4ac18	packages/xai/src/xai-provider.test.ts	xAIProvider > createXAI > should create an XAIProvider instance with custom options	missing			
@@ -307,7 +307,7 @@ aa027b4dd19b	packages/xai/src/xai-speech-model.test.ts	doGenerate > should retur
 e568fbc71677	packages/xai/src/xai-speech-model.test.ts	doGenerate > should pass headers and the xAI user agent	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9f0af9eedaf9	packages/xai/src/xai-speech-model.test.ts	doGenerate > should return binary audio data	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 7ec9f1cdcbae	packages/xai/src/xai-speech-model.test.ts	doGenerate > should include response timestamp, model id, and headers	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-7635a9ed1467	packages/xai/src/xai-speech-model.test.ts	doGenerate > should handle API errors	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+7635a9ed1467	packages/xai/src/xai-speech-model.test.ts	doGenerate > should handle API errors	error-not-compared		error-not-compared	
 ab76a395f0f1	packages/xai/src/xai-speech-model.test.ts	doGenerate > should use the real date when no custom date provider is specified	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 cc64d5d6ad32	packages/xai/src/xai-transcription-model.test.ts	XaiTranscriptionModel > should expose correct provider and model information	missing			
 a552798fdf5f	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should expose word timings separately from segments	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -354,8 +354,8 @@ dff5f21a901b	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload del
 35f895b08c56	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > keeps Files storage options independent of upload delivery	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 c76eb38c2621	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > rejects invalid upload configuration before HTTP: %j	missing			
 9c998a1bc8c9	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > omits signed URLs from validation error causes	missing			
-bec0a154b4f0	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > redacts signed URLs from start API errors while preserving retryability	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-3dbe107e6778	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > omits provider error bodies from upload status request failures	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+bec0a154b4f0	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > redacts signed URLs from start API errors while preserving retryability	error-not-compared		error-not-compared	
+3dbe107e6778	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > omits provider error bodies from upload status request failures	error-not-compared		error-not-compared	
 bc2bec28152a	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > does not echo signed destinations from terminal upload failures	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 8b0658f5127d	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > preserves the missing URL error otherwise	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 e6c930de181f	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should return operation with requestId	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -363,7 +363,7 @@ d7a49f636d52	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > 
 84d2adbdbc45	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should map current xAI generation options	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9856923dc6b6	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should warn and omit last_frame for grok-imagine-video	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 98fe8909d36a	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should pass headers	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-c04dd3840819	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should throw when no request_id returned	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+c04dd3840819	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should throw when no request_id returned	error-not-compared		error-not-compared	
 31563650e2ea	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should use edits endpoint for video editing (legacy videoUrl without mode)	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 ade26b2823c8	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should use edits endpoint for video editing with explicit mode	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 ce4b139221dc	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should use extensions endpoint for extend-video mode	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	

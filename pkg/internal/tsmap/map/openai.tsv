@@ -278,9 +278,9 @@ ba2712857697	packages/openai/src/image/openai-image-model.test.ts	doGenerate - i
 8d325e3471c1	packages/openai/src/image/openai-image-model.test.ts	doGenerate - image editing > should include response metadata for edited images	missing			
 e7c0974287f9	packages/openai/src/image/openai-image-model.test.ts	doGenerate - image editing > should return warnings for unsupported settings in edit mode	missing			
 e64d1f0550d0	packages/openai/src/image/openai-image-model.test.ts	doGenerate - image editing > should return usage information for edited images	missing			
-ee067df22970	packages/openai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
-b78d88318ec8	packages/openai/src/lazy-schemas.test.ts	lazy schema initialization > reuses recursive file-search filters at greater nesting depths	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
-13bbb00b5ec9	packages/openai/src/lazy-schemas.test.ts	lazy schema initialization > reuses recursive MCP JSON values at greater nesting depths	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+ee067df22970	packages/openai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing			
+b78d88318ec8	packages/openai/src/lazy-schemas.test.ts	lazy schema initialization > reuses recursive file-search filters at greater nesting depths	missing			
+13bbb00b5ec9	packages/openai/src/lazy-schemas.test.ts	lazy schema initialization > reuses recursive MCP JSON values at greater nesting depths	missing			
 1a72bb550d84	packages/openai/src/live/openai-live-event-mapper.test.ts	OpenAI Live server events > normalizes %j and retains the original event	missing			
 07dbf9843343	packages/openai/src/live/openai-live-event-mapper.test.ts	OpenAI Live server events > retains cumulative usage snapshots rather than summing updates	missing			
 1ff23bf3f979	packages/openai/src/live/openai-live-event-mapper.test.ts	OpenAI Live server events > handles an error code of %s and keeps the raw value	missing			
@@ -387,7 +387,7 @@ cc9836027fe5	packages/openai/src/openai-decision.test.ts	rejects invalid safety 
 cbae67a1437c	packages/openai/src/openai-decision.test.ts	maps ordered state parts to native text and inline images	missing			
 3afbf2189d43	packages/openai/src/openai-decision.test.ts	sends %s image detail from file part provider options	missing			
 c869bc2729eb	packages/openai/src/openai-decision.test.ts	rejects unsupported decision files before the API call: %j	missing			
-73339170ec96	packages/openai/src/openai-decision.test.ts	fails the decision when an unnamed question is refused	covered	pkg/providers/openai/decision_model_test.go:TestDecisionModel_FailsWhenUnnamedQuestionIsRefused	sim:0.83	
+73339170ec96	packages/openai/src/openai-decision.test.ts	fails the decision when an unnamed question is refused	missing			
 621ec6d3fac5	packages/openai/src/openai-decision.test.ts	sends criteria-only questions without locally rejecting missing instructions: %j	missing			
 8d997065db43	packages/openai/src/openai-decision.test.ts	warns about unsupported maxOutputTokens without sending it	missing			
 750664faeb97	packages/openai/src/openai-decision.test.ts	warns about unsupported reasoning without sending it: %s	missing			

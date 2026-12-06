@@ -62,4 +62,4 @@ f6bd21802751	packages/cartesia/src/cartesia-transcription-model.test.ts	doStream
 c0b9ac3724a4	packages/cartesia/src/cartesia-transcription-model.test.ts	doStream > rejects unsupported model operations and Ink 2 languages	missing			
 2bb4e33c4f0f	packages/cartesia/src/cartesia-transcription-model.test.ts	doStream > closes the WebSocket and stops reading audio when cancelled	missing			
 92a8d4644a2e	packages/cartesia/src/cartesia-transcription-model.test.ts	doStream > cancels input when the WebSocket constructor fails	missing			
-d02bd881fd2b	packages/cartesia/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+d02bd881fd2b	packages/cartesia/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing			

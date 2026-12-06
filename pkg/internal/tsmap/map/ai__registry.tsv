@@ -71,7 +71,7 @@ b6fa7a34a0b5	packages/ai/src/registry/extraction-model.test.ts	custom extraction
 77f872235ee6	packages/ai/src/registry/extraction-model.test.ts	extraction registry > reports malformed IDs	missing			
 d7e982c06d80	packages/ai/src/registry/extraction-model.test.ts	extraction registry > reports missing extraction capabilities or models	covered	pkg/registry/extraction_model_port_test.go:TestPort2genRegistryExtractionReportsMissingCapabilityOrModel	oldmap:named	
 08458a617a1f	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > returns model instances unchanged	covered	pkg/registry/extraction_model_port_test.go:TestPort2genResolveExtractionModelReturnsInstancesUnchanged	oldmap:named	
-1601711fb15f	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > extracts through Gateway using a model %s when no default provider is configured	covered	pkg/ai/integ_port2_extract_gateway_test.go:TestIntegPort2ExtractThroughGatewayWithoutDefaultProvider	oldmap:named	
+1601711fb15f	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > extracts through Gateway using a model %s when no default provider is configured	missing			
 01e9f6915166	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > requires an explicitly configured default provider to support extraction	missing			
 f8d537743797	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > validates versions returned by model instances, aliases, registries, and defaults	missing			
 4c1eed4f6f7d	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > preserves errors thrown by provider factories	missing			

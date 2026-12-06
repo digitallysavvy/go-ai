@@ -2,9 +2,9 @@
 b044eec0c57c	packages/harness-fx/src/fx-harness.test.ts	fx harness > surfaces selected subscription %s failures without switching providers	missing			
 75fe48be39f5	packages/harness-fx/src/fx-harness.test.ts	fx harness > pins subscription providers across session resume	missing			
 fb0488bb38e9	packages/harness-fx/src/fx-harness.test.ts	fx harness > forwards supplied and omitted models unchanged for %s subscriptions	missing			
-11a76e3eb6e2	packages/harness-fx/src/fx-harness.test.ts	fx harness > constructs without a bridge or bootstrap	covered	pkg/harness/fx/libfx_harness_test.go:TestLibfxConstructsWithoutBridgeOrBootstrap	sim:0.83	
+11a76e3eb6e2	packages/harness-fx/src/fx-harness.test.ts	fx harness > constructs without a bridge or bootstrap	missing			
 2257dc62fbc3	packages/harness-fx/src/fx-harness.test.ts	fx harness > leaves the model default to libfx and reapplies per-turn settings	missing			
-ec2c06547fb7	packages/harness-fx/src/fx-harness.test.ts	fx harness > forwards inline image file prompts to libfx	covered	pkg/harness/fx/libfx_harness_test.go:TestLibfxForwardsInlineImagePrompts	sim:0.83	
+ec2c06547fb7	packages/harness-fx/src/fx-harness.test.ts	fx harness > forwards inline image file prompts to libfx	missing			
 7e3bee05b75e	packages/harness-fx/src/fx-harness.test.ts	fx harness > maps service tiers to mutually exclusive libfx flags	missing			
 6f1fb4e278a7	packages/harness-fx/src/fx-harness.test.ts	fx harness > filters tools before configuring the runtime and preserves recursive schemas	missing			
 d41af0d4adaa	packages/harness-fx/src/fx-harness.test.ts	fx harness > registers included built-ins for $filtering	missing			
@@ -80,7 +80,7 @@ e72b46fc5b9a	packages/harness-fx/src/fx-subscription.test.ts	fx subscription dis
 da1ea43da5b6	packages/harness-fx/src/fx-subscription.test.ts	fx subscription persistence > rereads and updates the selected fx %s store	missing			
 7322ef4dbae3	packages/harness-fx/src/fx-subscription.test.ts	fx subscription persistence > preserves native Codex metadata and derives JWT expiry	missing			
 f6f598db77ee	packages/harness-fx/src/fx-subscription.test.ts	fx subscription persistence > reads Grok expiry %s and writes native-compatible timestamps	missing			
-1114caa451ef	packages/harness-fx/src/fx-subscription.test.ts	fx subscription persistence > does not fall back after a selected store disappears	covered	pkg/harness/fx/subscription_store_test.go:TestFxSubscriptionDoesNotFallBackAfterSelectedStoreDisappears	sim:0.80	
+1114caa451ef	packages/harness-fx/src/fx-subscription.test.ts	fx subscription persistence > does not fall back after a selected store disappears	missing			
 66424e06e4de	packages/harness-fx/src/fx-subscription.test.ts	native Codex credential stores > honors %s mode	missing			
 55d4bf0472cb	packages/harness-fx/src/fx-subscription.test.ts	native Codex credential stores > falls back to the file in auto mode when the keyring has no credentials	missing			
 00a05315a81f	packages/harness-fx/src/fx-subscription.test.ts	resolveFxModel > prefers the explicit model	missing			

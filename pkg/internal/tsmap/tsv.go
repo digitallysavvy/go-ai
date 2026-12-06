@@ -17,11 +17,17 @@ import (
 
 // Statuses of a map row.
 const (
-	StatusCovered   = "covered"
-	StatusFixture   = "covered-by-fixture"
-	StatusNA        = "not-applicable"
-	StatusMissing   = "missing"
-	MinReasonLength = 20
+	StatusCovered = "covered"
+	StatusFixture = "covered-by-fixture"
+	StatusNA      = "not-applicable"
+	StatusMissing = "missing"
+	// StatusConditional is covered by a test with a skip guarded only by
+	// runtime.GOOS / runtime.GOARCH / testing.Short(); counted separately.
+	StatusConditional = "covered-conditional"
+	// StatusErrNotCompared is a replayed case that expects an error whose
+	// wording the replay does not compare; it counts as missing for the gate.
+	StatusErrNotCompared = "error-not-compared"
+	MinReasonLength      = 20
 )
 
 // Row is one line of ts_cases.tsv (Status, Ref and How empty) or map.tsv.
@@ -219,6 +225,9 @@ const (
 	SnapshotFile = "ts_cases.tsv.gz"
 	MapDirName   = "map"
 	AllowFile    = "missing_allow.tsv"
+	// VerifiedFile lists rows checked by hand: key, Go reference (with the test
+	// name), note. build re-checks each like any other row.
+	VerifiedFile = "verified_rows.tsv"
 	// RepoEnv names the environment variable with the path of a TS checkout.
 	RepoEnv = "TSMAP_TS_REPO"
 )

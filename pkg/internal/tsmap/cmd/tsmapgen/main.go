@@ -44,7 +44,11 @@ func main() {
 	case "allow-init":
 		err = allowInit(len(os.Args) > 2 && os.Args[2] == "-force")
 	case "eval":
-		err = evalSample(os.Args[2])
+		err = evalSample(os.Args[2:])
+	case "prose":
+		err = prose(os.Args[2])
+	case "replay-census":
+		err = replayCensus()
 	case "replaystats":
 		err = replaystats()
 	case "why":
@@ -93,6 +97,7 @@ func extract() error {
 func build(args []string) error {
 	fs := flag.NewFlagSet("build", flag.ExitOnError)
 	oldPath := fs.String("old", "", "old coverage report (Appendix A rows) to reuse")
+	ledger := fs.Bool("ledger", false, "append the settled and known keys to the append-only tables")
 	_ = fs.Parse(args)
 	b, err := os.ReadFile(filepath.Join(dir, tsmap.SnapshotFile))
 	if err != nil {
@@ -118,21 +123,34 @@ func build(args []string) error {
 	if err != nil {
 		return err
 	}
-	rows, err := tsmap.Build(tsmap.BuildInput{Rows: snap.Rows, GoRoot: ".", Recordings: recs, Wire: wire, Old: old})
+	census, verified, err := loadHandTables()
 	if err != nil {
 		return err
 	}
-	kept, _ := tsmap.LoadMapDir(dir)
-	hand := map[string]tsmap.Row{}
-	for _, r := range kept {
-		if r.How == tsmap.HowVerified {
-			hand[r.Key] = r
+	rows, err := tsmap.Build(tsmap.BuildInput{Rows: snap.Rows, GoRoot: ".", Recordings: recs, Wire: wire, Old: old, Census: census, Verified: verified})
+	if err != nil {
+		return err
+	}
+	if !*ledger {
+		return tsmap.WriteMapDir(dir, rows)
+	}
+	var settled []string
+	for _, r := range rows {
+		if r.Status != tsmap.StatusMissing && r.Status != tsmap.StatusErrNotCompared {
+			settled = append(settled, r.Key)
 		}
 	}
-	for i := range rows {
-		if h, ok := hand[rows[i].Key]; ok {
-			rows[i] = h
+	if _, err := tsmap.AppendKeys(tsmap.LedgerPath, "#key", settled); err != nil {
+		return err
+	}
+	var known []string
+	for _, r := range snap.Rows {
+		if tsmap.InScope(tsmap.TSPackage(r.Path)) {
+			known = append(known, r.Key)
 		}
+	}
+	if _, err := tsmap.AppendKeys(tsmap.KnownPath, "#key", known); err != nil {
+		return err
 	}
 	return tsmap.WriteMapDir(dir, rows)
 }
@@ -183,7 +201,7 @@ func allowInit(force bool) error {
 	}
 	var missing []tsmap.Row
 	for _, r := range rows {
-		if r.Status == tsmap.StatusMissing {
+		if r.Status == tsmap.StatusMissing || r.Status == tsmap.StatusErrNotCompared {
 			missing = append(missing, r)
 		}
 	}
@@ -193,22 +211,44 @@ func allowInit(force bool) error {
 		}
 		return missing[i].Key < missing[j].Key
 	})
-	if err := tsmap.WriteAllow(filepath.Join(dir, tsmap.AllowFile), missing); err != nil {
-		return err
-	}
-	return tsmap.WriteCeilings(filepath.Join(dir, "ceilings.go"), missing)
+	return tsmap.WriteAllow(filepath.Join(dir, tsmap.AllowFile), missing)
 }
 
-// evalSample measures the committed map against a hand-read verdict file.
-func evalSample(path string) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return err
+// loadHandTables reads the census and the table of rows checked by hand.
+func loadHandTables() (tsmap.Census, map[string]string, error) {
+	census := tsmap.Census{}
+	if b, err := os.ReadFile(filepath.Join(dir, tsmap.CensusFile)); err == nil {
+		if census, err = tsmap.ReadCensus(b); err != nil {
+			return nil, nil, err
+		}
+	}
+	verified := map[string]string{}
+	if b, err := os.ReadFile(filepath.Join(dir, tsmap.VerifiedFile)); err == nil {
+		for _, ln := range strings.Split(string(b), "\n") {
+			if f := strings.Split(ln, "\t"); len(f) >= 2 && !strings.HasPrefix(ln, "#") {
+				verified[f[0]] = f[1]
+			}
+		}
+	}
+	return census, verified, nil
+}
+
+// evalSample measures the committed map against hand-read verdict files (the
+// rows of all files are measured together).
+func evalSample(paths []string) error {
+	var sample []tsmap.SampleRow
+	for _, path := range paths {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		sample = append(sample, tsmap.ParseSample(b)...)
 	}
 	rows, err := tsmap.LoadMapDir(dir)
 	if err != nil {
 		return err
 	}
-	fmt.Print(tsmap.Eval(rows, tsmap.ParseSample(b)))
+	fmt.Printf("%d verdict rows from %d files\n", len(sample), len(paths))
+	fmt.Print(tsmap.Eval(rows, sample))
 	return nil
 }

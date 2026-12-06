@@ -1,5 +1,5 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-65fcf342abcc	packages/gmicloud/src/gmicloud-chat-language-model.test.ts	GmicloudChatLanguageModel error handling > surfaces the engine diagnostic from error.details on a 400	covered-by-fixture	tswire:gmicloud.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+65fcf342abcc	packages/gmicloud/src/gmicloud-chat-language-model.test.ts	GmicloudChatLanguageModel error handling > surfaces the engine diagnostic from error.details on a 400	error-not-compared		error-not-compared	
 19da82e3f428	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > unwraps the engine diagnostic from error.details (max_tokens)	missing			
 f67186871397	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > unwraps the engine diagnostic from error.details (thinking tool_choice)	missing			
 4a688e06da0a	packages/gmicloud/src/gmicloud-error.test.ts	gmicloudErrorStructure > unwraps the engine diagnostic from error.details (image input)	missing			

@@ -18,7 +18,7 @@ c37681fd3f8a	packages/togetherai/src/reranking/togetherai-reranking-model.test.t
 63a2420563b8	packages/togetherai/src/togetherai-image-model.test.ts	doGenerate > should include n parameter when requesting multiple images	covered-by-fixture	tswire:togetherai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 84eb0e3c5816	packages/togetherai/src/togetherai-image-model.test.ts	doGenerate > should call the correct url	covered-by-fixture	tswire:togetherai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 798bb6c6b2e1	packages/togetherai/src/togetherai-image-model.test.ts	doGenerate > should pass headers	covered-by-fixture	tswire:togetherai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-c0a01af21b14	packages/togetherai/src/togetherai-image-model.test.ts	doGenerate > should handle API errors	covered-by-fixture	tswire:togetherai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+c0a01af21b14	packages/togetherai/src/togetherai-image-model.test.ts	doGenerate > should handle API errors	error-not-compared		error-not-compared	
 8632b352225f	packages/togetherai/src/togetherai-image-model.test.ts	doGenerate > warnings > should return aspectRatio warning when aspectRatio is provided	covered-by-fixture	tswire:togetherai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 fd803899c30c	packages/togetherai/src/togetherai-image-model.test.ts	doGenerate > should respect the abort signal	missing			
 cfe2b2add890	packages/togetherai/src/togetherai-image-model.test.ts	doGenerate > response metadata > should include timestamp, headers and modelId in response	covered-by-fixture	tswire:togetherai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	

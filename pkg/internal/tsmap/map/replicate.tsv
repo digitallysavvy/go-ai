@@ -3,7 +3,7 @@ ad6ec68fed04	packages/replicate/src/cancel-prediction.test.ts	cancelReplicatePre
 42d61b37ffc5	packages/replicate/src/cancel-prediction.test.ts	cancelReplicatePrediction > encodes the prediction id in the URL path	missing			
 7c33a6be0b2b	packages/replicate/src/cancel-prediction.test.ts	cancelReplicatePrediction > swallows the error when $name	missing			
 3c117dc87530	packages/replicate/src/cancel-prediction.test.ts	cancelReplicatePrediction > swallows errors while resolving the headers	missing			
-26c30c4bde2f	packages/replicate/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+26c30c4bde2f	packages/replicate/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing			
 530dbe1eea71	packages/replicate/src/replicate-image-model.test.ts	capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId	missing			
 e49bed6d7486	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should pass the model and the settings	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9dd47546f8f8	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should call the correct url	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -17,8 +17,8 @@ aafcd802bc5b	packages/replicate/src/replicate-image-model.test.ts	doGenerate > s
 e0bd5af64a3f	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should cancel the prediction and rethrow the timeout error when the maximum polling attempts are reached	missing			
 c26328a74953	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should not send a cancel request when the prediction completes	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 2b29f7f1afdf	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should not send credentials to a polling URL on a different origin	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-4ca1d8541a00	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should throw when polling returns %s	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-6eda5ecb4a78	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should throw when a succeeded prediction has no output	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+4ca1d8541a00	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should throw when polling returns %s	error-not-compared		error-not-compared	
+6eda5ecb4a78	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should throw when a succeeded prediction has no output	error-not-compared		error-not-compared	
 c153548c8113	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should stop when the maximum polling attempts are reached	missing			
 777479336f8a	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should return response metadata	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 984b08d14aa6	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should include response headers in metadata	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -63,7 +63,7 @@ a1860b429db0	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideo
 60ebe5262b18	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStart > should pass duration when provided	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 51171968492e	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStart > should pass fps when provided	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 1da15ebf9433	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStart > should send URL-based image directly	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-21ac07a43e3d	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStart > should convert base64 image to data URI	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+21ac07a43e3d	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStart > should convert base64 image to data URI	missing			
 b5790964fe89	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStart > should pass guidance_scale option	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 0f60b58cdc5f	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStart > should pass num_inference_steps option	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 28dea355225a	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStart > should pass motion_bucket_id for Stable Video Diffusion	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -74,6 +74,6 @@ cb84c7460571	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideo
 5727f0deac88	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStatus > should return pending when starting	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 76f75e185c64	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStatus > should return error status on failed prediction	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 2279066e30a4	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStatus > should return error status on canceled prediction	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-b1955f936e72	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStatus > should throw when no output on succeeded	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+b1955f936e72	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStatus > should throw when no output on succeeded	error-not-compared		error-not-compared	
 e426bd41b5f7	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStatus > should include providerMetadata	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 1ac523cf3ac7	packages/replicate/src/replicate-video-model.test.ts	ReplicateVideoModel > doStatus > should include response metadata	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	

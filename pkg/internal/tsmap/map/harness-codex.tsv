@@ -130,7 +130,7 @@ d81e286fc3b2	packages/harness-codex/src/codex-harness.test.ts	createCodex adapte
 a726b76063e7	packages/harness-codex/src/codex-harness.test.ts	createCodex adapter > waits for Codex to accept steering and rejects messages after the turn finishes	missing			
 090baa4b8efb	packages/harness-codex/src/codex-harness.test.ts	createCodex adapter > rejects built-in permission modes other than allow-all	missing			
 cc963555a311	packages/harness-codex/src/codex-harness.test.ts	createCodex adapter > throws HarnessCapabilityUnsupportedError when the network sandbox session exposes no ports	missing			
-e20fac59f84e	packages/harness-codex/src/codex-harness.test.ts	createCodex adapter > requires explicit bridge settings for a basic sandbox session	covered	pkg/harness/codex/r6_basic_sandbox_test.go:TestBasicSandboxSessionRequiresExplicitBridgeSettings	sim:0.88	
+e20fac59f84e	packages/harness-codex/src/codex-harness.test.ts	createCodex adapter > requires explicit bridge settings for a basic sandbox session	missing			
 2c3d6e706ed1	packages/harness-codex/src/codex-harness.test.ts	createCodex adapter > uses a basic sandbox session with explicit bridge settings	missing			
 4962b1310771	packages/harness-codex/src/codex-harness.test.ts	createCodex adapter > rejects lifecycle state with a legacy bridge token	covered	pkg/harness/codex/r91_tools_test.go:TestR91toolsCodexRejectsLegacyTokenState	oldmap:named	
 f12a0488bfea	packages/harness-codex/src/codex-harness.test.ts	createCodex adapter > ignores a mintBridgeToken callback and warns once at creation	covered	pkg/harness/codex/r91_tools_test.go:TestR91toolsCodexMintBridgeTokenIgnored	oldmap:named	

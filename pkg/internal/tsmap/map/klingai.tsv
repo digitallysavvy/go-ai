@@ -1,24 +1,24 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-2e4d0260836f	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should return the api key verbatim when passed explicitly	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-7a4f4d4e83cb	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should trim the api key	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-c25c6b238a84	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should load the api key from the environment	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-2bbf54bfe106	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer an explicit api key over the environment variable	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-a7f798fd7f10	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer an explicit api key over explicit legacy credentials	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-d5613b896a49	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer explicit legacy credentials over the api key environment variable	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-dc70b9506473	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer the api key environment variable over legacy environment variables	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-8f767cdda5f9	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should fall back to a signed JWT when only legacy environment variables are set	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-4ff22db50dec	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should ignore a blank api key and fall back to legacy credentials	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-5d50ef3c3dda	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should throw an api-key-centric error when no credentials are available	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-11b727fd6293	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should still report the missing secret key when only an access key is set	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	cite	
-7f1582714930	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should generate a valid JWT token structure	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken/generates valid JWT token structure	sim:1.00	
-a4443cb1f052	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should include correct header with HS256 algorithm	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	cite	
-c7a963bdd2eb	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should include issuer (iss) matching the access key	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	cite	
-cb2cc0176b34	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should include exp and nbf claims	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	cite	
+2e4d0260836f	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should return the api key verbatim when passed explicitly	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+7a4f4d4e83cb	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should trim the api key	missing			
+c25c6b238a84	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should load the api key from the environment	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+2bbf54bfe106	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer an explicit api key over the environment variable	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+a7f798fd7f10	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer an explicit api key over explicit legacy credentials	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+d5613b896a49	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer explicit legacy credentials over the api key environment variable	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+dc70b9506473	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer the api key environment variable over legacy environment variables	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+8f767cdda5f9	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should fall back to a signed JWT when only legacy environment variables are set	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+4ff22db50dec	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should ignore a blank api key and fall back to legacy credentials	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+5d50ef3c3dda	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should throw an api-key-centric error when no credentials are available	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+11b727fd6293	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should still report the missing secret key when only an access key is set	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
+7f1582714930	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should generate a valid JWT token structure	missing			
+a4443cb1f052	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should include correct header with HS256 algorithm	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	title	
+c7a963bdd2eb	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should include issuer (iss) matching the access key	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	title	
+cb2cc0176b34	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should include exp and nbf claims	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	title	
 de59d4ed27bd	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should load access key from environment variable	missing			
 416410ab4c16	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should prefer explicit accessKey over environment variable	missing			
 b5e9aa37beda	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should throw when access key is not available	missing			
 f8cfd66d3413	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should throw when secret key is not available	missing			
-c61c8a8f7fb0	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should produce different tokens for different secret keys	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	cite	
+c61c8a8f7fb0	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should produce different tokens for different secret keys	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	title	
 12e9d7074f1a	packages/klingai/src/klingai-provider.test.ts	createKlingAI > video > should construct a video model with default configuration	missing			
 3d29bf79bd28	packages/klingai/src/klingai-provider.test.ts	createKlingAI > video > should respect custom baseURL	missing			
 6a2812f138d8	packages/klingai/src/klingai-provider.test.ts	createKlingAI > video > should pass custom fetch function	missing			
@@ -87,13 +87,13 @@ ef77d6b459d1	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel 
 3ab5c8079cdc	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart - image-to-video > should send negative_prompt for I2V	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 d329af144c47	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > error handling > should throw when motion control provider options are missing required fields	missing			
 f17e3adc9441	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > error handling > should throw when klingai provider options are missing entirely for motion control	missing			
-2d6b30b2c98c	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > error handling > should throw when no task_id is returned	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+2d6b30b2c98c	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > error handling > should throw when no task_id is returned	error-not-compared		error-not-compared	
 516e46feed57	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should return operation with taskId and endpointPath for t2v	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 a94a10b45ba0	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should return operation with endpointPath for i2v	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 dca7978833ed	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should return operation with endpointPath for motion-control	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 87172c18824a	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should pass correct request body	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 8696b7f93258	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should pass headers	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-632328014eca	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should throw when no task_id returned	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+632328014eca	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should throw when no task_id returned	error-not-compared		error-not-compared	
 1f40ec263a64	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should include response metadata	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 1f30b6d9e772	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should include warnings for unsupported options	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9534999c29d5	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should warn that seed is unsupported when it is 0	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -107,6 +107,6 @@ a4108640bed2	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel 
 68cc9f1820c3	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should return error status on failed task	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 64b936da821e	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should use correct endpointPath from operation	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 43c3c5e7246f	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should pass headers to status request	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-1beecfc1455c	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should validate redirects after trusting the configured origin	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+1beecfc1455c	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should validate redirects after trusting the configured origin	error-not-compared		error-not-compared	
 57dfa7d664c8	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should include response metadata	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-d039fd2dd123	packages/klingai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+d039fd2dd123	packages/klingai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing			

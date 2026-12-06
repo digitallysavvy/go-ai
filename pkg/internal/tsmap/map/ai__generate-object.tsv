@@ -64,7 +64,7 @@ eea2ce12a977	packages/ai/src/generate-object/stream-object.test.ts	streamObject 
 b31403303927	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.fullStream > should send full stream data	missing			
 5dad4024f9d0	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.textStream > should send text stream	missing			
 83f5a3b51697	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.toTextStreamResponse > should create a Response with a text stream	missing			
-19e16da6801c	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.pipeTextStreamToResponse > should write text deltas to a Node.js response-like object	missing		verified-by-read	
+19e16da6801c	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.pipeTextStreamToResponse > should write text deltas to a Node.js response-like object	missing			
 292a42c84148	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.usage > should resolve with token usage	missing			
 bf26bb10cf13	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.providerMetadata > should resolve with provider metadata	missing			
 ceec99307bff	packages/ai/src/generate-object/stream-object.test.ts	streamObject > output = "object" > result.response > should resolve with response information	missing			

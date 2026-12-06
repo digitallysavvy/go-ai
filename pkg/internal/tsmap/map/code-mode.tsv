@@ -7,8 +7,8 @@ b5a7d48ed694	packages/code-mode/src/approval-continuation.test.ts	code-mode appr
 70d037aa5aac	packages/code-mode/src/approval-continuation.test.ts	code-mode approval continuations > supports generic host interruptions	missing			
 f172cd7b8020	packages/code-mode/src/core.test.ts	core execution > runs JavaScript and returns a JSON value	missing			
 e2690d74d5f1	packages/code-mode/src/core.test.ts	core execution > returns undefined when the script has no return value	missing			
-9da71da11bfc	packages/code-mode/src/core.test.ts	core execution > strips simple TypeScript annotations	covered	pkg/codemode/strip_types_test.go:TestStripTypeScriptAnnotations_TSCoreTests/strips simple TypeScript annotations	cite	
-96d51e2ce35a	packages/code-mode/src/core.test.ts	core execution > strips interface and satisfies syntax from snippets	covered	pkg/codemode/strip_types_test.go:TestStripTypeScriptAnnotations_TSCoreTests/strips interface and satisfies syntax from snippets	cite	
+9da71da11bfc	packages/code-mode/src/core.test.ts	core execution > strips simple TypeScript annotations	covered	pkg/codemode/strip_types_test.go:TestStripTypeScriptAnnotations_TSCoreTests/strips simple TypeScript annotations	title	
+96d51e2ce35a	packages/code-mode/src/core.test.ts	core execution > strips interface and satisfies syntax from snippets	covered	pkg/codemode/strip_types_test.go:TestStripTypeScriptAnnotations_TSCoreTests/strips interface and satisfies syntax from snippets	title	
 ba94e04d31d1	packages/code-mode/src/core.test.ts	core execution > exposes JSON parse and stringify in the sandbox	missing			
 f5535dbe9bf9	packages/code-mode/src/core.test.ts	core execution > creates a fresh global scope for each invocation	missing			
 22f2c0e415d6	packages/code-mode/src/core.test.ts	core execution > handles many rapid independent invocations	missing			
@@ -21,7 +21,7 @@ e83408a1a0bc	packages/code-mode/src/exceptions.test.ts	exceptions and serializat
 2df27cb3980c	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > does not execute tools that require approval	missing			
 d78053caed5c	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > sanitizes tool throws	missing			
 c62266c49807	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > names the tool for unawaited calls	missing			
-13e96b278c97	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > names the tool for calls still pending on return	covered	pkg/codemode/r87c_carry_test.go:TestR87ccarryDetachedNamesTheToolForCallsStillPendingOnReturn	sim:0.80	
+13e96b278c97	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > names the tool for calls still pending on return	missing			
 14df46fa028b	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > detached tool calls > inserts tool names containing $ patterns literally	missing			
 9043810eb788	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > propagates syntax errors from the sandbox	missing			
 faa7446e7a2e	packages/code-mode/src/exceptions.test.ts	exceptions and serialization > propagates runtime exceptions from the sandbox	missing			

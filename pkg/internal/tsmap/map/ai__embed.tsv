@@ -10,17 +10,17 @@ f77489945fe7	packages/ai/src/embed/embed-dimensions.test.ts	$name dimensions > r
 42e04f7c6313	packages/ai/src/embed/embed-many-google.test.ts	embedMany with Google multimodal content > validates malformed content when its batch is processed	missing			
 50e21f8f60eb	packages/ai/src/embed/embed-many.test.ts	error handling > should reject an embedding count mismatch in a single call	missing			
 54b0cd3d7ea6	packages/ai/src/embed/embed-many.test.ts	error handling > should reject an embedding count mismatch in each chunk	missing			
-09a0a9b51e5e	packages/ai/src/embed/embed-many.test.ts	model.supportsParallelCalls > should not parallelize when false	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_SupportsParallelCalls	cite	
-d3386d35031e	packages/ai/src/embed/embed-many.test.ts	model.supportsParallelCalls > should parallelize when true	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_SupportsParallelCalls	cite	
-e463e3385237	packages/ai/src/embed/embed-many.test.ts	model.supportsParallelCalls > should support maxParallelCalls	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_SupportsParallelCalls	cite	
+09a0a9b51e5e	packages/ai/src/embed/embed-many.test.ts	model.supportsParallelCalls > should not parallelize when false	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_SupportsParallelCalls	title	
+d3386d35031e	packages/ai/src/embed/embed-many.test.ts	model.supportsParallelCalls > should parallelize when true	missing			
+e463e3385237	packages/ai/src/embed/embed-many.test.ts	model.supportsParallelCalls > should support maxParallelCalls	missing			
 83462b56223e	packages/ai/src/embed/embed-many.test.ts	model.supportsParallelCalls > should throw InvalidArgumentError when maxParallelCalls is %s	missing			
 8a636b4fb613	packages/ai/src/embed/embed-many.test.ts	result.embedding > should generate embeddings	missing			
-dd5cab161b61	packages/ai/src/embed/embed-many.test.ts	result.embedding > should generate embeddings when several calls are required	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	cite	
-c3b9da3612f7	packages/ai/src/embed/embed-many.test.ts	result.embedding > should split calls when the UTF-8 input byte budget is exceeded	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	cite	
-eda9b9d20aba	packages/ai/src/embed/embed-many.test.ts	result.embedding > should split by input bytes without an embedding count limit	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	cite	
-f8588e387b73	packages/ai/src/embed/embed-many.test.ts	result.embedding > should combine embedding count and input byte limits in one pass	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	cite	
-208b4c8f7643	packages/ai/src/embed/embed-many.test.ts	result.embedding > should treat an infinite input byte budget as unlimited	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	sim:0.86	
-20ca7c24df2a	packages/ai/src/embed/embed-many.test.ts	result.embedding > should send a value larger than the input byte budget by itself	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	cite	
+dd5cab161b61	packages/ai/src/embed/embed-many.test.ts	result.embedding > should generate embeddings when several calls are required	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	title	
+c3b9da3612f7	packages/ai/src/embed/embed-many.test.ts	result.embedding > should split calls when the UTF-8 input byte budget is exceeded	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	title	
+eda9b9d20aba	packages/ai/src/embed/embed-many.test.ts	result.embedding > should split by input bytes without an embedding count limit	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	title	
+f8588e387b73	packages/ai/src/embed/embed-many.test.ts	result.embedding > should combine embedding count and input byte limits in one pass	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	title	
+208b4c8f7643	packages/ai/src/embed/embed-many.test.ts	result.embedding > should treat an infinite input byte budget as unlimited	missing			
+20ca7c24df2a	packages/ai/src/embed/embed-many.test.ts	result.embedding > should send a value larger than the input byte budget by itself	covered	pkg/ai/embed_many_batching_test.go:TestEmbedMany_Splitting	title	
 a677d5193add	packages/ai/src/embed/embed-many.test.ts	result.responses > should include responses in the result	missing			
 df1372c807b1	packages/ai/src/embed/embed-many.test.ts	result.values > should include values in the result	missing			
 ddf3f972dbda	packages/ai/src/embed/embed-many.test.ts	result.usage > should include usage in the result	missing			
@@ -54,7 +54,7 @@ bde785ae42d6	packages/ai/src/embed/embed-many.test.ts	options.onEnd > should be 
 e9864a8c02c1	packages/ai/src/embed/embed-many.test.ts	options.onStart and onEnd together > should still call onEnd when onStart throws	missing			
 370fad768e54	packages/ai/src/embed/embed.test.ts	result.embedding > should generate embedding	missing			
 462496010213	packages/ai/src/embed/embed.test.ts	result.embedding > should reject when the model returns no embeddings	missing			
-de0bf7418e3b	packages/ai/src/embed/embed.test.ts	result.response > should include response in the result	missing		verified-by-read	
+de0bf7418e3b	packages/ai/src/embed/embed.test.ts	result.response > should include response in the result	missing			
 5d1b357459cf	packages/ai/src/embed/embed.test.ts	result.value > should include value in the result	missing			
 4f8c56ada8b1	packages/ai/src/embed/embed.test.ts	result.usage > should include usage in the result	missing			
 0037167a1570	packages/ai/src/embed/embed.test.ts	result.providerMetadata > should include provider metadata when returned by the model	missing			

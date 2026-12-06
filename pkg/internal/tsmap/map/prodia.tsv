@@ -1,5 +1,5 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-7db914d4e0f1	packages/prodia/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+7db914d4e0f1	packages/prodia/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing			
 5129d969a491	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > advertises that editing inputs are unsupported	missing			
 e073dad3baec	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > passes the correct parameters including providerOptions	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 5b2e3e0abfe8	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > includes width and height when size is provided	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -14,7 +14,7 @@ a48dcb59a352	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > d
 dfa0a0a123ab	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > returns provider metadata from job result	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 59f4559551af	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > omits optional metadata fields when not present in job result	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 420f6e648620	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > warns on invalid size format	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-874e03b645fc	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > handles API errors	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+874e03b645fc	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > handles API errors	error-not-compared		error-not-compared	
 4f1c2be0e5aa	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > includes dollars in metadata when price is present	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 3fae1e9df665	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > omits dollars from metadata when price is absent	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 5c88142a1a29	packages/prodia/src/prodia-image-model.test.ts	ProdiaImageModel > doGenerate > omits dollars from metadata when price is null	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -34,7 +34,7 @@ d5b91950eeb3	packages/prodia/src/prodia-language-model.test.ts	ProdiaLanguageMod
 9059fa79bd5b	packages/prodia/src/prodia-language-model.test.ts	ProdiaLanguageModel > doGenerate > passes aspectRatio from provider options	missing			
 f7b9c598e33e	packages/prodia/src/prodia-language-model.test.ts	ProdiaLanguageModel > doGenerate > merges provider and request headers	missing			
 a04f33d5e63e	packages/prodia/src/prodia-language-model.test.ts	ProdiaLanguageModel > doGenerate > includes timestamp and modelId in response	missing			
-425b0d3cc6d7	packages/prodia/src/prodia-language-model.test.ts	ProdiaLanguageModel > doGenerate > handles API errors	missing			
+425b0d3cc6d7	packages/prodia/src/prodia-language-model.test.ts	ProdiaLanguageModel > doGenerate > handles API errors	error-not-compared		error-not-compared	
 f5b13361c2f2	packages/prodia/src/prodia-language-model.test.ts	ProdiaLanguageModel > doGenerate > handles response with text only (no image)	missing			
 cf7688a91945	packages/prodia/src/prodia-language-model.test.ts	ProdiaLanguageModel > doStream > wraps doGenerate result into stream parts	missing			
 24d171769580	packages/prodia/src/prodia-provider.test.ts	Prodia provider > creates image models via .image and .imageModel	missing			
@@ -53,7 +53,7 @@ d037bc27cd5f	packages/prodia/src/prodia-video-model.test.ts	ProdiaVideoModel > d
 245a76bdcfb8	packages/prodia/src/prodia-video-model.test.ts	ProdiaVideoModel > doGenerate - txt2vid > returns video data from multipart response	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 a42062d6128f	packages/prodia/src/prodia-video-model.test.ts	ProdiaVideoModel > doGenerate - txt2vid > returns provider metadata	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 6b8ee3d1b04e	packages/prodia/src/prodia-video-model.test.ts	ProdiaVideoModel > doGenerate - txt2vid > includes timestamp and modelId in response	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-87bc06566e5e	packages/prodia/src/prodia-video-model.test.ts	ProdiaVideoModel > doGenerate - txt2vid > handles API errors	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+87bc06566e5e	packages/prodia/src/prodia-video-model.test.ts	ProdiaVideoModel > doGenerate - txt2vid > handles API errors	error-not-compared		error-not-compared	
 8ff0a4b864ba	packages/prodia/src/prodia-video-model.test.ts	ProdiaVideoModel > doGenerate - img2vid > sends multipart form-data when image is provided	covered-by-fixture	tswire:prodia.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9b35be43e9cd	packages/prodia/src/prodia-video-model.test.ts	ProdiaVideoModel > doGenerate - img2vid > downloads a public image URL and sends it as multipart form-data	missing			
 7a5670b3d0f7	packages/prodia/src/prodia-video-model.test.ts	ProdiaVideoModel > doGenerate - img2vid > blocks an image URL pointing at a private address (SSRF guard)	missing			

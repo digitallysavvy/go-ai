@@ -1,5 +1,5 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-3cdc742e3aea	packages/quiverai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+3cdc742e3aea	packages/quiverai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing			
 262a24f17960	packages/quiverai/src/prepare-quiverai-image-reference.test.ts	prepareQuiverAIImageReference > prepares URL references	missing			
 8f0239336f56	packages/quiverai/src/prepare-quiverai-image-reference.test.ts	prepareQuiverAIImageReference > prepares binary references	missing			
 286c12c8e276	packages/quiverai/src/prepare-quiverai-image-reference.test.ts	prepareQuiverAIImageReference > prepares base64 and data URL references	missing			
@@ -62,7 +62,7 @@ fd325d9be937	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > fo
 d55c535a5863	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > forwards Arrow 2 options for %s on both endpoints	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 00be55e53d00	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects output budgets above the limit for %s	missing			
 cce5e5305fa7	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > retains the legacy output budget allowance	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-b09f461faec7	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > leaves model-specific reference limits to the API for %s	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+b09f461faec7	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > leaves model-specific reference limits to the API for %s	error-not-compared		error-not-compared	
 f037b5dfda02	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > retains the four-reference limit for %s	missing			
 cab66010440b	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > preserves fixed-credit billing metadata (%s credits) without requiring usage	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 3fadae503542	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects invalid Arrow 2 options: %j	missing			

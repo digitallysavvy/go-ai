@@ -9,7 +9,7 @@ ddf608de6418	packages/ai/src/decide/decide.test.ts	rejects an unsupported model 
 cc304d0ef3b9	packages/ai/src/decide/decide.test.ts	input validation > rejects Boolean questions without instructions or a described criterion: %j	missing			
 1290fe92415e	packages/ai/src/decide/decide.test.ts	input validation > forwards null Boolean criteria with instructions	missing			
 9607f14b7329	packages/ai/src/decide/decide.test.ts	input validation > rejects non-serializable JSON state %s before I/O	missing			
-bc3496521083	packages/ai/src/decide/decide.test.ts	input validation > rejects state parts with array holes %j before I/O	not-applicable	js-runtime sparse array holes cannot occur in a Go slice, so the JS-only input does not exist	verified-by-read	
+bc3496521083	packages/ai/src/decide/decide.test.ts	input validation > rejects state parts with array holes %j before I/O	missing			
 ac12fae77f60	packages/ai/src/decide/decide.test.ts	input validation > allows repeated JSON references without treating them as cycles	missing			
 efbb77c1190b	packages/ai/src/decide/decide.test.ts	input validation > rejects invalid questions %s before I/O	missing			
 032f8c7f7243	packages/ai/src/decide/decide.test.ts	response validation > accepts native rounded scores without rewriting probabilities or scores	missing			

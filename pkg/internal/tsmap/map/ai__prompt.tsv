@@ -50,7 +50,7 @@ f689b3f69061	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	con
 e88621b9ea8c	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning parts > should pass through provider options	missing			
 7208fdbdf072	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning parts > should support a mix of reasoning, redacted reasoning, and text parts	missing			
 07ece3120af7	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts with provider reference > should pass through provider reference for assistant file parts without conversion	missing			
-454a52fc6c08	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning-file parts > should convert reasoning-file part with base64 data	missing		verified-by-read	
+454a52fc6c08	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning-file parts > should convert reasoning-file part with base64 data	missing			
 bd730b247026	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > reasoning-file parts > should convert reasoning-file part with Uint8Array data	missing			
 e85f24bcd66c	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > tool call parts > should pass through provider options	missing			
 a73fc716d6aa	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > tool call parts > should include providerExecuted flag	missing			
@@ -59,7 +59,7 @@ a73fc716d6aa	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	con
 5f200c7325e6	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts > should convert file data correctly	missing			
 87ac43db5e96	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts > should preserve filename when present	missing			
 801f2fc67d63	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > assistant message > file parts > should handle provider options	missing			
-7c553bb846a4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should convert basic tool result message	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	sim:0.80	
+7c553bb846a4	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should convert basic tool result message	missing			
 72b360a5aa0d	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should convert tool result with provider metadata	missing			
 1a0442c0ce69	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > should include error flag	missing			
 10fc0578e416	packages/ai/src/prompt/convert-to-language-model-prompt.test.ts	convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-data and emit type: "file"	missing			

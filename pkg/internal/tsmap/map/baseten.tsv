@@ -17,9 +17,9 @@ a5f0e6205c5b	packages/baseten/src/baseten-decision-model.test.ts	state > reports
 61abbf3aff75	packages/baseten/src/baseten-decision-model.test.ts	questions > rejects Box questions before HTTP	missing			
 8e0061e742ed	packages/baseten/src/baseten-decision-model.test.ts	request limits > rejects %s before HTTP	missing			
 741dffe05d59	packages/baseten/src/baseten-decision-model.test.ts	warns about unsupported settings without adding fields to the request	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-da6b04a312ef	packages/baseten/src/baseten-decision-model.test.ts	rejects missing and unexpected answers	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-e7157c5a9bff	packages/baseten/src/baseten-decision-model.test.ts	rejects malformed native responses	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-0f283cd66b10	packages/baseten/src/baseten-decision-model.test.ts	preserves Baseten validation error messages	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+da6b04a312ef	packages/baseten/src/baseten-decision-model.test.ts	rejects missing and unexpected answers	error-not-compared		error-not-compared	
+e7157c5a9bff	packages/baseten/src/baseten-decision-model.test.ts	rejects malformed native responses	error-not-compared		error-not-compared	
+0f283cd66b10	packages/baseten/src/baseten-decision-model.test.ts	preserves Baseten validation error messages	error-not-compared		error-not-compared	
 f93fd6970556	packages/baseten/src/baseten-decision-model.test.ts	restores the endpoint and authentication across workflow serialization	missing			
 d75ef88817d4	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should extract embeddings	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 ae433c5bffb3	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should extract usage from prompt_tokens	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -30,8 +30,8 @@ e5eb03a3d31f	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > shou
 da1525414a77	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > modelURL forms > should not double up /v1 for a /sync/v1 URL	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 59e2589bea0d	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > batch limit > should accept 128 values	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 712a1f9791e4	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > batch limit > should reject more than 128 values	missing			
-8c4a11102354	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should surface Baseten string-shaped error messages	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-bcd468aa0a81	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should surface object-shaped error messages from a dedicated deployment	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+8c4a11102354	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should surface Baseten string-shaped error messages	error-not-compared		error-not-compared	
+bcd468aa0a81	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should surface object-shaped error messages from a dedicated deployment	error-not-compared		error-not-compared	
 a5f4794c5c82	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > createBaseten > should create a BasetenProvider instance with default options	missing			
 6600c586fcaa	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > createBaseten > should create a BasetenProvider instance with custom options	missing			
 26f45c5d9097	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > createBaseten > should support optional modelId parameter	missing			

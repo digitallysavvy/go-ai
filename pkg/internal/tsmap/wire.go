@@ -24,7 +24,18 @@ type WireInfo struct {
 	// SkipModel is the static reading of the suite's SkipModel function (nil
 	// when it has none): it reports whether a model's calls are skipped.
 	SkipModel func(WireCall) bool
+	// ExactError: tests whose recorded error is compared by its wording; any
+	// other test that expects an error only needs Go to fail.
+	ExactError map[string]bool
+	// Driver is the Go test that replays the registry suites; Drivers names the
+	// test that replays one recording where it differs (RunWire call sites).
+	Driver  string
+	Drivers map[string]string
 }
+
+// ReasonErrorNotCompared is the NotReplayed reason of a test that expects an
+// error whose wording the suite does not compare (only ExactError tests do).
+const ReasonErrorNotCompared = "error-not-compared: the recorded error is not compared, Go only has to fail"
 
 // WireKind is the kind of a recorded call, as tsfixture.WireKind names it:
 // "" is a call the replay cannot run.
@@ -100,6 +111,9 @@ func (w WireInfo) NotReplayed(e WireEntry) string {
 	if w.SkipStream && anyStream {
 		return "the suite skips streaming tests"
 	}
+	if e.HasError && !w.ExactError[e.Test] {
+		return ReasonErrorNotCompared
+	}
 	if w.SkipResults[e.Test] {
 		return "request only: the suite does not compare this test's results"
 	}
@@ -159,6 +173,19 @@ func suiteInfo(c *ast.CompositeLit) WireInfo {
 					}
 				}
 			}
+		case "ExactError":
+			if m, ok := kv.Value.(*ast.CompositeLit); ok {
+				for _, e := range m.Elts {
+					if kv2, ok := e.(*ast.KeyValueExpr); ok {
+						if s, ok := strLit(kv2.Key); ok {
+							if w.ExactError == nil {
+								w.ExactError = map[string]bool{}
+							}
+							w.ExactError[s] = true
+						}
+					}
+				}
+			}
 		case "SkipModel":
 			if fl, ok := kv.Value.(*ast.FuncLit); ok {
 				w.SkipModel = evalSkipModel(fl)
@@ -190,6 +217,12 @@ func (w *WireInfo) merge(o WireInfo) {
 		prev := w.SkipModel
 		w.SkipModel = func(c WireCall) bool { return o.SkipModel(c) || (prev != nil && prev(c)) }
 	}
+	for k := range o.ExactError {
+		if w.ExactError == nil {
+			w.ExactError = map[string]bool{}
+		}
+		w.ExactError[k] = true
+	}
 	for k := range o.SkipResults {
 		if w.SkipResults == nil {
 			w.SkipResults = map[string]bool{}
@@ -206,15 +239,21 @@ func (w *WireInfo) merge(o WireInfo) {
 
 // WireSuites reads the replay suites of pkg/providers: the wireSuites
 // registry (map literal and assignments) and every tsfixture.RunWire call
-// that names a testdata/tswire recording.
+// that names a testdata/tswire recording. Files that a default Linux run does
+// not build are ignored: their suites do not run.
 func WireSuites(goRoot string) (map[string]WireInfo, error) {
 	out := map[string]WireInfo{}
-	put := func(pkg string, w WireInfo) {
+	put := func(pkg string, w WireInfo, recording, driver string) {
 		cur := out[pkg]
 		if _, seen := out[pkg]; !seen {
-			cur = WireInfo{Skip: map[string]bool{}}
+			cur = WireInfo{Skip: map[string]bool{}, Drivers: map[string]string{}}
 		}
 		cur.merge(w)
+		if recording != "" {
+			cur.Drivers[recording] = driver
+		} else if cur.Driver == "" {
+			cur.Driver = driver
+		}
 		out[pkg] = cur
 	}
 	var files []string
@@ -226,6 +265,11 @@ func WireSuites(goRoot string) (map[string]WireInfo, error) {
 		files = append(files, m...)
 	}
 	for _, p := range files {
+		rel, _ := filepath.Rel(goRoot, p)
+		rel = filepath.ToSlash(rel)
+		if built, _ := linuxContext.MatchFile(filepath.Dir(p), filepath.Base(p)); !built {
+			continue
+		}
 		src, err := os.ReadFile(p)
 		if err != nil {
 			return nil, err
@@ -237,48 +281,72 @@ func WireSuites(goRoot string) (map[string]WireInfo, error) {
 		if err != nil {
 			continue
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.KeyValueExpr: // "pkg": {...} inside the wireSuites map literal
-				if c, ok := x.Value.(*ast.CompositeLit); ok && (c.Type == nil || isWireSuiteType(c.Type)) {
-					if pkg, ok := strLit(x.Key); ok && len(c.Elts) > 0 && looksLikeSuite(c) {
-						put(pkg, suiteInfo(c))
+		// the generic driver of the registry suites
+		generic := ""
+		for _, d := range f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "TestTSWire" {
+				generic = rel + ":TestTSWire"
+			}
+		}
+		if generic == "" {
+			generic = "pkg/providers/ts_wire_test.go:TestTSWire"
+		}
+		inspect := func(root ast.Node, fn string) {
+			ast.Inspect(root, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.KeyValueExpr: // "pkg": {...} inside the wireSuites map literal
+					if c, ok := x.Value.(*ast.CompositeLit); ok && (c.Type == nil || isWireSuiteType(c.Type)) {
+						if pkg, ok := strLit(x.Key); ok && len(c.Elts) > 0 && looksLikeSuite(c) {
+							put(pkg, suiteInfo(c), "", "pkg/providers/ts_wire_test.go:TestTSWire")
+						}
 					}
-				}
-			case *ast.AssignStmt: // wireSuites["pkg"] = tsfixture.WireSuite{...}
-				if len(x.Lhs) == 1 && len(x.Rhs) == 1 {
-					if ix, ok := x.Lhs[0].(*ast.IndexExpr); ok {
-						if id, ok := ix.X.(*ast.Ident); ok && id.Name == "wireSuites" {
-							if c, ok := x.Rhs[0].(*ast.CompositeLit); ok {
-								if pkg, ok := strLit(ix.Index); ok {
-									put(pkg, suiteInfo(c))
+				case *ast.AssignStmt: // wireSuites["pkg"] = tsfixture.WireSuite{...}
+					if len(x.Lhs) == 1 && len(x.Rhs) == 1 {
+						if ix, ok := x.Lhs[0].(*ast.IndexExpr); ok {
+							if id, ok := ix.X.(*ast.Ident); ok && id.Name == "wireSuites" {
+								if c, ok := x.Rhs[0].(*ast.CompositeLit); ok {
+									if pkg, ok := strLit(ix.Index); ok {
+										put(pkg, suiteInfo(c), "", "pkg/providers/ts_wire_test.go:TestTSWire")
+									}
 								}
 							}
 						}
 					}
-				}
-			case *ast.CallExpr: // tsfixture.RunWire(t, ".../tswire/<pkg>.jsonl.gz", tsfixture.WireSuite{...})
-				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "RunWire" {
-					pkg := ""
-					var suite *ast.CompositeLit
-					for _, a := range x.Args {
-						if s, ok := strLit(a); ok && strings.Contains(s, "tswire/") {
-							base := strings.TrimSuffix(filepath.Base(s), ".jsonl.gz")
-							pkg, _, _ = strings.Cut(base, "__")
+				case *ast.CallExpr: // tsfixture.RunWire(t, ".../tswire/<pkg>.jsonl.gz", tsfixture.WireSuite{...})
+					if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "RunWire" {
+						pkg, recording := "", ""
+						var suite *ast.CompositeLit
+						for _, a := range x.Args {
+							if s, ok := strLit(a); ok && strings.Contains(s, "tswire/") {
+								recording = filepath.Base(s)
+								pkg, _, _ = strings.Cut(strings.TrimSuffix(recording, ".jsonl.gz"), "__")
+							}
+							if c, ok := a.(*ast.CompositeLit); ok && isWireSuiteType(c.Type) {
+								suite = c
+							}
 						}
-						if c, ok := a.(*ast.CompositeLit); ok && isWireSuiteType(c.Type) {
-							suite = c
+						driver := rel + ":" + fn
+						if fn == "" {
+							driver = generic
+						}
+						switch {
+						case pkg != "" && suite != nil:
+							put(pkg, suiteInfo(suite), recording, driver)
+						case pkg != "":
+							put(pkg, WireInfo{}, recording, driver)
 						}
 					}
-					if pkg != "" && suite != nil {
-						put(pkg, suiteInfo(suite))
-					} else if pkg != "" {
-						put(pkg, WireInfo{})
-					}
 				}
+				return true
+			})
+		}
+		for _, d := range f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+				inspect(fd.Body, fd.Name.Name)
+			} else if ok2 := d; ok2 != nil {
+				inspect(d, "")
 			}
-			return true
-		})
+		}
 	}
 	return out, nil
 }

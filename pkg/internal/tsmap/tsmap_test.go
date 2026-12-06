@@ -74,7 +74,25 @@ func TestTSMapIsComplete(t *testing.T) {
 		t.Logf("%s is not set: using the committed snapshot of %s", RepoEnv, PinnedCommit)
 	}
 
-	in := CheckInput{Root: repoRoot, Dir: ".", Snap: live, Map: rows, Allow: allow, ScopeOK: InScope, Ceilings: Ceilings}
+	in := CheckInput{Root: repoRoot, Dir: ".", Snap: live, Map: rows, Allow: allow, ScopeOK: InScope}
+	for path, dst := range map[string]*map[string]bool{LedgerPath: &in.Ledger, KnownPath: &in.Known} {
+		b, err := os.ReadFile(filepath.Join(repoRoot, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *dst, err = ReadKeys(b); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+	}
+	if b, err := os.ReadFile(CensusFile); err == nil {
+		if in.Census, err = ReadCensus(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var scanErr error
+	if _, in.BadDirectives, scanErr = ScanDirectives(repoRoot); scanErr != nil {
+		t.Fatal(scanErr)
+	}
 	if ref := os.Getenv(BaseRefEnv); ref != "" {
 		out, err := exec.Command("git", "-C", repoRoot, "show", ref+":pkg/internal/tsmap/"+AllowFile).Output()
 		if err != nil {
@@ -84,7 +102,7 @@ func TestTSMapIsComplete(t *testing.T) {
 			t.Fatal(err)
 		}
 	} else {
-		t.Logf("%s is not set: the allow list is checked against the ceilings, not against a merge base", BaseRefEnv)
+		t.Logf("%s is not set: the append-only ledger and known-cases tables protect the backlog in a pull request run", BaseRefEnv)
 	}
 	rep := Check(in)
 	printCounts(t, rep.Counts)
@@ -146,19 +164,28 @@ func printCounts(t *testing.T, counts map[string]map[string]int) {
 		pkgs = append(pkgs, p)
 	}
 	sort.Strings(pkgs)
+	cols := []string{StatusCovered, StatusConditional, StatusFixture, StatusNA, StatusErrNotCompared, StatusMissing}
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n%-24s %8s %8s %8s %8s %8s\n", "ts package", "covered", "fixture", "n/a", "missing", "total")
-	var tot [4]int
+	fmt.Fprintf(&b, "\n%-24s %8s %8s %8s %8s %8s %8s %8s\n", "ts package", "covered", "cond.", "fixture", "n/a", "err-nc", "missing", "total")
+	tot := make([]int, len(cols))
 	for _, p := range pkgs {
 		c := counts[p]
-		n := c[StatusCovered] + c[StatusFixture] + c[StatusNA] + c[StatusMissing]
-		fmt.Fprintf(&b, "%-24s %8d %8d %8d %8d %8d\n", p, c[StatusCovered], c[StatusFixture], c[StatusNA], c[StatusMissing], n)
-		tot[0] += c[StatusCovered]
-		tot[1] += c[StatusFixture]
-		tot[2] += c[StatusNA]
-		tot[3] += c[StatusMissing]
+		n := 0
+		fmt.Fprintf(&b, "%-24s", p)
+		for i, k := range cols {
+			fmt.Fprintf(&b, " %8d", c[k])
+			tot[i] += c[k]
+			n += c[k]
+		}
+		fmt.Fprintf(&b, " %8d\n", n)
 	}
-	fmt.Fprintf(&b, "%-24s %8d %8d %8d %8d %8d\n", "TOTAL", tot[0], tot[1], tot[2], tot[3], tot[0]+tot[1]+tot[2]+tot[3])
+	fmt.Fprintf(&b, "%-24s", "TOTAL")
+	sum := 0
+	for _, v := range tot {
+		fmt.Fprintf(&b, " %8d", v)
+		sum += v
+	}
+	fmt.Fprintf(&b, " %8d\n", sum)
 	t.Log(b.String())
 }
 

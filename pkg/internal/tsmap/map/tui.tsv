@@ -29,7 +29,7 @@ d9034ebbb44a	packages/tui/src/tui/layout.test.ts	wrapText > does not count combi
 9a7b60ab7ece	packages/tui/src/tui/layout.test.ts	wrapText > preserves blank markdown lines	missing			
 9816d5265a55	packages/tui/src/tui/layout.test.ts	wrapText > wraps ANSI colored text by visible width	missing			
 a908a41cd9c5	packages/tui/src/tui/layout.test.ts	renderScreen > renders boxed body and pinned input	missing			
-26bbb858e459	packages/tui/src/tui/layout.test.ts	renderScreen > renders a right-aligned outer frame title	missing		verified-by-read	
+26bbb858e459	packages/tui/src/tui/layout.test.ts	renderScreen > renders a right-aligned outer frame title	missing			
 31aee2739d29	packages/tui/src/tui/layout.test.ts	renderScreen > renders no outer frame title when title is empty	missing			
 5a1aca870db7	packages/tui/src/tui/layout.test.ts	renderScreen > renders a blank cursor during the hidden blink phase	missing			
 1a5561fb31ba	packages/tui/src/tui/layout.test.ts	renderScreen > scrolls up through older body lines	missing			
@@ -69,7 +69,7 @@ d92882bdc536	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal ou
 64e4db65b75f	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes stream errors	missing			
 e9c1d3ab8d47	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes the title and prompt display while preserving submitted input	missing			
 8fc601452b88	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes approval %s	covered	pkg/tui/terminal_renderer_security_test.go:TestTerminalRendererEscapesApprovalFields	oldmap:named	
-2a0b10153f25	packages/tui/src/tui/terminal-renderer.test.ts	parseKey > decodes terminal control keys	covered	pkg/tui/terminal_key_test.go:TestParseTerminalKeyDecodesControlKeys	sim:0.80	
+2a0b10153f25	packages/tui/src/tui/terminal-renderer.test.ts	parseKey > decodes terminal control keys	missing			
 325ab5442f8f	packages/tui/src/tui/terminal-renderer.test.ts	parseKey > keeps printable input as character data	missing			
 4dbb5c1d7dc1	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > reads a prompt from the pinned input box	missing			
 f374e069fe04	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > removes the complete final grapheme for $name	missing			

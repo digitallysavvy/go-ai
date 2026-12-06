@@ -17,27 +17,27 @@ cb0f7d4bcf31	packages/otel/src/gen-ai-format-messages.test.ts	mapOperationName >
 dc6c770f65a6	packages/otel/src/gen-ai-format-messages.test.ts	formatSystemInstructions > should format a system string into SemConv system instructions	missing			
 21c87aea882d	packages/otel/src/gen-ai-format-messages.test.ts	extractSystemFromPrompt > should extract system message from prompt	missing			
 0e5c810d4fd1	packages/otel/src/gen-ai-format-messages.test.ts	extractSystemFromPrompt > should return undefined when no system message	missing			
-d8d76e97fd83	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert user text messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	cite	
-f3a9b77bfe97	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should preserve system messages in prompt order	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	cite	
-43b201d4cb28	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert assistant messages with tool calls	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	cite	
-9f1c33d472e2	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert tool result messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	cite	
-1b8b7fabf9dd	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert file parts to blob parts	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	cite	
-9b784952e40d	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert URL file parts to uri parts	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	cite	
-e20fd5add73c	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert reasoning parts	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	cite	
-fbe9a341248a	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format text-only output	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	cite	
-28fd8d819c64	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with reasoning	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	cite	
-4e52c151ef6a	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with tool calls	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	cite	
-8ccb67856942	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with tool results	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	cite	
-f3173bbc00d7	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with files	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	cite	
-dc1b8cc725ba	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should combine reasoning, text, tool calls, and files	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	cite	
-a85e7f96bbc4	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should map finish reasons correctly	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages/should map finish reasons correctly	cite	
+d8d76e97fd83	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert user text messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+f3a9b77bfe97	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should preserve system messages in prompt order	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+43b201d4cb28	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert assistant messages with tool calls	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+9f1c33d472e2	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert tool result messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+1b8b7fabf9dd	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert file parts to blob parts	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+9b784952e40d	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert URL file parts to uri parts	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+e20fd5add73c	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert reasoning parts	missing			
+fbe9a341248a	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format text-only output	missing			
+28fd8d819c64	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with reasoning	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	title	
+4e52c151ef6a	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with tool calls	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	title	
+8ccb67856942	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with tool results	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	title	
+f3173bbc00d7	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with files	missing			
+dc1b8cc725ba	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should combine reasoning, text, tool calls, and files	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	title	
+a85e7f96bbc4	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should map finish reasons correctly	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages/should map finish reasons correctly	title	
 50bd42fb8453	packages/otel/src/gen-ai-format-messages.test.ts	formatObjectOutputMessages > should format object output as text content	missing			
-13ddd5b5345b	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should convert a prompt string to a user message	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	cite	
-3bfaf271e984	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should convert ModelMessage array from prompt	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	cite	
-50eab496c972	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should preserve system messages in message order	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	cite	
-0e30763ef4f2	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should convert tool messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	cite	
-6db0dbfc83b6	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should combine prompt and messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	cite	
-dc96798df720	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should return empty array when both prompt and messages are undefined	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	cite	
+13ddd5b5345b	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should convert a prompt string to a user message	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
+3bfaf271e984	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should convert ModelMessage array from prompt	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
+50eab496c972	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should preserve system messages in message order	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
+0e30763ef4f2	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should convert tool messages	missing			
+6db0dbfc83b6	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should combine prompt and messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
+dc96798df720	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should return empty array when both prompt and messages are undefined	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
 b3b16f343a92	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should format all assistant content parts in order	missing			
 af2d75806c17	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputContent > should preserve the order and boundaries of content parts	missing			
 8a9605c2f424	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputContent > should format all content part types	missing			

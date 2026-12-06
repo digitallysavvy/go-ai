@@ -19,6 +19,8 @@ type BuildInput struct {
 	Recordings []WireEntry
 	Wire       map[string]WireInfo // TS packages with a Go replay suite
 	Old        []OldRow
+	Census     Census            // fixture rows a default run skips or does not compare
+	Verified   map[string]string // key -> Go reference: rows checked by hand
 }
 
 type caseInfo struct {
@@ -77,7 +79,7 @@ func Build(in BuildInput) ([]Row, error) {
 	}
 
 	// 0. "// TS:" directives anywhere under pkg/
-	dirs, err := ScanDirectives(in.GoRoot)
+	dirs, _, err := ScanDirectives(in.GoRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -96,9 +98,10 @@ func Build(in BuildInput) ([]Row, error) {
 	}
 
 	// 1. fixtures (TS-wire recordings): only what the Go suite really replays
+	errNC := map[int]bool{}
 	recByFile := map[string][]WireEntry{}
 	for _, e := range in.Recordings {
-		if w, ok := in.Wire[e.Pkg]; ok && w.Replays(e) {
+		if _, ok := in.Wire[e.Pkg]; ok {
 			recByFile[e.TSPath] = append(recByFile[e.TSPath], e)
 		}
 	}
@@ -106,12 +109,27 @@ func Build(in BuildInput) ([]Row, error) {
 		if done[i] {
 			continue
 		}
+		if kind := in.Census[ci.row.Key]; kind == CensusRunSkipped {
+			continue
+		}
 		m := titleMatcher(ci.row.ChainTitle)
 		for _, e := range recByFile[ci.row.Path] {
-			if m(e.Test) {
-				set(i, StatusFixture, FixtureRef(e.Recording), HowFixture)
-				break
+			if !m(e.Test) {
+				continue
 			}
+			w := in.Wire[e.Pkg]
+			switch reason := w.NotReplayed(e); reason {
+			case "":
+				driver := w.Drivers[e.Recording]
+				if driver == "" {
+					driver = w.Driver
+				}
+				set(i, StatusFixture, FixtureRef(e.Recording, driver), HowFixture)
+			case ReasonErrorNotCompared:
+				errNC[i] = true
+				continue
+			}
+			break
 		}
 	}
 
@@ -161,11 +179,17 @@ func Build(in BuildInput) ([]Row, error) {
 			if len(hit) != 1 || done[hit[0]] {
 				continue
 			}
-			loader := caseLoader(ix, e.File)
-			if loader == nil || loader.SkipKeys[e.Test] || !loader.Usable {
+			loader := CaseLoader(ix, e.File)
+			if loader == nil || loader.SkipKeys[e.Test] || !loader.DriverOK() {
 				continue
 			}
 			if runs, _ := e.RunsIn(loader); !runs {
+				continue
+			}
+			if kind := in.Census[infos[hit[0]].row.Key]; kind == CensusRunSkipped {
+				continue
+			} else if kind == CensusNotCompared {
+				errNC[hit[0]] = true
 				continue
 			}
 			set(hit[0], StatusFixture, CaseFileRef(e.File, loader), HowCases)
@@ -177,7 +201,21 @@ func Build(in BuildInput) ([]Row, error) {
 		return nil, err
 	}
 
-	// 3. cite / title / sim
+	// 3. rows checked by hand (the test is named; it is re-checked like any other)
+	for i, ci := range infos {
+		if done[i] || in.Verified[ci.row.Key] == "" {
+			continue
+		}
+		if file, name, sub, ok := ParseRef(in.Verified[ci.row.Key]); ok {
+			if gf, err := parseCached(in.GoRoot, file); err == nil {
+				if t := (&GoIndex{Files: map[string]*GoFile{file: gf}}).Find(file, name, sub); t != nil && ContentProblem(gf, t, sub) == "" && InScopeDir(ci.pkg, file) {
+					set(i, StatusCovered, in.Verified[ci.row.Key], HowVerified)
+				}
+			}
+		}
+	}
+
+	// 4. title: an exact t.Run / table name equal to a long TS title that is unique in the package
 	for i, ci := range infos {
 		if done[i] {
 			continue
@@ -186,12 +224,12 @@ func Build(in BuildInput) ([]Row, error) {
 		if err != nil {
 			return nil, err
 		}
-		if ref, how := matchGo(ix, ci, byPkgTitle[ci.pkg+"\x00"+ci.normT] == 1, byFileTitle[ci.row.Path+"\x00"+ci.normT] == 1); ref != "" {
-			set(i, StatusCovered, ref, how)
+		if ref := matchTitle(ix, ci, byPkgTitle[ci.pkg+"\x00"+ci.normT] == 1); ref != "" {
+			set(i, StatusCovered, ref, HowTitle)
 		}
 	}
 
-	// 4. documented not-applicable areas, by path
+	// 5. the documented bridge area, by path
 	for i, ci := range infos {
 		if done[i] {
 			continue
@@ -200,7 +238,75 @@ func Build(in BuildInput) ([]Row, error) {
 			set(i, StatusNA, reason, HowPath)
 		}
 	}
+
+	// 6. rows a replay runs but does not compare
+	for i := range infos {
+		if !done[i] && (errNC[i] || in.Census[infos[i].row.Key] == CensusNotCompared) {
+			out[i].Status, out[i].How = StatusErrNotCompared, "error-not-compared"
+		}
+	}
+
+	// 7. the content rule: a cited test that is skipped, cannot fail or has a
+	// sub-test that cannot fail does not cover; a skip guarded only by GOOS /
+	// GOARCH / testing.Short() makes the row covered-conditional
+	for i := range out {
+		if out[i].Status != StatusCovered {
+			continue
+		}
+		file, name, sub, ok := ParseRef(out[i].Ref)
+		if !ok {
+			continue
+		}
+		gf, err := parseCached(in.GoRoot, file)
+		if err != nil {
+			continue
+		}
+		t := (&GoIndex{Files: map[string]*GoFile{file: gf}}).Find(file, name, sub)
+		if t == nil {
+			continue
+		}
+		if ContentProblem(gf, t, sub) != "" {
+			out[i].Status, out[i].Ref, out[i].How, out[i].Xpkg = StatusMissing, "", "", ""
+		} else if t.SkipGuarded {
+			out[i].Status = StatusConditional
+		}
+	}
 	return out, nil
+}
+
+var parseCache = map[string]*GoFile{}
+
+func parseCached(root, rel string) (*GoFile, error) {
+	k := root + "\x00" + rel
+	if f, ok := parseCache[k]; ok {
+		return f, nil
+	}
+	f, err := ParseGoFile(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	parseCache[k] = f
+	return f, nil
+}
+
+// ContentProblem says why a cited Go test cannot count as a check, or "".
+// Decidable and strict: the file is built by a default Linux run, the test and
+// the helpers it calls directly have no Skip outside a runtime.GOOS /
+// runtime.GOARCH / testing.Short() guard, and the test (and a cited t.Run
+// body) has a call that can fail it. It does not prove the assertions are the
+// right ones.
+func ContentProblem(gf *GoFile, t *GoTest, sub string) string {
+	switch {
+	case !gf.BuildOK:
+		return "its file is not built by a default Linux run (build constraint or file-name suffix)"
+	case t.SkipUnguarded:
+		return "the test, or a helper it calls, calls Skip outside a runtime.GOOS / runtime.GOARCH / testing.Short() guard"
+	case !t.CanFail:
+		return "the test has no call that can fail it (t.Error*, t.Fatal*, t.Fail*, or a call passing t on)"
+	case sub != "" && !t.SubCanFail[sub]:
+		return "the cited t.Run body has no call that can fail it"
+	}
+	return ""
 }
 
 // ScanDirective is a directive found in a Go test, with the test it sits on.
@@ -216,13 +322,14 @@ func directiveKey(tsPath, chainTitle string) string {
 // ScanDirectives finds every "// TS: <path> :: <chain>" comment above a Go
 // test or t.Run call under pkg/, by TS path and chain title. Tests that are
 // skipped or not built by a default run are ignored.
-func ScanDirectives(goRoot string) (map[string][]ScanDirective, error) {
+func ScanDirectives(goRoot string) (map[string][]ScanDirective, []string, error) {
 	out := map[string][]ScanDirective{}
+	var bad []string
 	pat := "*_test.go"
 	for depth := 0; depth < 8; depth++ {
 		files, err := filepath.Glob(filepath.Join(goRoot, "pkg", pat))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		pat = "*/" + pat
 		for _, p := range files {
@@ -233,7 +340,7 @@ func ScanDirectives(goRoot string) (map[string][]ScanDirective, error) {
 			}
 			b, err := os.ReadFile(p)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if !strings.Contains(string(b), "// TS: ") {
 				continue
@@ -243,6 +350,9 @@ func ScanDirectives(goRoot string) (map[string][]ScanDirective, error) {
 				continue
 			}
 			for _, t := range gf.Tests {
+				for _, ln := range t.BadDirectives {
+					bad = append(bad, fmt.Sprintf("%s:%d: a // TS: comment above a t.Run whose name is not a string literal", rel, ln))
+				}
 				if !t.Usable {
 					continue
 				}
@@ -253,7 +363,7 @@ func ScanDirectives(goRoot string) (map[string][]ScanDirective, error) {
 			}
 		}
 	}
-	return out, nil
+	return out, bad, nil
 }
 
 // InScopeDir reports whether the Go file is in one of the Go directories
@@ -338,74 +448,26 @@ func hasNegation(set map[string]bool) bool {
 	return false
 }
 
-func jaccard(a, b map[string]bool) (float64, int) {
-	common := 0
-	for t := range a {
-		if b[t] {
-			common++
-		}
-	}
-	u := len(a) + len(b) - common
-	if u == 0 {
-		return 0, 0
-	}
-	return float64(common) / float64(u), common
-}
-
 // ---- go matching ----
 
-// matchGo applies the cite, title and sim rules. uniqueInPkg / uniqueInFile
-// say whether the title is the only one of its kind in the TS package / file.
-func matchGo(ix *GoIndex, ci *caseInfo, uniqueInPkg, uniqueInFile bool) (ref, how string) {
-	tsBase := strings.ToLower(ci.fileTS)
-	var simBest *GoTest
-	simScore := 0.0
-	var simName string
-	ts := tokenSet(ci.title)
-	tsNeg := hasNegation(ts)
+// matchTitle finds a Go test with an exact name (a t.Run literal, a table name,
+// a positional table title) equal to the TS title, for a title of at least
+// MinTitleLen characters that is unique in the TS package.
+func matchTitle(ix *GoIndex, ci *caseInfo, uniqueInPkg bool) string {
+	if !uniqueInPkg || len(ci.looseT) < MinTitleLen {
+		return ""
+	}
 	for _, gf := range ix.SortedFiles() {
-		cites := strings.Contains(gf.Text, tsBase)
 		for _, t := range gf.Tests {
 			if !t.Usable {
 				continue
 			}
-			// A name of the test (a t.Run literal, a table name, a positional
-			// table title) equals the TS title. Comment text that merely
-			// contains the title is not a rule: measured 88-92% precision.
-			// cite: the Go file names the TS test file too; title: no file
-			// name, the title is long and unique in the TS package.
-			exact := false
 			for i, nm := range t.Names {
 				if i > 0 && NormLoose(nm) == ci.looseT {
-					exact = true
-					break
-				}
-			}
-			if exact && cites && len(ci.looseT) >= MinCiteTitleLen && uniqueInFile {
-				return subRef(t, ci.title), HowCite
-			}
-			if exact && len(ci.looseT) >= MinTitleLen && uniqueInPkg {
-				return subRef(t, ci.title), HowTitle
-			}
-			if uniqueInPkg && len(ts) >= SimMinCommon && !strings.Contains(ci.title, "$") && !strings.Contains(ci.title, "%") {
-				t.ensureNameToks()
-				for ni, nm := range t.Names {
-					j, common := jaccard(ts, t.nameToks[ni])
-					if common >= SimMinCommon && j >= SimThreshold && j > simScore && hasNegation(t.nameToks[ni]) == tsNeg {
-						simBest, simScore, simName = t, j, nm
-					}
+					return subRef(t, ci.title)
 				}
 			}
 		}
 	}
-	if simBest != nil {
-		r := simBest.File + ":" + simBest.Name
-		for _, s := range simBest.Subs {
-			if s == simName {
-				r += "/" + s
-			}
-		}
-		return r, fmt.Sprintf("%s:%.2f", HowSim, simScore)
-	}
-	return "", ""
+	return ""
 }

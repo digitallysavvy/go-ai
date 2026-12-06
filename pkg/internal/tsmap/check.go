@@ -65,11 +65,20 @@ type CheckInput struct {
 	Map     []Row
 	Allow   map[string]string
 	ScopeOK func(pkg string) bool
-	// Ceilings caps the number of missing rows per TS package (nil: no cap
-	// check). AllowBase, when not nil, is the allow list of the merge base:
-	// the allow list may not hold a key the base does not.
-	Ceilings  map[string]int
+	// Ledger holds the keys of every case ever settled (covered, fixture,
+	// not-applicable) and Known the keys of every TS case ever seen. Both live
+	// in append-only tables (pkg/internal/registrylint/tsmap_*.tsv, protected by
+	// cichecks appendonly), so a settled case cannot go back to missing and a
+	// case cannot leave the snapshot unseen. nil: not checked.
+	Ledger map[string]bool
+	Known  map[string]bool
+	// AllowBase, when not nil, is the allow list of the merge base: the allow
+	// list may not hold a key the base does not.
 	AllowBase map[string]string
+	// Census lists fixture cases a default run skips or does not compare.
+	Census Census
+	// BadDirectives are "// TS:" comments the scanner could not attach.
+	BadDirectives []string
 }
 
 // Check verifies the map against the TS cases and the Go tests.
@@ -122,21 +131,31 @@ func Check(in CheckInput) Report {
 		}
 		rep.Counts[pkg][r.Status]++
 		switch r.Status {
-		case StatusCovered:
+		case StatusCovered, StatusConditional:
 			c.checkGoRef(r)
 		case StatusFixture:
 			c.checkFixtureRef(r)
 		case StatusNA:
-			if err := ValidateReason(in.Root, r.Ref); err != nil {
+			if err := ValidateRow(in.Root, r); err != nil {
 				add(r.Key, "not-applicable row %s :: %s: %v", r.Path, r.ChainTitle, err)
 			}
-		case StatusMissing:
+		case StatusMissing, StatusErrNotCompared:
 			rep.Missing = append(rep.Missing, r)
 		default:
 			add(r.Key, "unknown status %q", r.Status)
 		}
 	}
 	c.finish(in)
+
+	for k, kind := range in.Census {
+		r, ok := rows[k]
+		switch {
+		case !ok:
+			add(k, "census key has no map row")
+		case r.Status == StatusFixture:
+			add(k, "the replay census says a default run %s this case, but the row is covered-by-fixture: %s :: %s", kind, r.Path, r.ChainTitle)
+		}
+	}
 
 	// (e) the backlog only shrinks
 	for _, r := range rep.Missing {
@@ -147,20 +166,40 @@ func Check(in CheckInput) Report {
 	for k, p := range in.Allow {
 		if r, ok := rows[k]; !ok {
 			add(k, "allow row has no map row (%s): remove it", p)
-		} else if r.Status != StatusMissing {
+		} else if r.Status != StatusMissing && r.Status != StatusErrNotCompared {
 			add(k, "allow row is now %s: remove it from the allow list (%s)", r.Status, p)
 		}
 	}
-	if in.Ceilings != nil {
-		miss := map[string]int{}
-		for _, r := range rep.Missing {
-			miss[TSPackage(r.Path)]++
-		}
-		for pkg, n := range miss {
-			if lim, ok := in.Ceilings[pkg]; !ok || n > lim {
-				add("", "TS package %s has %d missing rows, above its ceiling %d (ceilings.go only goes down)", pkg, n, lim)
+	if in.Ledger != nil {
+		for _, r := range in.Map {
+			settled := r.Status != StatusMissing && r.Status != StatusErrNotCompared
+			if settled && !in.Ledger[r.Key] {
+				add(r.Key, "settled row (%s) is not in the ledger: append its key to registrylint/tsmap_ledger.tsv (build does): %s :: %s", r.Status, r.Path, r.ChainTitle)
+			}
+			if !settled && in.Ledger[r.Key] {
+				add(r.Key, "a settled case went back to %s: %s :: %s (the ledger is append-only; fix the test, or remove the ledger row in a commit that says Spec-Change(pkg/internal/registrylint/tsmap_ledger.tsv): <reason>)", r.Status, r.Path, r.ChainTitle)
 			}
 		}
+		for k := range in.Ledger {
+			if _, ok := rows[k]; !ok {
+				add(k, "ledger key has no map row")
+			}
+		}
+	}
+	if in.Known != nil {
+		for k := range in.Known {
+			if _, ok := snap[k]; !ok {
+				add(k, "a TS case that was known is no longer in the snapshot (known cases are append-only)")
+			}
+		}
+		for _, s := range in.Snap {
+			if in.ScopeOK(TSPackage(s.Path)) && !in.Known[s.Key] {
+				add(s.Key, "TS case is not in the known-cases table: append it (pkg/internal/registrylint/tsmap_known_cases.tsv)")
+			}
+		}
+	}
+	for _, b := range in.BadDirectives {
+		add("", "%s", b)
 	}
 	if in.AllowBase != nil {
 		for k, p := range in.Allow {
@@ -217,11 +256,14 @@ func (c *refChecker) checkGoRef(r Row) {
 		}
 		return
 	}
-	switch {
-	case !gf.BuildOK:
-		c.add(r.Key, "covered row cites %s, which a default Linux run does not build (build constraint or file-name suffix)", file)
-	case t.Skipped:
-		c.add(r.Key, "covered row cites %s:%s, whose body is empty or starts with an unconditional skip or return", file, name)
+	if p := ContentProblem(gf, t, sub); p != "" {
+		c.add(r.Key, "covered row cites %s:%s but %s", file, name, p)
+	}
+	if t.SkipGuarded && r.Status == StatusCovered {
+		c.add(r.Key, "covered row cites %s:%s, whose skip is guarded by GOOS/GOARCH/Short: the status must be %s", file, name, StatusConditional)
+	}
+	if !t.SkipGuarded && r.Status == StatusConditional {
+		c.add(r.Key, "covered-conditional row cites %s:%s, which has no guarded skip", file, name)
 	}
 	pkg := TSPackage(r.Path)
 	inScope := InScopeDir(pkg, file)
@@ -231,10 +273,8 @@ func (c *refChecker) checkGoRef(r Row) {
 	case r.Xpkg != "" && len(strings.TrimSpace(r.Xpkg)) < MinReasonLength:
 		c.add(r.Key, "xpkg reason of %s is shorter than %d characters", file, MinReasonLength)
 	}
-	if r.Xpkg != "" || r.How == HowCite {
-		if r.Xpkg != "" && !hasDirective(t, r, sub) {
-			c.add(r.Key, "cross-package covered row: %s:%s carries no \"// TS: %s :: %s\" comment", file, name, strings.TrimPrefix(r.Path, "packages/"), r.ChainTitle)
-		}
+	if (r.Xpkg != "" || r.How == HowCite) && !hasDirective(t, r, sub) {
+		c.add(r.Key, "%s row: %s:%s carries no \"// TS: %s :: %s\" comment", r.How, file, name, strings.TrimPrefix(r.Path, "packages/"), r.ChainTitle)
 	}
 }
 
@@ -263,8 +303,10 @@ func (c *refChecker) checkFixtureRef(r Row) {
 	}
 	if gf := c.goFile(file); gf == nil {
 		c.add(r.Key, "fixture row cites %s, which does not parse or does not exist", file)
-	} else if (&GoIndex{Files: map[string]*GoFile{file: gf}}).Find(file, name, "") == nil {
+	} else if dt := (&GoIndex{Files: map[string]*GoFile{file: gf}}).Find(file, name, ""); dt == nil {
 		c.add(r.Key, "fixture row cites %s:%s, but that file has no such Test function", file, name)
+	} else if !dt.DriverOK() {
+		c.add(r.Key, "the replay driver %s:%s is not built by a default Linux run (build constraint) or cannot fail", file, name)
 	}
 	c.pending = append(c.pending, Row{Key: r.Key, Path: r.Path, ChainTitle: r.ChainTitle, Ref: kind + ":" + src, Ref2: goRef})
 }
@@ -309,6 +351,14 @@ func (c *refChecker) finish(in CheckInput) {
 			for _, e := range byRec[src] {
 				if e.TSPath == r.Path && wire[e.Pkg].Replays(e) && m(e.Test) {
 					found = true
+					w := wire[e.Pkg]
+					want := w.Drivers[e.Recording]
+					if want == "" {
+						want = w.Driver
+					}
+					if want != r.Ref2 {
+						c.add(r.Key, "the row cites %s, but %s is replayed by %s", r.Ref2, src, want)
+					}
 					break
 				}
 			}
@@ -354,8 +404,8 @@ func (c *refChecker) finish(in CheckInput) {
 				switch {
 				case lt == nil:
 					// reported by checkFixtureRef
-				case !lt.Usable:
-					c.add(r.Key, "loader %s:%s is skipped or not built by a default run", loaderFile, loaderName)
+				case !lt.DriverOK():
+					c.add(r.Key, "loader %s:%s is not built by a default run or cannot fail", loaderFile, loaderName)
 				case !namesFile(lt, src):
 					c.add(r.Key, "loader %s:%s does not load %s", loaderFile, loaderName, src)
 				case lt.SkipKeys[entry.Test]:
@@ -368,36 +418,6 @@ func (c *refChecker) finish(in CheckInput) {
 			}
 		}
 	}
-}
-
-// WriteCeilings writes ceilings.go for the missing rows: one ceiling per TS
-// package, the package's count.
-func WriteCeilings(p string, missing []Row) error {
-	n := map[string]int{}
-	for _, r := range missing {
-		n[TSPackage(r.Path)]++
-	}
-	var pkgs []string
-	for k := range n {
-		pkgs = append(pkgs, k)
-	}
-	sort.Strings(pkgs)
-	var b strings.Builder
-	b.WriteString(`package tsmap
-
-// Ceilings is the number of missing rows allowed per TS package: the size of
-// that package's part of missing_allow.tsv when the allow list was written.
-// TestTSMapIsComplete fails when a package has more missing rows than its
-// ceiling. A ceiling only goes down: lower it in the same change that covers a
-// case. Raising one, or adding a package, is a change of Go source in the diff
-// and needs the reviewer's agreement; the generator never raises it.
-var Ceilings = map[string]int{
-`)
-	for _, k := range pkgs {
-		fmt.Fprintf(&b, "\t%q: %d,\n", k, n[k])
-	}
-	b.WriteString("}\n")
-	return os.WriteFile(p, []byte(b.String()), 0o644)
 }
 
 // VerifyPin checks the snapshot bytes against the hash and case count pinned

@@ -127,7 +127,7 @@ cd031c48f550	packages/alibaba/src/alibaba-video-model.test.ts	AlibabaVideoModel 
 881c742f7eca	packages/alibaba/src/alibaba-video-model.test.ts	AlibabaVideoModel > doStart > should return operation with taskId	covered-by-fixture	tswire:alibaba.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 765d7c0fd5f8	packages/alibaba/src/alibaba-video-model.test.ts	AlibabaVideoModel > doStart > should send X-DashScope-Async header	covered-by-fixture	tswire:alibaba.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 4c72d96c1293	packages/alibaba/src/alibaba-video-model.test.ts	AlibabaVideoModel > doStart > should pass headers	covered-by-fixture	tswire:alibaba.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-fcf2b5c40ace	packages/alibaba/src/alibaba-video-model.test.ts	AlibabaVideoModel > doStart > should throw when no task_id returned	covered-by-fixture	tswire:alibaba.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+fcf2b5c40ace	packages/alibaba/src/alibaba-video-model.test.ts	AlibabaVideoModel > doStart > should throw when no task_id returned	error-not-compared		error-not-compared	
 e8e4a0dbbe0b	packages/alibaba/src/alibaba-video-model.test.ts	AlibabaVideoModel > doStatus > should encode the task ID as a single URL path segment	covered-by-fixture	tswire:alibaba.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 f27c411eeeb4	packages/alibaba/src/alibaba-video-model.test.ts	AlibabaVideoModel > doStatus > should preserve the $taskId task ID as a URL path segment	missing			
 e404b7b634c7	packages/alibaba/src/alibaba-video-model.test.ts	AlibabaVideoModel > doStatus > should return completed with video data when SUCCEEDED	covered-by-fixture	tswire:alibaba.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -179,7 +179,7 @@ e47eab37fa8f	packages/alibaba/src/convert-to-alibaba-chat-messages.test.ts	conve
 6517fd0ef92a	packages/alibaba/src/get-cache-control.test.ts	CacheControlValidator > should extract cacheControl from providerMetadata	missing			
 e532a7d8199a	packages/alibaba/src/get-cache-control.test.ts	CacheControlValidator > should warn when exceeding 4 cache breakpoints	missing			
 450878e175cb	packages/alibaba/src/get-cache-control.test.ts	CacheControlValidator > should return undefined when no cache control is present	missing			
-c700b2d54aea	packages/alibaba/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+c700b2d54aea	packages/alibaba/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing			
 9a8a083ea615	packages/alibaba/src/supports-json-schema-output.test.ts	supportsJsonSchemaOutput > returns true for %s	missing			
 fd9a18c0b8fd	packages/alibaba/src/supports-json-schema-output.test.ts	supportsJsonSchemaOutput > returns false for %s	missing			
 5ed69cb4aa21	packages/alibaba/src/supports-preserved-thinking.test.ts	supportsPreservedThinking > should support models from Alibaba preserved-thinking documentation	missing			

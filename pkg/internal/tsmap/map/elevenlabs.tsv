@@ -33,7 +33,7 @@ e7ddd901d0c1	packages/elevenlabs/src/elevenlabs-speech-model.test.ts	ElevenLabsS
 c5c8b1b53cb1	packages/elevenlabs/src/elevenlabs-speech-model.test.ts	ElevenLabsSpeechModel > doGenerate > should include user-agent header	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 84b8085cb9bd	packages/elevenlabs/src/elevenlabs-speech-model.test.ts	ElevenLabsSpeechModel > doGenerate > should report the output format in provider metadata	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 6d7daa057762	packages/elevenlabs/src/elevenlabs-speech-model.test.ts	ElevenLabsSpeechModel > doGenerate > should send the full text-to-speech request for voice $voice	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-f7dd7988507b	packages/elevenlabs/src/elevenlabs-speech-model.test.ts	ElevenLabsSpeechModel > doGenerate > should surface the ElevenLabs error message and code	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+f7dd7988507b	packages/elevenlabs/src/elevenlabs-speech-model.test.ts	ElevenLabsSpeechModel > doGenerate > should surface the ElevenLabs error message and code	error-not-compared		error-not-compared	
 e5992d0184b5	packages/elevenlabs/src/elevenlabs-speech-model.test.ts	ElevenLabsSpeechModel > native output formats > should normalize WAV for $modelId	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 4eb1ab70c568	packages/elevenlabs/src/elevenlabs-speech-model.test.ts	ElevenLabsSpeechModel > native output formats > should pass $outputFormat through to $modelId	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 1ab8c958cef3	packages/elevenlabs/src/elevenlabs-speech-model.test.ts	ElevenLabsSpeechModel > dialogue > should generate dialogue from inputs	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -65,7 +65,7 @@ d30bb57bbe45	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabs
 7040129b1678	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream > should include raw chunks when requested	missing			
 b70535371837	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream > should warn about unsupported options	missing			
 dd1b9ecb6d82	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream > should warn about HTTP-only generation options in $name	missing			
-fff742b03a01	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream > should error on a server error message	missing		verified-by-read	
+fff742b03a01	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream > should error on a server error message	missing			
 05bb0127ee4e	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream > should error when the socket closes before isFinal	missing			
 ed5e5946f848	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream > should close the socket and cancel the text when the stream is cancelled	missing			
 da37210cb014	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream > should close the socket on abort	missing			
@@ -77,7 +77,7 @@ da37210cb014	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabs
 88e03975190f	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream (dialogue) > does not split held text when a part names the default voice explicitly	missing			
 bdd45baf30c7	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream (dialogue) > keeps a newTurn whose text is entirely held for the next text	missing			
 fa734e58e47c	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream (dialogue) > errors on an unlisted voice in %s without waiting for more text	missing			
-17485c2ed022	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream (dialogue) > warns about options Text-to-Dialogue ignores	covered	pkg/providers/elevenlabs/speech_stream_dialogue_test.go:TestDialogueStream_WarnsAboutOptionsTextToDialogueIgnores	sim:0.86	
+17485c2ed022	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream (dialogue) > warns about options Text-to-Dialogue ignores	missing			
 069837e0efed	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream (dialogue) > errors when a text part voice is not a dialogue voice	missing			
 a8d28afc81b2	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream (dialogue) > rejects a call voice that is not a dialogue voice before connecting	missing			
 a6db7db7a047	packages/elevenlabs/src/elevenlabs-speech-stream.test.ts	ElevenLabsSpeechModel.doStream (dialogue) > keeps alive even when inactivityTimeout is set	missing			
@@ -104,7 +104,7 @@ be9c23e29c9c	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doGe
 936c496902b3	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doGenerate > response headers > should include response data with timestamp, modelId and headers	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 b483062b6e0b	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doGenerate > response metadata > should use real date when no custom date provider is specified	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 b36c08539e2d	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doGenerate > no additional formats > should work when no additional formats are returned	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-dc5636f07721	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doGenerate > errors > should surface the ElevenLabs error message and code	covered-by-fixture	tswire:elevenlabs.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+dc5636f07721	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doGenerate > errors > should surface the ElevenLabs error message and code	error-not-compared		error-not-compared	
 c18b44ccec5c	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doStream > streams Scribe v2 Realtime and maps partial, committed, and timestamped output	missing			
 55c57f98542f	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doStream > detects language without returning timestamps unless requested	missing			
 05f2a6ee67fa	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doStream > finishes with committed text when the socket closes before timestamps arrive	missing			
@@ -123,4 +123,4 @@ fa11f3b3dfdd	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doSt
 b0083c7e01cd	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doStream > errors the stream with the provider error message	missing			
 f9e3af6009f9	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doStream > explains the native WebSocket header requirement on socket errors	missing			
 f629687af447	packages/elevenlabs/src/elevenlabs-transcription-model.test.ts	doStream > cancels the audio stream when the WebSocket constructor throws	missing			
-d6a554bff046	packages/elevenlabs/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+d6a554bff046	packages/elevenlabs/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing			

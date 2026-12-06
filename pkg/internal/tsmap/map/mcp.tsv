@@ -7,15 +7,15 @@ df8db5ac168e	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > rej
 8d47285b07fe	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > rejects duplicate names instead of silently replacing tools	missing			
 ee15c6f0876e	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > wraps invalid MCP App resource URI metadata: %j	covered	pkg/mcp/port_tools_test.go:TestPortToolsCreateMCPToolsWrapsInvalidAppResourceURI	oldmap:named	
 21080b73b60d	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > preserves prototype-named tools without modifying the record prototype	missing			
-47a7b4c87758	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > validates JSON-RPC requests	covered	pkg/mcp/jsonrpc_test.go:TestValidateJSONRPCMessage/validates JSON-RPC requests	cite	
-707a59bff89d	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > validates JSON-RPC responses	covered	pkg/mcp/jsonrpc_test.go:TestValidateJSONRPCMessage/validates JSON-RPC responses	cite	
-315e17c166a6	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > rejects invalid JSON-RPC messages	covered	pkg/mcp/jsonrpc_test.go:TestValidateJSONRPCMessage/rejects invalid JSON-RPC messages	cite	
+47a7b4c87758	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > validates JSON-RPC requests	covered	pkg/mcp/jsonrpc_test.go:TestValidateJSONRPCMessage/validates JSON-RPC requests	title	
+707a59bff89d	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > validates JSON-RPC responses	covered	pkg/mcp/jsonrpc_test.go:TestValidateJSONRPCMessage/validates JSON-RPC responses	title	
+315e17c166a6	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > rejects invalid JSON-RPC messages	covered	pkg/mcp/jsonrpc_test.go:TestValidateJSONRPCMessage/rejects invalid JSON-RPC messages	title	
 57d56be77872	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > does not export JSON-RPC schemas	missing			
-4dff01258797	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	fingerprintMCPAppResource > produces a stable digest for equal resources	covered	pkg/mcp/mcp_apps_test.go:TestFingerprintMCPAppResource/stable digest for equal resources	sim:0.83	
-f82f38635184	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	fingerprintMCPAppResource > ignores key ordering in csp / permissions	covered	pkg/mcp/mcp_apps_test.go:TestFingerprintMCPAppResource/ignores key ordering in csp / permissions	cite	
-ae177171982f	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	fingerprintMCPAppResource > changes when html, csp, or permissions mutate	covered	pkg/mcp/mcp_apps_test.go:TestFingerprintMCPAppResource/changes when html, csp, or permissions mutate	cite	
+4dff01258797	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	fingerprintMCPAppResource > produces a stable digest for equal resources	missing			
+f82f38635184	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	fingerprintMCPAppResource > ignores key ordering in csp / permissions	covered	pkg/mcp/mcp_apps_test.go:TestFingerprintMCPAppResource/ignores key ordering in csp / permissions	title	
+ae177171982f	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	fingerprintMCPAppResource > changes when html, csp, or permissions mutate	covered	pkg/mcp/mcp_apps_test.go:TestFingerprintMCPAppResource/changes when html, csp, or permissions mutate	title	
 07cb4f973ad1	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	detectMCPAppResourceDrift > flags a changed fingerprint	missing			
-208a56faa4dc	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > exports MCP Apps client capabilities	covered	pkg/mcp/mcp_apps_test.go:TestMCPAppClientCapabilities	sim:0.80	
+208a56faa4dc	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > exports MCP Apps client capabilities	missing			
 2600f33052f4	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > reads normalized tool metadata	missing			
 0d31bc6531b4	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > supports the legacy flat resource URI metadata key	missing			
 41623cb371a9	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > rejects invalid app resource URIs	missing			
@@ -45,7 +45,7 @@ f4a1be8754a4	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > preserves prot
 f2487b7e3b61	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose _meta field from MCP tool definition	missing			
 b1ba31dc8cba	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list resources from the server	missing			
 5823bec5546e	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should read resource contents	missing			
-40c158e99570	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list resource templates	covered	pkg/mcp/r102mcp_test.go:TestR102mcpEmptyMembersSurviveDecodeAndEncode	sim:1.00	
+40c158e99570	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list resource templates	missing			
 582617847ede	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should request completions from the server	missing			
 eb40146e5e84	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if the server does not support completions	missing			
 7aa10e520e86	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list prompts from the server with %s	missing			
@@ -54,7 +54,7 @@ eb40146e5e84	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw i
 9c452bb6506a	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should return typed AI SDK compatible tool set when schemas are provided	missing			
 9f20167d31fe	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not return user-defined tool if it is nonexistent	missing			
 5ab1d6095ba0	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not return server tools named after Object.prototype properties unless explicitly allowed	missing			
-fd1484709896	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry tool calls by default	covered	pkg/mcp/client_test.go:TestCallToolDoesNotRetryByDefault	sim:0.86	
+fd1484709896	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry tool calls by default	missing			
 e405fa2730de	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should retry transient HTTP tool call failures when maxRetries is configured	missing			
 915150e1f9b1	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should retry network-style tool call failures when maxRetries is configured	missing			
 dda6dbd6d178	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry HTTP status codes outside the default retry list	missing			
@@ -116,7 +116,7 @@ ba4306d4bc13	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol versi
 e9d2b70f0ada	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should fall back to legacy initialization when discovery gets no response	missing			
 017cac7c2883	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions $supported	missing			
 993599560e7f	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should preserve a version error with $name	missing			
-a9f5c00753c8	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should preserve modern protocol error %s even when legacy versions are advertised	missing		verified-by-read	
+a9f5c00753c8	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should preserve modern protocol error %s even when legacy versions are advertised	missing			
 da375b635348	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should skip discovery and initialize when protocolVersionDiscovery is false	missing			
 881c38443199	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should require resultType from modern servers	missing			
 6b00696722a5	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > verifies exact body bytes and forwards validated data without exposing the secret	missing			
@@ -196,8 +196,8 @@ dac1cce11d0e	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > reject
 ed7c97bd9baa	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > preserves error metadata and pending verification state when subscribe fails	missing			
 003d11b31d1d	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > extracts statically reachable header bindings	missing			
 7a046af8ec8d	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > rejects invalid x-mcp-header schemas	missing			
-86d9ba01cdc4	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > creates encoded headers from tool arguments	covered	pkg/mcp/mcp_http_headers_test.go:TestCreateMCPToolHeadersEncodesFromArguments	sim:0.86	
-336c9da1f4bd	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > encodes MCP header values safely	covered	pkg/mcp/mcp_http_headers_test.go:TestEncodeMCPHeaderValue	sim:0.80	
+86d9ba01cdc4	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > creates encoded headers from tool arguments	missing			
+336c9da1f4bd	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > encodes MCP header values safely	missing			
 50a649206264	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should POST JSON and receive JSON response	missing			
 85409444e69f	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should handle text/event-stream responses	missing			
 7ca1220f629c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should initialize MCP client from SSE response without explicit event field	missing			
@@ -271,8 +271,8 @@ eac9264b9bca	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	create
 ba916489b0e8	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should escape command shim arguments on Windows	missing			
 161f553c438e	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should reject line breaks in arguments on Windows	missing			
 99023c3293bf	packages/mcp/src/tool/mcp-stdio/get-environment.test.ts	getEnvironment > should not mutate the original custom environment object	missing			
-82c11ec855fd	packages/mcp/src/tool/mcp-stdio/get-environment.test.ts	getEnvironment > should let a custom value override an inherited default	covered	pkg/mcp/get_environment_test.go:TestGetEnvironmentForGOOS/should let a custom value override an inherited default	cite	
-6f150bf76c23	packages/mcp/src/tool/mcp-stdio/get-environment.test.ts	getEnvironment > should match custom environment keys case-insensitively on Windows	covered	pkg/mcp/get_environment_test.go:TestGetEnvironmentForGOOS/should match custom environment keys case-insensitively on Windows	cite	
+82c11ec855fd	packages/mcp/src/tool/mcp-stdio/get-environment.test.ts	getEnvironment > should let a custom value override an inherited default	covered	pkg/mcp/get_environment_test.go:TestGetEnvironmentForGOOS/should let a custom value override an inherited default	title	
+6f150bf76c23	packages/mcp/src/tool/mcp-stdio/get-environment.test.ts	getEnvironment > should match custom environment keys case-insensitively on Windows	covered	pkg/mcp/get_environment_test.go:TestGetEnvironmentForGOOS/should match custom environment keys case-insensitively on Windows	title	
 cf0505cdfa58	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > start > should successfully start the transport	missing			
 ea50a9bd5fd1	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > start > should throw error if already started	missing			
 ead095ce9e0a	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > start > should handle spawn errors	missing			
@@ -324,7 +324,7 @@ f3df6f5ee29e	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceM
 c4a08f143a78	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > falls back when path-aware discovery encounters CORS error	missing			
 c56866e0f6ad	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > does not fallback when resourceMetadataUrl is provided	missing			
 0aaa0c87104b	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > supports overriding the fetch function used for requests	missing			
-7b7dd8ef83a6	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > preserves the authorization server origin for path %j	covered	pkg/mcp/oauth_test.go:TestBuildAuthorizationServerDiscoveryURLsMatchesTypeScript	verified-by-read	
+7b7dd8ef83a6	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > preserves the authorization server origin for path %j	missing			
 c2ceef2346e4	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > generates correct URLs for server without path	missing			
 1885a5d54e3c	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > generates correct URLs for server with path	missing			
 22ef6575e95b	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > handles URL object input	missing			
@@ -426,22 +426,22 @@ d6dc55d39e27	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > preserve
 4e1de2674788	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > rejects malformed known content types	missing			
 a0409305cb34	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > rejects non-JSON structured content	missing			
 09c2d6831b5d	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > rejects cyclic structured content	missing			
-dd8b53808a5d	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > discovers tools through the public client and preserves schemas and browser metadata	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-6cdbbfe6af6a	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > converts the serialized WebMCP result %s without treating application data as an MCP envelope	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-75da41cac070	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > discovers before a direct call and supplies an empty object for omitted input	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-1aaf534e8481	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > keeps same-named tools with different sources bound to their own frames	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go no WebMCP transport in Go: browser navigator.modelContext) r100-tools-b none	oldmap	
+dd8b53808a5d	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > discovers tools through the public client and preserves schemas and browser metadata	missing			
+6cdbbfe6af6a	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > converts the serialized WebMCP result %s without treating application data as an MCP envelope	missing			
+75da41cac070	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > discovers before a direct call and supplies an empty object for omitted input	missing			
+1aaf534e8481	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > keeps same-named tools with different sources bound to their own frames	missing			
 b38a310ef930	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > keeps colliding tool names bound to their original frame and origin across rediscovery	missing			
-b050de21a631	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > namespaces every origin before assigning aliases, even when a secondary origin appears first	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-8e5b4677a899	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > keeps origin namespaces intact for long and crafted tool names	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-8e217d46e077	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > releases removed descriptors while reserving aliases for their original owners	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-a0e0445f2465	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > skips new registrations from an exhausted origin without recycling approved names	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-2eadb1eb8b85	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > limits an oversized snapshot per origin without excluding trusted tools listed last	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-29b716188a92	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > isolates rotating origin quotas and admits new trusted tools after the secondary frame is removed	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-492af9432c8b	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > refreshes schemas and definitions when tools are listed again	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-c7cc58c937f2	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > reports callback failures as tool errors and permission failures as request errors	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-3f5033825372	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > rejects invalid results without exposing their contents: %s	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-f3e5bfb64e59	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > cancels the browser invocation on %s	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
-bb5fbe2b9869	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > returns JSON-RPC errors for unsupported methods and invalid arguments	not-applicable	framework-ui:from-typescript-ai-sdk.mdx#not-available-in-go port wave 1 browser-only WebMCP transport, no Go twin (triage 38646e744b	oldmap	
+b050de21a631	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > namespaces every origin before assigning aliases, even when a secondary origin appears first	missing			
+8e5b4677a899	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > keeps origin namespaces intact for long and crafted tool names	missing			
+8e217d46e077	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > releases removed descriptors while reserving aliases for their original owners	missing			
+a0e0445f2465	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > skips new registrations from an exhausted origin without recycling approved names	missing			
+2eadb1eb8b85	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > limits an oversized snapshot per origin without excluding trusted tools listed last	missing			
+29b716188a92	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > isolates rotating origin quotas and admits new trusted tools after the secondary frame is removed	missing			
+492af9432c8b	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > refreshes schemas and definitions when tools are listed again	missing			
+c7cc58c937f2	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > reports callback failures as tool errors and permission failures as request errors	missing			
+3f5033825372	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > rejects invalid results without exposing their contents: %s	missing			
+f3e5bfb64e59	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > cancels the browser invocation on %s	missing			
+bb5fbe2b9869	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > returns JSON-RPC errors for unsupported methods and invalid arguments	missing			
 f17a511ba8c2	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceUrlFromServerUrl > should remove fragments	missing			
 a980ef59d517	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceUrlFromServerUrl > should return URL unchanged if no fragment	missing			
 1d9b9f4003b7	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceUrlFromServerUrl > should keep everything else unchanged	missing			

@@ -58,8 +58,11 @@ func applyOldMap(in BuildInput, infos []*caseInfo, out []Row, done []bool, getId
 			switch {
 			case strings.HasPrefix(st, "n/a") || strings.HasPrefix(st, "skipped"):
 				if reason := naFromOld(o); reason != "" {
-					out[i].Status, out[i].Ref, out[i].How = StatusNA, reason, HowOldMap
-					done[i] = true
+					cand := Row{Path: infos[i].row.Path, ChainTitle: infos[i].row.ChainTitle, Ref: reason}
+					if ValidateRow(in.GoRoot, cand) == nil {
+						out[i].Status, out[i].Ref, out[i].How = StatusNA, reason, HowOldMap
+						done[i] = true
+					}
 				}
 			case strings.HasPrefix(st, "ported"):
 				ix, err := getIdx(infos[i].pkg)

@@ -121,7 +121,7 @@ aea16cd32056	packages/ai/src/util/fix-json.test.ts	nesting > should handle neste
 3a566c4e2348	packages/ai/src/util/fix-json.test.ts	nesting > should handle deeply nested objects	missing			
 9ed84e8054a8	packages/ai/src/util/fix-json.test.ts	nesting > should handle potential nested arrays or objects	missing			
 c37020987305	packages/ai/src/util/fix-json.test.ts	regression > should handle complex nesting 1	missing			
-dfd7544958b4	packages/ai/src/util/fix-json.test.ts	regression > should handle empty objects inside nested objects and arrays	covered	pkg/jsonparser/fix_json_test.go:TestFixJSON	sim:0.83	
+dfd7544958b4	packages/ai/src/util/fix-json.test.ts	regression > should handle empty objects inside nested objects and arrays	missing			
 28f529d64600	packages/ai/src/util/get-own.test.ts	getOwn > returns own properties	missing			
 4536bbd666ad	packages/ai/src/util/get-own.test.ts	getOwn > returns undefined for absent keys	missing			
 6a9fab6d0989	packages/ai/src/util/get-own.test.ts	getOwn > returns undefined for inherited object properties rather than a prototype value	missing			

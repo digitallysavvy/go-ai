@@ -20,8 +20,8 @@ b174146dc972	packages/ai/src/middleware/default-embedding-settings-middleware.te
 5e453219a7a7	packages/ai/src/middleware/default-embedding-settings-middleware.test.ts	providerOptions > should handle empty param providerOptions	missing			
 0ff47a32eb1f	packages/ai/src/middleware/default-embedding-settings-middleware.test.ts	providerOptions > should handle both providerOptions being undefined	missing			
 fd421cfca068	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should prepend string instructions when the prompt has no system message	missing			
-d4c8eac05ec3	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should preserve provider options on default instructions	covered	pkg/middleware/default_instructions_test.go:TestDefaultInstructionsMiddleware_PreservesProviderOptionsOnDefaultInstructions	sim:0.86	
-86d38342627a	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should prepend multiple default instruction messages in order	covered	pkg/middleware/default_instructions_test.go:TestDefaultInstructionsMiddleware_PrependsMultipleMessagesInOrder	sim:0.88	
+d4c8eac05ec3	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should preserve provider options on default instructions	missing			
+86d38342627a	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should prepend multiple default instruction messages in order	missing			
 78357a3e302d	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should let call-level instructions take precedence	missing			
 28cfc79d5dcf	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should not add defaults when a system message appears later in the prompt	missing			
 62b8adc1b235	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should preserve other call parameters	missing			
@@ -66,7 +66,7 @@ fea885f76b7b	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJ
 dba9851f7267	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should preserve leading space in final streamed suffix without fences	missing			
 1f218df58bfd	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle fence split across multiple deltas	missing			
 6f6235f320b4	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle content that starts with backtick but is not a fence	missing			
-781c6606d7b7	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should pass through non-text chunks unchanged	covered	pkg/middleware/extract_json_test.go:TestExtractJSONMiddleware_Stream	sim:0.83	
+781c6606d7b7	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should pass through non-text chunks unchanged	missing			
 b2b1f93c9ccd	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle multiple text blocks with different IDs	missing			
 522282542735	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle text-delta without prior text-start	missing			
 4a322e93f27d	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should emit text-start when stream ends while still in prefix phase	missing			
@@ -163,7 +163,7 @@ ebe676ca6e24	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguage
 514428f08e1a	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > multiple middlewares > should chain multiple wrapStream middlewares in the correct order	missing			
 874eba3330c1	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > multiple middlewares > should not mutate the middleware array argument	missing			
 186d9d448905	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should wrap all language models in the provider	missing			
-ed38a414834f	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should work when the provider is a ProviderV2	not-applicable	ts-only-api ProviderV2 wrapping: Go has no V2 provider interface	verified-by-read	
+ed38a414834f	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should work when the provider is a ProviderV2	missing			
 d426e3b00f8c	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should wrap all image models in the provider when image middleware is provided	missing			
 acf98a5d0365	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should preserve file and skill upload interfaces	missing			
 96cb99e10c2f	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should not add file and skill upload interfaces when unsupported	missing			

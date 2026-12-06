@@ -2,8 +2,15 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsmap"
@@ -100,7 +107,7 @@ func why(pkg, title string) error {
 		for _, t := range f.Tests {
 			for i, n := range t.Names {
 				if i > 0 && tsmap.NormLoose(n) == want {
-					fmt.Printf("%s:%s name=%q usable=%v skipped=%v buildOK=%v\n", t.File, t.Name, n, t.Usable, t.Skipped, f.BuildOK)
+					fmt.Printf("%s:%s name=%q usable=%v unguardedSkip=%v canFail=%v buildOK=%v\n", t.File, t.Name, n, t.Usable, t.SkipUnguarded, t.CanFail, f.BuildOK)
 				}
 			}
 		}
@@ -141,4 +148,242 @@ func replaystats() error {
 		fmt.Printf("  %5d %s\n", v, k)
 	}
 	return nil
+}
+
+// replayCensus RUNS the replays (TestTSWire with TSWIRE_SUMMARY, and the
+// tscases loaders with -v) and writes replay_census.tsv: the cases a default
+// run skips. Rows of kind not-compared are kept from the existing file (they
+// are added by hand, with the evidence).
+func replayCensus() error {
+	b, err := os.ReadFile(filepath.Join(dir, tsmap.SnapshotFile))
+	if err != nil {
+		return err
+	}
+	snap, err := tsmap.DecodeSnapshot(b)
+	if err != nil {
+		return err
+	}
+	var rows []tsmap.Row
+	for _, r := range snap.Rows {
+		if tsmap.InScope(tsmap.TSPackage(r.Path)) {
+			rows = append(rows, r)
+		}
+	}
+	tmp, err := os.MkdirTemp(os.Getenv("GOTMPDIR"), "census")
+	if err != nil {
+		return err
+	}
+	summary := filepath.Join(tmp, "wire.jsonl")
+	wire, err := tsmap.WireSuites(".")
+	if err != nil {
+		return err
+	}
+	dirs := map[string]bool{"./pkg/providers": true}
+	for _, w := range wire {
+		for _, d := range append([]string{w.Driver}, mapValues(w.Drivers)...) {
+			if f, _, _, ok := tsmap.ParseRef(d); ok {
+				dirs["./"+path.Dir(f)] = true
+			}
+		}
+	}
+	args := []string{"test", "-count=1", "-p", "1", "-run", "^TestTSWire$"}
+	for d := range dirs {
+		args = append(args, d)
+	}
+	sort.Strings(args[6:])
+	fmt.Println("go", strings.Join(args, " "))
+	cmd := exec.Command("go", args...)
+	cmd.Env = append(os.Environ(), "TSWIRE_SUMMARY="+summary)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Printf("TestTSWire run failed (a failing replay is not part of the census): %v\n%s\n", err, tail(string(out)))
+	}
+	sb, err := os.ReadFile(summary)
+	if err != nil {
+		return err
+	}
+	runs, err := tsmap.ParseWireSummary(sb)
+	if err != nil {
+		return err
+	}
+	recs, err := tsmap.ReadRecordings("pkg/providers/testdata/tswire")
+	if err != nil {
+		return err
+	}
+	staticOK := map[string]bool{}
+	for _, e := range recs {
+		if w, ok := wire[e.Pkg]; ok && w.Replays(e) {
+			staticOK[e.TSPath+"\x00"+e.Test] = true
+		}
+	}
+	census := tsmap.CensusFromRuns(rows, runs, func(p, test string) bool { return staticOK[p+"\x00"+test] })
+
+	// tscases loaders, grouped by Go directory
+	byDir := map[string]map[string]bool{}
+	loaderOf := map[string]*tsmap.GoTest{} // data file -> loader
+	for pkg := range tsmap.Scope {
+		ix, err := tsmap.LoadGoIndex(".", tsmap.Scope[pkg])
+		if err != nil {
+			return err
+		}
+		for _, d := range tsmap.Scope[pkg] {
+			ents, err := tsmap.ReadCaseFiles(".", d)
+			if err != nil {
+				return err
+			}
+			for _, e := range ents {
+				if l := tsmap.CaseLoader(ix, e.File); l != nil {
+					loaderOf[e.File] = l
+					if byDir[path.Dir(l.File)] == nil {
+						byDir[path.Dir(l.File)] = map[string]bool{}
+					}
+					byDir[path.Dir(l.File)][l.Name] = true
+				}
+			}
+		}
+	}
+	skipped := map[string]map[string]map[string]bool{} // dir -> test -> sub names
+	var dnames []string
+	for d := range byDir {
+		dnames = append(dnames, d)
+	}
+	sort.Strings(dnames)
+	for _, d := range dnames {
+		var names []string
+		for n := range byDir[d] {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		fmt.Println("go test -v", d, strings.Join(names, ","))
+		cmd := exec.Command("go", "test", "-count=1", "-v", "-run", "^("+strings.Join(names, "|")+")$", "./"+d)
+		out, _ := cmd.CombinedOutput()
+		skipped[d] = tsmap.SkippedSubTests(tsmap.ParseVerbose(string(out)))
+	}
+	seen := map[string]bool{}
+	for pkg := range tsmap.Scope {
+		for _, d := range tsmap.Scope[pkg] {
+			ents, _ := tsmap.ReadCaseFiles(".", d)
+			for _, e := range ents {
+				l := loaderOf[e.File]
+				if l == nil || !skipped[path.Dir(l.File)][l.Name][tsmap.Norm(e.Test)] {
+					continue
+				}
+				if ks := tsmap.CaseKeys(rows, pkg, e); len(ks) == 1 && !seen[ks[0]] {
+					seen[ks[0]] = true
+					census = append(census, [3]string{ks[0], tsmap.CensusRunSkipped, "tscases sub-test skipped: " + l.Name})
+				}
+			}
+		}
+	}
+	// keep the hand-written not-compared rows
+	if old, err := os.ReadFile(filepath.Join(dir, tsmap.CensusFile)); err == nil {
+		for _, ln := range strings.Split(string(old), "\n") {
+			if f := strings.Split(ln, "\t"); len(f) == 3 && f[1] == tsmap.CensusNotCompared {
+				census = append(census, [3]string{f[0], f[1], f[2]})
+			}
+		}
+	}
+	dedup := map[string][3]string{}
+	for _, c := range census {
+		dedup[c[0]] = c
+	}
+	var final [][3]string
+	for _, c := range dedup {
+		final = append(final, c)
+	}
+	fmt.Println("census rows:", len(final))
+	return tsmap.WriteCensus(filepath.Join(dir, tsmap.CensusFile), final)
+}
+
+func mapValues(m map[string]string) []string {
+	var out []string
+	for _, v := range m {
+		out = append(out, v)
+	}
+	return out
+}
+
+func tail(s string) string {
+	if len(s) > 1500 {
+		return s[len(s)-1500:]
+	}
+	return s
+}
+
+// prose lists the Go tests whose comments name a TS test file in prose (no
+// "// TS:" directive), per Go directory, for the owners to convert. It writes
+// the full list to the path given (tab separated: dir, file, test, TS file).
+func prose(out string) error {
+	tsFile := regexp.MustCompile(`[A-Za-z0-9_.-]+\.test\.tsx?`)
+	type row struct{ dir, file, test, ts string }
+	var rows []row
+	pat := "*_test.go"
+	for depth := 0; depth < 8; depth++ {
+		files, err := filepath.Glob(filepath.Join("pkg", pat))
+		if err != nil {
+			return err
+		}
+		pat = "*/" + pat
+		for _, p := range files {
+			if strings.Contains(p, "/testdata/") {
+				continue
+			}
+			src, err := os.ReadFile(p)
+			if err != nil || !tsFile.Match(src) {
+				continue
+			}
+			fset := token.NewFileSet()
+			f, err := parser.ParseFile(fset, p, src, parser.ParseComments)
+			if err != nil {
+				continue
+			}
+			for _, d := range f.Decls {
+				fd, ok := d.(*ast.FuncDecl)
+				if !ok || fd.Recv != nil || !strings.HasPrefix(fd.Name.Name, "Test") {
+					continue
+				}
+				from, to := fd.Pos(), fd.End()
+				if fd.Doc != nil {
+					from = fd.Doc.Pos()
+				}
+				text := ""
+				directive := false
+				for _, cg := range f.Comments {
+					if cg.Pos() >= from && cg.End() <= to {
+						text += cg.Text() + "\n"
+						if strings.Contains(cg.Text(), "TS: ") && strings.Contains(cg.Text(), " :: ") {
+							directive = true
+						}
+					}
+				}
+				if m := tsFile.FindString(text); m != "" && !directive {
+					rows = append(rows, row{filepath.ToSlash(filepath.Dir(p)), filepath.Base(p), fd.Name.Name, m})
+				}
+			}
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].dir != rows[j].dir {
+			return rows[i].dir < rows[j].dir
+		}
+		if rows[i].file != rows[j].file {
+			return rows[i].file < rows[j].file
+		}
+		return rows[i].test < rows[j].test
+	})
+	var b strings.Builder
+	by := map[string]int{}
+	for _, r := range rows {
+		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\n", r.dir, r.file, r.test, r.ts)
+		by[r.dir]++
+	}
+	var dirs []string
+	for d := range by {
+		dirs = append(dirs, d)
+	}
+	sort.Strings(dirs)
+	for _, d := range dirs {
+		fmt.Printf("%5d %s\n", by[d], d)
+	}
+	fmt.Println(len(rows), "Go tests carry a prose citation of a TS test file and no // TS: directive")
+	return os.WriteFile(out, []byte(b.String()), 0o644)
 }

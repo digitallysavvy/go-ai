@@ -25,20 +25,31 @@ type GoTest struct {
 	Names []string
 	Bag   string // normalised text: names + comments, for containment checks
 
-	nameToks []map[string]bool
-	// Skipped is set when the body is empty or begins with an unconditional
-	// t.Skip / t.SkipNow / t.Skipf: the test runs nothing.
-	Skipped bool
+	// SkipUnguarded: the body, or a same-file helper it calls directly, calls
+	// Skip / SkipNow / Skipf outside a guard made only of runtime.GOOS,
+	// runtime.GOARCH and testing.Short(). SkipGuarded: such a call exists
+	// but every one is guarded.
+	SkipUnguarded, SkipGuarded bool
+	// CanFail: the body (or a helper it calls) has a call that can fail the
+	// test: t.Error*, t.Fatal*, t.Fail*, or a call that passes t on.
+	CanFail bool
+	// SubCanFail says the same of the body of each t.Run literal.
+	SubCanFail map[string]bool
+	// BadDirectives are the lines of "// TS:" comments above a t.Run whose
+	// name is not a string literal (the checker reports them).
+	BadDirectives []int
 	// SkipKeys are the keys of map[string]string literals the body (or a
 	// package-level variable it names) holds: the skip maps of tsfixture.Run.
 	SkipKeys map[string]bool
 	// Directives are the "// TS: <path> :: <chain> > <title>" comments
 	// directly above the function (Sub empty) or above one of its t.Run calls.
 	Directives []Directive
-	// Usable is set when the test runs something in CI's default run: its
-	// file is built on Linux and its body is not skipped.
+	// Usable is set when the test is a real check in CI's default run: its
+	// file is built on Linux, it has no unguarded skip, and it can fail.
 	Usable bool
-	lbag   string
+	// BuildOK is the file's BuildOK; a replay driver or loader needs it and CanFail.
+	BuildOK bool
+	lbag    string
 	// UsesRun / UsesRunFn: the body calls tsfixture.Run / tsfixture.RunFn.
 	UsesRun, UsesRunFn bool
 	// Fixtures are the string literals of the body that name a .json /
@@ -142,26 +153,100 @@ func directivesOf(cg *ast.CommentGroup, sub string) []Directive {
 	return out
 }
 
-// bodyIsSkipped reports an empty body or one that starts with an
-// unconditional skip or return.
-func bodyIsSkipped(b *ast.BlockStmt) bool {
-	if len(b.List) == 0 {
+// bodyInfo is what the content rule reads from a test body.
+type bodyInfo struct {
+	skipUnguarded, skipGuarded, canFail bool
+}
+
+// guardOnly reports a condition made only of runtime.GOOS, runtime.GOARCH,
+// testing.Short() and literals.
+func guardOnly(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return guardOnly(x.X)
+	case *ast.UnaryExpr:
+		return x.Op == gotoken.NOT && guardOnly(x.X)
+	case *ast.BinaryExpr:
+		switch x.Op {
+		case gotoken.LAND, gotoken.LOR, gotoken.EQL, gotoken.NEQ:
+			return guardOnly(x.X) && guardOnly(x.Y)
+		}
+		return false
+	case *ast.BasicLit:
 		return true
+	case *ast.SelectorExpr:
+		id, ok := x.X.(*ast.Ident)
+		return ok && id.Name == "runtime" && (x.Sel.Name == "GOOS" || x.Sel.Name == "GOARCH")
+	case *ast.CallExpr:
+		sel, ok := x.Fun.(*ast.SelectorExpr)
+		if !ok || len(x.Args) != 0 {
+			return false
+		}
+		id, ok := sel.X.(*ast.Ident)
+		return ok && id.Name == "testing" && sel.Sel.Name == "Short"
 	}
-	switch st := b.List[0].(type) {
-	case *ast.ReturnStmt:
-		return true
-	case *ast.ExprStmt:
-		if c, ok := st.X.(*ast.CallExpr); ok {
-			if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
-				switch sel.Sel.Name {
-				case "Skip", "Skipf", "SkipNow":
-					return true
+	return false
+}
+
+type bodyVisitor struct {
+	info    *bodyInfo
+	helpers map[string]*ast.FuncDecl
+	guard   bool
+	depth   int
+	seen    map[string]bool
+}
+
+func (v bodyVisitor) Visit(n ast.Node) ast.Visitor {
+	switch x := n.(type) {
+	case *ast.IfStmt:
+		if x.Init != nil {
+			ast.Walk(v, x.Init)
+		}
+		ast.Walk(v, x.Cond)
+		g := v
+		g.guard = v.guard || guardOnly(x.Cond)
+		ast.Walk(g, x.Body)
+		if x.Else != nil {
+			ast.Walk(g, x.Else)
+		}
+		return nil
+	case *ast.CallExpr:
+		if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+			name := sel.Sel.Name
+			switch {
+			case name == "Skip" || name == "SkipNow" || name == "Skipf":
+				if v.guard {
+					v.info.skipGuarded = true
+				} else {
+					v.info.skipUnguarded = true
 				}
+			case strings.HasPrefix(name, "Error") || strings.HasPrefix(name, "Fatal") || strings.HasPrefix(name, "Fail"):
+				v.info.canFail = true
+			}
+		}
+		for _, a := range x.Args {
+			if id, ok := a.(*ast.Ident); ok && id.Name == "t" {
+				v.info.canFail = true
+			}
+		}
+		if id, ok := x.Fun.(*ast.Ident); ok && v.depth == 0 && !v.seen[id.Name] {
+			if h := v.helpers[id.Name]; h != nil && h.Body != nil {
+				v.seen[id.Name] = true
+				hv := v
+				hv.depth = 1
+				ast.Walk(hv, h.Body)
 			}
 		}
 	}
-	return false
+	return v
+}
+
+// analyzeBody reads the skip calls and the failing calls of a body and of the
+// same-file helpers it calls directly (one level).
+func analyzeBody(b ast.Node, helpers map[string]*ast.FuncDecl) bodyInfo {
+	var info bodyInfo
+	ast.Walk(bodyVisitor{info: &info, helpers: helpers, seen: map[string]bool{}}, b)
+	return info
 }
 
 // packageSkipMaps returns the keys of package-level map[string]string
@@ -251,6 +336,12 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 	ok, _ := linuxContext.MatchFile(filepath.Dir(full), filepath.Base(full))
 	gf.BuildOK = ok
 	pkgSkip := packageSkipMaps(f)
+	helpers := map[string]*ast.FuncDecl{}
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Body != nil {
+			helpers[fd.Name.Name] = fd
+		}
+	}
 	lineOf := func(p gotoken.Pos) int { return fset.Position(p).Line }
 	// comment groups by the line they end on, for directives
 	groupEnd := map[int]*ast.CommentGroup{}
@@ -279,7 +370,9 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 				bag.WriteString(Norm(cg.Text()))
 			}
 		}
-		t.Skipped = bodyIsSkipped(fd.Body)
+		bi := analyzeBody(fd.Body, helpers)
+		t.SkipUnguarded, t.SkipGuarded, t.CanFail = bi.skipUnguarded, bi.skipGuarded, bi.canFail
+		t.SubCanFail = map[string]bool{}
 		t.SkipKeys = skipKeysOf(fd.Body, pkgSkip)
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
@@ -301,16 +394,23 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 					}
 				}
 				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Run" && len(x.Args) >= 1 {
-					if lit, ok := x.Args[0].(*ast.BasicLit); ok && lit.Kind == gotoken.STRING {
+					cg := groupEnd[lineOf(x.Pos())-1]
+					lit, isLit := x.Args[0].(*ast.BasicLit)
+					if isLit && lit.Kind == gotoken.STRING {
 						if s, err := strconv.Unquote(lit.Value); err == nil {
-							if cg := groupEnd[lineOf(x.Pos())-1]; cg != nil {
+							if cg != nil {
 								t.Directives = append(t.Directives, directivesOf(cg, s)...)
 							}
 							t.Subs = append(t.Subs, s)
 							t.Names = append(t.Names, s)
+							if len(x.Args) >= 2 {
+								t.SubCanFail[s] = analyzeBody(x.Args[1], helpers).canFail
+							}
 							bag.WriteString(" ")
 							bag.WriteString(Norm(s))
 						}
+					} else if cg != nil && len(directivesOf(cg, "")) > 0 {
+						t.BadDirectives = append(t.BadDirectives, lineOf(x.Pos()))
 					}
 				}
 			case *ast.CompositeLit:
@@ -338,7 +438,8 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 			return true
 		})
 		t.Bag = " " + bag.String() + " "
-		t.Usable = gf.BuildOK && !t.Skipped
+		t.BuildOK = gf.BuildOK
+		t.Usable = gf.BuildOK && !t.SkipUnguarded && t.CanFail
 		gf.Tests = append(gf.Tests, t)
 	}
 	return gf, nil
@@ -459,10 +560,7 @@ func (t *GoTest) LBag() string {
 	return t.lbag
 }
 
-func (t *GoTest) ensureNameToks() {
-	if t.nameToks == nil {
-		for _, nm := range t.Names {
-			t.nameToks = append(t.nameToks, tokenSet(nm))
-		}
-	}
-}
+// DriverOK reports that a replay driver or loader is a test a default run
+// builds and that can fail. A driver may skip (no recordings, a replay-level
+// skip): the per-case skips are modelled and listed in the census instead.
+func (t *GoTest) DriverOK() bool { return t.BuildOK && t.CanFail }

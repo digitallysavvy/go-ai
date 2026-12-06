@@ -1,89 +1,72 @@
 package tsmap
 
-// Ceilings is the number of missing rows allowed per TS package: the size of
-// that package's part of missing_allow.tsv when the allow list was written.
-// TestTSMapIsComplete fails when a package has more missing rows than its
-// ceiling. A ceiling only goes down: lower it in the same change that covers a
-// case. Raising one, or adding a package, is a change of Go source in the diff
-// and needs the reviewer's agreement; the generator never raises it.
-var Ceilings = map[string]int{
-	"ai":                     3582,
-	"alibaba":                43,
-	"amazon-bedrock":         220,
-	"anthropic":              160,
-	"anthropic-aws":          55,
-	"assemblyai":             9,
-	"azure":                  170,
-	"baseten":                53,
-	"black-forest-labs":      21,
-	"bytedance":              7,
-	"cartesia":               31,
-	"cerebras":               35,
-	"code-mode":              58,
-	"cohere":                 15,
-	"deepgram":               32,
-	"deepinfra":              15,
-	"deepseek":               48,
-	"elevenlabs":             74,
-	"fal":                    20,
-	"fireworks":              35,
-	"fish-audio":             9,
-	"gateway":                445,
-	"gladia":                 17,
-	"gmicloud":               11,
-	"google":                 305,
-	"google-vertex":          194,
-	"groq":                   20,
-	"harness":                561,
-	"harness-acp":            131,
-	"harness-claude-code":    117,
-	"harness-codex":          77,
-	"harness-cursor":         15,
-	"harness-deepagents":     41,
-	"harness-fx":             98,
-	"harness-github-copilot": 41,
-	"harness-grok-build":     26,
-	"harness-opencode":       63,
-	"heygen":                 7,
-	"huggingface":            9,
-	"hume":                   1,
-	"klingai":                23,
-	"langchain":              134,
-	"liquid":                 2,
-	"llamaindex":             1,
-	"luma":                   9,
-	"mcp":                    408,
-	"minimax":                64,
-	"mistral":                77,
-	"moonshotai":             44,
-	"open-responses":         26,
-	"openai":                 601,
-	"openai-compatible":      67,
-	"otel":                   255,
-	"parallel":               15,
-	"perplexity":             20,
-	"policy-opa":             108,
-	"prodia":                 26,
-	"provider":               16,
-	"provider-utils":         899,
-	"quiverai":               49,
-	"replicate":              19,
-	"revai":                  1,
-	"sandbox-just-bash":      60,
-	"sandbox-vercel":         140,
-	"scaledown":              1,
-	"subquadratic":           2,
-	"tencent":                21,
-	"test-server":            5,
-	"togetherai":             20,
-	"tool-bash":              22,
-	"tool-web-fetch":         23,
-	"topaz":                  16,
-	"tui":                    102,
-	"typesafe-ai":            14,
-	"voyage":                 4,
-	"workflow":               436,
-	"workflow-harness":       29,
-	"xai":                    122,
-	"zai":                    4,
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// This file once held per-package ceilings (round 2). The backlog is now
+// protected by two append-only tables that live where `cichecks appendonly`
+// already protects tables against the merge base:
+//
+//	pkg/internal/registrylint/tsmap_ledger.tsv       key of every settled case
+//	pkg/internal/registrylint/tsmap_known_cases.tsv  key of every TS case seen
+//
+// A pull request may add rows to them but not remove or change a row without a
+// commit saying "Spec-Change(<file>): <reason>". So a settled case cannot go
+// back to missing, and a case cannot disappear from the snapshot, in the
+// default CI run, without a reviewed, named exception.
+const (
+	LedgerPath = "pkg/internal/registrylint/tsmap_ledger.tsv"
+	KnownPath  = "pkg/internal/registrylint/tsmap_known_cases.tsv"
+)
+
+// ReadKeys reads a key table: the first column of each non-comment line.
+func ReadKeys(data []byte) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, ln := range strings.Split(string(data), "\n") {
+		if ln == "" || strings.HasPrefix(ln, "#") {
+			continue
+		}
+		k, _, _ := strings.Cut(ln, "\t")
+		if len(k) != 12 {
+			return nil, fmt.Errorf("bad key row %q", ln)
+		}
+		if out[k] {
+			return nil, fmt.Errorf("duplicate key %s", k)
+		}
+		out[k] = true
+	}
+	return out, nil
+}
+
+// AppendKeys appends the keys of want that the table at path lacks (it never
+// removes a row) and returns how many it added.
+func AppendKeys(path, header string, want []string) (int, error) {
+	have := map[string]bool{}
+	var body []byte
+	if b, err := os.ReadFile(path); err == nil {
+		body = b
+		if have, err = ReadKeys(b); err != nil {
+			return 0, err
+		}
+	} else if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return 0, err
+	} else {
+		body = []byte(header + "\n")
+	}
+	sort.Strings(want)
+	n := 0
+	var b strings.Builder
+	b.Write(body)
+	for _, k := range want {
+		if !have[k] {
+			b.WriteString(k + "\n")
+			n++
+		}
+	}
+	return n, os.WriteFile(path, []byte(b.String()), 0o644)
 }

@@ -73,7 +73,7 @@ c649bf336812	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeep
 f23a724b4f3c	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > trims a trailing slash from a custom gateway base url	missing			
 b767351f3117	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > falls back to ambient gateway env before ambient anthropic creds	missing			
 ac62dd083b43	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > falls back to ambient OIDC token as the gateway key	missing			
-6d14b27c2bf4	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > falls back to ambient anthropic when no gateway creds exist	missing		verified-by-read	
+6d14b27c2bf4	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > falls back to ambient anthropic when no gateway creds exist	missing			
 9c23504f69d9	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > does not treat another harness native token as authentication	missing			
 c56c1964b11b	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > uses a supplied authentication environment instead of ambient credentials	missing			
 ad4fe4342b2b	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > rejects nested authentication objects before reading ambient credentials	missing			
@@ -92,7 +92,7 @@ d7f872c139ca	packages/harness-deepagents/src/deepagents-bridge-protocol.test.ts	
 1a434b8da0ca	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > reports the harness-v1 metadata	missing			
 a46736111529	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > registers the native delete tool as a mutation	missing			
 2ea3a1285462	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > ships bridge dependencies and installs them in its bootstrap	missing			
-ab9b333937bd	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > caches the bootstrap across calls	covered	pkg/harness/deepagents/harness_test.go:TestGetBootstrapCachesAcrossCalls	sim:0.80	
+ab9b333937bd	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > caches the bootstrap across calls	missing			
 1c40a4b49940	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > shares the getter across configured harness instances	missing			
 3ebebf9bedc6	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > exposes a lifecycle state schema for resume payloads	missing			
 d3522821dba0	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > passes the harness client app to the bridge environment	missing			

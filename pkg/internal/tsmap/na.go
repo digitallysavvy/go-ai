@@ -53,26 +53,43 @@ func Slug(h string) string {
 	return b.String()
 }
 
-var slugCache = map[string]map[string]bool{}
-
-func docSlugs(root, file string) map[string]bool {
-	p := filepath.Join(root, docsDir, file)
-	if s, ok := slugCache[p]; ok {
-		return s
-	}
-	set := map[string]bool{}
-	if b, err := os.ReadFile(p); err == nil {
-		for _, m := range headingRe.FindAllStringSubmatch(string(b), -1) {
-			set[Slug(m[1])] = true
-		}
-	}
-	slugCache[p] = set
-	return set
+// anchorRule says what must stand under a docs anchor (or in a documenting
+// file) for a reason to cite it, and how a row must relate to it.
+type anchorRule struct {
+	// DocWords must all appear in the section under the anchor (the whole file
+	// for a path), case-insensitively.
+	DocWords []string
+	// RowWords: at least one must appear in the row's TS path, chain title or
+	// reason text, case-insensitively.
+	RowWords []string
 }
 
-// ValidateReason checks a not-applicable reason: a known code, a resolvable
-// argument where the code needs one, and free text of enough length.
-func ValidateReason(root, reason string) error {
+// anchorRules is every anchor or path a not-applicable reason may cite.
+var anchorRules = map[string]anchorRule{
+	bridgesDoc:                                     {DocWords: []string{"bridge.mjs", "never re-implements"}, RowWords: []string{"/bridge/"}},
+	"dns-protection-on-by-default":                 {DocWords: []string{"DNS-pinned"}, RowWords: []string{"dns"}},
+	"workflowagent-durable-runtime-internals":      {DocWords: []string{"attemptId", "schema cache", "telemetry-context"}, RowWords: []string{"attempt", "schema cache", "serializetoolset", "telemetry-context"}},
+	"features-that-are-typescript-only-not-ported": {DocWords: []string{"catalog"}, RowWords: []string{"catalog"}},
+	notInGoDocs:                                    {DocWords: []string{"BrowserRealtimeAudio"}, RowWords: []string{"playback"}},
+}
+
+// codeWords: a reason with one of these codes and no anchor must name, in its
+// text or in the TS chain title, at least one of the words.
+var codeWords = map[string][]string{
+	"js-runtime":   {"abortsignal", "prototype", "sparse", "nan", "infinity", "promise", "receiver", "readablestream", "symbol", "__proto__", "frozen", "timer"},
+	"ts-only-api":  {"v2", "v3", "adapter", "standard schema", "deprecated", "alias", "interface", "zod"},
+	"type-level":   {"cannot fail", "type-level", "compile"},
+	"framework-ui": {"playback", "browser", "react", "hook"},
+}
+
+// ValidateRow checks a not-applicable row: a known code, free text of enough
+// length, and for the code a relation the checker can verify: a cited anchor
+// or path must be one of anchorRules, must exist, must carry the rule's
+// DocWords, and the row must carry one of its RowWords; a code without an
+// anchor needs one of the code's words in the text or the title. A valid code
+// with irrelevant text fails.
+func ValidateRow(root string, r Row) error {
+	reason := r.Ref
 	head, text, _ := strings.Cut(reason, " ")
 	code, arg, _ := strings.Cut(head, ":")
 	known := false
@@ -87,42 +104,70 @@ func ValidateReason(root, reason string) error {
 	if len(strings.TrimSpace(text)) < MinReasonLength {
 		return fmt.Errorf("reason %q: free text after the code needs at least %d characters", code, MinReasonLength)
 	}
-	switch code {
-	case "no-go-counterpart":
-		if arg == "" {
-			return fmt.Errorf("no-go-counterpart needs the repo path that documents it (no-go-counterpart:<path>)")
-		}
-		p, _, _ := strings.Cut(arg, "#")
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err != nil {
-			return fmt.Errorf("no-go-counterpart:%s: no such file", arg)
-		}
-	case "documented-difference":
-		if arg == "" {
-			return fmt.Errorf("documented-difference needs a docs anchor (documented-difference:<slug>)")
-		}
-		if err := checkAnchor(root, arg); err != nil {
-			return err
-		}
-	default:
-		if arg != "" {
-			if err := checkAnchor(root, arg); err != nil {
-				return err
+	hay := strings.ToLower(r.Path + " " + r.ChainTitle + " " + text)
+	if (code == "no-go-counterpart" || code == "documented-difference") && arg == "" {
+		return fmt.Errorf("%s needs the anchor or path that documents it (%s:<anchor>)", code, code)
+	}
+	if arg == "" {
+		for _, w := range codeWords[code] {
+			if strings.Contains(hay, w) {
+				return nil
 			}
 		}
+		return fmt.Errorf("reason %q names none of %v in its text or the case title: the code does not fit the case", code, codeWords[code])
 	}
-	return nil
+	rule, ok := anchorRules[arg]
+	if !ok {
+		return fmt.Errorf("%s:%s: no keyword rule for this anchor or path in anchorRules (na.go)", code, arg)
+	}
+	doc, err := anchorText(root, arg)
+	if err != nil {
+		return err
+	}
+	ld := strings.ToLower(doc)
+	for _, w := range rule.DocWords {
+		if !strings.Contains(ld, strings.ToLower(w)) {
+			return fmt.Errorf("%s:%s: the documented text does not contain %q", code, arg, w)
+		}
+	}
+	for _, w := range rule.RowWords {
+		if strings.Contains(hay, w) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s:%s: neither the case path, its title nor the reason mentions any of %v: the anchor does not say this about the case", code, arg, rule.RowWords)
 }
 
-// checkAnchor resolves "<slug>" (known-differences.mdx) or "<file>.mdx#<slug>".
-func checkAnchor(root, arg string) error {
-	file, slug := "known-differences.mdx", arg
-	if f, s, ok := strings.Cut(arg, "#"); ok {
+// anchorText returns the text under a docs anchor ("<slug>" in
+// known-differences.mdx, "<file>.mdx#<slug>") or the content of a repo file.
+func anchorText(root, arg string) (string, error) {
+	file, slug, isDoc := "known-differences.mdx", arg, !strings.Contains(arg, "/") || strings.Contains(arg, ".mdx#")
+	if f, s, ok := strings.Cut(arg, "#"); ok && strings.HasSuffix(f, ".mdx") {
 		file, slug = f, s
 	}
-	if !docSlugs(root, file)[slug] {
-		return fmt.Errorf("docs anchor %s#%s does not exist in %s/%s", file, slug, docsDir, file)
+	if !isDoc {
+		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(arg)))
+		if err != nil {
+			return "", fmt.Errorf("no such file %s", arg)
+		}
+		return string(b), nil
 	}
-	return nil
+	b, err := os.ReadFile(filepath.Join(root, docsDir, file))
+	if err != nil {
+		return "", fmt.Errorf("docs anchor %s#%s: %v", file, slug, err)
+	}
+	src := string(b)
+	locs := headingRe.FindAllStringSubmatchIndex(src, -1)
+	for i, l := range locs {
+		if Slug(src[l[2]:l[3]]) == slug {
+			end := len(src)
+			if i+1 < len(locs) {
+				end = locs[i+1][0]
+			}
+			return src[l[0]:end], nil
+		}
+	}
+	return "", fmt.Errorf("docs anchor %s#%s does not exist in %s/%s", file, slug, docsDir, file)
 }
 
 // ---- path rules (documented areas) ----
@@ -132,35 +177,21 @@ const (
 	notInGoDocs = "from-typescript-ai-sdk.mdx#not-available-in-go"
 )
 
+var vendoredBridgeRe = regexp.MustCompile(`^packages/harness-(acp|claude-code|codex|deepagents|opencode)/src/(v1/)?bridge/`)
+
 // hostReimplemented are bridge-directory test files whose code Go re-implements
 // on the host (the ACP launch environment: pkg/harness/acp bridge_env_ts_replay_test.go).
 var hostReimplemented = map[string]bool{"profile-values.test.ts": true, "protocol-configuration.test.ts": true}
 
-var (
-	vendoredBridgeRe = regexp.MustCompile(`^packages/harness-(acp|claude-code|codex|deepagents|opencode)/src/(v1/)?bridge/`)
-	chatClientFiles  = map[string]bool{"chat.test.ts": true, "http-chat-transport.test.ts": true, "direct-chat-transport.test.ts": true,
-		"websocket-chat-transport.test.ts": true, "call-completion-api.test.ts": true, "process-text-stream.test.ts": true,
-		"convert-file-list-to-file-ui-parts.test.ts": true}
-)
-
 // PathNotApplicable returns the not-applicable reason of a TS test file whose
-// whole area is documented as having no Go counterpart, or "".
-//
-// Areas the repository does not document (the realtime client runtime, the
-// Node tracing channel, sandbox-just-bash) are deliberately not here.
+// whole area is documented as having no Go counterpart, or "". Only the
+// vendored bridge directories are: the Go doc of the bridges package says the
+// host never re-implements them. zod3-to-json-schema, the as-* adapters, the
+// chat client, lazy schemas, WebMCP, the realtime client runtime, the tracing
+// channel and sandbox-just-bash are NOT here: no docs anchor says so yet.
 func PathNotApplicable(tsPath string) string {
-	base := path.Base(tsPath)
-	switch {
-	case vendoredBridgeRe.MatchString(tsPath) && !hostReimplemented[base]:
+	if vendoredBridgeRe.MatchString(tsPath) && !hostReimplemented[path.Base(tsPath)] {
 		return "no-go-counterpart:" + bridgesDoc + " in-sandbox bridge code that Go embeds as bytes and never re-implements"
-	case strings.Contains(tsPath, "/to-json-schema/zod3-to-json-schema/"):
-		return "ts-only-api conversion of zod v3 schemas, the zod library internals; Go builds JSON schemas without zod"
-	case strings.HasPrefix(tsPath, "packages/ai/src/model/") && strings.HasPrefix(base, "as-"):
-		return "ts-only-api adapters from the V2 and V3 model specifications; Go has only the current interfaces"
-	case strings.HasPrefix(tsPath, "packages/ai/src/ui/") && chatClientFiles[base]:
-		return "framework-ui:" + notInGoDocs + " client-side chat state and transports of the UI hooks; Go serves the stream protocol only"
-	case base == "lazy-schemas.test.ts":
-		return "js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas"
 	}
 	return ""
 }
@@ -176,19 +207,19 @@ type naRule struct {
 var naRules = []naRule{
 	{regexp.MustCompile(`durable-runtime internals`), "documented-difference:workflowagent-durable-runtime-internals", ""},
 	{regexp.MustCompile(`durable-step internals`), "documented-difference:workflowagent-durable-runtime-internals", ""},
-	{regexp.MustCompile(`WebMCP`), "framework-ui:" + notInGoDocs, ""},
+	{regexp.MustCompile(`WebMCP`), "", ""},
 	{regexp.MustCompile(`browser audio playback`), "framework-ui:" + notInGoDocs, ""},
 	{regexp.MustCompile(`bridge-only|TS bridge code; runs inside the vendored`), "no-go-counterpart:" + bridgesDoc, ""},
 	{regexp.MustCompile(`DNS protection`), "documented-difference:dns-protection-on-by-default", ""},
 	{regexp.MustCompile(`JS method receiver`), "js-runtime", ""},
 	{regexp.MustCompile(`NaN / Infinity`), "js-runtime", ""},
 	{regexp.MustCompile(`sparse array`), "js-runtime", ""},
-	{regexp.MustCompile(`lazy zod`), "js-runtime", ""},
+	{regexp.MustCompile(`lazy zod`), "", ""},
 	{regexp.MustCompile(`__proto__`), "js-runtime", ""},
 	{regexp.MustCompile(`deprecated export alias`), "ts-only-api", ""},
 	{regexp.MustCompile(`v2 model compatibility|Go has no V3 provider|Go has no V2 provider|no v2/v3 provider adapters|no receiver binding or video-model adapters|versioned model spec`), "ts-only-api", ""},
 	{regexp.MustCompile(`Standard Schema`), "ts-only-api", ""},
-	{regexp.MustCompile(`zod3-to-json-schema`), "ts-only-api", ""},
+	{regexp.MustCompile(`zod3-to-json-schema`), "", ""},
 	{regexp.MustCompile(`ToolErrorText cannot fail`), "type-level", ""},
 	{regexp.MustCompile(`Deepgram model catalog`), "documented-difference:features-that-are-typescript-only-not-ported", ""},
 	// re-decided by the other rules: not a reason that makes the case not apply

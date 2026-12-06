@@ -27,7 +27,7 @@ bd6384b965d0	packages/azure/src/azure-mai-image-model.test.ts	generations > tole
 3ddbcad04563	packages/azure/src/azure-mai-image-model.test.ts	generations > surfaces API error messages	missing			
 d8a075ac2eea	packages/azure/src/azure-mai-image-model.test.ts	generations > keeps the status and raw body for %s error body	missing			
 5737b90695e1	packages/azure/src/azure-mai-image-model.test.ts	generations > uses maiBaseURL when set	missing			
-fd626f288b4a	packages/azure/src/azure-mai-image-model.test.ts	generations > authenticates with an Entra ID token provider	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+fd626f288b4a	packages/azure/src/azure-mai-image-model.test.ts	generations > authenticates with an Entra ID token provider	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 9b6888a67eda	packages/azure/src/azure-mai-image-model.test.ts	edits > sends reference images as repeated multipart fields	missing			
 245243012243	packages/azure/src/azure-mai-image-model.test.ts	edits > sends background as a form field	missing			
 98e6d4053d35	packages/azure/src/azure-mai-image-model.test.ts	edits > drops background auto from edits with a warning	missing			
@@ -79,19 +79,19 @@ a47ecbed5b69	packages/azure/src/azure-openai-provider.test.ts	deepseek > should 
 4ccf2d549153	packages/azure/src/azure-openai-provider.test.ts	deepseek > should stream reasoning content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
 35b9fe4a0591	packages/azure/src/azure-openai-provider.test.ts	completion > doGenerate > should set the correct api version	missing			
 b33b5fcfdd8d	packages/azure/src/azure-openai-provider.test.ts	completion > doGenerate > should pass headers	missing			
-b971f4775e69	packages/azure/src/azure-openai-provider.test.ts	transcription > doGenerate > should use correct URL format	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-946f92662a34	packages/azure/src/azure-openai-provider.test.ts	transcription > doGenerate > should use deployment-based URL format when useDeploymentBasedUrls is true	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+b971f4775e69	packages/azure/src/azure-openai-provider.test.ts	transcription > doGenerate > should use correct URL format	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+946f92662a34	packages/azure/src/azure-openai-provider.test.ts	transcription > doGenerate > should use deployment-based URL format when useDeploymentBasedUrls is true	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 f851b8d99512	packages/azure/src/azure-openai-provider.test.ts	speech > doGenerate > should use correct URL format	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
 dddf252df7f8	packages/azure/src/azure-openai-provider.test.ts	embedding > should expose the aggregate token limit	missing			
-755f9e7cca93	packages/azure/src/azure-openai-provider.test.ts	embedding > doEmbed > should set the correct api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-3b2146eff260	packages/azure/src/azure-openai-provider.test.ts	embedding > doEmbed > should pass headers	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+755f9e7cca93	packages/azure/src/azure-openai-provider.test.ts	embedding > doEmbed > should set the correct api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+3b2146eff260	packages/azure/src/azure-openai-provider.test.ts	embedding > doEmbed > should pass headers	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 fd19db054dcf	packages/azure/src/azure-openai-provider.test.ts	image > image editing capabilities > leaves capabilities unknown for arbitrary deployment names created with %s	missing			
-db598a6ee554	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should set the correct default api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-b148ac62a43e	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should set the correct modified api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-02349171e6b4	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should pass headers	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-2ece51708264	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should use the baseURL correctly	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-814237d3923f	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should extract the generated images	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-b4cd73b54b87	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should send the correct request body	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+db598a6ee554	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should set the correct default api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+b148ac62a43e	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should set the correct modified api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+02349171e6b4	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should pass headers	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+2ece51708264	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should use the baseURL correctly	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+814237d3923f	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should extract the generated images	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+b4cd73b54b87	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should send the correct request body	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 4f87353729ce	packages/azure/src/azure-openai-provider.test.ts	image > imageModel method > should create the same model as image method	missing			
 3ea8293901a8	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > text > should extract text content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
 19c7b4162fd3	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > tool call > should extract tool call content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
@@ -145,7 +145,7 @@ ed34df7ee623	packages/azure/src/azure-openai-provider.test.ts	responses > doStre
 e797772f20ea	packages/azure/src/azure-openai-provider.test.ts	resourceName validation > accepts a DNS-label resource name	missing			
 1bd9f1a4384d	packages/azure/src/azure-openai-provider.test.ts	resourceName validation > accepts the DNS-label boundary case %j	missing			
 79b7ad22a927	packages/azure/src/azure-openai-provider.test.ts	resourceName validation > rejects an invalid AZURE_RESOURCE_NAME for non-language models	missing			
-83e857f4cb78	packages/azure/src/azure-openai-provider.test.ts	does not validate an unused resource name with a custom endpoint	covered	pkg/providers/azure/provider_test.go:TestNew_DoesNotValidateUnusedResourceNameWithCustomEndpoint	sim:0.89	
+83e857f4cb78	packages/azure/src/azure-openai-provider.test.ts	does not validate an unused resource name with a custom endpoint	missing			
 2d325d4bd19d	packages/azure/src/azure-speech-model.test.ts	API routing > routes %s with api=%s to %s	missing			
 38825e0761a1	packages/azure/src/azure-speech-model.test.ts	API routing > resolves the API again for each call to the same model	missing			
 83bd683df50a	packages/azure/src/azure-speech-model.test.ts	API routing > exposes speechModel as an alias of speech	missing			
@@ -165,7 +165,7 @@ bf8b9938554c	packages/azure/src/azure-speech-model.test.ts	Speech requests > fal
 bbfd297cdcb8	packages/azure/src/azure-speech-model.test.ts	Speech requests > warns about unsupported instructions	missing			
 8b7c3cd1fd39	packages/azure/src/azure-speech-model.test.ts	Speech requests > does not apply Azure OpenAI URL settings to Speech requests	missing			
 06b7d113541d	packages/azure/src/azure-speech-model.test.ts	Speech requests > honors speechBaseURL and per-request headers	missing			
-354e45f2fd12	packages/azure/src/azure-speech-model.test.ts	Speech requests > uses the Entra token instead of the key	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+354e45f2fd12	packages/azure/src/azure-speech-model.test.ts	Speech requests > uses the Entra token instead of the key	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 7c8a03da34d2	packages/azure/src/azure-speech-model.test.ts	language > uses the %s default voice for language %s	missing			
 7bd171e5087c	packages/azure/src/azure-speech-model.test.ts	language > falls back to en-US-Harper with a warning for %s	missing			
 885c6375be11	packages/azure/src/azure-speech-model.test.ts	language > keeps an explicit voice without a warning for language %s	missing			
@@ -192,8 +192,8 @@ bb6f5a63380d	packages/azure/src/azure-transcription-model.test.ts	Speech request
 bd724e8de424	packages/azure/src/azure-transcription-model.test.ts	Speech requests > honors speechBaseURL, headers, and abort overrides	missing			
 a40b1f3440b9	packages/azure/src/azure-transcription-model.test.ts	Speech requests > does not require resourceName when speechBaseURL is set	missing			
 41ef1f4aa2ce	packages/azure/src/azure-transcription-model.test.ts	Speech requests > does not apply Azure OpenAI baseURL or apiVersion to Speech requests	missing			
-1419ef1d97ca	packages/azure/src/azure-transcription-model.test.ts	Speech requests > gets a fresh bearer token for each request	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-135b519d8346	packages/azure/src/azure-transcription-model.test.ts	Speech requests > does not replace an explicitly supplied bearer token	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+1419ef1d97ca	packages/azure/src/azure-transcription-model.test.ts	Speech requests > gets a fresh bearer token for each request	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+135b519d8346	packages/azure/src/azure-transcription-model.test.ts	Speech requests > does not replace an explicitly supplied bearer token	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 8d5daf7cfbfa	packages/azure/src/azure-transcription-model.test.ts	Speech responses > normalizes results and preserves speaker, word, locale, and confidence metadata	missing			
 eab6bc218f50	packages/azure/src/azure-transcription-model.test.ts	Speech responses > accepts missing or null timestamps (%s)	missing			
 cba178e24f10	packages/azure/src/azure-transcription-model.test.ts	Speech responses > accepts empty transcripts and absent phrases	missing			
@@ -213,4 +213,4 @@ bfbb0379f40b	packages/azure/src/azure-transcription-model.test.ts	MAI-Transcribe
 9cad12a065de	packages/azure/src/azure-transcription-model.test.ts	MAI-Transcribe-1.5 > surfaces Azure rejections of unsupported options	missing			
 bc752ee6a388	packages/azure/src/azure-transcription-model.test.ts	MAI-Transcribe-1.5 > maps a recorded MAI-Transcribe-1.5 result to one timed segment	missing			
 bc60e621a85f	packages/azure/src/azure-transcription-model.test.ts	provider > exposes transcriptionModel as an alias of transcription	missing			
-b1fdd5a4ef32	packages/azure/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+b1fdd5a4ef32	packages/azure/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing			

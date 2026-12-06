@@ -22,7 +22,7 @@ ac17a5e3481b	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred to
 818e481ec34d	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > respects activeTools before and after direct discovery	missing			
 b975c444bdaa	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > treats inherited routing properties as omitted entries	missing			
 b55f40c5a02f	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > rejects description discovery and provider callers	missing			
-e3251bc86474	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > rejects deferring the search tool itself	covered	pkg/ai/tool_search_test.go:TestToolSearchState_RejectsDeferringSearchToolItself	sim:0.83	
+e3251bc86474	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > rejects deferring the search tool itself	missing			
 31e26595a7e4	packages/ai/src/tool-search/tool-search.test.ts	toolSearch options > describes the default five-result limit for %j	missing			
 d8a28ce92760	packages/ai/src/tool-search/tool-search.test.ts	toolSearch options > describes a configured limit of %i	missing			
 21763c6f8843	packages/ai/src/tool-search/tool-search.test.ts	toolSearch options > describes custom search with its configured result limit	missing			

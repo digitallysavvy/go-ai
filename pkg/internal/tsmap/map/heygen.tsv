@@ -5,20 +5,20 @@ a568afa9ed14	packages/heygen/src/heygen-decision-model.test.ts	sends one native 
 8972992e11b8	packages/heygen/src/heygen-decision-model.test.ts	sends file parts as ordered image and video assets and keeps text and JSON in state	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 a2014aa211f7	packages/heygen/src/heygen-decision-model.test.ts	request limits > rejects invalid provider limits before HTTP	missing			
 9532344f26ff	packages/heygen/src/heygen-decision-model.test.ts	request limits > accepts the maximum question count and a single-level score	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-d455eb257570	packages/heygen/src/heygen-decision-model.test.ts	request limits > rejects box questions	covered	pkg/providers/heygen/port_provg_test.go:TestPortprovgHeyGenDecisionRequestLimits/rejects box questions	cite	
+d455eb257570	packages/heygen/src/heygen-decision-model.test.ts	request limits > rejects box questions	missing			
 e30757a6527b	packages/heygen/src/heygen-decision-model.test.ts	warns about unsupported settings without adding fields to the request	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-c7fd5d9d7dd7	packages/heygen/src/heygen-decision-model.test.ts	rejects missing and unexpected answers	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-bd227666c99b	packages/heygen/src/heygen-decision-model.test.ts	rejects malformed native responses	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-f708f6c771d5	packages/heygen/src/heygen-decision-model.test.ts	preserves HeyGen error codes and parameters	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+c7fd5d9d7dd7	packages/heygen/src/heygen-decision-model.test.ts	rejects missing and unexpected answers	error-not-compared		error-not-compared	
+bd227666c99b	packages/heygen/src/heygen-decision-model.test.ts	rejects malformed native responses	error-not-compared		error-not-compared	
+f708f6c771d5	packages/heygen/src/heygen-decision-model.test.ts	preserves HeyGen error codes and parameters	error-not-compared		error-not-compared	
 10a1181a841b	packages/heygen/src/heygen-decision-model.test.ts	loads environment authentication lazily and uses the default endpoint	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 74bf7ca363da	packages/heygen/src/heygen-decision-model.test.ts	restores the endpoint and authentication across workflow serialization	missing			
-bef97b2ac7ad	packages/heygen/src/heygen-provider.test.ts	createHeyGen > creates video models through both aliases	covered	pkg/providers/heygen/provider_test.go:TestProvider_CreatesVideoModelsThroughBothAliases	sim:0.86	
-dee1b9c57618	packages/heygen/src/heygen-provider.test.ts	createHeyGen > rejects unsupported model types	covered	pkg/providers/heygen/provider_test.go:TestProvider_RejectsUnsupportedModelTypes	sim:0.80	
+bef97b2ac7ad	packages/heygen/src/heygen-provider.test.ts	createHeyGen > creates video models through both aliases	missing			
+dee1b9c57618	packages/heygen/src/heygen-provider.test.ts	createHeyGen > rejects unsupported model types	missing			
 4484d569240b	packages/heygen/src/heygen-provider.test.ts	createHeyGen > supports explicit/environment keys, custom endpoints, headers and fetch (explicit=%s)	missing			
-93693715c2f1	packages/heygen/src/heygen-provider.test.ts	createHeyGen > loads credentials lazily and reports a missing key	covered	pkg/providers/heygen/provider_test.go:TestProvider_LoadsCredentialsLazilyAndReportsMissingKey	sim:0.86	
+93693715c2f1	packages/heygen/src/heygen-provider.test.ts	createHeyGen > loads credentials lazily and reports a missing key	missing			
 027715f8496b	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > supports 30-second %s clips at every resolution with compatible enhancement	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 8d400c349dcb	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > passes long %s requests through without imposing provider duration limits	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-82eac01a805a	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > propagates a provider duration rejection without clamping or retrying	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+82eac01a805a	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > propagates a provider duration rejection without clamping or retrying	error-not-compared		error-not-compared	
 74469847ef48	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > accepts the documented ultraquality enhancement and forwards it unchanged	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 35186bb0ef02	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > submits text-to-video with explicit defaults and returns an operation	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 bd8f943f436a	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > forwards supported generation options and idempotency headers	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -38,11 +38,11 @@ b6d9fd21fa1e	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > w
 e1aef3d8fc7d	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > preserves reported zero timing values and failure metadata	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 c8985b538d3b	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > accepts absent or null optional result metadata	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 811d9f0ce451	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > maps %s to an error with provider details	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-d1244f7edbc1	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > rejects an unusable status response: %j	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+d1244f7edbc1	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > rejects an unusable status response: %j	error-not-compared		error-not-compared	
 76715de69dd4	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > validates operation references: %j	missing			
 2585a6df33fb	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > preserves the operation across workflow serialization	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 5ddd4b9d2203	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > refreshes the result URL on repeated status calls	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-e4b95ee7a9c4	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > preserves API errors on %s	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-06e8915b26ac	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > rejects malformed create responses	covered-by-fixture	tswire:heygen.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+e4b95ee7a9c4	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > preserves API errors on %s	error-not-compared		error-not-compared	
+06e8915b26ac	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > rejects malformed create responses	error-not-compared		error-not-compared	
 c386d6129148	packages/heygen/src/heygen-video-model.test.ts	HeyGenVideoModel > passes abort signals through the configured fetch	missing			
-d5e57fb742e0	packages/heygen/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	not-applicable	js-runtime lazy zod schema construction is a JS module-initialisation optimisation; Go has no zod schemas	path	
+d5e57fb742e0	packages/heygen/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing			

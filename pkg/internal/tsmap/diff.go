@@ -212,3 +212,18 @@ func ExtractRows(s Source) ([]Row, error) {
 	}
 	return RowsFromCases(cases), nil
 }
+
+// jaccard is the token-set Jaccard similarity and the number of shared tokens.
+func jaccard(a, b map[string]bool) (float64, int) {
+	common := 0
+	for t := range a {
+		if b[t] {
+			common++
+		}
+	}
+	u := len(a) + len(b) - common
+	if u == 0 {
+		return 0, 0
+	}
+	return float64(common) / float64(u), common
+}
