@@ -247,7 +247,7 @@ func (v *sfValidator) MarshalJSON() ([]byte, error) {
 	if v == nil || v.wire == nil {
 		return []byte("{}"), nil
 	}
-	return json.Marshal(v.wire)
+	return jsonstr.StdMarshal(v.wire)
 }
 
 var (

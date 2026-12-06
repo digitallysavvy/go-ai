@@ -168,7 +168,7 @@ func marshalNoHTMLEscape(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
+	if err := jsonstr.StdEncode(enc, v); err != nil {
 		return nil, err
 	}
 	return bytes.TrimRight(buf.Bytes(), "\n"), nil
@@ -819,7 +819,7 @@ func (w *partialWalk) leaf(buf *bytes.Buffer, rv reflect.Value) {
 	if rv.IsValid() && rv.CanInterface() && !w.b.Exceeded() {
 		if k := rv.Kind(); k == reflect.String || k == reflect.Bool || k >= reflect.Int && k <= reflect.Uint64 {
 			// a scalar needs no guard: encode it directly
-			if enc, err := json.Marshal(rv.Interface()); err == nil {
+			if enc, err := jsonstr.StdMarshal(rv.Interface()); err == nil {
 				buf.Write(enc)
 				return
 			}

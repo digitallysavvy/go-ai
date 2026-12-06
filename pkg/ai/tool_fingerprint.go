@@ -192,7 +192,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 		}
 		writeJSNumber(buf, f)
 	case float64, float32, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
-		b, err := json.Marshal(v)
+		b, err := jsonstr.StdMarshal(v)
 		if err != nil {
 			return err
 		}

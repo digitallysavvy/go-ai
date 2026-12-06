@@ -36,6 +36,9 @@ func FindJSONLoop(v any) error {
 	if !loopCapable(reflect.TypeOf(v)) {
 		return nil
 	}
+	if budget := fastScanBudget; jsonShaped(v, 0, &budget) {
+		return nil
+	}
 	var w cycleWalk
 	w.path, w.json, w.bound = &w.pathv, true, int(stepBound.Load())
 	rv := reflect.ValueOf(v)
@@ -139,6 +142,41 @@ func loopCapableWalk(t reflect.Type, seen map[reflect.Type]bool, depth int) bool
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// fastScanBudget bounds the pre-filter below (nodes visited).
+const fastScanBudget = 4096
+
+// jsonShaped reports whether v is made of map[string]any, []any and scalars
+// alone (what a decoded JSON document is) and small enough to look at in full
+// within the budget. Such a value has no pointer in it, so no loop the encoder
+// does not stop on (a map or slice that contains itself ends in the encoder's
+// own cycle error, at JSON depth 1000): it is accepted without the walk and
+// without allocating. A value that is deeper than 1000 levels, larger than the
+// budget, or holds anything else goes to the walk.
+func jsonShaped(v any, depth int, budget *int) bool {
+	if *budget--; *budget < 0 || depth > 1000 {
+		return false
+	}
+	switch x := v.(type) {
+	case nil, string, bool, float64, float32, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, json.Number:
+		return true
+	case map[string]any:
+		for _, e := range x {
+			if !jsonShaped(e, depth+1, budget) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		for _, e := range x {
+			if !jsonShaped(e, depth+1, budget) {
+				return false
+			}
+		}
+		return true
 	}
 	return false
 }

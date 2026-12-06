@@ -1,6 +1,9 @@
 package jsonstr
 
 import (
+	"bytes"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
@@ -31,7 +34,46 @@ func init() {
 	})
 }
 
+func init() {
+	// The checked door (round 121): a value or target that reaches itself is
+	// an error from the door on every release, never a fatal error.
+	for name, call := range map[string]func(any) (any, error){
+		"providerutils/jsonstr.StdMarshal": func(v any) (any, error) {
+			b, err := StdMarshal(map[string]any{"v": v})
+			return string(b), err
+		},
+		"providerutils/jsonstr.StdMarshalIndent": func(v any) (any, error) {
+			b, err := StdMarshalIndent(map[string]any{"v": v}, "", " ")
+			return string(b), err
+		},
+		"providerutils/jsonstr.StdEncode": func(v any) (any, error) {
+			var buf bytes.Buffer
+			err := StdEncode(json.NewEncoder(&buf), map[string]any{"v": v})
+			return buf.String(), err
+		},
+	} {
+		adversarial.Register(adversarial.Entry{
+			Name:  name,
+			Check: kindsmatrix.ErrorOnCycle("", adversarial.GroupMarshaler),
+			Call:  call,
+		})
+	}
+	for name, call := range map[string]func(any) (any, error){
+		"providerutils/jsonstr.StdUnmarshal": func(v any) (any, error) { return nil, StdUnmarshal([]byte(`{"a":[1,2]}`), v) },
+		"providerutils/jsonstr.StdDecode": func(v any) (any, error) {
+			return nil, StdDecode(json.NewDecoder(strings.NewReader(`{"a":[1,2]}`)), v)
+		},
+	} {
+		adversarial.Register(adversarial.Entry{Name: name, Call: call})
+	}
+}
+
 var references = map[string]string{
+	"providerutils/jsonstr.StdMarshal":                    "none: new in round 121 (the checked door)",
+	"providerutils/jsonstr.StdMarshalIndent":              "none: new in round 121 (the checked door)",
+	"providerutils/jsonstr.StdEncode":                     "none: new in round 121 (the checked door)",
+	"providerutils/jsonstr.StdUnmarshal":                  "none: new in round 121 (the checked door)",
+	"providerutils/jsonstr.StdDecode":                     "none: new in round 121 (the checked door)",
 	"providerutils/jsonstr.replaceNonFinite":              kindsmatrix.ReferenceCommit,
 	"providerutils/jsonstr.StdMarshalOmittingUnsupported": "none: new in round 112 (108492886); v0.5.2 has no omitting encoder",
 }

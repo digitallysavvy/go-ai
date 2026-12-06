@@ -844,6 +844,25 @@ func (s *r119hsScan) walkLitBodyNoVisit(c *r119hsChecked, fl *ast.FuncLit, cover
 
 func (s *r119hsScan) specials(c *r119hsChecked, x *ast.CallExpr, fn *types.Func, emit func(kind, callee, detail string)) {
 	q := r119hsQual(fn)
+	// The checked door of encoding/json (round 121) is the same call as the
+	// std function it wraps, under the same row.
+	if fn.Pkg() != nil && fn.Pkg().Path() == "github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr" {
+		switch fn.Name() {
+		case "StdMarshal", "StdMarshalIndent":
+			if len(x.Args) > 0 {
+				if tv, ok := c.info.Types[x.Args[0]]; ok && !r119hsBasic(tv.Type) {
+					emit("json", "encoding/json."+strings.TrimPrefix(fn.Name(), "Std"), "MarshalJSON of "+tv.Type.String())
+				}
+			}
+			return
+		case "StdEncode":
+			emit("stdio", "(*encoding/json.Encoder).Encode", "stdlib call that runs a caller io value or transport")
+			return
+		case "StdDecode":
+			emit("stdio", "(*encoding/json.Decoder).Decode", "stdlib call that runs a caller io value or transport")
+			return
+		}
+	}
 	if r119hsStdio[q] {
 		emit("stdio", q, "stdlib call that runs a caller io value or transport")
 		return

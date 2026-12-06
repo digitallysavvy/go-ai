@@ -13,6 +13,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // errCircularRef is wrapped into the error returned when a $ref cycle is
@@ -172,7 +173,7 @@ func validateDecodedIntoStruct(data interface{}, target reflect.Type) error {
 		return fmt.Errorf("$: %w", err)
 	}
 	value := reflect.New(target)
-	if err := json.Unmarshal(raw, value.Interface()); err != nil {
+	if err := jsonstr.StdUnmarshal(raw, value.Interface()); err != nil {
 		return fmt.Errorf("$: %w", err)
 	}
 	if target.Kind() != reflect.Struct {

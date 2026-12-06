@@ -73,3 +73,29 @@ func TestJ2VerifyFalsePositives(t *testing.T) {
 		}
 	}
 }
+
+// A JSON-shaped value (decoded JSON: map[string]any, []any, scalars) costs the
+// check no allocation; one that holds itself, or shares each level twice, still
+// goes through the walk.
+func TestJ2JSONShapedValuesAreCheapAndStillChecked(t *testing.T) {
+	v := map[string]any{"a": 1.0, "b": "x", "c": []any{"y", 2.0, map[string]any{"d": nil}}}
+	if n := testing.AllocsPerRun(200, func() { _ = FindJSONLoop(v) }); n != 0 {
+		t.Fatalf("FindJSONLoop allocates %v per call", n)
+	}
+	cyc := map[string]any{}
+	cyc["self"] = cyc
+	if err := FindJSONLoop(cyc); err == nil {
+		t.Error("a map that holds itself passed")
+	}
+	var ladder any = map[string]any{"x": 1.0}
+	for i := 0; i < 60; i++ {
+		ladder = map[string]any{"a": ladder, "b": ladder}
+	}
+	if err := FindJSONLoop(ladder); err != nil {
+		t.Errorf("a shared ladder: %v", err)
+	}
+	loop := map[string]any{"p": vSelf()}
+	if err := FindJSONLoop(loop); err == nil {
+		t.Error("a pointer loop inside a JSON-shaped map passed")
+	}
+}
