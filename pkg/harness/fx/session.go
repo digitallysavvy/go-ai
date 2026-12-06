@@ -1167,26 +1167,25 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 				if !needsApproval && a.permissionMode() == harness.PermissionModeAllowEdits && kind == harness.BuiltinToolUseKindEdit {
 					execCtx = withFxWriteGuard(execCtx)
 				}
-				output, execErr := callHostTool(impl, execCtx, value)
-				if errors.Is(execErr, harnessutil.ErrWriteProtectionViolation) {
-					// A write landed in a protected location: a security
-					// event, the turn fails loudly with the path.
-					a.cancel(execErr)
-				}
-				if execErr != nil {
+				output, failure := callHostTool(impl, execCtx, value)
+				if failure != nil {
+					if failure.protected {
+						// A write landed in a protected location: a security
+						// event, the turn fails loudly with the path.
+						a.cancel(failure.err)
+					}
 					if aerr := a.abortErr(); aerr != nil {
 						return nil, aerr
 					}
 				}
 				s.mu.Lock()
-				var richErr *libfx.ToolResultError
-				if execErr != nil && errors.As(execErr, &richErr) {
+				if failure != nil && failure.rich != nil {
 					// A failure carrying a rich result (TS error.toolResult).
-					current.Result = fromTypedResult(richErr.Result)
+					current.Result = fromTypedResult(failure.rich.Result)
 					current.Result.IsError = boolPtr(true)
 					current.Output = jsonValue(current.Result.Text)
-				} else if execErr != nil {
-					current.Result = &fxToolResult{Type: "libfx.tool-result", Text: execErr.Error(), Images: []fxToolImage{}, IsError: boolPtr(true)}
+				} else if failure != nil {
+					current.Result = &fxToolResult{Type: "libfx.tool-result", Text: failure.text, Images: []fxToolImage{}, IsError: boolPtr(true)}
 					current.Output = jsonValue(current.Result.Text)
 				} else if rich, ok := output.(*libfx.TypedToolResult); ok && rich != nil && rich.Type == "libfx.tool-result" {
 					current.Result = fromTypedResult(*rich)
@@ -1239,11 +1238,44 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 // waiting for good (round 118): the call runs isolated and waits for the tool
 // (once per tool call; ctx never ends: an abort is the tool's own business, as
 // it was).
-func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (v any, err error) {
-	if f := guard.CallIsolated(context.Background(), "host tool", func() { v, err = impl(ctx, value) }, nil); f != nil {
-		return nil, callerFaultError("host tool", f)
+func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (v any, failure *hostToolFailure) {
+	// The tool's error is the caller's: what the turn needs from it (is it the
+	// write-protection error, does it carry a rich result, its text) is read in
+	// the same guarded run, never later under the session's lock (an Is, As,
+	// Unwrap or Error of it that panics or ends the goroutine is the tool's
+	// failure, like a panic of the tool).
+	f := guard.CallIsolated(context.Background(), "host tool", func() {
+		var err error
+		v, err = impl(ctx, value)
+		if err != nil {
+			failure = describeHostToolError(err)
+		}
+	}, nil)
+	if f != nil {
+		err := callerFaultError("host tool", f)
+		return nil, &hostToolFailure{err: err, text: err.Error()}
 	}
-	return v, err
+	return v, failure
+}
+
+// hostToolFailure is a failed host tool: its error and what the turn reads of it.
+type hostToolFailure struct {
+	err       error
+	text      string                 // err.Error(), when there is no rich result
+	rich      *libfx.ToolResultError // a failure carrying a rich result (TS error.toolResult)
+	protected bool                   // a write landed in a protected location
+}
+
+// describeHostToolError reads the caller's error (inside the tool's guarded run).
+func describeHostToolError(err error) *hostToolFailure {
+	out := &hostToolFailure{err: err, protected: errors.Is(err, harnessutil.ErrWriteProtectionViolation)}
+	var rich *libfx.ToolResultError
+	if errors.As(err, &rich) {
+		out.rich = rich
+	} else {
+		out.text = err.Error()
+	}
+	return out
 }
 
 // callerFault marks the error of a caller function that panicked or ended

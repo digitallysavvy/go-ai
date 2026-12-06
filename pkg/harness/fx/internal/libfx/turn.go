@@ -411,16 +411,24 @@ func (a *Agent) executeHostTool(ctx context.Context, name string, input json.Raw
 		case tctx.Err() != nil:
 		case err != nil:
 			res.IsError = true
-			var typed *ToolResultError
-			if errors.As(err, &typed) {
-				content, rich, cerr := hostToolContent(typed.Result)
-				if cerr != nil {
-					res.Content = err.Error()
+			// The error is the caller's tool's: an As, Unwrap or Error of it that
+			// panics or ends its goroutine is this tool's failure, not the end of
+			// the engine's request goroutine (once per failed tool call, isolated;
+			// ctx never ends).
+			if f := guard.CallIsolated(context.Background(), "fx runtime: host tool error", func() {
+				var typed *ToolResultError
+				if errors.As(err, &typed) {
+					content, rich, cerr := hostToolContent(typed.Result)
+					if cerr != nil {
+						res.Content = err.Error()
+					} else {
+						res.Content, res.Rich = content, rich
+					}
 				} else {
-					res.Content, res.Rich = content, rich
+					res.Content = err.Error()
 				}
-			} else {
-				res.Content = err.Error()
+			}, nil); f != nil {
+				res.Content, res.Rich = "", false
 			}
 		default:
 			content, rich, cerr := hostToolContent(value)

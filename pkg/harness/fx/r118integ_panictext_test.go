@@ -23,8 +23,11 @@ func TestR118integPanicValueTextGoexit(t *testing.T) {
 	got := make(chan error, 1)
 	go func() {
 		got <- func() error {
-			_, err := callHostTool(func(context.Context, json.RawMessage) (any, error) { panic(r118integGoexitText{}) }, context.Background(), nil)
-			return err
+			_, failure := callHostTool(func(context.Context, json.RawMessage) (any, error) { panic(r118integGoexitText{}) }, context.Background(), nil)
+			if failure == nil {
+				return nil
+			}
+			return failure.err
 		}()
 	}()
 	select {

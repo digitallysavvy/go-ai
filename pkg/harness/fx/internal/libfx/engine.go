@@ -439,7 +439,12 @@ func (e *Engine) handleCoreRequest(msg rpcMessage) {
 		aborted := ctx.Err() != nil
 		release()
 		if err != nil {
-			res = ToolResult{Content: err.Error(), IsError: true}
+			// The error is the caller's: its Error that panics or ends its goroutine
+			// is the failure of this tool call, not of the request goroutine.
+			res = ToolResult{IsError: true}
+			if f := guard.CallIsolated(context.Background(), "fx runtime: host tool error", func() { res.Content = err.Error() }, nil); f != nil || res.Content == "" {
+				res.Content = fmt.Sprintf("Tool %s failed without a message", p.Name)
+			}
 		}
 		if res.Cancelled || aborted {
 			return
