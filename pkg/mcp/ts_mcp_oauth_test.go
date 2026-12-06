@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -138,14 +137,13 @@ func TestTSOAuthPRMRejectsRedirects(t *testing.T) {
 // TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > throws an error when all fetch attempts fail
 //
 // TS retries (without the protocol header, then at the root document) only a
-// TypeError, fetch's network failure, and rethrows any other rejection. The Go
-// classification is the SDK's own (pkg/internal/http): a transport error is a
-// network failure, the TypeError counterpart, unless it is marked as a
-// pre-network rejection (RejectFetch, what a RoundTripper raises for a
-// credential or configuration failure), which is returned unchanged.
+// TypeError, fetch's network failure, and rethrows any other rejection. The
+// Go counterpart of a TypeError is a genuine connection-level failure
+// (tsFetchTypeError); the second failure is a plain Error as in TS and is
+// returned.
 func TestTSOAuthPRMThrowsWhenAllFetchAttemptsFail(t *testing.T) {
 	second := errors.New("Second failure")
-	f := (&tsOAuthFetch{}).thenFail(errors.New("First failure")).thenFail(internalhttp.RejectFetch(second))
+	f := (&tsOAuthFetch{}).thenFail(tsFetchTypeError("First failure")).thenFail(second)
 	_, err := tsDiscoverPRM(f, "https://resource.example.com", nil)
 	if err == nil || !errors.Is(err, second) || !strings.Contains(err.Error(), "Second failure") {
 		t.Fatalf("err = %v, want the second failure returned", err)
@@ -164,7 +162,7 @@ func TestTSOAuthPRMThrowsWhenAllFetchAttemptsFail(t *testing.T) {
 // When every attempt is a network failure the flow is TS's: with and without
 // the header, then the root document, 4 requests, then "does not implement".
 func TestTSOAuthPRMAllNetworkFailuresEndAsNotImplemented(t *testing.T) {
-	f := (&tsOAuthFetch{}).thenFail(errors.New("a")).thenFail(errors.New("b")).thenFail(errors.New("c")).thenFail(errors.New("d"))
+	f := (&tsOAuthFetch{}).thenFail(tsFetchTypeError("a")).thenFail(tsFetchTypeError("b")).thenFail(tsFetchTypeError("c")).thenFail(tsFetchTypeError("d"))
 	_, err := tsDiscoverPRM(f, "https://resource.example.com", nil)
 	if err == nil || !strings.Contains(err.Error(), "Resource server does not implement OAuth 2.0 Protected Resource Metadata.") {
 		t.Fatalf("err = %v", err)

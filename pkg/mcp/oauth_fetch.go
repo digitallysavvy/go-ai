@@ -143,7 +143,14 @@ func oauthMetadataGETOnce(ctx context.Context, client *http.Client, endpoint, pr
 			if cause, ok := internalhttp.FetchRejectionCause(err); ok {
 				return nil, cause
 			}
-			return nil, &oauthFetchFailure{err: err}
+			// Only a genuine connection-level failure (DNS, refused or
+			// reset connection, TLS) starts the fallback. An error a
+			// caller's client or RoundTripper made up, the client's own
+			// Timeout and any other failure reach the caller.
+			if internalhttp.IsConnectionFailure(err) {
+				return nil, &oauthFetchFailure{err: err}
+			}
+			return nil, err
 		}
 
 		// TS fetchWithValidatedRedirects reads response.headers.get('location')
