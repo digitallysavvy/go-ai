@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1345,6 +1347,13 @@ func (c *MCPClient) receiveLoop() {
 					fmt.Printf("MCP receive error: %v\n", err)
 				}
 			}
+			// TS transport.onerror -> client onError (-> onUncaughtError): a
+			// Receive failure that is not the transport closing is reported
+			// once, through the guarded OnError path, before the connection
+			// is marked lost. A panic is reported below, with its fault text.
+			if fault == nil && c.ctx.Err() == nil && !isTransportClosedError(err) {
+				c.reportError(err)
+			}
 			if c.ctx.Err() == nil {
 				c.connLostOnce.Do(func() { close(c.connLost) })
 			}
@@ -1395,6 +1404,14 @@ func (c *MCPClient) receiveLoop() {
 			guard.Go("MCP server request handler", rc.run, rc.fault)
 		}
 	}
+}
+
+// isTransportClosedError reports whether a Receive error only says the
+// transport is closed (end of stream or a closed or cancelled connection), as
+// opposed to a failure TS would deliver through onerror.
+func isTransportClosedError(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrClosedPipe) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, os.ErrClosed) || errors.Is(err, context.Canceled)
 }
 
 // reportError hands a non-fatal error to MCPClientConfig.OnError (TS onError).

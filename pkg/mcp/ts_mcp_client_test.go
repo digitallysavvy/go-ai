@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 	"syscall"
@@ -1539,5 +1540,82 @@ func tsAssertRequestTimeout(t *testing.T, err error, ms int) {
 	}
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want errors.Is(context.DeadlineExceeded)", err)
+	}
+}
+
+// tsFailingReceive is a transport whose Receive fails with err once trigger
+// is closed (the TS transport.onerror call), and otherwise behaves as the mock.
+type tsFailingReceive struct {
+	*tsMockTransport
+	trigger chan struct{}
+	err     error
+}
+
+func (f *tsFailingReceive) Receive(ctx context.Context) (*MCPMessage, error) {
+	select {
+	case <-f.trigger:
+		return nil, f.err
+	default:
+	}
+	type result struct {
+		msg *MCPMessage
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		m, err := f.tsMockTransport.Receive(ctx)
+		ch <- result{m, err}
+	}()
+	select {
+	case r := <-ch:
+		return r.msg, r.err
+	case <-f.trigger:
+		return nil, f.err
+	}
+}
+
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should use onUncaughtError callback if provided
+func TestTSMCPClientUsesOnErrorCallbackForTransportErrors(t *testing.T) {
+	boom := errors.New("transport blew up")
+	tr := &tsFailingReceive{tsMockTransport: newTSMockTransport(), trigger: make(chan struct{}), err: boom}
+	reported := make(chan error, 4)
+	client := tsConnect(t, tr, MCPClientConfig{OnError: func(err error) { reported <- err }})
+	close(tr.trigger)
+	// Connection-lost behaviour is unchanged: later requests fail.
+	if _, err := client.CallTool(t.Context(), "mock-tool", nil); err == nil || err.Error() != "Connection closed" {
+		t.Fatalf("CallTool after the transport failed: err = %v", err)
+	}
+	// The error is reported before the connection is marked lost, so it is
+	// already queued here.
+	select {
+	case got := <-reported:
+		if got != boom {
+			t.Fatalf("OnError got %v, want the transport's error", got)
+		}
+	default:
+		t.Fatal("OnError was not called for the transport's Receive error")
+	}
+	_ = client.Close()
+	select {
+	case again := <-reported:
+		t.Fatalf("OnError called a second time: %v", again)
+	default:
+	}
+}
+
+// A closed transport (io.EOF) is not an error: TS onclose does not call onerror.
+func TestTSMCPClientDoesNotReportTransportClose(t *testing.T) {
+	tr := &tsFailingReceive{tsMockTransport: newTSMockTransport(), trigger: make(chan struct{}), err: io.EOF}
+	reported := make(chan error, 4)
+	client := tsConnect(t, tr, MCPClientConfig{OnError: func(err error) { reported <- err }})
+	close(tr.trigger)
+	if _, err := client.CallTool(t.Context(), "mock-tool", nil); err == nil {
+		t.Fatal("CallTool succeeded on a closed transport")
+	}
+	_ = client.Close()
+	select {
+	case got := <-reported:
+		t.Fatalf("OnError called for a plain close: %v", got)
+	default:
 	}
 }
