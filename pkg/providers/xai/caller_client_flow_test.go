@@ -33,3 +33,18 @@ func TestCallerClientCarriesTheImageFlow(t *testing.T) {
 	}
 	kit.Check(2)
 }
+
+// The realtime client-secret request goes through the caller's HTTPClient too
+// (TS `fetch` covers it; only the WebSocket dial is outside the setting).
+func TestCallerClientCarriesTheRealtimeClientSecret(t *testing.T) {
+	kit := callerclient.New(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"value":"secret","expires_at":123}`))
+	}))
+	prov := New(Config{APIKey: "k", BaseURL: kit.Server.URL, HTTPClient: kit.Client})
+	secret, err := NewRealtimeModel(prov, "grok-voice-latest").DoCreateClientSecret(context.Background(), provider.ClientSecretOptions{})
+	if err != nil || secret.Token != "secret" {
+		t.Fatalf("DoCreateClientSecret: %v / %+v", err, secret)
+	}
+	kit.Check(1)
+}

@@ -68,15 +68,37 @@ func Wrap(t testing.TB, srv *httptest.Server) *Kit {
 	return k
 }
 
+// active is the one live Kit. A Kit swaps process-wide defaults
+// (http.DefaultTransport, the SDK's default client), so two alive at once
+// (parallel tests, or a kit inside a kit) would race on them and could leave a
+// refuser installed: a second kit fails its test loudly instead.
+var (
+	activeMu sync.Mutex
+	active   *Kit
+)
+
 func newKit(t testing.TB) *Kit {
+	t.Helper()
 	k := &Kit{t: t, base: &http.Transport{}}
 	k.Client = &http.Client{Transport: carrier{k}}
+
+	activeMu.Lock()
+	if active != nil {
+		activeMu.Unlock()
+		t.Fatalf("callerclient: another Kit is alive in this process (parallel test or nested kit); a Kit swaps process-wide defaults and cannot be shared: do not use t.Parallel() with a Kit")
+	}
+	active = k
 	oldDefault, oldSDK := http.DefaultTransport, internalhttp.DefaultHTTPClient.Transport
 	http.DefaultTransport = refuser{k}
 	internalhttp.DefaultHTTPClient.Transport = refuser{k}
+	activeMu.Unlock()
+
 	t.Cleanup(func() {
+		activeMu.Lock()
+		defer activeMu.Unlock()
 		http.DefaultTransport = oldDefault
 		internalhttp.DefaultHTTPClient.Transport = oldSDK
+		active = nil
 	})
 	return k
 }

@@ -282,16 +282,11 @@ func (b *Batch) DoGetBatchResults(ctx context.Context, opts provider.BatchV4Oper
 	// Config.BaseURL, which is empty for a default provider.
 	baseURL := b.provider.clientConfig.BaseURL
 	isTrusted := func(raw string) bool { return providerutils.IsSameOrigin(raw, baseURL) }
-	downloadOpts := fileutil.DefaultDownloadOptions()
-	downloadOpts.Timeout = fileutil.NoTimeout // TS getFromApi sets no timeout
-	downloadOpts.URLValidator = fileutil.TrustedURLValidator(isTrusted)
 	// The credentialed hop goes through the provider's own HTTP client
-	// transport (TS `fetch: this.options.config.fetch`).
-	var trustedTransport stdhttp.RoundTripper
-	if hc := b.provider.config.HTTPClient; hc != nil {
-		trustedTransport = hc.Transport
-	}
-	downloadOpts.Transport = fileutil.TrustRoutingTransport(isTrusted, trustedTransport, fileutil.SafeTransport())
+	// (TS `fetch: this.options.config.fetch`): its Transport, and its Timeout,
+	// Jar and CheckRedirect as for every other download of the provider's own
+	// origin (fileutil.TrustedOriginDownloadOptions).
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(baseURL, b.provider.config.HTTPClient)
 	if err := downloadOpts.URLValidator(resultsURL); err != nil {
 		return nil, err
 	}

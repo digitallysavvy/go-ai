@@ -1,7 +1,5 @@
 package providers_test
 
-// TS: packages/alibaba/src/alibaba-provider.test.ts :: AlibabaProvider > embedding > should pass custom fetch to embedding model
-//
 // Every TS provider package takes a `fetch` setting that every model of the
 // provider uses. The Go counterpart is the `HTTPClient *http.Client` field of
 // the provider Config. This test builds each provider through its New
@@ -118,6 +116,8 @@ func TestTSHTTPClientOptionEveryProviderHasIt(t *testing.T) {
 // caller's transport carried, so no request of any step bypasses the caller's
 // client. The caller's transport also refuses every host but the test server,
 // so the test cannot reach a real service.
+//
+// TS: packages/alibaba/src/alibaba-provider.test.ts :: AlibabaProvider > embedding > should pass custom fetch to embedding model
 func TestTSHTTPClientOptionReachesEveryModelKind(t *testing.T) {
 	oldDefault, oldSDK := http.DefaultTransport, internalhttp.DefaultHTTPClient.Transport
 	// The caller's transports forward through a private base transport.

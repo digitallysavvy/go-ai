@@ -52,7 +52,8 @@ func TestTSConvertToFormDataBlobValuesFileField(t *testing.T) {
 	}
 }
 
-// TS: packages/provider-utils/src/convert-to-form-data.test.ts :: convertToFormData() > array values > should add single-element arrays as single value without [] suffix
+// The same rule as the providerutils row of the same TS title, seen through the
+// image edit request: a single file goes out as `image`, not `image[]`.
 func TestTSConvertToFormDataSingleElementFileArray(t *testing.T) {
 	if got := editFileFields(t, 1); !reflect.DeepEqual(got, []string{"image"}) {
 		t.Fatalf("file fields = %v, want [image] and no image[]", got)

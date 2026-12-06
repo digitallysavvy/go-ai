@@ -53,7 +53,7 @@ func Generate(id string, knownIDs map[string]bool) []Shape {
 	for _, typ := range Types {
 		for _, name := range names {
 			for _, pid := range []string{"", id} {
-				if name == "" && !(typ == types.ToolTypeProviderDefined && pid != "") {
+				if name == "" && (typ != types.ToolTypeProviderDefined || pid == "") {
 					continue
 				}
 				t := types.Tool{Type: typ, Name: name, ProviderID: pid, Description: "d", Parameters: map[string]interface{}{"type": "object"}}

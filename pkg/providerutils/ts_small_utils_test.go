@@ -130,6 +130,32 @@ func TestTSNormalizeBatchRequestCountsConsistent(t *testing.T) {
 	}
 }
 
+// Go-only: TS Number.isSafeInteger bounds every count at 2^53 - 1 and its sum
+// cannot wrap; a Go int64 can hold more, and a sum of large counts can wrap.
+func TestNormalizeBatchRequestCountsRejectsUnsafeIntegers(t *testing.T) {
+	if strconv.IntSize != 64 {
+		t.Skip("2^53 is not an int on 32-bit")
+	}
+	big := int(math.Pow(2, 53)) // MAX_SAFE_INTEGER + 1 (a variable: not an int constant on 32-bit)
+	safe := big - 1
+	zero := 0
+	two := 2
+	maxInt := int(^uint(0) >> 1)
+	if got := NormalizeBatchRequestCounts(&safe, &safe, &zero, &zero); got == nil || got.Total != safe {
+		t.Errorf("MAX_SAFE_INTEGER with matching parts rejected: %+v", got)
+	}
+	if got := NormalizeBatchRequestCounts(&big, &big, &zero, &zero); got != nil {
+		t.Errorf("2^53 total with matching parts accepted: %+v", got)
+	}
+	if got := NormalizeBatchRequestCounts(&big, &safe, &zero, &zero); got != nil {
+		t.Errorf("2^53 total with a safe part accepted: %+v", got)
+	}
+	// MaxInt64 + MaxInt64 + 2 wraps to 0 in int64
+	if got := NormalizeBatchRequestCounts(&zero, &maxInt, &maxInt, &two); got != nil {
+		t.Errorf("wrapped sum accepted: %+v", got)
+	}
+}
+
 func TestTSNormalizeBatchRequestCountsInvalid(t *testing.T) {
 	type counts struct{ total, pending, completed, failed *int }
 	cases := []counts{
@@ -182,8 +208,14 @@ func TestTSWithoutTrailingSlash(t *testing.T) {
 func TestTSValidateBaseURL(t *testing.T) {
 	// TS: packages/provider-utils/src/validate-base-url.test.ts :: validateBaseURL > returns a valid baseURL
 	t.Run("returns a valid baseURL", func(t *testing.T) {
-		if err := ValidateBaseURL("https://example.com/"); err != nil {
-			t.Fatal(err)
+		// Go's ValidateBaseURL reports validity only (it returns an error, not the
+		// value): the value stays with the caller and is not changed, so the
+		// "returns the baseURL" half has nothing to assert here. A valid value
+		// gives no error, and so does the same value with surrounding text.
+		for _, baseURL := range []string{"https://example.com/", "https://example.com", "http://localhost:8080/v1/"} {
+			if err := ValidateBaseURL(baseURL); err != nil {
+				t.Fatalf("%q: %v", baseURL, err)
+			}
 		}
 	})
 	// TS: packages/provider-utils/src/validate-base-url.test.ts :: validateBaseURL > returns undefined when the baseURL is undefined
@@ -197,8 +229,10 @@ func TestTSValidateBaseURL(t *testing.T) {
 		// TS: packages/provider-utils/src/validate-base-url.test.ts :: validateBaseURL > throws an InvalidArgumentError for an empty baseURL
 		t.Run(fmt.Sprintf("throws an InvalidArgumentError for an empty baseURL %q", baseURL), func(t *testing.T) {
 			if baseURL == "" {
-				// Documented difference (known-differences.mdx: "An empty BaseURL ... is
-				// treated as unset"; a Go string cannot tell unset from empty): "" is valid.
+				// Documented difference: TS throws for '' but a Go string cannot tell
+				// unset from empty, and all four callers (anthropic, openai, replicate,
+				// subquadratic) read "" as "unset, use the default" (openai and anthropic
+				// try their environment variable first), so "" is valid.
 				if err := ValidateBaseURL(baseURL); err != nil {
 					t.Fatalf("unset baseURL must be valid, got %v", err)
 				}
