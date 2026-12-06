@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
@@ -564,10 +563,6 @@ func dominantField(fields []structField) (structField, bool) {
 		return structField{}, false
 	}
 	return fields[0], true
-}
-
-func isLetterOrDigit(c rune) bool {
-	return unicode.IsLetter(c) || unicode.IsDigit(c)
 }
 
 // fieldDescription reads jsonschema:"description=...", the

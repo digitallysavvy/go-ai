@@ -9,7 +9,7 @@ import (
 type r120go127Tags struct {
 	A  int    `json:"a b"`
 	B  int    `json:"é"`
-	C  int    `json:"x'y"`
+	C  int    `json:"x'y"` //nolint:staticcheck // a malformed tag is the case under test
 	D  int    `json:"o,omitempty,string"`
 	E  string `json:"e,string"`
 	F  func() `json:"f"`

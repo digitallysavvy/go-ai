@@ -3,38 +3,25 @@ package jsontag
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-type probe struct {
-	F1 int `json:"a"`
-	F2 int `json:"a b"`
-	F3 int `json:"é"`
-	F4 int `json:"a'b"`
-	F5 int `json:"x\"y"`
-	F6 int `json:"n "`
-	F7 int `json:"<x>"`
-	F8 int `json:"-,"`
-	F9 int `json:","`
-	Fa int `json:"o,p"`
-	Fb int `json:"q!#$%&()*+-./:;<=>?@[]^_{|}~"`
-	Fc int `json:"a\\b"`
-	Fd int `json:"'quoted'"`
-	Fe int `json:"9lives"`
-	Ff int `json:"_u"`
-	Fg int "json:\"s`t\""
-	Fh int `json:"m\tn"`
+// probeTags are tag values the tests give a field of a struct built at run
+// time (a literal tag would be reported by staticcheck as malformed).
+var probeTags = []string{
+	"a", "a b", "é", "a'b", `x"y`, "n\u2028", "<x>", "-,", ",", "o,p",
+	"q!#$%&()*+-./:;<=>?@[]^_{|}~", `a\b`, "'quoted'", "9lives", "_u", "s`t", "m\tn",
 }
 
 // Name predicts the member names the encoder of the running Go release writes:
 // each field alone in a struct, the written name is Name(tag) or the Go field
 // name when Name is empty (or no member when the encoder drops the field).
 func TestNameMatchesTheRunningEncoder(t *testing.T) {
-	typ := reflect.TypeOf(probe{})
-	for i := range typ.NumField() {
-		sf := typ.Field(i)
-		one := reflect.StructOf([]reflect.StructField{{Name: sf.Name, Type: sf.Type, Tag: sf.Tag}})
+	for i, tag := range probeTags {
+		sf := reflect.StructField{Name: "F" + strconv.Itoa(i), Type: reflect.TypeOf(0), Tag: reflect.StructTag(`json:"` + escape(tag) + `"`)}
+		one := reflect.StructOf([]reflect.StructField{sf})
 		b, err := json.Marshal(reflect.New(one).Elem().Interface())
 		if err != nil {
 			t.Fatalf("%s %q: %v", sf.Name, sf.Tag, err)
