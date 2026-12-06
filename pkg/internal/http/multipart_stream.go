@@ -87,7 +87,7 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 		if f != nil {
 			writeErr = f
 		} else if writeErr != nil && readFailure.set {
-			writeErr = &multipartReadError{text: guard.ErrorText(body.ctx, "multipart content read error", readFailure.err, multipartReadFallbackText)}
+			writeErr = &multipartReadError{cause: readFailure.err, text: guard.ErrorText(body.ctx, "multipart content read error", readFailure.err, multipartReadFallbackText)}
 		}
 		// pw.CloseWithError(nil) is equivalent to pw.Close(): io.Pipe reports a
 		// nil error as io.EOF to the reader side.
@@ -250,6 +250,14 @@ const multipartReadFallbackText = "the file content could not be read"
 // multipartReadError is the SDK error a failed Content read leaves in the
 // pipe: the text of the caller's error, read once, without the error itself
 // (no method of the caller's value runs on net/http's goroutines).
-type multipartReadError struct{ text string }
+//
+// The caller's error is kept in cause and is NOT reachable through Unwrap, Is
+// or As (net/http walks the chain on its own goroutines): transportErrorFor
+// adds it to the chain of the error it returns to the caller, who runs its
+// methods on its own goroutine.
+type multipartReadError struct {
+	text  string
+	cause error
+}
 
 func (e *multipartReadError) Error() string { return e.text }

@@ -1076,6 +1076,7 @@ type transportClass struct {
 	clientTimeout bool // http.Client Timeout fired
 	deadlineNoHdr bool // a deadline that is not net/http's response-header timeout
 	deadline      bool // errors.Is context.DeadlineExceeded
+	upload        *multipartReadError
 }
 
 // transportFallbackText is the text of an error whose Error method faulted.
@@ -1100,11 +1101,15 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error) erro
 		defer cancel()
 	}
 	cls, fault := guard.Inspect(rctx, "transport error", err, func(e error) transportClass {
+		// our own type: the chain stops at it, no caller method runs
+		var upload *multipartReadError
+		_ = errors.As(e, &upload)
 		var rejection *FetchRejection
 		if errors.As(e, &rejection) {
-			return transportClass{rejection: rejection}
+			return transportClass{rejection: rejection, upload: upload}
 		}
 		return transportClass{
+			upload:        upload,
 			canceled:      errors.Is(e, context.Canceled),
 			clientTimeout: isClientTimeout(e),
 			deadlineNoHdr: errors.Is(e, context.DeadlineExceeded) && !strings.Contains(e.Error(), "timeout awaiting response headers"),
@@ -1117,14 +1122,32 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error) erro
 		}
 		return fault
 	}
+	var also error // the caller's own upload read error, for the caller's errors.Is / As
+	if cls.upload != nil {
+		also = cls.upload.cause
+	}
 	if cls.rejection != nil {
-		return cls.rejection
+		return withAlso(cls.rejection, also)
 	}
 	if cls.canceled || (ctxErr != nil && ctxErr() != nil) || cls.clientTimeout || (ctxErr == nil && cls.deadlineNoHdr) {
+		return withAlso(err, also)
+	}
+	return &connectError{err: err, text: guard.ErrorText(rctx, "transport error text", err, transportFallbackText), deadline: cls.deadline, also: also}
+}
+
+// withAlso returns err, or err with also added to its chain.
+func withAlso(err, also error) error {
+	if also == nil {
 		return err
 	}
-	return &connectError{err: err, text: guard.ErrorText(rctx, "transport error text", err, transportFallbackText), deadline: cls.deadline}
+	return &alsoError{err: err, also: also}
 }
+
+// alsoError is err whose chain also holds also (Unwrap []error).
+type alsoError struct{ err, also error }
+
+func (e *alsoError) Error() string   { return e.err.Error() }
+func (e *alsoError) Unwrap() []error { return []error{e.err, e.also} }
 
 // isCallerAbort reports whether a transport failure is TS isAbortError: the
 // caller canceled (context.Canceled), the caller's context ended, or the
@@ -1165,7 +1188,12 @@ type connectError struct {
 	err      error
 	text     string // err's text, read once through guard.ErrorText
 	deadline bool   // err matches context.DeadlineExceeded, read once
+	also     error  // the caller's upload read error (see multipartReadError)
 }
+
+// Is and As reach the caller's upload read error as well as the unwrap chain.
+func (e *connectError) Is(target error) bool { return e.also != nil && errors.Is(e.also, target) }
+func (e *connectError) As(target any) bool   { return e.also != nil && errors.As(e.also, target) }
 
 func (e *connectError) Error() string { return "Cannot connect to API: " + e.text }
 func (e *connectError) Unwrap() error {
