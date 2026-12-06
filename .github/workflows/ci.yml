@@ -680,6 +680,53 @@ jobs:
             commit -q -m "coverage: ${pct}%"
           git push -q origin badges
 
+  # Mutation test of the changed lines (not blocking yet: continue-on-error, so
+  # the job never fails the run; the coordinator makes it blocking by removing
+  # that line and adding the job to `gate`). Each changed statement of a
+  # non-test pkg file is mutated (a condition negated, a comparison flipped, a
+  # call removed, a result zeroed) and the package's own tests run against the
+  # mutant (go test -overlay, no file edited), at most 150 mutants per run
+  # chosen by hash. A survivor means the line can change unnoticed. Logic and
+  # tests: .github/scripts/mutchanged.
+  mutation-changed:
+    name: Mutation test of the changed lines (not blocking)
+    needs: base
+    if: ${{ !cancelled() && (github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ci/')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Mutate the changed lines
+        env:
+          BASE_SHA: ${{ needs.base.outputs.base }}
+        run: |
+          mkdir -p mutation
+          go run ./.github/scripts/mutchanged -base "$BASE_SHA" -max 150 -timeout 120s -workers 4 -out mutation/mutation.md -survivors mutation/survivors.tsv
+
+      - name: Upload the mutation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report
+          path: mutation
+          if-no-files-found: ignore
+          retention-days: 14
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
