@@ -179,7 +179,7 @@ var Targets = []Target{
 	},
 	{
 		File:  "pkg/policy/shadow.go",
-		Funcs: []string{"Shadow", "NewShadow", "ShadowApproval.ApplyApprovalFallback", "ShadowApproval.Func", "shadowFunc", "evaluateApprovalConfig", "evaluateApprovalValue", "isoTimestampMillis", "shadowEventQueue.push", "shadowEventQueue.run", "shadowEventInput", "recoverApprovalPanic", "approvalPanicDenied", "namedApproval", "stringKeyedLookup", "unsupportedApprovalDenied"},
+		Funcs: []string{"Shadow", "NewShadow", "ShadowApproval.ApplyApprovalFallback", "ShadowApproval.Func", "shadowFunc", "evaluateApprovalConfig", "evaluateApprovalValue", "isoTimestampMillis", "shadowEventQueue.push", "shadowEventQueue.run", "shadowEventInput", "evaluateApprovalConfigGuarded", "approvalFaultDenied", "namedApproval", "stringKeyedLookup", "unsupportedApprovalDenied"},
 		Cases: true,
 		Tests: []string{"./pkg/policy"},
 		Why:   "approval evaluation: an unknown value or a panic must be a denial",

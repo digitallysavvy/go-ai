@@ -958,6 +958,12 @@ jobs:
           go vet ./.github/scripts/...
           go test -race -timeout "$TEST_TIMEOUT" ./.github/scripts/...
 
+      # The nightly mutation job names functions of pkg/; a renamed function
+      # failed all its jobs until the first night it ran. `list` parses every
+      # target without running a mutant.
+      - name: The nightly mutation targets still exist
+        run: go run ./.github/scripts/mutate list > /dev/null
+
   # Pull requests and ci/** pushes (M9): the spec tables (pkg/internal/registrylint/*.tsv,
   # pkg/providers/options_exceptions.tsv) and the seeds (testdata/fuzz, golden
   # files) only grow. A deleted file or row, or a row whose first column
