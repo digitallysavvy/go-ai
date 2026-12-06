@@ -1,6 +1,7 @@
 package jsonstr
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
@@ -50,6 +51,31 @@ func TestR120go127GoldenBytesOfTheOmittingWalker(t *testing.T) {
 		}
 		if (err != nil) != wantErr || (err == nil && string(got) != want) {
 			t.Errorf("%s: got %q (%v), want %q (error %v)", c.name, got, err, want, wantErr)
+		}
+	}
+}
+
+// A nil or empty map with a key type the encoder cannot use, next to a func the
+// walker omits: the walker answers as the running encoder answers for the same
+// value without the func (an error up to Go 1.26, where the key type itself is
+// rejected; null or {} on Go 1.27, which judges a key only when there is one).
+func TestR121OmittingWalkerJudgesUnsupportedMapKeyTypesLikeTheEncoder(t *testing.T) {
+	for name, c := range map[string]struct{ with, twin any }{
+		"nil float key map":   {map[string]any{"f": func() {}, "m": map[float64]int(nil)}, map[string]any{"m": map[float64]int(nil)}},
+		"empty bool key map":  {map[string]any{"f": func() {}, "m": map[bool]int{}}, map[string]any{"m": map[bool]int{}}},
+		"nil chan key map":    {map[string]any{"f": func() {}, "m": map[chan int]int(nil)}, map[string]any{"m": map[chan int]int(nil)}},
+		"float key with data": {map[string]any{"f": func() {}, "m": map[float64]int{1.5: 1}}, map[string]any{"m": map[float64]int{1.5: 1}}},
+		"iface key with data": {map[string]any{"f": func() {}, "m": map[any]int{"a": 1}}, map[string]any{"m": map[any]int{"a": 1}}},
+		"nil iface key map":   {map[string]any{"f": func() {}, "m": map[any]int(nil)}, map[string]any{"m": map[any]int(nil)}},
+		// the walker's own path: the map type holds a func or chan, so it is walked, not delegated
+		"nil float key map of funcs":     {map[string]any{"f": func() {}, "m": map[float64]func(){}}, map[string]any{"m": map[float64]func(){}}},
+		"nil float key map of funcs (2)": {map[string]any{"f": func() {}, "m": (map[float64]func())(nil)}, map[string]any{"m": (map[float64]func())(nil)}},
+		"empty bool key map of chans":    {map[string]any{"f": func() {}, "m": map[bool]chan int{}}, map[string]any{"m": map[bool]chan int{}}},
+	} {
+		want, werr := json.Marshal(c.twin)
+		got, gerr := StdMarshalOmittingUnsupported(c.with)
+		if (werr == nil) != (gerr == nil) || string(want) != string(got) {
+			t.Errorf("%s: walker %s (%v), encoder on the twin %s (%v)", name, got, gerr, want, werr)
 		}
 	}
 }
