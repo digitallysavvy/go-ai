@@ -228,9 +228,9 @@ func TestTSSSETransportSharesOneOAuthRefreshForStale401s(t *testing.T) {
 				case req.URL.String() == "https://auth.test/.well-known/oauth-authorization-server":
 					return jsonResponse(200, `{"issuer":"https://auth.test/","authorization_endpoint":"https://auth.test/authorize","token_endpoint":"https://auth.test/token","response_types_supported":["code"],"grant_types_supported":["refresh_token"],"token_endpoint_auth_methods_supported":["none"],"code_challenge_methods_supported":["S256"]}`), nil
 				case req.URL.String() == "https://auth.test/token" && req.Method == http.MethodPost:
-					if timing == "simultaneous" {
-						<-bothStarted
-					}
+					// Both stale requests are in flight before the refresh
+					// completes (the TS Promise.all ordering, made explicit).
+					<-bothStarted
 					mu.Lock()
 					refreshes++
 					valid = "access-" + string(rune('0'+refreshes))
