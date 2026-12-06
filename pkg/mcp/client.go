@@ -1173,7 +1173,7 @@ func (c *MCPClient) callOnce(ctx context.Context, method string, params interfac
 	// 0c60a40).
 	if err := c.sendMessage(sendCtx, msg, headers); err != nil {
 		if timedOut() {
-			return &TimeoutError{Operation: method, TimeoutMS: int(timeout / time.Millisecond)}
+			return newRequestTimeoutError(method, timeout)
 		}
 		// TS onAbort rejects a request aborted mid-flight with "Request was
 		// aborted" before the send rejection arrives (tools-01).
@@ -1238,7 +1238,7 @@ func (c *MCPClient) callOnce(ctx context.Context, method string, params interfac
 
 	case <-sendCtx.Done():
 		if timedOut() {
-			return &TimeoutError{Operation: method, TimeoutMS: int(timeout / time.Millisecond)}
+			return newRequestTimeoutError(method, timeout)
 		}
 		// TS: "Request was aborted" with the abort reason as cause.
 		return &MCPClientError{Message: "Request was aborted", Cause: context.Cause(ctx)}

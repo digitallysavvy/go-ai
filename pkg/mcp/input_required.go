@@ -239,7 +239,7 @@ func (c *MCPClient) inputRequiredRound(ctx context.Context, method string, param
 			return &MCPClientError{Message: "Request was aborted", Cause: context.Cause(ctx)}
 		}
 		if errors.Is(context.Cause(roundCtx), errRequestTimeout) {
-			return &TimeoutError{Operation: method, TimeoutMS: int(timeout / time.Millisecond)}
+			return newRequestTimeoutError(method, timeout)
 		}
 		return NewMCPClientError(0, "Connection closed", nil)
 	}

@@ -1,6 +1,10 @@
 package mcp
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+	"time"
+)
 
 // MCPClientError represents an error from the MCP client.
 //
@@ -134,6 +138,19 @@ func (e *TimeoutError) Error() string {
 		return fmt.Sprintf("Request timed out after %dms", e.TimeoutMS)
 	}
 	return fmt.Sprintf("timeout: %s", e.Operation)
+}
+
+// Is makes a *TimeoutError match context.DeadlineExceeded. It does not unwrap
+// to it: DeadlineExceeded is a net.Error whose Timeout is true, which would
+// make a request timeout look like a retryable connection failure.
+func (e *TimeoutError) Is(target error) bool { return target == context.DeadlineExceeded }
+
+// newRequestTimeoutError is TS's `new MCPClientError({message: "Request timed
+// out after <n>ms"})`: an *MCPClientError with the TS text whose cause is the
+// *TimeoutError Go callers have always received (errors.As keeps finding it).
+func newRequestTimeoutError(operation string, timeout time.Duration) *MCPClientError {
+	te := &TimeoutError{Operation: operation, TimeoutMS: int(timeout / time.Millisecond)}
+	return &MCPClientError{Message: te.Error(), Cause: te}
 }
 
 // NewTimeoutError creates a new timeout error

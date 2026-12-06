@@ -898,10 +898,7 @@ func TestTSMCPClientRequestRejectedAtItsTimeout(t *testing.T) {
 				tr.hook = func(msg *MCPMessage, _ *tsMockTransport) (bool, error) { return msg.Method == "tools/list", nil }
 				client := tsConnect(t, tr, MCPClientConfig{})
 				_, err := client.ListToolsWithCursor(WithRequestOptions(t.Context(), tc.opts), "")
-				var te *TimeoutError
-				if !errors.As(err, &te) || err.Error() != "Request timed out after 100ms" {
-					t.Fatalf("err = %v (%T), want timeout after 100ms", err, err)
-				}
+				tsAssertRequestTimeout(t, err, 100)
 				client.pendingMu.RLock()
 				n := len(client.pending)
 				client.pendingMu.RUnlock()
@@ -920,9 +917,7 @@ func TestTSMCPClientPassesRequestDeadlineToCustomTransports(t *testing.T) {
 		tr.hook = func(msg *MCPMessage, _ *tsMockTransport) (bool, error) { return msg.Method == "tools/list", nil }
 		client := tsConnect(t, tr, MCPClientConfig{})
 		_, err := client.ListToolsWithCursor(WithRequestOptions(t.Context(), RequestOptions{TimeoutMS: 100}), "")
-		if err == nil || err.Error() != "Request timed out after 100ms" {
-			t.Fatalf("err = %v", err)
-		}
+		tsAssertRequestTimeout(t, err, 100)
 		ctx := tr.contextOf("tools/list")
 		if ctx == nil {
 			t.Fatal("transport never saw the request context")
@@ -1525,5 +1520,24 @@ func TestTSMCPClientRequiresResultTypeFromModernServers(t *testing.T) {
 	_, err := client.ListToolsWithCursor(t.Context(), "")
 	if err == nil || !strings.Contains(err.Error(), "Modern MCP result is missing resultType") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// tsAssertRequestTimeout asserts what TS asserts of a request timeout
+// (MCPClientError with the text) and what Go callers rely on: the error chain
+// holds a *TimeoutError and matches context.DeadlineExceeded.
+func tsAssertRequestTimeout(t *testing.T, err error, ms int) {
+	t.Helper()
+	want := fmt.Sprintf("Request timed out after %dms", ms)
+	var mcpErr *MCPClientError
+	if !errors.As(err, &mcpErr) || mcpErr.Message != want || err.Error() != want {
+		t.Fatalf("err = %v (%T), want *MCPClientError %q", err, err, want)
+	}
+	var te *TimeoutError
+	if !errors.As(err, &te) || te.TimeoutMS != ms {
+		t.Fatalf("err = %v, want a *TimeoutError of %dms in the chain", err, ms)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want errors.Is(context.DeadlineExceeded)", err)
 	}
 }
