@@ -1,1 +1,4 @@
 file	func	n	ctx	on_fault	reason
+../../../pkg/providerutils/jsonstr/jsonstr.go	recovering	1	unbounded: the marshal error path has no ctx and the methods read are the encoder's caller values (Background)	fixed-text	one read per encode that FAILED (error path only, never per chunk / token / value): a fault becomes a MarshalPanicError with the fault text
+../../../pkg/providerutils/websocket/session.go	SetErr	1	unbounded: the session has no ctx at that point (Background)	keep-earlier-value	one read per recorded stream error (never per part or chunk): a fault becomes the stream's error
+../../../pkg/providerutils/api_key_func.go	callCredentialFunc	1	unbounded: runCtx is context.WithoutCancel(ctx) when ctx had already ended, else ctx	fixed-text	one read per HTTP request: a fault maps to the LoadAPIKeyError texts of a function fault; Abandoned returns the context cause

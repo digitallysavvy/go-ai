@@ -156,25 +156,26 @@ func callCredentialFunc(ctx context.Context, description string, fn APIKeyFunc) 
 	// late is nil: a fault of the function after the request already failed
 	// with the context's cause changes nothing (nothing is cached, the key is
 	// never kept).
-	// The error the function returns is its own type: the SDK reads it
-	// (errors.As for the *LoadAPIKeyError, errors.Is for a cancellation, its text)
-	// on the request's goroutine, so the same call looks at it once here, where a
-	// panic or Goexit of its Error / Is / As / Unwrap method is the function's
-	// fault like any other.
-	f := guard.CallIsolated(runCtx, "API key function", func() {
-		key, err = fn(ctx)
-		if err != nil {
+	f := guard.CallIsolated(runCtx, "API key function", func() { key, err = fn(ctx) }, nil)
+	if f == nil {
+		// The error the function returns is its own type: the SDK reads it
+		// (errors.As for the *LoadAPIKeyError, errors.Is for a cancellation, its
+		// text) on the request's goroutine, so it is read once here, where a
+		// panic or Goexit of its Error / Is / As / Unwrap method is the
+		// function's fault like any other.
+		_, f = guard.Inspect(runCtx, "API key function error", err, func(e error) struct{} {
 			var lk *providererrors.LoadAPIKeyError
-			_ = err.Error()
-			_ = errors.As(err, &lk)
-			_ = errors.Is(err, context.Canceled)
-			_ = errors.Is(err, context.DeadlineExceeded)
-		}
-	}, nil)
+			_ = e.Error()
+			_ = errors.As(e, &lk)
+			_ = errors.Is(e, context.Canceled)
+			_ = errors.Is(e, context.DeadlineExceeded)
+			return struct{}{}
+		})
+	}
 	switch {
 	case f == nil:
 		return key, err
-	case f.Kind == guard.Canceled:
+	case f.Kind == guard.Canceled || f.Kind == guard.Abandoned:
 		return "", context.Cause(ctx)
 	case f.Kind == guard.Goexit:
 		return "", &providererrors.LoadAPIKeyError{Message: description + " API key function ended its goroutine (runtime.Goexit) without returning a key."}

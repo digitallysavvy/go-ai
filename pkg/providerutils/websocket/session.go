@@ -167,11 +167,13 @@ func (s *Session[T]) SetErr(err error) {
 	if err == nil {
 		return // nothing to record (s.err stays as it is)
 	}
-	canceled := false
-	if f := guard.CallIsolated(context.Background(), "stream error", func() {
-		_ = err.Error()
-		canceled = errors.Is(err, context.Canceled)
-	}, nil); f != nil {
+	// ctx Background: the session has no ctx at that point; keep-earlier-value:
+	// a fault of the read is the stream's error.
+	canceled, f := guard.Inspect(context.Background(), "stream error", err, func(e error) bool {
+		_ = e.Error()
+		return errors.Is(e, context.Canceled)
+	})
+	if f != nil {
 		err = f
 	}
 	s.mu.Lock()

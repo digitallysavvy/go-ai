@@ -53,34 +53,23 @@ func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []b
 	}()
 	b, err = marshal(v)
 	if err != nil {
-		err = inspectable(err)
+		// encoding/json hands back the error a value's own MarshalJSON /
+		// MarshalText method returned (wrapped in a *json.MarshalerError): its
+		// Error, Is, As or Unwrap method is caller code, so it is read once
+		// here, isolated, and a fault of the read is the encoder's error.
+		// Error path only; ctx Background: the encoder has no ctx.
+		_, f := guard.Inspect(context.Background(), "error returned by a marshaler method", err, func(e error) struct{} {
+			var unsupported *json.UnsupportedValueError
+			_ = e.Error()
+			_ = errors.As(e, &unsupported)
+			_ = errors.Is(e, context.Canceled)
+			return struct{}{}
+		})
+		if f != nil {
+			err = &MarshalPanicError{Text: boundText("the error a marshaler method returned panicked when inspected: " + f.Text)}
+		}
 	}
 	return b, err
-}
-
-// inspectable returns err when every inspection the SDK makes of it (its text
-// and the errors.Is / errors.As walks over its chain) returns, and a
-// *MarshalPanicError when one of them panics. encoding/json hands back the
-// error a value's own MarshalJSON / MarshalText method returned (wrapped in a
-// *json.MarshalerError), and that error type is the caller's: its Error, Is,
-// As or Unwrap method is run by the first code that looks at the error, which
-// is on an SDK goroutine for the writers and keep-alives that encode caller
-// values. The probe runs those inspections inside the recover, so the error
-// that leaves the encoder can be inspected without a fault.
-func inspectable(err error) error {
-	// Isolated: a runtime.Goexit of one of the methods is survived too (the
-	// encoder can run on a goroutine of the SDK that nothing else guards). It is
-	// the error path only, so the helper goroutine costs the encode nothing.
-	f := guard.CallIsolated(context.Background(), "error returned by a marshaler method", func() {
-		var unsupported *json.UnsupportedValueError
-		_ = err.Error()
-		_ = errors.As(err, &unsupported)
-		_ = errors.Is(err, context.Canceled)
-	}, nil)
-	if f == nil {
-		return err
-	}
-	return &MarshalPanicError{Text: boundText("the error a marshaler method returned panicked when inspected: " + f.Text)}
 }
 
 // panicError is the error for a panic r raised under an encoder call; it
