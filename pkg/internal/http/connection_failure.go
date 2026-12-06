@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -18,8 +19,9 @@ import (
 // This is what a JavaScript fetch reports as a TypeError, the one failure TS
 // fallback logic (fetchWithCorsRetry) retries.
 //
-// It is false for the caller's own abort (cancellation, a done context, an
-// http.Client Timeout: see isCallerAbort), for a FetchRejection, and for any
+// It is false for the caller's own abort (cancellation, a request or context
+// deadline after the connection exists, an http.Client Timeout: see
+// isCallerAbort); a connect-phase (dial) timeout is a connection failure, for a FetchRejection, and for any
 // other error, such as one a caller's http.Client or RoundTripper made up: that
 // is not a failure of the network and must reach the caller.
 func IsConnectionFailure(err error) bool {
@@ -27,7 +29,18 @@ func IsConnectionFailure(err error) bool {
 		return false
 	}
 	var rejection *FetchRejection
-	if errors.As(err, &rejection) || isCallerAbort(err, nil) {
+	if errors.As(err, &rejection) || errors.Is(err, context.Canceled) || isClientTimeout(err) {
+		return false
+	}
+	// A deadline that passes during the connect phase is a connection failure
+	// (TS: undici's connect timeout is a TypeError, which falls back), though
+	// the dialer's error matches context.DeadlineExceeded; a deadline after
+	// the connection exists is the caller's (below).
+	var dialErr *net.OpError
+	if errors.As(err, &dialErr) && dialErr.Op == "dial" {
+		return true
+	}
+	if isCallerAbort(err, nil) {
 		return false
 	}
 	var dnsErr *net.DNSError

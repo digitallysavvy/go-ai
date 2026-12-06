@@ -14,6 +14,20 @@ import (
 	"time"
 )
 
+// realDialTimeout is the error a net.Dialer returns when its deadline passes
+// during the connect phase: a *net.OpError (op dial) whose cause matches
+// context.DeadlineExceeded.
+func realDialTimeout(t *testing.T) error {
+	t.Helper()
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err := (&net.Dialer{}).DialContext(ctx, "tcp", "192.0.2.1:80")
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("dial error = %v, want one that matches context.DeadlineExceeded", err)
+	}
+	return err
+}
+
 func TestIsConnectionFailure(t *testing.T) {
 	wrap := func(err error) error { return &url.Error{Op: "Get", URL: "https://example.test/", Err: err} }
 	cases := []struct {
@@ -34,6 +48,8 @@ func TestIsConnectionFailure(t *testing.T) {
 		{"cut short", wrap(io.ErrUnexpectedEOF), true},
 		{"plain HTTP answer to HTTPS", wrap(errors.New("http: server gave HTTP response to HTTPS client")), true},
 		{"TLS handshake timeout", wrap(tlsHandshakeTimeout{}), true},
+		{"connect-phase deadline (TS: undici connect timeout, a TypeError)", wrap(realDialTimeout(t)), true},
+		{"read timeout after the connection exists", wrap(&net.OpError{Op: "read", Err: realDialTimeout(t).(*net.OpError).Err}), false},
 
 		{"nil", nil, false},
 		{"arbitrary error", wrap(errors.New("caller transport failed")), false},

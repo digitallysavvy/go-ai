@@ -63,6 +63,19 @@ func tsFetchTypeError(msg string) error {
 
 var errCallerTransport = errors.New("caller transport failed")
 
+// realDialDeadline is the error a net.Dialer returns when its deadline passes
+// during the connect phase.
+func realDialDeadline(t *testing.T) error {
+	t.Helper()
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err := (&net.Dialer{}).DialContext(ctx, "tcp", "192.0.2.1:80")
+	if err == nil {
+		t.Fatal("dial succeeded")
+	}
+	return err
+}
+
 // Connection-level failures fall back: the request is repeated without the
 // protocol header and at the root, and the end is "does not implement" (PRM) or
 // no metadata (authorization server), not the transport error.
@@ -77,6 +90,7 @@ func TestOAuthDiscoveryFallsBackOnConnectionFailures(t *testing.T) {
 		{"TLS certificate verification failure", x509.UnknownAuthorityError{}},
 		{"TLS record header failure", tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}},
 		{"server closed the connection", io.EOF},
+		{"connect-phase timeout", realDialDeadline(t)},
 	}
 	for _, f := range failures {
 		for _, d := range discoveryRuns {
