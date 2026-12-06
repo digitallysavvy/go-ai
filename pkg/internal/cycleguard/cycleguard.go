@@ -626,7 +626,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		// map[string]string) holds no reference and cannot be on a cycle:
 		// walking its elements one by one costs ~10 ns per element.
 		if rv.Kind() != reflect.Pointer && scalarKind(rv.Type().Elem().Kind()) &&
-			!(w.json && rv.Kind() == reflect.Map && !scalarKind(rv.Type().Key().Kind())) {
+			(!w.json || rv.Kind() != reflect.Map || scalarKind(rv.Type().Key().Kind())) {
 			return false
 		}
 	default:

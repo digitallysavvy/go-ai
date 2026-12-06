@@ -35,7 +35,7 @@ func TestJ2VerifyFalseNegatives(t *testing.T) {
 		y := long
 		long = &y
 	}
-	var deep any = vSelf()
+	deep := vSelf()
 	for i := 0; i < 990; i++ {
 		var x any = []any{deep}
 		for j := 0; j < 11; j++ {

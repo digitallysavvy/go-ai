@@ -453,9 +453,6 @@ func (s *r121Scanner) byType(c *r121Checked, kind string, args []ast.Expr, isCal
 		return "", "not a direct call: a method value or an aliased use"
 	}
 	a := args[len(args)-1]
-	if kind == "enc" && len(args) > 1 && strings.Contains(types.ExprString(args[0]), "") {
-		// Marshal(v), MarshalIndent(v, p, i), Encode(v), json/v2.Marshal(out, v)...
-	}
 	var t types.Type
 	if kind == "enc" {
 		t = c.info.TypeOf(args[0])
@@ -639,7 +636,7 @@ func r121Judge(refs []r121Ref, rows []r121Row) (violations []string, stale []str
 		violations = append(violations, fmt.Sprintf("%s:%d %s calls %s (%s): use the checked door (jsonstr.StdMarshal / StdUnmarshal / ..., or cycleguard.CheckEncode / CheckDecode before it) or add a row to %s", r.File, r.Line, r.Symbol, r.Callee, r.Detail, r121Table))
 	}
 	for _, row := range rows {
-		if !used[row.line] && !(row.JSONv2 && !jsontag.StdV2) {
+		if !used[row.line] && (!row.JSONv2 || jsontag.StdV2) {
 			stale = append(stale, fmt.Sprintf("%s:%d %s %s matches no reference that needs a row (checked by door or by type now, or gone)", r121Table, row.line, row.Symbol, row.Callee))
 		}
 	}
