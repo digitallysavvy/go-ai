@@ -124,17 +124,25 @@ func WireSuites(goRoot string) (map[string]WireInfo, error) {
 		cur.merge(w)
 		out[pkg] = cur
 	}
-	err := filepath.WalkDir(filepath.Join(goRoot, "pkg/providers"), func(p string, e os.DirEntry, err error) error {
-		if err != nil || e.IsDir() || !strings.HasSuffix(p, "_test.go") || !strings.Contains(filepath.Base(p), "wire") {
-			return err
+	var files []string
+	for _, pat := range []string{"pkg/providers/*wire*_test.go", "pkg/providers/*/*wire*_test.go", "pkg/providers/*/*/*wire*_test.go"} {
+		m, err := filepath.Glob(filepath.Join(goRoot, pat))
+		if err != nil {
+			return nil, err
 		}
+		files = append(files, m...)
+	}
+	for _, p := range files {
 		src, err := os.ReadFile(p)
-		if err != nil || !strings.Contains(string(src), "WireSuite") {
-			return err
+		if err != nil {
+			return nil, err
+		}
+		if !strings.Contains(string(src), "WireSuite") {
+			continue
 		}
 		f, err := parser.ParseFile(gotoken.NewFileSet(), p, src, 0)
 		if err != nil {
-			return nil
+			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
@@ -178,9 +186,8 @@ func WireSuites(goRoot string) (map[string]WireInfo, error) {
 			}
 			return true
 		})
-		return nil
-	})
-	return out, err
+	}
+	return out, nil
 }
 
 // looksLikeSuite tells a wireSuites map entry from other keyed composite

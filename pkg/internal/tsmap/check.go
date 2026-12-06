@@ -2,6 +2,7 @@ package tsmap
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"os"
 	"path"
 	"path/filepath"
@@ -27,17 +28,19 @@ type Report struct {
 func ReadAllow(data []byte) (map[string]string, error) {
 	out := map[string]string{}
 	for _, ln := range strings.Split(string(data), "\n") {
-		if ln == "" || strings.HasPrefix(ln, "#") {
+		ln, _, _ = strings.Cut(ln, "#") // a comment line; keys and paths hold no '#'
+		if ln == "" {
 			continue
 		}
 		f := strings.Split(ln, "\t")
 		if len(f) != 2 {
 			return nil, fmt.Errorf("bad allow row %q", ln)
 		}
-		if _, dup := out[f[0]]; dup {
+		n := len(out)
+		out[f[0]] = f[1]
+		if len(out) == n {
 			return nil, fmt.Errorf("duplicate allow key %s", f[0])
 		}
-		out[f[0]] = f[1]
 	}
 	return out, nil
 }
@@ -66,7 +69,7 @@ type CheckInput struct {
 func Check(in CheckInput) Report {
 	rep := Report{Counts: map[string]map[string]int{}}
 	add := func(key, format string, a ...any) {
-		rep.Problems = append(rep.Problems, Problem{key, fmt.Sprintf(format, a...)})
+		rep.Problems = append(rep.Problems, Problem{key, cycleguard.Sprintf(format, a...)})
 	}
 
 	// (a) rows and cases agree

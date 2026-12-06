@@ -71,22 +71,22 @@ func (g *GitSource) Read(p string) (string, error) {
 	return string(out), err
 }
 
-// ReadMany reads many files with one git process (cat-file --batch).
+// ReadMany reads many files with one git process (cat-file --batch): the
+// object names are the process's whole input, its output is read afterwards.
 func (g *GitSource) ReadMany(paths []string) (map[string]string, error) {
-	cmd := exec.Command("git", "-C", g.Repo, "cat-file", "--batch")
-	in, _ := cmd.StdinPipe()
-	outp, _ := cmd.StdoutPipe()
-	if err := cmd.Start(); err != nil {
-		return nil, err
+	var in strings.Builder
+	for _, p := range paths {
+		in.WriteString(g.blobs[p])
+		in.WriteByte('\n')
 	}
-	go func() {
-		for _, p := range paths {
-			_, _ = fmt.Fprintln(in, g.blobs[p])
-		}
-		_ = in.Close()
-	}()
+	cmd := exec.Command("git", "-C", g.Repo, "cat-file", "--batch")
+	cmd.Stdin = strings.NewReader(in.String())
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git cat-file --batch: %w", err)
+	}
+	br := bufio.NewReader(bytes.NewReader(out))
 	res := map[string]string{}
-	br := bufio.NewReader(outp)
 	for _, p := range paths {
 		hdr, err := br.ReadString('\n')
 		if err != nil {
@@ -103,7 +103,7 @@ func (g *GitSource) ReadMany(paths []string) (map[string]string, error) {
 		}
 		res[p] = string(buf[:size])
 	}
-	return res, cmd.Wait()
+	return res, nil
 }
 
 // IsTestFile reports whether a path is a TS test file in a package.

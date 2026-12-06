@@ -83,6 +83,13 @@ var regexAfterKeyword = map[string]bool{
 	"yield": true, "await": true,
 }
 
+// regexAfterPunct lists the punctuation after which a '/' starts a regex
+// literal: operators and opening brackets, never a closing one.
+var regexAfterPunct = map[string]bool{
+	"(": true, ",": true, "=": true, ":": true, "[": true, "!": true, "&": true, "|": true, "?": true,
+	"{": true, ";": true, "+": true, "-": true, "*": true, "%": true, "<": true, ">": true, "~": true, "^": true,
+}
+
 func isIdentStart(c byte) bool {
 	return c == '_' || c == '$' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80
 }
@@ -99,13 +106,11 @@ func (l *lexer) regexAllowed() bool {
 	case tIdent:
 		return regexAfterKeyword[p.text]
 	case tPunct:
-		switch p.text {
-		case ")", "]", "}":
-			return false
-		}
-		return true
+		// a regex may follow an operator or an opening bracket, never a closing one
+		return regexAfterPunct[p.text]
+	default:
+		return false
 	}
-	return false
 }
 
 func (l *lexer) emit(k tokKind, text string, start, startLine int) {
