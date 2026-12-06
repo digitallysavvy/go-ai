@@ -155,9 +155,9 @@ func TestGetMCPAppResourceFromReadResult(t *testing.T) {
 	}
 }
 
-// TestGetMCPAppResourceFromReadResultDropsMalformedMetaFields mirrors TS
-// mcp-apps.test.ts "drops malformed and non-string _meta.ui fields"
-// (hash 48e7e78).
+// TestGetMCPAppResourceFromReadResultDropsMalformedMetaFields ports the TS
+// test below (hash 48e7e78).
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > drops malformed and non-string _meta.ui fields
 func TestGetMCPAppResourceFromReadResultDropsMalformedMetaFields(t *testing.T) {
 	resource, err := GetMCPAppResourceFromReadResult("ui://ai-sdk-e2e/dashboard", ReadResourceResult{
 		Contents: []ResourceContent{{

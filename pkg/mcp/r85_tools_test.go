@@ -310,8 +310,8 @@ func TestR85toolsInputRequiredLegacyText(t *testing.T) {
 }
 
 // Ports mcp-client.test.ts "should explain how to opt into legacy
-// initialization" / "should preserve a version error with $name"
-// (ade2a33f55).
+// initialization" (ade2a33f55) and the row below.
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve a version error with $name
 func TestR85toolsDiscoveryLegacyVersionGuidance(t *testing.T) {
 	connect := func(data string) (*r85toolsMRTRTransport, error) {
 		errObj := `{"code":-32022,"message":"Unsupported protocol version"`

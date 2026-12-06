@@ -411,7 +411,7 @@ func TestTSMCPClientCompletionsUnsupported(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should list prompts from the server with %s
 func TestTSMCPClientListPrompts(t *testing.T) {
 	// The experimental_listPrompts alias does not exist in Go.
-	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should list prompts from the server with listPrompts
+	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should list prompts from the server with %s
 	t.Run("should list prompts from the server with listPrompts", func(t *testing.T) {
 		tsListPrompts(t)
 	})
@@ -429,7 +429,7 @@ func tsListPrompts(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should get a prompt by name with %s
 func TestTSMCPClientGetPrompt(t *testing.T) {
 	// The experimental_getPrompt alias does not exist in Go.
-	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should get a prompt by name with getPrompt
+	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should get a prompt by name with %s
 	t.Run("should get a prompt by name with getPrompt", func(t *testing.T) {
 		tsGetPrompt(t)
 	})

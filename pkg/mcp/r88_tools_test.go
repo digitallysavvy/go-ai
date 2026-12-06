@@ -29,14 +29,13 @@ func (p *r88toolsResourceValidator) ValidateResourceURL(_ context.Context, def, 
 func TestR88toolsSelectResourceURLWithoutMetadata(t *testing.T) {
 	ctx := context.Background()
 	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses $resource without metadata
-	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses https://api.example.com/mcp-server?tenant=1 without metadata
 	t.Run("uses https://api.example.com/mcp-server?tenant=1 without metadata", func(t *testing.T) {
 		got, err := SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server?tenant=1#fragment", newFakeOAuthProvider(), nil)
 		if err != nil || got == nil || got.String() != "https://api.example.com/mcp-server?tenant=1" {
 			t.Fatalf("got %v, %v", got, err)
 		}
 	})
-	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses https://api.example.com/ without metadata
+	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses $resource without metadata
 	t.Run("uses https://api.example.com/ without metadata", func(t *testing.T) {
 		got, err := SelectOAuthResourceURL(ctx, "https://api.example.com", newFakeOAuthProvider(), nil)
 		if err != nil || got == nil || resourceURLStripSlash(got) != "https://api.example.com" {
