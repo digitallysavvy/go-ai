@@ -31,7 +31,7 @@ func TestTSExecutesAsAFunctionToolInTheStandardLoop(t *testing.T) {
 	}
 	result, err := ai.GenerateText(t.Context(), ai.GenerateTextOptions{
 		Model: model, Tools: []types.Tool{tool}, Prompt: "Read https://example.com/docs",
-		StopWhen: []ai.StopCondition{ai.StepCountIs(2)},
+		StopWhen: []ai.StopCondition{ai.IsStepCount(2)},
 	})
 	if err != nil {
 		t.Fatal(err)
