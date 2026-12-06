@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 )
 
 type named string
@@ -319,9 +321,14 @@ func TestCyclicLinksBack(t *testing.T) {
 		t.Errorf("Cyclic: interface map does not contain itself")
 	}
 
-	// Oracle: encoding/json reports every one of them as a cycle.
+	// Oracle: encoding/json reports every one of them as a cycle (a pointer
+	// loop is ptrloop's to report: Go 1.27's encoder would not stop on it).
 	for name, v := range map[string]any{"node": &n, "selfPtr": s, "tree": tr, "any": m} {
-		if _, err := json.Marshal(v); err == nil {
+		err := ptrloop.Find(v)
+		if err == nil {
+			_, err = json.Marshal(v)
+		}
+		if err == nil {
 			t.Errorf("Cyclic %s: encoding/json marshaled it; the value is not cyclic", name)
 		}
 	}

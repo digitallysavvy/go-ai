@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 )
 
 // Pool of named struct types the generated types embed. Exported names, no
@@ -127,10 +129,7 @@ func r108kWalkedNames(t reflect.Type) []string {
 	var names []string
 	for _, index := range jsonFields(t) {
 		sf := t.FieldByIndex(index)
-		name, _, _ := strings.Cut(sf.Tag.Get("json"), ",")
-		if !validJSONTagName(name) {
-			name = ""
-		}
+		name := jsontag.Name(sf.Tag.Get("json"))
 		if name == "" {
 			name = sf.Name
 		}

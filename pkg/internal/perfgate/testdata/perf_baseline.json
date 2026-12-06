@@ -147,7 +147,13 @@
     "allocs": 375,
     "bytes": 7960,
     "raceAllocs": 380,
-    "raceBytes": 10264
+    "raceBytes": 10264,
+    "jsonv2": {
+      "allocs": 383,
+      "bytes": 7960,
+      "raceAllocs": 388,
+      "raceBytes": 10264
+    }
   },
   "providers/openai/NormalizeOpenAIJSONSchema500": {
     "allocs": 4028,
@@ -159,13 +165,25 @@
     "allocs": 9508,
     "bytes": 1173880,
     "raceAllocs": 9978,
-    "raceBytes": 1200480
+    "raceBytes": 1200480,
+    "jsonv2": {
+      "allocs": 10508,
+      "bytes": 1173880,
+      "raceAllocs": 10978,
+      "raceBytes": 1200480
+    }
   },
   "providerutils/tool/ToAnthropicFormat50Tools": {
     "allocs": 8101,
     "bytes": 982816,
     "raceAllocs": 8472,
-    "raceBytes": 1003848
+    "raceBytes": 1003848,
+    "jsonv2": {
+      "allocs": 8901,
+      "bytes": 982816,
+      "raceAllocs": 9272,
+      "raceBytes": 1003848
+    }
   },
   "providerutils/tool/ToOpenAIFormat50Tools": {
     "allocs": 301,
@@ -189,25 +207,49 @@
     "allocs": 19030,
     "bytes": 1189920,
     "raceAllocs": 19779,
-    "raceBytes": 1241864
+    "raceBytes": 1241864,
+    "jsonv2": {
+      "allocs": 21030,
+      "bytes": 1189920,
+      "raceAllocs": 21779,
+      "raceBytes": 1241864
+    }
   },
   "schema/UniqueItemsFlatMaps1k": {
     "allocs": 12010,
     "bytes": 813736,
     "raceAllocs": 12687,
-    "raceBytes": 863056
+    "raceBytes": 863056,
+    "jsonv2": {
+      "allocs": 13010,
+      "bytes": 813736,
+      "raceAllocs": 13687,
+      "raceBytes": 863056
+    }
   },
   "schema/UniqueItemsNumbers1k": {
     "allocs": 3000,
     "bytes": 79256,
     "raceAllocs": 3960,
-    "raceBytes": 149240
+    "raceBytes": 149240,
+    "jsonv2": {
+      "allocs": 4000,
+      "bytes": 79256,
+      "raceAllocs": 4960,
+      "raceBytes": 149240
+    }
   },
   "schema/UniqueItemsStrings1k": {
     "allocs": 2011,
     "bytes": 87176,
     "raceAllocs": 3194,
-    "raceBytes": 136600
+    "raceBytes": 136600,
+    "jsonv2": {
+      "allocs": 3011,
+      "bytes": 87176,
+      "raceAllocs": 4194,
+      "raceBytes": 136600
+    }
   },
   "schema/ValidateBigString5MB": {
     "allocs": 8,

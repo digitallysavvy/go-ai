@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 )
 
 // jsNumberSentinel prefixes the string that stands in for a number beyond
@@ -37,6 +38,11 @@ func decodeJS(data []byte, v interface{}) error {
 	// encoding/json never returns from a decode into `type P *P`.
 	if cycleguard.HasSelfPointerType(reflect.TypeOf(v)) {
 		return errors.New("jsonexact: cannot decode into a type that holds a self-referencing pointer type")
+	}
+	// A target that reaches itself through pointers and interfaces (a *any
+	// that points at itself) does not end on Go 1.27's decoder either.
+	if err := ptrloop.Check(v); err != nil {
+		return err
 	}
 	err := json.Unmarshal(data, v)
 	if err == nil || !isOverflowError(err) {

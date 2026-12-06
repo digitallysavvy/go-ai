@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/jsonparser"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -378,10 +378,7 @@ func sfFields(t reflect.Type) []sfField {
 				if tag == "-" {
 					continue
 				}
-				name, opts, _ := strings.Cut(tag, ",")
-				if !sfValidTagName(name) {
-					name = ""
-				}
+				name := jsontag.Name(tag)
 				index := make([]int, len(f.index)+1)
 				copy(index, f.index)
 				index[len(f.index)] = i
@@ -396,8 +393,8 @@ func sfFields(t reflect.Type) []sfField {
 						tagged:      name != "",
 						index:       index,
 						typ:         sf.Type,
-						quoted:      sfHasOption(opts, "string"),
-						omit:        sfHasOption(opts, "omitempty") || sfHasOption(opts, "omitzero"),
+						quoted:      jsontag.HasOption(tag, "string"),
+						omit:        jsontag.HasOption(tag, "omitempty") || jsontag.HasOption(tag, "omitzero"),
 						viaPtr:      f.viaPtr,
 						description: sfDescription(sf.Tag),
 						tags:        sfParseValidate(sf.Tag.Get("validate")),
@@ -470,31 +467,6 @@ func sfIndexLess(a, b []int) bool {
 		}
 	}
 	return len(a) < len(b)
-}
-
-func sfValidTagName(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, c := range s {
-		switch {
-		case strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", c):
-		case !unicode.IsLetter(c) && !unicode.IsDigit(c):
-			return false
-		}
-	}
-	return true
-}
-
-func sfHasOption(opts, want string) bool {
-	for opts != "" {
-		var o string
-		o, opts, _ = strings.Cut(opts, ",")
-		if o == want {
-			return true
-		}
-	}
-	return false
 }
 
 // sfDescription reads jsonschema:"description=...", jsonschema_description or

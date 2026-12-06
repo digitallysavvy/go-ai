@@ -15,6 +15,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
+	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
@@ -758,6 +759,11 @@ func stripSchemaFormats(v interface{}) interface{} {
 // validator calls them through ajvJSONString / ajvJSONEqual, which do, and the
 // input itself is checked by jsonValueOf before any of them runs.
 func jsonString(v interface{}) string {
+	// A value that reaches itself through pointers alone is an error from
+	// encoding/json up to Go 1.26; Go 1.27's encoder would not stop on it.
+	if err := ptrloop.Check(v); err != nil {
+		return cycleguard.Sprint(v)
+	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return cycleguard.Sprint(v)

@@ -28,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 )
 
 // ReferenceCommit is the commit the goldens come from.
@@ -279,12 +280,21 @@ func AcyclicKinds() []string {
 // Encode is the front half of an entry that takes bytes: it encodes v as
 // encoding/json does and returns the error for a value that cannot be encoded
 // (every cyclic kind), so the entry reports it instead of walking it.
-func Encode(v any) ([]byte, error) { return json.Marshal(v) }
+//
+// A value that reaches itself through pointers alone is that error on every
+// Go release: encoding/json reports it up to Go 1.26, and Go 1.27's encoder
+// would not stop on it (ptrloop).
+func Encode(v any) ([]byte, error) {
+	if err := ptrloop.Find(v); err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
+}
 
 // Decoded encodes v and decodes it again into the generic shape a parser
 // would hand a walker (map[string]any, []any, float64, string, bool, nil).
 func Decoded(v any) (any, error) {
-	b, err := json.Marshal(v)
+	b, err := Encode(v)
 	if err != nil {
 		return nil, err
 	}

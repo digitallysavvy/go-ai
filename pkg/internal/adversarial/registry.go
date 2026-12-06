@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 )
 
 // CyclePolicy says what an entry must do with a cyclic value.
@@ -168,7 +170,7 @@ func render(v any) string {
 	if v == nil {
 		return ""
 	}
-	b, err := json.Marshal(v)
+	b, err := marshal(v)
 	if err != nil {
 		return fmt.Sprintf("(unmarshalable %T)", v)
 	}
@@ -229,4 +231,15 @@ func FuzzBody(e Entry) func(t *testing.T, data []byte) {
 			t.Fatalf("%v\n  input bytes: %q", err, data)
 		}
 	}
+}
+
+// marshal is json.Marshal for a value the product produced: a value that
+// reaches itself through pointers alone is an error (as encoding/json reports
+// it up to Go 1.26), where Go 1.27's encoder would recurse until the stack is
+// exhausted.
+func marshal(v any) ([]byte, error) {
+	if err := ptrloop.Find(v); err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
 }

@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/rand"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // Round 118 harness: the stripper's output must be byte-identical to the
@@ -52,9 +54,37 @@ func r118hCorpus(seed int64, n int) []string {
 				s = s[:rng.Intn(len(s))]
 			}
 		}
-		out = append(out, s)
+		out = append(out, r118hStableRunes(s))
 	}
 	return out
+}
+
+// r118hStableRunes replaces every rune from U+2EBF0 on with U+FFFD. The
+// mutations above can compose a rune from random bytes; the planes from there
+// on are where the Unicode versions of different Go releases disagree on
+// whether a code point is a letter (U+32600 is not one in Go 1.26's tables, is
+// one in Go 1.27's), which changes the token kind the stripper gives it and so
+// the digest. Invalid bytes stay as they are.
+func r118hStableRunes(s string) string {
+	for i, r := range s {
+		if r < 0x2EBF0 || r == utf8.RuneError {
+			continue
+		}
+		var b strings.Builder
+		b.WriteString(s[:i])
+		for j, r := range s[i:] {
+			if r >= 0x2EBF0 {
+				b.WriteRune(utf8.RuneError)
+			} else if r == utf8.RuneError {
+				_, size := utf8.DecodeRuneInString(s[i+j:])
+				b.WriteString(s[i+j : i+j+size])
+			} else {
+				b.WriteRune(r)
+			}
+		}
+		return b.String()
+	}
+	return s
 }
 
 func TestR118harnessStripDigest(t *testing.T) {
@@ -62,16 +92,20 @@ func TestR118harnessStripDigest(t *testing.T) {
 	cases := 0
 	for _, src := range r118hCorpus(118, 30000) {
 		out, err := stripTypeScriptAnnotations(src)
-		_, _ = fmt.Fprintf(h, "%q|%q|%v\n", src, out, err)
+		_, _ = fmt.Fprintf(h, "%s|%s|%v\n", strconv.QuoteToASCII(src), strconv.QuoteToASCII(out), err)
 		toks := tokenizeTS(src)
 		for _, tk := range toks {
-			_, _ = fmt.Fprintf(h, "%s:%q:%d;", tk.kind, tk.text, tk.pos)
+			_, _ = fmt.Fprintf(h, "%s:%s:%d;", tk.kind, strconv.QuoteToASCII(tk.text), tk.pos)
 		}
 		cases++
 	}
 	got := hex.EncodeToString(h.Sum(nil))
-	// Computed with the round-116 stripper (export of 5062f755e) over the same corpus.
-	const want = "656fca88738c68d51afecb8f53b3eb85eb27a383d21c27d0f90fc3e1a981baec"
+	// Computed with the round-116 stripper (export of 5062f755e) over the same
+	// corpus. The text is quoted with QuoteToASCII: %q prints a rune as itself
+	// when the release's Unicode tables call it printable (U+32600 is not on
+	// Go 1.26, is on Go 1.27), which would make the digest depend on the Go
+	// release.
+	const want = "5f7a5d13dbbc14262d52a52795e2dc311bc3f33082855fc305c34b4c1e683917"
 	if got != want {
 		t.Fatalf("stripper output / tokens differ from the previous stripper over %d cases: digest %s", cases, got)
 	}

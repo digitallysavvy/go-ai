@@ -20,6 +20,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
+	"github.com/digitallysavvy/go-ai/pkg/internal/ptrloop"
 )
 
 // collectActionableErrors reports the schema violations of value the way TS
@@ -798,6 +799,11 @@ func (st *ajvViewState) viewCoercedKeys(t map[string]interface{}) (interface{}, 
 // value when one panicked (the rule: ajvCallerPanic).
 func ajvMarshal(v interface{}) (b []byte, ok bool, pv interface{}, panicked bool) {
 	var err error
+	// A value that reaches itself through pointers alone is an error from
+	// encoding/json up to Go 1.26; Go 1.27's encoder would not stop on it.
+	if ptrloop.Check(v) != nil {
+		return nil, false, nil, false
+	}
 	if f := guard.Call("MarshalJSON", func() { b, err = json.Marshal(v) }); f != nil {
 		ajvCallerPanic(f)
 		return nil, false, f.Value, true

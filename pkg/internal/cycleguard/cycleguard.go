@@ -22,7 +22,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"unicode"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 )
 
 // MaxDepth bounds the nesting of a walk. A value nested deeper is reported as
@@ -344,10 +345,7 @@ func computeJSONFields(t reflect.Type) [][]int {
 				if tag == "-" {
 					continue
 				}
-				name, _, _ := strings.Cut(tag, ",")
-				if !validJSONTagName(name) {
-					name = ""
-				}
+				name := jsontag.Name(tag)
 				index := make([]int, len(f.index)+1)
 				copy(index, f.index)
 				index[len(f.index)] = i
@@ -462,21 +460,6 @@ func indexLess(a, b []int) bool {
 }
 
 // validJSONTagName is encoding/json isValidTag: a tag name with other
-// characters is ignored and the Go field name is used.
-func validJSONTagName(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, c := range s {
-		switch {
-		case strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", c):
-		case !unicode.IsLetter(c) && !unicode.IsDigit(c):
-			return false
-		}
-	}
-	return true
-}
-
 // leaf reports whether the encoder (json or fmt) hands rv to a method of its
 // own instead of walking into it.
 func (w *cycleWalk) leaf(rv reflect.Value) bool {

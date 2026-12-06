@@ -62,11 +62,18 @@ var update = flag.Bool("perfgate.update", false, "rewrite the perfgate baseline 
 
 // Entry is one baseline row: operation cost in the plain build and under the
 // race detector.
+//
+// JSONv2, when set, holds the numbers of a build whose encoding/json runs on
+// encoding/json/v2 (Go 1.27, or GOEXPERIMENT=jsonv2): the standard encoder
+// allocates differently there, and a path that encodes through it costs what
+// the encoder costs. Only such a build reads it; a row that costs the same on
+// both has none.
 type Entry struct {
 	Allocs     float64 `json:"allocs"`
 	Bytes      float64 `json:"bytes"`
 	RaceAllocs float64 `json:"raceAllocs"`
 	RaceBytes  float64 `json:"raceBytes"`
+	JSONv2     *Entry  `json:"jsonv2,omitempty"`
 }
 
 // Sample is the measured cost of one operation.
@@ -186,6 +193,15 @@ func mode() string {
 }
 
 func entryFor(e Entry) (allocs, bytes float64) {
+	return entryForBuild(e, StdJSONv2)
+}
+
+// entryForBuild is entryFor for a build whose encoder is (v2) or is not on
+// encoding/json/v2.
+func entryForBuild(e Entry, v2 bool) (allocs, bytes float64) {
+	if v2 && e.JSONv2 != nil {
+		e = *e.JSONv2
+	}
 	if RaceEnabled {
 		return e.RaceAllocs, e.RaceBytes
 	}
@@ -193,11 +209,46 @@ func entryFor(e Entry) (allocs, bytes float64) {
 }
 
 func setEntry(e *Entry, s Sample) {
+	if StdJSONv2 {
+		setJSONv2(e, s)
+		return
+	}
 	if RaceEnabled {
 		e.RaceAllocs, e.RaceBytes = s.Allocs, s.Bytes
 	} else {
 		e.Allocs, e.Bytes = s.Allocs, s.Bytes
 	}
+}
+
+// setJSONv2 records s for a build on encoding/json/v2 without touching the
+// numbers of the other builds: a measurement the row's own numbers already
+// hold (within the gate's limits) leaves no override, so a path the encoder
+// does not change keeps one set of numbers.
+func setJSONv2(e *Entry, s Sample) {
+	base := *e
+	base.JSONv2 = nil
+	over := base
+	if e.JSONv2 != nil {
+		over = *e.JSONv2
+	}
+	baseA, baseB := entryForBuild(base, false)
+	if s.Allocs <= allocLimit(baseA) && !(baseA >= 20 && s.Allocs < baseA*0.7) {
+		s.Allocs = baseA
+	}
+	if s.Bytes <= byteLimit(baseB) && !(baseB >= 20 && s.Bytes < baseB*0.7) {
+		s.Bytes = baseB
+	}
+	if RaceEnabled {
+		over.RaceAllocs, over.RaceBytes = s.Allocs, s.Bytes
+	} else {
+		over.Allocs, over.Bytes = s.Allocs, s.Bytes
+	}
+	over.JSONv2 = nil
+	if over == base {
+		e.JSONv2 = nil
+		return
+	}
+	e.JSONv2 = &over
 }
 
 // Check runs the operation f and fails when its allocations or bytes per call

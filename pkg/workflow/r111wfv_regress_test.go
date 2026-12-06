@@ -61,7 +61,9 @@ func TestR111wfvUnencodableIsAnIssue(t *testing.T) {
 		{"array-key", map[[2]int]string{{1, 2}: "a"}, "map[[2]int]string"},
 		{"text-key-error", map[r111wfvTextErrKey]int{{"a"}: 1}, "map[workflow.r111wfvTextErrKey]int"},
 		{"bad-number", json.Number("x"), "json.Number"},
-		{"bad-raw", json.RawMessage(`{"a":`), "json.RawMessage"},
+		// json.RawMessage is an alias of jsontext.Value on Go 1.27: %T names the
+		// type the running release has.
+		{"bad-raw", json.RawMessage(`{"a":`), fmt.Sprintf("%T", json.RawMessage(nil))},
 		{"marshal-error", r110wfvErrMarshaler{}, "workflow.r110wfvErrMarshaler"},
 		{"invalid-json", r111wfvInvalidJSON{}, "workflow.r111wfvInvalidJSON"},
 		{"marshal-panic", r110wfvPanicMarshaler{}, "workflow.r110wfvPanicMarshaler"},

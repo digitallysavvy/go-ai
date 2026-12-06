@@ -40,7 +40,7 @@ var r115integNoCallerValue = map[string]map[string]string{
 	"harness/spec.go":                    {"MarshalJSON": "Prompt text, filtering lists and warning records are SDK strings"},
 	"provider/extraction_model.go":       {"MarshalJSON": "SDK source records (strings); the answer value goes through StdMarshalRecovering"},
 	"tui/renderer.go":                    {"orderedInputTree": "a tree decoded from JSON text"},
-	"workflow/serializable_schema.go":    {"MarshalJSON": "serializable tool definitions (SDK records)", "marshalCatching": "recovers itself", "jsonString": "reached only through ajvJSONString, which recovers"},
+	"workflow/serializable_schema.go":    {"MarshalJSON": "serializable tool definitions (SDK records)", "marshalCatching": "recovers itself", "jsonString": "reached only through ajvJSONString, which recovers", "marshalChecked": "reached only through ajvMarshal and jsonString, which recover"},
 }
 
 func TestR114revcoreCallerValueSitesRecover(t *testing.T) {

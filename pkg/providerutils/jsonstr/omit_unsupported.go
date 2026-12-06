@@ -8,11 +8,10 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
-	"strings"
 	"sync"
-	"unicode"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 )
 
 // StdMarshalOmittingUnsupported is encoding/json's Marshal (HTML characters
@@ -289,6 +288,9 @@ func omitEncode(buf *bytes.Buffer, v reflect.Value) (omit bool, err error) {
 
 // mapKeyKindOK reports whether encoding/json can use a map key of type k.
 func mapKeyKindOK(k reflect.Type) bool {
+	if mapKeysViaEncoder {
+		return true // encoding/json answers per key (mapKeyString)
+	}
 	switch k.Kind() {
 	case reflect.String, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
@@ -313,6 +315,9 @@ func mapKeyString(k reflect.Value) (string, error) {
 		return strconv.FormatInt(k.Int(), 10), nil
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		return strconv.FormatUint(k.Uint(), 10), nil
+	}
+	if mapKeysViaEncoder {
+		return mapKeyFromEncoder(k)
 	}
 	return "", &json.UnsupportedTypeError{Type: k.Type()}
 }
@@ -385,10 +390,7 @@ func structFields(t reflect.Type) []fieldInfo {
 		if tag == "-" {
 			continue
 		}
-		name, opts, _ := strings.Cut(tag, ",")
-		if !isValidTag(name) {
-			name = "" // encoding/json ignores a name it cannot use
-		}
+		name := jsontag.Name(tag) // "" when encoding/json cannot use the name
 		if f.Anonymous {
 			ft := f.Type
 			if ft.Kind() == reflect.Pointer {
@@ -408,23 +410,20 @@ func structFields(t reflect.Type) []fieldInfo {
 		if info.name == "" {
 			info.name = f.Name
 		}
-		for _, o := range strings.Split(opts, ",") {
-			switch o {
-			case "omitempty":
-				info.omitEmpty = true
-			case "omitzero":
-				info.omitZero = true
-			case "string":
-				qt := f.Type
-				if qt.Name() == "" && qt.Kind() == reflect.Pointer {
-					qt = qt.Elem() // encoding/json follows an unnamed pointer type only
-				}
-				switch qt.Kind() {
-				case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-					reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
-					reflect.Float32, reflect.Float64, reflect.String:
-					info.quoted = true
-				}
+		info.omitEmpty = jsontag.HasOption(tag, "omitempty")
+		info.omitZero = jsontag.HasOption(tag, "omitzero")
+		if jsontag.HasOption(tag, "string") {
+			qt := f.Type
+			// Up to Go 1.26 encoding/json follows an unnamed pointer type
+			// only; Go 1.27 follows any pointer type.
+			if qt.Kind() == reflect.Pointer && (qt.Name() == "" || jsontag.StdV2) {
+				qt = qt.Elem()
+			}
+			switch qt.Kind() {
+			case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+				reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+				reflect.Float32, reflect.Float64, reflect.String:
+				info.quoted = true
 			}
 		}
 		byName[info.name] = append(byName[info.name], info)
@@ -496,7 +495,7 @@ func jsonCandidateFields(t reflect.Type, prefix []int, onPath map[reflect.Type]b
 		if ft.Kind() != reflect.Struct || onPath[ft] {
 			continue
 		}
-		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); isValidTag(name) {
+		if jsontag.Name(f.Tag.Get("json")) != "" {
 			continue
 		}
 		onPath[ft] = true
@@ -549,21 +548,6 @@ func isZeroValue(v reflect.Value) bool {
 		return v.Addr().Interface().(isZeroer).IsZero()
 	}
 	return v.IsZero()
-}
-
-// isValidTag is encoding/json's test of a struct tag name.
-func isValidTag(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, c := range s {
-		switch {
-		case strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", c):
-		case !unicode.IsLetter(c) && !unicode.IsDigit(c):
-			return false
-		}
-	}
-	return true
 }
 
 // marshalerOwnsValue reports whether encoding/json encodes fv with the type's

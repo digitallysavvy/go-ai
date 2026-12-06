@@ -2549,9 +2549,69 @@ func stableJSONString(v interface{}) string {
 	normalized := normalizeForStableJSON(v)
 	data, err := jsonstr.Marshal(normalized)
 	if err != nil {
+		// Go 1.27's encoder stops at 10,000 levels of nesting (earlier
+		// releases have no limit): the walk below writes the same text for
+		// such a value, so two deep calls still have two keys.
+		var b strings.Builder
+		if writeStableJSON(&b, normalized) {
+			return b.String()
+		}
 		return "null"
 	}
 	return string(data)
+}
+
+// writeStableJSON writes the JSON text jsonstr.Marshal writes for a value
+// normalizeForStableJSON returned (maps with string keys, slices and scalars),
+// without a limit on the nesting; it reports false for any other value.
+func writeStableJSON(b *strings.Builder, v interface{}) bool {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		b.WriteByte('{')
+		for i, k := range keys {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			if !writeStableJSON(b, k) {
+				return false
+			}
+			b.WriteByte(':')
+			if !writeStableJSON(b, x[k]) {
+				return false
+			}
+		}
+		b.WriteByte('}')
+		return true
+	case []interface{}:
+		if x == nil {
+			b.WriteString("null")
+			return true
+		}
+		b.WriteByte('[')
+		for i, e := range x {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			if !writeStableJSON(b, e) {
+				return false
+			}
+		}
+		b.WriteByte(']')
+		return true
+	case nil, string, bool, float64, float32, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, json.Number:
+		text, err := jsonstr.Marshal(x)
+		if err != nil {
+			return false
+		}
+		b.Write(text)
+		return true
+	}
+	return false
 }
 
 func normalizeForStableJSON(v interface{}) interface{} {

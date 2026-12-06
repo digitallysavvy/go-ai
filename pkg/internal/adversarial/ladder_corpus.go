@@ -1,6 +1,7 @@
 package adversarial
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -288,12 +289,29 @@ func CorpusSchema(seed int64) (schema map[string]any, value any) {
 // CorpusDigest is the line text of one result: the SHA-256 prefix of its JSON
 // form (or "unmarshalable" plus the error) and the error of the call.
 func CorpusDigest(result any, err error) string {
+	return corpusDigest(result, err, false)
+}
+
+// CorpusDigestEscapedUTF8 is CorpusDigest for a result whose JSON text may
+// carry a string with invalid UTF-8: encoding/json writes the escape \ufffd for
+// it up to Go 1.26 and the character U+FFFD from Go 1.27 on, two texts of one
+// JSON value, so the digest is taken over the text with the character written
+// as the escape. Use it only where no result holds a valid U+FFFD (the golden
+// of the package was made on Go 1.26, where the two would differ).
+func CorpusDigestEscapedUTF8(result any, err error) string {
+	return corpusDigest(result, err, true)
+}
+
+func corpusDigest(result any, err error, escapeFFFD bool) string {
 	text := "nil"
 	if result != nil {
-		b, merr := json.Marshal(result)
+		b, merr := marshal(result)
 		if merr != nil {
 			text = "unmarshalable:" + merr.Error()
 		} else {
+			if escapeFFFD {
+				b = bytes.ReplaceAll(b, []byte("\uFFFD"), []byte(`\ufffd`))
+			}
 			sum := sha256.Sum256(b)
 			text = hex.EncodeToString(sum[:8]) + fmt.Sprintf("/%d", len(b))
 		}
