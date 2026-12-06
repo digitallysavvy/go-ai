@@ -12,8 +12,6 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
-const tsPU = "packages/provider-utils/src/"
-
 func TestTSEncodePathSegment(t *testing.T) {
 	for _, tc := range []struct{ value, expected string }{
 		{"job-123", "job-123"},

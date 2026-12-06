@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
-	"github.com/digitallysavvy/go-ai/pkg/providers/callerclient"
+	"github.com/digitallysavvy/go-ai/pkg/providers/internal/callerclient"
 )
 
 // The image flow (generation request, then the image download from the

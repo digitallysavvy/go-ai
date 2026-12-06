@@ -78,8 +78,7 @@ func (c *hermeticTransport) counts() (sent, denied int) {
 // transport for the test: a request that bypasses the caller's client reaches it,
 // fails the test and never leaves the machine.
 type processRefuser struct {
-	t    *testing.T
-	base http.RoundTripper
+	t *testing.T
 }
 
 func (p processRefuser) RoundTrip(r *http.Request) (*http.Response, error) {

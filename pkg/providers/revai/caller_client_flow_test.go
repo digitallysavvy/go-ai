@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
-	"github.com/digitallysavvy/go-ai/pkg/providers/callerclient"
+	"github.com/digitallysavvy/go-ai/pkg/providers/internal/callerclient"
 )
 
 // The whole job flow (submit, a pending status poll, the transcribed poll, the

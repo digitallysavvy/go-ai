@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
-	"github.com/digitallysavvy/go-ai/pkg/providers/callerclient"
+	"github.com/digitallysavvy/go-ai/pkg/providers/internal/callerclient"
 )
 
 // The video flow (express request, the input upload to the presigned URL on the

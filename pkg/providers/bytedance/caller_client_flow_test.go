@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
-	"github.com/digitallysavvy/go-ai/pkg/providers/callerclient"
+	"github.com/digitallysavvy/go-ai/pkg/providers/internal/callerclient"
 )
 
 // The whole video flow (start, a pending status poll, the completed poll) is

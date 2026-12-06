@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/digitallysavvy/go-ai/pkg/providers/callerclient"
+	"github.com/digitallysavvy/go-ai/pkg/providers/internal/callerclient"
 )
 
 // The result poll of the transcription job is a same-origin request to the
