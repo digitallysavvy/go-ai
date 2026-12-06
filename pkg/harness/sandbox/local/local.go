@@ -40,8 +40,10 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -331,8 +333,19 @@ func (s *Session) environment(extra map[string]string) []string {
 	return env
 }
 
-// Spawn starts a command in its own process group.
+// Spawn starts a command in its own process group. Stopping it (Kill, Stop,
+// Destroy, the end of ctx) kills the whole group while the shell is not reaped;
+// the shell is reaped as soon as it exits, so a child that outlives it is out of
+// reach (signalling -pgid after the reap could hit an unrelated group).
 func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxProcess, error) {
+	return s.spawn(ctx, opts, nil)
+}
+
+// spawn is Spawn. A non-nil gate holds the reap of the shell (its zombie keeps
+// the group id reserved and the group reachable) until gate is closed: Run
+// closes it after it drained the output, so a stop that comes while a child the
+// shell left behind holds the pipes still ends the whole group.
+func (s *Session) spawn(ctx context.Context, opts providerutils.SandboxProcessOptions, gate <-chan struct{}) (providerutils.SandboxProcess, error) {
 	s.mu.Lock()
 	stopped := s.stopped
 	s.mu.Unlock()
@@ -342,7 +355,6 @@ func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 	cmd := exec.Command(s.shell, "-c", opts.Command)
 	cmd.Dir = s.resolve(opts.WorkingDirectory)
 	cmd.Env = s.environment(opts.Env)
-	setProcessGroup(cmd)
 	// os.Pipe (not StdoutPipe): Wait runs concurrently with readers and must
 	// not close the read ends before all output is consumed.
 	stdoutR, stdoutW, err := os.Pipe()
@@ -370,7 +382,7 @@ func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 		}
 		stdin = w
 	}
-	startErr := cmd.Start()
+	proc, startErr := procgroup.Start(cmd)
 	_ = stdoutW.Close()
 	_ = stderrW.Close()
 	if startErr != nil {
@@ -379,7 +391,7 @@ func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 		return nil, startErr
 	}
 	stdout, stderr := io.Reader(stdoutR), io.Reader(stderrR)
-	p := &process{cmd: cmd, stdout: stdout, stderr: stderr, done: make(chan struct{}), exitCode: 1}
+	p := &process{cmd: cmd, proc: proc, stdout: stdout, stderr: stderr, done: make(chan struct{}), exitCode: 1}
 	var handle providerutils.SandboxProcess = p
 	if stdin != nil {
 		handle = &writableProcess{process: p, stdin: stdin}
@@ -393,22 +405,21 @@ func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 		// see this process, so kill it here.
 		_ = p.Kill()
 	}
-	go func() {
-		select {
-		case <-ctx.Done():
-			_ = p.Kill()
-		case <-p.done:
-		}
-	}()
+	proc.KillOnDone(ctx)
 	go func() {
 		<-p.done
 		s.mu.Lock()
 		delete(s.procs, p)
 		s.mu.Unlock()
 	}()
-	go p.wait(ctx)
+	go p.wait(ctx, gate)
 	return handle, nil
 }
+
+// pipeGrace is how long Run waits, after its ctx is done or the process was
+// killed, for the output pipes to reach EOF before it closes them: a process
+// that left the group (setsid) can hold them for ever.
+const pipeGrace = 500 * time.Millisecond
 
 // Run runs a command to completion and collects its output.
 func (s *Session) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
@@ -420,38 +431,59 @@ func (s *Session) Run(ctx context.Context, opts providerutils.SandboxProcessOpti
 	// Run ignores Stdin (SandboxProcessOptions): a kept-open stdin would
 	// leave a command that reads it waiting forever.
 	opts.Stdin = false
-	proc, err := s.Spawn(ctx, opts)
+	gate := make(chan struct{})
+	handle, err := s.spawn(ctx, opts, gate)
 	if err != nil {
 		return providerutils.SandboxRunResult{}, err
 	}
+	proc := handle.(*process)
 	if opts.MaxOutputLength != 0 {
-		return s.runBounded(proc, opts.MaxOutputLength)
+		stdout, _ := providerutils.NewTextOutputCapture(opts.MaxOutputLength)
+		stderr, _ := providerutils.NewTextOutputCapture(opts.MaxOutputLength)
+		result, err := s.drain(ctx, proc, gate, stdout, stderr)
+		return providerutils.SandboxRunResult{
+			Stdout: stdout.Text(), Stderr: stderr.Text(), ExitCode: result.ExitCode,
+			StdoutLength: stdout.Length(), StderrLength: stderr.Length(),
+		}, err
 	}
 	var stdout, stderr bytes.Buffer
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); _, _ = io.Copy(&stdout, proc.Stdout()) }()
-	go func() { defer wg.Done(); _, _ = io.Copy(&stderr, proc.Stderr()) }()
-	wg.Wait()
-	result, err := proc.Wait()
+	result, err := s.drain(ctx, proc, gate, &stdout, &stderr)
 	return providerutils.SandboxRunResult{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: result.ExitCode}, err
 }
 
-// runBounded finishes Run for opts.MaxOutputLength (TS 1d2c2ff2e4): each
-// stream keeps only its prefix and the original lengths come back with it.
-func (s *Session) runBounded(proc providerutils.SandboxProcess, limit int64) (providerutils.SandboxRunResult, error) {
-	stdout, _ := providerutils.NewTextOutputCapture(limit)
-	stderr, _ := providerutils.NewTextOutputCapture(limit)
+// drain copies the process's output until both pipes end, then waits for it.
+// While the output is drained the exited shell stays unreaped (gate), so a stop
+// (ctx done, Kill, Stop) still reaches the whole group, also a child that holds
+// the pipes after the shell exited. Once ctx is done or the process was killed,
+// pipes that a process outside the group still holds are closed after pipeGrace.
+func (s *Session) drain(ctx context.Context, p *process, gate chan struct{}, stdout, stderr io.Writer) (providerutils.SandboxProcessResult, error) {
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { defer wg.Done(); _, _ = io.Copy(stdout, proc.Stdout()) }()
-	go func() { defer wg.Done(); _, _ = io.Copy(stderr, proc.Stderr()) }()
+	go func() { defer wg.Done(); _, _ = io.Copy(stdout, p.stdout) }()
+	go func() { defer wg.Done(); _, _ = io.Copy(stderr, p.stderr) }()
+	copied := make(chan struct{})
+	go func() {
+		select {
+		case <-copied:
+			return
+		case <-ctx.Done():
+		case <-p.proc.Killed():
+		}
+		select {
+		case <-copied:
+			return
+		case <-time.After(pipeGrace):
+		}
+		for _, r := range []io.Reader{p.stdout, p.stderr} {
+			if c, ok := r.(io.Closer); ok {
+				_ = c.Close()
+			}
+		}
+	}()
 	wg.Wait()
-	result, err := proc.Wait()
-	return providerutils.SandboxRunResult{
-		Stdout: stdout.Text(), Stderr: stderr.Text(), ExitCode: result.ExitCode,
-		StdoutLength: stdout.Length(), StderrLength: stderr.Length(),
-	}, err
+	close(copied)
+	close(gate)
+	return p.Wait()
 }
 
 // ReadFile opens a file; nil when it does not exist.
@@ -653,6 +685,7 @@ func (r restricted) WriteTextFile(ctx context.Context, o providerutils.SandboxWr
 
 type process struct {
 	cmd    *exec.Cmd
+	proc   *procgroup.Proc
 	stdout io.Reader
 	stderr io.Reader
 
@@ -665,8 +698,8 @@ type process struct {
 	killErr  error
 }
 
-func (p *process) wait(ctx context.Context) {
-	err := p.cmd.Wait()
+func (p *process) wait(ctx context.Context, gate <-chan struct{}) {
+	err := p.proc.ReapAfter(false, gate)
 	// Same mapping as the TS reference sandbox (local-sandbox.ts): the
 	// process's own exit code; for a signal-killed process 128 + 1 (Node
 	// reports the signal as a string, so its `typeof signal === 'number'`
@@ -716,7 +749,8 @@ func (p *process) Wait() (providerutils.SandboxProcessResult, error) {
 	return providerutils.SandboxProcessResult{ExitCode: p.exitCode}, p.waitErr
 }
 
-// Kill terminates the whole process group. Safe to call more than once.
+// Kill terminates the whole process group (while the shell is not reaped). Safe
+// to call more than once.
 func (p *process) Kill() error {
 	p.killOnce.Do(func() {
 		p.mu.Lock()
@@ -725,7 +759,7 @@ func (p *process) Kill() error {
 		if exited || p.cmd.Process == nil {
 			return
 		}
-		p.killErr = killProcessGroup(p.cmd)
+		p.proc.Kill()
 	})
 	return p.killErr
 }

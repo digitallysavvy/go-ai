@@ -74,11 +74,19 @@ func TestR120confAPOSTResponseBodyFaultMatrix(t *testing.T) {
 				var closes atomic.Int32
 				var mu sync.Mutex
 				var reported int
+				firstReport := make(chan struct{})
 				body := &r120confABody{readFault: rf.fire, closeFault: cf.fire, closes: &closes, closed: make(chan struct{})}
 				tr := NewHTTPTransport(HTTPTransportConfig{
 					URL:       "http://localhost:9999/mcp",
 					SSEClient: r120confAClient{mk: func() io.ReadCloser { return body }},
-					OnError:   func(error) { mu.Lock(); reported++; mu.Unlock() },
+					OnError: func(error) {
+						mu.Lock()
+						reported++
+						if reported == 1 {
+							close(firstReport)
+						}
+						mu.Unlock()
+					},
 				})
 				if err := tr.Connect(context.Background()); err != nil {
 					t.Fatal(err)
@@ -93,6 +101,18 @@ func TestR120confAPOSTResponseBodyFaultMatrix(t *testing.T) {
 				case <-body.closed:
 				case <-time.After(60 * time.Second): // failure net only
 					t.Fatal("HANG: the body was never closed")
+				}
+				// body.closed is closed when the body's Close STARTS, before its
+				// fault is thrown and reported; the transport drops a callback that
+				// would run once its Close has begun (by design), so a Close that
+				// races the report loses it. Close only after the report (the
+				// reader's own end: it reports, then marks itself done).
+				if rf.fire != nil || cf.fire != nil {
+					select {
+					case <-firstReport:
+					case <-time.After(60 * time.Second): // failure net only
+						t.Fatal("HANG: the fault was never reported")
+					}
 				}
 				done := make(chan struct{})
 				go func() { _ = tr.Close(); close(done) }()

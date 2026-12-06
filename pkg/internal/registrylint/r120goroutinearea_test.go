@@ -24,6 +24,7 @@ import (
 // reach caller code, each with the reason.
 var r120GoroutineExempt = map[string]string{
 	"internal/guard":          "the guard itself: the one place a goroutine for caller code is started",
+	"internal/procgroup":      "KillOnDone starts one goroutine that waits on ctx.Done() (the channel is read before the go statement), and Reap reads ctx.Err() of the ctx given to KillOnDone before it reaps (both: the context rule of the error-handling docs covers a ctx whose Done panics, as exec.CommandContext did) and then calls Proc.Kill, SDK code; no other caller value is used",
 	"internal/cycleguard":     "PanicText runs the print of a recovered value on a helper goroutine that recovers and always closes its done",
 	"internal/faultcell":      "test support (imports testing): runs child processes and test-supplied faults; imported by tests only",
 	"internal/adversarial":    "test support: runs test-supplied models / callbacks; imported by tests and the other test-support packages only",

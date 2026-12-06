@@ -115,11 +115,17 @@ func (s Snap) Settled(t testing.TB) {
 	}
 }
 
-// Wait polls up to d and returns the stacks still left (nil: none).
+// Wait polls up to d and returns the stacks still left (nil: none). Each poll
+// that still sees a goroutine runs a collection first: a goroutine bound to the
+// cleanup of an object the test dropped (guard.Worker's loop ends through
+// runtime.AddCleanup) only ends once the collector ran, and in a process that
+// already ran minutes of heavy tests the heap goal is so high that no automatic
+// cycle comes within the wait (a CI flake of round 120).
 func (s Snap) Wait(d time.Duration) []string {
 	deadline := time.Now().Add(d)
 	left := s.Started()
 	for len(left) > 0 && time.Now().Before(deadline) {
+		runtime.GC()
 		time.Sleep(20 * time.Millisecond)
 		left = s.Started()
 	}

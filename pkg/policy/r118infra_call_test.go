@@ -3,6 +3,7 @@ package policy
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -99,8 +100,16 @@ func TestR118infraPolicyCallOutcomeMatrix(t *testing.T) {
 	}
 	for _, o := range outs {
 		o := o
+		// An answer that must count gets a deadline no loaded machine can miss
+		// (a 2 ms one flaked on CI: the answer is denied when the scheduler
+		// delays it past the deadline, by design); the outcomes that wait for the
+		// deadline keep the short one.
+		timeout := time.Hour
+		if strings.HasPrefix(o.name, "late") {
+			timeout = time.Millisecond * 2
+		}
 		for i := 0; i < 20; i++ {
-			c := newPolicyCaller(r117policyClient(func(ctx context.Context, _ string, _ any) (any, error) { return o.fn(ctx) }), "p", time.Millisecond*2, 0)
+			c := newPolicyCaller(r117policyClient(func(ctx context.Context, _ string, _ any) (any, error) { return o.fn(ctx) }), "p", timeout, 0)
 			res, err := c.call(context.Background(), 1)
 			if (err == nil) != o.wantOK {
 				t.Fatalf("%s: err=%v res=%v wantOK=%v", o.name, err, res, o.wantOK)

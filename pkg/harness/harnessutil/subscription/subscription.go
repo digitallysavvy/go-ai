@@ -15,8 +15,10 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -52,16 +54,24 @@ func (b *CappedBuffer) Write(p []byte) (int, error) {
 // String returns the collected output.
 func (b *CappedBuffer) String() string { return b.buf.String() }
 
+// runGrace bounds how long a runner waits, after the command exited or was
+// killed, for output pipes that a process outside its process group (one that
+// called setsid) still holds open.
+const runGrace = 500 * time.Millisecond
+
 // RunCapped runs the command newCmd builds (it must use the ctx it is given
 // with exec.CommandContext) and collects at most MaxBuffer bytes of stdout. A
 // child that writes more is killed and the call fails, like Node's execFile.
+// The command runs in its own process group and the whole group is killed when
+// ctx ends, the output limit is hit, or the command exits (what it left
+// behind): a child of the command cannot outlive the call.
 func RunCapped(ctx context.Context, newCmd func(ctx context.Context) *exec.Cmd) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := newCmd(ctx)
 	stdout := &CappedBuffer{Limit: MaxBuffer, OnOverflow: cancel}
 	cmd.Stdout = stdout
-	err := cmd.Run()
+	err := procgroup.Run(ctx, cmd, runGrace)
 	if err == nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
@@ -240,7 +250,7 @@ var ExecFileInput ExecFileInputFunc = func(ctx context.Context, name string, arg
 	cmd.Stdin = strings.NewReader(input)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := procgroup.Run(ctx, cmd, runGrace); err != nil {
 		if msg := stderr.String(); msg != "" {
 			return errors.New(msg)
 		}
