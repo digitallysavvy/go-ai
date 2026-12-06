@@ -487,7 +487,7 @@ func (m *ImageModel) pollImagePredictionOnce(ctx context.Context, current replic
 		}
 		pollURL = m.provider.baseURL() + "/predictions/" + providerutils.EncodePathSegment(current.ID)
 	}
-	dl := fileutil.TrustedOriginDownloadOptions(m.provider.baseURL(), m.provider.client.HTTPClient().Transport)
+	dl := fileutil.TrustedOriginDownloadOptions(m.provider.baseURL(), m.provider.client.HTTPClient())
 	dl.Headers = m.provider.credentialedHeaders(pollURL, callHeaders)
 	polled, err := fileutil.PollJSON(ctx, pollURL, dl, nil)
 	if err != nil {
@@ -624,7 +624,7 @@ func (m *ImageModel) convertResponse(ctx context.Context, prediction replicateIm
 // SSRF-validated (same-origin with the base URL exempt) and no credentials
 // are sent.
 func (m *ImageModel) downloadImage(ctx context.Context, url string) ([]byte, string, error) {
-	opts := fileutil.TrustedOriginDownloadOptions(m.provider.baseURL(), m.provider.client.HTTPClient().Transport)
+	opts := fileutil.TrustedOriginDownloadOptions(m.provider.baseURL(), m.provider.client.HTTPClient())
 	opts.Timeout = fileutil.NoTimeout // TS getFromApi sets no timeout
 	res, err := fileutil.DownloadWithMetadata(ctx, url, opts)
 	if err != nil {

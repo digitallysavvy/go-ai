@@ -141,7 +141,7 @@ func (m *ImageModel) doCompat(ctx context.Context, opts *provider.ImageGenerateO
 		if d.URL == nil {
 			return nil, providererrors.NewProviderError(m.Provider(), 0, "", "Expected url in the image response", nil)
 		}
-		dlOpts := fileutil.TrustedOriginDownloadOptions(m.provider.config.BaseURL, m.provider.client.HTTPClient().Transport)
+		dlOpts := fileutil.TrustedOriginDownloadOptions(m.provider.config.BaseURL, m.provider.client.HTTPClient())
 		// TS resolves config.headers() inside the call: an APIKeyFunc gets
 		// the caller's ctx, once per download, and its error fails the call.
 		providerHeaders, err := m.provider.client.RequestHeadersCtx(ctx)

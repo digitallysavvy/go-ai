@@ -305,7 +305,7 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 	if err != nil {
 		return nil, err
 	}
-	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.config.BaseURL, m.prov.client.HTTPClient().Transport)
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.config.BaseURL, m.prov.client.HTTPClient())
 	downloadOpts.Headers = internalhttp.MergeHeaders(providerHeaders, opts.Headers)
 
 	pollURL := m.prov.config.BaseURL + "/contents/generations/tasks/" + providerutils.EncodePathSegment(operation.TaskID)

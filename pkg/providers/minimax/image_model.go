@@ -251,7 +251,7 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 	for _, image := range successful {
 		// TS getFromApi({validateUrl: true, trustedOrigin: baseURL}) without
 		// headers: no credentials go to the image host.
-		result, err := fileutil.DownloadWithMetadata(ctx, *image.url, fileutil.TrustedOriginDownloadOptions(m.prov.imageBaseURL, m.prov.imageClient.HTTPClient().Transport))
+		result, err := fileutil.DownloadWithMetadata(ctx, *image.url, fileutil.TrustedOriginDownloadOptions(m.prov.imageBaseURL, m.prov.imageClient.HTTPClient()))
 		if err != nil {
 			// TS getFromApi handleFetchError: a network failure is the
 			// retryable "Cannot connect to API" error.

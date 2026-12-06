@@ -607,7 +607,7 @@ func (m *ImageModel) downloadImage(ctx context.Context, url string) ([]byte, err
 	if baseURL == "" {
 		baseURL = defaultBaseURL
 	}
-	opts := fileutil.TrustedOriginDownloadOptions(baseURL, m.provider.client.HTTPClient().Transport)
+	opts := fileutil.TrustedOriginDownloadOptions(baseURL, m.provider.client.HTTPClient())
 	opts.Timeout = fileutil.NoTimeout // TS getFromApi sets no timeout
 	res, err := fileutil.DownloadWithMetadata(ctx, url, opts)
 	// TS getFromApi handleFetchError: a network failure is the retryable

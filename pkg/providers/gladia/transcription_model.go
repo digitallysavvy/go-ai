@@ -529,7 +529,7 @@ func gladiaAudioExtension(mimeType string) string {
 // final TranscriptionResult.Response.Headers).
 func (m *TranscriptionModel) pollResult(ctx context.Context, resultURL string, headers map[string]string, pollInterval, pollTimeout time.Duration) (map[string]interface{}, map[string]string, error) {
 	trustedOrigin := m.provider.config.BaseURL
-	pollOpts := fileutil.TrustedOriginDownloadOptions(trustedOrigin, m.provider.client.HTTPClient().Transport)
+	pollOpts := fileutil.TrustedOriginDownloadOptions(trustedOrigin, m.provider.client.HTTPClient())
 	pollOpts.Headers = m.pollHeaders(resultURL, trustedOrigin, headers)
 
 	start := time.Now()

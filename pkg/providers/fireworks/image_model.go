@@ -329,11 +329,7 @@ func (m *ImageModel) pollAsyncResult(ctx context.Context, requestID string, call
 // configured base URL (never to a CDN or an attacker-named host).
 func (m *ImageModel) downloadImage(ctx context.Context, imageURL string, callHeaders ...map[string]string) (*types.ImageResult, error) {
 	baseURL := m.baseURL()
-	var trustedTransport http.RoundTripper
-	if c := m.provider.client.HTTPClient(); c != nil {
-		trustedTransport = c.Transport
-	}
-	dlOpts := fileutil.TrustedOriginDownloadOptions(baseURL, trustedTransport)
+	dlOpts := fileutil.TrustedOriginDownloadOptions(baseURL, m.provider.client.HTTPClient())
 	if fileutil.IsSameOrigin(imageURL, baseURL) {
 		// TS combineHeaders(await resolve(config.headers), headers): the
 		// provider's tagged headers (API key, custom headers and the

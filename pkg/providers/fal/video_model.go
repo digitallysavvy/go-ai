@@ -251,7 +251,7 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 		return nil, fmt.Errorf("fal: invalid operation reference: %w", err)
 	}
 
-	downloadOpts := fileutil.TrustedOriginDownloadOptions(op.SubmitURL, m.prov.client.HTTPClient().Transport)
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(op.SubmitURL, m.prov.client.HTTPClient())
 	// The status URL comes from the queue response body: the provider
 	// credentials (and call headers) are only sent when it is same-origin
 	// with the submit URL (TS credentialedOrigin: submitUrl).

@@ -74,7 +74,7 @@ func TestR88provcHTTPSDowngradeRedirectBlocked(t *testing.T) {
 		tr := &r88provcRedirectTransport{status: 307, locations: map[string]string{
 			"https://cdn.example.net/file": "http://self-hosted.example/file",
 		}}
-		opts := TrustedOriginDownloadOptions("http://self-hosted.example", tr)
+		opts := TrustedOriginDownloadOptions("http://self-hosted.example", &http.Client{Transport: tr})
 		opts.Transport = tr
 		opts.URLValidator = func(string) error { return nil }
 		_, err := Download(context.Background(), "https://cdn.example.net/file", opts)

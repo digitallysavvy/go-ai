@@ -161,7 +161,7 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	// Hops same-origin with the submit request URL skip the generic SSRF
 	// blocklist (which would otherwise reject the httptest loopback address
 	// used in tests); every other origin is still fully validated.
-	audioDownload, err := fileutil.DownloadWithMetadata(ctx, jsonResp.Audio.URL, fileutil.TrustedOriginDownloadOptions(requestPath, m.provider.client.HTTPClient().Transport))
+	audioDownload, err := fileutil.DownloadWithMetadata(ctx, jsonResp.Audio.URL, fileutil.TrustedOriginDownloadOptions(requestPath, m.provider.client.HTTPClient()))
 	if err == nil {
 		// TS createBinaryResponseHandler: a 204 / 205 has a null body.
 		err = fileutil.EmptyBinaryBodyError("fal", audioDownload.StatusCode, http.Header(audioDownload.Headers))

@@ -31,7 +31,7 @@ func r99provcUAServer(t *testing.T, status int) (*httptest.Server, *string) {
 // caller's user agent; download()'s `ai-sdk/<version>` tag is not sent.
 func TestR99provcTrustedOriginDownloadUserAgent(t *testing.T) {
 	srv, ua := r99provcUAServer(t, http.StatusOK)
-	opts := TrustedOriginDownloadOptions(srv.URL, srv.Client().Transport)
+	opts := TrustedOriginDownloadOptions(srv.URL, srv.Client())
 	opts.Headers = map[string]string{"User-Agent": "ai-sdk-fal/9"}
 	if _, err := DownloadWithMetadata(context.Background(), srv.URL+"/a", opts); err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestR99provcNoTimeoutDownloadOptionsNoSDKTag(t *testing.T) {
 func TestR99provcDownloadStatusCodeAndEmptyBody(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusNoContent, http.StatusResetContent} {
 		srv, _ := r99provcUAServer(t, status)
-		opts := TrustedOriginDownloadOptions(srv.URL, srv.Client().Transport)
+		opts := TrustedOriginDownloadOptions(srv.URL, srv.Client())
 		res, err := DownloadWithMetadata(context.Background(), srv.URL+"/a", opts)
 		if err != nil || res.StatusCode != status {
 			t.Fatalf("%d: res %+v err %v", status, res, err)

@@ -275,7 +275,7 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 		return nil, fmt.Errorf("replicate: invalid operation reference: %w", err)
 	}
 
-	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.baseURL(), m.prov.client.HTTPClient().Transport)
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.baseURL(), m.prov.client.HTTPClient())
 	// op.GetURL comes from a response body: only same-origin URLs get the
 	// provider credentials (TS credentialedOrigin: baseURL).
 	downloadOpts.Headers = m.prov.credentialedHeaders(op.GetURL, opts.Headers)

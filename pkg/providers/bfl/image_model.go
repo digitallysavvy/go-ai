@@ -830,7 +830,7 @@ func (m *ImageModel) getPollBody(ctx context.Context, pollURL string, headers ma
 	opts := fileutil.DefaultDownloadOptions()
 	opts.Timeout = fileutil.NoTimeout // TS getFromApi sets no timeout
 	opts.URLValidator = fileutil.TrustedURLValidator(isTrusted)
-	opts.Transport = fileutil.TrustRoutingTransport(isTrusted, nil, downloadTransport())
+	m.provider.routeThroughCallerClient(&opts, isTrusted)
 	if err := opts.URLValidator(resolvedURL); err != nil {
 		return nil, err
 	}
@@ -1008,7 +1008,7 @@ func (m *ImageModel) downloadImage(ctx context.Context, url string, headers map[
 	// through isTrusted rather than unconditionally also fixes the previous
 	// rejection of a self-hosted trusted base URL.
 	opts.URLValidator = fileutil.TrustedURLValidator(isTrusted)
-	opts.Transport = fileutil.TrustRoutingTransport(isTrusted, nil, downloadTransport())
+	m.provider.routeThroughCallerClient(&opts, isTrusted)
 	if err := opts.URLValidator(url); err != nil {
 		return nil, nil, err
 	}

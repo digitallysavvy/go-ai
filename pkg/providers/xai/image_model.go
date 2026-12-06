@@ -516,7 +516,7 @@ func (m *ImageModel) downloadImage(ctx context.Context, url, providerName string
 	// url comes from the response body: validated and DNS-pinned, with the
 	// configured base URL origin exempt (TS getFromApi validateUrl +
 	// trustedOrigin: baseURL).
-	res, err := fileutil.DownloadWithMetadata(ctx, url, fileutil.TrustedOriginDownloadOptions(m.provider.config.BaseURL, m.provider.client.HTTPClient().Transport))
+	res, err := fileutil.DownloadWithMetadata(ctx, url, fileutil.TrustedOriginDownloadOptions(m.provider.config.BaseURL, m.provider.client.HTTPClient()))
 	if err != nil {
 		return nil, err
 	}

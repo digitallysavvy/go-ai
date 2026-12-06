@@ -192,7 +192,7 @@ func (m *VideoModel) getStatus(ctx context.Context, opts *provider.VideoModelV3S
 		return nil, nil, fmt.Errorf("minimax: invalid operation reference: %w", err)
 	}
 
-	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.videoBaseURL, m.prov.videoClient.HTTPClient().Transport)
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.videoBaseURL, m.prov.videoClient.HTTPClient())
 	statusHeaders, err := m.prov.resolveVideoHeaders(ctx, opts.Headers)
 	if err != nil {
 		return nil, nil, err

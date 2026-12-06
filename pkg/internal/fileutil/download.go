@@ -66,6 +66,17 @@ type DownloadOptions struct {
 	// still apply.
 	RawFetch bool
 
+	// Client is the caller's own HTTP client (a provider's HTTPClient, TS
+	// `fetch`) for a request to the provider's own origin. NewDownloadClient
+	// builds its client from it: its Timeout (when positive) bounds the
+	// request, its Jar is used, and its CheckRedirect runs AFTER the SDK's
+	// redirect rules (same-origin check, header stripping, https to http
+	// refusal, the redirect bound), so it can only make them stricter. Its
+	// Transport is not read here: the caller of this package passes it where
+	// the routing transport sends same-origin hops (TrustedOriginDownloadOptions).
+	// Nil means none.
+	Client *http.Client
+
 	// UserAgent selects the SDK user-agent tag the request carries (ignored
 	// with RawFetch, which sends none). The zero value is TS download().
 	UserAgent UserAgentMode
@@ -363,9 +374,17 @@ func NewDownloadClient(rawURL string, opts DownloadOptions) *http.Client {
 	if timeout < 0 {
 		timeout = 0 // NoTimeout
 	}
+	var callerCheck func(*http.Request, []*http.Request) error
 	client := &http.Client{
 		Timeout:   timeout,
 		Transport: opts.Transport,
+	}
+	if c := opts.Client; c != nil {
+		if c.Timeout > 0 && (timeout == 0 || c.Timeout < timeout) {
+			client.Timeout = c.Timeout
+		}
+		client.Jar = c.Jar
+		callerCheck = c.CheckRedirect
 	}
 	validator := opts.URLValidator
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -397,6 +416,11 @@ func NewDownloadClient(rawURL string, opts DownloadOptions) *http.Client {
 			if userAgent != "" {
 				req.Header.Set("User-Agent", userAgent)
 			}
+		}
+		// The caller's own rule runs last: it can refuse a hop the SDK allows,
+		// never allow one the SDK refused.
+		if callerCheck != nil {
+			return callerCheck(req, via)
 		}
 		return nil
 	}

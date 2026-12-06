@@ -1,6 +1,7 @@
 package bfl
 
 import (
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	stdhttp "net/http"
@@ -132,4 +133,22 @@ func (p *Provider) RerankingModel(modelID string) (provider.RerankingModel, erro
 // Client returns the HTTP client for making API requests
 func (p *Provider) Client() *http.Client {
 	return p.client
+}
+
+// routeThroughCallerClient (when the caller set an HTTPClient; without one the
+// plain transport serves the trusted hops as it always did) sends the hops to the provider's own configured
+// origin through the caller's HTTP client (TS `fetch`: its Transport, Timeout
+// and Jar, and its CheckRedirect after the SDK's rules). Every other hop keeps
+// the trust routing as before: a *.bfl.ai host uses the plain transport and any
+// other host is validated and dialed through the safe transport.
+func (p *Provider) routeThroughCallerClient(opts *fileutil.DownloadOptions, isTrusted func(rawURL string) bool) {
+	if p.config.HTTPClient == nil {
+		opts.Transport = fileutil.TrustRoutingTransport(isTrusted, nil, downloadTransport())
+		return
+	}
+	baseURL := p.baseURL()
+	caller := p.config.HTTPClient
+	others := fileutil.TrustRoutingTransport(isTrusted, nil, downloadTransport())
+	opts.Transport = fileutil.TrustRoutingTransport(func(raw string) bool { return fileutil.IsSameOrigin(raw, baseURL) }, caller.Transport, others)
+	opts.Client = caller
 }

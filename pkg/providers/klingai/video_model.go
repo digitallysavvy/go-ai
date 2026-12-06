@@ -187,7 +187,7 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 		return nil, NewAuthError(err.Error())
 	}
 
-	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.config.BaseURL, m.prov.client.HTTPClient().Transport)
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.config.BaseURL, m.prov.client.HTTPClient())
 	downloadOpts.Headers = m.prov.requestHeaders(authToken, opts.Headers)
 
 	statusURL := m.prov.config.BaseURL + op.EndpointPath + "/" + providerutils.EncodePathSegment(op.TaskID)

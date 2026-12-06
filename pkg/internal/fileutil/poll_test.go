@@ -17,7 +17,7 @@ func TestPollJSON_DecodesBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	opts := TrustedOriginDownloadOptions(srv.URL, srv.Client().Transport)
+	opts := TrustedOriginDownloadOptions(srv.URL, srv.Client())
 	var status pollStatus
 	if _, err := PollJSON(t.Context(), srv.URL+"/status/abc", opts, &status); err != nil {
 		t.Fatalf("PollJSON() error = %v", err)
@@ -33,7 +33,7 @@ func TestPollJSON_RejectsRedirectToBlockedAddress(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	opts := TrustedOriginDownloadOptions(srv.URL, srv.Client().Transport)
+	opts := TrustedOriginDownloadOptions(srv.URL, srv.Client())
 	var status pollStatus
 	if _, err := PollJSON(t.Context(), srv.URL+"/status/abc", opts, &status); err == nil {
 		t.Fatal("expected redirect to a blocked address to be rejected")
@@ -46,7 +46,7 @@ func TestPollJSON_InvalidJSON(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	opts := TrustedOriginDownloadOptions(srv.URL, srv.Client().Transport)
+	opts := TrustedOriginDownloadOptions(srv.URL, srv.Client())
 	var status pollStatus
 	if _, err := PollJSON(t.Context(), srv.URL+"/status/abc", opts, &status); err == nil {
 		t.Fatal("expected a decode error for a non-JSON body")
