@@ -1,1 +1,3 @@
 file	func	n	ctx	on_fault	reason
+../../../pkg/internal/http/client.go	transportErrorFor	2	the request ctx (TransportErrorCtx), or a 5s bound (transportReadBound) when that ctx is already done; unbounded: TransportError has no ctx and the methods read are the caller transport error methods	fail-closed	the classification (rejection, caller abort, connection failure) faults to the fault as the result (not retried), or err unchanged when the request ctx ended first; the text read is its own call with a fixed text on a fault
+../../../pkg/internal/http/multipart_stream.go	NewMultipartStreamBody	1	the body's own ctx, cancelled by Body.Close	fixed-text	a fault or an abandoned read leaves the fixed text of the SDK error the pipe is closed with
