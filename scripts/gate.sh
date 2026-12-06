@@ -8,6 +8,10 @@
 #   scripts/gate.sh base [head]
 #                              print the base commit CI and this script compare against
 #                              (used by the "Resolve the base" job of ci.yml)
+#   scripts/gate.sh areas-check
+#                              every tracked or new path has a row in scripts/areas.tsv
+#   scripts/gate.sh area-of <path>...
+#                              print "<path><TAB><area>" ("-" when no row matches)
 #
 # Steps of quick: gofmt, go build, go vet (native, linux/386, linux/arm,
 # windows/amd64), golangci-lint on the changed packages, tmwc, appendonly,
@@ -15,7 +19,23 @@
 # guard, and the affected-package tests. Each step runs even when an earlier
 # one failed; the exit code is non-zero when any step failed.
 #
+# Ownership: with GATE_AREA=<core|providers|transport|harness|platform|infra|docs>
+# (or integrator, which may touch every path) the step "ownership" fails and lists
+# every changed file outside the area, using the table scripts/areas.tsv. The one
+# exception: rows appended to pkg/internal/registrylint/*.tsv and
+# pkg/internal/guard/isolated_sites.tsv (the base content stays a prefix of the
+# file). handback requires GATE_AREA. After the human block it prints one line
+# "GATE_JSON {...}" with the commit, the clean flag, each step's exit code, the
+# changed packages and the out-of-area files.
+#
+# No command waits on stdin (it is /dev/null) and none runs without a time limit:
+# every external command goes through scripts/heartbeat.sh (git, go and the steps),
+# a step ends after GATE_STEP_TIMEOUT (default 30m; GATE_TEST_STEP_TIMEOUT, default
+# 60m, for the go test steps) and the whole script after GATE_TOTAL_TIMEOUT
+# (default 4h). A step that timed out has exit 124.
+#
 # Environment:
+#   GATE_AREA=<area>      see above
 #   GATE_BASE=<rev>       the base. Default: the merge base of HEAD with the first of
 #                         GATE_BASE_REFS that exists.
 #   GATE_BASE_REFS        default "origin/catchup-7.0.140 catchup-7.0.140 oct14-integration"
@@ -32,11 +52,22 @@
 # exits 75 and names the holder; a lock whose process is gone is taken over.
 set -uo pipefail
 export LC_ALL=C
+exec < /dev/null
 
 mode="${1:-}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"
 cd "$root" || exit 2
+
+# Every external command of this script runs through heartbeat.sh: stdin from
+# /dev/null, a time limit, a beat file. git and go are wrapped as functions, so
+# the calls below need no change; their result line is printed only on failure.
+hb() { local n="$1"; shift; HEARTBEAT_QUIET=1 HEARTBEAT_TIMEOUT="${HB_TIMEOUT:-5m}" "$here/heartbeat.sh" "$n" -- "$@"; }
+git() { hb gate-aux git "$@"; }
+go() { hb gate-aux go "$@"; }
+step_timeout() { # <kind>
+  if [ "$1" = test ]; then echo "${GATE_TEST_STEP_TIMEOUT:-60m}"; else echo "${GATE_STEP_TIMEOUT:-30m}"; fi
+}
 
 default_refs="${GATE_BASE_REFS:-origin/catchup-7.0.140 catchup-7.0.140 oct14-integration}"
 
@@ -71,10 +102,65 @@ if [ "$mode" = base ]; then
   exit $?
 fi
 
+# ---- ownership table ------------------------------------------------------------
+areas_file="$here/areas.tsv"
+valid_areas="core providers transport harness platform infra docs"
+
+# area_of_paths: paths on stdin -> "<path><TAB><area>"; "-" when no row matches.
+# The longest matching prefix wins.
+area_of_paths() {
+  awk -F'\t' '
+    FNR == NR { if ($0 ~ /^#/ || NF < 2) next; n++; pre[n] = $1; ar[n] = $2; next }
+    {
+      best = 0; bl = -1
+      for (i = 1; i <= n; i++) {
+        p = pre[i]
+        ok = (substr(p, length(p)) == "/") ? (index($0, p) == 1) : ($0 == p || index($0, p "/") == 1)
+        if (ok && length(p) > bl) { best = i; bl = length(p) }
+      }
+      print $0 "\t" (best ? ar[best] : "-")
+    }' "$areas_file" -
+}
+
+# areas_check: the table is well formed and covers every tracked or new path.
+areas_check() {
+  local bad st=0 a
+  bad="$(awk -F'\t' -v valid="$valid_areas" '
+    BEGIN { m = split(valid, v, " "); for (i = 1; i <= m; i++) ok[v[i]] = 1 }
+    /^#/ || NF == 0 { next }
+    NF != 2 { print "line " NR ": want prefix<TAB>area"; next }
+    !($2 in ok) { print "line " NR ": unknown area " $2 }
+    ($1 in seen) { print "line " NR ": duplicate prefix " $1 }
+    { seen[$1] = 1 }' "$areas_file")"
+  if [ -n "$bad" ]; then echo "areas.tsv is malformed:"; echo "$bad"; st=1; fi
+  bad="$(git ls-files -co --exclude-standard | area_of_paths | awk -F'\t' '$2 == "-" { print $1 }')"
+  if [ -n "$bad" ]; then
+    echo "paths with no row in scripts/areas.tsv (add a row for each new directory):"
+    echo "$bad" | head -n 50
+    st=1
+  fi
+  [ "$st" = 0 ] && echo "areas: every path has an area ($(git ls-files -co --exclude-standard | wc -l | tr -d ' ') paths)"
+  return $st
+}
+
 case "$mode" in
+  areas-check) areas_check; exit $? ;;
+  area-of) shift; printf '%s\n' "$@" | area_of_paths; exit 0 ;;
   quick|handback) ;;
-  *) echo "usage: scripts/gate.sh quick|handback|base [head]" >&2; exit 2 ;;
+  *) echo "usage: scripts/gate.sh quick|handback|base [head]|areas-check|area-of <path>..." >&2; exit 2 ;;
 esac
+
+area="${GATE_AREA:-}"
+if [ -n "$area" ] && [ "$area" != integrator ]; then
+  case " $valid_areas " in
+    *" $area "*) ;;
+    *) echo "gate: GATE_AREA=$area is not one of: $valid_areas integrator" >&2; exit 2 ;;
+  esac
+fi
+if [ "$mode" = handback ] && [ -z "$area" ]; then
+  echo "gate: handback needs GATE_AREA=<$valid_areas|integrator> (ownership is checked mechanically)" >&2
+  exit 2
+fi
 
 export PATH="$PATH:$(go env GOPATH)/bin"
 export GOTMPDIR="$root/.scratch/gotmp"
@@ -126,6 +212,17 @@ if [ -z "${GATE_NO_LOCK:-}" ]; then
   trap 'exit 130' INT TERM
 fi
 
+# ---- total time limit ----------------------------------------------------------
+total_s=$(( $(echo "${GATE_TOTAL_TIMEOUT:-4h}" | sed -e 's/h$/*3600/' -e 's/m$/*60/' -e 's/s$//') ))
+gate_pid=$$
+(
+  end=$(( $(date +%s) + total_s ))
+  while kill -0 "$gate_pid" 2> /dev/null; do
+    if [ "$(date +%s)" -ge "$end" ]; then echo "gate: GATE_TOTAL_TIMEOUT passed, stopping" >&2; kill -TERM "$gate_pid"; exit 0; fi
+    sleep 20
+  done
+) &
+
 # ---- inputs ------------------------------------------------------------------
 head_sha="$(git rev-parse HEAD)"
 base_sha="$(resolve_base HEAD)" || exit 2
@@ -138,16 +235,24 @@ n=0
 overall=0
 
 # step <name> <command...>: run it, keep its log, record exit code and last line.
+# A command runs through heartbeat.sh (stdin /dev/null, time limit, beat file);
+# a shell function of this script runs in this shell.
 step() {
   local name="$1"; shift
   n=$((n + 1))
-  local log="$logdir/$(printf '%02d' "$n")-$name.log" code last t0
+  local log="$logdir/$(printf '%02d' "$n")-$name.log" code last t0 kind=other
+  case "$name" in affected-tests|registrylint|guard|ci-scripts-test) kind=test ;; esac
   t0=$(date +%s)
   echo "== [$n] $name: $*" >&2
-  "$@" > "$log" 2>&1
+  if [ "$(type -t "$1")" = function ] && [ "$1" != go ] && [ "$1" != git ]; then
+    "$@" > "$log" 2>&1
+  else
+    HEARTBEAT_TIMEOUT="$(step_timeout "$kind")" "$here/heartbeat.sh" "gate-$name" -- "$@" > "$log" 2>&1
+  fi
   code=$?
-  last="$(grep -v '^[[:space:]]*$' "$log" | tail -n 1 | tr '\t' ' ' | cut -c1-300)"
+  last="$(grep -v '^[[:space:]]*$' "$log" | grep -v '^heartbeat: ' | tail -n 1 | tr '\t' ' ' | cut -c1-300)"
   [ -n "$last" ] || last="(no output)"
+  [ "$code" != 124 ] || last="timed out after $(step_timeout "$kind") (killed)"
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$code" "$(( $(date +%s) - t0 ))s" "$last" "$log" >> "$summary"
   echo "   exit $code, $(( $(date +%s) - t0 ))s: $last" >&2
   [ "$code" = 0 ] || overall=1
@@ -211,6 +316,42 @@ gofmt_all() {
   echo "gofmt: no changes"
 }
 
+# ownership: every changed file is in GATE_AREA's paths, or is a row appended
+# to one of the two append-only tables. Sets out_of_area (one path per line).
+out_of_area=""
+appended_only_table() { # <path>: matches the two tables and only grew at the end
+  case "$1" in
+    pkg/internal/registrylint/*.tsv|pkg/internal/guard/isolated_sites.tsv) ;;
+    *) return 1 ;;
+  esac
+  [ -f "$1" ] || return 1
+  git cat-file -e "$base_sha:$1" 2> /dev/null || return 1
+  local old="$logdir/appended-base.tmp" sz
+  git show "$base_sha:$1" > "$old" || return 1
+  sz="$(wc -c < "$old" | tr -d ' ')"
+  [ "$(wc -c < "$1" | tr -d ' ')" -ge "$sz" ] || return 1
+  head -c "$sz" "$1" | cmp -s - "$old"
+}
+
+ownership() {
+  if [ -z "$area" ]; then echo "ownership: GATE_AREA not set, not checked"; return 0; fi
+  if [ "$area" = integrator ]; then echo "ownership: integrator, every path is allowed"; return 0; fi
+  local f cand
+  cand="$(changed_files | area_of_paths | awk -F'\t' -v a="$area" '$2 != a { print $1 }')"
+  out_of_area=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if appended_only_table "$f"; then echo "allowed: $f (rows appended only)"; continue; fi
+    out_of_area="${out_of_area}${f}"$'\n'
+  done <<< "$cand"
+  if [ -n "$out_of_area" ]; then
+    echo "changed files outside the area '$area' (send a change request to their owner):"
+    printf '%s' "$out_of_area" | sed 's/^/  /'
+    return 1
+  fi
+  echo "ownership: every changed file is in the area '$area'"
+}
+
 changed="$(changed_packages)"
 if [ "$changed" = ALL ]; then
   all_pkgs="$(go list ./...)"
@@ -229,6 +370,8 @@ if [ -n "${GATE_LIST_ONLY:-}" ]; then
   exit 0
 fi
 
+step areas areas_check
+step ownership ownership
 step gofmt gofmt_all
 step build go build ./...
 step vet-native go vet ./...
@@ -279,12 +422,36 @@ fi
 echo >&2
 echo "logs: $logdir" >&2
 
+json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+json_list() { # lines on stdin -> ["a","b"]
+  local first=1 line out="["
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    [ "$first" = 1 ] || out="$out,"
+    first=0
+    out="$out\"$(json_str "$line")\""
+  done
+  printf '%s]' "$out"
+}
+gate_json() {
+  local dirty="$1" steps="" first=1 name code
+  while IFS=$'\t' read -r name code _; do
+    [ "$first" = 1 ] || steps="$steps,"
+    first=0
+    if [ "$code" = SKIP ]; then steps="$steps{\"name\":\"$name\",\"skipped\":true}"; else steps="$steps{\"name\":\"$name\",\"exit\":$code}"; fi
+  done < "$summary"
+  printf 'GATE_JSON {"commit":"%s","base":"%s","mode":"%s","area":"%s","clean_tree":%s,"result":"%s","steps":[%s],"changed_packages":%s,"out_of_area":%s}\n' \
+    "$head_sha" "$base_sha" "$mode" "$area" "$([ "$dirty" = 0 ] && echo true || echo false)" "$([ "$overall" = 0 ] && echo PASS || echo FAIL)" "$steps" \
+    "$(printf '%s\n' "$changed" | grep -v '^$' | rel | json_list)" "$(printf '%s' "$out_of_area" | json_list)"
+}
+
+dirty="$(git status --porcelain | wc -l | tr -d ' ')"
 if [ "$mode" = handback ]; then
-  dirty="$(git status --porcelain | wc -l | tr -d ' ')"
   [ "$dirty" = 0 ] || overall=1
   echo "=== GATE HANDBACK (paste this block) ==="
   echo "commit: $head_sha"
   echo "base: $base_sha"
+  echo "area: $area"
   if [ "$dirty" = 0 ]; then echo "tree: clean (git status --porcelain is empty)"; else echo "tree: DIRTY ($dirty entries)"; git status --porcelain | head -n 20; fi
   echo "go: $(go version)"
   echo "trimpath: ${GATE_TRIMPATH:-0}"
@@ -295,4 +462,5 @@ else
   awk -F'\t' '{ printf "step %-18s exit=%-4s %-7s last: %s\n", $1, $2, $3, $4 }' "$summary"
   if [ "$overall" = 0 ]; then echo "result: PASS"; else echo "result: FAIL"; fi
 fi
+gate_json "$dirty"
 exit "$overall"
