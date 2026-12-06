@@ -15,6 +15,7 @@ import (
 	"golang.org/x/net/websocket"
 )
 
+// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should construct the socket with protocols and stripped headers
 func TestDial_SendsHeadersAndProtocols(t *testing.T) {
 	gotHeaders := make(chan http.Header, 1)
 	wsHandler := websocket.Server{
@@ -211,6 +212,7 @@ func TestReceive_OneShotRoundTrip(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should call onAbort when the signal fires and not after close
 func TestReceive_UnblocksOnContextCancel(t *testing.T) {
 	wsHandler := websocket.Server{Handler: func(conn *websocket.Conn) {
 		<-context.Background().Done() // block forever without sending

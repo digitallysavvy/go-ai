@@ -10,6 +10,7 @@ import (
 
 // Ports create-text-output-capture.test.ts (TS 1d2c2ff2e4).
 
+// TS: packages/provider-utils/src/create-text-output-capture.test.ts :: createTextOutputCapture > counts discarded output while retaining only the prefix across chunks
 func TestPortToolsTextOutputCaptureCountsDiscardedAcrossChunks(t *testing.T) {
 	c, err := NewTextOutputCapture(4)
 	if err != nil {
@@ -37,6 +38,7 @@ func TestPortToolsTextOutputCaptureEmptyAndExactLimit(t *testing.T) {
 
 // Counts UTF-16 code units. TS keeps the lone high surrogate of the cut pair
 // ("a\ud83d"); a Go string cannot hold one, so the pair is dropped whole.
+// TS: packages/provider-utils/src/create-text-output-capture.test.ts :: createTextOutputCapture > uses String.length and preserves a surrogate cut at the limit
 func TestPortToolsTextOutputCaptureUsesUTF16Units(t *testing.T) {
 	c, _ := NewTextOutputCapture(2)
 	c.Append("a😀b")
@@ -52,6 +54,7 @@ func TestPortToolsTextOutputCaptureUsesUTF16Units(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/create-text-output-capture.test.ts :: createTextOutputCapture > does not keep a large source alive through a retained substring
 func TestPortToolsTextOutputCaptureBoundsRetainedBytes(t *testing.T) {
 	c, _ := NewTextOutputCapture(1000)
 	chunk := strings.Repeat("x", 1<<20)

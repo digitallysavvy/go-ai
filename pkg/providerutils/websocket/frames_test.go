@@ -86,6 +86,7 @@ func TestConnectToWebSocket_RoutesBinaryFramesInOrderWithTextFrames(t *testing.T
 // Go has no binaryType; the twin is that a text-only caller (ReceiveLoop,
 // without onMessageBinary) is handed only text and never a raw binary frame
 // (it decodes it as text), while ReceiveFrames hands the binary bytes over.
+// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should decode messages and route processing failures to onProcessingError
 func TestConnectToWebSocket_BinaryFramesOnlyWhenBinaryAwareCaller(t *testing.T) {
 	msgs := []any{[]byte{0xff, 0x41}, "t"}
 	conn := framesServer(t, msgs, nil)
@@ -162,6 +163,7 @@ func TestReceiveFrames_OversizeFrameFailsWithErrMessageTooLarge(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should route open, socket error, and close events
 func TestReceiveFrames_PeerCloseIsCleanEOF(t *testing.T) {
 	got := collectFrames(t, framesServer(t, nil, nil))
 	if len(got) != 1 || !errors.Is(got[0].Err, io.EOF) {
@@ -193,6 +195,7 @@ func TestReceiveFrames_ReadErrorEndsWithTerminalFrame(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should process messages in order and run close after pending messages
 func TestReceiveFrames_SlowConsumerLosesNothing(t *testing.T) {
 	const n = 50
 	msgs := make([]any, n)

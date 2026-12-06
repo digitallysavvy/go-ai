@@ -60,6 +60,7 @@ func finishToolCalls() provider.StreamChunk {
 	return provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, RawFinishReason: "tool_calls"}
 }
 
+// TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > converts streamed arguments and preserves metadata and usage
 func TestJSONResponseToolStreamConvertsArgumentsAndFinishReason(t *testing.T) {
 	out := convertJSONResponse(t, append(jsonResponseParts(), finishToolCalls()))
 	wantTypes := []provider.ChunkType{provider.ChunkTypeTextStart, provider.ChunkTypeText, provider.ChunkTypeText, provider.ChunkTypeTextEnd, provider.ChunkTypeFinish}
@@ -82,6 +83,7 @@ func TestJSONResponseToolStreamConvertsArgumentsAndFinishReason(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > uses complete input when the provider emits no argument deltas
 func TestJSONResponseToolStreamUsesCompleteInputWhenNoDeltas(t *testing.T) {
 	out := convertJSONResponse(t, []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolInputStart, ToolCall: &types.ToolCall{ID: "response", ToolName: "json"}},
@@ -94,6 +96,7 @@ func TestJSONResponseToolStreamUsesCompleteInputWhenNoDeltas(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > preserves an application call %s the response call
 func TestJSONResponseToolStreamPreservesApplicationCalls(t *testing.T) {
 	application := []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolInputStart, ToolCall: &types.ToolCall{ID: "application", ToolName: "resolveDate"}},
@@ -134,6 +137,7 @@ func TestJSONResponseToolStreamPreservesApplicationCalls(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > preserves an incomplete finish reason
 func TestJSONResponseToolStreamPreservesIncompleteFinish(t *testing.T) {
 	in := append(jsonResponseParts(), provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonLength, RawFinishReason: "MAX_TOKENS"})
 	out := convertJSONResponse(t, in)
@@ -142,6 +146,7 @@ func TestJSONResponseToolStreamPreservesIncompleteFinish(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > omits conversational text and passes through reasoning and errors
 func TestJSONResponseToolStreamOmitsConversationalText(t *testing.T) {
 	reasoning := provider.StreamChunk{Type: provider.ChunkTypeReasoning, ID: "reasoning", Reasoning: "Thinking."}
 	errChunk := provider.StreamChunk{Type: provider.ChunkTypeError, Text: "provider error"}

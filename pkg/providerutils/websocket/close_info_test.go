@@ -54,6 +54,7 @@ func dialInfo(t *testing.T, url string) *CloseInfo {
 	}
 }
 
+// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should pass the close code and reason to onClose
 func TestCloseInfo_CodeAndReason(t *testing.T) {
 	text := []byte{0x81, 2, 'h', 'i'}
 	info := dialInfo(t, rawCloseServer(t, text, closeFrame(4001, "quota exceeded")))
