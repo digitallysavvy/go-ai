@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -110,25 +111,44 @@ func (a *tsAdapterWithOps) CreateAdapter(MCPEventAdapterContext) (MCPEventOperat
 
 // TS: packages/mcp/src/tool/mcp-events-adapter-creation.test.ts :: managed MCP event adapter creation > isolates the transport configuration from adapter metadata mutations
 func TestTSMCPEventsAdapterIsolatesTransportConfig(t *testing.T) {
+	// In Go MCPEventAdapterContext is passed by value, so a mutation of it can
+	// never reach the transport; the test pins that, and that the transport
+	// the client then uses still talks to the configured URL.
 	const url = "https://example.com/mcp"
-	transport := NewHTTPTransport(HTTPTransportConfig{URL: url})
+	f := &tsFetch{fn: func(*http.Request, tsFetchCall) (*http.Response, error) { return tsResp(405, "", ""), nil }}
+	transport := NewHTTPTransport(HTTPTransportConfig{URL: url, InitialProtocolVersion: LatestLegacyProtocolVersion, HTTPClient: f.client()})
 	adapter := &tsMutatingAdapter{ops: newTSOps()}
 	client := NewMCPClient(transport, MCPClientConfig{ExperimentalEvents: &MCPEventsConfig{Adapter: adapter}})
 	if !adapter.mutated {
 		t.Fatal("adapter was not invoked")
 	}
-	_ = client
-	if transport.url != url {
-		t.Fatalf("transport URL = %q, want %q (adapter metadata mutation must not reach the transport)", transport.url, url)
+	if adapter.seen != (MCPEventAdapterContext{Transport: MCPEventAdapterTransport{Type: MCPEventTransportHTTP, URL: url}}) {
+		t.Fatalf("adapter saw %#v", adapter.seen)
 	}
+	if transport.url != url {
+		t.Fatalf("transport URL = %q, want %q", transport.url, url)
+	}
+	if err := transport.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer transport.Close() //nolint:errcheck
+	for len(f.find(http.MethodGet)) == 0 {
+		runtimeGosched()
+	}
+	if got := f.find(http.MethodGet)[0].URL; got != url {
+		t.Fatalf("the transport requested %q, want the configured %q", got, url)
+	}
+	_ = client
 }
 
 type tsMutatingAdapter struct {
 	ops     *tsOps
 	mutated bool
+	seen    MCPEventAdapterContext
 }
 
 func (a *tsMutatingAdapter) CreateAdapter(c MCPEventAdapterContext) (MCPEventOperations, error) {
+	a.seen = c
 	c.Transport.URL = "https://other.example/mcp"
 	a.mutated = true
 	return a.ops, nil
@@ -145,9 +165,21 @@ type tsURLTransport struct {
 func TestTSMCPEventsAdapterDoesNotInferURLFromCustomTransport(t *testing.T) {
 	adapter := &fakeAdapter{ops: newTSOps()}
 	transport := &tsURLTransport{tsMockTransport: newTSMockTransport(), URL: "https://not-a-standard-property.example", url: "https://not-a-standard-property.example"}
-	NewMCPClient(transport, MCPClientConfig{ExperimentalEvents: &MCPEventsConfig{Adapter: adapter}})
+	client := NewMCPClient(transport, MCPClientConfig{ExperimentalEvents: &MCPEventsConfig{Adapter: adapter}})
 	if adapter.calls != 1 || !reflect.DeepEqual(adapter.ctxs[0], MCPEventAdapterContext{Transport: MCPEventAdapterTransport{Type: MCPEventTransportCustom}}) {
 		t.Fatalf("adapter contexts = %#v", adapter.ctxs)
+	}
+	// TS then subscribes through the bound operations.
+	in := ManagedSubscribeInput{Name: "comment.created", Arguments: map[string]interface{}{}, IdempotencyKey: "intent_1", TTLMs: NullableNull[int64]()}
+	if err := client.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close() //nolint:errcheck
+	if _, err := client.ExperimentalManagedEvents().Subscribe(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	if ops := adapter.ops.(*tsOps); len(ops.subscribeIn) != 1 {
+		t.Fatalf("subscribes = %d", len(ops.subscribeIn))
 	}
 }
 

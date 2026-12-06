@@ -35,6 +35,8 @@ type tsMockTransport struct {
 	mu        sync.Mutex
 	sent      []*MCPMessage
 	sendCtx   map[string]context.Context // last Send context per method
+	deadlines map[string]bool            // whether that context had a deadline when Send ran
+	connects  int
 	connected bool
 	closed    int
 	out       chan *MCPMessage
@@ -100,6 +102,7 @@ func newTSMockTransport() *tsMockTransport {
 
 func (m *tsMockTransport) Connect(context.Context) error {
 	m.mu.Lock()
+	m.connects++
 	m.connected = true
 	m.mu.Unlock()
 	return nil
@@ -198,6 +201,11 @@ func (m *tsMockTransport) Send(ctx context.Context, msg *MCPMessage) error {
 		m.sendCtx = map[string]context.Context{}
 	}
 	m.sendCtx[msg.Method] = ctx
+	if m.deadlines == nil {
+		m.deadlines = map[string]bool{}
+	}
+	_, hasDeadline := ctx.Deadline()
+	m.deadlines[msg.Method] = hasDeadline
 	hook := m.hook
 	m.mu.Unlock()
 	if msg.Method == "" || msg.ID == nil {
@@ -310,4 +318,18 @@ func (m *tsMockTransport) contextOf(method string) context.Context {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.sendCtx[method]
+}
+
+// hadDeadlineAtSend reports whether the last Send of method carried a context
+// with a deadline (TS: the request signal exists when send runs).
+func (m *tsMockTransport) hadDeadlineAtSend(method string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.deadlines[method]
+}
+
+func (m *tsMockTransport) connectCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.connects
 }

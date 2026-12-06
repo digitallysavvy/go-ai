@@ -774,8 +774,11 @@ func TestTSMCPClientResumesFromInitialInitializeResult(t *testing.T) {
 	if si := client.ServerInfo(); si.Name != "resumed-server" || si.Version != "1.0.0" {
 		t.Fatalf("serverInfo = %#v", si)
 	}
-	if got := client.InitializeResult(); got.Instructions != "Cached server instructions" || got.ServerInfo.Name != "resumed-server" || got.ProtocolVersion != LatestProtocolVersion {
-		t.Fatalf("initializeResult = %#v", got)
+	if got := client.InitializeResult(); !reflect.DeepEqual(got, initial) {
+		t.Fatalf("initializeResult = %#v\nwant              %#v", got, initial)
+	}
+	if n := tr.connectCount(); n != 1 {
+		t.Fatalf("transport started %d times, want once", n)
 	}
 	if got := client.ServerInstructions(); got != "Cached server instructions" {
 		t.Fatalf("instructions = %q", got)
@@ -929,6 +932,10 @@ func TestTSMCPClientPassesRequestDeadlineToCustomTransports(t *testing.T) {
 		ctx := tr.contextOf("tools/list")
 		if ctx == nil {
 			t.Fatal("transport never saw the request context")
+		}
+		// TS: the signal exists while send runs, not only after the timeout.
+		if !tr.hadDeadlineAtSend("tools/list") {
+			t.Fatal("the context handed to Send had no deadline at send time")
 		}
 		if ctx.Err() == nil {
 			t.Fatal("request context handed to the transport was not cancelled at the deadline")
