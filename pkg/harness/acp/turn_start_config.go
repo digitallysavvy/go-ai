@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // BuiltinToolMapping is one entry the bridge uses to resolve an ACP native
@@ -57,7 +58,7 @@ func (c TurnStartConfig) MarshalJSON() ([]byte, error) {
 	type plain TurnStartConfig
 	c.Tools = nonNilToolSpecs(c.Tools)
 	c.BuiltinTools = nonNilBuiltinTools(c.BuiltinTools)
-	return json.Marshal(plain(c))
+	return jsonstr.StdMarshal(plain(c))
 }
 
 // UnmarshalJSON applies the zod `.default([])` of `tools` and `builtinTools`
@@ -82,7 +83,7 @@ func (c ColdSessionState) MarshalJSON() ([]byte, error) {
 	type plain ColdSessionState
 	c.Tools = nonNilToolSpecs(c.Tools)
 	c.BuiltinTools = nonNilBuiltinTools(c.BuiltinTools)
-	return json.Marshal(plain(c))
+	return jsonstr.StdMarshal(plain(c))
 }
 
 // UnmarshalJSON applies the zod `.default([])` of `tools` and `builtinTools`

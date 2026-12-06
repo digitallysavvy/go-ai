@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // ReadySource tells where WaitForBridgeReady learned the bound port.
@@ -275,7 +276,7 @@ func ReadBridgeMeta(ctx context.Context, sandbox providerutils.SandboxSession, b
 			continue
 		}
 		// zod: an optional key may be absent but not null or mistyped.
-		if string(f.raw) == "null" || json.Unmarshal(f.raw, f.dst) != nil {
+		if string(f.raw) == "null" || jsonstr.StdUnmarshal(f.raw, f.dst) != nil {
 			return nil
 		}
 	}

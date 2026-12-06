@@ -16,6 +16,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // AuthResult is the outcome of Auth: AUTHORIZED means valid tokens are now
@@ -933,7 +934,7 @@ func RegisterOAuthClientWithOptions(ctx context.Context, authorizationServerURL 
 		clientMetadata.ApplicationType = inferOAuthApplicationType(clientMetadata.RedirectURIs)
 	}
 
-	body, err := json.Marshal(clientMetadata)
+	body, err := jsonstr.StdMarshal(clientMetadata)
 	if err != nil {
 		return nil, err
 	}

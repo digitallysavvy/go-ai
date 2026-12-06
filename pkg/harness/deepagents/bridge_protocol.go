@@ -1,10 +1,9 @@
 package deepagents
 
 import (
-	"encoding/json"
-
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // ThinkingConfig controls Anthropic extended thinking for the Deep Agents
@@ -36,7 +35,7 @@ func (c ThinkingConfig) MarshalJSON() ([]byte, error) {
 			m["display"] = c.Display
 		}
 	}
-	return json.Marshal(m)
+	return jsonstr.StdMarshal(m)
 }
 
 // Thinking type discriminators.
@@ -79,9 +78,9 @@ type StartMessage struct {
 func (f StartMessage) MarshalJSON() ([]byte, error) {
 	type plain StartMessage
 	if f.PromptContent == nil {
-		return json.Marshal(plain(f))
+		return jsonstr.StdMarshal(plain(f))
 	}
-	return json.Marshal(struct {
+	return jsonstr.StdMarshal(struct {
 		plain
 		Prompt harnessutil.PromptContent `json:"prompt"`
 	}{plain(f), *f.PromptContent})

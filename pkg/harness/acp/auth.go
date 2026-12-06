@@ -8,6 +8,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // errGatewayCredentialMissing mirrors the TS `Error` thrown by
@@ -59,7 +60,7 @@ func (c providerAuthenticationCompatibility) MarshalJSON() ([]byte, error) {
 	if env == nil {
 		env = map[string]any{}
 	}
-	return json.Marshal(struct {
+	return jsonstr.StdMarshal(struct {
 		Type             string         `json:"type"`
 		Mode             string         `json:"mode"`
 		Env              map[string]any `json:"env"`

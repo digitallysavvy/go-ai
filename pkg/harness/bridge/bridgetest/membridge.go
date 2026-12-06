@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // MemBridge is an in-memory fake bridge for lifecycle tests: no sockets, no
@@ -103,7 +104,7 @@ func (m *MemBridge) Emit(frame map[string]any) {
 	}
 	c := m.cur
 	m.mu.Unlock()
-	data, err := json.Marshal(f)
+	data, err := jsonstr.StdMarshal(f)
 	if err != nil || c == nil {
 		return
 	}

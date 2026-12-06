@@ -6,6 +6,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // ACP-specific outbound frame discriminators (beyond the shared harness-v1
@@ -179,9 +180,9 @@ type StartMessage struct {
 func (m StartMessage) MarshalJSON() ([]byte, error) {
 	type plain StartMessage
 	if !m.OmitTools {
-		return json.Marshal(plain(m))
+		return jsonstr.StdMarshal(plain(m))
 	}
-	return json.Marshal(struct {
+	return jsonstr.StdMarshal(struct {
 		plain
 		Tools *[]harness.ToolSpec `json:"tools,omitempty"`
 	}{plain: plain(m)})

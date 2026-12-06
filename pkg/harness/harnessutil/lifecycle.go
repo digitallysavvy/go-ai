@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // ValidateLifecycleStateObject validates adapter lifecycle `data` the way the
@@ -25,7 +27,7 @@ func ValidateLifecycleStateObject(data json.RawMessage, dst any) error {
 	if err := json.Unmarshal(trimmed, &probe); err != nil {
 		return fmt.Errorf("lifecycle state data must be an object: %w", err)
 	}
-	if err := json.Unmarshal(trimmed, dst); err != nil {
+	if err := jsonstr.StdUnmarshal(trimmed, dst); err != nil {
 		return fmt.Errorf("invalid lifecycle state data: %w", err)
 	}
 	// zod's `.optional()` accepts a missing key but rejects an explicit null,

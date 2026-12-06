@@ -3,7 +3,8 @@ package acp
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // v0.5.2 persisted lifecycle state carries an authentication profile digest and
@@ -50,7 +51,7 @@ type legacyModelMapping struct {
 }
 
 func legacyDigestOf(payload any) string {
-	data, err := json.Marshal(payload)
+	data, err := jsonstr.StdMarshal(payload)
 	if err != nil {
 		return ""
 	}

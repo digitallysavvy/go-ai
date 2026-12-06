@@ -22,6 +22,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Port of TS fx-transport.ts: the fetch the core's model requests go
@@ -734,7 +735,7 @@ func jsString(v any) string {
 	case string:
 		return s
 	}
-	b, _ := json.Marshal(v)
+	b, _ := jsonstr.StdMarshal(v)
 	return string(b)
 }
 

@@ -1396,7 +1396,7 @@ func orderedInputTree(raw string, want interface{}) (interface{}, bool) {
 		want = map[string]interface{}{}
 	}
 	a, errA := jsonstr.StdMarshalRecovering(want)
-	b, errB := json.Marshal(jsonorder.Plain(tree))
+	b, errB := jsonstr.StdMarshal(jsonorder.Plain(tree))
 	if errA != nil || errB != nil || !bytes.Equal(a, b) {
 		return nil, false
 	}
@@ -1631,7 +1631,7 @@ func formatValue(value interface{}) (out string) {
 		enc := json.NewEncoder(&buf)
 		enc.SetEscapeHTML(false)
 		enc.SetIndent("", "  ")
-		encErr = enc.Encode(value)
+		encErr = jsonstr.StdEncode(enc, value)
 	}); f != nil || encErr != nil {
 		return cycleguard.Sprint(value)
 	}
