@@ -114,3 +114,32 @@ func TestMCPClientOnErrorOnceWhateverItDoes(t *testing.T) {
 		})
 	}
 }
+
+// The "Request timed out after 0ms" error (the total timeout is used up before
+// a round starts) has the same shape as every other request timeout: an
+// *MCPClientError with the TS text, a *TimeoutError cause, and nothing in the
+// chain that is a context deadline.
+func TestInputRequiredExhaustedTotalTimeoutIsRequestTimeout(t *testing.T) {
+	c, _ := r85toolsSetup(t,
+		`{"resultType":"input_required","inputRequests":{"confirm":`+r85toolsElicitation+`}}`,
+		r85toolsComplete,
+	)
+	c.OnElicitationRequest(func(context.Context, ElicitationRequest) (ElicitResult, error) {
+		return ElicitResult{Action: "accept", Content: map[string]interface{}{}}, nil
+	})
+	// the first two readings are the start and the first round; the next one,
+	// at the second round, is far past the total timeout
+	base := time.Now()
+	var reads atomic.Int32
+	orig := inputRequiredClock
+	inputRequiredClock = func() time.Time {
+		if reads.Add(1) <= 2 {
+			return base
+		}
+		return base.Add(time.Minute)
+	}
+	t.Cleanup(func() { inputRequiredClock = orig })
+	ctx := WithRequestOptions(context.Background(), RequestOptions{MaxTotalTimeoutMS: 30000})
+	_, err := c.CallTool(ctx, "deploy", nil)
+	tsAssertRequestTimeout(t, err, 0)
+}

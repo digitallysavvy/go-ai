@@ -164,6 +164,10 @@ func inputRequestMode(params json.RawMessage) (string, bool) {
 	return mode, true
 }
 
+// inputRequiredClock is the clock of the total-timeout arithmetic (a seam for
+// the test of the exhausted-budget path, which real time cannot reach).
+var inputRequiredClock = time.Now
+
 // callWithInputRequired is TS request() for modern-era tools/call,
 // prompts/get and resources/read (c3af430640): an `input_required` result
 // is answered through the OnElicitationRequest handler (form elicitation
@@ -185,7 +189,7 @@ func (c *MCPClient) callWithInputRequired(ctx context.Context, method string, pa
 		return context.Cause(ctx)
 	}
 	ro, _ := requestOptionsFrom(ctx)
-	startedAt := time.Now()
+	startedAt := inputRequiredClock()
 	nextParams := params
 
 	for round := 0; ; round++ {
@@ -198,7 +202,7 @@ func (c *MCPClient) callWithInputRequired(ctx context.Context, method string, pa
 		}
 		if ro.MaxTotalTimeoutMS > 0 {
 			// Whole milliseconds, like TS Date.now() arithmetic.
-			remaining := time.Duration(ro.MaxTotalTimeoutMS)*time.Millisecond - time.Since(startedAt).Truncate(time.Millisecond)
+			remaining := time.Duration(ro.MaxTotalTimeoutMS)*time.Millisecond - inputRequiredClock().Sub(startedAt).Truncate(time.Millisecond)
 			if remaining < 0 {
 				remaining = 0
 			}
@@ -212,7 +216,7 @@ func (c *MCPClient) callWithInputRequired(ctx context.Context, method string, pa
 		}
 		if timeoutSet && timeout <= 0 {
 			// TS: `if (timeout === 0) throw timeoutError`.
-			return NewMCPClientError(0, "Request timed out after 0ms", nil)
+			return newRequestTimeoutError(method, 0)
 		}
 
 		done, err := c.inputRequiredRound(ctx, method, params, &nextParams, result, round, timeout, timeoutSet)

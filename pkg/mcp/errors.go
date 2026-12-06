@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"context"
 	"fmt"
 	"time"
 )
@@ -140,17 +139,16 @@ func (e *TimeoutError) Error() string {
 	return fmt.Sprintf("timeout: %s", e.Operation)
 }
 
-// Is makes a *TimeoutError match context.DeadlineExceeded. It does not unwrap
-// to it: DeadlineExceeded is a net.Error whose Timeout is true, which would
-// make a request timeout look like a retryable connection failure.
-func (e *TimeoutError) Is(target error) bool { return target == context.DeadlineExceeded }
-
 // newRequestTimeoutError is TS's `new MCPClientError({message: "Request timed
 // out after <n>ms"})`: an *MCPClientError with the TS text whose cause is the
 // *TimeoutError Go callers have always received (errors.As keeps finding it).
 func newRequestTimeoutError(operation string, timeout time.Duration) *MCPClientError {
-	te := &TimeoutError{Operation: operation, TimeoutMS: int(timeout / time.Millisecond)}
-	return &MCPClientError{Message: te.Error(), Cause: te}
+	ms := int(timeout / time.Millisecond)
+	te := &TimeoutError{Operation: operation, TimeoutMS: ms}
+	// Not a context deadline: TS treats a request timeout as an ordinary
+	// error, so errors.Is(err, context.DeadlineExceeded) is false (the
+	// workflow and agent loops classify deadlines as aborts).
+	return &MCPClientError{Message: fmt.Sprintf("Request timed out after %dms", ms), Cause: te}
 }
 
 // NewTimeoutError creates a new timeout error

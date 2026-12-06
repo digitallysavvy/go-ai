@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"reflect"
 	"strings"
 	"syscall"
@@ -1535,7 +1536,7 @@ func TestTSMCPClientRequiresResultTypeFromModernServers(t *testing.T) {
 
 // tsAssertRequestTimeout asserts what TS asserts of a request timeout
 // (MCPClientError with the text) and what Go callers rely on: the error chain
-// holds a *TimeoutError and matches context.DeadlineExceeded.
+// holds a *TimeoutError, and nothing in it is a context deadline.
 func tsAssertRequestTimeout(t *testing.T, err error, ms int) {
 	t.Helper()
 	want := fmt.Sprintf("Request timed out after %dms", ms)
@@ -1547,8 +1548,15 @@ func tsAssertRequestTimeout(t *testing.T, err error, ms int) {
 	if !errors.As(err, &te) || te.TimeoutMS != ms {
 		t.Fatalf("err = %v, want a *TimeoutError of %dms in the chain", err, ms)
 	}
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want errors.Is(context.DeadlineExceeded)", err)
+	// TS treats a request timeout as an ordinary error, not as an abort: it
+	// must not look like a context deadline (the workflow and agent loops
+	// classify those as aborts) or like a retryable network timeout.
+	if errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want errors.Is(context.DeadlineExceeded) false", err)
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		t.Fatalf("err = %v is a net.Error, want a plain error", err)
 	}
 }
 
