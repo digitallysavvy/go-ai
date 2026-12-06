@@ -1055,7 +1055,7 @@ func transportError(err error) error { return TransportError(err) }
 // transport failures read and retry like the internal client's; with the
 // request's context at hand, TransportErrorCtx tells a dial timeout from the
 // caller's deadline.
-func TransportError(err error) error { return transportErrorFor(nil, err, nil) }
+func TransportError(err error) error { return transportErrorFor(context.Background(), err, nil) }
 
 // TransportErrorCtx is TransportError for a request made with ctx: once ctx
 // is done the failure is the caller's abort or deadline and is returned
