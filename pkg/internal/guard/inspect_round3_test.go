@@ -208,3 +208,52 @@ func TestGuardIsolatedCallCarriesNoUnusedState(t *testing.T) {
 		t.Errorf("isoCall is %d bytes; the base is 16 (channel pointer, state word): a field that nothing reads costs every call", got)
 	}
 }
+
+// TestGuardReplacementIsANewGoroutine: the goroutine a Goexit unwound ends, and
+// the replacement is another one (a loop nested in the dying goroutine's deferred
+// call would grow its stack with every fault and never end).
+func TestGuardReplacementIsANewGoroutine(t *testing.T) {
+	snap := gosnap.Take()
+	w := NewWorker("w", nil)
+	faultcell.Within(t, "the faulted calls did not return", func() {
+		for i := 0; i < 200; i++ {
+			var before, after int64
+			_ = w.Do(func() { before = goid(); runtime.Goexit() })
+			_ = w.Do(func() { after = goid() })
+			if before == after {
+				t.Errorf("fault %d: the call after a Goexit ran on the goroutine the Goexit unwound (%d)", i, before)
+				return
+			}
+		}
+	})
+	for _, s := range snap.Started() {
+		if n := strings.Count(s, "(*core).loop("); n > 1 {
+			t.Errorf("loop frames nested %d deep in one goroutine", n)
+		}
+	}
+	w.Close()
+	snap.Settled(t)
+}
+
+// TestGuardWorkerReentryOnReplacement: the replacement goroutine knows its own
+// identity, so a Do made from inside a call on it nests (runs at once) instead of
+// queueing behind itself. A failure is a named assertion (faultcell.Within), not
+// the global timeout.
+func TestGuardWorkerReentryOnReplacement(t *testing.T) {
+	for k := fk(1); k < fkCount; k++ {
+		snap := gosnap.Take()
+		w := NewWorker("w", nil)
+		faultcell.Within(t, k.String()+": a nested Do on the replacement goroutine did not return (it queued behind its own caller)", func() {
+			for i := 0; i < 3; i++ {
+				_ = w.Do(func() { fire(k) })
+				inner := false
+				if f := w.Do(func() { _ = w.Do(func() { inner = true }) }); f != nil || !inner {
+					t.Errorf("%v: nested Do on the replacement: f=%v inner=%v", k, f, inner)
+					return
+				}
+			}
+		})
+		w.Close()
+		snap.Settled(t)
+	}
+}

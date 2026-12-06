@@ -162,8 +162,15 @@
 // structural: the read argument is a FUNCTION LITERAL written at the call (not a
 // named function, a variable or a method value), and it captures NOTHING
 // function-local. Inside it only its own parameters and locals, and
-// package-level identifiers (sentinel errors, types, functions, constants; a
-// package-level variable only read), may be referenced. It reads the inspected
+// package-level identifiers, may be referenced: constants, types and functions,
+// and of the package-level VARIABLES only those of type error that the package
+// never assigns outside their declaration (sentinels); any other package-level
+// variable is refused (the lint resolves the standard packages it reads from
+// source; a variable of any OTHER imported package is unresolved: when only read
+// it is not seen, so such a package variable is assumed to be an immutable
+// sentinel or constant, while a write through its selector, pkg.X = ..., op=, ++,
+// &pkg.X, an element or field assignment, delete / clear / copy, is refused
+// whatever the lint can resolve). It reads the inspected
 // error through its parameter and returns what it learned (a small struct for
 // several answers):
 //
@@ -175,9 +182,11 @@
 //
 // A local input goes through InspectWith: arg is passed by value at the call and
 // handed to read, which stays a literal that captures nothing. The type of arg is
-// a basic type, a string, an error, or a struct or array of those (checked by the
-// lint): a pointer, map, slice, channel or function that the caller can still
-// write would bring the race back.
+// a basic type, a string, or a struct or array of those (checked by the lint):
+// NOT an error and not any interface (either can hold a pointer the caller
+// writes later), and not a pointer, map, slice, channel or function. ErrorIs's
+// target is the one exception: it is an error, but it is used only by errors.Is
+// inside this package, never read by caller code.
 //
 //	n, f := guard.InspectWith(ctx, "reply", err, limit, func(e error, max int) int {
 //		return min(len(e.Error()), max)
@@ -194,7 +203,8 @@
 // compare it with nil, assign to the variable. What the lint refuses, after the
 // call and in the same function body, is the same identifier as the receiver of
 // a method call (err.Error(), the method value err.Error), an argument of
-// errors.Is / As / Unwrap / Join, an operand of an fmt, log or slog call, or type
+// errors.Is / As / Unwrap / Join, an operand of an fmt, log or slog call (also an argument of a method of a
+// *log.Logger or *slog.Logger), or type
 // asserted / type-switched: each runs a method of caller code on this goroutine.
 // Never wrap the error with %w (or a wrapper type whose Error calls the inner
 // one) and then read the wrapper: that moves caller code to whoever formats the
@@ -234,7 +244,14 @@
 // lint of locks: a lock held by a CALLER of the function that inspects, a
 // sync.Once reached through a type of another package. And of the lint of read:
 // a function the read literal CALLS that writes shared state (the literal itself
-// writes nothing outside; its callees are trusted to be pure reads). Each of
+// writes nothing outside; its callees are trusted to be pure reads), and a write
+// through the literal's own error parameter (e.(*B).n = 1): the caller's error
+// value belongs to the caller. Locks are identified by TYPE (a Lock, RLock or
+// TryLock call on a value with Lock and Unlock methods, sync.Once.Do; a TryLock
+// in any expression position counts as a lock held from there until the next
+// Unlock of the same receiver, conservatively): a
+// lock-named helper, a channel used as a semaphore, and a lock of a type the lint
+// cannot resolve are not seen. Each of
 // these is pinned as "not seen" in the plants, so a lint that learns one must
 // change this paragraph.
 //
