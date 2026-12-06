@@ -31,6 +31,10 @@ package registrylint
 //	errors errors.Is / errors.As / errors.Join (a caller's Unwrap / Is)
 //	fmt    a fmt verb applied to a non-basic value (fmt recovers a panic of
 //	       Error / String but not runtime.Goexit)
+//	wrap   (round 120) a method of a type from outside the module that wraps
+//	       an interface value (net.Conn, io.Reader, io.Writer, error, ...), such
+//	       as *x/net/websocket.Conn.Close / Write / SetDeadline, bufio.Writer,
+//	       multipart.Writer: see r120wrap_test.go
 //
 // A hit knows whether a deferred recover() is on the path BEFORE the call
 // (panic routed y/n) and whether a call to a shared guard helper wraps it
@@ -870,6 +874,9 @@ func (s *r118csScan) call(c *r118csChecked, x *ast.CallExpr, covered token.Pos, 
 				}
 				emit("iface", types.ExprString(f), tn+"."+fn.Name())
 				return
+			}
+			if d := r120WrapDetail(fn, sel.Recv()); d != "" && !r118csStdio[r118csQual(fn)] {
+				emit("wrap", types.ExprString(f), d)
 			}
 			s.follow(c, fn, site, path, guarded, panicOK, depth, visited)
 			s.specials(c, x, fn, emit)

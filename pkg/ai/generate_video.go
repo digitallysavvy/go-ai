@@ -613,13 +613,18 @@ func waitForVideoWebhook(ctx context.Context, received provider.VideoWebhookRece
 	})
 
 	timerErrCh := make(chan error, 1)
-	go func() {
+	// delayFn is VideoPollOptions.Delay (caller code): a fault is the wait's error.
+	guard.Go("video webhook delay", func() {
 		if err := delayFn(timeoutCtx, time.Duration(timeoutMs)*time.Millisecond); err != nil {
 			timerErrCh <- err
 			return
 		}
 		timerErrCh <- fmt.Errorf("Video generation timed out after %dms.", timeoutMs) //nolint:staticcheck // matches TS SDK's exact error text
-	}()
+	}, func(fault *guard.Fault) {
+		if fault != nil {
+			timerErrCh <- fault
+		}
+	})
 
 	select {
 	case err := <-resultCh:

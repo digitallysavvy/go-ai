@@ -291,7 +291,14 @@ func (e *Engine) onLine(line []byte, size int) error {
 		return fmt.Errorf("core output is not JSON: %w", err)
 	}
 	if e.opts.OnGuestNotification != nil && msg.Method != "" && len(msg.ID) == 0 {
-		e.opts.OnGuestNotification(e.inst.runCtx, msg.Method, msg.Params, size)
+		// The caller's handler runs inside the guest's host call, where wazero
+		// formats a recovered panic value itself (%v: a value that prints for ever
+		// kills the process): recover it here, stop the core as for OnNotification.
+		if f := guard.Call("fx runtime: OnGuestNotification", func() {
+			e.opts.OnGuestNotification(e.inst.runCtx, msg.Method, msg.Params, size)
+		}); f != nil {
+			e.recordHandlerFault("fx runtime: OnGuestNotification", f)
+		}
 		return e.inst.runCtx.Err()
 	}
 	select {

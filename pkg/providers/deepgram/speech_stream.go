@@ -9,6 +9,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -338,6 +339,7 @@ type deepgramSpeechStream struct {
 
 	connMu    sync.Mutex
 	conn      *websocket.Conn
+	raw       net.Conn // the dialled connection, below any wrapper
 	connClose sync.Once
 
 	writeMu sync.Mutex
@@ -363,13 +365,36 @@ func newDeepgramSpeechStream(parent context.Context, cfg deepgramSpeechStreamCon
 	}
 	// A cancelled context must unblock a read or a write that is waiting on
 	// the peer: close the socket from here, independent of the run goroutine
-	// (which may itself be inside a write).
-	context.AfterFunc(ctx, func() { s.closeConn(false) })
+	// (which may itself be inside a write). The close writes the close frame
+	// through the connection DialOptions.WrapConn may have wrapped (caller
+	// code), so it runs rooted in the guard: a panic or Goexit of that Write is
+	// the stream's error, not the end of the process. Nothing waits for it:
+	// Close never waits for caller code (a Write that never returns leaves this
+	// one goroutine, not a stream that cannot be closed).
+	context.AfterFunc(ctx, func() {
+		guard.Go("socket close", func() { s.closeConn(false) }, s.closeDoneFn)
+	})
 	// the run goroutine: its done records a fault, then cancels the stream
 	// context and releases Close; a cancelled stream context is therefore never
 	// the run's own cancel seen before its fault is recorded (round 119)
 	guard.Go("run", s.run, s.runDone)
 	return s
+}
+
+// closeDoneFn is the done of the socket close: a fault of the close (the
+// frame's Write faulted before the socket itself was closed) fails the stream
+// (a no-op once the stream already ended, as with every late fault) and the
+// underlying connection is closed so that no descriptor is left.
+func (s *deepgramSpeechStream) closeDoneFn(f *guard.Fault) {
+	s.failFault(f)
+	if f != nil {
+		s.connMu.Lock()
+		raw := s.raw
+		s.connMu.Unlock()
+		if raw != nil {
+			_ = raw.Close()
+		}
+	}
 }
 
 // failFault is the done of a goroutine of the stream: a panic or a
@@ -587,6 +612,12 @@ func (s *deepgramSpeechStream) closeConn(clean bool) {
 	})
 }
 
+func (s *deepgramSpeechStream) setRaw(c net.Conn) {
+	s.connMu.Lock()
+	s.raw = c
+	s.connMu.Unlock()
+}
+
 func (s *deepgramSpeechStream) setConn(conn *websocket.Conn) {
 	s.connMu.Lock()
 	s.conn = conn
@@ -688,7 +719,7 @@ func (s *deepgramSpeechStream) run() {
 		return
 	}
 	var closeInfo wsutil.CloseInfo
-	conn, err := wsutil.Dial(s.ctx, s.cfg.url, wsutil.DialOptions{Headers: s.cfg.headers, Protocols: s.cfg.protocols, WrapConn: closeInfo.Wrap})
+	conn, err := wsutil.Dial(s.ctx, s.cfg.url, wsutil.DialOptions{Headers: s.cfg.headers, Protocols: s.cfg.protocols, WrapConn: func(c net.Conn) net.Conn { s.setRaw(c); return closeInfo.Wrap(c) }})
 	if err != nil {
 		if s.ctx.Err() != nil {
 			s.fail(context.Cause(s.ctx))

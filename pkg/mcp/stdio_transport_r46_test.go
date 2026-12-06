@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -87,6 +88,11 @@ func TestStdioTransportCloseReapsChildAndStopsStderrCopy(t *testing.T) {
 	var stderr bytes.Buffer
 	started := make(chan struct{})
 	var startedOnce sync.Once
+	// The copy goroutines are told apart by identity: other tests of this
+	// binary may have left os/exec copy goroutines of their own (a lifecycle
+	// test's grandchild that holds a pipe), and the full dump can be larger
+	// than any fixed buffer, so it is read whole (r46AllStacks).
+	before := r46ExecCopyGoroutines()
 	transport := NewStdioTransport(StdioTransportConfig{
 		Command: "/bin/sh",
 		Args:    []string{"-c", "sleep 6 & echo started; exec cat"},
@@ -103,10 +109,14 @@ func TestStdioTransportCloseReapsChildAndStopsStderrCopy(t *testing.T) {
 		t.Fatal("child never started")
 	}
 	cmd := transport.cmd
-	const copyFrame = "os/exec.(*Cmd).writerDescriptor"
-	buf := make([]byte, 1<<20)
-	if !strings.Contains(string(buf[:runtime.Stack(buf, true)]), copyFrame) {
-		t.Fatal("precondition: no os/exec stderr copy goroutine before Close")
+	mine := map[int]bool{}
+	for id := range r46ExecCopyGoroutines() {
+		if _, old := before[id]; !old {
+			mine[id] = true
+		}
+	}
+	if len(mine) == 0 {
+		t.Fatal("precondition: no os/exec stderr copy goroutine of this transport before Close")
 	}
 	if err := transport.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
@@ -114,9 +124,44 @@ func TestStdioTransportCloseReapsChildAndStopsStderrCopy(t *testing.T) {
 	if cmd.ProcessState == nil {
 		t.Fatal("Close returned before the child was reaped")
 	}
-	stacks := string(buf[:runtime.Stack(buf, true)])
-	if strings.Contains(stacks, copyFrame) {
-		t.Fatalf("stderr copy goroutine still running after Close:\n%s", stacks)
+	for id, text := range r46ExecCopyGoroutines() {
+		if mine[id] {
+			t.Fatalf("stderr copy goroutine still running after Close:\n%s", text)
+		}
+	}
+}
+
+// r46CopyFrame is the frame of os/exec's goroutine that copies a child's
+// output into a non-file writer.
+const r46CopyFrame = "os/exec.(*Cmd).writerDescriptor"
+
+// r46ExecCopyGoroutines returns the os/exec copy goroutines by id, with their
+// stacks.
+func r46ExecCopyGoroutines() map[int]string {
+	out := map[int]string{}
+	for _, blk := range strings.Split(r46AllStacks(), "\n\n") {
+		if !strings.HasPrefix(blk, "goroutine ") || !strings.Contains(blk, r46CopyFrame) {
+			continue
+		}
+		rest := strings.TrimPrefix(blk, "goroutine ")
+		if i := strings.IndexByte(rest, ' '); i > 0 {
+			if id, err := strconv.Atoi(rest[:i]); err == nil {
+				out[id] = blk
+			}
+		}
+	}
+	return out
+}
+
+// r46AllStacks is the whole goroutine dump, never cut at a buffer size.
+func r46AllStacks() string {
+	buf := make([]byte, 1<<20)
+	for {
+		n := runtime.Stack(buf, true)
+		if n < len(buf) {
+			return string(buf[:n])
+		}
+		buf = make([]byte, 2*len(buf))
 	}
 }
 

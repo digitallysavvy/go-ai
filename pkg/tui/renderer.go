@@ -742,6 +742,15 @@ func (r *TerminalRenderer) observeStatus(chunk *provider.StreamChunk) {
 	}
 }
 
+// withLock runs fn under r.mu with a deferred unlock: a fault of the caller's
+// output writer in a paint must not leave the lock held (the fault's done
+// records it under the same lock).
+func (r *TerminalRenderer) withLock(fn func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	fn()
+}
+
 func (r *TerminalRenderer) listenForStreamKeys(ctx context.Context, cancelStream context.CancelFunc, interrupt chan<- struct{}, options TerminalSessionOptions) {
 	for {
 		key, err := readTerminalKey(ctx, r.input, &r.keyReader)
@@ -750,30 +759,30 @@ func (r *TerminalRenderer) listenForStreamKeys(ctx context.Context, cancelStream
 		}
 		switch key.Type {
 		case TerminalKeyUp:
-			r.mu.Lock()
-			r.handleScroll("up", 1)
-			r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
-			r.mu.Unlock()
+			r.withLock(func() {
+				r.handleScroll("up", 1)
+				r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
+			})
 		case TerminalKeyDown:
-			r.mu.Lock()
-			r.handleScroll("down", 1)
-			r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
-			r.mu.Unlock()
+			r.withLock(func() {
+				r.handleScroll("down", 1)
+				r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
+			})
 		case TerminalKeyPageUp:
-			r.mu.Lock()
-			r.handleScroll("up", r.bodyContentHeight())
-			r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
-			r.mu.Unlock()
+			r.withLock(func() {
+				r.handleScroll("up", r.bodyContentHeight())
+				r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
+			})
 		case TerminalKeyPageDown:
-			r.mu.Lock()
-			r.handleScroll("down", r.bodyContentHeight())
-			r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
-			r.mu.Unlock()
+			r.withLock(func() {
+				r.handleScroll("down", r.bodyContentHeight())
+				r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
+			})
 		case TerminalKeyCtrlL:
-			r.mu.Lock()
-			r.frameBuffer.Reset()
-			r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
-			r.mu.Unlock()
+			r.withLock(func() {
+				r.frameBuffer.Reset()
+				r.paintLocked("", false, true, effectiveContextSize(options.ContextSize, r.defaultContextSize))
+			})
 		case TerminalKeyEscape, TerminalKeyCtrlC:
 			select {
 			case interrupt <- struct{}{}:

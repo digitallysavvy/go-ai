@@ -204,10 +204,17 @@ func r120r1Agent(cell *r120r1Cell, resume bool, variant, kind string, o r120r1Ou
 		cfg.Tools[0].NeedsApproval = types.ToolNeedsApprovalFunc(func(ctx context.Context, _ map[string]interface{}, _ types.ToolNeedsApprovalOptions) bool {
 			cell.asked.Add(1)
 			if endCtx {
-				cell.end(variant)
+				// read before the end: the loop's ctx may reach the held ctx
+				// through a wrapper the context package watches on a goroutine
+				// of its own (no AfterFunc on the wrapper), and that goroutine
+				// cancels the derived ctx at some point after the end, so a read
+				// after the end is a race, not a proof. Live just before the end
+				// means the derived ctx was not already done, and nothing ends it
+				// synchronously with the held ctx (end only closes Done).
 				if ctx.Err() == nil {
 					cell.derivedLive.Add(1)
 				}
+				cell.end(variant)
 			}
 			if o.fault != nil {
 				o.fault()
@@ -273,11 +280,11 @@ func TestR120r1ApprovalChecksTheCallersCtx(t *testing.T) {
 					if cell.asked.Load() == 0 {
 						t.Fatalf("the approval was never asked (err=%v)", err)
 					}
-					if kind == "needs" && cell.derivedLive.Load() == 0 {
-						t.Fatal("the loop's derived ctx was already done when the ctx ended: the window was not built")
-					}
 					if got := cell.ran.Load(); got != 0 {
 						t.Fatalf("the tool ran %d time(s) after a ctx of the loop was done (outcome %s, err=%v)", got, o.name, err)
+					}
+					if kind == "needs" && cell.derivedLive.Load() == 0 {
+						t.Fatal("the loop's derived ctx was already done when the ctx ended: the window was not built")
 					}
 					if o.name == "goexit" {
 						return // the goroutine ended: no error to read

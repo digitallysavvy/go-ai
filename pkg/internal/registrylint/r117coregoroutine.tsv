@@ -2,9 +2,6 @@
 # Verdicts (round 120): safe (no caller function runs on that goroutine itself: the caller's code it reaches runs through guard.Go / guard.Call / guard.CallIsolated / guard.Worker, named in the reason). A goroutine that runs a caller's function is started with guard.Go and has no row: a hand-written recover does not exempt a go statement.
 pkg/ai/element_stream.go	streamArrayElements	1	safe: wakes a log on a signal; no caller function
 pkg/ai/generate_video.go	parallelGenerate	1	safe: wg.Wait then close of the SDK's own channel; the model calls use guard.Go
-pkg/ai/generate_video.go	waitForVideoWebhook	1	safe: delayFn is an SDK-internal parameter (defaultVideoPollDelay); the caller's received func uses guard.Go
-pkg/ai/realtime_session.go	xNetWebSocketConn.SendBinary	1	safe: x/net websocket write, not a caller function
-pkg/ai/realtime_session.go	xNetWebSocketConn.receiveFrame	1	safe: x/net websocket read, not a caller function
 pkg/ai/sandbox_shell.go	ShellSandbox.Run	1	safe: io.Copy of an os/exec pipe the SDK spawned
 pkg/ai/sandbox_shell.go	ShellSandbox.Run	2	safe: io.Copy of an os/exec pipe the SDK spawned
 pkg/ai/sandbox_shell.go	ShellSandbox.Run	3	safe: ctx watcher kills the SDK's own process

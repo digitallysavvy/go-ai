@@ -73,13 +73,22 @@ func (c *httpPolicyClient) Evaluate(ctx context.Context, policyPath string, inpu
 	if err != nil {
 		return nil, err
 	}
-	body, err := fileutil.ReadResponseWithSizeLimit(resp, c.evaluateURL(policyPath), maxPolicyResponseBytes)
+	var body []byte
+	// The read of the caller's body is guarded too: a Read that panics must not
+	// skip the Close below (the old defer closed the body while it unwound).
+	readFault := guard.Call("policy evaluation", func() {
+		body, err = fileutil.ReadResponseWithSizeLimit(resp, c.evaluateURL(policyPath), maxPolicyResponseBytes)
+	})
 	// The body belongs to the caller's http.Client: its Close is the caller's
 	// code, a guarded call after the read, not a defer that would unwind with the
 	// fault of the evaluation goroutine. A panic of it is the evaluation's fault
 	// (a denial), as it was when it escaped the deferred call.
-	if f := guard.Call("policy evaluation", func() { _ = resp.Body.Close() }); f != nil {
-		return nil, f
+	closeFault := guard.Call("policy evaluation", func() { _ = resp.Body.Close() })
+	if readFault != nil {
+		return nil, readFault
+	}
+	if closeFault != nil {
+		return nil, closeFault
 	}
 	if err != nil {
 		return nil, err

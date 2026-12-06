@@ -159,10 +159,16 @@ through the error path of the call that owns the code: the error a function
 returns, the error of a stream or its error channel, an `OnError` callback, a
 log line, or an error section in the terminal UI. The text names the code and
 the fault (`<what> panicked: <value>`, or `<what> ended its goroutine
-(runtime.Goexit) without returning`). An approval function that panics or
-ends its goroutine denies the tool call. Code of yours that the SDK calls on
+(runtime.Goexit) without returning`). An approval function that panics
+denies the tool call. One that ends its goroutine denies it as well, except
+in code mode, where the tool call fails and the tool does not run, and in the
+agent `ToolApprover`, which runs on the goroutine that called `Execute`. Code of yours that the SDK calls on
 your own goroutine, such as a method you call directly, still panics on your
-goroutine as in any Go program. The
+goroutine as in any Go program. The guarantee does not cover a
+`context.Context` implementation of yours whose own `Done`, `Err` or `Value`
+method panics: the standard library calls those methods on goroutines it
+starts (in `context.WithCancel` and `context.AfterFunc`), where the SDK cannot
+recover the panic. The
 [migration guide](../08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#caller-code-panics-and-goexit-become-errors)
 lists those places and where each fault goes.
 

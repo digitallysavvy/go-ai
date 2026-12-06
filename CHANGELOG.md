@@ -730,8 +730,10 @@ search for.
   returns. A recovered panic's text is made without trusting the panic value
   (`[panic value could not be printed]` when it cannot be printed).
   A fault is also the error, instead of the end of the process or a clean end,
-  for the `pkg/tui` stream, key reader and approval reader, the keep-alive
-  write of the Deepgram speech stream, the `StdioTransport` read goroutine
+  for the `pkg/tui` stream, key reader and approval reader, the `langchain`
+  event converter (a `fmt.Stringer` stream mode), the reader of a stream file
+  uploaded through the OpenAI or xAI files API, the `VideoPollOptions.Delay`
+  function of a `GenerateVideo` webhook wait, the `StdioTransport` read goroutine
   (`read ended before a message`), the code mode sandbox goroutine, an
   adapter's suspend step, `bridge.DrainBridgeProcessStream`, the host tool
   steps and process wait of the harness adapters, a UI message stream

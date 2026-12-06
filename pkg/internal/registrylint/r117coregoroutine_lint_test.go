@@ -39,10 +39,14 @@ type r117cgHit struct {
 
 func (h r117cgHit) key() string { return fmt.Sprintf("%s\t%s\t%d", h.file, h.fn, h.n) }
 
+// r117cgDirs are the directories of pkg/ this lint lists (every start there
+// needs a row).
+var r117cgDirs = []string{"ai", "agent", "workflow", "middleware", "policy", "telemetry", "registry", "provider", "internal/fileutil"}
+
 func r117cgScan(t *testing.T, root string) []r117cgHit {
 	var hits []r117cgHit
 	fset := token.NewFileSet()
-	for _, dir := range []string{"ai", "agent", "workflow", "middleware", "policy", "telemetry", "registry", "provider", "internal/fileutil"} {
+	for _, dir := range r117cgDirs {
 		_ = filepath.WalkDir(filepath.Join(root, "pkg", dir), func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 				return nil
