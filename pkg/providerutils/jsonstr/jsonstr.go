@@ -5,6 +5,7 @@ package jsonstr
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // maxPanicText bounds the panic value quoted in a MarshalPanicError.
@@ -49,7 +51,36 @@ func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []b
 			b, err = nil, panicError(r)
 		}
 	}()
-	return marshal(v)
+	b, err = marshal(v)
+	if err != nil {
+		err = inspectable(err)
+	}
+	return b, err
+}
+
+// inspectable returns err when every inspection the SDK makes of it (its text
+// and the errors.Is / errors.As walks over its chain) returns, and a
+// *MarshalPanicError when one of them panics. encoding/json hands back the
+// error a value's own MarshalJSON / MarshalText method returned (wrapped in a
+// *json.MarshalerError), and that error type is the caller's: its Error, Is,
+// As or Unwrap method is run by the first code that looks at the error, which
+// is on an SDK goroutine for the writers and keep-alives that encode caller
+// values. The probe runs those inspections inside the recover, so the error
+// that leaves the encoder can be inspected without a fault.
+func inspectable(err error) error {
+	// Isolated: a runtime.Goexit of one of the methods is survived too (the
+	// encoder can run on a goroutine of the SDK that nothing else guards). It is
+	// the error path only, so the helper goroutine costs the encode nothing.
+	f := guard.CallIsolated(context.Background(), "error returned by a marshaler method", func() {
+		var unsupported *json.UnsupportedValueError
+		_ = err.Error()
+		_ = errors.As(err, &unsupported)
+		_ = errors.Is(err, context.Canceled)
+	}, nil)
+	if f == nil {
+		return err
+	}
+	return &MarshalPanicError{Text: boundText("the error a marshaler method returned panicked when inspected: " + f.Text)}
 }
 
 // panicError is the error for a panic r raised under an encoder call; it
@@ -58,7 +89,11 @@ func panicError(r interface{}) error {
 	if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
 		panic(r)
 	}
-	t := cycleguard.PanicText(r)
+	return &MarshalPanicError{Text: boundText(cycleguard.PanicText(r))}
+}
+
+// boundText cuts t to maxPanicText bytes (at a character boundary).
+func boundText(t string) string {
 	if len(t) > maxPanicText {
 		t = t[:maxPanicText]
 		for !utf8.ValidString(t) {
@@ -66,7 +101,7 @@ func panicError(r interface{}) error {
 		}
 		t += "..."
 	}
-	return &MarshalPanicError{Text: t}
+	return t
 }
 
 // Marshal is json.Marshal without HTML escaping and without a trailing

@@ -2,6 +2,7 @@ package providerutils
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
@@ -155,7 +156,21 @@ func callCredentialFunc(ctx context.Context, description string, fn APIKeyFunc) 
 	// late is nil: a fault of the function after the request already failed
 	// with the context's cause changes nothing (nothing is cached, the key is
 	// never kept).
-	f := guard.CallIsolated(runCtx, "API key function", func() { key, err = fn(ctx) }, nil)
+	// The error the function returns is its own type: the SDK reads it
+	// (errors.As for the *LoadAPIKeyError, errors.Is for a cancellation, its text)
+	// on the request's goroutine, so the same call looks at it once here, where a
+	// panic or Goexit of its Error / Is / As / Unwrap method is the function's
+	// fault like any other.
+	f := guard.CallIsolated(runCtx, "API key function", func() {
+		key, err = fn(ctx)
+		if err != nil {
+			var lk *providererrors.LoadAPIKeyError
+			_ = err.Error()
+			_ = errors.As(err, &lk)
+			_ = errors.Is(err, context.Canceled)
+			_ = errors.Is(err, context.DeadlineExceeded)
+		}
+	}, nil)
 	switch {
 	case f == nil:
 		return key, err
