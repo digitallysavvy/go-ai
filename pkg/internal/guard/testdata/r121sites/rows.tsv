@@ -1,0 +1,11 @@
+file	func	n	ctx	on_fault	reason
+sites.go	inspectHostToolError	2	the turn ctx passed by the caller	fail-closed	the write-protection decision is its own ErrorIs call and a fault of it counts as a violation; the text read is a second call with a fixed text on a fault
+sites.go	readWaitError	1	the tool ctx	fail-closed	a faulted read of the sandbox Wait error kills the process and uses fixed text
+sites.go	executeHostTool	1	the tool ctx tctx	fixed-text	a fault leaves the content empty and the "failed without a message" fallback follows
+sites.go	handleCoreRequest	1	the effect ctx	fixed-text	a fault leaves the text empty and the fallback text follows
+sites.go	endedByOwnCancel	1	a timeout the caller bounds (ownCancelBound)	keep-earlier-value	a fault means "not the turn's own cancel": the error is logged
+sites.go	inspectable	1	unbounded: the marshal error path has no ctx and the methods read are the encoder's caller values	fixed-text	a fault becomes a MarshalPanicError with the fault text
+sites.go	SetErr	1	unbounded: the session has no ctx at that point	keep-earlier-value	a fault becomes the stream's error
+sites.go	callCredentialFunc	1	unbounded: runCtx is context.WithoutCancel(ctx) when ctx had already ended, else ctx	fixed-text	a fault maps to the LoadAPIKeyError texts of a function fault; Abandoned returns the context cause
+real.go	inspectHostToolErrorReal	2	the turn ctx passed by the caller	fail-closed	the protection decision is its own ErrorIs and a fault counts as a violation; the text read has a fixed text on a fault
+real.go	callCredentialFuncReal	1	unbounded: runCtx is context.WithoutCancel(ctx) when ctx had already ended, else ctx	fixed-text	a fault maps to the LoadAPIKeyError texts, Abandoned to the context cause
