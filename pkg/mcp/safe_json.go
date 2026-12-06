@@ -178,3 +178,12 @@ func rejectUnsafeJSONContainer(value interface{}, depth, maxDepth, maxFields int
 func drainBody(r io.Reader) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(r, mcpMaxErrorBodyBytes))
 }
+
+// inboundLogText is the text of an inbound server message for EnableLogging:
+// at most mcpMaxErrorBodyBytes, then a note of what was left out.
+func inboundLogText(b []byte) string {
+	if len(b) <= mcpMaxErrorBodyBytes {
+		return string(b)
+	}
+	return string(b[:mcpMaxErrorBodyBytes]) + fmt.Sprintf("... [truncated: %d bytes omitted]", len(b)-mcpMaxErrorBodyBytes)
+}

@@ -84,3 +84,16 @@ func TestUnmarshalSafeJSONAcceptsLargeLegitimateResult(t *testing.T) {
 		t.Fatalf("large result rejected: %v", err)
 	}
 }
+
+// EnableLogging prints inbound server text: a line of up to 64 MiB must not be
+// printed whole (the same bound as the forbidden-prototype parse error).
+func TestInboundLogTextIsBounded(t *testing.T) {
+	long := strings.Repeat("A", 3*mcpMaxErrorBodyBytes)
+	got := inboundLogText([]byte(long))
+	if len(got) <= mcpMaxErrorBodyBytes || len(got) > mcpMaxErrorBodyBytes+100 || !strings.HasPrefix(got, "AAAA") || !strings.Contains(got, "truncated") {
+		t.Fatalf("log text is %d bytes", len(got))
+	}
+	if short := inboundLogText([]byte(`{"a":1}`)); short != `{"a":1}` {
+		t.Fatalf("short text = %q", short)
+	}
+}

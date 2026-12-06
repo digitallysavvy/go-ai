@@ -449,10 +449,10 @@ func TestTSOAuthAuthFetchesASMetadataWithPathWhenPRMReturnsExternalAS(t *testing
 		return nil
 	}}
 	p := tsFlowProvider(t, &OAuthClientInformation{ClientID: "test-client", ClientSecret: "test-secret", Issuer: "https://auth.example.com/oauth"})
-	// the TS test only asserts the first two requests; the flow's result is
-	// REDIRECT in TS, the issuer of the second document not matching the
-	// path-aware candidate is tried next
-	_, _ = Auth(context.Background(), p, AuthOptions{ServerURL: "https://my.resource.com/path/name", HTTPClient: srv.client()})
+	got, err := Auth(context.Background(), p, AuthOptions{ServerURL: "https://my.resource.com/path/name", HTTPClient: srv.client()})
+	if err != nil || got != AuthResultRedirect {
+		t.Fatalf("Auth = %q, %v; want REDIRECT", got, err)
+	}
 	urls := srv.urls()
 	if len(urls) < 2 {
 		t.Fatalf("requests = %v", urls)

@@ -447,7 +447,7 @@ func (t *StdioTransport) scanMessage(reader *bufio.Scanner, proc *stdioProcess) 
 		line := reader.Bytes()
 
 		if t.config.EnableLogging {
-			fmt.Printf("MCP Receive: %s\n", string(line))
+			fmt.Printf("MCP Receive: %s\n", inboundLogText(line))
 		}
 
 		// Parse JSON. A line that is not a JSON-RPC message (servers often

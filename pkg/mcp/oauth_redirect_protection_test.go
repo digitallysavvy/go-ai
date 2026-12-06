@@ -71,18 +71,18 @@ func TestOAuthCredentialPOSTsRefuseRedirects(t *testing.T) {
 	operations := []struct {
 		name string
 		path string
-		call func(ctx context.Context, as string) error
+		call func(ctx context.Context, as string, client *http.Client) error
 	}{
-		{"token exchange", "/token", func(ctx context.Context, as string) error {
+		{"token exchange", "/token", func(ctx context.Context, as string, client *http.Client) error {
 			_, err := ExchangeOAuthAuthorization(ctx, as, ExchangeOAuthAuthorizationParams{
 				Metadata:          &OAuthAuthorizationServerMetadata{Issuer: as, TokenEndpoint: as + "/token"},
 				ClientInformation: OAuthClientInformation{ClientID: "client", ClientSecret: secret},
 				AuthorizationCode: code, CodeVerifier: verifier, RedirectURI: "http://localhost:3000/callback",
-				HTTPClient: &http.Client{},
+				HTTPClient: client,
 			})
 			return err
 		}},
-		{"token refresh", "/token", func(ctx context.Context, as string) error {
+		{"token refresh", "/token", func(ctx context.Context, as string, client *http.Client) error {
 			_, err := RefreshOAuthAuthorization(ctx, as, RefreshOAuthAuthorizationParams{
 				Metadata:          &OAuthAuthorizationServerMetadata{Issuer: as, TokenEndpoint: as + "/token"},
 				ClientInformation: OAuthClientInformation{ClientID: "client", ClientSecret: secret},
@@ -91,33 +91,44 @@ func TestOAuthCredentialPOSTsRefuseRedirects(t *testing.T) {
 			})
 			return err
 		}},
-		{"client registration", "/register", func(ctx context.Context, as string) error {
+		{"client registration", "/register", func(ctx context.Context, as string, client *http.Client) error {
 			_, err := RegisterOAuthClient(ctx, as,
 				&OAuthAuthorizationServerMetadata{Issuer: as, RegistrationEndpoint: as + "/register"},
 				OAuthClientMetadata{RedirectURIs: []string{"http://localhost:3000/callback"}, ClientName: secret},
-				&http.Client{})
+				client)
 			return err
 		}},
 	}
+	// the credential POSTs refuse redirects whatever the caller's own client
+	// policy says: a client whose CheckRedirect allows everything must not
+	// make them follow one
+	clients := map[string]func() *http.Client{
+		"default client": func() *http.Client { return &http.Client{} },
+		"client that follows redirects": func() *http.Client {
+			return &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return nil }}
+		},
+	}
 	for _, op := range operations {
-		for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
-			t.Run(op.name+" "+http.StatusText(status), func(t *testing.T) {
-				sink := newRedirectSink(t)
-				as, asRequests := redirectingAS(t, status, sink.URL+"/stolen")
-				err := op.call(t.Context(), as.URL)
-				if err == nil {
-					t.Fatal("the redirect answer was accepted, want an error")
-				}
-				if !strings.Contains(err.Error(), "redirect") {
-					t.Errorf("err = %v, want it to say it refused a redirect", err)
-				}
-				if got := *asRequests; got != 1 {
-					t.Errorf("authorization server requests = %d, want 1", got)
-				}
-				if got := sink.requests(); len(got) != 0 {
-					t.Errorf("the redirect target received %v, want nothing (code, verifier, secret and refresh token must not follow a redirect)", got)
-				}
-			})
+		for cname, mk := range clients {
+			for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+				t.Run(op.name+" "+http.StatusText(status)+" "+cname, func(t *testing.T) {
+					sink := newRedirectSink(t)
+					as, asRequests := redirectingAS(t, status, sink.URL+"/stolen")
+					err := op.call(t.Context(), as.URL, mk())
+					if err == nil {
+						t.Fatal("the redirect answer was accepted, want an error")
+					}
+					if !strings.Contains(err.Error(), "redirect") {
+						t.Errorf("err = %v, want it to say it refused a redirect", err)
+					}
+					if got := *asRequests; got != 1 {
+						t.Errorf("authorization server requests = %d, want 1", got)
+					}
+					if got := sink.requests(); len(got) != 0 {
+						t.Errorf("the redirect target received %v, want nothing (code, verifier, secret and refresh token must not follow a redirect)", got)
+					}
+				})
+			}
 		}
 	}
 }

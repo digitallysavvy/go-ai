@@ -1031,7 +1031,7 @@ func (t *HTTPTransport) send(ctx context.Context, message *MCPMessage, extraHead
 		}
 
 		if t.config.EnableLogging {
-			fmt.Printf("MCP HTTP Receive: %s\n", string(body))
+			fmt.Printf("MCP HTTP Receive: %s\n", inboundLogText(body))
 		}
 
 		messages, err := parseMCPHTTPJSONMessages(body)
