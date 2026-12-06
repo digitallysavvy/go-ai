@@ -479,7 +479,7 @@ func validationFailure(data string, cause error) (string, error) {
 	var issues bytes.Buffer
 	enc := json.NewEncoder(&issues)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode([]interface{}{issue})
+	_ = jsonstr.StdEncode(enc, []interface{}{issue})
 	issueText := strings.TrimSpace(issues.String())
 	err := providererrors.NewValidationErrorWithContext(compact, issueText, nil, &providererrors.ValidationContext{})
 	return err.Error(), err

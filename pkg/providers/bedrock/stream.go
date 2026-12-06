@@ -1,7 +1,6 @@
 package bedrock
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -534,7 +533,7 @@ func (s *bedrockConverseStream) handleReasoningDelta(idx int, rc map[string]inte
 			"amazonBedrock": map[string]interface{}{"signature": signature},
 			"bedrock":       map[string]interface{}{"signature": signature},
 		}
-		data, _ := json.Marshal(meta)
+		data, _ := jsonstr.StdMarshal(meta)
 		s.enqueue(&provider.StreamChunk{Type: provider.ChunkTypeReasoning, ID: strconv.Itoa(idx), Reasoning: "", ProviderMetadata: data})
 		return
 	}
@@ -547,7 +546,7 @@ func (s *bedrockConverseStream) handleReasoningDelta(idx int, rc map[string]inte
 			"amazonBedrock": map[string]interface{}{"redactedData": redactedData},
 			"bedrock":       map[string]interface{}{"redactedData": redactedData},
 		}
-		data, _ := json.Marshal(meta)
+		data, _ := jsonstr.StdMarshal(meta)
 		s.enqueue(&provider.StreamChunk{Type: provider.ChunkTypeReasoning, ID: strconv.Itoa(idx), Reasoning: "", ProviderMetadata: data})
 		return
 	}
@@ -584,7 +583,7 @@ func (s *bedrockConverseStream) handleContentBlockStop(value map[string]interfac
 				"amazonBedrock": map[string]interface{}{"redactedContent": block.RedactedContent},
 				"bedrock":       map[string]interface{}{"redactedContent": block.RedactedContent},
 			}
-			chunk.ProviderMetadata, _ = json.Marshal(meta)
+			chunk.ProviderMetadata, _ = jsonstr.StdMarshal(meta)
 		}
 		s.enqueue(chunk)
 

@@ -49,7 +49,7 @@ func restoreProviderToolOptions(t types.Tool) (types.Tool, error) {
 		// be dropped and leave the tool unrestricted: refuse it (round 116).
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
-		if err := dec.Decode(v); err != nil {
+		if err := jsonstr.StdDecode(dec, v); err != nil {
 			return &providererrors.TypeValidationError{
 				Field:   "args",
 				Message: fmt.Sprintf("invalid args for provider tool %s: %v", id, err),

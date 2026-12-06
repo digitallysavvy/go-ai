@@ -24,6 +24,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
 )
 
@@ -1043,7 +1044,7 @@ func finishMetadata(interactionID string, serviceTier *string, usage *interactio
 	if serviceTier != nil {
 		google["serviceTier"] = *serviceTier
 	}
-	raw, _ := json.Marshal(map[string]interface{}{"google": google})
+	raw, _ := jsonstr.StdMarshal(map[string]interface{}{"google": google})
 	return raw
 }
 

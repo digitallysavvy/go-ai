@@ -22,6 +22,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/gemini"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	wsutil "github.com/digitallysavvy/go-ai/pkg/providerutils/websocket"
 	"golang.org/x/net/websocket"
 )
@@ -308,7 +309,7 @@ func (s *googleLiveTranscriptionStream) pumpAudio(conn *websocket.Conn, audio pr
 	wsutil.PumpAudio(s.Context(), audio,
 		func(chunk []byte) error {
 			s.sentAudioBytes.Add(int64(len(chunk)))
-			msg, marshalErr := json.Marshal(map[string]interface{}{
+			msg, marshalErr := jsonstr.StdMarshal(map[string]interface{}{
 				"realtimeInput": map[string]interface{}{
 					"audio": map[string]interface{}{
 						"data":     base64.StdEncoding.EncodeToString(chunk),

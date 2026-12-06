@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 func init() {
@@ -25,7 +26,7 @@ func (m *ResponsesLanguageModel) Serialize() provider.SerializedModel {
 // matching LanguageModel()'s current (and only) behavior.
 func deserializeModel(serialized provider.SerializedModel) (provider.LanguageModel, error) {
 	var cfg Config
-	data, _ := json.Marshal(serialized.Config)
+	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
 	p := New(cfg)
 	return p.LanguageModel(serialized.ModelID)
@@ -39,7 +40,7 @@ func (m *ImageModel) Serialize() provider.SerializedModel {
 
 func deserializeImageModel(serialized provider.SerializedModel) (provider.ImageModel, error) {
 	var cfg Config
-	data, _ := json.Marshal(serialized.Config)
+	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
 	return New(cfg).ImageModel(serialized.ModelID)
 }
@@ -52,7 +53,7 @@ func (m *SpeechModel) Serialize() provider.SerializedModel {
 
 func deserializeSpeechModel(serialized provider.SerializedModel) (provider.SpeechModel, error) {
 	var cfg Config
-	data, _ := json.Marshal(serialized.Config)
+	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
 	return New(cfg).SpeechModel(serialized.ModelID)
 }
@@ -65,7 +66,7 @@ func (m *TranscriptionModel) Serialize() provider.SerializedModel {
 
 func deserializeTranscriptionModel(serialized provider.SerializedModel) (provider.TranscriptionModel, error) {
 	var cfg Config
-	data, _ := json.Marshal(serialized.Config)
+	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
 	return New(cfg).TranscriptionModel(serialized.ModelID)
 }

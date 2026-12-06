@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Serialize implements provider.SerializableModel, mirroring TS
@@ -28,7 +29,7 @@ func init() {
 // options.config)`.
 func deserializeModel(serialized provider.SerializedModel) (provider.LanguageModel, error) {
 	var cfg Config
-	data, _ := json.Marshal(serialized.Config)
+	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
 	p := New(cfg)
 	return p.LanguageModel(serialized.ModelID)

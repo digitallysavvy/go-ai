@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 func init() {
@@ -30,7 +31,7 @@ func (m *LanguageModel) Serialize() provider.SerializedModel {
 
 func deserializeLanguageModel(serialized provider.SerializedModel) (provider.LanguageModel, error) {
 	var cfg Config
-	data, err := json.Marshal(serialized.Config)
+	data, err := jsonstr.StdMarshal(serialized.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +57,7 @@ func (m *ImageModel) Serialize() provider.SerializedModel {
 
 func deserializeImageModel(serialized provider.SerializedModel) (provider.ImageModel, error) {
 	var cfg Config
-	data, err := json.Marshal(serialized.Config)
+	data, err := jsonstr.StdMarshal(serialized.Config)
 	if err != nil {
 		return nil, err
 	}

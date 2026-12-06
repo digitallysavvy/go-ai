@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Bounds for DecisionFallbackCondition trees. Mirror TS
@@ -105,7 +106,7 @@ func (f GatewayModelFallback) toWire() interface{} {
 // round-trip correctly through a direct json.Marshal (e.g. a config file
 // that embeds GatewayProviderOptions).
 func (f GatewayModelFallback) MarshalJSON() ([]byte, error) {
-	return json.Marshal(f.toWire())
+	return jsonstr.StdMarshal(f.toWire())
 }
 
 // UnmarshalJSON accepts either shape TS's GatewayModelFallback union

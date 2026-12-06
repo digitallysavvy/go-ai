@@ -3,7 +3,6 @@ package azure
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	stdhttp "net/http"
@@ -20,6 +19,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // mediaTypeToExtension maps a media type to a file extension, mirroring TS
@@ -339,7 +339,7 @@ func buildAzureSpeechTranscribeMultipart(audio []byte, mimeType string, definiti
 		return nil, "", err
 	}
 
-	definitionJSON, err := json.Marshal(definition)
+	definitionJSON, err := jsonstr.StdMarshal(definition)
 	if err != nil {
 		return nil, "", err
 	}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // NestedErrorMessage is the TS createJsonErrorResponseHandler outcome for the
@@ -43,5 +44,5 @@ func jsonExact(raw json.RawMessage, v interface{}) bool {
 	if len(raw) == 0 || string(raw) == "null" {
 		return false
 	}
-	return json.Unmarshal(raw, v) == nil
+	return jsonstr.StdUnmarshal(raw, v) == nil
 }
