@@ -1,0 +1,124 @@
+#key	ts_path	chain_title	status	go_ref	how
+86db002e45f3	packages/ai/src/registry/custom-provider.test.ts	languageModel > should return the language model if it exists	missing		
+c178a73d13f6	packages/ai/src/registry/custom-provider.test.ts	languageModel > should convert v2 and v3 language models to v4 on demand	missing		
+6d8877f5f6be	packages/ai/src/registry/custom-provider.test.ts	languageModel > should use fallback provider if model not found and fallback exists	missing		
+403364d49830	packages/ai/src/registry/custom-provider.test.ts	languageModel > should convert v2 fallback provider language models to v4	missing		
+aad33193061a	packages/ai/src/registry/custom-provider.test.ts	languageModel > should convert v3 fallback provider language models to v4	missing		
+570afbec9fc4	packages/ai/src/registry/custom-provider.test.ts	languageModel > should throw NoSuchModelError if model not found and no fallback	missing		
+e91f8c65f2b8	packages/ai/src/registry/custom-provider.test.ts	string model ids > should resolve string model ids through the global default provider	missing		
+0eb69f2d8111	packages/ai/src/registry/custom-provider.test.ts	embeddingModel > should return the embedding model if it exists	missing		
+44617079b5fb	packages/ai/src/registry/custom-provider.test.ts	embeddingModel > should convert v2 and v3 embedding models to v4 on demand	missing		
+520b41df2b82	packages/ai/src/registry/custom-provider.test.ts	embeddingModel > should use fallback provider if model not found and fallback exists	missing		
+37827f77862c	packages/ai/src/registry/custom-provider.test.ts	embeddingModel > should throw NoSuchModelError if model not found and no fallback	missing		
+3243e96c853b	packages/ai/src/registry/custom-provider.test.ts	imageModel > should return the image model if it exists	missing		
+2ab6cf4c5323	packages/ai/src/registry/custom-provider.test.ts	imageModel > should convert v2 and v3 image models to v4 on demand	missing		
+7139a01f604f	packages/ai/src/registry/custom-provider.test.ts	imageModel > should use fallback provider if model not found and fallback exists	missing		
+6eb5a90903e1	packages/ai/src/registry/custom-provider.test.ts	imageModel > should throw NoSuchModelError if model not found and no fallback	missing		
+8f8a29d6aab2	packages/ai/src/registry/custom-provider.test.ts	transcriptionModel > should return the transcription model if it exists	missing		
+c689241e3301	packages/ai/src/registry/custom-provider.test.ts	transcriptionModel > should convert v2 and v3 transcription models to v4 on demand	missing		
+6dad2550f542	packages/ai/src/registry/custom-provider.test.ts	transcriptionModel > should use fallback provider if model not found and fallback exists	missing		
+69b1c7af91f7	packages/ai/src/registry/custom-provider.test.ts	transcriptionModel > should throw NoSuchModelError if model not found and no fallback	missing		
+36334d2b51a5	packages/ai/src/registry/custom-provider.test.ts	speechModel > should return the speech model if it exists	missing		
+266b681d7816	packages/ai/src/registry/custom-provider.test.ts	speechModel > should convert v2 and v3 speech models to v4 on demand	missing		
+7c35edc7a5d9	packages/ai/src/registry/custom-provider.test.ts	speechModel > should use fallback provider if model not found and fallback exists	missing		
+13b45398e6e8	packages/ai/src/registry/custom-provider.test.ts	speechModel > should throw NoSuchModelError if model not found and no fallback	missing		
+b009c9d27c77	packages/ai/src/registry/custom-provider.test.ts	rerankingModel > should return the reranking model if it exists	missing		
+f5804d196804	packages/ai/src/registry/custom-provider.test.ts	rerankingModel > should convert v3 reranking models to v4 on demand	missing		
+249803a13a48	packages/ai/src/registry/custom-provider.test.ts	rerankingModel > should use fallback provider if model not found and fallback exists	missing		
+266d4abad8b5	packages/ai/src/registry/custom-provider.test.ts	rerankingModel > should throw NoSuchModelError if model not found and no fallback	missing		
+1a28240ec7e7	packages/ai/src/registry/custom-provider.test.ts	videoModel > should return the video model if it exists	missing		
+95a80abc1487	packages/ai/src/registry/custom-provider.test.ts	videoModel > should convert v3 video models to v4 on demand	missing		
+6198e82043a4	packages/ai/src/registry/custom-provider.test.ts	videoModel > should use fallback provider if model not found and fallback exists	missing		
+704f2eba2e74	packages/ai/src/registry/custom-provider.test.ts	videoModel > should convert v3 fallback provider video models to v4	missing		
+5d5b16028ba3	packages/ai/src/registry/custom-provider.test.ts	videoModel > should throw NoSuchModelError if model not found and no fallback	missing		
+c5a5cde981ed	packages/ai/src/registry/custom-provider.test.ts	files > should return the files interface if it exists	missing		
+33f0493c0912	packages/ai/src/registry/custom-provider.test.ts	files > should use fallback provider files if files is not configured and fallback exists	missing		
+8d436e470c73	packages/ai/src/registry/custom-provider.test.ts	files > should not expose files if files is not configured and fallback does not support files	missing		
+b6d41314dcde	packages/ai/src/registry/custom-provider.test.ts	skills > should return the skills interface if it exists	missing		
+cfa0cd3a1aef	packages/ai/src/registry/custom-provider.test.ts	skills > should use fallback provider skills if skills is not configured and fallback exists	missing		
+9d360a61c1ad	packages/ai/src/registry/custom-provider.test.ts	skills > should not expose skills if skills is not configured and fallback does not support skills	missing		
+f6cb2d2b9bbf	packages/ai/src/registry/decision-model.test.ts	custom decision models > resolves an alias before consulting the fallback	missing		
+2d30caa2bae3	packages/ai/src/registry/decision-model.test.ts	custom decision models > resolves string aliases through the configured default provider	missing		
+0ee5af7f01a8	packages/ai/src/registry/decision-model.test.ts	custom decision models > preserves the fallback receiver	missing		
+9b5fb9b3a709	packages/ai/src/registry/decision-model.test.ts	custom decision models > preserves experimental capabilities when adapting a legacy fallback	missing		
+78e258ba4ed5	packages/ai/src/registry/decision-model.test.ts	custom decision models > reports missing alias %s without treating inherited properties as models	missing		
+0667d7687c20	packages/ai/src/registry/decision-model.test.ts	custom decision models > reports an unavailable fallback model	missing		
+8e23a84394e6	packages/ai/src/registry/decision-model.test.ts	decision registry > preserves model identity, receiver, and colons inside model IDs	missing		
+eb412b6ed3cd	packages/ai/src/registry/decision-model.test.ts	decision registry > preserves legacy provider extensions and custom separators	missing		
+4254f0fb2b4a	packages/ai/src/registry/decision-model.test.ts	decision registry > preserves deprecated factories when adapting a v3 provider	missing		
+1f0d38584806	packages/ai/src/registry/decision-model.test.ts	decision registry > preserves deprecated factory receivers when adapting video models	missing		
+5bc685db13a1	packages/ai/src/registry/decision-model.test.ts	decision registry > identifies unknown providers with the existing marker-based error	covered	pkg/registry/r68_resolution_test.go:TestR68UnknownProviderIsAlsoNoSuchModelError	cite
+c316ff960433	packages/ai/src/registry/decision-model.test.ts	decision registry > reports malformed IDs	covered	pkg/registry/r70_carry_test.go:TestR70RegistryMalformedIDPerModelType	cite
+8dede4fa1a87	packages/ai/src/registry/decision-model.test.ts	decision registry > reports missing decision capabilities or models	covered	pkg/registry/r68_resolution_test.go:TestR68RegistryMissingFactoryIsNoSuchModelError	cite
+77d15651f047	packages/ai/src/registry/decision-model.test.ts	decision model resolution > returns model instances unchanged	missing		
+3a8cdc76fab7	packages/ai/src/registry/decision-model.test.ts	decision model resolution > decides through Gateway using a model $resolution with $name state when no default provider is configured	missing		
+49518d40af99	packages/ai/src/registry/decision-model.test.ts	decision model resolution > requires an explicitly configured default provider to support decision	missing		
+5a778c92e21f	packages/ai/src/registry/decision-model.test.ts	decision model resolution > validates versions returned by model instances, aliases, registries, and defaults	missing		
+5b32f80f2b58	packages/ai/src/registry/decision-model.test.ts	decision model resolution > preserves errors thrown by provider factories	covered	pkg/registry/r68_resolution_test.go:TestR68RegistryFactoryErrorPassesThrough	cite
+4ddae63b28c8	packages/ai/src/registry/decision-model.test.ts	decision model resolution > reports missing models returned by the default provider	missing		
+6006c5169454	packages/ai/src/registry/decision-model.test.ts	decision model resolution > decides with %s model resolution and forwards options in one call	missing		
+eabbc1ed6e9f	packages/ai/src/registry/decision-model.test.ts	decision model resolution > rejects unsupported questions before I/O after resolving a string	missing		
+a7cd9eb9a4c8	packages/ai/src/registry/extraction-model.test.ts	custom extraction models > resolves an alias before consulting the fallback	covered	pkg/registry/extraction_model_port_test.go:TestPort2genCustomProviderExtractionResolvesAliasBeforeFallback	oldmap
+47a091313379	packages/ai/src/registry/extraction-model.test.ts	custom extraction models > resolves string aliases through the configured default provider	covered	pkg/registry/extraction_model_port_test.go:TestPort2genCustomProviderExtractionResolvesStringAliasesThroughDefaultProvider	oldmap
+d5c4562d62c1	packages/ai/src/registry/extraction-model.test.ts	custom extraction models > preserves the fallback receiver	covered	pkg/registry/extraction_model_port_test.go:TestPort2genCustomProviderExtractionUsesFallback	oldmap
+cb8ef8b2b2a3	packages/ai/src/registry/extraction-model.test.ts	custom extraction models > preserves extraction when adapting a legacy fallback	not-applicable	port wave 2 Go has no v2/v3 provider adapters; the fallback lookup is TestPort2genCustomProviderExtractionUsesFallback (pkg/registry) [port2 integ, TS a457990a33]	oldmap
+606c2e5bc070	packages/ai/src/registry/extraction-model.test.ts	custom extraction models > reports missing alias %s without treating inherited properties as models	covered	pkg/registry/extraction_model_port_test.go:TestPort2genCustomProviderExtractionReportsMissingAlias	oldmap
+b6fa7a34a0b5	packages/ai/src/registry/extraction-model.test.ts	custom extraction models > reports an unavailable fallback model	covered	pkg/registry/extraction_model_port_test.go:TestPort2genCustomProviderExtractionReportsUnavailableFallbackModel	oldmap
+0cc3a49250ed	packages/ai/src/registry/extraction-model.test.ts	extraction registry > preserves model identity, receiver, and colons inside model IDs	covered	pkg/registry/extraction_model_port_test.go:TestPort2genRegistryExtractionPreservesIdentityAndColonsInModelIDs	oldmap
+8dde8219f7b8	packages/ai/src/registry/extraction-model.test.ts	extraction registry > preserves legacy provider extensions and custom separators	covered	pkg/registry/extraction_model_port_test.go:TestPort2genRegistryExtractionCustomSeparator	oldmap
+239965f1a472	packages/ai/src/registry/extraction-model.test.ts	extraction registry > preserves the receiver when adapting video models	not-applicable	port wave 2 Go has no receiver binding or video-model adapters; the registry lookup is TestPort2genRegistryExtractionPreservesIdentityAndColonsInModelIDs (pkg/registry) [port2 integ, TS a457990a33]	oldmap
+746e30070498	packages/ai/src/registry/extraction-model.test.ts	extraction registry > identifies unknown providers with the existing marker-based error	covered	pkg/registry/extraction_model_port_test.go:TestPort2genRegistryExtractionUnknownProvider	oldmap
+77f872235ee6	packages/ai/src/registry/extraction-model.test.ts	extraction registry > reports malformed IDs	covered	pkg/registry/extraction_model_port_test.go:TestPort2genRegistryExtractionMalformedID	oldmap
+d7e982c06d80	packages/ai/src/registry/extraction-model.test.ts	extraction registry > reports missing extraction capabilities or models	covered	pkg/registry/extraction_model_port_test.go:TestPort2genRegistryExtractionReportsMissingCapabilityOrModel	oldmap
+08458a617a1f	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > returns model instances unchanged	covered	pkg/registry/extraction_model_port_test.go:TestPort2genResolveExtractionModelReturnsInstancesUnchanged	oldmap
+1601711fb15f	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > extracts through Gateway using a model %s when no default provider is configured	covered	pkg/ai/integ_port2_extract_gateway_test.go:TestIntegPort2ExtractThroughGatewayWithoutDefaultProvider	oldmap
+01e9f6915166	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > requires an explicitly configured default provider to support extraction	covered	pkg/registry/extraction_model_port_test.go:TestPort2genResolveExtractionModelRequiresDefaultProviderSupport	oldmap
+f8d537743797	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > validates versions returned by model instances, aliases, registries, and defaults	covered	pkg/registry/extraction_model_port_test.go:TestPort2genResolveExtractionModelValidatesVersions	oldmap
+4c1eed4f6f7d	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > preserves errors thrown by provider factories	covered	pkg/registry/extraction_model_port_test.go:TestPort2genResolveExtractionModelPreservesFactoryErrors	oldmap
+7baef78a37cc	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > reports missing models returned by the default provider	covered	pkg/registry/extraction_model_port_test.go:TestPort2genResolveExtractionModelReportsMissingModelFromDefaultProvider	oldmap
+260e3c7fff56	packages/ai/src/registry/extraction-model.test.ts	extraction model resolution > extracts with %s model resolution and forwards options in one call	covered	pkg/registry/extraction_model_port_test.go:TestPort2genExtractWithStringAndRegistryModelResolution	oldmap
+2f4ceafb627a	packages/ai/src/registry/provider-registry.test.ts	languageModel > does not resolve unregistered inherited provider %s	missing		
+4204d827fd06	packages/ai/src/registry/provider-registry.test.ts	languageModel > registers provider %s without exposing its members as providers	missing		
+d369481d9193	packages/ai/src/registry/provider-registry.test.ts	languageModel > should return language model from provider	missing		
+c2bd2db82045	packages/ai/src/registry/provider-registry.test.ts	languageModel > should return language model with additional colon from provider	missing		
+1ed1515f14e2	packages/ai/src/registry/provider-registry.test.ts	languageModel > should throw NoSuchProviderError if provider does not exist	covered	pkg/registry/r70_carry_test.go:TestR70RegistryEmptyRegistryNoSuchProvider	cite
+35c42bc8c9ba	packages/ai/src/registry/provider-registry.test.ts	languageModel > should throw NoSuchModelError if provider does not return a model	missing		
+e2a6ab2fdeee	packages/ai/src/registry/provider-registry.test.ts	languageModel > should throw NoSuchModelError if model id doesn't contain a colon	covered	pkg/registry/r70_carry_test.go:TestR70RegistryMalformedIDPerModelType	cite
+a14c5e8a153b	packages/ai/src/registry/provider-registry.test.ts	languageModel > should support custom separator	covered	pkg/registry/r70_carry_test.go:TestR70RegistryForwardsModelIDAfterFirstSeparator	cite
+f7f4dd91630d	packages/ai/src/registry/provider-registry.test.ts	languageModel > should support custom separator with multiple characters	covered	pkg/registry/r70_carry_test.go:TestR70RegistryForwardsModelIDAfterFirstSeparator	cite
+0d3f6e054595	packages/ai/src/registry/provider-registry.test.ts	embeddingModel > should return embedding model from provider using embeddingModel	missing		
+8432285626a6	packages/ai/src/registry/provider-registry.test.ts	embeddingModel > should throw NoSuchProviderError if provider does not exist	covered	pkg/registry/r70_carry_test.go:TestR70RegistryEmptyRegistryNoSuchProvider	cite
+944eb906d760	packages/ai/src/registry/provider-registry.test.ts	embeddingModel > should throw NoSuchModelError if provider does not return a model	missing		
+1fe7d7f40f02	packages/ai/src/registry/provider-registry.test.ts	embeddingModel > should throw NoSuchModelError if model id doesn't contain a colon	covered	pkg/registry/r70_carry_test.go:TestR70RegistryMalformedIDPerModelType	cite
+3f72a6802aff	packages/ai/src/registry/provider-registry.test.ts	embeddingModel > should support custom separator	covered	pkg/registry/r70_carry_test.go:TestR70RegistryForwardsModelIDAfterFirstSeparator	cite
+eacbb7ebafd0	packages/ai/src/registry/provider-registry.test.ts	imageModel > should return image model from provider	missing		
+e609bdb32ab8	packages/ai/src/registry/provider-registry.test.ts	imageModel > should throw NoSuchProviderError if provider does not exist	covered	pkg/registry/r70_carry_test.go:TestR70RegistryEmptyRegistryNoSuchProvider	cite
+7e0a35ca62fd	packages/ai/src/registry/provider-registry.test.ts	imageModel > should throw NoSuchModelError if provider does not return a model	missing		
+b1960a16c382	packages/ai/src/registry/provider-registry.test.ts	imageModel > should throw NoSuchModelError if model id doesn't contain a colon	covered	pkg/registry/r70_carry_test.go:TestR70RegistryMalformedIDPerModelType	cite
+a2ca8742792a	packages/ai/src/registry/provider-registry.test.ts	imageModel > should support custom separator	covered	pkg/registry/r70_carry_test.go:TestR70RegistryForwardsModelIDAfterFirstSeparator	cite
+20f2eb404f6a	packages/ai/src/registry/provider-registry.test.ts	transcriptionModel > should return transcription model from provider	missing		
+34aac5f8e540	packages/ai/src/registry/provider-registry.test.ts	transcriptionModel > should throw NoSuchProviderError if provider does not exist	covered	pkg/registry/r70_carry_test.go:TestR70RegistryEmptyRegistryNoSuchProvider	cite
+5eff71ed96b9	packages/ai/src/registry/provider-registry.test.ts	transcriptionModel > should throw NoSuchModelError if provider does not return a model	missing		
+f141363daa5e	packages/ai/src/registry/provider-registry.test.ts	transcriptionModel > should throw NoSuchModelError if model id doesn't contain a colon	covered	pkg/registry/r70_carry_test.go:TestR70RegistryMalformedIDPerModelType	cite
+34d5f056b55f	packages/ai/src/registry/provider-registry.test.ts	speechModel > should return speech model from provider	missing		
+da6272c418d7	packages/ai/src/registry/provider-registry.test.ts	speechModel > should throw NoSuchProviderError if provider does not exist	covered	pkg/registry/r70_carry_test.go:TestR70RegistryEmptyRegistryNoSuchProvider	cite
+929c6786b9d9	packages/ai/src/registry/provider-registry.test.ts	speechModel > should throw NoSuchModelError if provider does not return a model	missing		
+16a7b1eb5fd1	packages/ai/src/registry/provider-registry.test.ts	speechModel > should throw NoSuchModelError if model id doesn't contain a colon	covered	pkg/registry/r70_carry_test.go:TestR70RegistryMalformedIDPerModelType	cite
+b4132af3f982	packages/ai/src/registry/provider-registry.test.ts	rerankingModel > should return reranking model from provider using rerankingModel	missing		
+70d30ed6494e	packages/ai/src/registry/provider-registry.test.ts	rerankingModel > should throw NoSuchProviderError if provider does not exist	covered	pkg/registry/r70_carry_test.go:TestR70RegistryEmptyRegistryNoSuchProvider	cite
+cf031d227dca	packages/ai/src/registry/provider-registry.test.ts	rerankingModel > should throw NoSuchModelError if provider does not return a model	missing		
+30e2b118164f	packages/ai/src/registry/provider-registry.test.ts	rerankingModel > should throw NoSuchModelError if model id doesn't contain a colon	covered	pkg/registry/r70_carry_test.go:TestR70RegistryMalformedIDPerModelType	cite
+57adf58292a0	packages/ai/src/registry/provider-registry.test.ts	rerankingModel > should support custom separator	covered	pkg/registry/r70_carry_test.go:TestR70RegistryForwardsModelIDAfterFirstSeparator	cite
+4cc33e36939c	packages/ai/src/registry/provider-registry.test.ts	videoModel > should return video model from provider	missing		
+fef9c4f55b82	packages/ai/src/registry/provider-registry.test.ts	videoModel > should convert v3 video models to v4 on demand	missing		
+5a3b06012e17	packages/ai/src/registry/provider-registry.test.ts	videoModel > should throw NoSuchProviderError if provider does not exist	covered	pkg/registry/r70_carry_test.go:TestR70RegistryEmptyRegistryNoSuchProvider	cite
+1a7c86d0f4f1	packages/ai/src/registry/provider-registry.test.ts	videoModel > should throw NoSuchModelError if provider does not return a model	missing		
+36c1d3d09536	packages/ai/src/registry/provider-registry.test.ts	videoModel > should throw NoSuchModelError if model id doesn't contain a colon	covered	pkg/registry/r70_carry_test.go:TestR70RegistryMalformedIDPerModelType	cite
+429ee9174bba	packages/ai/src/registry/provider-registry.test.ts	videoModel > should support custom separator	covered	pkg/registry/r70_carry_test.go:TestR70RegistryForwardsModelIDAfterFirstSeparator	cite
+aa96462f3ab9	packages/ai/src/registry/provider-registry.test.ts	ProviderV3 compatibility > should adapt ProviderV3 models to ProviderV4 models	missing		
+a9786cfa8b0a	packages/ai/src/registry/provider-registry.test.ts	files and skills > should return files interface from provider	missing		
+8bfb9e8b81d1	packages/ai/src/registry/provider-registry.test.ts	files and skills > should return skills interface from provider	missing		
+f86a075bd364	packages/ai/src/registry/provider-registry.test.ts	files and skills > should throw when provider does not expose files	missing		
+1d8e26919c10	packages/ai/src/registry/provider-registry.test.ts	files and skills > should throw when provider does not expose skills	missing		
+337e4958f0be	packages/ai/src/registry/provider-registry.test.ts	middleware functionality > should wrap all language models accessed through the provider registry	missing		
+72a7ef8b9082	packages/ai/src/registry/provider-registry.test.ts	middleware functionality > should wrap all image models accessed through the provider registry	missing		

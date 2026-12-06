@@ -1,0 +1,19 @@
+#key	ts_path	chain_title	status	go_ref	how
+e1d7349e2b68	packages/ai/src/error/decision-refusal-error.test.ts	DecisionRefusalError > identifies the refused questions and model	missing		
+8cefad5eb869	packages/ai/src/error/decision-refusal-error.test.ts	DecisionRefusalError > lists every refused question	missing		
+4bdc78a4110a	packages/ai/src/error/decision-refusal-error.test.ts	DecisionRefusalError > recognizes the marker across package copies	missing		
+ae7f4b22b7a6	packages/ai/src/error/decision-refusal-error.test.ts	DecisionRefusalError > rejects values without the marker: %s	missing		
+5c6bf7388f66	packages/ai/src/error/decision-unsupported-question-type-error.test.ts	DecisionUnsupportedQuestionTypeError > identifies the unsupported question and model	missing		
+2f8140d0ff22	packages/ai/src/error/decision-unsupported-question-type-error.test.ts	DecisionUnsupportedQuestionTypeError > accepts a provider-specific message	missing		
+25f9ddd58326	packages/ai/src/error/decision-unsupported-question-type-error.test.ts	DecisionUnsupportedQuestionTypeError > recognizes the marker across package copies	missing		
+d29bef03049e	packages/ai/src/error/decision-unsupported-question-type-error.test.ts	DecisionUnsupportedQuestionTypeError > rejects values without the marker: %s	missing		
+390c6fdeb6c6	packages/ai/src/error/extraction-refusal-error.test.ts	ExtractionRefusalError > identifies the refused fields and model	covered	pkg/ai/extract_port_test.go:TestPort2genExtractionRefusalErrorFromExtract	oldmap
+f030d24803cf	packages/ai/src/error/extraction-refusal-error.test.ts	ExtractionRefusalError > lists every refused field	covered	pkg/ai/extract_port_test.go:TestPort2genExtractionRefusalErrorFromExtract	oldmap
+49f65590144b	packages/ai/src/error/extraction-refusal-error.test.ts	ExtractionRefusalError > recognizes the marker across package copies	covered	pkg/ai/extract_port_test.go:TestPort2genExtractionRefusalErrorFromExtract	oldmap
+30b422223c52	packages/ai/src/error/extraction-refusal-error.test.ts	ExtractionRefusalError > rejects values without the marker: %s	covered	pkg/ai/extract_port_test.go:TestPort2genExtractionRefusalErrorFromExtract	oldmap
+58e972be65c3	packages/ai/src/error/extraction-unsupported-field-type-error.test.ts	ExtractionUnsupportedFieldTypeError > identifies the unsupported field and model	covered	pkg/ai/extract_port_test.go:TestPort2genExtractionUnsupportedFieldTypeErrorFromExtract	oldmap
+0c3961cc07dc	packages/ai/src/error/extraction-unsupported-field-type-error.test.ts	ExtractionUnsupportedFieldTypeError > recognizes the marker across package copies	covered	pkg/ai/extract_port_test.go:TestPort2genExtractionUnsupportedFieldTypeErrorFromExtract	oldmap
+08220a56a1cb	packages/ai/src/error/extraction-unsupported-field-type-error.test.ts	ExtractionUnsupportedFieldTypeError > rejects values without the marker: %s	covered	pkg/ai/extract_port_test.go:TestPort2genExtractionUnsupportedFieldTypeErrorFromExtract	oldmap
+6e70984eb017	packages/ai/src/error/stream-provider-error.test.ts	StreamProviderError > exposes provider metadata and preserves the raw payload	missing		
+596ff3f57354	packages/ai/src/error/stream-provider-error.test.ts	StreamProviderError > uses an explicit retryability value	missing		
+e57377889cdd	packages/ai/src/error/stream-provider-error.test.ts	StreamProviderError > supports marker-based identification across package copies	missing		

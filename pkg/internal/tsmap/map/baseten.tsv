@@ -1,0 +1,77 @@
+#key	ts_path	chain_title	status	go_ref	how
+5ea1d53290fd	packages/baseten/src/baseten-chat-language-model.test.ts	%s > should use the schema in the prompt without JSON mode when reasoning is enabled	missing		
+d8bbdd0e170b	packages/baseten/src/baseten-chat-language-model.test.ts	%s > should omit JSON mode without a schema when reasoning uses its default	missing		
+185ddc8a57f5	packages/baseten/src/baseten-chat-language-model.test.ts	%s > should retain JSON Schema when reasoning is disabled with %j	missing		
+c0ddcd3b2e5a	packages/baseten/src/baseten-chat-language-model.test.ts	%s > should leave text requests unchanged	missing		
+2a5357575ea6	packages/baseten/src/baseten-chat-language-model.test.ts	%s > should retain JSON Schema for other models	missing		
+c609869dfc95	packages/baseten/src/baseten-chat-language-model.test.ts	%s > should leave dedicated deployments unchanged	missing		
+96a13f480763	packages/baseten/src/baseten-decision-model.test.ts	sends one System One JSON request with configured headers	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+8580bcab87f9	packages/baseten/src/baseten-decision-model.test.ts	maps answers, usage, confidence, legends, and response metadata	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+81f5c827b78d	packages/baseten/src/baseten-decision-model.test.ts	returns undefined usage when the response has none	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+ac4f757e7cdd	packages/baseten/src/baseten-decision-model.test.ts	state > sends %s	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+cf65ddf399de	packages/baseten/src/baseten-decision-model.test.ts	state > sends images as JSON in one user message, in request order	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+a5f0e6205c5b	packages/baseten/src/baseten-decision-model.test.ts	state > reports image requests usage, including image tokens	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+9be56718e7ef	packages/baseten/src/baseten-decision-model.test.ts	state > rejects %s before HTTP	covered	pkg/providers/baseten/port_provc_test.go:TestPortProvcRejectsUnsupportedFilesBeforeHTTP	cite
+614f0569db5d	packages/baseten/src/baseten-decision-model.test.ts	questions > fills a missing yes/no outcome and omits absent instructions	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+367aae4803e6	packages/baseten/src/baseten-decision-model.test.ts	questions > sends null Score levels	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+61abbf3aff75	packages/baseten/src/baseten-decision-model.test.ts	questions > rejects Box questions before HTTP	covered	pkg/providers/baseten/port_provc_test.go:TestPortProvcRejectsBoxBeforeHTTP	cite
+8e0061e742ed	packages/baseten/src/baseten-decision-model.test.ts	request limits > rejects %s before HTTP	covered	pkg/providers/baseten/port_provc_test.go:TestPortProvcRejectsUnsupportedFilesBeforeHTTP	cite
+741dffe05d59	packages/baseten/src/baseten-decision-model.test.ts	warns about unsupported settings without adding fields to the request	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+da6b04a312ef	packages/baseten/src/baseten-decision-model.test.ts	rejects missing and unexpected answers	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+e7157c5a9bff	packages/baseten/src/baseten-decision-model.test.ts	rejects malformed native responses	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+0f283cd66b10	packages/baseten/src/baseten-decision-model.test.ts	preserves Baseten validation error messages	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+f93fd6970556	packages/baseten/src/baseten-decision-model.test.ts	restores the endpoint and authentication across workflow serialization	covered	pkg/providers/baseten/port_provc_test.go:TestPortProvcWorkflowSerialization	cite
+d75ef88817d4	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should extract embeddings	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+ae433c5bffb3	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should extract usage from prompt_tokens	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+e5eb03a3d31f	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should send the values and a model field	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+13c2d7cf3d54	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should pass the api key as a bearer token	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+53c87ce1dbd1	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should expose real response headers rather than an empty object	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+1b0007cfa792	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > modelURL forms > should append /v1 to a bare /sync URL	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+da1525414a77	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > modelURL forms > should not double up /v1 for a /sync/v1 URL	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+59e2589bea0d	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > batch limit > should accept 128 values	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+712a1f9791e4	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > batch limit > should reject more than 128 values	missing		
+8c4a11102354	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should surface Baseten string-shaped error messages	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+bcd468aa0a81	packages/baseten/src/baseten-embedding-model.test.ts	doEmbed > should surface object-shaped error messages from a dedicated deployment	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+a5f4794c5c82	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > createBaseten > should create a BasetenProvider instance with default options	missing		
+6600c586fcaa	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > createBaseten > should create a BasetenProvider instance with custom options	missing		
+26f45c5d9097	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > createBaseten > should support optional modelId parameter	missing		
+720360eed72c	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > should construct a chat model with correct configuration for default Model APIs	missing		
+aa1f2db72c68	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > includeUsage > should be set for the default Model APIs path	missing		
+be894bfc0187	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > includeUsage > should be set for a dedicated /sync/v1 deployment	missing		
+b57b276253d5	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > supportsStructuredOutputs > should be set for the default Model APIs path	missing		
+e0824756ce7d	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > supportsStructuredOutputs > should be set for a dedicated /sync/v1 deployment	missing		
+38b087b766c5	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > errorStructure > should parse the string envelope the Model APIs return	missing		
+81b90f18faa5	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > errorStructure > should parse the object envelope a dedicated deployment returns	missing		
+309869a544c2	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > errorStructure > should parse an error object with a null param and string code	missing		
+7d8af973605c	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > errorStructure > should ignore unknown keys alongside the error	missing		
+f1389827771f	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > errorStructure > should reject an error object without a message	missing		
+844d76fe0caf	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > should construct a chat model with optional modelId	missing		
+bbf0f1d71cd1	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > should handle /sync/v1 endpoints correctly	missing		
+682a5c6fa6de	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > chatModel > should throw error for /predict endpoints with chat models	missing		
+89791f6fc9c8	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > languageModel > should be an alias for chatModel	missing		
+8db5c70e4149	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > languageModel > should support optional modelId parameter	missing		
+e7fea01b35ea	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > should throw error when no modelURL is provided	missing		
+5ab9de6d1f8b	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > should construct embedding model for /sync endpoints	missing		
+0ffa63cce0eb	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > should throw error for /predict endpoints (not supported with Performance Client)	missing		
+b724d4b52c56	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > should support /sync/v1 endpoints (strips /v1 before passing to Performance Client)	missing		
+11b9193e46ab	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > should support custom modelId for embeddings	missing		
+5ebb63d35ce3	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > default (plain HTTP) path > should not replace doEmbed when no performanceClient is given	missing		
+de2f4b800e42	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > default (plain HTTP) path > should cap embeddings per call at 128 so embedMany splits larger inputs	missing		
+ec39e2f6d4ce	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > opt-in performance client path > should construct the injected client with the /sync URL and api key	missing		
+1cc73e65f2ba	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > opt-in performance client path > should strip /v1 from a /sync/v1 modelURL, since the client adds it back	missing		
+fbdfb865ffca	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > opt-in performance client path > should let the client batch everything, rather than capping at 128	missing		
+c0f3fa689ad7	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > opt-in performance client path > should route doEmbed through the client and map its response	missing		
+4f2fce515457	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > opt-in performance client path > should omit usage when the client reports no token count	missing		
+ef00ba8b62a9	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > textEmbeddingModel > opt-in performance client path > should reject a non-array values argument	missing		
+7788f2933ba8	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > imageModel > should throw NoSuchModelError for unsupported image models	missing		
+244be0932aa8	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > URL construction > should use default baseURL when no modelURL is provided	missing		
+9b2e56ffd23d	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > URL construction > should use custom baseURL when provided	missing		
+6aaf5d070c45	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > URL construction > should use modelURL for custom endpoints	missing		
+80c42e7b6e7e	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > Headers > should include Authorization header with API key	missing		
+f75cecaf2567	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > Headers > should include custom headers when provided	missing		
+20de09fed6f2	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > Headers > should include user-agent with version	missing		
+a28a7a8ce9f3	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > Error handling > should handle missing modelURL for embeddings gracefully	missing		
+a159dfc74f4c	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > Error handling > should handle unsupported image models	missing		
+3d518536bf79	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > Provider interface > should implement all required provider methods	missing		
+5df1df28d794	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > Provider interface > should allow calling provider as function	missing		
+65ea7cdd3b37	packages/baseten/src/baseten-provider.unit.test.ts	BasetenProvider > decisionModel > should call the Model APIs System One endpoint and ignore modelURL	covered-by-fixture	tswire:baseten.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture

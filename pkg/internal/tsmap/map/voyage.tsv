@@ -1,0 +1,24 @@
+#key	ts_path	chain_title	status	go_ref	how
+1f2c3dba6fc8	packages/voyage/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing		
+ed370145deda	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > object documents > should send request with stringified json documents	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+7eac1eaaa2a8	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > object documents > should send request with the correct headers	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+0bc9e7b29c08	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > object documents > should return result with warnings	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+63d36a2e3885	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > object documents > should return result with the correct ranking	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+fc57a8e513a5	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > object documents > should return result with the correct response body	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+f9f5a30b6e9e	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > text documents > should send request with text documents	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+5817db3679e0	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > text documents > should send request with the correct headers	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+c05fc4a17487	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > text documents > should return result without warnings	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+82d308d34381	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > text documents > should return result with the correct ranking	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+37485d65958b	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRerank > text documents > should return result with the correct response body	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+22e61870375f	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > maps dimensions $dimensions with provider override $providerDimensions to $expected	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+84d76c3ff473	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should extract embedding	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+0f0d15068551	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should expose the raw response	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+598c9ff34784	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should extract usage	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+1dedfce008b1	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should pass the model and the values	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+f6c77454cad6	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should pass the input_type setting	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+63bc3250ea79	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should pass the output_dimension setting	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+127dd34bbb7a	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should pass headers	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+7eaf49f7008a	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should create embedding model with correct provider and modelId	missing		
+3d22d98dc07b	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should create reranking model with correct provider and modelId	missing		
+794e1c06483a	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should throw NoSuchModelError for languageModel	missing		
+b80cf9d5cb53	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should throw NoSuchModelError for imageModel	missing		

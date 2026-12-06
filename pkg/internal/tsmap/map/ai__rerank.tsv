@@ -1,0 +1,33 @@
+#key	ts_path	chain_title	status	go_ref	how
+e91987048b79	packages/ai/src/rerank/rerank.test.ts	rerank > error handling > should reject invalid provider ranking index %s	covered	pkg/ai/r71_carry_test.go:TestR71CarryRerankRejectsInvalidRankingIndex	cite
+434fe71ef5d5	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with string documents > should call the model with the correct options	missing		
+e84a5f4bc1d5	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with string documents > should return the correct original documents	missing		
+59e3c2e97ca1	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with string documents > should return the correct reranked documents	missing		
+836fc2c38509	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with string documents > should return the correct ranking	missing		
+0a30701b048f	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with string documents > should return the correct provider metadata	missing		
+e149fd8e3bf8	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with string documents > should return the correct response	missing		
+c6c1f9feb6a2	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with object documents > should call the model with the correct options	missing		
+db12d8816d09	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with object documents > should return the correct original documents	missing		
+53787339cb0f	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with object documents > should return the correct reranked documents	missing		
+ef280296c9a7	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with object documents > should return the correct ranking	missing		
+f586c89e28cd	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with object documents > should return the correct provider metadata	missing		
+22dbdd499cda	packages/ai/src/rerank/rerank.test.ts	rerank > rerank with object documents > should return the correct response	missing		
+c0860b9423a9	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart > should send correct event information	covered	pkg/ai/r71_carry_test.go:TestR71CarryEmbedManyChunkedEndEvent	cite
+4aff3e1c764a	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart > should include telemetry fields	missing		
+3f1b7d399e73	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart > should accept deprecated experimental_telemetry as an alias for telemetry	missing		
+b3ce316c4237	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart > should include model information	missing		
+0f8f1892554b	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart > should be called before doRerank	missing		
+21c4603cb2cf	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart > should not break reranking when callback throws	covered	pkg/ai/r71_carry_test.go:TestR71CarryRerankCallbackOrderAndPanics	cite
+95a16a8d7f74	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart > should include providerOptions, headers, documents, and query	missing		
+af1a78a5cab6	packages/ai/src/rerank/rerank.test.ts	rerank > options.onEnd > should send correct event information	covered	pkg/ai/r71_carry_test.go:TestR71CarryEmbedManyChunkedEndEvent	cite
+28b0f5f21e77	packages/ai/src/rerank/rerank.test.ts	rerank > options.onEnd > should include ranking and documents in event	missing		
+a852461349b1	packages/ai/src/rerank/rerank.test.ts	rerank > options.onEnd > should isolate the result from ranking mutations in onEnd	covered	pkg/ai/r71_carry_test.go:TestR71CarryRerankOnEndRankingMutationIsolated	cite
+4ec47b6a2cec	packages/ai/src/rerank/rerank.test.ts	rerank > options.onEnd > should include model information	missing		
+f0d6566e335c	packages/ai/src/rerank/rerank.test.ts	rerank > options.onEnd > should include warnings and providerMetadata	missing		
+9de48a0b112e	packages/ai/src/rerank/rerank.test.ts	rerank > options.onEnd > should include response data	missing		
+7f11bc51f034	packages/ai/src/rerank/rerank.test.ts	rerank > options.onEnd > should be called after doRerank	missing		
+cd46c1cfb239	packages/ai/src/rerank/rerank.test.ts	rerank > options.onEnd > should not break reranking when callback throws	covered	pkg/ai/r71_carry_test.go:TestR71CarryRerankCallbackOrderAndPanics	cite
+b029a93d124e	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart and onEnd together > should have consistent callId across both events	missing		
+69ea464fc638	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart and onEnd together > should call onStart before doRerank and onEnd after	missing		
+2be37c7c623d	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart and onEnd together > should still call onEnd when onStart throws	covered	pkg/ai/r71_carry_test.go:TestR71CarryRerankCallbackOrderAndPanics	cite
+d194069d3ade	packages/ai/src/rerank/rerank.test.ts	rerank > options.onStart and onEnd together > should fire callbacks for empty documents	covered	pkg/ai/r71_carry_test.go:TestR71CarryRerankEmptyDocumentsCallbacks	cite

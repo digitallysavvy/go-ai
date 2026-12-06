@@ -1,0 +1,71 @@
+#key	ts_path	chain_title	status	go_ref	how
+3cdc742e3aea	packages/quiverai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing		
+262a24f17960	packages/quiverai/src/prepare-quiverai-image-reference.test.ts	prepareQuiverAIImageReference > prepares URL references	missing		
+8f0239336f56	packages/quiverai/src/prepare-quiverai-image-reference.test.ts	prepareQuiverAIImageReference > prepares binary references	missing		
+286c12c8e276	packages/quiverai/src/prepare-quiverai-image-reference.test.ts	prepareQuiverAIImageReference > prepares base64 and data URL references	missing		
+defd9f9b9617	packages/quiverai/src/prepare-quiverai-image-reference.test.ts	prepareQuiverAIImageReference > rejects invalid string reference input: %s	missing		
+e78508968bc1	packages/quiverai/src/prepare-quiverai-image-reference.test.ts	prepareQuiverAIImageReference > rejects unsupported binary reference input	missing		
+292633793eb0	packages/quiverai/src/quiverai-generate-image.test.ts	QuiverAI generateImage integration > rejects structurally malformed SVG input before networking	missing		
+c8caebcb089b	packages/quiverai/src/quiverai-generate-image.test.ts	QuiverAI generateImage integration > rejects multiple outputs in a single edit request before networking	missing		
+a7de4ba3d4cb	packages/quiverai/src/quiverai-generate-image.test.ts	QuiverAI generateImage integration > generates multiple edits with $modelId (middleware: $useMiddleware)	missing		
+117ff56188eb	packages/quiverai/src/quiverai-image-model.test.ts	QuiverAIImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId	missing		
+898e0154a298	packages/quiverai/src/quiverai-image-model.test.ts	quiveraiFailedResponseHandler > maps QuiverAI error envelopes into API call errors	missing		
+78426fef1f0e	packages/quiverai/src/quiverai-image-model.test.ts	quiveraiFailedResponseHandler > marks client errors as non-retryable	missing		
+9baf7fbb44e7	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > workflow serialization > preserves model settings, authentication, and QuiverAI request policy	missing		
+4ad52864a015	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > workflow serialization > restores QuiverAI HTTP error handling	missing		
+66ac377e5688	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > workflow serialization > restores QuiverAI response error metadata in %s	missing		
+6627c62766ad	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > preserves flat QuiverAI HTTP error details	missing		
+90cfcb446bc2	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > uses response error status codes for retry classification	missing		
+4ef83a843820	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > generates text through the stateless Responses endpoint	missing		
+4c76ef306d7e	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > replays opaque reasoning ids without private or encrypted reasoning in %s	missing		
+bffba8b168aa	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > warns and omits structured output settings	missing		
+849ad17201d1	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > validates QuiverAI reasoning values	missing		
+2691d6ae4a30	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > preserves retry metadata for streamed %s events	missing		
+fcd2dc7fe0ba	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > validates native reasoning and maps unsupported top-level reasoning in %s	missing		
+95302ea8e6f4	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > streams complete function calls and terminal usage	missing		
+7d2028d3a4a6	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > streams complete custom tool calls before execution	missing		
+d538cca9fbd9	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > cancels a Responses request with the supplied abort signal	missing		
+c89943e64781	packages/quiverai/src/quiverai-language-model.test.ts	QuiverAI language model > supports caller-executed custom tools	missing		
+2fb5203f9216	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > uses the default base URL and auth headers	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+934667a3e585	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > reads the base URL and API key from the environment	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+31e91a031593	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > throws when the QuiverAI API key is missing	missing		
+1720a0447586	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > prefers explicit options and exposes image factory methods	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+c6a07d2ae1a6	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > creates language models and throws for unsupported embedding models	missing		
+18dac9b6c93b	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > supports all canonical Quiver model ids	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+f50026710ff7	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > vectorizes an image when requested through providerOptions	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+47fd82bf956e	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > animates binary SVG input without an instruction	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+56d52f09a2c2	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > forwards an animation instruction and supported options	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+e92c508f5438	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > normalizes $name animation input	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+79b18fe1ad45	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects animation requests with $name	missing		
+6d36bc6ccfbf	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects $name for animation	missing		
+657ff01f41cc	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects animation source SVGs above the base64 size limit	missing		
+c51decf41156	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects animation masks and operation-specific provider options	missing		
+04c748b9a1ec	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects empty animation instructions	missing		
+efcafe448ac2	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects invalid animation options: %j	missing		
+66f1c5e0aadb	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > edits a binary SVG with %s and returns SVG bytes	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+072814043349	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > forwards an HTTP SVG source URL for editing	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+5f1e5bc397e0	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > accepts base64 SVG source data for editing	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+777ff861a48c	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > accepts a structurally valid SVG followed by an XML comment	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+42b0ce1d1b3f	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects $name SVG edit sources	missing		
+3d74c48f77d7	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects oversized binary SVG source data before editing	missing		
+03969203a896	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects a $name SVG edit instruction	missing		
+b559d357a847	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects $name before SVG editing	missing		
+89894bbf5ee8	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects $name before SVG editing #2	missing		
+53a9c291d20f	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects invalid SVG edit settings: %j	missing		
+197c4902fb7d	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects SVG editing with $name	missing		
+7f7957e06b9a	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects generation and vectorization options for SVG editing: %j	missing		
+045e961b49ad	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects edit-only options for %s	missing		
+afa3f4b3b27f	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > forwards docs-backed generation options and reference images	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+ca88d5618104	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > accepts up to 16 reference images for arrow-1.1-max	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+9fe2e98420cf	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects more than 16 reference images for arrow-1.1-max	missing		
+fd325d9be937	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > forwards docs-backed vectorize options	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+d55c535a5863	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > forwards Arrow 2 options for %s on both endpoints	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+00be55e53d00	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects output budgets above the limit for %s	missing		
+cce5e5305fa7	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > retains the legacy output budget allowance	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+b09f461faec7	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > leaves model-specific reference limits to the API for %s	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+f037b5dfda02	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > retains the four-reference limit for %s	missing		
+cab66010440b	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > preserves fixed-credit billing metadata (%s credits) without requiring usage	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+3fadae503542	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects invalid Arrow 2 options: %j	missing		
+88e79df7bc11	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > rejects vectorization batching instead of silently returning fewer outputs	missing		
+db20d8914c1f	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > fails fast when vectorize is requested without an input image	missing		
+beb3f628af37	packages/quiverai/src/quiverai-provider.test.ts	createQuiverAI > warns on unsupported call options	covered-by-fixture	tswire:quiverai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture

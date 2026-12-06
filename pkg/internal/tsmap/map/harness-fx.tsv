@@ -1,0 +1,102 @@
+#key	ts_path	chain_title	status	go_ref	how
+b044eec0c57c	packages/harness-fx/src/fx-harness.test.ts	fx harness > surfaces selected subscription %s failures without switching providers	missing		
+75fe48be39f5	packages/harness-fx/src/fx-harness.test.ts	fx harness > pins subscription providers across session resume	missing		
+fb0488bb38e9	packages/harness-fx/src/fx-harness.test.ts	fx harness > forwards supplied and omitted models unchanged for %s subscriptions	missing		
+11a76e3eb6e2	packages/harness-fx/src/fx-harness.test.ts	fx harness > constructs without a bridge or bootstrap	covered	pkg/harness/fx/libfx_harness_test.go:TestLibfxConstructsWithoutBridgeOrBootstrap	sim:0.83
+2257dc62fbc3	packages/harness-fx/src/fx-harness.test.ts	fx harness > leaves the model default to libfx and reapplies per-turn settings	missing		
+ec2c06547fb7	packages/harness-fx/src/fx-harness.test.ts	fx harness > forwards inline image file prompts to libfx	covered	pkg/harness/fx/libfx_harness_test.go:TestLibfxForwardsInlineImagePrompts	sim:0.83
+7e3bee05b75e	packages/harness-fx/src/fx-harness.test.ts	fx harness > maps service tiers to mutually exclusive libfx flags	missing		
+6f1fb4e278a7	packages/harness-fx/src/fx-harness.test.ts	fx harness > filters tools before configuring the runtime and preserves recursive schemas	missing		
+d41af0d4adaa	packages/harness-fx/src/fx-harness.test.ts	fx harness > registers included built-ins for $filtering	missing		
+6f0f3f6e89b5	packages/harness-fx/src/fx-harness.test.ts	fx harness > preserves custom tools that override filtered built-in names	missing		
+372967ec467d	packages/harness-fx/src/fx-harness.test.ts	fx harness > cold-continues pending custom calls with original IDs and full model-facing results	missing		
+69341962c916	packages/harness-fx/src/fx-harness.test.ts	fx harness > reports $name through tool events without workspace scans	missing		
+fb09e98f6c05	packages/harness-fx/src/fx-harness.test.ts	fx harness > requires approval=$approval for an allow-edits write to $filePath	covered	pkg/harness/fx/port_tools_test.go:TestPortToolsAllowEditsNonStringFilePathNeedsApproval	oldmap
+3877d17fe8d9	packages/harness-fx/src/fx-harness.test.ts	fx harness > gates shell execution before touching the sandbox	missing		
+f40c701e1b4e	packages/harness-fx/src/fx-harness.test.ts	fx harness > reattaches a live pending tool without restarting the runtime	missing		
+3cafe16b7189	packages/harness-fx/src/fx-harness.test.ts	fx harness > does not reexecute an interrupted shell call during cold continuation	missing		
+280375ffc7bd	packages/harness-fx/src/fx-harness.test.ts	fx turn failures > preserves the committed checkpoint and accepts a new prompt after %s failure	missing		
+746138ce7a20	packages/harness-fx/src/fx-harness.test.ts	fx turn failures > allows an immediate HarnessAgent retry while %s cleanup is pending	covered	pkg/harness/fx/libfx_agent_retry_test.go:TestLibfxAgentRetryWhileCleanupPending	cite
+58405fcc67eb	packages/harness-fx/src/fx-harness.test.ts	fx turn failures > clears the active turn when runtime close fails (prompt failed: %s)	missing		
+7531c23ba7ca	packages/harness-fx/src/fx-harness.test.ts	fx turn failures > accepts a fresh prompt after a cold-continued turn fails	missing		
+f428627b0b4d	packages/harness-fx/src/fx-harness.test.ts	Gateway authentication > fails before sandbox access when credentials are missing: %s	missing		
+ea5103ccb1fe	packages/harness-fx/src/fx-harness.test.ts	Gateway authentication > does not read host credentials for an explicit empty authentication environment	missing		
+1f99758ce719	packages/harness-fx/src/fx-harness.test.ts	Gateway authentication > constructs without credentials	covered	pkg/harness/fx/libfx_harness_test.go:TestLibfxConstructsWithoutCredentials	cite
+abaf101c9fdc	packages/harness-fx/src/fx-harness.test.ts	Gateway authentication > %s resolves Gateway credentials	missing		
+8ed055feba6c	packages/harness-fx/src/fx-harness.test.ts	Gateway authentication > treats an explicit auth environment as isolated	missing		
+0e6b615fa517	packages/harness-fx/src/fx-harness.test.ts	tool conversion and permissions > preserves typed text, JSON, denial, and error semantics	missing		
+974dcd315ed5	packages/harness-fx/src/fx-harness.test.ts	tool conversion and permissions > preserves untyped output fallbacks	missing		
+13334e7ce13d	packages/harness-fx/src/fx-harness.test.ts	tool conversion and permissions > retains base64 and ArrayBuffer images	missing		
+17d461e05e45	packages/harness-fx/src/fx-harness.test.ts	tool conversion and permissions > rejects unsupported tool model content: $mediaType / $data.type	missing		
+b26a5c236a92	packages/harness-fx/src/fx-harness.test.ts	tool conversion and permissions > retains images and error status	missing		
+b4ea9a67066d	packages/harness-fx/src/fx-harness.test.ts	tool conversion and permissions > %s / %s requires approval: %s	missing		
+e957a574cf37	packages/harness-fx/src/fx-harness.test.ts	fx session state > never stores session state in the sandbox	missing		
+de4ec017e933	packages/harness-fx/src/fx-harness.test.ts	fx session state > runs an approval-gated tool only after the host approves it	missing		
+1b6e2de63bfa	packages/harness-fx/src/fx-harness.test.ts	fx session state > returns lifecycle state that later turns do not change	missing		
+76292571051f	packages/harness-fx/src/fx-harness.test.ts	fx session state > resumes from the storage leaf and appends only changed state	missing		
+3eb4050c62ec	packages/harness-fx/src/fx-harness.test.ts	fx session state > appends nothing when the session is destroyed	missing		
+212cc29dd824	packages/harness-fx/src/fx-harness.test.ts	fx session state > fails to start from a leaf without a session storage	missing		
+5a38987beeea	packages/harness-fx/src/fx-harness.test.ts	fx session state > fails to start from a whole session with a session storage	missing		
+d58beb298adc	packages/harness-fx/src/fx-mcp.test.ts	fx MCP configuration > configures $type transport as $expected	missing		
+d585d7310a78	packages/harness-fx/src/fx-mcp.test.ts	fx MCP configuration > skips disabled entries without validating other fields	missing		
+5be1a31bbf0c	packages/harness-fx/src/fx-mcp.test.ts	fx MCP configuration > rejects unsupported server configurations: %j	missing		
+c707d66f5313	packages/harness-fx/src/fx-mcp.test.ts	fx MCP configuration > identifies invalid field $field	missing		
+8da7d7846c3b	packages/harness-fx/src/fx-mcp.test.ts	fx MCP configuration > closes initialized clients after a later %s failure	missing		
+11ddf8522401	packages/harness-fx/src/fx-remote-ops.test.ts	sandbox-only operations > rejects paths outside the workspace before any sandbox operation	missing		
+d7157f25e159	packages/harness-fx/src/fx-remote-ops.test.ts	sandbox-only operations > rejects symlinks escaping the canonical workspace	missing		
+54bfbfe4c808	packages/harness-fx/src/fx-remote-ops.test.ts	sandbox-only operations > runs shell commands only through the supplied sandbox and forwards cancellation	missing		
+7a72f4e1d11d	packages/harness-fx/src/fx-remote-ops.test.ts	sandbox-only operations > does not mask canonicalization errors	missing		
+7b51850a416e	packages/harness-fx/src/fx-resume-state.test.ts	fxResumeStateSchema > accepts the whole session	missing		
+392ddbdb3e46	packages/harness-fx/src/fx-resume-state.test.ts	fxResumeStateSchema > accepts a session storage leaf	missing		
+e38459de116b	packages/harness-fx/src/fx-resume-state.test.ts	fxResumeStateSchema > rejects $name	missing		
+dd13e3413dc2	packages/harness-fx/src/fx-session-native.test.ts	native libfx subscription engines > surfaces rejected native model response status	covered	pkg/harness/fx/libfx_subscription_realcore_test.go:TestLibfxRealCoreSurfacesRejectedSubscriptionResponse	cite
+094534f1c6fe	packages/harness-fx/src/fx-session-native.test.ts	native libfx subscription engines > uses $provider subscriptions with libfx-owned $refresh refresh	covered	pkg/harness/fx/libfx_subscription_realcore_test.go:TestLibfxRealCoreSubscriptionRefresh	cite
+141574170a19	packages/harness-fx/src/fx-session-native.test.ts	parallel fx approvals > echoes an automatic custom result past an earlier pending call with %s	missing		
+0fd430fceb06	packages/harness-fx/src/fx-session-native.test.ts	parallel fx approvals > settles automatic custom-tool decisions without an approval pause (%s)	missing		
+218606e3b23a	packages/harness-fx/src/fx-session-native.test.ts	parallel fx approvals > exposes both custom approvals before either is approved	missing		
+561881d9fb12	packages/harness-fx/src/fx-session-native.test.ts	parallel fx approvals > persists a later custom result before its callback and consumes it on cold continuation	covered	pkg/harness/fx/libfx_parallel_realcore_test.go:TestLibfxRealCoreLaterCustomResultPersistsBeforeCallback	cite
+588365da15ca	packages/harness-fx/src/fx-session-native.test.ts	parallel fx approvals > collects both built-in approvals and persists a later denial before cold continuation	covered	pkg/harness/fx/libfx_parallel_realcore_test.go:TestLibfxRealCoreBuiltinApprovalsAndLaterDenial	cite
+70a78a100cec	packages/harness-fx/src/fx-session-native.test.ts	stable fx continuation > maps parsed %s output and usage without repeating text on cold replay	missing		
+e9d11cf49569	packages/harness-fx/src/fx-session-native.test.ts	stable fx continuation > accepts a new prompt on the same session after a caller abort	covered	pkg/harness/fx/libfx_realcore_test.go:TestLibfxRealCoreNewPromptAfterAbort	cite
+de3ac1fdb2fc	packages/harness-fx/src/fx-session-native.test.ts	stable fx continuation > persists native steering and reapplies it before the next request on cold continuation	covered	pkg/harness/fx/libfx_realcore_test.go:TestLibfxRealCoreSteeringPersistsAcrossColdContinuation	cite
+23f18b9b7574	packages/harness-fx/src/fx-session-native.test.ts	stable fx continuation > forwards rich tool images into the next Gateway request	missing		
+907263f6f70c	packages/harness-fx/src/fx-session-native.test.ts	stable fx continuation > replays a completed sandbox effect through a new native runtime without executing it twice	covered	pkg/harness/fx/libfx_realcore_test.go:TestLibfxRealCoreReplaysCompletedEffectWithoutRerunning	cite
+052a21e3f613	packages/harness-fx/src/fx-session-storage.test.ts	createFxSessionStorageWriter > appends the whole state as the first entry	missing		
+2a15854a22c9	packages/harness-fx/src/fx-session-storage.test.ts	createFxSessionStorageWriter > appends only the changed fields, linked to the previous entry	missing		
+a04c5db91923	packages/harness-fx/src/fx-session-storage.test.ts	createFxSessionStorageWriter > records an ended turn and a new checkpoint	missing		
+b9502dcda906	packages/harness-fx/src/fx-session-storage.test.ts	createFxSessionStorageWriter > appends nothing when the state did not change	missing		
+ac05a8c408c3	packages/harness-fx/src/fx-session-storage.test.ts	createFxSessionStorageWriter > continues from a restored leaf	missing		
+7ec8e05c8e07	packages/harness-fx/src/fx-session-storage.test.ts	createFxSessionStorageWriter > writes the state as it was when write was called	missing		
+d300b079b261	packages/harness-fx/src/fx-session-storage.test.ts	readFxSessionState > folds only the entries leading to the leaf, in any order	missing		
+d00040dd237f	packages/harness-fx/src/fx-session-storage.test.ts	readFxSessionState > passes the abort signal to the storage	missing		
+3d34842f8941	packages/harness-fx/src/fx-session-storage.test.ts	readFxSessionState > fails on $name	missing		
+fb984f302465	packages/harness-fx/src/fx-subscription.test.ts	fx subscription discovery > uses fx Codex, fx Grok, native Codex, then native Grok	missing		
+d26435ecd5d3	packages/harness-fx/src/fx-subscription.test.ts	fx subscription discovery > prefers Gateway with %s	missing		
+525e4c02151b	packages/harness-fx/src/fx-subscription.test.ts	fx subscription discovery > discovers subscriptions in direct mode and retains Gateway fallback	missing		
+56f61053509e	packages/harness-fx/src/fx-subscription.test.ts	fx subscription discovery > isolates explicit authentication environments	missing		
+e72b46fc5b9a	packages/harness-fx/src/fx-subscription.test.ts	fx subscription discovery > skips malformed stores and ignores native API-key records	missing		
+2db397ab84e1	packages/harness-fx/src/fx-subscription.test.ts	fx subscription discovery > honors native home overrides	covered	pkg/harness/fx/subscription_store_test.go:TestFxSubscriptionHonorsNativeHomeOverrides	cite
+15f1b91475a1	packages/harness-fx/src/fx-subscription.test.ts	fx subscription discovery > pins the provider on resume without overriding an explicit Gateway mode	missing		
+da1ea43da5b6	packages/harness-fx/src/fx-subscription.test.ts	fx subscription persistence > rereads and updates the selected fx %s store	missing		
+7322ef4dbae3	packages/harness-fx/src/fx-subscription.test.ts	fx subscription persistence > preserves native Codex metadata and derives JWT expiry	missing		
+f6f598db77ee	packages/harness-fx/src/fx-subscription.test.ts	fx subscription persistence > reads Grok expiry %s and writes native-compatible timestamps	missing		
+1114caa451ef	packages/harness-fx/src/fx-subscription.test.ts	fx subscription persistence > does not fall back after a selected store disappears	covered	pkg/harness/fx/subscription_store_test.go:TestFxSubscriptionDoesNotFallBackAfterSelectedStoreDisappears	sim:0.80
+66424e06e4de	packages/harness-fx/src/fx-subscription.test.ts	native Codex credential stores > honors %s mode	missing		
+55d4bf0472cb	packages/harness-fx/src/fx-subscription.test.ts	native Codex credential stores > falls back to the file in auto mode when the keyring has no credentials	missing		
+00a05315a81f	packages/harness-fx/src/fx-subscription.test.ts	resolveFxModel > prefers the explicit model	missing		
+f7e3358d3d31	packages/harness-fx/src/fx-subscription.test.ts	resolveFxModel > leaves the AI Gateway model to libfx	missing		
+73bd809c31c5	packages/harness-fx/src/fx-subscription.test.ts	resolveFxModel > uses the model saved for the subscription provider	missing		
+6c22dcf7ac61	packages/harness-fx/src/fx-subscription.test.ts	resolveFxModel > returns undefined when no subscription model is set or saved	missing		
+386a466b3fe0	packages/harness-fx/src/fx-transport.test.ts	fx subscription Responses transport > extracts complete %s tool batches before release and reconstructs them on replay	missing		
+469fa687c70f	packages/harness-fx/src/fx-transport.test.ts	fx subscription Responses transport > does not journal rejected credentials and reuses the request index after a 401	missing		
+efdd8c2e2053	packages/harness-fx/src/fx-transport.test.ts	fx subscription Responses transport > keeps subscription tools unpublished when a captured response is truncated	missing		
+de8e405729e8	packages/harness-fx/src/fx-transport.test.ts	fx subscription Responses transport > scopes Gateway headers away from subscription, OAuth, and catalog requests	missing		
+7a48643ac21f	packages/harness-fx/src/fx-transport.test.ts	fx Gateway transport > preserves passthrough Request fields when rewriting the Gateway URL	missing		
+020925e35369	packages/harness-fx/src/fx-transport.test.ts	fx Gateway transport > preserves init overrides for passthrough %s input	missing		
+42466b49c733	packages/harness-fx/src/fx-transport.test.ts	fx Gateway transport > awaits batch publication before releasing live and replayed tool frames	missing		
+791e8d98480a	packages/harness-fx/src/fx-transport.test.ts	fx Gateway transport > keeps request indexes stable when libfx retries a failed fetch	missing		
+301a09bda535	packages/harness-fx/src/fx-transport.test.ts	fx Gateway transport > records real responses before executable frames and replays without fetching	missing		
+dea72bc0e59e	packages/harness-fx/src/fx-transport.test.ts	fx Gateway transport > does not publish a tool batch from a response missing its terminal event	missing		
+1c75e18dfd6f	packages/harness-fx/src/fx-transport.test.ts	fx Gateway transport > forwards structured output and attribution to the configured Gateway	missing		
+e23189ca49a7	packages/harness-fx/src/fx-transport.test.ts	fx Gateway transport > refuses divergent replay requests	missing		
+cc837fd5fd4c	packages/harness-fx/src/fx-transport.test.ts	fx Gateway transport > recomputes a response truncated at an event boundary with a new attempt	missing		

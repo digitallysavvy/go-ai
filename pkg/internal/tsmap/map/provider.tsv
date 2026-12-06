@@ -1,0 +1,17 @@
+#key	ts_path	chain_title	status	go_ref	how
+406e1f912f61	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > null and undefined > should return "unknown error" for null	missing		
+585692361865	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > null and undefined > should return "unknown error" for undefined	missing		
+e92475592c6e	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > string errors > should return the string as-is	missing		
+fc92e4ca019e	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > string errors > should return an empty string as-is	missing		
+2aee093081d2	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should include the Error type prefix for a basic Error	missing		
+97630e5c4dcb	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should include the TypeError prefix	missing		
+7dd4df1fb450	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should include the RangeError prefix	missing		
+44d2fb1b3ddd	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should return just the error name when message is empty	missing		
+f9bf68565e25	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should return just the type name when TypeError message is empty	missing		
+e17da343b77f	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should handle custom error subclasses	missing		
+581e44264560	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should respect custom toString() overrides	missing		
+d94b166b0619	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should handle custom error subclass with empty message	missing		
+f3c8ebf48073	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > other types > should JSON.stringify plain objects	missing		
+89d15c800909	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > other types > should JSON.stringify numbers	missing		
+717bcd1253ef	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > other types > should JSON.stringify booleans	missing		
+2b7a777f1169	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > other types > should JSON.stringify arrays	missing		

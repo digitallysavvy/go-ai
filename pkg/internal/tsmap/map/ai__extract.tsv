@@ -1,0 +1,33 @@
+#key	ts_path	chain_title	status	go_ref	how
+e572a959c906	packages/ai/src/extract/extract.test.ts	extracts every field in one call and preserves metadata	covered	pkg/ai/extract_port_test.go:TestPort2genExtractPreservesMetadata	oldmap
+73d128eb1813	packages/ai/src/extract/extract.test.ts	normalizes empty answers and preserves text %j and metadata	covered	pkg/ai/extract_port_test.go:TestPort2genExtractNormalizesEmptyAnswers	oldmap
+bdcb0930c0b1	packages/ai/src/extract/extract.test.ts	accepts null values for fields the state does not contain	covered	pkg/ai/extract_port_test.go:TestPort2genExtractAcceptsNullValues	oldmap
+2b97cad11a31	packages/ai/src/extract/extract.test.ts	rejects unsupported types before any provider I/O	covered	pkg/ai/extract_port_test.go:TestPort2genExtractRejectsUnsupportedTypesBeforeIO	oldmap
+95b18268784e	packages/ai/src/extract/extract.test.ts	rejects refused fields with a refusal error without retrying (%s)	covered	pkg/ai/extract_port_test.go:TestPort2genExtractRejectsRefusedFieldsWithoutRetrying	oldmap
+02be0903fb5e	packages/ai/src/extract/extract.test.ts	rejects an unsupported model version	covered	pkg/ai/extract_port_test.go:TestPort2genExtractRejectsUnsupportedModelVersion	oldmap
+7c2847f0778d	packages/ai/src/extract/extract.test.ts	input validation > rejects %s before any provider I/O	missing		
+c1677a8890ac	packages/ai/src/extract/extract.test.ts	input validation > rejects state with array holes	covered	pkg/ai/extract_port_test.go:TestPort2genExtractRejectsStateWithZeroValuedParts	oldmap
+212d879ca67e	packages/ai/src/extract/extract.test.ts	response validation > rejects %s	missing		
+2ef0a2732483	packages/ai/src/extract/extract.test.ts	response validation > enforces integer fields and list item number rules	covered	pkg/ai/extract_port_test.go:TestPort2genExtractEnforcesIntegerFieldsAndListItemNumberRules	oldmap
+175f8b8df1ab	packages/ai/src/extract/extract.test.ts	response validation > accepts datetimes with seconds, fractions, and offsets	covered	pkg/ai/extract_port_test.go:TestPort2genExtractAcceptsDatetimesWithSecondsFractionsAndOffsets	oldmap
+d6100c21cc20	packages/ai/src/extract/extract.test.ts	response validation > accepts sources that point into later text parts and file parts	covered	pkg/ai/extract_port_test.go:TestPort2genExtractAcceptsSourcesInLaterTextPartsAndFileParts	oldmap
+73cf9d8e8ace	packages/ai/src/extract/extract.test.ts	response validation > handles field ids that match object prototype properties	covered	pkg/ai/extract_port_test.go:TestPort2genExtractHandlesFieldIDsThatMatchObjectPrototypeProperties	oldmap
+91b3d278ea2b	packages/ai/src/extract/extract.test.ts	retries transient errors with the configured retry limit	covered	pkg/ai/extract_port_test.go:TestPort2genExtractRetriesTransientErrorsWithConfiguredLimit	oldmap
+7eaedaa1999d	packages/ai/src/extract/extract.test.ts	honors maxRetries: 0	covered	pkg/ai/extract_port_test.go:TestPort2genExtractHonorsMaxRetriesZero	oldmap
+8b1f5ddb149a	packages/ai/src/extract/extract.test.ts	does not call the provider when already aborted	covered	pkg/ai/extract_port_test.go:TestPort2genExtractDoesNotCallProviderWhenAlreadyAborted	oldmap
+591ba637cf06	packages/ai/src/extract/extract.test.ts	does not return a result after cancellation during a call	covered	pkg/ai/extract_port_test.go:TestPort2genExtractDoesNotReturnResultAfterCancellationDuringCall	oldmap
+4b215fdf4fce	packages/ai/src/extract/extract.test.ts	sends JSON state as a JSON part	covered	pkg/ai/extract_port_test.go:TestPort2genExtractSendsJSONStateAsJSONPart	oldmap
+cb0d287e7022	packages/ai/src/extract/extract.test.ts	rejects remote file state without a download hook (%s)	covered	pkg/ai/extract_port_test.go:TestPort2genExtractRejectsRemoteFileStateWithoutDownloadHook	oldmap
+858615fb371e	packages/ai/src/extract/extract.test.ts	stops before provider I/O when a file download fails	covered	pkg/ai/extract_port_test.go:TestPort2genExtractStopsBeforeProviderIOWhenFileDownloadFails	oldmap
+79c531cda067	packages/ai/src/extract/extract.test.ts	uses the configured download transport and forwards cancellation	covered	pkg/ai/extract_port_test.go:TestPort2genExtractUsesConfiguredDownloadAndForwardsCancellation	oldmap
+be27a9f497f9	packages/ai/src/extract/extract.test.ts	stops before provider I/O when the download transport blocks a URL	covered	pkg/ai/extract_port_test.go:TestPort2genExtractStopsBeforeProviderIOWhenDownloadIsBlocked	oldmap
+5e1a8519f85d	packages/ai/src/extract/extract.test.ts	telemetry > emits operation and model-call lifecycle events	covered	pkg/ai/decide_telemetry_test.go:TestExperimentalDecide_TelemetryDispatchShape	oldmap
+0a25c71d485a	packages/ai/src/extract/extract.test.ts	telemetry > hides answers from integrations when outputs are not recorded	covered	pkg/ai/extract_port_test.go:TestPort2genExtractTelemetryHidesAnswersWhenOutputsAreNotRecorded	oldmap
+eea203f9c06c	packages/ai/src/extract/extract.test.ts	telemetry > keeps request headers and provider options out of integrations with recordInputs %s	covered	pkg/ai/extract_port_test.go:TestPort2genExtractTelemetryKeepsHeadersAndProviderOptionsOutOfIntegrations	oldmap
+e123cc2c9896	packages/ai/src/extract/extract.test.ts	telemetry > redacts file urls and references from state sent to integrations	covered	pkg/ai/extract_port_test.go:TestPort2genExtractTelemetryRedactsFileURLsAndReferences	oldmap
+ba95d7b2cfbe	packages/ai/src/extract/extract.test.ts	telemetry > strips part provider options from extraction telemetry only	covered	pkg/ai/extract_port_test.go:TestPort2genExtractModelSeesPartProviderOptionsAndCallerStateIsUntouched	oldmap
+7603e065f3dd	packages/ai/src/extract/extract.test.ts	telemetry > redacts the url of a failed download from telemetry errors	covered	pkg/ai/extract_port_test.go:TestPort2genExtractTelemetryRedactsFailedDownloadURL	oldmap
+0138f511ac8e	packages/ai/src/extract/extract.test.ts	telemetry > includes only selected runtime context fields	covered	pkg/ai/extract_port_test.go:TestPort2genExtractTelemetryIncludesOnlySelectedRuntimeContextFields	oldmap
+f3b658643d77	packages/ai/src/extract/extract.test.ts	telemetry > emits an error event when extraction fails	covered	pkg/ai/extract_port_test.go:TestPort2genExtractTelemetryEmitsErrorEventWhenExtractionFails	oldmap
+e7c967bff3b9	packages/ai/src/extract/extract.test.ts	telemetry > emits an error event and no end events when a field is refused	covered	pkg/ai/extract_port_test.go:TestPort2genExtractTelemetryEmitsErrorEventAndNoEndEventsWhenFieldIsRefused	oldmap
+6747ca6f8093	packages/ai/src/extract/extract.test.ts	telemetry > emits no events when a field type is unsupported	covered	pkg/ai/extract_port_test.go:TestPort2genExtractTelemetryEmitsNoEventsWhenFieldTypeIsUnsupported	oldmap

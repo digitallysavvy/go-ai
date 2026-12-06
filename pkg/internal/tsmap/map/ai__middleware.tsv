@@ -1,0 +1,169 @@
+#key	ts_path	chain_title	status	go_ref	how
+6341e36f27cb	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > transformParams > should append examples to tool description	missing		
+4b00219a60a0	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > transformParams > should handle tool without existing description	missing		
+6c5fe42d8b92	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > examplesPrefix > should use provided examplesPrefix as header	missing		
+c81dbbef1742	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > formatExample > should use default JSON.stringify format	missing		
+e42250fb7fa9	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > formatExample > should use custom format function	missing		
+05554e9298e2	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > removeInputExamples > should remove inputExamples by default	missing		
+e04c010dd247	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > removeInputExamples > should keep inputExamples when remove is false	missing		
+b423d6718028	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > edge cases > should pass through tools without inputExamples	missing		
+f0868d3f2c61	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > edge cases > should pass through tools with empty inputExamples array	missing		
+525b327408d9	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > edge cases > should pass through provider tools unchanged	missing		
+2bcb167cdac0	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > edge cases > should handle multiple tools with mixed examples	missing		
+b5c7dc25ce2e	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > edge cases > should handle empty tools array	missing		
+5c1256ccd042	packages/ai/src/middleware/add-tool-input-examples-middleware.test.ts	addToolInputExamplesMiddleware > edge cases > should handle undefined tools	missing		
+dd2394c811cd	packages/ai/src/middleware/default-embedding-settings-middleware.test.ts	headers > should merge headers	missing		
+e17307b049d9	packages/ai/src/middleware/default-embedding-settings-middleware.test.ts	headers > should handle empty default headers	missing		
+1454b5e5942c	packages/ai/src/middleware/default-embedding-settings-middleware.test.ts	headers > should handle empty param headers	missing		
+b174146dc972	packages/ai/src/middleware/default-embedding-settings-middleware.test.ts	headers > should handle both headers being undefined	missing		
+3148ebeb080c	packages/ai/src/middleware/default-embedding-settings-middleware.test.ts	providerOptions > should handle empty default providerOptions	missing		
+5e453219a7a7	packages/ai/src/middleware/default-embedding-settings-middleware.test.ts	providerOptions > should handle empty param providerOptions	missing		
+0ff47a32eb1f	packages/ai/src/middleware/default-embedding-settings-middleware.test.ts	providerOptions > should handle both providerOptions being undefined	missing		
+fd421cfca068	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should prepend string instructions when the prompt has no system message	missing		
+d4c8eac05ec3	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should preserve provider options on default instructions	missing		
+86d38342627a	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should prepend multiple default instruction messages in order	missing		
+78357a3e302d	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should let call-level instructions take precedence	missing		
+28cfc79d5dcf	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should not add defaults when a system message appears later in the prompt	missing		
+62b8adc1b235	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should preserve other call parameters	missing		
+fbdba185fc17	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > transformParams > should leave the parameters unchanged for an empty instructions array	missing		
+336ffdc4586e	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > wrapped model > should apply defaults to generate and stream calls without mutating the input	missing		
+9f67d971f7bb	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > wrapped model > should respect system messages added by an earlier middleware	missing		
+3fae3ad96b6d	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > wrapped model > should apply defaults once on repeated calls	missing		
+e899a851eb98	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > wrapped model > should apply defaults once to every step of a multi-step generation	missing		
+4c43ad54507b	packages/ai/src/middleware/default-instructions-middleware.test.ts	defaultInstructionsMiddleware > wrapped model > should let trusted system messages in message histories override defaults	missing		
+cbef4926b438	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > transformParams > should apply default settings	missing		
+f2c727c5ee36	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > transformParams > should give precedence to user-provided settings	missing		
+bf513669a41c	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > transformParams > should merge provider metadata with default settings	missing		
+d2d024d5cb8e	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > transformParams > should merge complex provider metadata objects	missing		
+b96a4df866cf	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > transformParams > should handle nested provider metadata objects correctly	covered	pkg/middleware/default_settings_test.go:TestMergeGenerateOptions_ProviderOptionsDeepMerge	title
+3864c33ed36f	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > temperature > should keep 0 if settings.temperature is not set	missing		
+577ffaf02af5	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > temperature > should use default temperature if param temperature is undefined	missing		
+acef1c0913c1	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > temperature > should not use default temperature if param temperature is null	missing		
+4f9adc179851	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > temperature > should use param temperature by default	missing		
+2d59729e8331	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > other settings > should apply default maxOutputTokens	missing		
+cf2e8eefc981	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > other settings > should prioritize param maxOutputTokens	missing		
+83abb4e98fb4	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > other settings > should apply default stopSequences	missing		
+446dafd040c3	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > other settings > should prioritize param stopSequences	missing		
+66744bed84b1	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > other settings > should apply default topP	missing		
+1e6d2191c5fb	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > other settings > should prioritize param topP	missing		
+8e09a0e82765	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > headers > should merge headers	missing		
+8b6a87945d5d	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > headers > should handle empty default headers	missing		
+3040d40cb2ff	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > headers > should handle empty param headers	missing		
+5a7bc81ae9ce	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > headers > should handle both headers being undefined	missing		
+3d26dce9e69a	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > providerOptions > should handle empty default providerOptions	missing		
+79c2a5a69b92	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > providerOptions > should handle empty param providerOptions	missing		
+b995d89c7fa0	packages/ai/src/middleware/default-settings-middleware.test.ts	defaultSettingsMiddleware > providerOptions > should handle both providerOptions being undefined	missing		
+d5a54990911e	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapGenerate > should apply $name to structured output text without losing other text	missing		
+a3087cefd242	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapGenerate > should strip markdown json fence from text content	missing		
+0a0118ab4aa9	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapGenerate > should strip markdown fence without json tag	missing		
+9a7742d455b9	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapGenerate > should leave text without fences unchanged	missing		
+a4fd580cdf01	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapGenerate > should use custom transform function when provided	missing		
+fea885f76b7b	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapGenerate > should preserve non-text content parts	missing		
+10e057ff289b	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should not read Object.prototype for missing text part ids	missing		
+90764520f141	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should strip markdown json fence from streamed text	missing		
+44ebfc70d122	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should strip markdown fence without json tag from streamed text	missing		
+2eb82f8cfaea	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should leave text without fences unchanged in stream	missing		
+dba9851f7267	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should preserve leading space in final streamed suffix without fences	missing		
+1f218df58bfd	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle fence split across multiple deltas	missing		
+6f6235f320b4	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle content that starts with backtick but is not a fence	missing		
+781c6606d7b7	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should pass through non-text chunks unchanged	covered	pkg/middleware/extract_json_test.go:TestExtractJSONMiddleware_Stream	sim:0.83
+b2b1f93c9ccd	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle multiple text blocks with different IDs	missing		
+522282542735	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle text-delta without prior text-start	missing		
+4a322e93f27d	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should emit text-start when stream ends while still in prefix phase	missing		
+1a16fbc5595e	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should apply custom transform to streamed content	missing		
+31e59783a739	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle large content exceeding suffix buffer	missing		
+5b8d0a7a2c68	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle content arriving character by character	missing		
+5b0b6104b324	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle fence with extra whitespace	missing		
+0a47b3fec327	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should strip a closing fence followed by long trailing whitespace	covered	pkg/middleware/extract_json_test.go:TestExtractJSONMiddleware_Stream_LongTrailingWhitespaceAfterFence	title
+95a42f066b27	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should efficiently stream whitespace-heavy content followed by non-whitespace	missing		
+0ab992a24f79	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should verify stream output matches expected structure	missing		
+97d708d525e5	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle empty content between fences	missing		
+85b1b852cdec	packages/ai/src/middleware/extract-json-middleware.test.ts	extractJsonMiddleware > wrapStream > should handle content starting without backtick quickly switching to streaming	missing		
+1af4543b7590	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > custom delimiters > $name > extracts reasoning in generateText	missing		
+590e2df061ca	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > custom delimiters > $name > extracts reasoning when every delimiter character is streamed separately	missing		
+80c23f5c56ed	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > custom delimiters > rejects empty delimiters: %j	missing		
+72de1219b36a	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapGenerate > should extract $name from structured output text without losing other content	missing		
+0b7231c7e83c	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapGenerate > should extract reasoning from <think> tags	missing		
+926d00be4043	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapGenerate > should extract reasoning from <think> tags when there is no text	missing		
+2dbdcfc6a908	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapGenerate > should extract reasoning from multiple <think> tags	missing		
+7d508be32aa2	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapGenerate > should prepend <think> tag IFF startWithReasoning is true	missing		
+9e2604a7f5e5	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapGenerate > should preserve reasoning property even when rest contains other properties	missing		
+cbc8f6c8ec3c	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should not read Object.prototype for missing text part ids	missing		
+6eba95dfb1ff	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should extract reasoning from split <think> tags	missing		
+1fd144ad6af4	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should extract reasoning from single chunk with multiple <think> tags	missing		
+c94ca0403a1a	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should extract reasoning from <think> when there is no text	missing		
+fd63d36c3f8f	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should prepend <think> tag if startWithReasoning is true	missing		
+05e1709efd81	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should keep original text when <think> tag is not present	missing		
+77159ff2fff6	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should preserve a partial tag in $location when the text part ends	covered	pkg/middleware/extract_reasoning_test.go:TestExtractReasoningMiddleware_Stream_PreservesPartialTagAtTextEnd	cite
+c94ee2c7ed7c	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should preserve overlapping text parts	covered	pkg/middleware/extract_reasoning_test.go:TestExtractReasoningMiddleware_Stream_OverlappingTextBlocks	cite
+93cecf97b8eb	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should preserve reasoning from overlapping text parts	missing		
+4f0cd7576c5a	packages/ai/src/middleware/extract-reasoning-middleware.test.ts	extractReasoningMiddleware > wrapStream > should handle empty <think></think> tags without crashing	missing		
+a30d02d53da0	packages/ai/src/middleware/simulate-streaming-middleware.test.ts	simulateStreamingMiddleware > should simulate streaming with text response	covered	pkg/middleware/simulate_streaming_test.go:TestSimulateStreamingMiddleware_PreservesTextPartMetadata	oldmap
+100a76366026	packages/ai/src/middleware/simulate-streaming-middleware.test.ts	simulateStreamingMiddleware > should simulate streaming with reasoning as string	missing		
+a0f03d5a3695	packages/ai/src/middleware/simulate-streaming-middleware.test.ts	simulateStreamingMiddleware > should simulate streaming with reasoning as array of text objects	missing		
+ebc8de137640	packages/ai/src/middleware/simulate-streaming-middleware.test.ts	simulateStreamingMiddleware > should simulate streaming with reasoning as array of mixed objects	missing		
+07b6f292ce9c	packages/ai/src/middleware/simulate-streaming-middleware.test.ts	simulateStreamingMiddleware > should simulate streaming with tool calls	covered	pkg/middleware/simulate_streaming_test.go:TestSimulateStreamingEmitsToolCallsInContentOrder	oldmap
+b9793c65dab4	packages/ai/src/middleware/simulate-streaming-middleware.test.ts	simulateStreamingMiddleware > should preserve additional metadata in the response	missing		
+2736cc6e801a	packages/ai/src/middleware/simulate-streaming-middleware.test.ts	simulateStreamingMiddleware > should handle empty text response	missing		
+b728e1e51125	packages/ai/src/middleware/simulate-streaming-middleware.test.ts	simulateStreamingMiddleware > should pass through warnings from the model	missing		
+f42e12b99f11	packages/ai/src/middleware/simulate-streaming-middleware.test.ts	simulateStreamingMiddleware > should preserve provider metadata from generated text	missing		
+7fcc29053fe7	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > model property > should pass through by default	missing		
+d5627ad0eb18	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > model property > should use middleware overrideModelId if provided	missing		
+bb5744091fb2	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > model property > should use modelId parameter if provided	missing		
+09d3f43980ee	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > provider property > should pass through by default	missing		
+cbaa292cf76d	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > provider property > should use middleware overrideProvider if provided	missing		
+725e4896d834	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > provider property > should use providerId parameter if provided	missing		
+49dcae444307	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > maxEmbeddingsPerCall property > should pass through by default	missing		
+36ab2d7f45b6	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > maxEmbeddingsPerCall property > should use middleware overrideSupportedUrls if provided	missing		
+209808389f28	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > max input bytes per call capability > should pass through by default	missing		
+ae49e608567a	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > provider options transformer capability > should pass through by default	missing		
+78a1e67d0a6e	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > supportsParallelCalls property > should pass through by default	missing		
+10fd9a38653d	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > supportsParallelCalls property > should use middleware overrideSupportsParallelCalls if provided	missing		
+7480c80af9d7	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > should call transformParams middleware for doEmbed	missing		
+a8926a7e9cf6	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > should call wrapEmbed middleware	missing		
+3e684a95d94e	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > multiple middlewares > should call multiple transformParams middlewares in sequence for doEmbed	missing		
+dfba21bea888	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > multiple middlewares > should chain multiple wrapEmbed middlewares in the correct order	missing		
+0b4d383f36fe	packages/ai/src/middleware/wrap-embedding-model.test.ts	wrapEmbeddingModel > multiple middlewares > should not mutate the middleware array argument	missing		
+260e9fc4dfb5	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > model property > should pass through by default	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_ModelID_PassThrough	cite
+b0455169f6e5	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > model property > should use middleware overrideModelId if provided	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_OverrideModelID	cite
+9bf7a72f9f44	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > model property > should use modelId parameter if provided	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_ModelIDParam	cite
+f40a188523ae	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > provider property > should pass through by default	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_ModelID_PassThrough	cite
+d8b8f00f8f77	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > provider property > should use middleware overrideProvider if provided	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_OverrideProvider	cite
+54347e73f9f6	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > provider property > should use providerId parameter if provided	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_ProviderIDParam	cite
+89978d5f3337	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > maxImagesPerCall property > should pass through by default	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_ModelID_PassThrough	cite
+0cf4039daf43	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > maxImagesPerCall property > should use middleware overrideMaxImagesPerCall if provided	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_OverrideMaxImagesPerCall	cite
+e4a54382a299	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > image editing capabilities > should preserve asynchronously resolved unknown capabilities	missing		
+d916583b615c	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > image editing capabilities > should allow asynchronous overrides to mark support as unknown	missing		
+e39d0b80a693	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > image editing capabilities > should pass through capabilities by default	missing		
+8bf2ba6692eb	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > image editing capabilities > should use middleware capability overrides	missing		
+3ca37e61a651	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > image editing capabilities > should allow middleware to override known capabilities to unknown	missing		
+b730a3df2ca1	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > image editing capabilities > should preserve unknown capabilities	missing		
+3b573d13e2b8	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > should call transformParams middleware for doGenerate	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_TransformParams	cite
+9399a3e97052	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > should call wrapGenerate middleware	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_WrapGenerate	cite
+acc59d2c3260	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > should support models that use "this" context in maxImagesPerCall	missing		
+468c12da2082	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > multiple middlewares > should call multiple transformParams middlewares in sequence for doGenerate	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_MultipleMiddleware_TransformParams	cite
+1585ee91a4de	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > multiple middlewares > should chain multiple wrapGenerate middlewares in the correct order	covered	pkg/middleware/wrap_image_model_test.go:TestWrapImageModel_MultipleMiddleware_WrapGenerate	cite
+b174ecaffe07	packages/ai/src/middleware/wrap-image-model.test.ts	wrapImageModel > multiple middlewares > should not mutate the middleware array argument	missing		
+519ba97bdbb3	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > model property > should pass through by default	missing		
+4fc655ce07c9	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > model property > should use middleware overrideModelId if provided	missing		
+b28283469f7b	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > model property > should use modelId parameter if provided	missing		
+1e5cf351c643	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > provider property > should pass through by default	missing		
+750ffb08651d	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > provider property > should use middleware overrideProvider if provided	missing		
+a4e3acf4f2b4	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > provider property > should use providerId parameter if provided	missing		
+b5e282cdb8da	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > supportedUrls property > should pass through by default	missing		
+4a4729285471	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > supportedUrls property > should use middleware overrideSupportedUrls if provided	missing		
+2f2b94f780d0	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > should call transformParams middleware for doGenerate	missing		
+638b202c012f	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > should call wrapGenerate middleware	missing		
+6677e065da94	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > should call transformParams middleware for doStream	missing		
+6425deae73d9	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > should call wrapStream middleware	missing		
+40e738226dfa	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > should support models that use "this" context in supportedUrls	missing		
+f79b17e6792b	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > multiple middlewares > should call multiple transformParams middlewares in sequence for doGenerate	missing		
+afe7adc7bb0e	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > multiple middlewares > should call multiple transformParams middlewares in sequence for doStream	missing		
+ebe676ca6e24	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > multiple middlewares > should chain multiple wrapGenerate middlewares in the correct order	missing		
+514428f08e1a	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > multiple middlewares > should chain multiple wrapStream middlewares in the correct order	missing		
+874eba3330c1	packages/ai/src/middleware/wrap-language-model.test.ts	wrapLanguageModel > multiple middlewares > should not mutate the middleware array argument	missing		
+186d9d448905	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should wrap all language models in the provider	missing		
+ed38a414834f	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should work when the provider is a ProviderV2	not-applicable	ProviderV2 wrapping: Go has no V2 provider interface	verified-by-read
+d426e3b00f8c	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should wrap all image models in the provider when image middleware is provided	missing		
+acf98a5d0365	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should preserve file and skill upload interfaces	missing		
+96cb99e10c2f	packages/ai/src/middleware/wrap-provider.test.ts	wrapProvider > should not add file and skill upload interfaces when unsupported	missing		

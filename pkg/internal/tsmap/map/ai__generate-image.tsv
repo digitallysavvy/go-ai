@@ -1,0 +1,42 @@
+#key	ts_path	chain_title	status	go_ref	how
+886a474168a2	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should send args to doGenerate	missing		
+30064e5f5542	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should return warnings	missing		
+22971a7e57d7	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should call logWarnings with the correct warnings	missing		
+5c402612678a	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should call logWarnings with aggregated warnings from multiple calls	missing		
+b5e1aa34d110	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should call logWarnings with empty array when no warnings are present	missing		
+1dbe37d4fb1a	packages/ai/src/generate-image/generate-image.test.ts	generateImage > base64 image data > should return generated images with correct mime types	missing		
+2c157c718149	packages/ai/src/generate-image/generate-image.test.ts	generateImage > base64 image data > should return the first image with correct mime type	missing		
+a09849a46179	packages/ai/src/generate-image/generate-image.test.ts	generateImage > uint8array image data > should return generated images	missing		
+7f1023de552c	packages/ai/src/generate-image/generate-image.test.ts	generateImage > when several calls are required > should generate images	missing		
+c04c31081da7	packages/ai/src/generate-image/generate-image.test.ts	generateImage > when several calls are required > should aggregate warnings	missing		
+ec41cfa2ae09	packages/ai/src/generate-image/generate-image.test.ts	generateImage > when several calls are required > should generate with maxImagesPerCall = %s	missing		
+0641828bb01f	packages/ai/src/generate-image/generate-image.test.ts	generateImage > error handling > should retry when no images are returned and a later attempt succeeds	missing		
+6e396dc6d198	packages/ai/src/generate-image/generate-image.test.ts	generateImage > error handling > should not retry provider-classified terminal empty results	missing		
+f9f0fe7c3498	packages/ai/src/generate-image/generate-image.test.ts	generateImage > error handling > should throw NoImageGeneratedError after no-image retries are exhausted	missing		
+1c23010d74d6	packages/ai/src/generate-image/generate-image.test.ts	generateImage > error handling > should throw NoImageGeneratedError when no images are returned	missing		
+6d9513953c25	packages/ai/src/generate-image/generate-image.test.ts	generateImage > error handling > should preserve per-call diagnostics when no images are returned	missing		
+0e1ca2c55f0d	packages/ai/src/generate-image/generate-image.test.ts	generateImage > error handling > should include response headers in error when no images generated	missing		
+61ec9932f7fe	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should return response metadata	missing		
+8b02978152a3	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should return provider metadata	missing		
+457ee2c8cda6	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should preserve underlying calls and attach per-image provider metadata	missing		
+57fd47164e17	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should expose empty usage when provider does not report usage	missing		
+bc1daae208b1	packages/ai/src/generate-image/generate-image.test.ts	generateImage > should aggregate usage across multiple provider calls	missing		
+72c9dddcd9bb	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > preserves metadata for provider %s across calls and images	missing		
+19c6e47ac1fc	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should merge provider metadata from multiple calls	missing		
+b2c8b4efd2de	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should sum Gateway costs across multiple calls	missing		
+cef5d9d20da7	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should drop empty images array for gateway provider	missing		
+4c3ce4e9140b	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should not drop empty images array for non-gateway providers	missing		
+1370557e0769	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should handle provider metadata without images field	missing		
+3cd9c870b529	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should handle undefined providerMetadata	missing		
+aaf20195c738	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should merge multiple providers from same call	missing		
+fd1f56ca949a	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should merge multiple providers across multiple calls	missing		
+09680ffd5f19	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should preserve null values in images array	missing		
+1e309bf18607	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should handle complex nested metadata structures	missing		
+81ce400c451d	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should handle empty gateway images across multiple calls	missing		
+ea3cca96bfeb	packages/ai/src/generate-image/generate-image.test.ts	generateImage > provider metadata merging > should keep images array for gateway if non-empty	missing		
+c7f1c79a678a	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle data URL with media type in prompt images	missing		
+50858b31f764	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle data URL with jpeg media type	missing		
+b18feb2f6676	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle data URL as mask	missing		
+489a8cf46959	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should detect media type from data when data URL has no media type	missing		
+c8b5a632312c	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle multiple data URLs in prompt images	covered	pkg/ai/generate_image_inputs_r32_test.go:TestGenerateImageNormalizesInputImageMediaTypes	verified-by-read
+760d9d17006c	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle mix of data URLs and base64 strings	missing		

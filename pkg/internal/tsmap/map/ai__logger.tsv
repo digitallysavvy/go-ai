@@ -1,0 +1,33 @@
+#key	ts_path	chain_title	status	go_ref	how
+9fa39f7b9bcc	packages/ai/src/logger/deprecations.test.ts	getDeprecationCode > keeps the registered code for %s	missing		
+51332145af30	packages/ai/src/logger/deprecations.test.ts	getDeprecationCode > scopes provider warnings separately from built-in deprecations	missing		
+de5b44890adc	packages/ai/src/logger/deprecations.test.ts	getDeprecationCode > does not collapse punctuation, case, Unicode, or provider boundaries	missing		
+ee9a5a7bf72f	packages/ai/src/logger/log-warnings.node.test.ts	Node deprecation warning behavior > emits a coded warning event and prints the deprecation only once	missing		
+371b7c3d70af	packages/ai/src/logger/log-warnings.node.test.ts	Node deprecation warning behavior > suppresses deprecations with --no-deprecation	missing		
+97bfe6a0521f	packages/ai/src/logger/log-warnings.node.test.ts	Node deprecation warning behavior > throws deprecations with --throw-deprecation	missing		
+22e910592044	packages/ai/src/logger/log-warnings.node.test.ts	Node deprecation warning behavior > includes the call stack with --trace-deprecation	missing		
+b56134fa090c	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is false > should not log any warnings (single)	covered	pkg/ai/log_warnings_test.go:TestLogWarnings_Disabled	cite
+ec1bc86d31de	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is false > should not log any warnings (multiple)	missing		
+f264dc6c8a5a	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is false > should not count empty arrays as first call	covered	pkg/ai/log_warnings_test.go:TestLogWarnings_Disabled	cite
+6224f9cb8a4d	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is a custom function > should call the custom function with warning options	missing		
+2eceee913856	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is a custom function > should call the custom function with multiple warnings	missing		
+a58fef7bc854	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is a custom function > should not call the custom function with empty warnings array	missing		
+4f5918a68fcc	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is unset/undefined (default behavior) > should emit the information note and warning via process.emitWarning without logging to stdout	missing		
+de4e992bd095	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is unset/undefined (default behavior) > should only emit the information note on the first non-empty call	covered	pkg/ai/log_warnings_test.go:TestLogWarnings_DefaultWritesBannerOnceThenWarnings	cite
+7a6931e6a8b0	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is unset/undefined (default behavior) > should log the information note and warnings with console.warn when process.emitWarning is unavailable	missing		
+b4639c953816	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is unset/undefined (default behavior) > should only log for non-empty warnings	covered	pkg/ai/log_warnings_test.go:TestLogWarnings_DefaultWritesBannerOnceThenWarnings	cite
+163e38147959	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is unset/undefined (default behavior) > should handle various warning types per formatWarning	covered	pkg/ai/log_warnings_test.go:TestFormatWarning	cite
+aaa031b76db0	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is unset/undefined (default behavior) > should include warning even with "unknown provider" and "unknown model"	missing		
+b5481fdf541f	packages/ai/src/logger/log-warnings.test.ts	logWarnings > when AI_SDK_LOG_WARNINGS is undefined (explicitly set) > should use default behavior and emit via process.emitWarning	missing		
+fb03d7f16790	packages/ai/src/logger/log-warnings.test.ts	logWarnings > deprecation warnings > emits each code once across batches, calls, and message changes	missing		
+e6f0f7674ced	packages/ai/src/logger/log-warnings.test.ts	logWarnings > deprecation warnings > deduplicates across models while keeping providers separate	missing		
+9727b1e68013	packages/ai/src/logger/log-warnings.test.ts	logWarnings > deprecation warnings > continues emitting ordinary warnings on every call	missing		
+2a092189137a	packages/ai/src/logger/log-warnings.test.ts	logWarnings > deprecation warnings > does not consume codes while warnings are disabled	missing		
+e4361cf0ea22	packages/ai/src/logger/log-warnings.test.ts	logWarnings > deprecation warnings > passes every original warning to custom loggers, including after default emission	missing		
+0d1d09638d73	packages/ai/src/logger/log-warnings.test.ts	logWarnings > deprecation warnings > does not consume codes while using a custom logger	missing		
+c6b76bd3dd64	packages/ai/src/logger/log-warnings.test.ts	logWarnings > deprecation warnings > deduplicates and includes codes when process is %s	missing		
+bb512e2fed06	packages/ai/src/logger/log-warnings.test.ts	logWarnings > deprecation warnings > clears deduplication state when resetting the logger for tests	missing		
+a764b0e8ddbe	packages/ai/src/logger/log-warnings.test.ts	logWarnings > first-time information note > should not display the info message for empty warnings	missing		
+4c8dd54b514b	packages/ai/src/logger/log-warnings.test.ts	logWarnings > first-time information note > should display informational note only on first real call	missing		
+fdbade3ca8fe	packages/ai/src/logger/log-warnings.test.ts	logWarnings > first-time information note > should not display information note when using custom logger	missing		
+2196d8c5b8aa	packages/ai/src/logger/log-warnings.test.ts	logWarnings > first-time information note > should not display information note when AI_SDK_LOG_WARNINGS is false	missing		

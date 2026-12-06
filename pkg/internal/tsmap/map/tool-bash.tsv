@@ -1,0 +1,25 @@
+#key	ts_path	chain_title	status	go_ref	how
+688ee9017ec3	packages/tool-bash/src/bash-tool.test.ts	createBashTool > uses the sandbox default without setup commands	covered	pkg/toolbash/bash_tool_test.go:TestBashToolUsesSandboxDefaultWithoutSetupCommands	oldmap
+9ce39f53dd6d	packages/tool-bash/src/bash-tool.test.ts	createBashTool > uses a custom sandbox session and forwards cancellation	missing		
+88c7d91ad6af	packages/tool-bash/src/bash-tool.test.ts	createBashTool > works with the Vercel Sandbox adapter with workingDirectory %s	missing		
+ef39d70ee351	packages/tool-bash/src/bash-tool.test.ts	createBashTool > shares files across tools using the same session without resetting them	missing		
+08e772b219c4	packages/tool-bash/src/bash-tool.test.ts	createBashTool > initializes and executes in a custom working directory: %s	missing		
+e81511c5f702	packages/tool-bash/src/bash-tool.test.ts	createBashTool > rejects relative working directories before changing the session	missing		
+7bbe42cf031b	packages/tool-bash/src/bash-tool.test.ts	createBashTool > fails initialization when the working directory cannot be created	missing		
+a57f94c70f6b	packages/tool-bash/src/bash-tool.test.ts	createBashTool > propagates an aborted command with timeout %s	missing		
+5e5f0660f7ed	packages/tool-bash/src/bash-tool.test.ts	createBashTool > times out commands with a caller signal: %s	missing		
+c340ddbd3474	packages/tool-bash/src/bash-tool.test.ts	createBashTool > preserves caller cancellation before the timeout expires	missing		
+858738bd6d73	packages/tool-bash/src/bash-tool.test.ts	createBashTool > rejects an invalid timeout before changing the session: %s	missing		
+a158f48c2c99	packages/tool-bash/src/bash-tool.test.ts	createBashTool > executes pipelines against existing files and exposes generated files	missing		
+21e20feb85a9	packages/tool-bash/src/bash-tool.test.ts	createBashTool > keeps separate sessions independent	missing		
+5cb4d332a505	packages/tool-bash/src/bash-tool.test.ts	createBashTool > resets shell state between calls while preserving files	missing		
+88b9bdfce24e	packages/tool-bash/src/bash-tool.test.ts	createBashTool > preserves stderr and nonzero exit codes for model recovery	missing		
+ea639171d775	packages/tool-bash/src/bash-tool.test.ts	createBashTool > applies the configured output limit to both streams	missing		
+bccaae03a581	packages/tool-bash/src/bash-tool.test.ts	createBashTool > uses the default output limit	missing		
+f1304cb4f79b	packages/tool-bash/src/bash-tool.test.ts	createBashTool > uses original lengths from a sandbox that bounds both output streams	covered	pkg/toolbash/bash_tool_test.go:TestBashToolDiscardsOutputBeyondTheLimitWhileStreaming	oldmap
+8858d844aa6d	packages/tool-bash/src/bash-tool.test.ts	createBashTool > still truncates output from older sandboxes that ignore the limit	covered	pkg/toolbash/bash_tool_test.go:TestBashToolDiscardsOutputBeyondTheLimitWhileStreaming	oldmap
+c21c590acf20	packages/tool-bash/src/bash-tool.test.ts	createBashTool > does not retain a legacy sandbox result behind the truncated output	covered	pkg/toolbash/bash_tool_test.go:TestBashToolDiscardsOutputBeyondTheLimitWhileStreaming	oldmap
+e487ce4f2554	packages/tool-bash/src/bash-tool.test.ts	createBashTool > leaves output at the limit unchanged	missing		
+d287f903c61a	packages/tool-bash/src/bash-tool.test.ts	createBashTool > rejects an invalid output limit: %s	missing		
+13581ceb5c92	packages/tool-bash/src/bash-tool.test.ts	createBashTool > executes as a function tool in the standard AI SDK loop	missing		
+1c7953d18214	packages/tool-bash/src/index.test.ts	exports > keeps experimental_createBashTool as a deprecated alias of createBashTool	not-applicable	TS deprecated export alias; Go has no experimental name	oldmap

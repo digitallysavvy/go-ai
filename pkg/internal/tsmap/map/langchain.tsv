@@ -1,0 +1,246 @@
+#key	ts_path	chain_title	status	go_ref	how
+b91324bd64e5	packages/langchain/src/adapter.test.ts	toUIMessageStream > lifecycle chunk options for $name > emits the requested outer chunks with sendStart=$sendStart and sendFinish=$sendFinish	covered	pkg/langchain/adapter_test.go:TestToUIMessageStreamCallbacksSendStartSendFinish	cite
+831aea533db3	packages/langchain/src/adapter.test.ts	toUIMessageStream > can suppress both lifecycle chunks for a minimal LangGraph values stream	missing		
+70486f108cf3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should emit start event on stream initialization	missing		
+d5992c3c33f6	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle text streaming from messages	missing		
+0b3e7f495915	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle tool message output	missing		
+9ffa2a5b828f	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve bare tool lifecycles when tool call ids repeat across steps	covered	pkg/langchain/adapter_test.go:TestToUIMessageStreamSynthesizesStartForBareToolMessage	cite
+5615430ac881	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve bare tool lifecycles when tool call ids repeat across namespaces	missing		
+146d83d7a5e3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should keep an unfinished tool call separate from a bare same-id lifecycle in another namespace	covered	pkg/langchain/adapter_test.go:TestToUIMessageStreamKeepsUnfinishedToolCallSeparateAcrossNamespaces	cite
+5ddcd1367114	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle custom events	missing		
+18a957f51fd3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle three-element arrays (with namespace)	missing		
+d9d4a40cc7a0	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve interleaved subgraph namespaces without splitting root reasoning	covered	pkg/langchain/adapter_test.go:TestToUIMessageStreamPreservesInterleavedSubgraphNamespaces	cite
+4b7763ee4257	packages/langchain/src/adapter.test.ts	toUIMessageStream > should keep child reasoning active when the root step advances	missing		
+df68ec28f7c1	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve repeated root tool lifecycles while child reasoning remains active	covered	pkg/langchain/adapter_test.go:TestToUIMessageStreamPreservesReusedToolCallIDAcrossSteps	cite
+63d36e8d45e3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve repeated child tool lifecycles across child steps	missing		
+f85a3ec159d4	packages/langchain/src/adapter.test.ts	toUIMessageStream > should emit step boundaries for a stream filtered to one subgraph	missing		
+896b5c650edc	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle non-array events as model stream	missing		
+33ed8af58155	packages/langchain/src/adapter.test.ts	toUIMessageStream > should skip messages without id	missing		
+88bfb6e72d8e	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle plain objects from RemoteGraph API (type: ai)	missing		
+9945b03da6e9	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle plain objects from RemoteGraph API (type: tool)	missing		
+4ec428850671	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle tool calls that appear only in values event	missing		
+53b2df255d23	packages/langchain/src/adapter.test.ts	toUIMessageStream > should emit completed tool lifecycles from values-only streams	covered	pkg/langchain/adapter_test.go:TestToUIMessageStreamEmitsCompletedToolLifecycleFromValuesOnlyStream	cite
+761b471c0107	packages/langchain/src/adapter.test.ts	toUIMessageStream > should not replay a trailing historical tool lifecycle from an initial values snapshot	missing		
+aabddfb84cd5	packages/langchain/src/adapter.test.ts	toUIMessageStream > should not duplicate tool outputs across tools and values modes	missing		
+0ae2b2f9ae78	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle tool calls in additional_kwargs format from values event	missing		
+4cf8ffddd726	packages/langchain/src/adapter.test.ts	toUIMessageStream > should not duplicate tool calls when streamed and in values	missing		
+03608c66f158	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve tool lifecycles when tool call ids repeat across steps	missing		
+c34302ba1e60	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve values-recovered tool lifecycles when tool call ids repeat across steps	missing		
+0c1397c87aab	packages/langchain/src/adapter.test.ts	toUIMessageStream > should skip tool call chunks without id and use values instead	missing		
+d0d46bb31042	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle reasoning content from contentBlocks	missing		
+eb3b532d643b	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle thinking content from contentBlocks (Anthropic-style)	missing		
+1c92788742ff	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle multiple reasoning chunks in sequence	missing		
+43df167d36d0	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle reasoning when message ID changes between chunks	missing		
+aca9197dffe4	packages/langchain/src/adapter.test.ts	toUIMessageStream > should close reasoning before starting text content	missing		
+8c66f1c5e1af	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle reasoning with tool calls	missing		
+d61922f9ed6d	packages/langchain/src/adapter.test.ts	toUIMessageStream > should emit reasoning-end before finish-step when no values event	missing		
+a6ddc81d8f94	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle model stream with reasoning contentBlocks	missing		
+e5e5a0bbca53	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert system messages	missing		
+dddc988dfa12	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with text content	missing		
+b52ffa1f90fd	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with array content	missing		
+e52492276330	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with image content (URL)	covered	pkg/langchain/adapter_test.go:TestConvertUserContentCanonicalImageBlocks	cite
+2520e2780da8	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with image content (base64)	missing		
+2123caeb53d1	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with image content (data URL)	missing		
+77099cfb917c	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with file content (URL)	missing		
+4f1d995478c3	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with file content (base64)	missing		
+84e9a1e1bae4	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with mixed multimodal content	missing		
+d4c26017a69e	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with URL object for image	missing		
+eef5cf4d5143	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert image files to canonical image blocks	covered	pkg/langchain/adapter_test.go:TestConvertUserContentCanonicalImageBlocks	cite
+a88f2db120a6	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert assistant messages with text content	missing		
+19149ca44a2f	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert assistant messages with tool calls	missing		
+41e7fc99a1ce	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert tool messages with text output	missing		
+0ac641d0c880	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert tool messages with JSON output	missing		
+10066686c3dc	packages/langchain/src/adapter.test.ts	convertModelMessages > should handle multiple messages in sequence	missing		
+20dcb7672a87	packages/langchain/src/adapter.test.ts	toBaseMessages > should convert UIMessages to LangChain BaseMessages	missing		
+7eed4e7891a0	packages/langchain/src/adapter.test.ts	toBaseMessages > should handle system messages	missing		
+662c1472ff9b	packages/langchain/src/adapter.test.ts	toBaseMessages > should handle user messages with files	missing		
+4f6cbe9f953b	packages/langchain/src/adapter.test.ts	toUIMessageStream > should NOT emit tool events for historical tool calls that have ToolMessage responses	missing		
+9f45d7792a66	packages/langchain/src/adapter.test.ts	toUIMessageStream > should emit tool events for new tool calls that do NOT have ToolMessage responses	missing		
+a089d4e56861	packages/langchain/src/adapter.test.ts	toUIMessageStream > should correctly handle mixed historical and new tool calls in same values event	missing		
+0ffa52e1f8f3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle plain object format (RemoteGraph API) for historical tool calls	missing		
+7f2e79690c3c	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle multiple historical tool calls in same message	missing		
+ee5cb9e0b8cc	packages/langchain/src/adapter.test.ts	toUIMessageStream with streamEvents > should detect and handle streamEvents format	missing		
+ab8059541170	packages/langchain/src/adapter.test.ts	toUIMessageStream with streamEvents > should handle streamEvents with tool calls	missing		
+06af3a33a7b3	packages/langchain/src/adapter.test.ts	toUIMessageStream with streamEvents > should handle streamEvents with reasoning content	missing		
+c35d7577fc0c	packages/langchain/src/adapter.test.ts	toUIMessageStream with streamEvents > should handle streamEvents with array content	missing		
+9c13a83dfe96	packages/langchain/src/adapter.test.ts	toUIMessageStream with streamEvents > should emit source-url parts for citation annotations and dedupe them	missing		
+98faa96b47f7	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph tools stream mode > should handle full tools stream sequence	missing		
+aa4ebf05a280	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph tools stream mode > should synthesize tool input lifecycle before output-only tools events	missing		
+f56a93b2afa2	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph tools stream mode > should dedupe tool-input-available across mixed messages, values, and tools events	missing		
+73c5d30f2f47	packages/langchain/src/adapter.test.ts	toUIMessageStream LangGraph finish events > should emit finish event for LangGraph streams	missing		verified-by-read
+6c6ef0e95375	packages/langchain/src/adapter.test.ts	toUIMessageStream LangGraph finish events > should emit finish-step and finish events for LangGraph streams with steps	missing		
+56a24c886c8b	packages/langchain/src/adapter.test.ts	toUIMessageStream LangGraph finish events > should emit multiple finish-step events when steps change	missing		
+325db526900d	packages/langchain/src/adapter.test.ts	toUIMessageStream LangGraph finish events > should not emit finish-step if no step was started	missing		
+fd3040e87a22	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph HITL fixture > should correctly transform first request (before approval)	missing		
+f9da9bc51255	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph HITL fixture > should correctly transform second request (after approval)	missing		
+b845958e16e5	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph HITL fixture > should correctly transform reasoning and tool calls	missing		
+cd5c7224bbfd	packages/langchain/src/adapter.test.ts	toUIMessageStream HITL interrupt key matching with dual streamMode > should match interrupt to tool call emitted via messages mode	missing		
+a7098374ca82	packages/langchain/src/adapter.test.ts	toUIMessageStream HITL interrupt key matching with dual streamMode > should handle interrupt for tool call only emitted via values mode	missing		
+2a84e41f45b2	packages/langchain/src/adapter.test.ts	toUIMessageStream end-to-end with processUIMessageStream > LANGGRAPH_RESPONSE_1 (GPT-5 reasoning + tool call)	missing		
+07d4a623c7f5	packages/langchain/src/adapter.test.ts	toUIMessageStream end-to-end with processUIMessageStream > LANGGRAPH_RESPONSE_2 (GPT-5 HITL follow-up turn)	missing		
+7c4d484cd4d9	packages/langchain/src/adapter.test.ts	toUIMessageStream end-to-end with processUIMessageStream > REACT_AGENT_TOOL_CALLING (GPT-5 multi-step reasoning + parallel tools)	missing		
+f6a862da07d0	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with final state for LangGraph streams	missing		
+02f537e91894	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with last values data when multiple values events	missing		
+3938c0b8cb25	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with undefined for model streams	missing		
+31e8e90ea5e7	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with undefined for streamEvents streams	missing		
+c0066be77296	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onError when stream errors	missing		
+77ec77527612	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onAbort when stream is aborted	missing		
+65acb670e06f	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinal before onFinish on success	missing		
+2cec151280ef	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinal before onError on error	missing		
+190f08c80021	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinal before onAbort on abort	missing		
+c9b62aaaeba6	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should support typed state with generic parameter	missing		
+111c127db905	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should await async callbacks in order	missing		
+03cb7fc4845b	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should pass accumulated text to onFinal even on error	missing		
+a259707e7cf5	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should handle [namespace, type, data] format for values events	missing		
+0f6a3f07acb3	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should pass through messages without callbacks	missing		
+14740c70d958	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should pass through messages with empty callbacks object	missing		
+999c2095a525	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onStart once at the beginning	missing		
+bf80ab0854cd	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onStart	missing		
+b8c140f99289	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onToken for each message	missing		
+69dadced8720	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onToken	missing		
+b871baf4911e	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onText for each string message	missing		
+b71826ae600e	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onText	missing		
+53c31fe87708	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onFinal with aggregated response	missing		
+ac4914bfcaa5	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onFinal	missing		
+3b2633bd3c4e	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onFinal with empty string when no messages	missing		
+58532fc1f2a9	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call all callbacks in correct order	missing		
+0288b5ea178c	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should handle single character messages	missing		
+896b97f9bf67	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should handle messages with special characters	missing		
+8cd84b91fa31	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should handle unicode characters	missing		verified-by-read
+3f0a93c22360	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should create transport with options	missing		
+b4d805f72e6b	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should create transport with only url	missing		
+884cd7571b47	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should create transport with custom graphId	missing		
+8ddffab88e65	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should throw error for reconnectToStream	missing		
+0039128aa597	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert text output	missing		
+48cf7779d206	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert error-text output	missing		
+a6eb4f38fbbc	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert json output	missing		
+ca2d50b10f0c	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert error-json output	missing		
+3007dd1ffc88	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert content output with text blocks	missing		
+3345a1d294f7	packages/langchain/src/utils.test.ts	convertToolResultPart > should handle content output with non-text blocks	missing		
+9f9bec07eb73	packages/langchain/src/utils.test.ts	convertAssistantContent > should convert string content	missing		
+ebaab3a90a6c	packages/langchain/src/utils.test.ts	convertAssistantContent > should convert array content with text parts	missing		
+704744778c6b	packages/langchain/src/utils.test.ts	convertAssistantContent > should convert array content with tool calls	missing		
+7c54293f3ec1	packages/langchain/src/utils.test.ts	convertAssistantContent > should handle mixed text and tool calls	missing		
+ea1fa1ee2b77	packages/langchain/src/utils.test.ts	convertAssistantContent > should have no tool_calls when none present	missing		
+7246ed61b1a7	packages/langchain/src/utils.test.ts	convertUserContent > should convert string content	missing		
+442240fd41d2	packages/langchain/src/utils.test.ts	convertUserContent > should convert array content with text parts	missing		
+4406a4669455	packages/langchain/src/utils.test.ts	convertUserContent > should convert binary image parts to canonical image blocks	missing		
+e3cc90a280ef	packages/langchain/src/utils.test.ts	convertUserContent > should convert image URL strings to canonical image blocks	missing		
+ac5dad83aac3	packages/langchain/src/utils.test.ts	convertUserContent > should include non-image file parts using file format	missing		
+470fc2eaea96	packages/langchain/src/utils.test.ts	convertUserContent > should convert image URL objects to canonical image blocks	missing		
+77eee502e6f9	packages/langchain/src/utils.test.ts	convertUserContent > should convert image data URLs to canonical image blocks	missing		
+6f2820b988fd	packages/langchain/src/utils.test.ts	convertUserContent > should convert image file parts to canonical image blocks	missing		
+6250ec8722f9	packages/langchain/src/utils.test.ts	convertUserContent > large binary data > should convert large $name image parts	missing		
+37f3b6086459	packages/langchain/src/utils.test.ts	convertUserContent > large binary data > should convert large $name file parts	missing		
+57fef1709ad1	packages/langchain/src/utils.test.ts	isToolResultPart > should return true for valid tool result parts	missing		
+28317030567f	packages/langchain/src/utils.test.ts	isToolResultPart > should return false for null	missing		
+472ae0c91d9f	packages/langchain/src/utils.test.ts	isToolResultPart > should return false for undefined	missing		
+5a1d1bfff0b2	packages/langchain/src/utils.test.ts	isToolResultPart > should return false for non-objects	missing		
+f53a735f34e4	packages/langchain/src/utils.test.ts	isToolResultPart > should return false for objects without type	missing		
+c539d24c2ef5	packages/langchain/src/utils.test.ts	isToolResultPart > should return false for objects with wrong type	missing		
+041f0063ba43	packages/langchain/src/utils.test.ts	processModelChunk > should emit text-start and text-delta for first chunk	missing		
+a66c9a703452	packages/langchain/src/utils.test.ts	processModelChunk > should emit only text-delta for subsequent chunks	missing		
+9c241d259585	packages/langchain/src/utils.test.ts	processModelChunk > should handle array content with text parts	missing		
+ed6a108bd4ed	packages/langchain/src/utils.test.ts	processModelChunk > should not emit for empty content	missing		
+26ab3b153733	packages/langchain/src/utils.test.ts	processModelChunk > should handle reasoning content from contentBlocks	missing		
+9314ff006e78	packages/langchain/src/utils.test.ts	processModelChunk > should handle thinking content from contentBlocks (Anthropic-style)	missing		
+01b4a2cbf189	packages/langchain/src/utils.test.ts	processModelChunk > should handle GPT-5 reasoning from response_metadata.output	missing		
+aa512a5d7538	packages/langchain/src/utils.test.ts	processModelChunk > should handle GPT-5 reasoning from additional_kwargs.reasoning.summary	missing		
+2b26e094d199	packages/langchain/src/utils.test.ts	processModelChunk > should close reasoning when text starts	covered	pkg/langchain/adapter_test.go:TestProcessMessagesEventClosesReasoningBeforeText	cite
+1e3f623baa64	packages/langchain/src/utils.test.ts	processModelChunk > should maintain consistent IDs when chunk.id changes during reasoning-to-text transition	missing		
+fa24ce83c4ef	packages/langchain/src/utils.test.ts	processModelChunk > should maintain consistent text IDs when chunk.id changes during text streaming	missing		
+ac393cff547e	packages/langchain/src/utils.test.ts	isPlainMessageObject > should return true for plain objects	missing		
+b751949d9fed	packages/langchain/src/utils.test.ts	isPlainMessageObject > should return false for LangChain class instances	missing		
+386f51203950	packages/langchain/src/utils.test.ts	isPlainMessageObject > should return false for null	missing		
+415b1861f1d2	packages/langchain/src/utils.test.ts	isPlainMessageObject > should return false for non-objects	missing		
+d8128797fd58	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for AIMessageChunk instances	missing		
+de7de6a0d115	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for AIMessageChunk instances from another module build	missing		
+54ffa9a21d0e	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for plain objects with type: ai	missing		
+f183e2a34b67	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for plain objects with type: AIMessageChunk (Python langchain-core RemoteGraph)	missing		
+3aa38303b6af	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return false for AIMessage instances (not chunks)	missing		
+0b47fc166b57	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return false for plain objects with other types	missing		
+2a8c36abf8ec	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return false for null/undefined	missing		
+998fd5c3149e	packages/langchain/src/utils.test.ts	isToolMessageType > should return true for ToolMessage instances	missing		
+64e7c52c3db5	packages/langchain/src/utils.test.ts	isToolMessageType > should return true for plain objects with type: tool	missing		
+ba440e84996e	packages/langchain/src/utils.test.ts	isToolMessageType > should return false for other types	missing		
+ee3d57792cbb	packages/langchain/src/utils.test.ts	isToolMessageType > should return false for null/undefined	missing		
+881f5f1d3756	packages/langchain/src/utils.test.ts	getMessageText > should extract text from AIMessageChunk	missing		
+99179f6e5fc3	packages/langchain/src/utils.test.ts	getMessageText > should extract text from plain objects with content	missing		
+4ef2b3407817	packages/langchain/src/utils.test.ts	getMessageText > should extract text from content array with text blocks	missing		
+ec3f8a79fdcc	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for non-text content blocks	missing		
+804aba880662	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for null	missing		
+f6243851bd04	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for objects without content	missing		
+03d549ac2078	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return true for valid image generation outputs	missing		
+0d843ccaf3df	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return false for other types	missing		
+2fce7d8f9c9a	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return false for null/undefined	missing		
+3fa0a110e929	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return false for non-objects	missing		
+265922ca4c1c	packages/langchain/src/utils.test.ts	extractImageOutputs > should extract image generation outputs from additional_kwargs	missing		
+9f0f122dca69	packages/langchain/src/utils.test.ts	extractImageOutputs > should return empty array for undefined additional_kwargs	missing		
+a5a2352a0533	packages/langchain/src/utils.test.ts	extractImageOutputs > should return empty array when tool_outputs is not an array	missing		
+be3e6fbd9b0e	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle custom events without type field (fallback to data-custom)	missing		
+e6b6bbfe9085	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle custom events with type field (data-{type})	missing		
+38403efe2915	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle custom events with id field (persistent, not transient)	missing		
+ab48f2dab68a	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle custom events with different type names	missing		
+9bb92fb2e4c1	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle three-element arrays with namespace	missing		
+2f0fe52b7f70	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle three-element arrays with namespace and type field	missing		
+c91305cf8689	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle custom events with string data (fallback to data-custom)	missing		
+c487bc3f4919	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle custom events with array data (fallback to data-custom)	missing		
+ff389a86777a	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tools stream on_tool_start with input chunks	covered	pkg/langchain/adapter_test.go:TestToUIMessageStreamToolsStreamModeLifecycle	cite
+845fe646f258	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tools stream preliminary on_tool_event	missing		
+0a06b4aea73b	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tools stream multiple preliminary chunks	missing		
+1a50dc4e8839	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tools stream final on_tool_end without preliminary chunks	missing		
+1ec49dc8dbb1	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tools stream on_tool_error	covered	pkg/langchain/adapter_test.go:TestToUIMessageStreamToolsStreamModeError	cite
+63132ed8db74	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tools stream namespace tuple form	missing		
+5a8fd2184ecb	packages/langchain/src/utils.test.ts	processLangGraphEvent > should keep custom events as data-* chunks when tools events are supported	missing		
+209fa9078239	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle AI message chunks with text content	missing		
+af143c3dc177	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle AI message chunks from another module build	missing		
+0cf5af27ce18	packages/langchain/src/utils.test.ts	processLangGraphEvent > should skip messages without id	missing		
+98be46130680	packages/langchain/src/utils.test.ts	processLangGraphEvent > should start the tool lifecycle before a bare tool message output	missing		
+543516423bc0	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle plain AI message objects from RemoteGraph	missing		
+6cbc5eff6c6a	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle plain AI message objects with type: AIMessageChunk from Python RemoteGraph	missing		
+fa7a956cdf30	packages/langchain/src/utils.test.ts	processLangGraphEvent > should not pollute Object.prototype from remote text message ids	missing		
+72501757893f	packages/langchain/src/utils.test.ts	processLangGraphEvent > should not pollute Object.prototype from remote reasoning message ids	missing		
+3f797e8088d0	packages/langchain/src/utils.test.ts	processLangGraphEvent > should not pollute Object.prototype from remote tool call message ids	missing		
+6ac7f0b8015d	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle plain tool message objects from RemoteGraph	missing		
+01d732457247	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle values event and finalize pending messages	missing		
+d629fa3c8d6e	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tool calls in values event	missing		
+989f42681621	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tool calls in values event for Python type: AIMessageChunk	missing		
+c7ececce41ae	packages/langchain/src/utils.test.ts	processLangGraphEvent > should not duplicate already emitted tool calls	missing		
+881d867ac793	packages/langchain/src/utils.test.ts	processLangGraphEvent > should emit GPT-5 reasoning from values event when not streamed	missing		
+c00dac942e0d	packages/langchain/src/utils.test.ts	processLangGraphEvent > should not duplicate reasoning already emitted during streaming	missing		
+d32febef98bf	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tool calls in additional_kwargs format	missing		
+7bd428220194	packages/langchain/src/utils.test.ts	processLangGraphEvent > should fall back to empty arguments for unsafe or invalid tool JSON: %s	missing		
+339eda7931c3	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle image generation outputs	missing		
+9bc0cd1379cd	packages/langchain/src/utils.test.ts	processLangGraphEvent > should not emit duplicate images	missing		
+154e9500f66f	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tool call chunks with streaming	missing		
+26b76390348d	packages/langchain/src/utils.test.ts	processLangGraphEvent > should skip tool call chunks without id	missing		
+9d7d0bdfc05b	packages/langchain/src/utils.test.ts	processLangGraphEvent > should emit start-step on first message with langgraph_step	missing		
+773c6f9e53bb	packages/langchain/src/utils.test.ts	processLangGraphEvent > should emit finish-step and start-step on step change	missing		
+863e5022c8d9	packages/langchain/src/utils.test.ts	processLangGraphEvent > should not emit step events when step unchanged	missing		
+14dbd8e716e6	packages/langchain/src/utils.test.ts	processLangGraphEvent > should attach delayed tool output to a prior step without synthesizing a new input lifecycle	missing		
+6b632143efb9	packages/langchain/src/utils.test.ts	processLangGraphEvent > should attach a delayed bare tool message to an unfinished lifecycle in the same namespace	covered	pkg/langchain/adapter_test.go:TestToUIMessageStreamAttachesDelayedBareToolMessageToUnfinishedLifecycle	cite
+923e0183629d	packages/langchain/src/utils.test.ts	processLangGraphEvent > should emit tool-output-error for ToolMessage with status error	missing		
+ddc581f95425	packages/langchain/src/utils.test.ts	processLangGraphEvent > should emit tool-output-available for ToolMessage with status success	missing		
+6924333ba15e	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle plain tool message objects with error status	missing		
+f82f685a209c	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle HITL interrupt in values event	missing		
+5ba6b26ead92	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle multiple HITL interrupts in values event	missing		
+67c9e409e97b	packages/langchain/src/utils.test.ts	processLangGraphEvent > should generate fallback ID for HITL interrupt without id	missing		
+a3fb0a45c765	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle JS SDK camelCase interrupt format (actionRequests, args)	missing		
+4c9b2232bc55	packages/langchain/src/utils.test.ts	processLangGraphEvent > should reuse existing tool call ID when interrupt matches previously emitted tool call	missing		
+cb7b1e036141	packages/langchain/src/utils.test.ts	isCitationContentBlock > should return true for a citation block	missing		
+4bf688452b11	packages/langchain/src/utils.test.ts	isCitationContentBlock > should return false for non-citation blocks	missing		
+d5a6a075bd94	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should extract citation annotations from text content blocks	missing		
+777729c98f98	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should return an empty array when annotations are empty	missing		
+8a718f7010a6	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should return an empty array for plain string content	missing		
+19eedca555d9	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should ignore non-citation annotations	missing		
+53369f551469	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should extract from serialized LangChain messages (kwargs)	missing		
+aeaf572e6c22	packages/langchain/src/utils.test.ts	emitSourceChunks > should emit a source-url chunk for citations with a url	missing		
+8a6b360c5a8a	packages/langchain/src/utils.test.ts	emitSourceChunks > should emit a source-document chunk for url-less citations with a title	missing		
+7fba1621bf8c	packages/langchain/src/utils.test.ts	emitSourceChunks > should skip url-less citations that have no title or source	missing		
+b11934e18345	packages/langchain/src/utils.test.ts	emitSourceChunks > should not collide url-less source ids across differing citation orders	missing		
+b00c61cb3e82	packages/langchain/src/utils.test.ts	emitSourceChunks > should omit providerMetadata when there are no extra fields	missing		
+f6f39f886809	packages/langchain/src/utils.test.ts	emitSourceChunks > should dedupe by sourceId across calls	missing		
+65cbc059acde	packages/langchain/src/utils.test.ts	processModelChunk - sources > should emit source-url after text for citation annotations	missing		
+e1f763b1b04a	packages/langchain/src/utils.test.ts	processModelChunk - sources > should emit no source chunks when annotations are empty	missing		
+e664e97f473b	packages/langchain/src/utils.test.ts	processLangGraphEvent - sources > should emit source-url for citations in a messages event	missing		
+f5a796b4330e	packages/langchain/src/utils.test.ts	processLangGraphEvent - sources > should not double-emit a source seen in both messages and values	missing		

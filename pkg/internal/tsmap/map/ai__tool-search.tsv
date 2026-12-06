@@ -1,0 +1,31 @@
+#key	ts_path	chain_title	status	go_ref	how
+9a925b0d0194	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > lets a custom search rank all candidates before limiting results (async: $asyncSearch, maxResults: $maxResults)	missing		
+4e0e4270a760	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > filters ineligible names and duplicates before applying the limit	covered	pkg/ai/tool_search_test.go:TestToolSearchState_CustomSearchFiltersIneligibleAndDuplicates	cite
+1f1e2924be03	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > resolves candidate descriptions with the current context	covered	pkg/ai/tool_search_test.go:TestToolSearchState_CustomSearchResolvesDescriptionsWithContext	cite
+578eb47e4224	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > preserves SDK metadata when a callback mutates its candidate list	covered	pkg/ai/tool_search_test.go:TestToolSearchState_CustomSearchMutationDoesNotAffectResults	cite
+b7347e4dc002	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > honors empty results instead of falling back to keyword search	covered	pkg/ai/tool_search_test.go:TestToolSearchState_CustomSearchEmptyResultsSkipsFallback	cite
+8b34c9457747	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > propagates search failures without discovery (async: %s)	missing		
+4a6f0e50304a	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > resolves description functions with the current tool context	covered	pkg/ai/tool_search_test.go:TestToolSearchState_ResolvesDescriptionFunctionsWithContext	cite
+8b2a1f7afd10	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > accumulates independent searches in the same step	missing		
+d43f8d99c193	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > discovers tools for the next preparation without exposing schemas in results	missing		
+14edc0fbfca5	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > keeps state isolated when generations share tool instances	missing		
+51a8a4a43140	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > does not discover excluded tools or tools belonging to another caller	missing		
+af6485455388	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > requires an active caller to discover tools	covered	pkg/ai/tool_search_test.go:TestToolSearchState_RequiresActiveCallerToDiscoverTools	cite
+1d700ed6a471	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > returns no matches for %j	missing		
+4b0534d4f3b4	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > ranks names above descriptions and caps discovery at five tools	missing		
+0fc6e13cc4e7	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > preserves the search marker when spreading the tool	missing		
+322e31c6e74d	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > applies maxResults %i to search output and next-step discovery	covered	pkg/ai/tool_search_test.go:TestToolSearchState_MaxResultsLimitsOutputAndDiscovery	cite
+c7b7cb8ae9a7	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > keeps configured limits independent for multiple search tools	covered	pkg/ai/tool_search_test.go:TestToolSearchState_IndependentMaxResultsPerSearchTool	cite
+ac17a5e3481b	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > respects active tools and caller restrictions with a larger limit	covered	pkg/ai/tool_search_test.go:TestToolSearchState_MaxResultsRespectsActiveToolsAndCallerRestrictions	cite
+9ba109d5eb3b	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > discovers directly callable tools with routing %j	covered	pkg/ai/tool_search_test.go:TestToolSearchState_DiscoversDirectlyCallableToolsWithRouting	cite
+3ce9d38b8425	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > does not cross caller boundaries with routing %j	covered	pkg/ai/tool_search_test.go:TestToolSearchState_DoesNotCrossCallerBoundariesWithRouting	cite
+818e481ec34d	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > respects activeTools before and after direct discovery	missing		
+b975c444bdaa	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > treats inherited routing properties as omitted entries	missing		
+b55f40c5a02f	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > rejects description discovery and provider callers	missing		
+e3251bc86474	packages/ai/src/tool-search/prepare-tool-search.test.ts	deferred tool search > rejects deferring the search tool itself	covered	pkg/ai/tool_search_test.go:TestToolSearchState_RejectsDeferringSearchToolItself	sim:0.83
+31e26595a7e4	packages/ai/src/tool-search/tool-search.test.ts	toolSearch options > describes the default five-result limit for %j	missing		
+d8a28ce92760	packages/ai/src/tool-search/tool-search.test.ts	toolSearch options > describes a configured limit of %i	missing		
+21763c6f8843	packages/ai/src/tool-search/tool-search.test.ts	toolSearch options > describes custom search with its configured result limit	covered	pkg/ai/tool_search_test.go:TestToolSearch_Description	cite
+e222296aa109	packages/ai/src/tool-search/tool-search.test.ts	toolSearch options > rejects an invalid maxResults of %s	missing		
+3583e2a2f475	packages/ai/src/tool-search/tool-search.test.ts	%s tool search > adds discovered definitions on the next step without injecting messages (early call: $callEarly, custom search: $customSearch)	missing		
+13b7118eb1f8	packages/ai/src/tool-search/tool-search.test.ts	%s tool search > discovers a nested tool, announces it on the next step, and executes it with a stable model definition	missing		

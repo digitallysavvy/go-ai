@@ -1,0 +1,111 @@
+#key	ts_path	chain_title	status	go_ref	how
+edc6207e832a	packages/harness-deepagents/src/bridge/approvals.test.ts	builtinToolRequiresApproval > never requires approval under allow-all	missing		
+dc19ced3989c	packages/harness-deepagents/src/bridge/approvals.test.ts	builtinToolRequiresApproval > only gates bash under allow-edits	missing		
+1ba80d016a50	packages/harness-deepagents/src/bridge/approvals.test.ts	builtinToolRequiresApproval > gates edit and bash under allow-reads	missing		
+ddb644e96d37	packages/harness-deepagents/src/bridge/approvals.test.ts	buildInterruptOn > does not gate unrestricted sessions	missing		
+8bbbce9ef493	packages/harness-deepagents/src/bridge/approvals.test.ts	buildInterruptOn > checks file targets and gates shell execution under allow-edits	missing		
+eee2331af009	packages/harness-deepagents/src/bridge/approvals.test.ts	buildInterruptOn > checks reads and gates mutations under allow-reads	missing		
+1a9b8a22b288	packages/harness-deepagents/src/bridge/approvals.test.ts	buildInterruptOn > does not approve inactive built-ins through permission gating	missing		
+8e84ff67c100	packages/harness-deepagents/src/bridge/approvals.test.ts	file approval predicates > $name $args requires approval=$interrupts	missing		
+9fca0a2af342	packages/harness-deepagents/src/bridge/approvals.test.ts	file approval predicates > checks native absolute deletion targets	missing		
+0e18e81c3cea	packages/harness-deepagents/src/bridge/approvals.test.ts	file approval predicates > $name of write-protected path $target requires approval=$interrupts	missing		
+a5d53187d7c6	packages/harness-deepagents/src/bridge/approvals.test.ts	file approval predicates > glob prefixes under %s > $pattern with path=$path requires approval=$interrupts	missing		
+fcd61d876506	packages/harness-deepagents/src/bridge/approvals.test.ts	isBuiltinToolIncluded > includes every built-in when no filtering policy is configured	missing		
+dee0015292f1	packages/harness-deepagents/src/bridge/approvals.test.ts	isBuiltinToolIncluded > maps native names to common names for allow policies	missing		
+6edbbd3eb588	packages/harness-deepagents/src/bridge/approvals.test.ts	isBuiltinToolIncluded > maps native names to common names for deny policies	missing		
+a8b16e5265b6	packages/harness-deepagents/src/bridge/approvals.test.ts	isBuiltinToolIncluded > applies policies to native-only built-in names	missing		
+9907e6051caa	packages/harness-deepagents/src/bridge/approvals.test.ts	collectActionRequests > flattens action requests across interrupts and defaults missing args	missing		
+1ebccaddf095	packages/harness-deepagents/src/bridge/approvals.test.ts	collectActionRequests > ignores interrupts without action requests	missing		
+d4f0c270ba32	packages/harness-deepagents/src/bridge/create-emit-stream-event.test.ts	createEmitStreamEvent > settles only a correlated top-level MCP run once and preserves approval identity	missing		
+18e8fa9be331	packages/harness-deepagents/src/bridge/create-emit-stream-event.test.ts	createEmitStreamEvent > keeps error ToolMessages in the native loop and excludes aborted MCP completions	missing		
+ef0cb11edc8c	packages/harness-deepagents/src/bridge/create-emit-stream-event.test.ts	createEmitStreamEvent > emits model, content, and step events while counting nested usage	missing		
+f35b4f8bd080	packages/harness-deepagents/src/bridge/create-emit-stream-event.test.ts	createEmitStreamEvent > preserves tool input unwrapping and approved call ids	missing		
+4695550ae016	packages/harness-deepagents/src/bridge/create-emit-stream-event.test.ts	createEmitStreamEvent > emits reasoning from Anthropic and normalized LangChain blocks	missing		
+8df3b2607420	packages/harness-deepagents/src/bridge/create-emit-stream-event.test.ts	createEmitStreamEvent > marks only external MCP tools as dynamic	missing		
+8790deac8dd0	packages/harness-deepagents/src/bridge/create-emit-stream-event.test.ts	createEmitStreamEvent > does not expose the internal structured output tool	missing		
+a90c6b834de7	packages/harness-deepagents/src/bridge/create-emit-stream-event.test.ts	createEmitStreamEvent > emits one early finish-step once every tool call of the step waits on the host	missing		
+8ca7e5ae9631	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > adds packaged ripgrep after the existing PATH for built-in tools	missing		
+9727bbbc0519	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > passes the host disconnect timeout argument to the bridge (%j)	missing		
+9f47453239f3	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > keeps a usable fallback PATH when PATH is unavailable	missing		
+656e824cf374	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > prunes checkpoint history after the turn has emitted its finish event	missing		
+4612905a63fc	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > appends instructions to the native system prompt	missing		
+74ea36378b16	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > uses confined middleware for workDir instructions and skills	missing		
+08f6f4bd11da	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > installs MCP tool error recovery in the native agent	missing		
+6dda60044e60	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > configures reasoning on the default Deep Agents model	missing		
+f281105a363a	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > passes headers to a direct Anthropic client	missing		
+bf10c4d4ce86	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > applies the requested JSON schema for the active turn	missing		
+77913dd94ff3	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > emits one successful host-tool result without duplicating on_tool_end	missing		
+66d789a42e32	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > returns model-facing text and inline images as LangChain content blocks	missing		
+5deb26b05fe0	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > passes user text and inline images as LangChain content blocks	missing		
+dd4276e67585	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > emits one errored host-tool result without duplicating on_tool_end	missing		
+f7fc2c282408	packages/harness-deepagents/src/bridge/index.test.ts	Deep Agents bridge instructions > emits null when the host-tool output is absent	missing		
+f183fd3e7d2f	packages/harness-deepagents/src/bridge/json-schema-to-zod.test.ts	jsonSchemaToZodObject > handles flat scalar properties with required/optional	missing		
+a469ebd6595a	packages/harness-deepagents/src/bridge/json-schema-to-zod.test.ts	jsonSchemaToZodObject > preserves nested object structure (the flat converter dropped this)	missing		
+306ee08be2f1	packages/harness-deepagents/src/bridge/json-schema-to-zod.test.ts	jsonSchemaToZodObject > preserves array item types	missing		
+aac34bcf8c86	packages/harness-deepagents/src/bridge/json-schema-to-zod.test.ts	jsonSchemaToZodObject > supports arrays of objects	missing		
+32e1bee33ab7	packages/harness-deepagents/src/bridge/json-schema-to-zod.test.ts	jsonSchemaToZodObject > honors nullable	missing		
+bb3ff9ad4f33	packages/harness-deepagents/src/bridge/json-schema-to-zod.test.ts	jsonSchemaToZodObject > returns an empty object schema for a missing/!object input	missing		
+382ebb2b3ca5	packages/harness-deepagents/src/bridge/local-shell-backend.test.ts	createLocalShellBackend > passes only PATH from the bridge environment to shell commands	missing		
+614b3a334555	packages/harness-deepagents/src/bridge/local-shell-backend.test.ts	createLocalShellBackend > uses a shell-safe fallback PATH when PATH is unavailable	missing		
+428699ccb60c	packages/harness-deepagents/src/bridge/mcp-tool-errors.integration.test.ts	recovers a real MCP ToolException in the native Deep Agents loop and emits one correlated result	missing		
+861c299e8a75	packages/harness-deepagents/src/bridge/mcp-tool-errors.test.ts	createMcpToolErrorMiddleware > returns an error ToolMessage with the native id so the agent can continue	missing		
+da36f4a8d48c	packages/harness-deepagents/src/bridge/mcp-tool-errors.test.ts	createMcpToolErrorMiddleware > preserves successful output and refuses non-MCP, ordinary-error and idless recovery	missing		
+6a47830ecb24	packages/harness-deepagents/src/bridge/mcp-tool-errors.test.ts	createMcpToolErrorMiddleware > does not invoke an already-aborted handler or recover a cancellation during execution	missing		
+c0a1a6429783	packages/harness-deepagents/src/bridge/permission-paths.test.ts	file permission paths > checks $target as trusted=$trusted	missing		
+27a03378d7c7	packages/harness-deepagents/src/bridge/permission-paths.test.ts	file permission paths > checks every target and permits skill reads but not skill writes	missing		
+b6c84a2bf75a	packages/harness-deepagents/src/bridge/permission-paths.test.ts	file permission paths > compares canonical roots and resolves relative paths against the actual cwd	missing		
+5a31035826ee	packages/harness-deepagents/src/bridge/persistent-memory-saver.test.ts	persistent memory saver > restores checkpoints and pending writes in a new saver	missing		
+77d1c4fdf19c	packages/harness-deepagents/src/bridge/persistent-memory-saver.test.ts	persistent memory saver > keeps only the latest checkpoint and its pending writes per namespace	missing		
+3c869824d580	packages/harness-deepagents/src/bridge/persistent-memory-saver.test.ts	persistent memory saver > loads legacy snapshots, prunes history, and saves a compact snapshot	missing		
+6efd914978c4	packages/harness-deepagents/src/bridge/repository-resources.test.ts	Deep Agents repository resources > loads regular AGENTS.md and project/home skills	missing		
+b1786138bbb3	packages/harness-deepagents/src/bridge/repository-resources.test.ts	Deep Agents repository resources > does not load AGENTS.md through a symlink outside the workDir	missing		
+008a2099504c	packages/harness-deepagents/src/bridge/repository-resources.test.ts	Deep Agents repository resources > does not load skills through a symlinked $description outside the workDir	missing		
+5e96eed54097	packages/harness-deepagents/src/bridge/repository-resources.test.ts	Deep Agents repository resources > does not load a SKILL.md symlink outside its trusted root	missing		
+5cd6e8b9f796	packages/harness-deepagents/src/bridge/tool-filtering.test.ts	createBuiltinToolFilteringMiddleware > denies inactive built-ins while leaving custom tool calls pending	missing		
+073e40daab7c	packages/harness-deepagents/src/bridge/tool-filtering.test.ts	createBuiltinToolFilteringMiddleware > jumps back to the model when every tool call is denied	missing		
+babaf8f879e5	packages/harness-deepagents/src/bridge/tool-filtering.test.ts	createBuiltinToolFilteringMiddleware > applies deny policies to native built-in names without blocking active built-ins	missing		
+217756864dc5	packages/harness-deepagents/src/bridge/tool-filtering.test.ts	createBuiltinToolFilteringMiddleware > denies inactive native-only built-ins	missing		
+5da056c762e1	packages/harness-deepagents/src/bridge/tool-filtering.test.ts	createBuiltinToolFilteringMiddleware > does nothing when all requested tools are active	missing		
+54501975e7d5	packages/harness-deepagents/src/bridge/tool-filtering.test.ts	createBuiltinToolFilteringMiddleware > denies inactive delete calls under $mode policies	missing		
+c649bf336812	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > pins anthropic auth when selected	missing		
+87dd7a1582ca	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > passes through an anthropic auth token	missing		
+456fec3355f5	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > routes through the gateway anthropic endpoint (no /v1 suffix)	missing		
+f23a724b4f3c	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > trims a trailing slash from a custom gateway base url	missing		
+b767351f3117	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > falls back to ambient gateway env before ambient anthropic creds	missing		
+ac62dd083b43	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > falls back to ambient OIDC token as the gateway key	missing		
+6d14b27c2bf4	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > falls back to ambient anthropic when no gateway creds exist	missing		verified-by-read
+9c23504f69d9	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > does not treat another harness native token as authentication	missing		
+c56c1964b11b	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > uses a supplied authentication environment instead of ambient credentials	missing		
+ad4fe4342b2b	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > rejects nested authentication objects before reading ambient credentials	missing		
+dc69eb436544	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsEnv > supports string authentication modes	missing		
+f00bfc8ecf6d	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsAuthenticationMode > preserves Anthropic auth despite ambient Gateway credentials	missing		
+079c99d45838	packages/harness-deepagents/src/deepagents-auth.test.ts	resolveDeepAgentsAuthenticationMode > resolves ambient Gateway credentials to Gateway auth	missing		
+971e70767aeb	packages/harness-deepagents/src/deepagents-auth.test.ts	createDeepAgentsRequestTransformations > injects the Anthropic API key at the configured endpoint	missing		
+399a4f9c3c6b	packages/harness-deepagents/src/deepagents-auth.test.ts	createDeepAgentsRequestTransformations > injects the Anthropic auth token as a bearer credential	missing		
+d60b0432d693	packages/harness-deepagents/src/deepagents-auth.test.ts	createDeepAgentsRequestTransformations > uses the resolved Gateway route	missing		
+d665ab43ee8a	packages/harness-deepagents/src/deepagents-bridge-protocol.test.ts	deepagents bridge protocol > parses a start message with deepagents extensions	missing		
+2eae08522c30	packages/harness-deepagents/src/deepagents-bridge-protocol.test.ts	deepagents bridge protocol > parses mixed text and image prompt content	missing		
+27301d7cde38	packages/harness-deepagents/src/deepagents-bridge-protocol.test.ts	deepagents bridge protocol > parses forced extended thinking configuration	missing		
+5ed27ab48d8f	packages/harness-deepagents/src/deepagents-bridge-protocol.test.ts	deepagents bridge protocol > accepts the shared inbound commands	missing		
+ccae58c3fb1f	packages/harness-deepagents/src/deepagents-bridge-protocol.test.ts	deepagents bridge protocol > outbound stream-part shapes emitted by the bridge > validates ${name}	missing		
+d7f872c139ca	packages/harness-deepagents/src/deepagents-bridge-protocol.test.ts	deepagents bridge protocol > outbound stream-part shapes emitted by the bridge > tolerates an extra seq field (stripped by validation)	missing		
+1a434b8da0ca	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > reports the harness-v1 metadata	missing		
+a46736111529	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > registers the native delete tool as a mutation	covered	pkg/harness/deepagents/r88_tools_test.go:TestR88toolsDeepAgentsDeleteBuiltin	cite
+2ea3a1285462	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > ships bridge dependencies and installs them in its bootstrap	missing		
+ab9b333937bd	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > caches the bootstrap across calls	covered	pkg/harness/deepagents/harness_test.go:TestGetBootstrapCachesAcrossCalls	cite
+1c40a4b49940	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > shares the getter across configured harness instances	missing		
+3ebebf9bedc6	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > exposes a lifecycle state schema for resume payloads	missing		
+d3522821dba0	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > passes the harness client app to the bridge environment	covered	pkg/harness/deepagents/harness_test.go:TestDoStartSpawnsBridgeWithClientAppAndToken	cite
+735d7742a723	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > passes inline images through the bridge prompt	missing		
+e0ba7699283c	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > loads the saved conversation checkpoint when spawning a resumed bridge	covered	pkg/harness/deepagents/harness_test.go:TestDoStartResumeFromPassesResumeFlag	cite
+a217066d09ec	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > passes hostDisconnectTimeoutMs %s to the bridge	covered	pkg/harness/deepagents/r88_tools_test.go:TestR88toolsDeepAgentsHostDisconnectTimeout	cite
+4303811ec0a1	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > passes headers to the bridge for Gateway and direct auth	missing		
+28b43da23e1e	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > brokers credentials when the sandbox supports additive request transformations	covered	pkg/harness/deepagents/harness_test.go:TestDoStartBrokersCredentialsWhenSupported	cite
+43dd87c828ea	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > adds a Gateway placeholder when resuming Anthropic authentication	missing		
+ceaf6d91d099	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > customizes real credentials when request transformations are unavailable	covered	pkg/harness/deepagents/detach_reattach_test.go:TestDoStart_CustomForwardingSuppressesBrokeringWarning	cite
+c1881ab0b683	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > passes configured MCP servers to the bridge	covered	pkg/harness/deepagents/harness_test.go:TestDoStartPassesMCPServers	cite
+d4bcc15a32e9	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > forwards individual active skill directories as readable roots	covered	pkg/harness/deepagents/r88_tools_test.go:TestR88toolsDeepAgentsReadableSkillRoots	cite
+d7af2f0ffb30	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > passes thinking configuration to the bridge	missing		
+78c13d809f0e	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > ignores mintBridgeToken, keeps the private key on the host, and passes endpoint headers when attaching	covered	pkg/harness/deepagents/r91_tools_test.go:TestR91toolsDeepAgentsBridgePublicKeyAuth	oldmap
+e23722812841	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > resolves the turn when the channel closes with reason "suspended"	covered	pkg/harness/deepagents/harness_test.go:TestSuspendResolvesTurnCleanly	cite
+78aee36081c1	packages/harness-deepagents/src/deepagents-harness.test.ts	createDeepAgents > rejects the turn when the channel closes for any other reason	covered	pkg/harness/deepagents/harness_test.go:TestSuspendResolvesTurnCleanly	cite

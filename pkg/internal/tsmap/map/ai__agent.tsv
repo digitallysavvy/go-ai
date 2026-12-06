@@ -1,0 +1,155 @@
+#key	ts_path	chain_title	status	go_ref	how
+c9facbd2a38e	packages/ai/src/agent/create-agent-ui-stream-response.test.ts	createAgentUIStreamResponse > should reject repeated malformed parts before running the agent	covered	pkg/ai/r100stream_test.go:TestR100streamValidateUIMessagesRepeatedMalformedPartsOneIssue	oldmap
+0351a20b03f9	packages/ai/src/agent/create-agent-ui-stream-response.test.ts	createAgentUIStreamResponse > should run the agent with nested provider metadata without copying it	covered	pkg/ai/r100stream_test.go:TestR100streamNestedCallProviderMetadataReachesTheModel	oldmap
+0631a26404ea	packages/ai/src/agent/create-agent-ui-stream-response.test.ts	createAgentUIStreamResponse > when using tools toModelOutput > should have a single call that contains the tool result as text	missing		
+e7ae02727378	packages/ai/src/agent/create-agent-ui-stream-response.test.ts	createAgentUIStreamResponse > when using tools toModelOutput > should return the UI message stream response	missing		
+dc4ef0d0755a	packages/ai/src/agent/create-agent-ui-stream-response.test.ts	createAgentUIStreamResponse > when using onFinish without originalMessages > should call onFinish callback and complete stream without errors	missing		
+4a657609be9a	packages/ai/src/agent/create-agent-ui-stream-response.test.ts	createAgentUIStreamResponse > should pass sandbox to tool execution	missing		
+2f3cdbc40275	packages/ai/src/agent/create-agent-ui-stream.test.ts	createAgentUIStream > preserves generation callbacks and UI continuations (continuation: %s)	missing		
+91a832457622	packages/ai/src/agent/create-agent-ui-stream.test.ts	createAgentUIStream > provides accumulated UI messages after every agent step	missing		
+98e99db0c4d5	packages/ai/src/agent/create-agent-ui-stream.test.ts	createAgentUIStream > should convert custom data parts through the %s helper	missing		
+cbde174fccf9	packages/ai/src/agent/create-agent-ui-stream.test.ts	createAgentUIStream > should ignore data parts without a converted result (%s)	missing		
+f45c4dbde99f	packages/ai/src/agent/create-agent-ui-stream.test.ts	createAgentUIStream > should reject stale terminal input for a currently available tool	covered	pkg/agent/create_agent_ui_stream_from_ui_messages_test.go:TestCreateAgentUIStreamFromUIMessages_RejectsStaleTerminalInput	cite
+a80a7af90899	packages/ai/src/agent/create-agent-ui-stream.test.ts	createAgentUIStream > should reject many malformed parts without running the agent	covered	pkg/agent/r92_gen_test.go:TestR92genAgentUIStreamRejectsManyMalformedParts	oldmap
+7529c4f2296b	packages/ai/src/agent/create-agent-ui-stream.test.ts	createAgentUIStream > should expose unavailable terminal tools as dynamic parts to callbacks	covered	pkg/agent/create_agent_ui_stream_from_ui_messages_test.go:TestCreateAgentUIStreamFromUIMessages_ExposesUnavailableTerminalToolsAsDynamic	cite
+79d17246f029	packages/ai/src/agent/create-agent-ui-stream.test.ts	createAgentUIStream > should expose terminal tool history as dynamic parts when tools are omitted	covered	pkg/agent/create_agent_ui_stream_from_ui_messages_test.go:TestCreateAgentUIStreamFromUIMessages_ExposesTerminalHistoryAsDynamicWhenToolsOmitted	cite
+8eebe9e80916	packages/ai/src/agent/default-stop-condition.test.ts	default stop condition: $method > warns only for the agent when the default limit prevents another tool round	missing		
+e18faa8aa49a	packages/ai/src/agent/default-stop-condition.test.ts	default stop condition: $method > does not warn when the model finishes naturally on step %s	missing		
+cf0eee3c4c63	packages/ai/src/agent/default-stop-condition.test.ts	default stop condition: $method > does not warn when a tool has no execute function	missing		
+7e31c5946b61	packages/ai/src/agent/default-stop-condition.test.ts	default stop condition: $method > does not warn when a tool needs approval	missing		
+c402f552be72	packages/ai/src/agent/default-stop-condition.test.ts	default stop condition: $method > does not warn for an explicit default limit (array: %s)	missing		
+57e5c364eeb4	packages/ai/src/agent/default-stop-condition.test.ts	default stop condition: $method > evaluates a custom condition only once per step	missing		
+8926f1d90718	packages/ai/src/agent/default-stop-condition.test.ts	default stop condition: $method > respects disabled warning logging	missing		
+fdca2729e4a2	packages/ai/src/agent/default-stop-condition.test.ts	default stop condition: $method > does not warn when prepareCall replaces the default limit	missing		
+385f1ea4b448	packages/ai/src/agent/default-stop-condition.test.ts	default stop condition: $method > preserves the default warning through prepareCall	missing		
+fc4a8a682219	packages/ai/src/agent/pipe-agent-ui-stream-to-response.test.ts	pipeAgentUIStreamToResponse > calls onUIMessageStepEnd with the accumulated response message	missing		
+d84e43f3d51d	packages/ai/src/agent/tool-loop-agent-steering.test.ts	ToolLoopAgent experimental_steering > should deliver messages in generate() with the default stop condition	missing		
+d7506d4f35f3	packages/ai/src/agent/tool-loop-agent-steering.test.ts	ToolLoopAgent experimental_steering > should deliver queued messages one task at a time in generate()	covered	pkg/agent/r85_gen_test.go:TestR85genAgentQueueOneTaskAtATime	cite
+379899423b4b	packages/ai/src/agent/tool-loop-agent-steering.test.ts	ToolLoopAgent experimental_steering > should deliver messages in stream()	missing		
+dd22a1ed9644	packages/ai/src/agent/tool-loop-agent-steering.test.ts	ToolLoopAgent experimental_steering > should stream delivered messages in stream()	covered	pkg/agent/r88_integ_test.go:TestR88integAgentStreamsSteeringMessage	cite
+0776df50da6e	packages/ai/src/agent/tool-loop-agent-steering.test.ts	ToolLoopAgent experimental_steering > should not pass the steering object to prepareCall	missing		
+4b8abc28b500	packages/ai/src/agent/tool-loop-agent-steering.test.ts	ToolLoopAgent experimental_steering > should deliver messages through createAgentUIStream	missing		
+ffc831cb881f	packages/ai/src/agent/tool-loop-agent-steering.test.ts	ToolLoopAgent experimental_steering > should throw when createAgentUIStream gets a steering object with an agent that is not a ToolLoopAgent	missing		
+c2a620b2b3ed	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should use prepareCall	covered	pkg/agent/r72_agent_test.go:TestR72agentPrepareCallAndSettingsForwarding	cite
+6a17b3e5f33e	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should forward experimental_toolCallers to generateText	missing		
+eb5a059dc9df	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should tag the user-agent with the agent identifier	missing		
+30b8bdb73ef7	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should preserve a caller-provided user-agent	covered	pkg/agent/r72_agent_test.go:TestR72agentPrepareCallAndSettingsForwarding	cite
+3ac402c86578	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should forward toolOrder to generateText	missing		
+b000a7c820b0	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should pass sandbox to prepareCall	covered	pkg/agent/r72_agent_test.go:TestR72agentPrepareCallAndSettingsForwarding	cite
+b7308036a35b	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should pass abortSignal to generateText	missing		
+e3e6e489174f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should allow system messages when allowSystemInMessages is true	missing		
+d80ab1c40562	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should allow prepareCall to return allowSystemInMessages	missing		
+9e2868d2835b	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should reject system messages when allowSystemInMessages is not set	missing		
+69a87a9cf93a	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should pass timeout to generateText	missing		
+8d7a57c74522	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should pass settings timeout to generateText	missing		
+d77cfd05ff77	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should pass sandbox to tool execution	missing		
+daabda98568f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > should pass experimental_download to generateText	missing		
+1fc641af0321	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > instructions > should pass string instructions	missing		
+a2e815a4ab9d	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > instructions > should pass system message instructions	missing		
+a809af796d7f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > instructions > should pass array of system message instructions	missing		
+fab18df056f2	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > LanguageModelCallOptions forwarding > should forward temperature to generateText	missing		
+91bdfdc2f016	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > LanguageModelCallOptions forwarding > should forward maxOutputTokens to generateText	missing		
+ca484567e4b8	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > LanguageModelCallOptions forwarding > should forward topP to generateText	missing		
+e7fbe0cb9ae0	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > LanguageModelCallOptions forwarding > should forward topK to generateText	missing		
+ebc6208f8ff5	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > LanguageModelCallOptions forwarding > should forward presencePenalty to generateText	missing		
+3799e6a99785	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > LanguageModelCallOptions forwarding > should forward frequencyPenalty to generateText	missing		
+f211934a153d	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > LanguageModelCallOptions forwarding > should forward stopSequences to generateText	missing		
+8af908fd33c5	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > LanguageModelCallOptions forwarding > should forward seed to generateText	missing		
+51351e393988	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > RequestOptions forwarding > should forward headers to generateText	missing		
+0be3d63bf53c	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > RequestOptions forwarding > should forward include to generateText	covered	pkg/agent/r72_agent_test.go:TestR72agentIncludeForwarding	cite
+b0565f99020c	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > generate > RequestOptions forwarding > should honor toolApproval in generate	missing		
+a5cc59f3c747	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should use prepareCall	covered	pkg/agent/r72_agent_test.go:TestR72agentPrepareCallAndSettingsForwarding	cite
+cfafc33034f4	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should forward experimental_toolCallers to streamText	missing		
+34ca09dd2dc4	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should forward toolOrder to streamText	missing		
+2e795cac87ad	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should pass sandbox to prepareCall	covered	pkg/agent/r72_agent_test.go:TestR72agentPrepareCallAndSettingsForwarding	cite
+fbf535e280ca	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should pass abortSignal to streamText	missing		
+7920a3e148d8	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should pass timeout to streamText	missing		
+37e5a1ca2fa8	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should pass settings timeout to streamText	missing		
+fa8da8e8d83f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should allow system messages when allowSystemInMessages is true	missing		
+71872a58318f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should allow prepareCall to return allowSystemInMessages	missing		
+017fd80fb53c	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should pass sandbox to tool execution	missing		
+b47f618777d2	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should forward include to streamText	covered	pkg/agent/r72_agent_test.go:TestR72agentIncludeForwarding	cite
+4fac06b87265	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should pass string instructions	missing		
+464eb4ad4fe2	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should pass system message instructions	missing		
+0e860c8a2679	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > stream > should honor toolApproval in stream	missing		
+b5287973bd9a	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > generate > should call onStart from constructor	missing		
+a8ab500b65f3	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > generate > should call onStart from generate method	missing		
+b949fce2cb79	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > generate > should call both constructor and method onStart in correct order	missing		
+591599d92db7	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > generate > should be called before doGenerate	missing		
+4e694fd64a90	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > generate > should not break generation when callback throws	missing		
+05fdd0311a3c	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > generate > should pass correct event information	covered	pkg/agent/r72_agent_test.go:TestR72agentCallbackEventInformation	cite
+c12b84cffb66	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > generate > should pass messages when using messages option	missing		
+269522bfe407	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > stream > should call onStart from constructor	missing		
+e21254924763	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > stream > should call onStart from stream method	missing		
+261d439a1703	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > stream > should call both constructor and method onStart in correct order	missing		
+0c3339796be5	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStart > stream > should pass correct event information	covered	pkg/agent/r72_agent_test.go:TestR72agentCallbackEventInformation	cite
+f7501f6a04a8	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > generate > should call onStepStart from constructor	missing		
+2d2589d9e9d3	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > generate > should call onStepStart from generate method	missing		
+1579a4cf6b66	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > generate > should call both constructor and method onStepStart in correct order	missing		
+7428d6455f54	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > generate > should be called before doGenerate	missing		
+2d6c2d332f82	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > generate > should not break generation when callback throws	missing		
+a6dc863277a1	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > generate > should pass correct event information	covered	pkg/agent/r72_agent_test.go:TestR72agentCallbackEventInformation	cite
+e97aa2fcb2a1	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > stream > should call onStepStart from constructor	missing		
+ca3e09d7c158	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > stream > should call onStepStart from stream method	missing		
+ad96d641567d	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > stream > should call both constructor and method onStepStart in correct order	missing		
+da8271e624a8	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepStart > stream > should pass correct event information	covered	pkg/agent/r72_agent_test.go:TestR72agentCallbackEventInformation	cite
+a63c0331ded1	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepError > should call onStepError when a generate step fails	missing		
+191e4d2faeb4	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepError > should call onStepError when a stream step ends without output	missing		
+7c7f89402fa6	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onAbort > should call onAbort when stream() is aborted	missing		
+4026ee6eef5f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onAbort > should call onAbort when stream() times out	missing		
+4f97d219407e	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onAbort > should not call onAbort when generate() is aborted	missing		
+e268be3aee6f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onError > should call onError when a stream step fails	covered	pkg/agent/r72_agent_test.go:TestR72agentStreamNoOutputCallsOnErrorOnce	cite
+d482677afe9c	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onError > should call onError and rethrow when generate fails	covered	pkg/agent/r72_agent_test.go:TestR72agentGenerateCallsErrorHandlerOnceAndReturnsError	cite
+5a6af0678179	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onError > should rethrow the generate error when onError throws	covered	pkg/agent/r72_agent_test.go:TestR72agentGenerateErrorHandlerPanicKeepsError	cite
+cea1f34781bc	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onError > should not call onError for %s in generate()	missing		
+7fb55a6fc05a	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onError > should not call onError when a provider wraps a timeout error	covered	pkg/agent/r72_agent_test.go:TestR72agentGenerateWrappedTimeoutDoesNotCallErrorHandler	cite
+6b7395718d14	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onError > should not call onError when a provider wraps an abort in stream()	missing		
+3bde0314f544	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onError > should not call onError when a provider wraps a timeout in stream()	missing		
+2a8148012408	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onError > should not call onError when generate() is aborted with a custom reason	covered	pkg/agent/r72_agent_test.go:TestR72agentGenerateCustomAbortCauseDoesNotCallErrorHandler	cite
+8171197cc08d	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onError > should keep the default stream error logging when no onError is set	missing		
+cc0f475e3cdf	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > generate > should call onStepEnd from constructor and generate method in order	missing		
+833cb4fa4059	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > generate > should prefer onStepEnd over deprecated onStepFinish	missing		
+63eb74fe6cc4	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > generate > should call onStepFinish from constructor	missing		
+ee240a9efdef	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > generate > should call onStepFinish from generate method	missing		
+c795e8425e6f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > generate > should call both constructor and method onStepFinish in correct order	missing		
+e4e8b316c2dc	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > generate > should pass stepResult to onStepFinish callback	missing		
+21b03facfcd8	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > stream > should call onStepFinish from constructor	missing		
+19442463e785	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > stream > should call onStepFinish from stream method	missing		
+ed5496b08890	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > stream > should call both constructor and method onStepFinish in correct order	missing		
+80d4b800092d	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onStepFinish > stream > should pass stepResult to onStepFinish callback	missing		
+e04b89890e97	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionStart > generate > should call onToolExecutionStart from constructor	missing		
+22c062db0ce8	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionStart > generate > should call onToolExecutionStart from generate method	missing		
+bbc28056082f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionStart > generate > should call both constructor and method in correct order	missing		
+41db7a3a271f	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionStart > generate > should pass correct event information	covered	pkg/agent/r72_agent_test.go:TestR72agentCallbackEventInformation	cite
+285cb9f31fb8	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionStart > stream > should call onToolExecutionStart from constructor	missing		
+fcb1aa1b8515	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionStart > stream > should call onToolExecutionStart from stream method	missing		
+d54af97ec95d	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionStart > stream > should call both constructor and method in correct order	missing		
+573d163c6e8b	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionStart > stream > should pass correct event information	covered	pkg/agent/r72_agent_test.go:TestR72agentCallbackEventInformation	cite
+d3e1ce03db69	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionEnd > generate > should call onToolExecutionEnd from constructor	missing		
+d56f5b7cef93	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionEnd > generate > should call onToolExecutionEnd from generate method	missing		
+bd88255bc047	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionEnd > generate > should call both constructor and method in correct order	missing		
+48d4b9c1ed4e	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionEnd > generate > should pass correct event information on success	missing		
+189c17b37cf9	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionEnd > stream > should call onToolExecutionEnd from constructor	missing		
+a9bdecfffccc	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionEnd > stream > should call onToolExecutionEnd from stream method	missing		
+04a7082bd222	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionEnd > stream > should call both constructor and method in correct order	missing		
+f5f7f6645224	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onToolExecutionEnd > stream > should pass correct event information on success	missing		
+fd82a2ed218d	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onEnd > generate > should call onFinish from constructor	missing		
+240873706930	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onEnd > generate > should call onFinish from generate method	missing		
+778db05324bd	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onEnd > generate > should call both constructor and method in correct order	missing		
+5b57139bd6e7	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onEnd > generate > should pass correct event information	covered	pkg/agent/r72_agent_test.go:TestR72agentCallbackEventInformation	cite
+a5a506b029ea	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onEnd > stream > should call onFinish from constructor	missing		
+6f483f292d3c	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onEnd > stream > should call onFinish from stream method	missing		
+b5757ce22eae	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onEnd > stream > should call both constructor and method in correct order	missing		
+f5c03a979eda	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > onEnd > stream > should pass correct event information	covered	pkg/agent/r72_agent_test.go:TestR72agentCallbackEventInformation	cite
+2613597a03f9	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > generate > should call per-call integration listeners for all lifecycle events	missing		
+41c914805d8d	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > generate > should call globally registered integration listeners	missing		
+5d5d28d5c690	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > generate > should include configured runtimeContext properties in telemetry	missing		
+7c0678ffe7b5	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > generate > should call integration listeners alongside agent callbacks	missing		
+d926cae8aca4	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > generate > should not break generation when an integration listener throws	missing		
+5035ec19a1a7	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > stream > should call per-call integration listeners for all lifecycle events	missing		
+a5fe67f86597	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > stream > should call globally registered integration listeners	missing		
+6b4094d9e228	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > stream > should include configured runtimeContext properties in telemetry	missing		
+fa7a47ab91c9	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > stream > should call integration listeners alongside agent callbacks	missing		
+bf03d056a582	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > telemetry integrations > stream > should not break streaming when an integration listener throws	missing		
+a70d4ba715f1	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > callOptionsSchema > should reject options that fail callOptionsSchema validation before invoking the model	missing		
+fb016f1eeb58	packages/ai/src/agent/tool-loop-agent.test.ts	ToolLoopAgent > callOptionsSchema > should pass through options that satisfy callOptionsSchema	missing		

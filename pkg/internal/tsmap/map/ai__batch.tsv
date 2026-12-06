@@ -1,0 +1,32 @@
+#key	ts_path	chain_title	status	go_ref	how
+d25caaf1537b	packages/ai/src/batch/batch.test.ts	cancelBatch > requests cancellation and returns provider metadata	missing		
+9a15b7655824	packages/ai/src/batch/batch.test.ts	cancelBatch > throws when cancellation is unsupported	missing		
+127964f4da78	packages/ai/src/batch/batch.test.ts	listBatches > preserves the batch API as the method receiver	missing		
+ee1eff44b0f4	packages/ai/src/batch/batch.test.ts	listBatches > returns normalized batch references and the next cursor	missing		
+96716243a115	packages/ai/src/batch/batch.test.ts	listBatches > throws when listing is unsupported	missing		
+8fc6284be638	packages/ai/src/batch/batch.test.ts	startBatch > rejects unsupported request types before starting a batch	missing		
+70ab8c9c05b3	packages/ai/src/batch/batch.test.ts	startBatch > normalizes image requests before starting a batch	missing		
+064fbb26069a	packages/ai/src/batch/batch.test.ts	startBatch > uses the global default provider when provider is omitted	missing		
+ffebd2e06cfe	packages/ai/src/batch/batch.test.ts	startBatch > resolves the batch service from a provider	missing		
+22c911f377a3	packages/ai/src/batch/batch.test.ts	startBatch > normalizes requests and returns the acknowledged batch	missing		
+97516b18b5e9	packages/ai/src/batch/batch.test.ts	startBatch > rejects empty and duplicate request IDs	missing		
+6d1bcdd1435b	packages/ai/src/batch/batch.test.ts	startBatch > rejects providers without batch support	missing		
+c793e2aaa7d0	packages/ai/src/batch/batch.test.ts	startBatch > forwards the webhook URL to the batch service	missing		
+c3cef2ac0101	packages/ai/src/batch/batch.test.ts	startBatch > logs request warnings with the request model	missing		
+384055b99fd2	packages/ai/src/batch/batch.test.ts	startBatch > forwards definition-only tools without executing them	missing		
+f718ae3cd2d9	packages/ai/src/batch/batch.test.ts	startBatch > sends the response format of the output specification with every text request	covered	pkg/ai/port_gen_test.go:TestPortgenStartBatchSendsOutputResponseFormat	oldmap
+fe9e250a23e6	packages/ai/src/batch/batch.test.ts	startBatch > does not send a response format without an output specification	covered	pkg/ai/port_gen_test.go:TestPortgenStartBatchWithoutOutputSendsNoResponseFormat	oldmap
+2fbf75ae8051	packages/ai/src/batch/batch.test.ts	startBatch > rejects incompatible definitions for the same tool name	missing		
+9a16e2870e6d	packages/ai/src/batch/batch.test.ts	getBatchStatus > returns the latest status without the batch reference	missing		
+3896ae11fb0b	packages/ai/src/batch/batch.test.ts	getBatchStatus > rejects an incompatible provider	missing		
+c846663b4ebd	packages/ai/src/batch/batch.test.ts	getBatchResults > opens eagerly and streams normalized item results	missing		
+459f91e3749b	packages/ai/src/batch/batch.test.ts	getBatchResults > normalizes provider-executed tool content and preserves usage	missing		
+80020cb430d8	packages/ai/src/batch/batch.test.ts	getBatchResults > normalizes successful image results	missing		
+1c6be3b3107a	packages/ai/src/batch/batch.test.ts	getBatchResults > normalizes client tool calls with their definitions without executing them	missing		
+c5a824bc5cb7	packages/ai/src/batch/batch.test.ts	getBatchResults > output > parses and validates the text of successful items	covered	pkg/ai/port_gen_test.go:TestPortgenGetBatchResultsParsesOutput	oldmap
+06770e1c4585	packages/ai/src/batch/batch.test.ts	getBatchResults > output > reports parse failures per item without dropping text and usage	covered	pkg/ai/port_gen_test.go:TestPortgenGetBatchResultsParsesOutput	oldmap
+1ecdb45b4f0c	packages/ai/src/batch/batch.test.ts	getBatchResults > output > prefers structuredOutputText for JSON output	covered	pkg/ai/port_gen_test.go:TestPortgenGetBatchResultsParsesOutput	oldmap
+8ca97b4ef7dc	packages/ai/src/batch/batch.test.ts	getBatchResults > output > reports an output error when the item did not finish with a response	covered	pkg/ai/port_gen_test.go:TestPortgenGetBatchResultsParsesOutput	oldmap
+903de3be6f81	packages/ai/src/batch/batch.test.ts	getBatchResults > output > does not parse failed items or add fields without output	covered	pkg/ai/port_gen_test.go:TestPortgenGetBatchResultsParsesOutput	oldmap
+9dbfb7c06deb	packages/ai/src/batch/batch.test.ts	batch generated file downloads > downloads %s content	missing		
+591e7f26aa06	packages/ai/src/batch/batch.test.ts	batch generated file downloads > cancels in-flight downloads on %s	missing		

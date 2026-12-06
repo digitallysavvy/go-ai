@@ -1,0 +1,28 @@
+#key	ts_path	chain_title	status	go_ref	how
+f79ab58f6713	packages/deepinfra/src/deepinfra-chat-language-model.test.ts	DeepInfraChatLanguageModel > usage calculation > should fix incorrect completion_tokens for gemini/gemma models when reasoning_tokens > completion_tokens	missing		
+241f2ac73368	packages/deepinfra/src/deepinfra-chat-language-model.test.ts	DeepInfraChatLanguageModel > usage calculation > should not modify usage for non-gemini models with correct data	missing		
+392a93b75508	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId	missing		
+fb0ce7f54d7a	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > doGenerate > should pass the correct parameters including aspect ratio and seed	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+c9b41ab3de03	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > doGenerate > should call the correct url	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+6b3077c0f4a3	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > doGenerate > should pass headers	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+aa5a4f44d93d	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > doGenerate > should handle API errors	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+8c4062b596d4	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > doGenerate > should handle size parameter	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+46c5590cd37c	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > doGenerate > should respect the abort signal	missing		
+c9448812f82d	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > doGenerate > response metadata > should include timestamp, headers and modelId in response	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+d517645b8b07	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > doGenerate > response metadata > should include response headers from API call	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+a3bb10e42c62	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > constructor > should expose correct provider and model information	missing		
+7400f580456a	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > Image Editing > should send edit request with files	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+53f4554311fe	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > Image Editing > should send edit request with files and mask	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+07bbda7b8b09	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > Image Editing > should send edit request with multiple images	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+8243b40ca5c2	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > Image Editing > should include response metadata for edit requests	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+7e0c6bfbbeea	packages/deepinfra/src/deepinfra-image-model.test.ts	DeepInfraImageModel > Image Editing > should pass provider options in edit request	covered-by-fixture	tswire:deepinfra.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture
+bae62ee1da2c	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > createDeepInfra > should create a DeepInfraProvider instance with default options	missing		
+b1bf829aebc9	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > createDeepInfra > should create a DeepInfraProvider instance with custom options	missing		
+55c15f436a21	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > createDeepInfra > should return a chat model when called as a function	missing		
+caf22eca54a4	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > chatModel > should construct a chat model with correct configuration	missing		
+2e7cff405683	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > chatModel > should set supportsStructuredOutputs so response_format json_schema is forwarded	missing		
+fcc89a4bfb2f	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > completionModel > should construct a completion model with correct configuration	missing		
+f85e640f1fe4	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > embeddingModel > should construct a text embedding model with correct configuration	missing		
+a5dcda2fcd96	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > image > should construct an image model with correct configuration	missing		
+bd1282cc6b7f	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > image > should use default settings when none provided	missing		
+ac0df1e9088c	packages/deepinfra/src/deepinfra-provider.test.ts	DeepInfraProvider > image > should respect custom baseURL	missing		
