@@ -21,6 +21,7 @@ func TestMCPClientErrorFormattingAndConstructor(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/index.test.ts :: MCPClientError export > should expose HTTP error metadata through the package entry point
 func TestMCPClientErrorStructuredHTTPFieldsAndErrorsAs(t *testing.T) {
 	err := NewMCPClientError(0, "POSTing to endpoint", nil,
 		WithMCPHTTPResponse(503, "http://localhost:4000/mcp", "Service Unavailable"),

@@ -360,9 +360,11 @@ func GetError(msg *MCPMessage) error {
 		return nil
 	}
 
+	// TS onResponse: new MCPClientError({message, code, data, cause: response.error}).
 	return &MCPClientError{
 		Code:    msg.Error.Code,
 		Message: msg.Error.Message,
 		Data:    msg.Error.Data,
+		Cause:   msg.Error,
 	}
 }

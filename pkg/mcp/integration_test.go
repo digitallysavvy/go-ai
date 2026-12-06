@@ -510,6 +510,7 @@ func TestConvertToGoAIToolsErrorPath(t *testing.T) {
 }
 
 // TS #23935: primitive and nullish outputs convert without an MCP envelope.
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should convert non-object output $output via toModelOutput
 func TestMCPToolConverterModelOutputPrimitiveAndNullish(t *testing.T) {
 	converter := NewMCPToolConverter(NewMCPClient(newMockTransport(), MCPClientConfig{}))
 	tests := []struct {

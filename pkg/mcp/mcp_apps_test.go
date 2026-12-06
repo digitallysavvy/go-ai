@@ -9,6 +9,7 @@ import (
 	"testing"
 )
 
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > exports MCP Apps client capabilities
 func TestMCPAppClientCapabilities(t *testing.T) {
 	caps := MCPAppClientCapabilities()
 	extension, ok := caps.Extensions[MCPAppExtensionName].(map[string]interface{})
@@ -21,6 +22,9 @@ func TestMCPAppClientCapabilities(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > reads normalized tool metadata
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > supports the legacy flat resource URI metadata key
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > rejects invalid app resource URIs
 func TestGetMCPAppToolMeta(t *testing.T) {
 	tool := MCPTool{
 		Name:        "showDashboard",
@@ -66,6 +70,8 @@ func TestGetMCPAppToolMeta(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > splits model-visible and app-visible tools
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > deduplicates app resource URIs
 func TestSplitAndDeduplicateMCPAppTools(t *testing.T) {
 	plain := MCPTool{Name: "plainTool", InputSchema: map[string]interface{}{"type": "object"}}
 	uiTool := MCPTool{
@@ -109,6 +115,7 @@ func TestSplitAndDeduplicateMCPAppTools(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > reads blob MCP App resources
 func TestGetMCPAppResourceFromReadResult(t *testing.T) {
 	html := "<!doctype html><html>blob</html>"
 	resource, err := GetMCPAppResourceFromReadResult("ui://ai-sdk-e2e/dashboard", ReadResourceResult{
@@ -239,6 +246,7 @@ func TestFingerprintMCPAppResource(t *testing.T) {
 	})
 }
 
+// TS: packages/mcp/src/tool/mcp-app-fingerprint.test.ts :: detectMCPAppResourceDrift > flags a changed fingerprint
 func TestDetectMCPAppResourceDrift(t *testing.T) {
 	if !DetectMCPAppResourceDrift("a", "b") {
 		t.Fatal("expected drift between different fingerprints")

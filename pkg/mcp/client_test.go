@@ -339,6 +339,7 @@ func TestMCPClientClientNameFallbacksAndNegotiatedProtocol(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > ping support > should respond to ping requests with an empty result per MCP spec
 func TestMCPClientRespondsToPingRequestWithEmptyResult(t *testing.T) {
 	transport := newMockTransport()
 	client := NewMCPClient(transport, MCPClientConfig{})
@@ -392,6 +393,8 @@ func TestMCPClientDoesNotRespondToPingNotification(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should expose MCP tool metadata on dynamic tools
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should expose MCP Apps metadata on tools
 func TestMCPToolConverterMetadataIncludesClientNameAndApp(t *testing.T) {
 	client := NewMCPClient(newMockTransport(), MCPClientConfig{ClientName: "MyMCPClient"})
 	client.serverInfo = ServerInfo{Name: "test-server", Version: "1.0.0"}
@@ -497,6 +500,7 @@ func (m *mockTransport) Receive(ctx context.Context) (*MCPMessage, error) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should return serializable tool definitions via listTools()
 func TestGetSerializableTools(t *testing.T) {
 	// Create client with mock transport
 	transport := newMockTransport()
@@ -710,6 +714,7 @@ func (t *pagedToolsTransport) Receive(ctx context.Context) (*MCPMessage, error) 
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should return tools from all paginated tool list responses
 func TestConvertToGoAIToolsFetchesAllPaginatedPages(t *testing.T) {
 	transport := newPagedToolsTransport()
 	client := NewMCPClient(transport, MCPClientConfig{})
@@ -958,6 +963,7 @@ func awaitResponseTo(t *testing.T, transport *mockTransport, id interface{}) *MC
 // (mcp-client.ts): a registered OnElicitationRequest handler is invoked with
 // the request's message/requestedSchema, and its ElicitResult is sent back
 // as the JSON-RPC result.
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > elicitation support > should handle elicitation requests from the server
 func TestMCPClientElicitationRequestRoundTrip(t *testing.T) {
 	transport := newMockTransport()
 	client := NewMCPClient(transport, MCPClientConfig{})
