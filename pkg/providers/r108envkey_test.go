@@ -231,7 +231,7 @@ var r108envkeyNotWrappers = map[string]string{
 	"deepseek": "DeepSeek's own client (also reused by azure, covered there)",
 	// Helper packages without a provider client.
 	"internal/callerclient": "test kit of the HTTPClient flow tests, no provider client",
-	"bedrock/eventstream": "decoder only", "bedrock/internal/modelcatalog": "data only",
+	"bedrock/eventstream":   "decoder only", "bedrock/internal/modelcatalog": "data only",
 	"gateway/errors": "error types", "gateway/internal/gen": "generated data", "gateway/tools": "tool definitions",
 	"googlevertex/internal": "internal helpers",
 	// Providers with their own HTTP client and no other vendor's client.
