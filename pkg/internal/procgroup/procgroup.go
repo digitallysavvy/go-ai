@@ -4,6 +4,10 @@
 // while the SDK still holds the un-reaped leader, so a pid that was reused
 // can never be hit.
 //
+// On unix the child is the leader of a session of its own (so also of its
+// process group): it has no controlling terminal, and terminal signals do not
+// reach it.
+//
 // The rules (round 118 ruling, kept exactly):
 //
 //   - A raw group kill (a pgid syscall) is only issued while the leader is
@@ -138,6 +142,12 @@ func (p *Proc) ReapAfter(leftovers bool, gate <-chan struct{}) error {
 		p.err = p.cmd.Wait()
 		p.mu.Lock()
 		p.reaped = true
+		if leftovers {
+			// No group kill by pid here; where there is a job object (Windows)
+			// its handle is still open (release closes it below), and a job
+			// handle is not a pid, so it is safe after the reap.
+			p.killJob()
+		}
 		p.release()
 		p.mu.Unlock()
 	})

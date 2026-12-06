@@ -11,14 +11,31 @@ import (
 // platformState is the per-process state the platform needs (none on unix).
 type platformState struct{}
 
-// Setup puts the child in its own process group (call it before Start), so a
-// stop can end the whole tree: a shell's children, or a server started
+// Setup puts the child in a session of its own (call it before Start). The
+// child is then also the leader of a process group of its own (pgid == pid),
+// so a stop can end the whole tree: a shell's children, or a server started
 // through `npx`, keep running in grandchildren that Process.Kill never reaches.
+//
+// A session, not only a group: a child in a new group of the caller's session
+// is a BACKGROUND group of the caller's terminal, and a command that opens
+// /dev/tty (sudo, ssh, git credential prompts) would be stopped by SIGTTIN and
+// wait for ever. In a session of its own the child has no controlling
+// terminal: opening /dev/tty fails at once (ENXIO), and terminal signals
+// (Ctrl-C, Ctrl-Z, a hangup) do not reach it.
+//
+// Setsid runs in the child after fork (setsid(2) fails only for a process that
+// already leads a group, which a fresh child never does, whatever the parent's
+// state is). Setpgid and Foreground are cleared because the child would then
+// call setpgid(0, 0) as a session leader and fail with EPERM, and Setctty is
+// cleared because the child must have no controlling terminal.
 func Setup(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.Setpgid = true
+	cmd.SysProcAttr.Setsid = true
+	cmd.SysProcAttr.Setpgid = false
+	cmd.SysProcAttr.Foreground = false
+	cmd.SysProcAttr.Setctty = false
 }
 
 func (p *Proc) attach()  { _ = p.plat }
