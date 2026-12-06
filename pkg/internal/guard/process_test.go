@@ -46,7 +46,7 @@ func TestGuardNoFaultKillsTheProcess(t *testing.T) {
 				if inner != nil {
 					t.Fatalf("Call returned after a Goexit: %v", inner)
 				}
-				if msg := matches(host, k, "host"); msg != "" {
+				if msg := matches(host, k.hostKind(), "host"); msg != "" {
 					t.Fatal(msg)
 				}
 				return

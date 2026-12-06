@@ -258,7 +258,7 @@ func callIsolated(ctx context.Context, what string, fn func(), r runner, late fu
 		}
 		stop = ctx.Done()
 	}
-	c := &isoCall{res: make(chan *Fault, 1), what: what}
+	c := &isoCall{res: make(chan *Fault, 1)}
 	go isolated(what, fn, r, late, c)
 	return await(ctx, what, late, c, stop)
 }
@@ -273,7 +273,6 @@ const (
 type isoCall struct {
 	res   chan *Fault // room for the one result: the helper never blocks
 	state atomic.Int32
-	what  string
 }
 
 // isoEvent names a point of an isolated call at which the test build can pause or

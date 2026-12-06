@@ -16,49 +16,52 @@ import (
 )
 
 // The lints of Inspect (r121 contract I8 and the I6 rule on locks), on RESOLVED
-// identities: a use of guard.Inspect, guard.ErrorText or guard.ErrorIs is found
+// identities: a use of guard.Inspect, InspectWith, ErrorText or ErrorIs is found
 // through go/types however it is spelled (an alias of the import, a dot import,
-// an explicit instantiation guard.Inspect[T](...)), and the rules are restrictive
-// enough to be checked in one function body:
+// an explicit instantiation guard.Inspect[T](...)). The rules are STRUCTURAL, so
+// that they are sound and small:
 //
-//	use  Inspect, ErrorText and ErrorIs are only CALLED: a method value, an
-//	     argument or a variable that holds one is a finding.
+//	use  the entry points are only CALLED: a method value, an argument or a
+//	     variable that holds one is a finding.
 //	(a)  every call site has a row of inspect_sites.tsv (file, function, number of
-//	     sites, what ctx bounds the wait, what the site does on a fault, why). A ctx
-//	     that is nil, context.Background() / TODO(), context.WithoutCancel(...), or
-//	     a variable only ever given one of those, is UNBOUNDED: the row says
-//	     "unbounded: <why>".
-//	(b)  the read argument of Inspect is a function literal written at the call,
-//	     and its body uses no captured variable except read-only values of basic,
-//	     string or error type; it assigns, increments, takes the address of,
-//	     sends to or calls a method of nothing it did not declare.
-//	(c)  the inspected error appears elsewhere in the function (outside the read
-//	     literal) only as a bare operand of return, as the stored value of an
-//	     assignment to a field, element, package variable or named result, as an
-//	     element of a composite literal or a channel send, as an operand of == / !=
-//	     with nil, or as an argument of a function on the pass-through allow list.
+//	     sites, what ctx bounds the wait, what the site does on a fault, why). A
+//	     row may always say "unbounded: <why>"; a row that does not is refused when
+//	     the lint can see a ctx that never ends (nil, context.Background() / TODO(),
+//	     context.WithoutCancel(...), or a variable only ever given one of those). A
+//	     ctx read from a struct field: the row names the field and who sets it.
+//	(b)  the read argument is a function literal written at the call that
+//	     captures NOTHING function-local: inside it only its own parameters and
+//	     locals, and package-level identifiers, may be referenced (a package-level
+//	     variable only read). A local input goes through InspectWith, whose arg is a
+//	     basic type, a string, an error, or a struct or array of those.
+//	(c)  after the call, in the same function body, the same identifier is not the
+//	     receiver of a method call or a selector, not an argument of errors.Is /
+//	     As / Unwrap / Join, not an operand of an fmt / log / slog call, and not
+//	     type-asserted or type-switched. Nothing else is this lint's business (see
+//	     the package doc: the whole-module analyzer follows values).
 //	(d)  no call site between a lock and its unlock in one function body (Lock /
-//	     RLock / lock-named helpers, a channel semaphore), none inside a
-//	     sync.Once function.
-//
-// What the lints cannot see is in the package doc ("Outside the lints").
+//	     RLock / lock-named helpers, a channel semaphore; block, case and select
+//	     clauses), none inside a sync.Once function.
 
 // inspectFuncs are the entry points that read a caller's error through Inspect.
-var inspectFuncs = map[string]bool{"Inspect": true, "ErrorText": true, "ErrorIs": true}
+var inspectFuncs = map[string]bool{"Inspect": true, "InspectWith": true, "ErrorText": true, "ErrorIs": true}
 
 const (
-	argCtx  = 0
-	argErr  = 2
-	argRead = 3
+	argCtx = 0
+	argErr = 2
 )
+
+// readArg is the position of the read function: Inspect(ctx, what, err, read),
+// InspectWith(ctx, what, err, arg, read).
+func readArg(name string) int {
+	if name == "InspectWith" {
+		return 4
+	}
+	return 3
+}
 
 // onFaultKinds are the three things a site may do on a fault (I8a / I10).
 var onFaultKinds = map[string]bool{"fail-closed": true, "fixed-text": true, "keep-earlier-value": true}
-
-// passThroughFuncs lists, by types.Func.FullName, the functions an inspected error
-// may be handed to unchanged, with the reason none of them runs a method of it.
-// (Empty.)
-var passThroughFuncs = map[string]string{}
 
 // ---- type information -----------------------------------------------------
 
@@ -126,7 +129,7 @@ func typecheck(files []srcFile) *types.Info {
 	for i, sf := range files {
 		asts[i] = sf.f
 	}
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}}
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}
 	conf := types.Config{Importer: lintImporter{}, Error: func(error) {}, FakeImportC: true}
 	_, _ = conf.Check(files[0].f.Name.Name, files[0].fset, asts, info)
 	return info
@@ -181,6 +184,7 @@ type siteRec struct {
 	file, fn  string
 	name      string
 	unbounded bool
+	field     string // the ctx argument is read from this struct field ("" none)
 }
 
 type callSite struct {
@@ -224,7 +228,7 @@ func mentionsInspect(sf srcFile) bool {
 }
 
 // analyzeInspect runs every Inspect lint over the files of one package.
-func analyzeInspect(files []srcFile, passThrough map[string]string) inspectAnalysis {
+func analyzeInspect(files []srcFile) inspectAnalysis {
 	var a inspectAnalysis
 	if len(files) == 0 {
 		return a
@@ -297,14 +301,19 @@ func analyzeInspect(files []srcFile, passThrough map[string]string) inspectAnaly
 		rec := siteRec{file: s.sf.name, fn: s.fn, name: s.name}
 		if len(s.call.Args) > argCtx {
 			rec.unbounded = unboundedCtx(s.call.Args[argCtx], info, assigns, map[types.Object]bool{})
+			if se, ok := unparen(s.call.Args[argCtx]).(*ast.SelectorExpr); ok {
+				if _, isField := info.Uses[se.Sel].(*types.Var); isField {
+					rec.field = se.Sel.Name
+				}
+			}
 		}
 		a.sites = append(a.sites, rec)
-		if s.name == "Inspect" {
+		if s.name == "Inspect" || s.name == "InspectWith" {
 			a.checkRead(s, info)
 		}
 		a.checkLocks(s, info)
 	}
-	a.checkSameErr(sites, info, passThrough)
+	a.checkSameErr(sites, info)
 	return a
 }
 
@@ -455,7 +464,10 @@ func loadInspectRows(t testing.TB, path string) map[string]inspectRow {
 
 // lintInspectRows is (a): the rows against the call sites found.
 func lintInspectRows(rows map[string]inspectRow, sites []siteRec) []string {
-	type agg struct{ n, unb int }
+	type agg struct {
+		n, unb int
+		field  string
+	}
 	by := map[string]*agg{}
 	for _, s := range sites {
 		k := s.file + ":" + s.fn
@@ -465,6 +477,9 @@ func lintInspectRows(rows map[string]inspectRow, sites []siteRec) []string {
 		by[k].n++
 		if s.unbounded {
 			by[k].unb++
+		}
+		if s.field != "" {
+			by[k].field = s.field
 		}
 	}
 	var out []string
@@ -477,8 +492,8 @@ func lintInspectRows(rows map[string]inspectRow, sites []siteRec) []string {
 			out = append(out, key+": the row says "+strconv.Itoa(r.n)+" sites, the function has "+strconv.Itoa(g.n))
 		case g.unb > 0 && !strings.HasPrefix(r.ctx, "unbounded:"):
 			out = append(out, key+": a ctx that never ends (nil, Background, TODO, WithoutCancel, or a variable holding one): the ctx column must start with \"unbounded:\" and say why waiting for ever is right")
-		case g.unb == 0 && strings.HasPrefix(r.ctx, "unbounded"):
-			out = append(out, key+": every call has a ctx that can end: the ctx column says what bounds it, not \"unbounded\"")
+		case g.field != "" && !strings.Contains(r.ctx, g.field):
+			out = append(out, key+": the ctx is read from the field "+g.field+": the ctx column must name the field and say who sets it")
 		}
 	}
 	for k := range rows {
@@ -492,30 +507,48 @@ func lintInspectRows(rows map[string]inspectRow, sites []siteRec) []string {
 
 // ---- (b) the read literal ---------------------------------------------------
 
-func isErrorType(t types.Type) bool {
-	return types.Identical(t, types.Universe.Lookup("error").Type())
-}
-
-// readOnlyType: a basic or string type (a named one over them too) or error.
-func readOnlyType(t types.Type) bool {
+// readOnlyArg: a basic type, a string, an error, or a struct / array of those.
+func readOnlyArg(t types.Type) bool {
 	if t == nil {
 		return false
 	}
 	if isErrorType(t) {
 		return true
 	}
-	b, ok := t.Underlying().(*types.Basic)
-	return ok && b.Kind() != types.Invalid && b.Kind() != types.UnsafePointer
+	switch u := t.Underlying().(type) {
+	case *types.Basic:
+		return u.Kind() != types.Invalid && u.Kind() != types.UnsafePointer
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if !readOnlyArg(u.Field(i).Type()) {
+				return false
+			}
+		}
+		return true
+	case *types.Array:
+		return readOnlyArg(u.Elem())
+	}
+	return false
+}
+
+func isErrorType(t types.Type) bool {
+	return types.Identical(t, types.Universe.Lookup("error").Type())
 }
 
 func (a *inspectAnalysis) checkRead(s callSite, info *types.Info) {
-	if len(s.call.Args) <= argRead {
-		a.add("b", s, s.call, "Inspect without its read argument")
+	ri := readArg(s.name)
+	if len(s.call.Args) <= ri {
+		a.add("b", s, s.call, "guard."+s.name+" without its read argument")
 		return
 	}
-	lit, ok := unparen(s.call.Args[argRead]).(*ast.FuncLit)
+	if s.name == "InspectWith" {
+		if tv, ok := info.Types[s.call.Args[ri-1]]; !ok || !readOnlyArg(tv.Type) {
+			a.add("b", s, s.call.Args[ri-1], "the arg of InspectWith must be of basic, string or error type, or a struct or array of those (a pointer, map, slice, channel or function the caller can still write brings the race back)")
+		}
+	}
+	lit, ok := unparen(s.call.Args[ri]).(*ast.FuncLit)
 	if !ok {
-		a.add("b", s, s.call.Args[argRead], "the read argument must be a function literal written at the call (not a named function, a variable or a method value): the lint reads its body, and the body may still run after Inspect returned Abandoned")
+		a.add("b", s, s.call.Args[ri], "the read argument must be a function literal written at the call (not a named function, a variable or a method value): the lint reads its body, and the body may still run after the call returned Abandoned")
 		return
 	}
 	walkStack(lit.Body, func(n ast.Node, stack []ast.Node) bool {
@@ -528,12 +561,13 @@ func (a *inspectAnalysis) checkRead(s callSite, info *types.Info) {
 			return true
 		}
 		if v.Pos().IsValid() && v.Pos() >= lit.Pos() && v.Pos() < lit.End() {
-			return true // declared inside the literal (or its parameters)
+			return true // declared inside the literal (its parameters and locals)
 		}
-		if !readOnlyType(v.Type()) {
-			a.add("b", s, id, "the read literal uses the captured variable "+id.Name+" of type "+types.TypeString(v.Type(), nil)+": only values of basic, string or error type, declared before the call and only read, may be captured (return what the read learned instead)")
+		if v.Pkg() == nil || v.Parent() != v.Pkg().Scope() {
+			a.add("b", s, id, "the read literal captures the function-local variable "+id.Name+": it captures nothing local (the helper may still run after the call returned); pass a value in with InspectWith, return what the read learned")
 			return true
 		}
+		// a package-level variable: read only
 		child := ast.Node(id)
 		for i := len(stack) - 1; i >= 0; i-- {
 			switch p := stack[i].(type) {
@@ -543,22 +577,22 @@ func (a *inspectAnalysis) checkRead(s callSite, info *types.Info) {
 			case *ast.AssignStmt:
 				for _, l := range p.Lhs {
 					if l == child && p.Tok != token.DEFINE {
-						a.add("b", s, id, "the read literal assigns the captured variable "+id.Name)
+						a.add("b", s, id, "the read literal assigns the package-level variable "+id.Name)
 					}
 				}
 			case *ast.IncDecStmt:
-				a.add("b", s, id, "the read literal increments or decrements the captured variable "+id.Name)
+				a.add("b", s, id, "the read literal increments or decrements the package-level variable "+id.Name)
 			case *ast.UnaryExpr:
 				if p.Op == token.AND {
-					a.add("b", s, id, "the read literal takes the address of the captured variable "+id.Name)
+					a.add("b", s, id, "the read literal takes the address of the package-level variable "+id.Name)
 				}
 			case *ast.RangeStmt:
 				if (p.Key == child || p.Value == child) && p.Tok == token.ASSIGN {
-					a.add("b", s, id, "the read literal assigns the captured variable "+id.Name+" in a range")
+					a.add("b", s, id, "the read literal assigns the package-level variable "+id.Name+" in a range")
 				}
 			case *ast.SelectorExpr:
-				if p.X == child {
-					a.add("b", s, id, "the read literal calls a method of the captured variable "+id.Name+" (a pointer method writes it): read the error through the parameter")
+				if p.X == child && !isErrorType(v.Type()) {
+					a.add("b", s, id, "the read literal uses a method or field of the package-level variable "+id.Name+" (a pointer method writes it)")
 				}
 			}
 			break
@@ -567,194 +601,84 @@ func (a *inspectAnalysis) checkRead(s callSite, info *types.Info) {
 	})
 }
 
-// ---- (c) the inspected error ------------------------------------------------
+// ---- (c) the inspected identifier, after the call ----------------------------
 
-type errIdentity struct {
-	root types.Object
-	text string
-}
+var errorsFuncs = map[string]bool{"Is": true, "As": true, "Unwrap": true, "Join": true}
 
-// identityOf returns the identity of an inspected expression: a variable or a
-// selector chain rooted in one.
-func identityOf(e ast.Expr, fset *token.FileSet, info *types.Info) (errIdentity, bool) {
-	e = unparen(e)
-	root := e
-	for {
-		se, ok := root.(*ast.SelectorExpr)
-		if !ok {
-			break
-		}
-		root = unparen(se.X)
-	}
-	id, ok := root.(*ast.Ident)
+// importedPath returns the import path of the package a selector's X names.
+func importedPath(x ast.Expr, info *types.Info) string {
+	id, ok := unparen(x).(*ast.Ident)
 	if !ok {
-		return errIdentity{}, false
+		return ""
 	}
-	obj := info.Uses[id]
-	if _, ok := obj.(*types.Var); !ok {
-		return errIdentity{}, false
+	if pn, ok := info.Uses[id].(*types.PkgName); ok {
+		return pn.Imported().Path()
 	}
-	return errIdentity{obj, exprString(fset, e)}, true
+	return ""
 }
 
-func (a *inspectAnalysis) checkSameErr(sites []callSite, info *types.Info, passThrough map[string]string) {
-	isSite := map[*ast.CallExpr]bool{}
-	byDecl := map[ast.Node][]callSite{}
+// checkSameErr is (c): the identifier given as the error is not used, after the
+// call and in the same function body, in a way that runs its methods.
+func (a *inspectAnalysis) checkSameErr(sites []callSite, info *types.Info) {
 	for _, s := range sites {
-		isSite[s.call] = true
-		byDecl[s.decl] = append(byDecl[s.decl], s)
-	}
-	for decl, group := range byDecl {
-		ids := map[errIdentity]bool{}
-		skip := map[ast.Node]bool{} // the inspected arguments and the read literals
-		var first callSite
-		for _, s := range group {
-			first = s
-			if len(s.call.Args) > argErr {
-				if idn, ok := identityOf(s.call.Args[argErr], s.sf.fset, info); ok {
-					ids[idn] = true
-				}
-				skip[unparen(s.call.Args[argErr])] = true
-			}
-			if s.name == "Inspect" && len(s.call.Args) > argRead {
-				skip[unparen(s.call.Args[argRead])] = true
-			}
-		}
-		if len(ids) == 0 {
+		if len(s.call.Args) <= argErr {
 			continue
 		}
-		sf := first.sf
-		results := namedResults(decl, info)
-		walkStack(decl, func(n ast.Node, stack []ast.Node) bool {
-			if skip[n] {
-				return false
-			}
-			e, ok := n.(ast.Expr)
-			if !ok {
+		arg, ok := unparen(s.call.Args[argErr]).(*ast.Ident)
+		if !ok {
+			continue // a field, an index, a call: the whole-module analyzer follows those
+		}
+		obj, ok := info.Uses[arg].(*types.Var)
+		if !ok {
+			continue
+		}
+		after := s.call.End()
+		walkStack(s.decl, func(n ast.Node, stack []ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			if !ok || id == arg || id.Pos() < after || info.Uses[id] != obj {
 				return true
 			}
-			idn, ok := identityOf(e, sf.fset, info)
-			if !ok || !ids[idn] {
+			child := ast.Node(id)
+			i := len(stack) - 1
+			for i >= 0 {
+				if p, ok := stack[i].(*ast.ParenExpr); ok {
+					child, i = p, i-1
+					continue
+				}
+				break
+			}
+			if i < 0 {
 				return true
 			}
-			if len(stack) > 0 {
-				if pse, ok := stack[len(stack)-1].(*ast.SelectorExpr); ok && pse.X == e {
-					// e is the receiver of a longer chain: a method or field of
-					// the inspected value (err.Error), not the value itself
-					if pidn, ok := identityOf(pse, sf.fset, info); !ok || !ids[pidn] {
-						a.add("c", first, e, "a method or field of the inspected error ("+exprString(sf.fset, pse)+") outside the read closure: that runs caller code on this goroutine; read it inside the closure")
-						return false
+			switch p := stack[i].(type) {
+			case *ast.SelectorExpr:
+				if p.X == child {
+					a.add("c", s, id, "a method or field of the inspected error ("+id.Name+"."+p.Sel.Name+") after the call: that runs caller code on this goroutine; read it inside the read function")
+				}
+			case *ast.TypeAssertExpr:
+				if p.X == child {
+					a.add("c", s, id, "the inspected error is type-asserted or type-switched after the call: that is caller code's method set")
+				}
+			case *ast.CallExpr:
+				fn, ok := unparen(p.Fun).(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				for _, ca := range p.Args {
+					if ca != child {
+						continue
+					}
+					switch path := importedPath(fn.X, info); {
+					case path == "errors" && errorsFuncs[fn.Sel.Name]:
+						a.add("c", s, id, "errors."+fn.Sel.Name+" on the inspected error after the call: it runs the caller's Is / As / Unwrap on this goroutine; read it inside the read function")
+					case path == "fmt" || path == "log" || path == "log/slog":
+						a.add("c", s, id, path+"."+fn.Sel.Name+" with the inspected error after the call: the verb runs its Error method on this goroutine")
 					}
 				}
-			}
-			if msg := errContext(e, stack, info, isSite, results, passThrough); msg != "" {
-				a.add("c", first, e, msg)
 			}
 			return true
 		})
 	}
-}
-
-// namedResults returns the named result variables of the declaration.
-func namedResults(decl ast.Node, info *types.Info) map[types.Object]bool {
-	out := map[types.Object]bool{}
-	if fd, ok := decl.(*ast.FuncDecl); ok && fd.Type.Results != nil {
-		for _, f := range fd.Type.Results.List {
-			for _, n := range f.Names {
-				if o := info.Defs[n]; o != nil {
-					out[o] = true
-				}
-			}
-		}
-	}
-	return out
-}
-
-// errContext checks how the inspected error e is used; "" when it is only
-// passed on.
-func errContext(e ast.Expr, stack []ast.Node, info *types.Info, isSite map[*ast.CallExpr]bool, results map[types.Object]bool, passThrough map[string]string) string {
-	child := ast.Node(e)
-	i := len(stack) - 1
-	for i >= 0 {
-		if p, ok := stack[i].(*ast.ParenExpr); ok {
-			child, i = p, i-1
-			continue
-		}
-		break
-	}
-	if i < 0 {
-		return ""
-	}
-	switch p := stack[i].(type) {
-	case *ast.ReturnStmt:
-		return ""
-	case *ast.SendStmt:
-		if p.Value == child {
-			return ""
-		}
-	case *ast.KeyValueExpr:
-		if p.Value == child {
-			return ""
-		}
-	case *ast.CompositeLit:
-		return ""
-	case *ast.BinaryExpr:
-		if p.Op == token.EQL || p.Op == token.NEQ {
-			other := p.X
-			if other == child {
-				other = p.Y
-			}
-			if id, ok := unparen(other).(*ast.Ident); ok && id.Name == "nil" {
-				return ""
-			}
-		}
-	case *ast.AssignStmt:
-		for k, r := range p.Rhs {
-			if r != child || len(p.Lhs) != len(p.Rhs) {
-				continue
-			}
-			switch l := unparen(p.Lhs[k]).(type) {
-			case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
-				return ""
-			case *ast.Ident:
-				if l.Name == "_" {
-					return ""
-				}
-				obj := info.Uses[l]
-				if obj == nil {
-					obj = info.Defs[l]
-				}
-				if obj != nil && (results[obj] || obj.Parent() == obj.Pkg().Scope()) && p.Tok != token.DEFINE {
-					return ""
-				}
-				return "the inspected error is copied into the local variable " + l.Name + ": an alias hides later uses from the lint; store it in a field, return it, or use it only through the read closure"
-			}
-		}
-	case *ast.CallExpr:
-		if isSite[p] {
-			return ""
-		}
-		for _, arg := range p.Args {
-			if arg == child {
-				var id *ast.Ident
-				switch f := unparen(p.Fun).(type) {
-				case *ast.SelectorExpr:
-					id = f.Sel
-				case *ast.Ident:
-					id = f
-				}
-				if id != nil {
-					if fn, ok := info.Uses[id].(*types.Func); ok {
-						if _, ok := passThrough[fn.FullName()]; ok {
-							return ""
-						}
-					}
-				}
-				return "the inspected error is an argument of a call that is not on the pass-through list (passThroughFuncs): errors.Is / As / Unwrap, fmt, log, a helper or a wrapper may run its methods; read it in the closure"
-			}
-		}
-	}
-	return "the inspected error is used outside the read closure other than returned, stored in a field, compared with nil or passed to a pass-through function: that can run caller code on this goroutine"
 }
 
 // ---- (d) locks ---------------------------------------------------------------
@@ -845,17 +769,24 @@ func (a *inspectAnalysis) checkLocks(s callSite, info *types.Info) {
 		if _, ok := n.(*ast.FuncLit); ok && n != ast.Node(fnBody) {
 			return false // a nested function runs elsewhere
 		}
-		b, ok := n.(*ast.BlockStmt)
-		if !ok {
+		var list []ast.Stmt
+		switch b := n.(type) {
+		case *ast.BlockStmt:
+			list = b.List
+		case *ast.CaseClause:
+			list = b.Body
+		case *ast.CommClause:
+			list = b.Body
+		default:
 			return true
 		}
-		for i, st := range b.List {
+		for i, st := range list {
 			op, ok := lockStmt(s.sf, st)
 			if !ok || op.kind != "lock" {
 				continue
 			}
 			end := fnBody.End()
-			for _, later := range b.List[i+1:] {
+			for _, later := range list[i+1:] {
 				if u, ok := lockStmt(s.sf, later); ok && u.kind == "unlock" && u.recv == op.recv {
 					end = later.Pos()
 					break
@@ -918,7 +849,7 @@ func analyzeModule(t testing.TB) inspectAnalysis {
 		if !hit {
 			continue
 		}
-		r := analyzeInspect(files, passThroughFuncs)
+		r := analyzeInspect(files)
 		all.sites = append(all.sites, r.sites...)
 		all.finds = append(all.finds, r.finds...)
 	}

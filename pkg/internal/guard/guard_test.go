@@ -47,7 +47,7 @@ func TestGuardC1Kinds(t *testing.T) {
 				if got != nil || sawAfter {
 					t.Fatalf("Call survived a Goexit: got=%v after=%v", got, sawAfter)
 				}
-				if msg := matches(f, k, "host"); msg != "" {
+				if msg := matches(f, k.hostKind(), "host"); msg != "" {
 					t.Fatal(msg)
 				}
 				return

@@ -672,8 +672,10 @@ func TestGuardInspectPanicValueMatrix(t *testing.T) {
 			e := &pvErr{m: m, v: pv.V}
 			cells = append(cells, faultcell.Cell{Name: "panic/" + pv.Name + "/" + m.String(), Run: func(t *testing.T) {
 				v, f := Inspect(noCtx, "c", e, read)
-				if v != 0 || f == nil || (f.Kind != Panic && f.Kind != Goexit) {
-					t.Fatalf("got (%d, %v)", v, f)
+				// the default GODEBUG: every panic value, a value whose text method
+				// Goexits included, is a Panic fault (never a Goexit)
+				if v != 0 || f == nil || f.Kind != Panic {
+					t.Fatalf("got (%d, %v), want a Panic fault", v, f)
 				}
 				if len(f.Text) > 2<<20 {
 					t.Fatalf("text %d bytes", len(f.Text))

@@ -32,11 +32,13 @@ const MaxErrorText = 64 << 10
 //   - ctx nil or never ending: Inspect waits for read; the site says why an
 //     unbounded wait is right (its row in the Inspect site table).
 //
-// read must not write to a variable it captures: it may still be running after
-// an Abandoned, and the write would race with the caller's later reads. It
-// returns what it learned, and a read that needs several answers returns a
-// struct. A decision that has to be made before a later, riskier read (a
-// protection check, then a text) is its own Inspect.
+// read captures NOTHING function-local (the lint requires a function literal
+// that references only its own parameters and locals and package-level
+// identifiers): it may still be running after an Abandoned, and a shared variable
+// would race with the caller's later accesses. It returns what it learned, and a
+// read that needs several answers returns a struct; a local input goes through
+// InspectWith. A decision that has to be made before a later, riskier read (a
+// protection check, then a text) is its own call.
 //
 // Inspect holds no lock while read runs, and the site must hold none either
 // (the lint fails an Inspect between a Lock and its Unlock).
@@ -64,6 +66,44 @@ func Inspect[T any](ctx context.Context, what string, err error, read func(error
 	v := c.val
 	c.mu.Unlock()
 	return v, nil
+}
+
+// InspectWith is Inspect for a read that needs a value from the caller's
+// function: arg is passed by value at the call and handed to read, so read
+// captures nothing (a captured variable the caller writes later is a data race
+// with a helper that outlived an Abandoned). The lint requires read to be a
+// function literal that captures no function-local variable, and the type of arg
+// to be a basic type, a string, an error, or a struct or array of those:
+// a pointer, map, slice, channel or function the caller can still write would
+// bring the race back. Everything else is as Inspect.
+func InspectWith[A, T any](ctx context.Context, what string, err error, arg A, read func(error, A) T) (T, *Fault) {
+	var zero T
+	if err == nil {
+		return zero, nil
+	}
+	c := &inspectionWith[A, T]{err: err, arg: arg, read: read}
+	if f := callIsolated(ctx, what, nil, c, nil); f != nil {
+		return zero, abandonedOf(what, f)
+	}
+	c.mu.Lock()
+	v := c.val
+	c.mu.Unlock()
+	return v, nil
+}
+
+type inspectionWith[A, T any] struct {
+	err  error
+	arg  A
+	read func(error, A) T
+	mu   sync.Mutex
+	val  T
+}
+
+func (c *inspectionWith[A, T]) run() {
+	v := c.read(c.err, c.arg)
+	c.mu.Lock()
+	c.val = v
+	c.mu.Unlock()
 }
 
 // inspection is the hand-off between an Inspect and its helper. The helper writes
@@ -104,53 +144,40 @@ func ErrorText(ctx context.Context, what string, err error, fallback string) str
 func errorString(e error) string { return e.Error() }
 
 func cutText(s string) string {
-	if len(s) <= MaxErrorText {
-		return strings.ToValidUTF8(s, "\uFFFD")
+	orig := len(s)
+	s = cutAtRune(s, MaxErrorText)
+	v := strings.ToValidUTF8(s, "\uFFFD") // a bad byte becomes 3 bytes: cut again below
+	v = cutAtRune(v, MaxErrorText)
+	if orig > MaxErrorText {
+		return strings.Clone(v) // not the caller's (possibly huge) text
 	}
-	s = s[:MaxErrorText]
-	// Drop a character the cut split (at most utf8.UTFMax-1 bytes).
+	return v
+}
+
+// cutAtRune cuts s to at most n bytes without splitting a character (at most
+// utf8.UTFMax-1 bytes of a trailing partial character are dropped).
+func cutAtRune(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
 	for i := 0; i < utf8.UTFMax && len(s) > 0; i++ {
-		if r, n := utf8.DecodeLastRuneInString(s); r != utf8.RuneError || n != 1 {
+		if r, size := utf8.DecodeLastRuneInString(s); r != utf8.RuneError || size != 1 {
 			break
 		}
 		s = s[:len(s)-1]
 	}
-	// A copy: the cut string shares the caller's text, which can be megabytes
-	// and would stay alive as long as the result does.
-	return strings.ToValidUTF8(strings.Clone(s), "\uFFFD")
+	return s
 }
 
-// ErrorIs is errors.Is(err, target), read through the same hand-off as Inspect.
+// ErrorIs is errors.Is(err, target), built on InspectWith (target is its arg).
 // is is false when err is nil (even for a nil target) and when fault is not nil:
 // a caller that decides on the answer looks at fault first and fails closed.
 func ErrorIs(ctx context.Context, what string, err error, target error) (is bool, fault *Fault) {
-	if err == nil {
-		return false, nil
-	}
-	c := &isCell{err: err, target: target}
-	if f := callIsolated(ctx, what, nil, c, nil); f != nil {
-		return false, abandonedOf(what, f)
-	}
-	c.mu.Lock()
-	is = c.val
-	c.mu.Unlock()
-	return is, nil
+	return InspectWith(ctx, what, err, target, errorsIs)
 }
 
-// isCell is Inspect's cell for ErrorIs, without the closure that capturing
-// target would allocate.
-type isCell struct {
-	err, target error
-	mu          sync.Mutex
-	val         bool
-}
-
-func (c *isCell) run() {
-	v := errors.Is(c.err, c.target)
-	c.mu.Lock()
-	c.val = v
-	c.mu.Unlock()
-}
+func errorsIs(e, target error) bool { return errors.Is(e, target) }
 
 // abandonedOf turns the Canceled fault of an isolated call into the Abandoned one.
 func abandonedOf(what string, f *Fault) *Fault {
