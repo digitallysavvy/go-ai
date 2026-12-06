@@ -107,8 +107,10 @@ func WriteFormValue(w *multipart.Writer, key string, value interface{}, useArray
 		if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
 			return WriteFormDataField(w, key, formValueString(value))
 		}
-		if _, isBytes := value.([]byte); isBytes {
-			return WriteFormDataField(w, key, formValueString(value))
+		if rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
+			// bytes ([]byte, json.RawMessage, any named byte slice): one value,
+			// its text, never split per byte.
+			return WriteFormDataField(w, key, string(rv.Bytes()))
 		}
 		list = make([]interface{}, rv.Len())
 		for i := range list {

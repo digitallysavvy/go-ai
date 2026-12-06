@@ -967,6 +967,9 @@ func resolveProviderToolNames(tools []types.Tool) map[string]string {
 	}
 	names := make(map[string]string)
 	for _, t := range tools {
+		if !providerutils.IsProviderToolType(t) {
+			continue // a tool that says it is a function is never a provider tool
+		}
 		// TS-shaped tools are identified by ProviderID and carry their own
 		// SDK name; Go-style tools use the canonical id as Name.
 		id := t.ProviderID

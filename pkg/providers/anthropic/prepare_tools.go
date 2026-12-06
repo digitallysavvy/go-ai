@@ -159,6 +159,9 @@ func prepareTools(o prepareToolsOptions) preparedTools {
 		}
 		// TS selects provider tools by id; the Name is the caller's choice.
 		id := ProviderToolID(t)
+		if !providerutils.IsProviderToolType(t) {
+			id = "" // a tool that says it is a function is never a provider tool
+		}
 		// Self-serializing provider tools carry their own args (advisor model,
 		// max_uses, ... ) and win over the plain builtin table entry.
 		if mapper, ok := t.ProviderOptions.(anthropicAPIMapper); ok && t.ProviderOptions != nil {

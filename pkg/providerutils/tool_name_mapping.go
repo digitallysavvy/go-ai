@@ -2,11 +2,18 @@ package providerutils
 
 import "github.com/digitallysavvy/go-ai/pkg/provider/types"
 
+// IsProviderToolType is the one predicate of "this tool may be a provider
+// tool", used by every request builder and by NewToolNameMapping: a tool of
+// Type "provider" or a hand-built tool with no Type (whose Name is then its id,
+// like the Go constructors name it); never a tool that says it is a function.
+// Whether it IS one is then its id being in the provider's table.
+func IsProviderToolType(t types.Tool) bool {
+	return t.Type != types.ToolTypeFunction
+}
+
 // ProviderToolID is the TS tool id of a Go tool: ProviderID for a provider
 // tool (Type "provider"), otherwise the tool Name, since the Go constructors
-// name a provider tool after its id ("anthropic.bash_20250124"). Only a tool of
-// Type "provider" has an id: a function tool is never a provider tool, whatever
-// its name.
+// name a provider tool after its id ("anthropic.bash_20250124").
 func ProviderToolID(t types.Tool) string {
 	if t.Type == types.ToolTypeProviderDefined && t.ProviderID != "" {
 		return t.ProviderID
@@ -24,13 +31,14 @@ type ToolNameMapping struct {
 // NewToolNameMapping is TS createToolNameMapping({tools, providerToolNames}).
 // providerToolName is the providerToolNames table: for a tool id it returns the
 // provider's tool name and true, or false when the id is not in the table.
-// Only tools of Type "provider" count (TS tool.type === 'provider'); a tool
-// whose id is not in the table adds nothing; for a repeated name or provider
+// Only tools IsProviderToolType accepts count (TS tool.type === 'provider': a
+// Go tool that says it is a function never does; a typeless tool counts when
+// its Name is a table id); a tool whose id is not in the table adds nothing; for a repeated name or provider
 // name the last tool wins (TS assigns in order). With no tools nothing maps.
 func NewToolNameMapping(tools []types.Tool, providerToolName func(id string) (string, bool)) *ToolNameMapping {
 	m := &ToolNameMapping{toProvider: map[string]string{}, toCustom: map[string]string{}}
 	for _, t := range tools {
-		if t.Type != types.ToolTypeProviderDefined {
+		if !IsProviderToolType(t) {
 			continue
 		}
 		if wire, ok := providerToolName(ProviderToolID(t)); ok {

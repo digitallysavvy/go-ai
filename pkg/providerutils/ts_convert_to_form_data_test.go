@@ -2,6 +2,7 @@ package providerutils
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"mime/multipart"
 	"reflect"
@@ -120,4 +121,13 @@ func TestWriteFormValueGoNumberAndSliceTypes(t *testing.T) {
 	wantPairs(t, writeValues(t, true, "s", []string{"a"}), formPair{"s", "a"})
 	wantPairs(t, writeValues(t, true, "o", map[string]interface{}{"a": 1.0}), formPair{"o", "[object Object]"})
 	wantPairs(t, writeValues(t, true, "x", []interface{}{[]interface{}{1.0, 2.0}}), formPair{"x", "1,2"})
+}
+
+// A byte slice of any named type (json.RawMessage, []byte) is one value: its
+// text, never a list split per byte.
+func TestWriteFormValueByteSlicesAreOneValue(t *testing.T) {
+	wantPairs(t, writeValues(t, true, "raw", json.RawMessage(`{"a":1}`), "b", []byte("hi")),
+		formPair{"raw", `{"a":1}`}, formPair{"b", "hi"})
+	type myBytes []byte
+	wantPairs(t, writeValues(t, true, "m", myBytes("xy")), formPair{"m", "xy"})
 }

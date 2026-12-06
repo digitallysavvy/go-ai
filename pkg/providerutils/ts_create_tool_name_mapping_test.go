@@ -125,3 +125,17 @@ func TestToolNameMappingDuplicateIDLastWins(t *testing.T) {
 	expectMapping(t, n, "toCustomToolName", "computer_use", "second")
 	expectMapping(t, n, "toProviderToolName", "first", "computer_use")
 }
+
+// A hand-built tool with no Type counts as a provider tool when its Name is a
+// table id (the request builders send it as one, so it must map back); a tool
+// that says it is a function never does, whatever its name.
+func TestToolNameMappingTypelessToolWithAProviderIDName(t *testing.T) {
+	n := newMapping([]types.Tool{{Name: "anthropic.computer-use"}})
+	expectMapping(t, n, "toProviderToolName", "anthropic.computer-use", "computer_use")
+	expectMapping(t, n, "toCustomToolName", "computer_use", "anthropic.computer-use")
+	n = newMapping([]types.Tool{{Type: types.ToolTypeFunction, Name: "anthropic.computer-use"}})
+	expectMapping(t, n, "toCustomToolName", "computer_use", "computer_use")
+	// A typeless tool with an ordinary name adds nothing.
+	n = newMapping([]types.Tool{{Name: "my-tool"}})
+	expectMapping(t, n, "toProviderToolName", "my-tool", "my-tool")
+}
