@@ -445,7 +445,7 @@ func TestTSHTTPTransportDeduplicatesOAuthRefreshOnInboundSSEAndInitialize(t *tes
 		mu.Lock()
 		n := refreshes
 		mu.Unlock()
-		if n != 1 || !(seen401["GET"] && seen401["POST"]) {
+		if n != 1 || !seen401["GET"] || !seen401["POST"] {
 			t.Fatalf("with both 401s in and the refresh held: refresh requests = %d (401 on GET %v, POST %v), want 1", n, seen401["GET"], seen401["POST"])
 		}
 		close(gate)
