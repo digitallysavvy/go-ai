@@ -829,7 +829,6 @@ func TestManagedMCPEventsDelegateToAdapter(t *testing.T) {
 
 // TS: packages/mcp/src/tool/mcp-events-adapter-creation.test.ts :: managed MCP event adapter creation > binds the configured %s URL once before starting, without passing credentials
 func TestManagedMCPEventsAdapterBinding(t *testing.T) {
-	ops := &fakeOps{sub: &ManagedSubscription{ID: "m"}}
 	for _, tc := range []struct {
 		name string
 		tr   Transport
@@ -840,10 +839,33 @@ func TestManagedMCPEventsAdapterBinding(t *testing.T) {
 	} {
 		// TS: packages/mcp/src/tool/mcp-events-adapter-creation.test.ts :: managed MCP event adapter creation > binds the configured %s URL once before starting, without passing credentials
 		t.Run("binds the configured "+tc.name+" URL once before starting, without passing credentials", func(t *testing.T) {
+			ops := &fakeOps{sub: &ManagedSubscription{ID: "managed_1", Name: "comment.created"}}
 			adapter := &fakeAdapter{ops: ops}
 			c := NewMCPClient(tc.tr, MCPClientConfig{ExperimentalEvents: &MCPEventsConfig{Adapter: adapter}})
 			if adapter.calls != 1 || adapter.ctxs[0].Transport != tc.want || c.ExperimentalManagedEvents() == nil {
 				t.Fatalf("%s: %#v", tc.name, adapter.ctxs)
+			}
+			// TS then calls the four operations once each with these arguments.
+			managed := c.ExperimentalManagedEvents()
+			ctx := context.Background()
+			in := ManagedSubscribeInput{Name: "comment.created", Arguments: map[string]interface{}{}, IdempotencyKey: "intent_1", TTLMs: NullableNull[int64]()}
+			if _, err := managed.Subscribe(ctx, in); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := managed.GetSubscription(ctx, "managed_1"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := managed.ListSubscriptions(ctx, ListManagedSubscriptionsInput{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := managed.Unsubscribe(ctx, "managed_1"); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(ops.calls, ","); got != "subscribe,get,list,unsubscribe" || adapter.calls != 1 {
+				t.Fatalf("operations called %q (adapter created %d times), want each once", got, adapter.calls)
+			}
+			if ops.last.IdempotencyKey != "intent_1" || ops.last.Name != "comment.created" || !ops.last.TTLMs.Set || ops.last.TTLMs.Value != nil {
+				t.Fatalf("subscribe input = %#v", ops.last)
 			}
 		})
 	}

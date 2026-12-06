@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // mockTransport implements Transport interface for testing
@@ -400,33 +403,51 @@ func TestMCPToolConverterMetadataIncludesClientNameAndApp(t *testing.T) {
 	client.serverInfo = ServerInfo{Name: "test-server", Version: "1.0.0"}
 
 	converter := NewMCPToolConverter(client)
-	tool, err := converter.convertTool(MCPTool{
+	mcpTool := MCPTool{
 		Name:        "showDashboard",
-		Title:       "Show Dashboard",
 		Description: "Show dashboard",
-		InputSchema: map[string]interface{}{"type": "object"},
+		InputSchema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"topic": map[string]interface{}{"type": "string"}}},
 		Meta: map[string]interface{}{"ui": map[string]interface{}{
 			"resourceUri": "ui://ai-sdk-e2e/dashboard",
 			"visibility":  []interface{}{"model", "app"},
 		}},
-	}, nil)
+	}
+	dynamic, err := converter.convertTool(mcpTool, nil)
 	if err != nil {
 		t.Fatalf("convertTool error: %v", err)
 	}
+	typed, err := converter.convertTool(mcpTool, &MCPToolSchema{InputSchema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"topic": map[string]interface{}{"type": "string"}}}})
+	if err != nil {
+		t.Fatalf("convertTool (typed) error: %v", err)
+	}
 
-	mcpMeta, ok := tool.ProviderMetadata["mcp"].(map[string]interface{})
-	if !ok {
-		t.Fatalf("missing mcp metadata: %#v", tool.ProviderMetadata)
+	// TS: tools.showDashboard.metadata, exactly (the app block carries the
+	// resource URI, the visibility and the MCP App mime type), the same for
+	// dynamic and typed tools.
+	want := `{"app":{"mimeType":"text/html;profile=mcp-app","resourceUri":"ui://ai-sdk-e2e/dashboard","visibility":["model","app"]},"clientName":"MyMCPClient","toolName":"showDashboard"}`
+	for name, tool := range map[string]types.Tool{"dynamic": dynamic, "typed": typed} {
+		got, _ := json.Marshal(tool.Metadata)
+		var g, w interface{}
+		_ = json.Unmarshal(got, &g)
+		_ = json.Unmarshal([]byte(want), &w)
+		if !reflect.DeepEqual(g, w) {
+			t.Fatalf("%s Metadata = %s\nwant %s", name, got, want)
+		}
+		if !reflect.DeepEqual(tool.ProviderMetadata["mcp"], tool.Metadata) {
+			t.Fatalf("%s ProviderMetadata[mcp] = %#v differs from Metadata %#v", name, tool.ProviderMetadata["mcp"], tool.Metadata)
+		}
 	}
-	if mcpMeta["clientName"] != "MyMCPClient" || mcpMeta["toolName"] != "showDashboard" || mcpMeta["title"] != "Show Dashboard" {
-		t.Fatalf("metadata = %#v", mcpMeta)
+	if !reflect.DeepEqual(dynamic.Metadata, typed.Metadata) {
+		t.Fatalf("dynamic Metadata %#v != typed Metadata %#v", dynamic.Metadata, typed.Metadata)
 	}
-	app, ok := mcpMeta["app"].(map[string]interface{})
-	if !ok {
-		t.Fatalf("missing app metadata: %#v", mcpMeta)
+
+	// A tool without _meta.ui has exactly {clientName, toolName}.
+	plain, err := converter.convertTool(MCPTool{Name: "mock-tool", InputSchema: map[string]interface{}{"type": "object"}}, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if app["resourceUri"] != "ui://ai-sdk-e2e/dashboard" || app["mimeType"] != MCPAppMimeType {
-		t.Fatalf("app metadata = %#v", app)
+	if !reflect.DeepEqual(plain.Metadata, map[string]interface{}{"clientName": "MyMCPClient", "toolName": "mock-tool"}) {
+		t.Fatalf("plain Metadata = %#v", plain.Metadata)
 	}
 }
 
@@ -571,6 +592,40 @@ func TestGetSerializableTools(t *testing.T) {
 		t.Errorf("deserialized NextCursor mismatch: expected '%s', got '%s'",
 			result.NextCursor, deserialized.NextCursor)
 	}
+
+	// TS "should return serializable tool definitions via listTools()": the
+	// default two-tool mock server, definitions with description and
+	// inputSchema, and a JSON round trip.
+	t.Run("the TS input: two tools with description and inputSchema, JSON-serializable", func(t *testing.T) {
+		tsClient := tsConnect(t, newTSMockTransport(), MCPClientConfig{})
+		defs, err := tsClient.GetSerializableTools(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(defs.Tools) != 2 {
+			t.Fatalf("tools = %d, want 2", len(defs.Tools))
+		}
+		first := defs.Tools[0]
+		if first.Name != "mock-tool" || first.Description != "A mock tool for testing" ||
+			!reflect.DeepEqual(first.InputSchema, map[string]interface{}{"type": "object", "properties": map[string]interface{}{"foo": map[string]interface{}{"type": "string"}}}) {
+			t.Fatalf("first tool = %#v", first)
+		}
+		if defs.Tools[1].Name != "mock-tool-no-args" {
+			t.Fatalf("second tool = %q", defs.Tools[1].Name)
+		}
+		raw, err := json.Marshal(defs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var parsed struct {
+			Tools []struct {
+				Name string `json:"name"`
+			} `json:"tools"`
+		}
+		if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Tools) != 2 || parsed.Tools[0].Name != "mock-tool" {
+			t.Fatalf("round trip = %s, %v", raw, err)
+		}
+	})
 }
 
 func TestGetSerializableToolsNotInitialized(t *testing.T) {
@@ -730,9 +785,9 @@ func TestConvertToGoAIToolsFetchesAllPaginatedPages(t *testing.T) {
 	if len(tools) != 2 {
 		t.Fatalf("tools = %#v, want 2 tools across both pages", tools)
 	}
-	names := map[string]bool{tools[0].Name: true, tools[1].Name: true}
-	if !names["tool-page-1"] || !names["tool-page-2"] {
-		t.Fatalf("tool names = %v, want tool-page-1 and tool-page-2", names)
+	// TS asserts the order: Object.keys(tools) is [first-page-tool, second-page-tool].
+	if tools[0].Name != "tool-page-1" || tools[1].Name != "tool-page-2" {
+		t.Fatalf("tool names = [%s %s], want [tool-page-1 tool-page-2] in page order", tools[0].Name, tools[1].Name)
 	}
 
 	transport.mu.Lock()
@@ -966,7 +1021,7 @@ func awaitResponseTo(t *testing.T, transport *mockTransport, id interface{}) *MC
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > elicitation support > should handle elicitation requests from the server
 func TestMCPClientElicitationRequestRoundTrip(t *testing.T) {
 	transport := newMockTransport()
-	client := NewMCPClient(transport, MCPClientConfig{})
+	client := NewMCPClient(transport, MCPClientConfig{Capabilities: ClientCapabilities{Elicitation: map[string]interface{}{}}})
 	if err := client.Connect(context.Background()); err != nil {
 		t.Fatalf("Connect failed: %v", err)
 	}
@@ -998,6 +1053,13 @@ func TestMCPClientElicitationRequestRoundTrip(t *testing.T) {
 	}
 	if gotRequest.Message != "What is your name?" {
 		t.Fatalf("handler request.Message = %q", gotRequest.Message)
+	}
+	// TS compares the whole params: message and requestedSchema.
+	if !reflect.DeepEqual(gotRequest.RequestedSchema, map[string]interface{}{"type": "object"}) {
+		t.Fatalf("handler request.RequestedSchema = %#v", gotRequest.RequestedSchema)
+	}
+	if result.Content["name"] != "Ada" {
+		t.Fatalf("answer content = %#v", result.Content)
 	}
 }
 

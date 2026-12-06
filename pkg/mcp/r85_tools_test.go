@@ -350,8 +350,12 @@ func TestR85toolsDiscoveryLegacyVersionGuidance(t *testing.T) {
 	for _, data := range []string{"", "null", "{}", `{"supported":"2025-06-18"}`, `{"supported":["2025-06-18",null]}`, `{"supported":[]}`, `{"supported":["2099-01-01"]}`, `{"supported":["2026-07-28","2025-06-18"]}`} {
 		_, err := connect(data)
 		var mcpErr *MCPClientError
-		if !errors.As(err, &mcpErr) || mcpErr.Message != "Unsupported protocol version" {
+		if !errors.As(err, &mcpErr) || mcpErr.Message != "Unsupported protocol version" || mcpErr.Code != -32022 {
 			t.Fatalf("data %s: err = %v, want the original error", data, err)
+		}
+		// TS: error.cause is the JSON-RPC error object of the response.
+		if body, ok := mcpErr.Cause.(*MCPError); !ok || body.Code != -32022 || body.Message != "Unsupported protocol version" {
+			t.Fatalf("data %s: cause = %#v, want the JSON-RPC error body", data, mcpErr.Cause)
 		}
 	}
 }

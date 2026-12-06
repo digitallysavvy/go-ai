@@ -38,6 +38,14 @@ func TestMCPClientErrorStructuredHTTPFieldsAndErrorsAs(t *testing.T) {
 	if clientErr.StatusCode != 503 || clientErr.URL != "http://localhost:4000/mcp" || clientErr.ResponseBody != "Service Unavailable" {
 		t.Fatalf("structured HTTP fields mismatch: %#v", clientErr)
 	}
+
+	// The TS input: code -32000 with the HTTP fields, constructed directly.
+	ts := NewMCPClientError(-32000, "MCP request failed", nil, WithMCPHTTPResponse(503, "https://example.com/mcp", "Service Unavailable"))
+	var tsErr *MCPClientError
+	if !errors.As(error(ts), &tsErr) || tsErr.Code != -32000 || tsErr.StatusCode != 503 ||
+		tsErr.URL != "https://example.com/mcp" || tsErr.ResponseBody != "Service Unavailable" || tsErr.Message != "MCP request failed" {
+		t.Fatalf("TS-input error = %#v", tsErr)
+	}
 }
 
 func TestTransportErrorFormattingAndUnwrap(t *testing.T) {
