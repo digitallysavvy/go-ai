@@ -94,6 +94,9 @@ type MCPClient struct {
 	// timeout).
 	connLost     chan struct{}
 	connLostOnce sync.Once
+	// loopEndReported is set once the receive loop has reported why it ended,
+	// so the loop's fault report does not report it a second time.
+	loopEndReported atomic.Bool
 }
 
 // MCPClientConfig contains configuration for the MCP client
@@ -1313,7 +1316,7 @@ func (c *MCPClient) notify(ctx context.Context, method string, params interface{
 // response the dead loop would have delivered (round 118).
 func (c *MCPClient) runReceiveLoop() {
 	guard.Go("MCP receive loop", c.receiveLoop, func(f *guard.Fault) {
-		if f == nil {
+		if f == nil || c.loopEndReported.Load() {
 			return
 		}
 		// the lost connection first: OnError is the caller's code, and a
@@ -1350,18 +1353,21 @@ func (c *MCPClient) receiveLoop() {
 					fmt.Printf("MCP receive error: %v\n", err)
 				}
 			}
-			// TS transport.onerror -> client onError (-> onUncaughtError): a
-			// Receive failure that is not the transport closing is reported
-			// once, through the guarded OnError path, before the connection
-			// is marked lost. A panic is reported below, with its fault text.
-			if fault == nil && c.ctx.Err() == nil && !isTransportClosedError(err) {
-				c.reportError(err)
-			}
+			// The connection is lost first: OnError is the caller's code, and
+			// one that blocks must not stall the calls waiting for a response.
 			if c.ctx.Err() == nil {
 				c.connLostOnce.Do(func() { close(c.connLost) })
 			}
+			// TS transport.onerror -> client onError (-> onUncaughtError): a
+			// Receive failure that is not the transport closing is reported
+			// once, through the guarded OnError path. A panic is reported with
+			// its fault text. The loop's end is already reported: a Goexit
+			// inside OnError must not report a second time (runReceiveLoop).
+			c.loopEndReported.Store(true)
+			if fault == nil && c.ctx.Err() == nil && !isTransportClosedError(err) {
+				c.reportError(err)
+			}
 			if fault != nil {
-				// after the lost connection: OnError may itself fault
 				c.reportError(NewMCPClientError(0, fault.Error(), nil))
 			}
 			return
