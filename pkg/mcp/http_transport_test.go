@@ -94,6 +94,7 @@ func TestHTTPTransportUsesCustomSSEClient(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > protocol version downgrade > should use negotiated protocolVersion in headers after it is set
 func TestHTTPTransportUsesNegotiatedProtocolVersionHeader(t *testing.T) {
 	sse := &recordingSSEClient{}
 	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
@@ -426,6 +427,7 @@ func TestHTTPTransportAcceptedResponseCompletesSend(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should handle non-JSON-RPC response for notifications
 func TestHTTPTransportOKNotificationCompletesWithoutJSONRPCResponse(t *testing.T) {
 	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL: "http://localhost:9999/mcp",
