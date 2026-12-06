@@ -392,3 +392,19 @@ func TestTSMCPManagedEventsClientCloseDoesNotUnsubscribe(t *testing.T) {
 		t.Fatalf("Close unsubscribed %v", ops.unsubIDs)
 	}
 }
+
+// A typed nil (*tsOps)(nil) inside the MCPEventOperations interface is not a
+// usable operations value; it must be rejected like nil, before the transport
+// starts, instead of panicking on the first call (Go-only hazard: TS has no
+// typed nil).
+func TestTSMCPEventsAdapterTypedNilOperationsAreRejected(t *testing.T) {
+	var typedNil *tsOps
+	adapter := &fakeAdapter{ops: typedNil}
+	tr := &countingConnectTransport{eventsTransport: newEventsTransport()}
+	client := NewMCPClient(tr, MCPClientConfig{ExperimentalEvents: &MCPEventsConfig{Adapter: adapter}})
+	err := client.Connect(t.Context())
+	var mErr *MCPClientError
+	if !errors.As(err, &mErr) || !strings.Contains(err.Error(), "must return an object implementing") || tr.connects != 0 {
+		t.Fatalf("err = %v, connects = %d; want the operations error before the transport starts", err, tr.connects)
+	}
+}

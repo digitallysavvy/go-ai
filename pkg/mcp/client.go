@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 	"io"
 	"math"
 	"net"
@@ -242,7 +243,9 @@ func (c *MCPClient) setupEvents(transport Transport, cfg *MCPEventsConfig) {
 		c.eventsErr = err
 		return
 	}
-	if operations == nil {
+	// schema.IsNoneValue is the SDK's nil check for interface values: it also
+	// sees a typed nil pointer, which would panic on the first operation.
+	if schema.IsNoneValue(operations) {
 		c.eventsErr = newMCPEventOperationsError()
 		return
 	}
