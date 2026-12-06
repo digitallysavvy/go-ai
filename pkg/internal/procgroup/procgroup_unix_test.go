@@ -194,3 +194,33 @@ func TestReapAfterGateKeepsTheGroupReachable(t *testing.T) {
 	pgWithin(t, "ReapAfter", func() { <-done })
 	sh.Expect(t, dir)
 }
+
+// A caller that cancels the ctx and then waits at once: the exited leader must
+// not be reaped before the stop reached its group (the goroutine of KillOnDone
+// may not have run yet). Generated: repeated, no pause between cancel and Reap.
+func TestReapRightAfterCancelStillKillsTheGroup(t *testing.T) {
+	sh := proctest.Shapes()[3] // holds-stdout: the leader exits at once
+	n := 60
+	if testing.Short() {
+		n = 15
+	}
+	for i := 0; i < n; i++ {
+		dir := t.TempDir()
+		proctest.Cleanup(t, dir)
+		ctx, cancel := context.WithCancel(context.Background())
+		p, err := Start(pgCmd(sh.Script(dir)))
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		p.KillOnDone(ctx)
+		sh.WaitStarted(t, dir)
+		if !proctest.WaitGone(proctest.ReadPID(dir, "leader.pid")) {
+			cancel()
+			t.Fatal("the leader did not exit")
+		}
+		cancel()
+		pgWithin(t, "Reap", func() { _ = p.Reap(false) })
+		sh.Expect(t, dir)
+	}
+}

@@ -58,6 +58,7 @@ type Proc struct {
 	reaped    bool
 	noRawKill bool
 	plat      platformState
+	stopCtx   context.Context // set by KillOnDone
 }
 
 // Start runs Setup and cmd.Start and returns the handle. The command must not
@@ -108,6 +109,7 @@ func (p *Proc) ReapAfter(leftovers bool, gate <-chan struct{}) error {
 			if gate != nil {
 				<-gate
 			}
+			p.killIfStopped()
 			p.mu.Lock()
 			if leftovers {
 				killLeftovers(p.cmd)
@@ -129,6 +131,19 @@ func (p *Proc) ReapAfter(leftovers bool, gate <-chan struct{}) error {
 	})
 	<-p.done
 	return p.err
+}
+
+// killIfStopped ends the group now when the ctx of KillOnDone is already done:
+// KillOnDone kills from its own goroutine, which may not have run yet when the
+// exited leader is about to be reaped (a caller that cancels and then waits), and
+// after the reap the group is out of reach.
+func (p *Proc) killIfStopped() {
+	p.mu.Lock()
+	ctx := p.stopCtx
+	p.mu.Unlock()
+	if ctx != nil && ctx.Err() != nil {
+		p.Kill()
+	}
 }
 
 // Kill ends the child and its whole group (job) unless the child was already
@@ -156,6 +171,9 @@ func (p *Proc) KillOnDone(ctx context.Context) {
 	if done == nil {
 		return
 	}
+	p.mu.Lock()
+	p.stopCtx = ctx
+	p.mu.Unlock()
 	go func() {
 		select {
 		case <-done:
