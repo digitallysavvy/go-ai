@@ -3,6 +3,7 @@ package bfl
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -18,6 +19,10 @@ type Provider struct {
 
 // Config contains configuration for the Black Forest Labs provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Black Forest Labs API key
 	APIKey string
 
@@ -49,7 +54,8 @@ func New(cfg Config) *Provider {
 	}
 
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 			"X-Key":        cfg.APIKey,
 			"Content-Type": "application/json",

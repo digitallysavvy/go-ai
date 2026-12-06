@@ -62,6 +62,7 @@ func New(cfg Config) *Provider {
 
 	// Create HTTP client for chat API
 	client := http.NewClient(http.Config{
+		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        baseURL,
 		Headers:        headers,
 		HeadersFuncCtx: headersFunc,
@@ -69,11 +70,13 @@ func New(cfg Config) *Provider {
 
 	// Create HTTP client for video API
 	videoClient := http.NewClient(http.Config{
+		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        videoBaseURL,
 		Headers:        headers,
 		HeadersFuncCtx: headersFunc,
 	})
 	embeddingClient := http.NewClient(http.Config{
+		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        embeddingBaseURL,
 		Headers:        headers,
 		HeadersFuncCtx: headersFunc,

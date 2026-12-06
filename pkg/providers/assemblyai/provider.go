@@ -2,6 +2,7 @@ package assemblyai
 
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	stdhttp "net/http"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -28,6 +29,10 @@ const DefaultStreamingBaseURL = "wss://streaming.assemblyai.com"
 
 // Config contains configuration for the AssemblyAI provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the AssemblyAI API key
 	APIKey string
 
@@ -67,7 +72,8 @@ func New(cfg Config) *Provider {
 
 	newClient := func(baseURL string) *http.Client {
 		return http.NewClient(http.Config{
-			BaseURL: baseURL,
+			HTTPClient: cfg.HTTPClient,
+			BaseURL:    baseURL,
 			Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 				"Authorization": cfg.APIKey,
 				"Content-Type":  "application/json",

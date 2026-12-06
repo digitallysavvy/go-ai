@@ -966,7 +966,7 @@ func (m *VideoModel) uploadVideo(ctx context.Context, requestID string, data []b
 	}
 	uploadURL := uploadURLs[0]
 
-	opts := fileutil.TrustedOriginDownloadOptions(m.prov.baseURL(), nil)
+	opts := fileutil.TrustedOriginDownloadOptions(m.prov.baseURL(), m.prov.client.HTTPClient().Transport)
 	if err := opts.URLValidator(uploadURL); err != nil {
 		return err
 	}

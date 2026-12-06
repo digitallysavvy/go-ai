@@ -4,6 +4,7 @@ import (
 	"context"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 	"strings"
 
@@ -24,6 +25,10 @@ type Provider struct {
 
 // Config contains configuration for the Prodia provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Prodia API token.
 	// If empty, the PRODIA_TOKEN environment variable is used.
 	APIKey string
@@ -67,8 +72,9 @@ func New(cfg Config) *Provider {
 
 	staticHeaders := version.WithUserAgentSuffix(headers, version.ProviderUserAgent("prodia"))
 	client := internalhttp.NewClient(internalhttp.Config{
-		BaseURL: baseURL,
-		Headers: staticHeaders,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
+		Headers:    staticHeaders,
 		// TS loadApiKey runs per request: a missing key is a LoadAPIKeyError.
 		HeadersFuncCtx: func(ctx context.Context) (map[string]string, error) {
 			return prodiaAuthHeader(ctx, cfg)
@@ -92,8 +98,9 @@ func (p *Provider) resolvedClient(ctx context.Context) (*internalhttp.Client, er
 		return nil, err
 	}
 	return internalhttp.NewClient(internalhttp.Config{
-		BaseURL: p.baseURL,
-		Headers: p.staticHeaders,
+		HTTPClient: p.config.HTTPClient,
+		BaseURL:    p.baseURL,
+		Headers:    p.staticHeaders,
 		HeadersFuncCtx: func(context.Context) (map[string]string, error) {
 			return auth, nil
 		},

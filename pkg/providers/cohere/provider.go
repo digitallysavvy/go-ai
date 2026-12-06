@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	stdhttp "net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -28,6 +29,10 @@ type Provider struct {
 
 // Config contains configuration for the Cohere provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Cohere API key
 	APIKey string
 
@@ -65,8 +70,9 @@ func New(cfg Config) *Provider {
 	}
 
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
-		Headers: version.WithUserAgentSuffix(http.MergeHeaders(headers, cfg.Headers), version.ProviderUserAgent("cohere")),
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
+		Headers:    version.WithUserAgentSuffix(http.MergeHeaders(headers, cfg.Headers), version.ProviderUserAgent("cohere")),
 		// TS loadApiKey runs per request: a missing key is a LoadAPIKeyError.
 		HeadersFuncCtx: func(ctx context.Context) (map[string]string, error) {
 			if cfg.APIKeyFunc != nil {

@@ -10,6 +10,7 @@ package luma
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -27,6 +28,10 @@ type Provider struct {
 
 // Config contains configuration for the Luma provider.
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Luma API key.
 	// If empty, the LUMA_API_KEY environment variable is used.
 	APIKey string
@@ -62,8 +67,9 @@ func New(cfg Config) *Provider {
 	}, cfg.Headers), version.ProviderUserAgent("luma"))
 
 	client := internalhttp.NewClient(internalhttp.Config{
-		BaseURL: baseURL,
-		Headers: headers,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
+		Headers:    headers,
 		// TS loadApiKey runs per request: a missing key is a LoadAPIKeyError.
 		HeadersFunc: func() (map[string]string, error) {
 			return providerutils.RequestAuthHeader(cfg.Headers, apiKey, "LUMA_API_KEY", "Luma", "Authorization", "Bearer ")

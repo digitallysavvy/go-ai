@@ -5,6 +5,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"log"
+	stdhttp "net/http"
 	"os"
 	"strings"
 
@@ -22,6 +23,10 @@ type Provider struct {
 
 // Config contains configuration for the Together AI provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Together AI API key
 	APIKey string
 
@@ -78,7 +83,8 @@ func New(cfg Config) *Provider {
 	}
 
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 			"Authorization": "Bearer " + apiKey,
 			"Content-Type":  "application/json",
@@ -139,6 +145,7 @@ func (p *Provider) CompletionModel(modelID string) (provider.LanguageModel, erro
 		Headers:           p.config.Headers,
 		Name:              "togetherai",
 		OpenAICompatible:  true,
+		HTTPClient:        p.config.HTTPClient,
 		// TS togetherai builds on openai-compatible with its default errorStructure.
 		CompatErrorStructure: providerutils.OpenAICompatibleAPIError,
 		IncludeUsage:         true,

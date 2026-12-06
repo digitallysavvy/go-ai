@@ -3,6 +3,7 @@ package deepgram
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 	"strings"
 
@@ -19,6 +20,10 @@ type Provider struct {
 
 // Config contains configuration for the Deepgram provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Deepgram API key. Falls back to DEEPGRAM_API_KEY.
 	APIKey string
 
@@ -47,7 +52,8 @@ func New(cfg Config) *Provider {
 	}
 
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 			"Authorization": "Token " + cfg.APIKey,
 			"Content-Type":  "application/json",

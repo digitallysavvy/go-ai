@@ -320,3 +320,33 @@ zai	APIKey	credential
 zai	APIKeyFunc	omitted	func field
 zai	BaseURL	survive	
 zai	Headers	survive	
+alibaba	HTTPClient	omitted	dropped: not plain data or flagged
+assemblyai	HTTPClient	omitted	dropped: not plain data or flagged
+bedrock	HTTPClient	omitted	dropped: not plain data or flagged
+bfl	HTTPClient	omitted	dropped: not plain data or flagged
+cartesia	HTTPClient	omitted	dropped: not plain data or flagged
+cohere	HTTPClient	omitted	dropped: not plain data or flagged
+deepgram	HTTPClient	omitted	dropped: not plain data or flagged
+deepinfra	HTTPClient	omitted	dropped: not plain data or flagged
+elevenlabs	HTTPClient	omitted	dropped: not plain data or flagged
+fal	HTTPClient	omitted	dropped: not plain data or flagged
+fireworks	HTTPClient	omitted	dropped: not plain data or flagged
+fishaudio	HTTPClient	omitted	dropped: not plain data or flagged
+gladia	HTTPClient	omitted	dropped: not plain data or flagged
+groq	HTTPClient	omitted	dropped: not plain data or flagged
+heygen	HTTPClient	omitted	dropped: not plain data or flagged
+hume	HTTPClient	omitted	dropped: not plain data or flagged
+luma	HTTPClient	omitted	dropped: not plain data or flagged
+mistral	HTTPClient	omitted	dropped: not plain data or flagged
+moonshot	HTTPClient	omitted	dropped: not plain data or flagged
+openai	EmbeddingQuery	survive	
+openresponses	HTTPClient	omitted	dropped: not plain data or flagged
+perplexity	HTTPClient	omitted	dropped: not plain data or flagged
+prodia	HTTPClient	omitted	dropped: not plain data or flagged
+quiverai	HTTPClient	omitted	dropped: not plain data or flagged
+replicate	HTTPClient	omitted	dropped: not plain data or flagged
+revai	HTTPClient	omitted	dropped: not plain data or flagged
+together	HTTPClient	omitted	dropped: not plain data or flagged
+topaz	HTTPClient	omitted	dropped: not plain data or flagged
+xai	HTTPClient	omitted	dropped: not plain data or flagged
+zai	HTTPClient	omitted	dropped: not plain data or flagged

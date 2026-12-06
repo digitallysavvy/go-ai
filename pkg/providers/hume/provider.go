@@ -7,6 +7,7 @@ package hume
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -16,6 +17,10 @@ import (
 
 // Config holds configuration for the Hume provider.
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Hume API key. Falls back to HUME_API_KEY.
 	APIKey string
 
@@ -43,7 +48,8 @@ func New(config Config) *Provider {
 	}
 
 	client := internalhttp.NewClient(internalhttp.Config{
-		BaseURL: config.BaseURL,
+		HTTPClient: config.HTTPClient,
+		BaseURL:    config.BaseURL,
 		Headers: version.WithUserAgentSuffix(internalhttp.MergeHeaders(map[string]string{
 			"X-Hume-Api-Key": config.APIKey,
 		}, config.Headers), version.ProviderUserAgent("hume")),

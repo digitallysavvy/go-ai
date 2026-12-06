@@ -17,6 +17,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"strings"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -61,6 +62,10 @@ type Provider struct {
 
 // Config contains configuration for the MiniMax provider.
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the MiniMax API key. Defaults to the MINIMAX_API_KEY
 	// environment variable.
 	APIKey string
@@ -114,6 +119,7 @@ func New(cfg Config) *Provider {
 		Name:              "minimax",
 		BaseURL:           baseURL,
 		Headers:           cfg.Headers,
+		HTTPClient:        cfg.HTTPClient,
 		// TS sets supportedUrls: () => ({}) for MiniMax: unlike direct
 		// Anthropic, it never accepts https image/PDF URLs directly and
 		// always converts to base64.
@@ -129,13 +135,14 @@ func New(cfg Config) *Provider {
 	// No static headers: resolveVideoHeaders builds the Authorization header
 	// fresh on every video request instead.
 	videoClient := internalhttp.NewClient(internalhttp.Config{
-		BaseURL: videoBaseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    videoBaseURL,
 	})
 	imageBaseURL := strings.TrimSuffix(cfg.ImageBaseURL, "/")
 	if imageBaseURL == "" {
 		imageBaseURL = DefaultImageBaseURL
 	}
-	imageClient := internalhttp.NewClient(internalhttp.Config{BaseURL: imageBaseURL})
+	imageClient := internalhttp.NewClient(internalhttp.Config{HTTPClient: cfg.HTTPClient, BaseURL: imageBaseURL})
 
 	return &Provider{
 		config:            cfg,

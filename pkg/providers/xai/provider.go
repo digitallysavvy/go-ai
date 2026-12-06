@@ -2,6 +2,7 @@ package xai
 
 import (
 	"context"
+	stdhttp "net/http"
 	"os"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -20,6 +21,10 @@ type Provider struct {
 
 // Config contains configuration for the xAI provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the xAI API key
 	APIKey string
 
@@ -68,7 +73,8 @@ func New(cfg Config) *Provider {
 	cfg.APIKey = apiKey
 
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 			"Authorization": "Bearer " + apiKey,
 			"Content-Type":  "application/json",

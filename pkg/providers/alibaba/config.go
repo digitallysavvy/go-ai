@@ -2,6 +2,7 @@ package alibaba
 
 import (
 	"fmt"
+	stdhttp "net/http"
 	"os"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -9,6 +10,10 @@ import (
 
 // Config contains configuration for the Alibaba Cloud (DashScope) provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Alibaba Cloud API key
 	// Can be obtained from https://dashscope.console.aliyun.com/
 	APIKey string

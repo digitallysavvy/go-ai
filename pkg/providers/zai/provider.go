@@ -6,6 +6,7 @@ import (
 	"context"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -24,6 +25,10 @@ type Provider struct {
 
 // Config contains configuration for the Z.AI provider.
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Z.AI API key. Defaults to the ZAI_API_KEY environment
 	// variable.
 	APIKey string
@@ -61,7 +66,8 @@ func New(cfg Config) *Provider {
 	}
 
 	client := internalhttp.NewClient(internalhttp.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(internalhttp.MergeHeaders(map[string]string{
 			"Authorization": "Bearer " + apiKey,
 			"Content-Type":  "application/json",

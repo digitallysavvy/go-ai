@@ -277,7 +277,7 @@ func (m *ImageModel) pollForImageURL(ctx context.Context, generationID string, h
 // DNS-pinned exactly like every other response-supplied download URL in this
 // SDK (TS getFromApi({ validateUrl: true, trustedOrigin: baseURL })).
 func (m *ImageModel) downloadImage(ctx context.Context, imageURL string) ([]byte, string, error) {
-	opts := fileutil.TrustedOriginDownloadOptions(m.prov.baseURL(), nil)
+	opts := fileutil.TrustedOriginDownloadOptions(m.prov.baseURL(), m.prov.client.HTTPClient().Transport)
 	result, err := fileutil.DownloadWithMetadata(ctx, imageURL, opts)
 	if err != nil {
 		// TS getFromApi handleFetchError: a network failure is the retryable

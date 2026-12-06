@@ -3,6 +3,7 @@ package openresponses
 import (
 	"context"
 	"fmt"
+	stdhttp "net/http"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -26,6 +27,10 @@ type Provider struct {
 
 // Config contains configuration for the Open Responses provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// BaseURL is the base URL for the Open Responses API endpoint
 	// Examples:
 	//   - LMStudio: "http://localhost:1234/v1"
@@ -183,6 +188,7 @@ func New(cfg Config) *Provider {
 
 	// Create HTTP client
 	client := http.NewClient(http.Config{
+		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        cfg.BaseURL,
 		Headers:        headers,
 		HeadersFunc:    headersFunc,

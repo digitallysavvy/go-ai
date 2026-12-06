@@ -4,6 +4,7 @@ import (
 	"context"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -20,6 +21,10 @@ const customToolID = "quiverai.custom"
 
 // Config contains configuration for the QuiverAI provider.
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	APIKey  string            `json:"apiKey,omitempty"`
 	BaseURL string            `json:"baseURL,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
@@ -80,8 +85,9 @@ func New(cfg Config) *Provider {
 	return &Provider{
 		config: cfg,
 		client: internalhttp.NewClient(internalhttp.Config{
-			BaseURL: baseURL,
-			Headers: headers,
+			HTTPClient: cfg.HTTPClient,
+			BaseURL:    baseURL,
+			Headers:    headers,
 			// TS loadApiKey runs per request: a missing key is a LoadAPIKeyError.
 			HeadersFuncCtx: func(ctx context.Context) (map[string]string, error) {
 				return quiverAIAuthHeader(ctx, cfg)
@@ -122,6 +128,7 @@ func (p *Provider) LanguageModel(modelID string) (provider.LanguageModel, error)
 		Headers:                  p.config.Headers,
 		HeadersFunc:              headersFunc,
 		Name:                     "quiverai",
+		HTTPClient:               p.config.HTTPClient,
 		StrictResponseInput:      true,
 		CustomToolID:             customToolID,
 		StructuredOutputs:        &structuredOutputsDisabled,

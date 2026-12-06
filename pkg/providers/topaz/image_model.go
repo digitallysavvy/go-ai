@@ -513,7 +513,7 @@ func (m *ImageModel) download(ctx context.Context, processID string, headers map
 		}
 	}
 
-	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.baseURL(), nil)
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.baseURL(), m.prov.client.HTTPClient().Transport)
 	if fileutil.IsSameOrigin(downloadResp.DownloadURL, m.prov.baseURL()) {
 		// The download URL stays on the configured base URL, so it is
 		// trusted and gets the full header set (provider defaults,

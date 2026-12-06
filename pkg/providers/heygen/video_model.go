@@ -419,7 +419,7 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 	// target validation, any other hop is validated (private targets
 	// blocked, DownloadError) and a redirect that leaves the origin drops
 	// the caller headers, the x-api-key included.
-	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.config.BaseURL, nil)
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.config.BaseURL, m.prov.client.HTTPClient().Transport)
 	downloadOpts.Headers = headers
 	statusURL := m.prov.config.BaseURL + "/v3/models/videos/" + providerutils.EncodePathSegment(op.VideoID)
 	result, err := fileutil.DownloadWithMetadata(ctx, statusURL, downloadOpts)
