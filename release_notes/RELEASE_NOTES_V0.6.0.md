@@ -1252,6 +1252,7 @@ and to the pages that hold the entries. Entries marked
 - **MCP stdio servers start in their own process group** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-stdio-process-group)
 - **MCP stdio kills what a server that exited left behind** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-stdio-leftovers-killed-on-exit)
 - **StdioTransport.Receive honors its context and wakes every waiter on Close** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-stdio-receive-context)
+- **Commands the SDK starts run in their own session** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#commands-own-session)
 
 #### Code mode
 
@@ -1869,6 +1870,7 @@ also listed, with a link to their migration entry, under
 
 ---
 - MCP stdio servers start in their own process group, and `Close` kills the group (a server that ignored end of input left its children running). A terminal Ctrl-C no longer reaches the server: trap SIGINT and SIGTERM in the host and call `Close`.
+- Commands the SDK starts (`ai.ShellSandbox`, the `local` harness sandbox, the subscription credential and `gh` helpers, MCP stdio servers) run in a session of their own (a job object on Windows): no controlling terminal (`/dev/tty` fails at once), terminal signals such as Ctrl-C do not reach them, and children they leave running are stopped with them. A process that starts its own session (`setsid`) is out of reach. Process-tree stopping on Windows is implemented but was not executed in testing.
 - The fx guarded write runs every sandbox command under a Go-side deadline (write 30 s, decision 20 s, probe 15 s, replaceable and size 10 s), refuses to rename after 20 seconds, fails with `could not be verified` when the pinned directory is no longer at the requested location, and asks for approval for a mount-point target, a setgid directory with another group and a case-variant of a protected name. The threat model and the residual limits are in the harness guide.
 - `workflow.NewChanHarnessWorkflowWriterContext(ctx, ch)`: a writer whose `Write` blocked on a full channel stops when `ctx` ends. `ChanHarnessWorkflowWriter.Write` after `Close` returns an error instead of panicking, and `Close` is idempotent. `WorkflowRunMultiplexer` gains `RetainFinishedRuns` and `RetainFinishedFor` (defaults 256 runs and 10 minutes) so finished runs are not kept for ever.
 
@@ -2555,6 +2557,7 @@ Notable ones:
 - Provider tool arguments with unknown keys: zod strips a key a provider tool schema does not know, so in TS a restriction written with an unknown key is sent without it and the tool runs unrestricted. See [known differences](../docs/08-migration-guides/known-differences.mdx#provider-tool-args-unknown-keys).
 - MCP OAuth callback and metadata URLs: Go refuses an authorization response without `iss` when the authorization server metadata has `authorization_response_iss_parameter_supported: true` (RFC 9207, section 2.4), where TS checks `iss` only when present. See [known differences](../docs/08-migration-guides/known-differences.mdx#mcp-oauth-iss-and-metadata-urls).
 - MCP stdio process group: The MCP stdio server runs in its own process group so `Close` can kill its whole tree. See [known differences](../docs/08-migration-guides/known-differences.mdx#mcp-stdio-process-group).
+- Commands the SDK starts run in their own session: TS starts them in the host's session, so they can prompt on its terminal and receive Ctrl-C. See [known differences](../docs/08-migration-guides/known-differences.mdx#commands-own-session).
 - Harness permission mode: TS types `permissionMode` as an enum. See [known differences](../docs/08-migration-guides/known-differences.mdx#harness-permission-mode-typed).
 - opencode turn end after an error: After an error frame the opencode turn is finished when the bridge's `finish` frame is read, the bridge exits, or `DefaultOwedFinishGrace` (1 second) passes, so the next prompt or compaction can wait up to that long. See [known differences](../docs/08-migration-guides/known-differences.mdx#opencode-owed-finish-grace).
 - Policy decision objects and OPA answers: A decision object with members but no `type`, with a non-string `type` or `reason`, with an unknown status or with the empty status string denies, and an OPA answer with a present but unknown or non-string `decision` denies even with `allow: true`, or when an approving `decision` contradicts `allow: false`. See [known differences](../docs/08-migration-guides/known-differences.mdx#policy-decision-objects-deny).

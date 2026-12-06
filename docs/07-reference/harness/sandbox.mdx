@@ -301,7 +301,7 @@ Package `github.com/digitallysavvy/go-ai/pkg/harness/sandbox/local` runs each se
 >
 > - Commands run as the current user with full host network and filesystem access. File paths are not confined to the session directory; absolute and `..` paths are accepted.
 > - Commands inherit the full host environment, including API keys and other secrets. To restrict it, set `Options.HostEnv` to the names of the host variables to pass through, for example `[]string{"PATH"}`. `Options.Env` adds variables either way, and `HOME` is always the session home.
-> - `Kill`, `Stop`, `Destroy` and the cancellation of the context passed to `Spawn` kill the whole process group of a command while its shell runs. A background child that outlives its shell, or a descendant that leaves the group (`setsid`), is not killed. On a host that is not Unix only the shell is killed (there is no job object).
+> - `Kill`, `Stop`, `Destroy` and the cancellation of the context passed to `Spawn` kill the whole process group of a command (a job object on Windows) while its shell runs. `Run` also ends the group when the command exits. With `Spawn`, a background child that outlives its shell is not killed. A descendant that leaves the group (`setsid`) is never killed. Commands run in a session of their own: they have no controlling terminal (opening `/dev/tty` fails at once) and Ctrl-C in your terminal does not reach them. Process-tree stopping on Windows is implemented but was not executed in testing.
 > - The session directory is created with owner-only permissions (0700).
 
 ```go

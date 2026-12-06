@@ -321,6 +321,15 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   group (a server that ignored end of input left its children running). A
   terminal Ctrl-C no longer reaches the server: trap SIGINT and SIGTERM in the
   host and call `Close`.
+- Commands the SDK starts run in a session of their own (a job object on
+  Windows): `ai.ShellSandbox`, the `local` harness sandbox, the credential-store
+  and `gh` helpers of the subscription providers and MCP stdio servers. They
+  have no controlling terminal (opening `/dev/tty` fails at once instead of
+  prompting), terminal signals such as Ctrl-C do not reach them, and children
+  they leave running are stopped with them. A process that starts its own
+  session (`setsid`) is out of reach. Process-tree stopping on Windows is
+  implemented but was not executed in testing. See the
+  [migration entry](./docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#commands-own-session).
 - The fx guarded write runs every sandbox command under a Go-side deadline
   (write 30 s, decision 20 s, probe 15 s, replaceable and size 10 s), refuses
   to rename after 20 seconds, fails with `could not be verified` when the
@@ -415,6 +424,15 @@ search for.
   `interrupted`.
 
 ### Fixed
+
+- Child processes left running after a stop: stopping an `ai.ShellSandbox` or
+  `local` sandbox command, a subscription helper or an MCP stdio server now
+  ends the whole group of processes it started, not only the shell. v0.5.x
+  killed only the shell, so a child of the shell (a server, a command blocked
+  on a FIFO) kept running after `Run` returned.
+- `ai.ShellSandbox.Run`, `local` sandbox `Run` and the subscription helper
+  runners no longer hang when a child holds the output pipes: they return
+  within 500 ms after the context ends or the command exits.
 
 - AI Gateway language model speaks the V4 wire protocol.
 - Anthropic `contextManagement` edits are sent with snake_case names, and

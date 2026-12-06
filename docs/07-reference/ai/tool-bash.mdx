@@ -22,8 +22,9 @@ The TypeScript export is `createBashTool`, stable since `ai@7.0.187`
 - Each output stream is bounded while it streams: anything beyond
   `MaxOutputLength` characters is discarded, not buffered.
 - A timeout stops the command with `SandboxProcess.Kill`. On sandboxes that run
-  commands in their own process group (the `local` sandbox does), the whole
-  group is killed, including background children.
+  commands in their own process group (the `local` sandbox and
+  `ai.ShellSandbox` do), the whole group is killed, including background
+  children.
 
 ## Package
 
