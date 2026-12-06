@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // Model test of the fx dispatcher (round 119, seeded schedules): parts reach
@@ -20,7 +21,7 @@ func TestR119harnessFxDispatcherModel(t *testing.T) {
 	if testing.Short() {
 		schedules = 300
 	}
-	base := runtime.NumGoroutine()
+	snap := gosnap.Take() // goroutines of this module that THIS test starts (a count of all goroutines flaked on CI: 2 -> 3)
 	for seed := int64(0); seed < int64(schedules); seed++ {
 		rng := rand.New(rand.NewSource(seed))
 		n := rng.Intn(12)
@@ -88,12 +89,7 @@ func TestR119harnessFxDispatcherModel(t *testing.T) {
 			t.Fatalf("seed %d: emitPanic=%v want %v, delivered=%d want %d", seed, have, want, delivered, n)
 		}
 	}
-	for i := 0; i < 5000 && runtime.NumGoroutine() > base; i++ {
-		runtime.Gosched()
-	}
-	if g := runtime.NumGoroutine(); g > base {
-		t.Fatalf("goroutines %d -> %d", base, g)
-	}
+	snap.Settled(t)
 	t.Logf("r119harness fx dispatcher model: %d schedules", schedules)
 }
 
