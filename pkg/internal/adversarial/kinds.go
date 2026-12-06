@@ -7,6 +7,8 @@ import (
 	"math"
 	"strings"
 	"sync"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // Group names a family of kinds; an Entry lists the groups it accepts.
@@ -126,13 +128,23 @@ type OuterValueEmbed struct {
 type HiddenCycle struct{ V any }
 
 // MarshalJSON implements json.Marshaler.
-func (h HiddenCycle) MarshalJSON() ([]byte, error) { return json.Marshal(h.V) }
+func (h HiddenCycle) MarshalJSON() ([]byte, error) {
+	if err := cycleguard.CheckEncode(h.V); err != nil {
+		return nil, err
+	}
+	return json.Marshal(h.V)
+}
 
 // PtrHiddenCycle is HiddenCycle with a pointer receiver.
 type PtrHiddenCycle struct{ V any }
 
 // MarshalJSON implements json.Marshaler.
-func (h *PtrHiddenCycle) MarshalJSON() ([]byte, error) { return json.Marshal(h.V) }
+func (h *PtrHiddenCycle) MarshalJSON() ([]byte, error) {
+	if err := cycleguard.CheckEncode(h.V); err != nil {
+		return nil, err
+	}
+	return json.Marshal(h.V)
+}
 
 // SelfPtr is a named pointer type that can point to itself.
 type SelfPtr *SelfPtr

@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // Clone describes one copy function of a package (a row of
@@ -123,8 +125,10 @@ func (c Clone) mutate(v any) {
 }
 
 func show(v any) string {
-	if b, err := json.Marshal(v); err == nil {
-		return string(b)
+	if cycleguard.CheckEncode(v) == nil {
+		if b, err := json.Marshal(v); err == nil {
+			return string(b)
+		}
 	}
 	return fmt.Sprintf("%#v", v)
 }

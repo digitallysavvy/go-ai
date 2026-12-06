@@ -44,6 +44,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 )
 
 const r121Mod = "github.com/digitallysavvy/go-ai/"
@@ -265,19 +267,38 @@ func (s *r121Scanner) pkg(c *r121Checked) []r121Ref {
 		}
 		rel = filepath.ToSlash(rel)
 		for _, d := range f.Decls {
-			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Body == nil {
+			var body ast.Node
+			var sym string
+			var locals map[types.Object]bool
+			var name string
+			switch x := d.(type) {
+			case *ast.FuncDecl:
+				if x.Body == nil {
+					continue
+				}
+				body, sym, locals, name = x.Body, s.symbol(c, x), r121Locals(c, x), x.Name.Name
+			case *ast.GenDecl:
+				// a package-level var or const: its initializer is a reference too
+				if x.Tok != token.VAR && x.Tok != token.CONST {
+					continue
+				}
+				first := "_"
+				if len(x.Specs) > 0 {
+					if vs, ok := x.Specs[0].(*ast.ValueSpec); ok && len(vs.Names) > 0 {
+						first = vs.Names[0].Name
+					}
+				}
+				body, sym, locals, name = x, strings.TrimPrefix(c.path, r121Mod)+".var "+first, map[types.Object]bool{}, ""
+			default:
 				continue
 			}
-			sym := s.symbol(c, fd)
-			locals := r121Locals(c, fd)
 			// calls that are doors, with their positions
 			var doors []token.Pos
-			ast.Inspect(fd.Body, func(n ast.Node) bool {
+			ast.Inspect(body, func(n ast.Node) bool {
 				if call, ok := n.(*ast.CallExpr); ok {
 					if fn := r121Func(c, call.Fun); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == r121Mod+"pkg/internal/cycleguard" {
 						switch fn.Name() {
-						case "CheckEncode", "FindJSONLoop", "CheckDecode":
+						case "CheckEncode", "FindJSONLoop", "CheckDecode", "Check":
 							doors = append(doors, call.Pos())
 						}
 					}
@@ -289,7 +310,7 @@ func (s *r121Scanner) pkg(c *r121Checked) []r121Ref {
 				sel  *ast.SelectorExpr
 			}
 			calls := map[*ast.Ident]callInfo{} // callee ident -> its direct call
-			ast.Inspect(fd.Body, func(n ast.Node) bool {
+			ast.Inspect(body, func(n ast.Node) bool {
 				if call, ok := n.(*ast.CallExpr); ok {
 					switch fx := ast.Unparen(call.Fun).(type) {
 					case *ast.SelectorExpr:
@@ -300,7 +321,7 @@ func (s *r121Scanner) pkg(c *r121Checked) []r121Ref {
 				}
 				return true
 			})
-			ast.Inspect(fd.Body, func(n ast.Node) bool {
+			ast.Inspect(body, func(n ast.Node) bool {
 				id, ok := n.(*ast.Ident)
 				if !ok {
 					return true
@@ -325,7 +346,7 @@ func (s *r121Scanner) pkg(c *r121Checked) []r121Ref {
 				switch {
 				case r121Before(doors, id.Pos()):
 					ref.Verdict = "door"
-				case fd.Name.Name == "UnmarshalJSON" || fd.Name.Name == "UnmarshalText":
+				case name == "UnmarshalJSON" || name == "UnmarshalText":
 					// the decoder handed this method its receiver: what it
 					// holds was checked where the outer decode entered
 					ref.Verdict = "recv"
@@ -559,6 +580,7 @@ func (s *r121Scanner) marshaler(t types.Type) bool {
 
 type r121Row struct {
 	Symbol, Callee, Reason string
+	JSONv2                 bool // optional 4th column "jsonv2": the file exists only in a build with goexperiment.jsonv2
 	line                   int
 }
 
@@ -580,7 +602,7 @@ func r121ReadTable(t rlT) []r121Row {
 			t.Errorf("%s:%d: want symbol<TAB>callee<TAB>reason (the reason says why no caller value can be inside: at least 20 characters)", r121Table, i+1)
 			continue
 		}
-		rows = append(rows, r121Row{Symbol: c[0], Callee: c[1], Reason: c[2], line: i + 1})
+		rows = append(rows, r121Row{Symbol: c[0], Callee: c[1], Reason: c[2], JSONv2: len(c) > 3 && strings.TrimSpace(c[3]) == "jsonv2", line: i + 1})
 	}
 	return rows
 }
@@ -609,7 +631,7 @@ func r121Judge(refs []r121Ref, rows []r121Row) (violations []string, stale []str
 		violations = append(violations, fmt.Sprintf("%s:%d %s calls %s (%s): use the checked door (jsonstr.StdMarshal / StdUnmarshal / ..., or cycleguard.CheckEncode / CheckDecode before it) or add a row to %s", r.File, r.Line, r.Symbol, r.Callee, r.Detail, r121Table))
 	}
 	for _, row := range rows {
-		if !used[row.line] {
+		if !used[row.line] && !(row.JSONv2 && !jsontag.StdV2) {
 			stale = append(stale, fmt.Sprintf("%s:%d %s %s matches no reference that needs a row (checked by door or by type now, or gone)", r121Table, row.line, row.Symbol, row.Callee))
 		}
 	}

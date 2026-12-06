@@ -1,2 +1,31 @@
 # r121 json sinks: functions that call encoding/json on a value that cannot hold a caller value.
 # Columns: function symbol<TAB>callee<TAB>reason (why no caller value can be inside). Keyed by symbol, not line.
+pkg/internal/jsonexact.decodeNonFinite	json.Unmarshal	called only from decodeJS, which ran cycleguard.CheckDecode on the same target first
+pkg/internal/jsonrt.checkMarkers	json.Marshal	test-support engine of the registry round-trip tests: encodes and decodes values reflectfill builds from a Go type; never reachable from the SDK API
+pkg/internal/jsonrt.describe	json.Marshal	test-support engine of the registry round-trip tests: encodes and decodes values reflectfill builds from a Go type; never reachable from the SDK API
+pkg/internal/jsonrt.describe	json.Unmarshal	test-support engine of the registry round-trip tests: encodes and decodes values reflectfill builds from a Go type; never reachable from the SDK API
+pkg/internal/jsonrt.probe	json.Marshal	test-support engine of the registry round-trip tests: encodes and decodes values reflectfill builds from a Go type; never reachable from the SDK API
+pkg/internal/jsonrt.probe	json.Unmarshal	test-support engine of the registry round-trip tests: encodes and decodes values reflectfill builds from a Go type; never reachable from the SDK API
+pkg/internal/jsonrt.roundTrip	json.Marshal	test-support engine of the registry round-trip tests: encodes and decodes values reflectfill builds from a Go type; never reachable from the SDK API
+pkg/internal/jsonrt.roundTrip	json.Unmarshal	test-support engine of the registry round-trip tests: encodes and decodes values reflectfill builds from a Go type; never reachable from the SDK API
+pkg/internal/jsonrt.runCase	json.Marshal	test-support engine of the registry round-trip tests: encodes and decodes values reflectfill builds from a Go type; never reachable from the SDK API
+pkg/internal/tsfixture.(*Response).chunkStrings	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.(*WireServer).handle	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.Diff	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.GenerateContentToTS	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.Normalize	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.Run	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.StreamToTS	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.buildPrompt	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.evalJS	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.jsonRound	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.jsonString	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.jsonValue	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.normalizeRandomAssetRefs	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.runWireTest	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture.wireVideo	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture/anthropictools.ProviderTool	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/internal/tsfixture/anthropictools.ProviderTool	json.Unmarshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
+pkg/providerutils/jsonstr.delegate	json.Marshal	called only from omitEncode, whose entry marshalOmitting ran cycleguard.Check on the whole value first
+pkg/internal/zodlite.(*Issue).json	(*encoding/json.Encoder).Encode	encodes the issue code, expected / format names, values []string and the path segments (strings and integers) the validator itself built; no caller object is inside
+pkg/providerutils/jsonstr.mapKeyFromEncoder	json.Marshal	the one-entry probe map holds a key of a map the caller of marshalOmitting passed, which cycleguard.Check (map keys included) has walked first	jsonv2

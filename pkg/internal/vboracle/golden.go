@@ -2,11 +2,11 @@ package vboracle
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"math/rand"
 	"os"
 	"sort"
+
 )
 
 // WriteGolden runs every call over n plain generated values (no sharing, seed
@@ -43,7 +43,7 @@ func WriteGoldenMode(path string, n int, share bool, calls map[string]func(v any
 			case string:
 				text = o
 			default:
-				if b, merr := json.Marshal(out); merr == nil {
+				if b, merr := marshalChecked(out); merr == nil {
 					text = string(b)
 				} else {
 					text = fmt.Sprintf("unmarshalable %T", out)
