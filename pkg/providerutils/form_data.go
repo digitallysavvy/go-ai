@@ -3,6 +3,7 @@ package providerutils
 import (
 	"mime/multipart"
 	"net/textproto"
+	"strconv"
 	"strings"
 )
 
@@ -75,4 +76,59 @@ func WriteFormDataField(w *multipart.Writer, field, value string) error {
 	}
 	_, err = part.Write([]byte(formDataLinefeeds(value)))
 	return err
+}
+
+// WriteFormValue appends one value of TS convertToFormData(input, {useArrayBrackets}):
+//
+//   - nil (TS null / undefined) is skipped;
+//   - a list with one element is appended as a single value under key;
+//   - a longer list is appended element by element under key+"[]", or under
+//     key when useArrayBrackets is false (TS option; deepinfra passes false);
+//     an empty list appends nothing;
+//   - any other value is appended as FormData.append writes it, String(value):
+//     JS number text, "true", "null", "[object Object]", a nested list joined
+//     with ",". A Go int, int64 or float32 is the number it holds.
+//
+// Provider options reach here JSON-normalised (numbers are float64), as the
+// openai-compatible and deepinfra image edit paths build them.
+func WriteFormValue(w *multipart.Writer, key string, value interface{}, useArrayBrackets bool) error {
+	var list []interface{}
+	switch v := value.(type) {
+	case nil:
+		return nil
+	case []interface{}:
+		list = v
+	case []string:
+		list = make([]interface{}, len(v))
+		for i, s := range v {
+			list[i] = s
+		}
+	default:
+		return WriteFormDataField(w, key, formValueString(value))
+	}
+	if len(list) == 1 {
+		return WriteFormDataField(w, key, formValueString(list[0]))
+	}
+	name := key
+	if useArrayBrackets {
+		name = key + "[]"
+	}
+	for _, e := range list {
+		if err := WriteFormDataField(w, name, formValueString(e)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func formValueString(value interface{}) string {
+	switch v := value.(type) {
+	case int:
+		return strconv.Itoa(v)
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case float32:
+		return JSNumberString(float64(v))
+	}
+	return JSString(value)
 }

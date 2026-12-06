@@ -7,11 +7,9 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
-	"io"
 	"mime/multipart"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
-	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -32,7 +30,7 @@ func (s *SkillsAPI) UploadSkill(ctx context.Context, opts types.UploadSkillOptio
 		if err != nil {
 			return nil, err
 		}
-		content, err := inlineFileBytes(file.Data)
+		content, err := providerutils.InlineFileBytes(file.Data)
 		if err != nil {
 			return nil, err
 		}
@@ -161,28 +159,6 @@ func derefString(s *string) string {
 		return ""
 	}
 	return *s
-}
-
-// inlineFileBytes is TS convertInlineFileDataToUint8Array: stream data is
-// not supported, so the stream is released unread and the call fails with
-// UnsupportedFunctionalityError('streaming file upload').
-func inlineFileBytes(data types.FileData) ([]byte, error) {
-	switch data.Type {
-	case types.FileDataTypeStream:
-		if closer, ok := data.Stream.(io.Closer); ok {
-			_ = closer.Close()
-		}
-		return nil, &providererrors.UnsupportedFunctionalityError{Functionality: "streaming file upload"}
-	case types.FileDataTypeData:
-		if data.DataString != "" {
-			return types.DecodeFileDataString(data.DataString)
-		}
-		return data.Data, nil
-	case types.FileDataTypeText:
-		return []byte(data.Text), nil
-	default:
-		return nil, fmt.Errorf("unsupported file data type %q", data.Type)
-	}
 }
 
 func chooseFilename(filename string) string {

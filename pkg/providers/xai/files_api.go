@@ -127,7 +127,7 @@ func (f *FilesAPI) UploadFile(ctx context.Context, opts types.UploadFileOptions)
 	if opts.Data.Type == types.FileDataTypeStream {
 		content = opts.Data.Stream
 	} else {
-		fileBytes, ferr := inlineFileBytes(opts.Data)
+		fileBytes, ferr := providerutils.InlineFileBytes(opts.Data)
 		if ferr != nil {
 			return nil, ferr
 		}
@@ -402,20 +402,6 @@ func xaiUnixSecondsMetadataValue(v float64) interface{} {
 		return int64(v)
 	}
 	return v
-}
-
-func inlineFileBytes(data types.FileData) ([]byte, error) {
-	switch data.Type {
-	case types.FileDataTypeData:
-		if data.DataString != "" {
-			return types.DecodeFileDataString(data.DataString)
-		}
-		return data.Data, nil
-	case types.FileDataTypeText:
-		return []byte(data.Text), nil
-	default:
-		return nil, fmt.Errorf("unsupported file data type %q", data.Type)
-	}
 }
 
 func chooseFilename(filename string) string {

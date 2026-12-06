@@ -11,7 +11,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
-	"github.com/digitallysavvy/go-ai/pkg/internal/imageutil"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -256,7 +255,7 @@ func encodeImageFile(f *provider.ImageFile) (string, error) {
 		return f.URL, nil
 	}
 	if f.Type == "file" {
-		return imageutil.ConvertToDataURI(f.Data, f.MediaType), nil
+		return providerutils.ImageFileToDataURI(*f, ""), nil
 	}
 	return "", fmt.Errorf("bytedance: unsupported image file type: %s", f.Type)
 }

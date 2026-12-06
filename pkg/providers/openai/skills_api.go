@@ -31,7 +31,7 @@ func (s *SkillsAPI) UploadSkill(ctx context.Context, opts types.UploadSkillOptio
 		if err != nil {
 			return nil, err
 		}
-		content, err := inlineFileBytes(file.Data)
+		content, err := providerutils.InlineFileBytes(file.Data)
 		if err != nil {
 			return nil, err
 		}

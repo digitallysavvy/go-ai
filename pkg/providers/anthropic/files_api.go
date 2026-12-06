@@ -26,7 +26,7 @@ type FilesAPI struct {
 func (f *FilesAPI) UploadFile(ctx context.Context, opts types.UploadFileOptions) (*types.UploadFileResult, error) {
 	// TS convertInlineFileDataToUint8Array: stream data is released unread
 	// and rejected.
-	content, err := inlineFileBytes(opts.Data)
+	content, err := providerutils.InlineFileBytes(opts.Data)
 	if err != nil {
 		return nil, err
 	}

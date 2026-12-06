@@ -378,23 +378,18 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 	return body, headers, warnings, nil
 }
 
-// toolNameMapping maps provider tool names (e.g. "code_execution") to the
-// custom names the caller used for the provider tool (TS createToolNameMapping).
-type toolNameMapping map[string]string
-
-func newToolNameMapping(tools []types.Tool) toolNameMapping {
-	mapping := toolNameMapping{}
+// newToolNameMapping is TS createToolNameMapping with the Google
+// providerToolNames table (only google.code_execution has a name): a Go tool
+// counts only as a provider tool (Type "provider" with a ProviderID), as TS
+// checks tool.type === 'provider'.
+func newToolNameMapping(tools []types.Tool) *providerutils.ToolNameMapping {
+	var provider []types.Tool
 	for _, t := range tools {
-		if t.Type == "provider" && t.ProviderID == "google.code_execution" && t.Name != "" {
-			mapping["code_execution"] = t.Name
+		if t.Type == "provider" && t.ProviderID != "" {
+			provider = append(provider, t)
 		}
 	}
-	return mapping
-}
-
-func (m toolNameMapping) toCustomToolName(providerToolName string) string {
-	if name, ok := m[providerToolName]; ok {
-		return name
-	}
-	return providerToolName
+	return providerutils.NewToolNameMapping(provider, func(id string) (string, bool) {
+		return "code_execution", id == "google.code_execution"
+	})
 }

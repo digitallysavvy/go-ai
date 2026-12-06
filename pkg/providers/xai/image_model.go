@@ -2,7 +2,6 @@ package xai
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -461,14 +460,14 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions, provO
 	if hasFiles {
 		if len(opts.Files) == 1 {
 			body["image"] = map[string]interface{}{
-				"url":  m.convertImageFileToDataURI(opts.Files[0]),
+				"url":  providerutils.ImageFileToDataURI(opts.Files[0], "image/png"),
 				"type": "image_url",
 			}
 		} else {
 			images := make([]map[string]interface{}, 0, len(opts.Files))
 			for _, f := range opts.Files {
 				images = append(images, map[string]interface{}{
-					"url":  m.convertImageFileToDataURI(f),
+					"url":  providerutils.ImageFileToDataURI(f, "image/png"),
 					"type": "image_url",
 				})
 			}
@@ -479,22 +478,6 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions, provO
 	// mask is not supported by the xAI image API — omitted intentionally.
 
 	return body
-}
-
-// convertImageFileToDataURI converts an ImageFile to a data URI
-func (m *ImageModel) convertImageFileToDataURI(file provider.ImageFile) string {
-	if file.Type == "url" {
-		return file.URL
-	}
-
-	// Convert binary data to base64 data URL
-	base64Data := base64.StdEncoding.EncodeToString(file.Data)
-	mediaType := file.MediaType
-	if mediaType == "" {
-		mediaType = "image/png"
-	}
-
-	return fmt.Sprintf("data:%s;base64,%s", mediaType, base64Data)
 }
 
 // checkUnsupportedOptions checks for unsupported options and generates warnings

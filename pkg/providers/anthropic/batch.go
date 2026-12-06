@@ -607,7 +607,7 @@ func findAliasedAnthropicProviderTool(tools []types.Tool, toolsetNames map[strin
 // ("anthropic.bash_20250124" sent as "bash").
 func batchCustomToolNames(tools []types.Tool) map[string]string {
 	var out map[string]string
-	for wire, name := range newAnthropicToolNames(tools).toCustom {
+	for wire, name := range newAnthropicToolNames(tools).customNames() {
 		if wire == name {
 			continue
 		}

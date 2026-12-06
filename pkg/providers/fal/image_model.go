@@ -17,7 +17,6 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
-	"github.com/digitallysavvy/go-ai/pkg/internal/imageutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -145,13 +144,6 @@ func falImageSize(width, height interface{}) *jsonorder.Object {
 	o.Set("width", width)
 	o.Set("height", height)
 	return o
-}
-
-func falFileToDataURI(f provider.ImageFile) string {
-	if f.Type == "url" {
-		return f.URL
-	}
-	return imageutil.ConvertToDataURI(f.Data, f.MediaType)
 }
 
 // falSnakeToCamel lists the deprecated snake_case provider options in the
@@ -430,11 +422,11 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (*jsonord
 		if falOpts["useMultipleImages"] == true {
 			urls := make([]string, len(opts.Files))
 			for i, f := range opts.Files {
-				urls[i] = falFileToDataURI(f)
+				urls[i] = providerutils.ImageFileToDataURI(f, "")
 			}
 			body.Set("image_urls", urls)
 		} else {
-			body.Set("image_url", falFileToDataURI(opts.Files[0]))
+			body.Set("image_url", providerutils.ImageFileToDataURI(opts.Files[0], ""))
 			if len(opts.Files) > 1 {
 				warnings = append(warnings, types.Warning{
 					Type: "other",
@@ -447,7 +439,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (*jsonord
 	}
 
 	if opts.Mask != nil {
-		body.Set("mask_url", falFileToDataURI(*opts.Mask))
+		body.Set("mask_url", providerutils.ImageFileToDataURI(*opts.Mask, ""))
 	}
 
 	if len(deprecated) > 0 {

@@ -22,7 +22,7 @@ func TestConvertResponse_ThoughtFlaggedNonTextPartsAreKept(t *testing.T) {
 	]}}]}`), &resp); err != nil {
 		t.Fatal(err)
 	}
-	result := m.convertResponseFull(resp, toolNameMapping{}, "", nil)
+	result := m.convertResponseFull(resp, nil, "", nil)
 	if len(result.Content) != 4 {
 		t.Fatalf("content = %#v, want reasoning + 3 tool calls", result.Content)
 	}

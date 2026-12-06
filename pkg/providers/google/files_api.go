@@ -82,7 +82,7 @@ func (f *FilesAPI) UploadFile(ctx context.Context, opts types.UploadFileOptions)
 		}
 		return nil, &providererrors.UnsupportedFunctionalityError{Functionality: "streaming file upload"}
 	}
-	content, err := inlineFileBytes(opts.Data)
+	content, err := providerutils.InlineFileBytes(opts.Data)
 	if err != nil {
 		return nil, err
 	}
@@ -360,20 +360,6 @@ func (r *googleFileResource) UnmarshalJSON(b []byte) error {
 func (r *googleFileResource) nonNull(key string) bool {
 	raw, ok := r.wire[key]
 	return ok && string(raw) != "null"
-}
-
-func inlineFileBytes(data types.FileData) ([]byte, error) {
-	switch data.Type {
-	case types.FileDataTypeData:
-		if data.DataString != "" {
-			return types.DecodeFileDataString(data.DataString)
-		}
-		return data.Data, nil
-	case types.FileDataTypeText:
-		return []byte(data.Text), nil
-	default:
-		return nil, fmt.Errorf("unsupported file data type %q", data.Type)
-	}
 }
 
 // googleFilePath path-encodes a provider-returned file resource name before it

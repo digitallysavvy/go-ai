@@ -13,7 +13,7 @@ import (
 func TestStreamCloseContract(t *testing.T) {
 	streamcontract.Run(t, "stream", func(t *testing.T) streamcontract.Subject {
 		body, _, release := streamcontract.PipeBody()
-		s := newStream(body, Config{}, toolNameMapping{}, nil, "m")
+		s := newStream(body, Config{}, nil, nil, "m")
 		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Release: release}
 	})
 }

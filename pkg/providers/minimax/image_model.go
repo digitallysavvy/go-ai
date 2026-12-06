@@ -11,7 +11,6 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
-	"github.com/digitallysavvy/go-ai/pkg/internal/imageutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -185,7 +184,7 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 		path = "/images/edits"
 		images := make([]interface{}, 0, len(opts.Files))
 		for _, file := range opts.Files {
-			images = append(images, map[string]interface{}{"image_url": minimaxImageFileToDataURI(file)})
+			images = append(images, map[string]interface{}{"image_url": providerutils.ImageFileToDataURI(file, "")})
 		}
 		body["images"] = images
 	} else if v, ok := options["disablePromptEnhanced"]; ok {
@@ -356,15 +355,6 @@ func pickKeys(v interface{}, path string, keys map[string][]string) interface{} 
 		out[key] = value
 	}
 	return out
-}
-
-// minimaxImageFileToDataURI is TS convertImageModelFileToDataUri: a URL is
-// passed through and inline data becomes a data URI.
-func minimaxImageFileToDataURI(file provider.ImageFile) string {
-	if file.Type == "url" {
-		return file.URL
-	}
-	return imageutil.ConvertToDataURI(file.Data, file.MediaType)
 }
 
 // minimaxImageErrorSchema is minimaxImageErrorSchema ({error: {message:

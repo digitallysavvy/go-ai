@@ -77,7 +77,7 @@ type stream struct {
 
 	// tnm maps provider tool names (e.g. "code_execution") to caller-chosen
 	// custom names, mirroring TS createToolNameMapping.
-	tnm toolNameMapping
+	tnm *providerutils.ToolNameMapping
 
 	// httpHeaders/modelID feed the single response-metadata chunk emitted on
 	// the first SSE event (previously done by an external
@@ -143,7 +143,7 @@ type activeStreamingToolCall struct {
 // newStream creates a stream with the given reader and provider configuration.
 // httpHeaders/modelID are used for the single response-metadata chunk; both
 // may be zero-valued (e.g. in tests constructing the stream directly).
-func newStream(reader io.ReadCloser, cfg Config, tnm toolNameMapping, httpHeaders http.Header, modelID string) *stream {
+func newStream(reader io.ReadCloser, cfg Config, tnm *providerutils.ToolNameMapping, httpHeaders http.Header, modelID string) *stream {
 	return &stream{
 		reader:       reader,
 		parser:       streaming.NewSSEParser(reader),
@@ -718,7 +718,7 @@ func (s *stream) processNonFuncPart(part Part) {
 				Type: provider.ChunkTypeToolCall,
 				ToolCall: &types.ToolCall{
 					ID:               toolCallID,
-					ToolName:         s.tnm.toCustomToolName("code_execution"),
+					ToolName:         s.tnm.ToCustomToolName("code_execution"),
 					Arguments:        map[string]interface{}{"code": part.ExecutableCode.Code, "language": part.ExecutableCode.Language},
 					RawArguments:     executableCodeInput(part.ExecutableCode.Language, part.ExecutableCode.Code),
 					ProviderExecuted: true,
@@ -741,7 +741,7 @@ func (s *stream) processNonFuncPart(part Part) {
 				Type: provider.ChunkTypeToolResult,
 				ToolResult: &types.ToolResult{
 					ToolCallID: toolCallID,
-					ToolName:   s.tnm.toCustomToolName("code_execution"),
+					ToolName:   s.tnm.ToCustomToolName("code_execution"),
 					Result: map[string]interface{}{
 						"outcome": part.CodeExecutionResult.Outcome,
 						"output":  part.CodeExecutionResult.Output,

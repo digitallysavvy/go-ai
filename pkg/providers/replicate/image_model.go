@@ -17,7 +17,6 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
-	"github.com/digitallysavvy/go-ai/pkg/internal/imageutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -156,14 +155,6 @@ func (m *ImageModel) SupportsMaskInputs() *bool {
 		return &f
 	}
 	return nil
-}
-
-// imageFileToDataURI mirrors TS convertImageModelFileToDataUri.
-func imageFileToDataURI(f provider.ImageFile) string {
-	if f.Type == "url" {
-		return f.URL
-	}
-	return imageutil.ConvertToDataURI(f.Data, f.MediaType)
 }
 
 // DoGenerate performs image generation (TS ReplicateImageModel#doGenerate).
@@ -339,7 +330,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (map[stri
 				if i > 0 {
 					key = fmt.Sprintf("input_image_%d", i+1)
 				}
-				input[key] = imageFileToDataURI(opts.Files[i])
+				input[key] = providerutils.ImageFileToDataURI(opts.Files[i], "")
 			}
 			if len(opts.Files) > maxFlux2InputImages {
 				warnings = append(warnings, types.Warning{
@@ -348,7 +339,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (map[stri
 				})
 			}
 		} else {
-			input["image"] = imageFileToDataURI(opts.Files[0])
+			input["image"] = providerutils.ImageFileToDataURI(opts.Files[0], "")
 			if len(opts.Files) > 1 {
 				warnings = append(warnings, types.Warning{
 					Type:    "other",
@@ -365,7 +356,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (map[stri
 				Message: "Flux-2 models do not support mask input. The mask will be ignored.",
 			})
 		} else {
-			input["mask"] = imageFileToDataURI(*opts.Mask)
+			input["mask"] = providerutils.ImageFileToDataURI(*opts.Mask, "")
 		}
 	}
 

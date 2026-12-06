@@ -1,4 +1,4 @@
-package replicate
+package providerutils
 
 import (
 	"testing"
@@ -6,14 +6,14 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-// imageFileToDataURI is the Replicate copy of TS convertImageModelFileToDataUri.
+// ImageFileToDataURI is TS convertImageModelFileToDataUri.
 // provider.ImageFile.Data holds raw bytes, so TS "base64 string files" (which
 // pass an already-encoded string through) have no Go shape; the byte cases
 // below cover the data URI it builds.
 
 // TS: packages/provider-utils/src/convert-image-model-file-to-data-uri.test.ts :: convertImageModelFileToDataUri() > URL files > should return the URL as-is for URL type files
 func TestTSConvertImageModelFileToDataURIURLAsIs(t *testing.T) {
-	got := imageFileToDataURI(provider.ImageFile{Type: "url", URL: "https://example.com/image.png"})
+	got := ImageFileToDataURI(provider.ImageFile{Type: "url", URL: "https://example.com/image.png"}, "")
 	if got != "https://example.com/image.png" {
 		t.Fatalf("got %q", got)
 	}
@@ -22,7 +22,7 @@ func TestTSConvertImageModelFileToDataURIURLAsIs(t *testing.T) {
 // TS: packages/provider-utils/src/convert-image-model-file-to-data-uri.test.ts :: convertImageModelFileToDataUri() > URL files > should handle URLs with query parameters
 func TestTSConvertImageModelFileToDataURIURLWithQuery(t *testing.T) {
 	const u = "https://example.com/image.png?width=100&height=200"
-	if got := imageFileToDataURI(provider.ImageFile{Type: "url", URL: u}); got != u {
+	if got := ImageFileToDataURI(provider.ImageFile{Type: "url", URL: u}, ""); got != u {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -44,9 +44,25 @@ func TestTSConvertImageModelFileToDataURIBytes(t *testing.T) {
 		{"should handle different media types with Uint8Array", hello, "image/webp", "data:image/webp;base64,SGVsbG8="},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := imageFileToDataURI(provider.ImageFile{Type: "file", MediaType: tc.mediaType, Data: tc.data}); got != tc.want {
+			if got := ImageFileToDataURI(provider.ImageFile{Type: "file", MediaType: tc.mediaType, Data: tc.data}, ""); got != tc.want {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// The Go-only fallback for a file with no media type (fireworks, togetherai and
+// xai pass "image/png"; every other provider passes "" and keeps the TS text).
+func TestImageFileToDataURIFallbackMediaType(t *testing.T) {
+	f := provider.ImageFile{Type: "file", Data: []byte{72, 101, 108, 108, 111}}
+	if got := ImageFileToDataURI(f, "image/png"); got != "data:image/png;base64,SGVsbG8=" {
+		t.Fatalf("fallback: got %q", got)
+	}
+	if got := ImageFileToDataURI(f, ""); got != "data:;base64,SGVsbG8=" {
+		t.Fatalf("no fallback: got %q", got)
+	}
+	f.MediaType = "image/webp"
+	if got := ImageFileToDataURI(f, "image/png"); got != "data:image/webp;base64,SGVsbG8=" {
+		t.Fatalf("set type wins: got %q", got)
 	}
 }

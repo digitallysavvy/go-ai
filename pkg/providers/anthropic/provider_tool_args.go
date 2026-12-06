@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"strings"
 
@@ -149,33 +150,29 @@ func restoreProviderToolOptions(t types.Tool) (types.Tool, error) {
 // after its id ("anthropic.bash_20250124"). TS switches on tool.id and lets
 // the caller choose the name (the tools record key), so a provider tool
 // renamed to, for example, "bash" is still that provider tool.
-func ProviderToolID(t types.Tool) string {
-	if t.Type == types.ToolTypeProviderDefined && t.ProviderID != "" {
-		return t.ProviderID
-	}
-	return t.Name
-}
+func ProviderToolID(t types.Tool) string { return providerutils.ProviderToolID(t) }
 
 // anthropicToolNames mirrors the TS createToolNameMapping with the Anthropic
 // providerToolNames table, plus getAnthropicToolsetNames: custom tool names
 // (the tool Name) of the provider tools in the request map to and from their
 // Anthropic wire names, found by tool id.
 type anthropicToolNames struct {
-	toProvider map[string]string
-	toCustom   map[string]string
-	toolsets   map[string]string
+	mapping  *providerutils.ToolNameMapping
+	toolsets map[string]string
+}
+
+// anthropicWireToolName is the providerToolNames table of the TS Anthropic
+// provider: a tool id whose Anthropic wire name differs from the id.
+func anthropicWireToolName(id string) (string, bool) {
+	wire := prompt.AnthropicProviderToolName(id)
+	return wire, wire != id
 }
 
 func newAnthropicToolNames(tools []types.Tool) anthropicToolNames {
-	n := anthropicToolNames{toProvider: map[string]string{}, toCustom: map[string]string{}, toolsets: map[string]string{}}
+	n := anthropicToolNames{mapping: providerutils.NewToolNameMapping(tools, anthropicWireToolName), toolsets: map[string]string{}}
 	for _, t := range tools {
-		id := ProviderToolID(t)
-		if id == "anthropic.computer_toolset_20260801" {
+		if ProviderToolID(t) == "anthropic.computer_toolset_20260801" {
 			n.toolsets[t.Name] = "computer"
-		}
-		if wire := prompt.AnthropicProviderToolName(id); wire != id {
-			n.toProvider[t.Name] = wire
-			n.toCustom[wire] = t.Name
 		}
 	}
 	return n
@@ -185,7 +182,7 @@ func newAnthropicToolNames(tools []types.Tool) anthropicToolNames {
 // tools not in the request fall back to the id table, so history that names
 // a provider tool by its id ("anthropic.bash_20250124") still converts.
 func (n anthropicToolNames) providerName(name string) string {
-	if wire, ok := n.toProvider[name]; ok {
+	if wire := n.mapping.ToProviderToolName(name); wire != name {
 		return wire
 	}
 	return prompt.AnthropicProviderToolName(name)
@@ -193,12 +190,7 @@ func (n anthropicToolNames) providerName(name string) string {
 
 // customNames is the wire name -> custom name map the response parsers use
 // (nil when no provider tool is mapped).
-func (n anthropicToolNames) customNames() map[string]string {
-	if len(n.toCustom) == 0 {
-		return nil
-	}
-	return n.toCustom
-}
+func (n anthropicToolNames) customNames() map[string]string { return n.mapping.CustomToolNames() }
 
 // PreparedProviderTools is the part of the Anthropic tool preparation a host
 // that forwards Anthropic provider tools through another API uses (TS
