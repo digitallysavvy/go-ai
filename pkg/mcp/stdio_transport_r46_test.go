@@ -110,14 +110,19 @@ func TestStdioTransportCloseReapsChildAndStopsStderrCopy(t *testing.T) {
 		t.Fatal("child never started")
 	}
 	cmd := transport.cmd
+	// os/exec starts the copy goroutine in cmd.Start, but it has no
+	// writerDescriptor frame until it has been scheduled: wait, bounded, for
+	// one that is new since the snapshot instead of reading one dump.
 	mine := map[int]bool{}
-	for id := range r46ExecCopyGoroutines() {
-		if _, old := before[id]; !old {
-			mine[id] = true
+	if !waitFor(10*time.Second, func() bool {
+		for id := range r46ExecCopyGoroutines() {
+			if _, old := before[id]; !old {
+				mine[id] = true
+			}
 		}
-	}
-	if len(mine) == 0 {
-		t.Fatal("precondition: no os/exec stderr copy goroutine of this transport before Close")
+		return len(mine) > 0
+	}) {
+		t.Fatal("precondition: no os/exec stderr copy goroutine of this transport appeared within 10s")
 	}
 	if err := transport.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
