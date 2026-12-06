@@ -28,40 +28,62 @@ func (p *r88toolsResourceValidator) ValidateResourceURL(_ context.Context, def, 
 // oauth.test.ts "resource selection".
 func TestR88toolsSelectResourceURLWithoutMetadata(t *testing.T) {
 	ctx := context.Background()
-	got, err := SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server?tenant=1#fragment", newFakeOAuthProvider(), nil)
-	if err != nil || got == nil || got.String() != "https://api.example.com/mcp-server?tenant=1" {
-		t.Fatalf("got %v, %v", got, err)
-	}
-	got, err = SelectOAuthResourceURL(ctx, "https://api.example.com", newFakeOAuthProvider(), nil)
-	if err != nil || got == nil || resourceURLStripSlash(got) != "https://api.example.com" {
-		t.Fatalf("got %v, %v", got, err)
-	}
+	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses $resource without metadata
+	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses https://api.example.com/mcp-server?tenant=1 without metadata
+	t.Run("uses https://api.example.com/mcp-server?tenant=1 without metadata", func(t *testing.T) {
+		got, err := SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server?tenant=1#fragment", newFakeOAuthProvider(), nil)
+		if err != nil || got == nil || got.String() != "https://api.example.com/mcp-server?tenant=1" {
+			t.Fatalf("got %v, %v", got, err)
+		}
+	})
+	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses https://api.example.com/ without metadata
+	t.Run("uses https://api.example.com/ without metadata", func(t *testing.T) {
+		got, err := SelectOAuthResourceURL(ctx, "https://api.example.com", newFakeOAuthProvider(), nil)
+		if err != nil || got == nil || resourceURLStripSlash(got) != "https://api.example.com" {
+			t.Fatalf("got %v, %v", got, err)
+		}
+	})
 
 	for _, md := range []*OAuthProtectedResourceMetadata{nil, {Resource: "https://api.example.com"}} {
-		p := &r88toolsResourceValidator{fakeOAuthProvider: newFakeOAuthProvider()}
-		got, err := SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server?tenant=1#fragment", p, md)
-		if err != nil || got == nil || got.String() != "https://api.example.com/mcp-server?tenant=1" {
-			t.Fatalf("metadata %v: got %v, %v", md, got, err)
-		}
-		want := ""
+		name := "undefined"
 		if md != nil {
-			want = md.Resource
+			name = `{"resource":"https://api.example.com"}`
 		}
-		if p.gotDefault != "https://api.example.com/mcp-server?tenant=1" || p.gotConfigured != want {
-			t.Fatalf("validator args %q / %q", p.gotDefault, p.gotConfigured)
-		}
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses the canonical resource when custom validation returns undefined (metadata: %j)
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses the canonical resource when custom validation returns undefined (metadata: undefined)
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses the canonical resource when custom validation returns undefined (metadata: {"resource":"https://api.example.com"})
+		t.Run("uses the canonical resource when custom validation returns undefined (metadata: "+name+")", func(t *testing.T) {
+			p := &r88toolsResourceValidator{fakeOAuthProvider: newFakeOAuthProvider()}
+			got, err := SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server?tenant=1#fragment", p, md)
+			if err != nil || got == nil || got.String() != "https://api.example.com/mcp-server?tenant=1" {
+				t.Fatalf("metadata %v: got %v, %v", md, got, err)
+			}
+			want := ""
+			if md != nil {
+				want = md.Resource
+			}
+			if p.gotDefault != "https://api.example.com/mcp-server?tenant=1" || p.gotConfigured != want {
+				t.Fatalf("validator args %q / %q", p.gotDefault, p.gotConfigured)
+			}
+		})
 	}
 
-	p := &r88toolsResourceValidator{fakeOAuthProvider: newFakeOAuthProvider(), result: "https://custom-resource.example.com/mcp"}
-	got, err = SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server", p, nil)
-	if err != nil || got.String() != "https://custom-resource.example.com/mcp" {
-		t.Fatalf("custom: got %v, %v", got, err)
-	}
-	rejected := errors.New("Resource rejected")
-	p = &r88toolsResourceValidator{fakeOAuthProvider: newFakeOAuthProvider(), err: rejected}
-	if _, err := SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server", p, nil); err != rejected {
-		t.Fatalf("err = %v, want the validator's error", err)
-	}
+	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses a resource returned by custom validation
+	t.Run("uses a resource returned by custom validation", func(t *testing.T) {
+		p := &r88toolsResourceValidator{fakeOAuthProvider: newFakeOAuthProvider(), result: "https://custom-resource.example.com/mcp"}
+		got, err := SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server", p, nil)
+		if err != nil || got.String() != "https://custom-resource.example.com/mcp" {
+			t.Fatalf("custom: got %v, %v", got, err)
+		}
+	})
+	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > propagates custom resource validation errors
+	t.Run("propagates custom resource validation errors", func(t *testing.T) {
+		rejected := errors.New("Resource rejected")
+		p := &r88toolsResourceValidator{fakeOAuthProvider: newFakeOAuthProvider(), err: rejected}
+		if _, err := SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server", p, nil); err != rejected {
+			t.Fatalf("err = %v, want the validator's error", err)
+		}
+	})
 }
 
 const r88toolsASMetadataJSON = `{
@@ -114,7 +136,8 @@ func TestR88toolsCanonicalResourceWithoutPRM(t *testing.T) {
 		TokenEndpoint: "https://api.example.com/token",
 	}
 
-	t.Run("authorization", func(t *testing.T) {
+	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > includes the canonical resource in authorization when Protected Resource Metadata is not present
+	t.Run("includes the canonical resource in authorization when Protected Resource Metadata is not present", func(t *testing.T) {
 		c := &r88toolsCaptured{}
 		p := newFakeOAuthProvider()
 		p.clientInfo = &OAuthClientInformation{ClientID: "client"}
@@ -129,7 +152,8 @@ func TestR88toolsCanonicalResourceWithoutPRM(t *testing.T) {
 		}
 	})
 
-	t.Run("exchange", func(t *testing.T) {
+	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > includes the canonical resource in token exchange when Protected Resource Metadata is not present
+	t.Run("includes the canonical resource in token exchange when Protected Resource Metadata is not present", func(t *testing.T) {
 		c := &r88toolsCaptured{}
 		p := newFakeOAuthProvider()
 		p.clientInfo = &OAuthClientInformation{ClientID: "client"}
@@ -147,7 +171,8 @@ func TestR88toolsCanonicalResourceWithoutPRM(t *testing.T) {
 		}
 	})
 
-	t.Run("refresh", func(t *testing.T) {
+	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > includes the canonical resource in token refresh when Protected Resource Metadata is not present
+	t.Run("includes the canonical resource in token refresh when Protected Resource Metadata is not present", func(t *testing.T) {
 		c := &r88toolsCaptured{}
 		p := newFakeOAuthProvider()
 		p.clientInfo = &OAuthClientInformation{ClientID: "client"}
@@ -199,12 +224,15 @@ func (p *r88toolsIneffectiveInvalidator) InvalidateCredentials(context.Context, 
 
 // oauth.test.ts "does not save a new binding when token invalidation is
 // missing / ineffective".
+// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > does not save a new binding when token invalidation is %s
 func TestR88toolsUnboundTokenThatCannotBeCleared(t *testing.T) {
 	for name, wrap := range map[string]func(*fakeOAuthProvider) OAuthClientProvider{
 		"missing":     func(f *fakeOAuthProvider) OAuthClientProvider { return r88toolsNoInvalidator{f} },
 		"ineffective": func(f *fakeOAuthProvider) OAuthClientProvider { return &r88toolsIneffectiveInvalidator{f} },
 	} {
-		t.Run(name, func(t *testing.T) {
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > does not save a new binding when token invalidation is missing
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > does not save a new binding when token invalidation is ineffective
+		t.Run("does not save a new binding when token invalidation is "+name, func(t *testing.T) {
 			c := &r88toolsCaptured{}
 			f := newFakeOAuthProvider()
 			f.tokens = &OAuthTokens{AccessToken: "test-access", RefreshToken: "test-refresh", TokenType: "Bearer"}
