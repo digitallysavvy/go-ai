@@ -388,13 +388,11 @@ func TestTSHTTPTransportSendsCustomHeadersWithAllRequests(t *testing.T) {
 
 // TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should deduplicate OAuth refresh when inbound SSE and initialize both get 401
 func TestTSHTTPTransportDeduplicatesOAuthRefreshOnInboundSSEAndInitialize(t *testing.T) {
-	// The TS test serves its metadata from http://localhost:4000; Go refuses
-	// loopback OAuth metadata URLs, so the same flow runs on an https host.
 	provider := newFakeOAuthProvider()
 	provider.clientInfo = &OAuthClientInformation{ClientID: "test-client"}
 	provider.tokens = &OAuthTokens{
 		AccessToken: "expired-access-token", RefreshToken: "rotating-refresh-token",
-		Issuer: "https://auth.example.com", AuthorizationServer: "https://auth.example.com/", TokenEndpoint: "https://auth.example.com/token",
+		Issuer: "http://localhost:4000", AuthorizationServer: "http://localhost:4000/", TokenEndpoint: "http://localhost:4000/token",
 	}
 	gate := make(chan struct{})
 	var mu sync.Mutex
@@ -416,7 +414,7 @@ func TestTSHTTPTransportDeduplicatesOAuthRefreshOnInboundSSEAndInitialize(t *tes
 					}
 				}
 				mu.Unlock()
-				return tsResp(401, "", "", "WWW-Authenticate", `Bearer resource_metadata="https://auth.example.com/.well-known/oauth-protected-resource"`), nil
+				return tsResp(401, "", "", "WWW-Authenticate", `Bearer resource_metadata="http://localhost:4000/.well-known/oauth-protected-resource"`), nil
 			}
 			if c.Method == http.MethodGet {
 				return tsResp(405, "", ""), nil
@@ -426,9 +424,9 @@ func TestTSHTTPTransportDeduplicatesOAuthRefreshOnInboundSSEAndInitialize(t *tes
 			}
 			return tsJSONRPCResp(c.rpcID(), `{"protocolVersion":"`+LatestLegacyProtocolVersion+`","capabilities":{},"serverInfo":{"name":"test-server","version":"1.0.0"}}`), nil
 		case strings.HasSuffix(req.URL.Path, "/.well-known/oauth-protected-resource"):
-			return jsonResponse(200, `{"resource":"https://auth.example.com/mcp","authorization_servers":["https://auth.example.com"]}`), nil
+			return jsonResponse(200, `{"resource":"http://localhost:4000/mcp","authorization_servers":["http://localhost:4000"]}`), nil
 		case strings.HasSuffix(req.URL.Path, "/.well-known/oauth-authorization-server"):
-			return jsonResponse(200, oauthFlowASMetadataJSON), nil
+			return jsonResponse(200, `{"issuer":"http://localhost:4000","authorization_endpoint":"http://localhost:4000/authorize","token_endpoint":"http://localhost:4000/token","response_types_supported":["code"],"code_challenge_methods_supported":["S256"],"grant_types_supported":["refresh_token"],"token_endpoint_auth_methods_supported":["none"]}`), nil
 		case req.URL.Path == "/token":
 			mu.Lock()
 			refreshes++
@@ -440,7 +438,7 @@ func TestTSHTTPTransportDeduplicatesOAuthRefreshOnInboundSSEAndInitialize(t *tes
 		return tsResp(404, "", ""), nil
 	}
 	tr := NewHTTPTransport(HTTPTransportConfig{
-		URL: "https://auth.example.com/mcp", InitialProtocolVersion: LatestLegacyProtocolVersion,
+		URL: "http://localhost:4000/mcp", InitialProtocolVersion: LatestLegacyProtocolVersion,
 		HTTPClient: f.client(), AuthHTTPClient: f.client(), AuthProvider: provider,
 	})
 	client := NewMCPClient(tr, MCPClientConfig{ProtocolVersionDiscovery: tsNoDiscovery()})
@@ -457,6 +455,11 @@ func TestTSHTTPTransportDeduplicatesOAuthRefreshOnInboundSSEAndInitialize(t *tes
 				t.Fatalf("refresh requests while blocked = %d, want 1", n)
 			}
 			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("Connect ended before the shared refresh was requested: %v", err)
+		default:
 		}
 		runtimeGosched()
 	}
