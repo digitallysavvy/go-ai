@@ -97,8 +97,12 @@ type expect struct {
 // repText is the text the contract gives for a fault of kind k.
 func repText(k fk) string {
 	switch k {
-	case fkGoexit:
+	case fkGoexit, fkPanicThenDeferGoexit, fkPanicDeferGoexitPanics:
 		return "goexit:"
+	case fkGoexitThenDeferPanic:
+		return "panic:deferred"
+	case fkGoexitDeferPanicTwice:
+		return "panic:deferred twice"
 	case fkPanicErr:
 		return "panic:boom"
 	case fkPanicString:
@@ -380,14 +384,14 @@ func genOp(r *rand.Rand) op {
 	}
 	switch o.form {
 	case fmGo:
-		o.done = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkPanicErrorPanics, fkGoexit)
+		o.done = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkPanicErrorPanics, fkGoexit, fkGoexitThenDeferPanic, fkPanicThenDeferGoexit, fkGoexitDeferPanicTwice, fkPanicDeferGoexitPanics)
 	case fmWorker:
-		o.report = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkGoexit)
+		o.report = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkGoexit, fkGoexitThenDeferPanic, fkPanicThenDeferGoexit, fkGoexitDeferPanicTwice, fkPanicDeferGoexitPanics)
 		o.ctx = ctxT(r.IntN(int(ctxCount)))
 		o.stop = r.IntN(2) == 0
 	case fmIso:
 		o.ctx = ctxT(r.IntN(int(ctxCount)))
-		o.done = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkGoexit) // the fault of the late callback
+		o.done = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkGoexit, fkGoexitThenDeferPanic, fkPanicThenDeferGoexit) // the fault of the late callback
 	}
 	if r.IntN(2) == 0 {
 		o.re = reentry(1 + r.IntN(int(reCount)-1))
