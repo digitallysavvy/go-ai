@@ -15,6 +15,7 @@ import (
 // TestValidateStdioCommandForGOOS mirrors TS createChildProcess's Windows
 // line-break guard (mcp-stdio/create-child-process.ts, hash b352a6a):
 // commands/args with CR or LF are rejected only on Windows.
+// TS: packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts :: createChildProcess > should reject line breaks in arguments on Windows
 func TestValidateStdioCommandForGOOS(t *testing.T) {
 	t.Run("rejects command with line break on windows", func(t *testing.T) {
 		err := validateStdioCommandForGOOS("windows", "node\n", nil)
@@ -42,6 +43,10 @@ func TestValidateStdioCommandForGOOS(t *testing.T) {
 	})
 }
 
+// TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > start > should successfully start the transport
+// TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > send > should successfully send a message
+// TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > message handling > should handle incoming messages correctly
+// TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > close > should close the transport successfully
 func TestStdioTransportConnectSendReceiveAndClose(t *testing.T) {
 	transport := NewStdioTransport(StdioTransportConfig{
 		Command: "cat",
@@ -82,6 +87,7 @@ func TestStdioTransportConnectSendReceiveAndClose(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > start > should throw error if already started
 func TestStdioTransportAlreadyConnected(t *testing.T) {
 	transport := NewStdioTransport(StdioTransportConfig{Command: "cat"})
 	if err := transport.Connect(context.Background()); err != nil {
@@ -96,6 +102,7 @@ func TestStdioTransportAlreadyConnected(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > start > should handle spawn errors
 func TestStdioTransportConnectWithInvalidCommand(t *testing.T) {
 	transport := NewStdioTransport(StdioTransportConfig{Command: "definitely-not-a-real-command"})
 	err := transport.Connect(context.Background())
@@ -192,6 +199,7 @@ func (w *countingWriter) Write(p []byte) (int, error) {
 
 // StdioTransportConfig.Stderr (TS StdioConfig.stderr) receives the child's
 // stderr, and a chatty child never blocks on it.
+// TS: packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts :: createChildProcess > should spawn a child process with stderr
 func TestStdioTransportStderrWriter(t *testing.T) {
 	w := &countingWriter{}
 	transport := NewStdioTransport(StdioTransportConfig{

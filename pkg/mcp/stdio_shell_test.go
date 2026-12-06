@@ -11,6 +11,7 @@ const shellEchoCommand = `echo '{"jsonrpc":"2.0","id":1,"result":{"ok":true}}'`
 
 // TS #19430: StdioConfig.shell. A shell-only command line (quotes, pipes)
 // runs through the shell and only with Shell set.
+// TS: packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts :: createChildProcess > should spawn a child process with custom shell option
 func TestStdioTransportShellOption(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a POSIX shell command line")
