@@ -199,13 +199,20 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   option keys match exactly (case-sensitive), as zod does.
 - Code mode runs on wazero v1.12.0 and compiles QuickJS once per process
   (faster startup).
-- Dependencies (from v0.5.3): OpenTelemetry 1.46.0 -> 1.47.0 (`otel/metric` is
-  now a direct requirement and `otel/log` 1.47.0 a new indirect one), wazero
-  1.9.0 -> 1.12.0, golang.org/x/net 0.59.0 -> 0.62.0, x/sys 0.48.0 -> 0.49.0,
-  x/text 0.42.0 -> 0.43.0, x/crypto 0.57.0 -> 0.58.0 (indirect),
-  `github.com/pelletier/go-toml/v2` 2.4.3 is now a direct requirement, and
-  chi 5.3.2 -> 5.5.0 and fiber/v2 2.52.15 -> 2.52.16 (examples only). The
-  minimum Go version (1.26) and the module path are unchanged.
+- Dependencies (from v0.5.3): OpenTelemetry 1.46.0 -> 1.48.0 (telemetry
+  output unchanged; `otel/metric` is now a direct requirement), golang.org/x/net
+  0.59.0 -> 0.63.0, x/sys 0.48.0 -> 0.50.0, x/text 0.42.0 -> 0.44.0, x/crypto
+  0.57.0 -> 0.59.0 (indirect), x/oauth2 0.37.0 -> 0.38.0,
+  go-playground/validator 10.30.5 -> 10.30.6, wazero 1.9.0 -> 1.12.0,
+  `github.com/pelletier/go-toml/v2` 2.4.3 is now a direct requirement, chi
+  5.3.2 -> 5.5.0, echo 4.16.0 -> 4.16.6 and fiber 2.52.15 -> v3.7.0 (examples
+  only). The minimum Go version (1.26) and the module path are unchanged.
+- Examples: `examples/fiber-server` moved from the deprecated
+  `github.com/gofiber/fiber/v2` to `github.com/gofiber/fiber/v3` (handlers take
+  the `fiber.Ctx` interface; `c.Bind().Body` replaces `BodyParser`).
+- Tests: the Anthropic TypeScript wire recording was recorded again at
+  ai@7.0.187; the 12 inline-tool thinking cases that were skipped now replay
+  and match, and 23 TS tests added since are replayed too.
 - Harness bridges resynced to TS cb13b44329 (`ai@7.0.187`; adapter versions
   acp 1.0.139, claudecode 1.0.203, codex 1.0.201, deepagents 1.0.199,
   githubcopilot 1.0.96, grokbuild 1.0.138, opencode 1.0.202). The ACP bridge
@@ -321,6 +328,12 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   approval for a mount-point target, a setgid directory with another group and
   a case-variant of a protected name. The threat model and the residual limits
   are in the harness guide.
+
+### Deprecated
+
+- `mistral.ModelGLM52` (`glm-5-2`) and `mistral.ModelZaiGLM52` (`zai-glm-5-2`):
+  Mistral retired both models on 2026-10-31 (deprecated 2026-09-29). Use
+  `mistral.ModelZaiGLM53`. The constant values are unchanged.
 
 ### Removed
 
@@ -900,6 +913,11 @@ search for.
   (`ClientIPFrom*` middleware; chi is used by `examples/chi-server` only);
   fiber/v2 2.52.16 hardens CORS wildcard origins (`examples/fiber-server`
   only; fiber/v2 is deprecated upstream).
+- Dependencies: `klauspost/compress` 1.20.1 -> 1.20.3 (GO-2026-6865, zstd
+  DecodeAll crash on crafted input; indirect) and `labstack/echo/v4` 4.16.0 ->
+  4.16.6 (GO-2026-6875, GO-2026-6872 and later proxy, static-file, redirect and
+  CSRF fixes; used by `examples/echo-server` only). The SDK packages do not
+  import echo, fiber or chi.
 - Also includes every v0.5.3 security fix.
 - Tool approval signatures: an empty (non-nil) or whitespace-only
   `ExperimentalToolApprovalSecret` signed and verified with an empty or

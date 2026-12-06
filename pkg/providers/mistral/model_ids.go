@@ -5,8 +5,10 @@ package mistral
 // open-ended (the TS type also allows arbitrary strings via `string & {}`),
 // so these constants are convenience values, not an exhaustive allow-list.
 const (
-	ModelCodestral2508           = "codestral-2508"
-	ModelCodestralLatest         = "codestral-latest"
+	ModelCodestral2508   = "codestral-2508"
+	ModelCodestralLatest = "codestral-latest"
+	// Deprecated: Mistral retired glm-5-2 on 2026-10-31 (deprecated
+	// 2026-09-29). Use ModelZaiGLM53. The value is unchanged.
 	ModelGLM52                   = "glm-5-2"
 	ModelLabsLeanstral15         = "labs-leanstral-1-5"
 	ModelLabsLeanstral151        = "labs-leanstral-1-5-1"
@@ -38,10 +40,12 @@ const (
 	ModelVoxtralSmall2507        = "voxtral-small-2507"
 	ModelVoxtralSmallLatest      = "voxtral-small-latest"
 	ModelZaiGLM5                 = "zai-glm-5"
-	ModelZaiGLM52                = "zai-glm-5-2"
-	ModelZaiGLM53                = "zai-glm-5-3"
-	ModelZaiGLM53Flash           = "zai-glm-5-3-flash"
-	ModelZaiGLMLatest            = "zai-glm-latest"
+	// Deprecated: Mistral retired zai-glm-5-2 on 2026-10-31 (deprecated
+	// 2026-09-29). Use ModelZaiGLM53. The value is unchanged.
+	ModelZaiGLM52      = "zai-glm-5-2"
+	ModelZaiGLM53      = "zai-glm-5-3"
+	ModelZaiGLM53Flash = "zai-glm-5-3-flash"
+	ModelZaiGLMLatest  = "zai-glm-latest"
 )
 
 // mistralModelsWithLowHighMaxReasoningEffort mirrors
