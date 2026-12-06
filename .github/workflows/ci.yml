@@ -18,6 +18,8 @@ on:
     branches:
       - main
       - 'ci/**'
+      # ci/nightly-** runs the nightly workflow only (nightly.yml).
+      - '!ci/nightly-**'
   # Pull requests run for the base branches main and release/** (a release
   # branch gets its own pull requests, on both Go versions).
   pull_request:
