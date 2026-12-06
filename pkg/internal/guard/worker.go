@@ -18,8 +18,10 @@ import (
 //     form of "read the next item, but give up when the deadline passes".
 //   - A panic or Goexit of fn is reported once to the report function given to
 //     NewWorker (nil: dropped) and returned by Do. After a Goexit the worker's
-//     goroutine ends and is replaced before Do returns: nothing is lost or
-//     duplicated, the next Do runs on the replacement, order is kept.
+//     goroutine ends and is replaced (by the time the next Do hands its call off): nothing is lost or
+//     duplicated, the next Do runs on the replacement, order is kept. The same
+//     holds when the goroutine ends for another reason (a Goexit that a deferred
+//     panic of fn interrupted): the goroutine's own exit starts the replacement.
 //   - A fault of report is swallowed and never keeps Do from returning.
 //   - At most one goroutine per Worker, started by the first Do (a Worker that is
 //     never used starts none); no queue: Do is a synchronous hand-off. A dropped
@@ -314,25 +316,40 @@ func (c *core) finish(f *Fault) {
 	<-c.turn
 }
 
+// loop is the worker's goroutine. It ends only by Close (then it returns) or by
+// a Goexit that unwinds a call (a Goexit of fn, or of a deferred call of fn that
+// ran while fn panicked, or a Goexit of report). The deferred function below is
+// the ONLY place that starts a replacement, and it does so exactly when this
+// goroutine did not return: one loop goroutine at a time, never none while the
+// Worker is open, whatever Kind the fault of that call was given.
 func (c *core) loop() {
 	c.gid.Store(goid())
+	returned := false
+	defer func() {
+		if !returned && !c.closed() {
+			go c.loop()
+		}
+	}()
 	for {
 		select {
 		case fn := <-c.req:
 			if c.closed() { // Close began before the call started: it does not run
 				c.finish(c.cancelFault(noCtx))
+				returned = true
 				return
 			}
 			c.runOne(fn)
 		case <-c.quit:
+			returned = true
 			return
 		}
 	}
 }
 
 // runOne runs one call, reports its fault and hands the fault (nil for a normal
-// return) to the Do that owns turn. When it runs on the loop goroutine and that
-// goroutine is ending (a Goexit), it starts the replacement first.
+// return) to the Do that owns turn. A panic is recovered and the loop goes on; a
+// Goexit unwinds through here and ends the loop goroutine, whose own defer starts
+// the replacement (runOne does not decide that).
 func (c *core) runOne(fn func()) {
 	returned := false
 	defer func() {
@@ -341,17 +358,10 @@ func (c *core) runOne(fn func()) {
 			return
 		}
 		rec := recover()
-		ending := true // the goroutine ends unless a panic was recovered and report returned
 		var f *Fault
-		defer func() { // last: runs even when report ends the goroutine
-			if ending && !c.closed() {
-				go c.loop()
-			}
-			c.finish(f)
-		}()
+		defer func() { c.finish(f) }() // last: runs even when report ends the goroutine
 		f = newFault(c.what, rec)
 		c.callReport(f)
-		ending = rec == nil
 	}()
 	fn()
 	returned = true
