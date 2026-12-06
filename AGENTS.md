@@ -83,6 +83,12 @@ For docs-site changes, also run `npm ci && npm run build` in `website/`.
   Bump it only deliberately, with the full `pkg/codemode`, qjs and
   `GOAI_FX_WASM_TEST=1 ./pkg/harness/fx/...` suites (see `.github/dependabot.yml`).
 
+## Gates: what runs where
+
+Locally, run `scripts/gate.sh quick` before you hand work back, and `scripts/gate.sh handback` when you write the report. `quick` runs gofmt, build, vet for the native target, linux/386, linux/arm and windows/amd64, golangci-lint on the changed packages, the tmwc and appendonly checks, the shard and split partition checks, the registrylint and guard lints, and `go test` without `-race` on the packages changed against the base plus the packages that import them. `handback` adds the checklist block (commit, base, clean-tree check, each step's last line and exit code) that a report must paste. Set `GATE_BASE=<rev>` when your base is not the default, and `GATE_TRIMPATH=1` to add `-trimpath`. The script keeps Go temp files in `.scratch/gotmp` and refuses to start while another heavy run holds the machine lock. The old "Commands" list above still describes what a person runs by hand; agents do not run `go test -race ./...` or the full suite on a laptop.
+
+The full suite runs in CI: every package under `-race` on Linux with Go 1.26 and 1.27, the same packages under `-race` on macOS with Go 1.26, the whole module without `-race` on macOS, the no-race job for the race-tagged packages, fuzz targets, the 32-bit and docs checks, and the base-dependent jobs (Tests move with code, Append-only tables, Regression tests fail without the fix). To run it before a pull request, push your branch to a scratch branch named `ci/<slice>` and watch it with `gh run list --branch ci/<slice>`. A push to `ci/**` runs everything a pull request runs. Its base comes from a `Ci-Base: <sha>` trailer in the head commit's message, or the `base` input of a manual run, and otherwise is the merge base with `origin/catchup-7.0.140`. Delete the scratch branch when the run is done: `git push origin :refs/heads/ci/<slice>`. A hung test fails its job with a goroutine dump after at most 20 minutes (30 for the slow race packages), and a failed job uploads its test log as an artifact.
+
 ## Mock credentials in tests
 
 Test fixtures that look like credentials must be visibly fake, and must never
