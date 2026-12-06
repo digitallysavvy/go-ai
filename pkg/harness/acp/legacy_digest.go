@@ -51,7 +51,7 @@ type legacyModelMapping struct {
 }
 
 func legacyDigestOf(payload any) string {
-	data, err := jsonstr.StdMarshal(payload)
+	data, err := jsonstr.StdMarshalCanonical(payload)
 	if err != nil {
 		return ""
 	}

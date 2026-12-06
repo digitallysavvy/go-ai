@@ -288,7 +288,7 @@ func deriveTemplateName(identity string, baseParams CreateParams) string {
 	default:
 		selection = map[string]string{"runtime": baseParams.Runtime}
 	}
-	material, _ := jsstr.Marshal([]interface{}{templateVersion, identity, selection})
+	material, _ := jsstr.MarshalCanonical([]interface{}{templateVersion, identity, selection})
 	digest := sha256.Sum256(material)
 	return "ai-sdk-harness-v" + strconv.Itoa(templateVersion) + "-" + hex.EncodeToString(digest[:12])
 }

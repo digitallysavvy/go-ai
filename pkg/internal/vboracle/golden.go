@@ -6,7 +6,6 @@ import (
 	"math/rand"
 	"os"
 	"sort"
-
 )
 
 // WriteGolden runs every call over n plain generated values (no sharing, seed

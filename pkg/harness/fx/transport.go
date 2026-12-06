@@ -566,7 +566,7 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	modelID := p.modelID(headers, prepared)
-	fpJSON, _ := jsstr.Marshal(p.fingerprint(original, headers, prepared))
+	fpJSON, _ := jsstr.MarshalCanonical(p.fingerprint(original, headers, prepared))
 	sum := sha256.Sum256(fpJSON)
 	fingerprint := hex.EncodeToString(sum[:])
 	t.o.onRequest(index, modelID)

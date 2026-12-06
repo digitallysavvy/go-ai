@@ -1,9 +1,11 @@
 package jsonstr
 
 import (
+	"bytes"
 	"encoding/json"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 )
 
 // The checked door to encoding/json for a value (or a decode target) the
@@ -56,4 +58,53 @@ func StdDecode(dec *json.Decoder, v any) error {
 		return err
 	}
 	return dec.Decode(v)
+}
+
+// MarshalCanonical is Marshal with one spelling of a string that holds invalid
+// UTF-8 on every Go release: the character U+FFFD, as JSON.stringify and Go
+// 1.27's encoder write it (up to Go 1.26 the encoder wrote the escape
+// \ufffd). Use it for text that is hashed, signed or compared across
+// processes, where a client built with another Go release must get the same
+// bytes for the same value.
+func MarshalCanonical(v any) ([]byte, error) {
+	b, err := Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	return literalReplacement(b), nil
+}
+
+// StdMarshalCanonical is StdMarshal (HTML escaping, as json.Marshal writes) with
+// the spelling of MarshalCanonical.
+func StdMarshalCanonical(v any) ([]byte, error) {
+	b, err := StdMarshal(v)
+	if err != nil {
+		return nil, err
+	}
+	return literalReplacement(b), nil
+}
+
+// literalReplacement writes the escape \ufffd of an encoder that has it
+// (Go up to 1.26) as the character; where the encoder writes the character
+// already (Go 1.27) the text is returned as it is.
+func literalReplacement(b []byte) []byte {
+	if jsontag.StdV2 || !bytes.Contains(b, []byte(`\ufffd`)) {
+		return b
+	}
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); {
+		if b[i] != '\\' || i+1 >= len(b) {
+			out = append(out, b[i])
+			i++
+			continue
+		}
+		if bytes.HasPrefix(b[i:], []byte(`\ufffd`)) {
+			out = append(out, "\uFFFD"...)
+			i += 6
+			continue
+		}
+		out = append(out, b[i], b[i+1]) // any other escape pair, so \\ufffd stays
+		i += 2
+	}
+	return out
 }
