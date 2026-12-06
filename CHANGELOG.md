@@ -732,7 +732,8 @@ search for.
   A fault is also the error, instead of the end of the process or a clean end,
   for the `pkg/tui` stream, key reader and approval reader, the `langchain`
   event converter (a `fmt.Stringer` stream mode), the reader of a stream file
-  uploaded through the OpenAI or xAI files API, the `StdioTransport` read goroutine
+  uploaded through the OpenAI or xAI files API, the `VideoPollOptions.Delay`
+  function of a `GenerateVideo` webhook wait, the `StdioTransport` read goroutine
   (`read ended before a message`), the code mode sandbox goroutine, an
   adapter's suspend step, `bridge.DrainBridgeProcessStream`, the host tool
   steps and process wait of the harness adapters, a UI message stream

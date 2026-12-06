@@ -73,8 +73,9 @@ goroutines it starts. If your sandbox's process panics or calls
 `runtime.Goexit` there, the tool returns that fault as its error instead of
 ending your program: `sandbox stdout read panicked: <value>` (also
 `sandbox stderr read` and `sandbox process Wait`), or `<what> ended its
-goroutine (runtime.Goexit) without returning`. A fault in a reader also kills
-the process, so a full output pipe cannot keep it blocked.
+goroutine (runtime.Goexit) without returning`. The tool also kills the
+process, so a full output pipe cannot keep it blocked and a process whose
+`Wait` failed does not keep running.
 
 ```go
 timeoutMs := 5_000
