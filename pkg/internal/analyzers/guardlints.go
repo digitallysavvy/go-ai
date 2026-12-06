@@ -3,7 +3,6 @@ package analyzers
 import (
 	"go/ast"
 	"go/types"
-	"sort"
 )
 
 // RootedCall (guard Rooting rule): a guard.Call reached from a goroutine start
@@ -147,16 +146,4 @@ func runRecoverCensus(p *Pass) []Finding {
 	}
 	p.Notef("recover() calls: %d outside the guard, %d in pkg/internal/guard (the mechanism)", n, guardN)
 	return out
-}
-
-// sortSites orders sites by position.
-func sortSites(p *Program, ss []*Site) {
-	sort.Slice(ss, func(i, j int) bool {
-		fi, li := ss[i].Where(p)
-		fj, lj := ss[j].Where(p)
-		if fi != fj {
-			return fi < fj
-		}
-		return li < lj
-	})
 }

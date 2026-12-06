@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -2020,7 +2019,7 @@ func (e *Engine) subst(res srcSet, prefix string, u *Package, c *ast.CallExpr, s
 		}
 		if s.kind == srcParam && strings.HasPrefix(s.fn, prefix+"#") {
 			idx, err := strconv.Atoi(s.fn[len(prefix)+1:])
-			if err == nil && idx >= 0 && idx+shift < len(c.Args) && !(len(c.Args) == 1 && isTuple(e.typeOf(u, c.Args[0]))) {
+			if err == nil && idx >= 0 && idx+shift < len(c.Args) && (len(c.Args) != 1 || !isTuple(e.typeOf(u, c.Args[0]))) {
 				out = union(out, e.exprSrc(u, c.Args[idx+shift], depth+1)...)
 				// a variadic tail: every remaining argument
 				if idx+shift == len(c.Args)-1 {
@@ -2150,14 +2149,4 @@ func (e *Engine) litByPtr(p string) *ast.FuncLit {
 		}
 	}
 	return e.litPtr[p]
-}
-
-// sortedKeys is a helper for deterministic output.
-func sortedKeys[M ~map[string]V, V any](m M) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
