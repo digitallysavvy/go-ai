@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"net/http"
 	"net/url"
 	"strings"
@@ -133,6 +134,14 @@ func oauthMetadataGETOnce(ctx context.Context, client *http.Client, endpoint, pr
 			var downloadErr *providererrors.DownloadError
 			if ctx.Err() != nil || errors.As(err, &downloadErr) {
 				return nil, err
+			}
+			// TS fetchWithCorsRetry retries only a TypeError (a failed
+			// fetch); any other rejection is rethrown. The SDK's
+			// classification (pkg/internal/http) of that other rejection is a
+			// pre-network error a RoundTripper marked with RejectFetch: it is
+			// returned as it is, with its cause, and starts no fallback.
+			if cause, ok := internalhttp.FetchRejectionCause(err); ok {
+				return nil, cause
 			}
 			return nil, &oauthFetchFailure{err: err}
 		}

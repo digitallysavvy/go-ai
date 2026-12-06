@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -135,32 +136,40 @@ func TestTSOAuthPRMRejectsRedirects(t *testing.T) {
 
 // TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > throws an error when all fetch attempts fail
 //
-// Known difference (reported to the docs owner): TS retries only a TypeError
-// (fetch's network failure) and rethrows any other error, so the second
-// failure ("Second failure") surfaces. A Go http.Client cannot tell a network
-// failure from another error returned by a custom Transport (same class as
-// known-differences.mdx on custom HTTPClient transports), so every Do error is
-// a network failure: the request is retried once without the protocol header
-// and, failing again, falls back to the root document (the TS flow when both
-// attempts are TypeErrors), and the second pair fails the same way: four
-// requests, then "does not implement".
+// TS retries (without the protocol header, then at the root document) only a
+// TypeError, fetch's network failure, and rethrows any other rejection. The Go
+// classification is the SDK's own (pkg/internal/http): a transport error is a
+// network failure, the TypeError counterpart, unless it is marked as a
+// pre-network rejection (RejectFetch, what a RoundTripper raises for a
+// credential or configuration failure), which is returned unchanged.
 func TestTSOAuthPRMThrowsWhenAllFetchAttemptsFail(t *testing.T) {
-	f := (&tsOAuthFetch{}).thenFail(errors.New("First failure")).thenFail(errors.New("Second failure"))
+	second := errors.New("Second failure")
+	f := (&tsOAuthFetch{}).thenFail(errors.New("First failure")).thenFail(internalhttp.RejectFetch(second))
+	_, err := tsDiscoverPRM(f, "https://resource.example.com", nil)
+	if err == nil || !errors.Is(err, second) || !strings.Contains(err.Error(), "Second failure") {
+		t.Fatalf("err = %v, want the second failure returned", err)
+	}
+	if n := len(f.urls()); n != 2 {
+		t.Fatalf("requests = %d, want 2 (the retry without the header, then the error)", n)
+	}
+	if got := tsHeaderOf(f.calls[0], "MCP-Protocol-Version"); got != LatestProtocolVersion {
+		t.Fatalf("first request MCP-Protocol-Version = %q", got)
+	}
+	if got := tsHeaderOf(f.calls[1], "MCP-Protocol-Version"); got != "" {
+		t.Fatalf("retry MCP-Protocol-Version = %q, want none", got)
+	}
+}
+
+// When every attempt is a network failure the flow is TS's: with and without
+// the header, then the root document, 4 requests, then "does not implement".
+func TestTSOAuthPRMAllNetworkFailuresEndAsNotImplemented(t *testing.T) {
+	f := (&tsOAuthFetch{}).thenFail(errors.New("a")).thenFail(errors.New("b")).thenFail(errors.New("c")).thenFail(errors.New("d"))
 	_, err := tsDiscoverPRM(f, "https://resource.example.com", nil)
 	if err == nil || !strings.Contains(err.Error(), "Resource server does not implement OAuth 2.0 Protected Resource Metadata.") {
 		t.Fatalf("err = %v", err)
 	}
 	if n := len(f.urls()); n != 4 {
 		t.Fatalf("requests = %d, want 4", n)
-	}
-	for i, c := range f.calls {
-		want := LatestProtocolVersion
-		if i%2 == 1 {
-			want = ""
-		}
-		if got := tsHeaderOf(c, "MCP-Protocol-Version"); got != want {
-			t.Fatalf("request %d MCP-Protocol-Version = %q, want %q", i, got, want)
-		}
 	}
 }
 
