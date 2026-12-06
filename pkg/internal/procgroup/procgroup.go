@@ -140,7 +140,7 @@ func (p *Proc) Kill() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch {
-	case p.reaped:
+	case p.reaped, p.cmd.Process == nil:
 	case p.noRawKill:
 		handleKill(p.cmd)
 		p.killJob()
