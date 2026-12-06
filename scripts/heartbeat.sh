@@ -97,10 +97,13 @@ interrupted() {
 }
 trap interrupted INT TERM
 
+# Poll often at first (most commands are short), then once a second. SECONDS
+# is bash's own clock, so a poll starts no process but sleep.
 lastbeat="$start"
+SECONDS=0
 while kill -0 "$child" 2> /dev/null; do
-  sleep 1
-  now="$(date +%s)"
+  if [ "$SECONDS" -lt 5 ]; then sleep 0.1; else sleep 1; fi
+  now=$(( start + SECONDS ))
   if [ $(( now - lastbeat )) -ge 60 ]; then
     touch "$file"
     lastbeat="$now"

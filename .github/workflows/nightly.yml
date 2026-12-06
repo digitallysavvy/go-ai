@@ -23,9 +23,15 @@ name: Nightly
 #     caller, telemetry redaction and the harness guards, each run against the
 #     tests named for it (.github/scripts/mutate); a mutant that survives fails
 #     the job.
-# A failing job fails the run; no issue is opened (that would need
+# A failing job uploads its test log; it fails the run, and no issue is opened (that would need
 # issues: write). Run it by hand on any branch with "Run workflow".
 on:
+  # Scratch branches named ci/nightly-** run every job once, so a job that has
+  # never run on a schedule (a scheduled workflow runs only from the default
+  # branch) can be seen to run: git push origin <branch>:ci/nightly-<name>.
+  push:
+    branches:
+      - 'ci/nightly-**'
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -275,6 +281,8 @@ jobs:
           INDEX: ${{ matrix.index }}
           NAME: ${{ matrix.name }}
         run: |
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          exec > >(tee "$RUNNER_TEMP/testlogs/run.log") 2>&1
           case "$KIND" in
             shard)
               go list ./... | grep -v -x "$(go list -m)/pkg/providers" | .github/scripts/shard-packages.sh "$INDEX" "$SHARDS" > "$RUNNER_TEMP/packages.txt"
@@ -293,6 +301,15 @@ jobs:
               TSWIRE_PKG="$(.github/scripts/wire-groups.sh "$INDEX" "$WIRE_GROUPS")" go test -race -count=2 -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
               ;;
           esac
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-full-gate-${{ matrix.name }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Every other job runs with -race. Tests that are skipped or reduced in a
   # -race binary (a file with a race / !race build tag: the workflow matrix's
@@ -320,11 +337,22 @@ jobs:
 
       - name: Run the tests once, without -race
         run: |
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          exec > >(tee "$RUNNER_TEMP/testlogs/run.log") 2>&1
           grep -rl --include='*.go' -E '^//go:build !?race' pkg | xargs -n1 dirname | sort -u | sed 's#^#./#' > "$RUNNER_TEMP/packages.txt"
           echo "packages run with the race detector off:"
           cat "$RUNNER_TEMP/packages.txt"
           test -s "$RUNNER_TEMP/packages.txt"
           xargs go test -count=1 -p 2 -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-norace
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The fx guarded-write model's exhaustive pass (round 116). The pull request
   # gate runs the default sample; the full product is too long for one job, so
@@ -377,7 +405,19 @@ jobs:
           R116_GUARDMODEL_PLAN: ${{ matrix.plan }}
           R116_GUARDMODEL_SLICE: ${{ matrix.slice }}
           RUN: ${{ matrix.run }}
-        run: go test -v -count=1 -timeout 140m -run "$RUN" ./pkg/harness/harnessutil
+        run: |
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          exec > >(tee "$RUNNER_TEMP/testlogs/run.log") 2>&1
+          go test -v -count=1 -timeout 140m -run "$RUN" ./pkg/harness/harnessutil
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-guard-model-${{ matrix.name }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The provider-option tables of pkg/providers in full (round 116): the pull
   # request gate runs the recorded positions (r116dropped_positions.tsv), every
@@ -415,7 +455,19 @@ jobs:
           RACE: ${{ matrix.race }}
           SWITCHES: ${{ matrix.env }}
           RUN: ${{ matrix.run }}
-        run: env $SWITCHES go test $RACE -v -count=1 -timeout 110m -run "$RUN" ./pkg/providers
+        run: |
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          exec > >(tee "$RUNNER_TEMP/testlogs/run.log") 2>&1
+          env $SWITCHES go test $RACE -v -count=1 -timeout 110m -run "$RUN" ./pkg/providers
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-providers-full-${{ matrix.name }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The harness state-machine sequences in full (round 117): the pull request
   # gate runs the ACP cancel / aborted-turn grace sequences to length 4 (1554)
@@ -451,7 +503,19 @@ jobs:
           SWITCHES: ${{ matrix.env }}
           RUN: ${{ matrix.run }}
           PKG: ${{ matrix.pkg }}
-        run: env $SWITCHES go test -v -count=1 -timeout 80m -run "$RUN" "$PKG"
+        run: |
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          exec > >(tee "$RUNNER_TEMP/testlogs/run.log") 2>&1
+          env $SWITCHES go test -v -count=1 -timeout 80m -run "$RUN" "$PKG"
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-harness-sequences-${{ matrix.name }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
 
   mutate:
     name: Mutation (${{ matrix.name }})
@@ -486,4 +550,16 @@ jobs:
       - name: Run the mutants
         env:
           ONLY: ${{ matrix.only }}
-        run: go run ./.github/scripts/mutate run -only "$ONLY"
+        run: |
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          exec > >(tee "$RUNNER_TEMP/testlogs/run.log") 2>&1
+          go run ./.github/scripts/mutate run -only "$ONLY"
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-mutate-${{ matrix.name }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7

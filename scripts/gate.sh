@@ -8,6 +8,7 @@
 #   scripts/gate.sh base [head]
 #                              print the base commit CI and this script compare against
 #                              (used by the "Resolve the base" job of ci.yml)
+#   scripts/gate.sh ownership  only the areas and ownership steps (cheap; needs GATE_AREA)
 #   scripts/gate.sh areas-check
 #                              every tracked or new path has a row in scripts/areas.tsv
 #   scripts/gate.sh area-of <path>...
@@ -146,8 +147,8 @@ areas_check() {
 case "$mode" in
   areas-check) areas_check; exit $? ;;
   area-of) shift; printf '%s\n' "$@" | area_of_paths; exit 0 ;;
-  quick|handback) ;;
-  *) echo "usage: scripts/gate.sh quick|handback|base [head]|areas-check|area-of <path>..." >&2; exit 2 ;;
+  quick|handback|ownership) ;;
+  *) echo "usage: scripts/gate.sh quick|handback|ownership|base [head]|areas-check|area-of <path>..." >&2; exit 2 ;;
 esac
 
 area="${GATE_AREA:-}"
@@ -170,7 +171,7 @@ if [ "${GATE_TRIMPATH:-}" = 1 ]; then
 fi
 
 # ---- machine lock (mkdir is atomic; a dead holder is taken over) -------------
-if [ -z "${GATE_NO_LOCK:-}" ]; then
+if [ -z "${GATE_NO_LOCK:-}" ] && [ "$mode" != ownership ]; then
   if [ -n "${GATE_LOCK_DIR:-}" ]; then
     lockdir="$GATE_LOCK_DIR"
   elif [ "$(uname -s)" = Darwin ]; then
@@ -336,12 +337,12 @@ appended_only_table() { # <path>: matches the two tables and only grew at the en
 ownership() {
   if [ -z "$area" ]; then echo "ownership: GATE_AREA not set, not checked"; return 0; fi
   if [ "$area" = integrator ]; then echo "ownership: integrator, every path is allowed"; return 0; fi
-  local f cand
+  local f cand allowed=""
   cand="$(changed_files | area_of_paths | awk -F'\t' -v a="$area" '$2 != a { print $1 }')"
   out_of_area=""
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    if appended_only_table "$f"; then echo "allowed: $f (rows appended only)"; continue; fi
+    if appended_only_table "$f"; then allowed="$allowed $f"; continue; fi
     out_of_area="${out_of_area}${f}"$'\n'
   done <<< "$cand"
   if [ -n "$out_of_area" ]; then
@@ -349,16 +350,74 @@ ownership() {
     printf '%s' "$out_of_area" | sed 's/^/  /'
     return 1
   fi
-  echo "ownership: every changed file is in the area '$area'"
+  if [ -n "$allowed" ]; then
+    echo "ownership: every changed file is in the area '$area'; appended-only rows allowed in:$allowed"
+  else
+    echo "ownership: every changed file is in the area '$area'"
+  fi
 }
 
-changed="$(changed_packages)"
+final_report() {
+  # ---- report --------------------------------------------------------------------------
+  echo >&2
+  echo "logs: $logdir" >&2
+
+  json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+  json_list() { # lines on stdin -> ["a","b"]
+    local first=1 line out="["
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      [ "$first" = 1 ] || out="$out,"
+      first=0
+      out="$out\"$(json_str "$line")\""
+    done
+    printf '%s]' "$out"
+  }
+  gate_json() {
+    local dirty="$1" steps="" first=1 name code
+    while IFS=$'\t' read -r name code _; do
+      [ "$first" = 1 ] || steps="$steps,"
+      first=0
+      if [ "$code" = SKIP ]; then steps="$steps{\"name\":\"$name\",\"skipped\":true}"; else steps="$steps{\"name\":\"$name\",\"exit\":$code}"; fi
+    done < "$summary"
+    printf 'GATE_JSON {"commit":"%s","base":"%s","mode":"%s","area":"%s","clean_tree":%s,"result":"%s","steps":[%s],"changed_packages":%s,"out_of_area":%s}\n' \
+      "$head_sha" "$base_sha" "$mode" "$area" "$([ "$dirty" = 0 ] && echo true || echo false)" "$([ "$overall" = 0 ] && echo PASS || echo FAIL)" "$steps" \
+      "$(printf '%s\n' "$changed" | grep -v '^$' | rel | json_list)" "$(printf '%s' "$out_of_area" | json_list)"
+  }
+
+  dirty="$(git status --porcelain | wc -l | tr -d ' ')"
+  if [ "$mode" = handback ]; then
+    [ "$dirty" = 0 ] || overall=1
+    echo "=== GATE HANDBACK (paste this block) ==="
+    echo "commit: $head_sha"
+    echo "base: $base_sha"
+    echo "area: $area"
+    if [ "$dirty" = 0 ]; then echo "tree: clean (git status --porcelain is empty)"; else echo "tree: DIRTY ($dirty entries)"; git status --porcelain | head -n 20; fi
+    echo "go: $(go version)"
+    echo "trimpath: ${GATE_TRIMPATH:-0}"
+    awk -F'\t' '{ printf "step %-18s exit=%-4s %-7s last: %s\n", $1, $2, $3, $4 }' "$summary"
+    if [ "$overall" = 0 ]; then echo "result: PASS (every step exit 0 or SKIP, tree clean)"; else echo "result: FAIL"; fi
+    echo "=== END GATE HANDBACK ==="
+  else
+    awk -F'\t' '{ printf "step %-18s exit=%-4s %-7s last: %s\n", $1, $2, $3, $4 }' "$summary"
+    if [ "$overall" = 0 ]; then echo "result: PASS"; else echo "result: FAIL"; fi
+  fi
+  gate_json "$dirty"
+
+  return 0
+}
+
+changed=""
+affected=""
+if [ "$mode" != ownership ]; then
+  changed="$(changed_packages)"
+fi
 if [ "$changed" = ALL ]; then
   all_pkgs="$(go list ./...)"
   changed="$all_pkgs"
   affected="$all_pkgs"
   echo "gate: go.mod or go.sum changed: every package is affected" >&2
-else
+elif [ "$mode" != ownership ]; then
   affected="$(printf '%s\n' "$changed" | grep -v '^$' | with_dependents)"
 fi
 heavy_lints="$module/pkg/internal/registrylint $module/pkg/internal/guard"
@@ -372,6 +431,7 @@ fi
 
 step areas areas_check
 step ownership ownership
+if [ "$mode" = ownership ]; then final_report; exit "$overall"; fi
 step gofmt gofmt_all
 step build go build ./...
 step vet-native go vet ./...
@@ -418,49 +478,5 @@ else
   step affected-tests go test -count=1 -p "${GATE_P:-2}" -timeout "${GATE_TEST_TIMEOUT:-20m}" $(printf '%s\n' "$affected" | grep -v '^$' | rel)
 fi
 
-# ---- report --------------------------------------------------------------------------
-echo >&2
-echo "logs: $logdir" >&2
-
-json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
-json_list() { # lines on stdin -> ["a","b"]
-  local first=1 line out="["
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    [ "$first" = 1 ] || out="$out,"
-    first=0
-    out="$out\"$(json_str "$line")\""
-  done
-  printf '%s]' "$out"
-}
-gate_json() {
-  local dirty="$1" steps="" first=1 name code
-  while IFS=$'\t' read -r name code _; do
-    [ "$first" = 1 ] || steps="$steps,"
-    first=0
-    if [ "$code" = SKIP ]; then steps="$steps{\"name\":\"$name\",\"skipped\":true}"; else steps="$steps{\"name\":\"$name\",\"exit\":$code}"; fi
-  done < "$summary"
-  printf 'GATE_JSON {"commit":"%s","base":"%s","mode":"%s","area":"%s","clean_tree":%s,"result":"%s","steps":[%s],"changed_packages":%s,"out_of_area":%s}\n' \
-    "$head_sha" "$base_sha" "$mode" "$area" "$([ "$dirty" = 0 ] && echo true || echo false)" "$([ "$overall" = 0 ] && echo PASS || echo FAIL)" "$steps" \
-    "$(printf '%s\n' "$changed" | grep -v '^$' | rel | json_list)" "$(printf '%s' "$out_of_area" | json_list)"
-}
-
-dirty="$(git status --porcelain | wc -l | tr -d ' ')"
-if [ "$mode" = handback ]; then
-  [ "$dirty" = 0 ] || overall=1
-  echo "=== GATE HANDBACK (paste this block) ==="
-  echo "commit: $head_sha"
-  echo "base: $base_sha"
-  echo "area: $area"
-  if [ "$dirty" = 0 ]; then echo "tree: clean (git status --porcelain is empty)"; else echo "tree: DIRTY ($dirty entries)"; git status --porcelain | head -n 20; fi
-  echo "go: $(go version)"
-  echo "trimpath: ${GATE_TRIMPATH:-0}"
-  awk -F'\t' '{ printf "step %-18s exit=%-4s %-7s last: %s\n", $1, $2, $3, $4 }' "$summary"
-  if [ "$overall" = 0 ]; then echo "result: PASS (every step exit 0 or SKIP, tree clean)"; else echo "result: FAIL"; fi
-  echo "=== END GATE HANDBACK ==="
-else
-  awk -F'\t' '{ printf "step %-18s exit=%-4s %-7s last: %s\n", $1, $2, $3, $4 }' "$summary"
-  if [ "$overall" = 0 ]; then echo "result: PASS"; else echo "result: FAIL"; fi
-fi
-gate_json "$dirty"
+final_report
 exit "$overall"
