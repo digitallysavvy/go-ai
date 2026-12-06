@@ -69,6 +69,9 @@ env:
   # Fuzz job: seconds per target, and the longest a shard may run (minutes).
   FUZZ_SECONDS: '10'
   FUZZ_BUDGET_MIN: '5'
+  # Coverage profiles the Coverage job expects: the 7 groups of test-coverage-linux
+  # and of test-macos-plain.
+  COVER_PROFILES: '14'
 
 jobs:
   # The base the comparing jobs use (see the header). Pull requests: the PR's
@@ -714,20 +717,32 @@ jobs:
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Report only (M2): coverage of the lines this pull request (or a ci/**
-      # push, against its resolved base) adds to
-      # non-test Go files under pkg/, per package, in the job summary. It never
-      # fails (the step is continue-on-error and the program exits 0); the data
-      # is for choosing a threshold later. Only a package's own tests count
-      # (no -coverpkg), so code exercised mostly by other packages' tests
-      # reads low. Logic and tests: .github/scripts/cichecks (changedcov).
-      - name: Changed-line coverage (report only)
-        if: github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ci/')
-        continue-on-error: true
+      # The coverage gate (scripts/covergate check, logic and tests in
+      # .github/scripts/covergate): (a) no package's percent below its row in
+      # scripts/coverage/baseline.tsv (tolerance 0; a higher baseline is a
+      # deliberate edit of that file); (b) every statement the change adds or
+      # edits in a non-test pkg file is covered, except lines with
+      # `//cover:ignore <reason>` (reason of 15 characters or more; a stale
+      # annotation fails; all annotations are printed); (c) the module total,
+      # the gap to 100% and the 20 largest uncovered functions. Without a base
+      # (a push to main) only (a) and the annotations run. All 14 coverage
+      # profiles must be there, else the gate fails: a missing profile would
+      # read as a drop.
+      - name: Coverage gate
+        if: ${{ !cancelled() }}
         env:
           BASE_SHA: ${{ needs.base.outputs.base }}
-          HEAD_SHA: ${{ needs.base.outputs.head }}
-        run: go run ./.github/scripts/cichecks changedcov "$BASE_SHA" "$HEAD_SHA" sdk.cov
+        run: |
+          n=$(ls profiles | wc -l | tr -d ' ')
+          if [ "$n" != "$COVER_PROFILES" ]; then
+            echo "coverage gate: $n profiles, expected $COVER_PROFILES (a coverage job failed, or the matrix changed: update COVER_PROFILES)" >&2
+            exit 1
+          fi
+          if [ -n "$BASE_SHA" ]; then
+            scripts/covergate check -profile coverage.out -baseline scripts/coverage/baseline.tsv -base "$BASE_SHA"
+          else
+            scripts/covergate check -profile coverage.out -baseline scripts/coverage/baseline.tsv
+          fi
 
       # README badge: shields.io reads badges/coverage.json from the `badges` branch.
       - name: Publish coverage badge
