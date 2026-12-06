@@ -20,6 +20,8 @@ import (
 "strings"
 "log"
 "log/slog"
+"io"
+harnessutil "example.com/x/harnessutil"
 "github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 var _ = errors.Is
@@ -29,6 +31,8 @@ var _ sync.Mutex
 var _ strings.Builder
 var _ = log.Printf
 var _ = slog.Error
+var _ = io.EOF
+var _ = harnessutil.Cache
 type T struct{}
 func (*T) Error() string { return "" }
 type S struct{ err error; mu sync.Mutex }
@@ -156,6 +160,23 @@ var inspectSlips = []slip{
 	{"d", "deferred-literal-before-unlock", `func f(ctx context.Context, mu *sync.Mutex, err error) { mu.Lock(); defer mu.Unlock(); defer func() { guard.ErrorText(ctx, "x", err, "") }() }`},
 	{"d", "labeled-lock", "func f(ctx context.Context, mu *sync.Mutex, err error) {\nL:\n\tmu.Lock()\n\tguard.ErrorText(ctx, \"x\", err, \"\")\n\tmu.Unlock()\n\tgoto L\n}"},
 	{"d", "trylock", `func f(ctx context.Context, mu *sync.Mutex, err error) { if mu.TryLock() { guard.ErrorText(ctx, "x", err, ""); mu.Unlock() } }`},
+	{"d", "trylock-false-return", `func f(ctx context.Context, mu *sync.Mutex, err error) { if !mu.TryLock() { return }; guard.ErrorText(ctx, "x", err, ""); mu.Unlock() }`},
+	{"d", "trylock-var", `func f(ctx context.Context, mu *sync.Mutex, err error) { ok := mu.TryLock(); if ok { guard.ErrorText(ctx, "x", err, ""); mu.Unlock() } }`},
+	{"d", "trylock-stmt", `func f(ctx context.Context, mu *sync.Mutex, err error) { mu.TryLock(); guard.ErrorText(ctx, "x", err, ""); mu.Unlock() }`},
+	{"d", "trylock-and", `func f(ctx context.Context, mu *sync.Mutex, ok bool, err error) { if ok && mu.TryLock() { guard.ErrorText(ctx, "x", err, ""); mu.Unlock() } }`},
+	{"d", "trylock-init", `func f(ctx context.Context, mu *sync.Mutex, err error) { if ok := mu.TryLock(); ok { guard.ErrorText(ctx, "x", err, ""); mu.Unlock() } }`},
+	{"b", "imported-nonerror-write-index", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) int { harnessutil.Cache["k"] = 1; return 0 }) }`},
+	{"b", "imported-assign", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) int { harnessutil.Cache = nil; return 0 }) }`},
+	{"b", "imported-opassign", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) int { harnessutil.N += 2; return 0 }) }`},
+	{"b", "imported-incdec", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) int { harnessutil.N++; return 0 }) }`},
+	{"b", "imported-address", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) *int { return &harnessutil.N }) }`},
+	{"b", "imported-field-write", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) int { harnessutil.Cfg.N = 1; return 0 }) }`},
+	{"b", "imported-delete", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) int { delete(harnessutil.Cache, "k"); return 0 }) }`},
+	{"b", "imported-clear", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) int { clear(harnessutil.Cache); return 0 }) }`},
+	{"b", "imported-copy", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) int { return copy(harnessutil.Buf, e.Error()) }) }`},
+	{"b", "imported-std-var-read", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) bool { return io.Discard != nil }) }`},
+	{"b", "imported-error-assigned-here", "func g() { io.EOF = nil }\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) bool { return e == io.EOF }) }"},
+	{"b", "imported-error-address-here", "func g() *error { return &io.EOF }\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) bool { return e == io.EOF }) }"},
 	{"d", "embedded-mutex", "type E struct{ sync.Mutex }\nfunc f(ctx context.Context, e *E, err error) { e.Lock(); guard.ErrorText(ctx, \"x\", err, \"\"); e.Unlock() }"},
 	{"d", "locker-interface", `func f(ctx context.Context, l sync.Locker, err error) { l.Lock(); guard.ErrorText(ctx, "x", err, ""); l.Unlock() }`},
 }
@@ -217,6 +238,8 @@ var cleanTwins = []slip{
 	{"", "deferred-literal-before-lock", `func f(ctx context.Context, mu *sync.Mutex, err error) { defer func() { guard.ErrorText(ctx, "x", err, "") }(); mu.Lock(); defer mu.Unlock() }`},
 	{"", "iife-after-unlock", `func f(ctx context.Context, mu *sync.Mutex, err error) { mu.Lock(); mu.Unlock(); func() { guard.ErrorText(ctx, "x", err, "") }() }`},
 	{"", "logger-without-err", `func f(ctx context.Context, err error, l *log.Logger) { guard.ErrorText(ctx, "x", err, ""); l.Printf("%d", 1) }`},
+	{"", "std-sentinel-read-only", `func f(ctx context.Context, err error) bool { b, _ := guard.Inspect(ctx, "x", err, func(e error) bool { return errors.Is(e, io.EOF) }); return b }`},
+	{"", "trylock-else-released", `func f(ctx context.Context, mu *sync.Mutex, err error) { if mu.TryLock() { mu.Unlock() }; guard.ErrorText(ctx, "x", err, "") }`},
 	{"", "trylock-released", `func f(ctx context.Context, mu *sync.Mutex, err error) { if mu.TryLock() { mu.Unlock() }; guard.ErrorText(ctx, "x", err, "") }`},
 	{"", "bounded-ctx", `func f(ctx context.Context, err error) { c, cancel := context.WithCancel(ctx); defer cancel(); guard.ErrorText(c, "x", err, "") }`},
 }
@@ -239,6 +262,7 @@ var outsideTheLints = []slip{
 	{"d", "lock-helper", "func f(s *S, err error) { s.lock(); guard.ErrorText(context.Background(), \"x\", err, \"\"); s.unlock() }"},
 	{"d", "chan-lock", "func f(sem chan struct{}, err error) { sem <- struct{}{}; guard.ErrorText(context.Background(), \"x\", err, \"\"); <-sem }"},
 	{"d", "lock-of-unresolved-type", "func f(w *other.W, err error) { w.Lock(); guard.ErrorText(context.Background(), \"x\", err, \"\"); w.Unlock() }"},
+	{"b", "imported-unresolved-read-only", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) int { return len(harnessutil.Cache) }) }`},
 	{"d", "once-from-stub", `func f(w *other.W, err error) { w.Once.Do(func() { guard.ErrorText(context.Background(), "x", err, "") }) }`},
 }
 

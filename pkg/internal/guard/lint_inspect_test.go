@@ -44,7 +44,9 @@ import (
 //	     the package doc: the whole-module analyzer follows values).
 //	(d)  no call site between a lock and its unlock in one function body, where a
 //	     lock is a call of Lock / RLock / TryLock on a value of a type that has
-//	     Lock and Unlock (sync.Mutex, sync.RWMutex, sync.Locker) and sync.Once.Do;
+//	     Lock and Unlock (sync.Mutex, sync.RWMutex, sync.Locker) and sync.Once.Do; a
+//	     TryLock call in any expression position counts as a lock held from there
+//	     until the next Unlock of the same receiver (conservative);
 //	     block, case and select clauses, a literal invoked on the spot, a deferred
 //	     literal registered after the deferred Unlock, a labelled lock statement.
 
@@ -71,8 +73,9 @@ var onFaultKinds = map[string]bool{"fail-closed": true, "fixed-text": true, "kee
 // ---- type information -----------------------------------------------------
 
 // lintStd lists the standard packages the lints resolve from source; every other
-// import is an empty package, so an identifier from it is unresolved and the
-// rules treat it as the worst case.
+// import is an empty package, so an identifier from it is unresolved. For (b) an
+// unresolved package variable that is only READ is not seen (the package doc says
+// so); a WRITE through its selector is refused syntactically.
 var lintStd = map[string]bool{"context": true, "errors": true, "fmt": true, "io": true, "log": true, "log/slog": true, "strings": true, "sync": true, "sync/atomic": true, "time": true}
 
 var lintTypes struct {
@@ -339,6 +342,12 @@ func writtenVars(files []srcFile, info *types.Info) map[types.Object]bool {
 				}
 				return
 			case *ast.SelectorExpr:
+				if importedPath(x.X, info) != "" { // pkg.X: the variable X of another package
+					if o := info.Uses[x.Sel]; o != nil {
+						w[o] = true
+					}
+					return
+				}
 				e = x.X
 			case *ast.IndexExpr:
 				e = x.X
@@ -614,6 +623,12 @@ func (a *inspectAnalysis) checkRead(s callSite, info *types.Info) {
 		return
 	}
 	walkStack(lit.Body, func(n ast.Node, stack []ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok && importedPath(sel.X, info) != "" {
+			if writesThrough(sel, stack, info) {
+				a.add("b", s, sel, "the read literal writes through the package selector "+exprString(s.sf.fset, sel)+" (an assignment, ++, &, an element or field assignment, delete / clear / copy): the lint refuses it whether or not it can resolve the package")
+			}
+			return true
+		}
 		id, ok := n.(*ast.Ident)
 		if !ok {
 			return true
@@ -639,6 +654,57 @@ func (a *inspectAnalysis) checkRead(s callSite, info *types.Info) {
 		}
 		return true
 	})
+}
+
+// writesThrough reports whether the package selector sel (pkg.X) is the target of
+// a write at its position: assigned (also op= and ++), its address taken, assigned
+// through an index, a field or a star, ranged into, or the destination of delete,
+// clear or copy. Syntactic on purpose: it holds for a package the lint cannot
+// resolve.
+func writesThrough(sel *ast.SelectorExpr, stack []ast.Node, info *types.Info) bool {
+	child := ast.Node(sel)
+	for i := len(stack) - 1; i >= 0; i-- {
+		switch p := stack[i].(type) {
+		case *ast.ParenExpr, *ast.StarExpr:
+			child = p
+		case *ast.IndexExpr:
+			if p.X != child {
+				return false
+			}
+			child = p
+		case *ast.SelectorExpr:
+			if p.X != child {
+				return false
+			}
+			child = p
+		case *ast.AssignStmt:
+			for _, l := range p.Lhs {
+				if l == child && p.Tok != token.DEFINE {
+					return true
+				}
+			}
+			return false
+		case *ast.IncDecStmt:
+			return true
+		case *ast.UnaryExpr:
+			return p.Op == token.AND
+		case *ast.RangeStmt:
+			return (p.Key == child || p.Value == child) && p.Tok == token.ASSIGN
+		case *ast.CallExpr:
+			if id, ok := unparen(p.Fun).(*ast.Ident); ok && len(p.Args) > 0 && p.Args[0] == child {
+				if _, builtin := info.Uses[id].(*types.Builtin); builtin {
+					switch id.Name {
+					case "delete", "clear", "copy":
+						return true
+					}
+				}
+			}
+			return false
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // ---- (c) the inspected identifier, after the call ----------------------------
@@ -884,6 +950,22 @@ climb:
 			a.add("d", s, s.call, "guard."+s.name+" while "+recv+" is locked (a Lock taken before and released after, or never released in its block): release it first")
 		}
 	}
+	// the plain (not deferred) Unlock / RUnlock calls of the body
+	type unlockAt struct {
+		pos  token.Pos
+		recv string
+	}
+	var unlocks []unlockAt
+	walkStack(body, func(n ast.Node, stack []ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			if op, _, ok := lockCall(c, s.sf, info); ok && op.kind == "unlock" {
+				if _, deferred := stack[len(stack)-1].(*ast.DeferStmt); !deferred {
+					unlocks = append(unlocks, unlockAt{c.Pos(), op.recv})
+				}
+			}
+		}
+		return true
+	})
 	walkStack(body, func(n ast.Node, stack []ast.Node) bool {
 		if lit, ok := n.(*ast.FuncLit); ok && n != ast.Node(body) {
 			// only a literal invoked on the spot or deferred runs under the locks around it
@@ -896,18 +978,15 @@ climb:
 			}
 			return false
 		}
-		if ifs, ok := n.(*ast.IfStmt); ok { // if mu.TryLock() { ... }
-			if c, ok := ifs.Cond.(*ast.CallExpr); ok {
-				if op, try, ok := lockCall(c, s.sf, info); ok && try {
-					end := ifs.Body.End()
-					for _, st := range ifs.Body.List {
-						if u, d, ok := lockStmt(s.sf, info, st); ok && !d && u.kind == "unlock" && u.recv == op.recv {
-							end = st.Pos()
-							break
-						}
+		if c, ok := n.(*ast.CallExpr); ok { // TryLock in any expression position
+			if op, try, ok := lockCall(c, s.sf, info); ok && try {
+				end := body.End()
+				for _, u := range unlocks {
+					if u.recv == op.recv && u.pos > c.End() && u.pos < end {
+						end = u.pos
 					}
-					report(ifs.Body.Lbrace, end, ifs.Body, op.recv)
 				}
+				report(c.End(), end, c, op.recv)
 			}
 			return true
 		}

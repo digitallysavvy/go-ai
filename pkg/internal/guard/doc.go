@@ -165,7 +165,12 @@
 // package-level identifiers, may be referenced: constants, types and functions,
 // and of the package-level VARIABLES only those of type error that the package
 // never assigns outside their declaration (sentinels); any other package-level
-// variable is refused. It reads the inspected
+// variable is refused (the lint resolves the standard packages it reads from
+// source; a variable of any OTHER imported package is unresolved: when only read
+// it is not seen, so such a package variable is assumed to be an immutable
+// sentinel or constant, while a write through its selector, pkg.X = ..., op=, ++,
+// &pkg.X, an element or field assignment, delete / clear / copy, is refused
+// whatever the lint can resolve). It reads the inspected
 // error through its parameter and returns what it learned (a small struct for
 // several answers):
 //
@@ -242,7 +247,9 @@
 // writes nothing outside; its callees are trusted to be pure reads), and a write
 // through the literal's own error parameter (e.(*B).n = 1): the caller's error
 // value belongs to the caller. Locks are identified by TYPE (a Lock, RLock or
-// TryLock call on a value with Lock and Unlock methods, sync.Once.Do): a
+// TryLock call on a value with Lock and Unlock methods, sync.Once.Do; a TryLock
+// in any expression position counts as a lock held from there until the next
+// Unlock of the same receiver, conservatively): a
 // lock-named helper, a channel used as a semaphore, and a lock of a type the lint
 // cannot resolve are not seen. Each of
 // these is pinned as "not seen" in the plants, so a lint that learns one must
