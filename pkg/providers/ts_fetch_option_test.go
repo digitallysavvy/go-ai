@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -30,20 +31,18 @@ var fetchOptionExceptions = map[string]string{
 	"gemini": "internal package of google and googlevertex: it takes the already configured internalhttp client of its host, whose own Config has HTTPClient",
 }
 
-// fetchOptionFixedHosts are model kinds that TS sends to a fixed host, not to
-// the configured baseURL (so their request cannot reach the test server):
-// fal's speech, transcription and video models use absolute
-// https://fal.run/... and https://queue.fal.run/... paths
+// fetchOptionFixedHosts are the hosts TS hard-codes for some kinds instead of
+// the configured baseURL: fal's speech, transcription and video models use
+// absolute https://fal.run/... and https://queue.fal.run/... paths
 // (packages/fal/src/fal-speech-model.ts:108, fal-transcription-model.ts:118,
-// fal-video-model.ts:228). The transport refuses those hosts, so the request
-// never leaves the machine, and it is counted as carried by the caller's client.
-var fetchOptionFixedHosts = map[string]map[string]bool{
-	"fal": {"speech": true, "transcription": true, "video": true},
-}
+// fal-video-model.ts:228). The caller's transport of the test maps them to the
+// test server, so those requests are carried, counted and never leave the
+// machine.
+var fetchOptionFixedHosts = map[string]bool{"fal.run": true, "queue.fal.run": true}
 
 // hermeticTransport is the caller's client of the test: it carries a request
-// only to the test server, refuses any other host (the request never leaves the
-// machine) and counts both.
+// to the test server (a fixed fal host is mapped onto it), refuses any other
+// host (the request never leaves the machine) and counts both.
 type hermeticTransport struct {
 	host string
 	mu   sync.Mutex
@@ -52,6 +51,10 @@ type hermeticTransport struct {
 }
 
 func (c *hermeticTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if fetchOptionFixedHosts[r.URL.Host] {
+		r = r.Clone(r.Context())
+		r.URL.Scheme, r.URL.Host = "http", c.host
+	}
 	c.mu.Lock()
 	if r.URL.Host != c.host {
 		c.deny++
@@ -60,13 +63,28 @@ func (c *hermeticTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	c.sent++
 	c.mu.Unlock()
-	return http.DefaultTransport.RoundTrip(r)
+	return hermeticBase.RoundTrip(r)
 }
+
+var hermeticBase http.RoundTripper = &http.Transport{}
 
 func (c *hermeticTransport) counts() (sent, denied int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.sent, c.deny
+}
+
+// processRefuser replaces http.DefaultTransport and the SDK's default client
+// transport for the test: a request that bypasses the caller's client reaches it,
+// fails the test and never leaves the machine.
+type processRefuser struct {
+	t    *testing.T
+	base http.RoundTripper
+}
+
+func (p processRefuser) RoundTrip(r *http.Request) (*http.Response, error) {
+	p.t.Errorf("a request bypassed the caller's HTTPClient: %s %s", r.Method, r.URL)
+	return nil, fmt.Errorf("hermetic test: %s refused", r.URL)
 }
 
 func configHasHTTPClient(fn interface{}) bool {
@@ -102,6 +120,14 @@ func TestTSHTTPClientOptionEveryProviderHasIt(t *testing.T) {
 // client. The caller's transport also refuses every host but the test server,
 // so the test cannot reach a real service.
 func TestTSHTTPClientOptionReachesEveryModelKind(t *testing.T) {
+	oldDefault, oldSDK := http.DefaultTransport, internalhttp.DefaultHTTPClient.Transport
+	// The caller's transports forward through a private base transport.
+	hermeticBase = &http.Transport{}
+	http.DefaultTransport = processRefuser{t: t}
+	internalhttp.DefaultHTTPClient.Transport = processRefuser{t: t}
+	t.Cleanup(func() {
+		http.DefaultTransport, internalhttp.DefaultHTTPClient.Transport = oldDefault, oldSDK
+	})
 	for _, dir := range confRegistryDirs(t) {
 		fn := confProviderCtors[dir]
 		if fn == nil || !configHasHTTPClient(fn) {
@@ -157,7 +183,7 @@ func TestTSHTTPClientOptionReachesEveryModelKind(t *testing.T) {
 					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 					_, err = fetchOptionCall(ctx, dir, m, kind, method)
 					cancel()
-					check(kind+"/"+method, srv, ct, err, fetchOptionFixedHosts[dir][kind])
+					check(kind+"/"+method, srv, ct, err, false)
 					srv.Stop()
 				}
 			}
