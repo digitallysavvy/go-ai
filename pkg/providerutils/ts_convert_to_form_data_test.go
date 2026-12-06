@@ -109,3 +109,15 @@ func TestTSConvertToFormDataComplexInput(t *testing.T) {
 	wantPairs(t, writeValues(t, true, "model", "gpt-image-1", "prompt", "Edit this image", "mask", nil, "n", 1.0, "size", "1024x1024", "quality", "high"),
 		formPair{"model", "gpt-image-1"}, formPair{"prompt", "Edit this image"}, formPair{"n", "1"}, formPair{"size", "1024x1024"}, formPair{"quality", "high"})
 }
+
+// Every Go number type is the number it holds (TS String(2) is "2"), and any Go
+// slice is a list: never "[object Object]" for a number or a string list.
+func TestWriteFormValueGoNumberAndSliceTypes(t *testing.T) {
+	wantPairs(t, writeValues(t, true, "i", int8(-3), "u", uint(7), "u8", uint8(8), "f", float32(1.5), "i64", int64(9)),
+		formPair{"i", "-3"}, formPair{"u", "7"}, formPair{"u8", "8"}, formPair{"f", "1.5"}, formPair{"i64", "9"})
+	wantPairs(t, writeValues(t, true, "n", []int{1, 2}), formPair{"n[]", "1"}, formPair{"n[]", "2"})
+	wantPairs(t, writeValues(t, false, "s", []string{"a", "b"}), formPair{"s", "a"}, formPair{"s", "b"})
+	wantPairs(t, writeValues(t, true, "s", []string{"a"}), formPair{"s", "a"})
+	wantPairs(t, writeValues(t, true, "o", map[string]interface{}{"a": 1.0}), formPair{"o", "[object Object]"})
+	wantPairs(t, writeValues(t, true, "x", []interface{}{[]interface{}{1.0, 2.0}}), formPair{"x", "1,2"})
+}

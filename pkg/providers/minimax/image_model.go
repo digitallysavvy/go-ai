@@ -184,7 +184,7 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 		path = "/images/edits"
 		images := make([]interface{}, 0, len(opts.Files))
 		for _, file := range opts.Files {
-			images = append(images, map[string]interface{}{"image_url": providerutils.ImageFileToDataURI(file, "")})
+			images = append(images, map[string]interface{}{"image_url": providerutils.ImageFileToDataURI(file)})
 		}
 		body["images"] = images
 	} else if v, ok := options["disablePromptEnhanced"]; ok {

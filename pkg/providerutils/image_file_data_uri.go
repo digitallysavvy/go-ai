@@ -5,21 +5,14 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-// ImageFileToDataURI is TS convertImageModelFileToDataUri: a URL file is
-// returned as is, any other file is a data URI (`data:<mediaType>;base64,<data>`,
-// with no bytes too, `data:<mediaType>;base64,`).
-//
-// TS types the media type as required. fallbackMediaType is the Go-only
-// safeguard for a caller that left it empty: "" keeps the TS text (an empty
-// type), fireworks, togetherai and xai pass "image/png" (their request bodies
-// have always carried that type for a file without one).
-func ImageFileToDataURI(file provider.ImageFile, fallbackMediaType string) string {
+// ImageFileToDataURI is TS convertImageModelFileToDataUri: a file of Type "url"
+// is its URL, any other file is a data URI, `data:<mediaType>;base64,<data>`
+// (with no bytes too, `data:<mediaType>;base64,`). Nothing else decides: a file
+// with an empty media type gives `data:;base64,...`, and a file with a URL
+// and Type "file" is its bytes, as in TS (the media type is required there).
+func ImageFileToDataURI(file provider.ImageFile) string {
 	if file.Type == "url" {
 		return file.URL
 	}
-	mediaType := file.MediaType
-	if mediaType == "" {
-		mediaType = fallbackMediaType
-	}
-	return imageutil.ConvertToDataURI(file.Data, mediaType)
+	return imageutil.ConvertToDataURI(file.Data, file.MediaType)
 }

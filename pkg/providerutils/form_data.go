@@ -3,6 +3,7 @@ package providerutils
 import (
 	"mime/multipart"
 	"net/textproto"
+	"reflect"
 	"strconv"
 	"strings"
 )
@@ -81,30 +82,38 @@ func WriteFormDataField(w *multipart.Writer, field, value string) error {
 // WriteFormValue appends one value of TS convertToFormData(input, {useArrayBrackets}):
 //
 //   - nil (TS null / undefined) is skipped;
-//   - a list with one element is appended as a single value under key;
+//   - a list (any Go slice or array: []interface{}, []string, []int ...) with one
+//     element is appended as a single value under key;
 //   - a longer list is appended element by element under key+"[]", or under
 //     key when useArrayBrackets is false (TS option; deepinfra passes false);
 //     an empty list appends nothing;
 //   - any other value is appended as FormData.append writes it, String(value):
-//     JS number text, "true", "null", "[object Object]", a nested list joined
-//     with ",". A Go int, int64 or float32 is the number it holds.
+//     JS number text for every Go int, uint and float type, "true", "null",
+//     "[object Object]" for a map or struct, a nested list joined with ",".
 //
-// Provider options reach here JSON-normalised (numbers are float64), as the
-// openai-compatible and deepinfra image edit paths build them.
+// Provider options reach here JSON-normalised (numbers are float64) on the live
+// paths; the other number types are handled so that a number is never
+// "[object Object]".
 func WriteFormValue(w *multipart.Writer, key string, value interface{}, useArrayBrackets bool) error {
+	if value == nil {
+		return nil
+	}
 	var list []interface{}
 	switch v := value.(type) {
-	case nil:
-		return nil
 	case []interface{}:
 		list = v
-	case []string:
-		list = make([]interface{}, len(v))
-		for i, s := range v {
-			list[i] = s
-		}
 	default:
-		return WriteFormDataField(w, key, formValueString(value))
+		rv := reflect.ValueOf(value)
+		if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
+			return WriteFormDataField(w, key, formValueString(value))
+		}
+		if _, isBytes := value.([]byte); isBytes {
+			return WriteFormDataField(w, key, formValueString(value))
+		}
+		list = make([]interface{}, rv.Len())
+		for i := range list {
+			list[i] = rv.Index(i).Interface()
+		}
 	}
 	if len(list) == 1 {
 		return WriteFormDataField(w, key, formValueString(list[0]))
@@ -121,12 +130,15 @@ func WriteFormValue(w *multipart.Writer, key string, value interface{}, useArray
 	return nil
 }
 
+// formValueString is JS String(value) for a form value.
 func formValueString(value interface{}) string {
 	switch v := value.(type) {
 	case int:
 		return strconv.Itoa(v)
-	case int64:
-		return strconv.FormatInt(v, 10)
+	case int8, int16, int32, int64:
+		return strconv.FormatInt(reflect.ValueOf(v).Int(), 10)
+	case uint, uint8, uint16, uint32, uint64, uintptr:
+		return strconv.FormatUint(reflect.ValueOf(v).Uint(), 10)
 	case float32:
 		return JSNumberString(float64(v))
 	}

@@ -185,19 +185,11 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions, byteD
 
 	if len(opts.Files) > 0 {
 		if len(opts.Files) == 1 {
-			encoded, err := encodeImageFile(&opts.Files[0])
-			if err != nil {
-				return nil, err
-			}
-			body.Set("image", encoded)
+			body.Set("image", providerutils.ImageFileToDataURI(opts.Files[0]))
 		} else {
 			encodedImages := make([]string, 0, len(opts.Files))
 			for i := range opts.Files {
-				encoded, err := encodeImageFile(&opts.Files[i])
-				if err != nil {
-					return nil, err
-				}
-				encodedImages = append(encodedImages, encoded)
+				encodedImages = append(encodedImages, providerutils.ImageFileToDataURI(opts.Files[i]))
 			}
 			body.Set("image", encodedImages)
 		}
@@ -245,19 +237,6 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions, byteD
 	body.Set("response_format", "b64_json")
 
 	return body, nil
-}
-
-// encodeImageFile encodes a provider.ImageFile to the string form ByteDance
-// expects: a URL is passed through unchanged, and inline data is encoded as
-// a data URI (TS convertImageModelFileToDataUri).
-func encodeImageFile(f *provider.ImageFile) (string, error) {
-	if f.Type == "url" {
-		return f.URL, nil
-	}
-	if f.Type == "file" {
-		return providerutils.ImageFileToDataURI(*f, ""), nil
-	}
-	return "", fmt.Errorf("bytedance: unsupported image file type: %s", f.Type)
 }
 
 // mapImageUsage maps ByteDance's Ark token usage (when present) to

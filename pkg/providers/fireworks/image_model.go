@@ -462,7 +462,7 @@ func (m *ImageModel) buildAsyncRequestBody(opts *provider.ImageGenerateOptions) 
 	// (TS `...(inputImage && { input_image })`: an empty URL is left out,
 	// but an empty inline file is still a non-empty data URI.)
 	if len(opts.Files) > 0 {
-		if img := providerutils.ImageFileToDataURI(opts.Files[0], "image/png"); img != "" {
+		if img := providerutils.ImageFileToDataURI(opts.Files[0]); img != "" {
 			body["input_image"] = img
 		}
 	}

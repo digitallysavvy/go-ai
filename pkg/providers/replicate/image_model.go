@@ -330,7 +330,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (map[stri
 				if i > 0 {
 					key = fmt.Sprintf("input_image_%d", i+1)
 				}
-				input[key] = providerutils.ImageFileToDataURI(opts.Files[i], "")
+				input[key] = providerutils.ImageFileToDataURI(opts.Files[i])
 			}
 			if len(opts.Files) > maxFlux2InputImages {
 				warnings = append(warnings, types.Warning{
@@ -339,7 +339,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (map[stri
 				})
 			}
 		} else {
-			input["image"] = providerutils.ImageFileToDataURI(opts.Files[0], "")
+			input["image"] = providerutils.ImageFileToDataURI(opts.Files[0])
 			if len(opts.Files) > 1 {
 				warnings = append(warnings, types.Warning{
 					Type:    "other",
@@ -356,7 +356,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (map[stri
 				Message: "Flux-2 models do not support mask input. The mask will be ignored.",
 			})
 		} else {
-			input["mask"] = providerutils.ImageFileToDataURI(*opts.Mask, "")
+			input["mask"] = providerutils.ImageFileToDataURI(*opts.Mask)
 		}
 	}
 

@@ -92,3 +92,36 @@ func TestTSCreateToolNameMappingMixedTools(t *testing.T) {
 	expectMapping(t, n, "toProviderToolName", "provider-tool", "computer_use")
 	expectMapping(t, n, "toCustomToolName", "computer_use", "provider-tool")
 }
+
+// A function tool is never a provider tool, whatever its name: TS checks
+// tool.type === 'provider'.
+func TestToolNameMappingFunctionToolNamedLikeAProviderIDIsIgnored(t *testing.T) {
+	n := newMapping([]types.Tool{functionTool("anthropic.computer-use")})
+	expectMapping(t, n, "toProviderToolName", "anthropic.computer-use", "anthropic.computer-use")
+	expectMapping(t, n, "toCustomToolName", "computer_use", "computer_use")
+	if n.CustomToolNames() != nil {
+		t.Fatalf("CustomToolNames = %v, want nil", n.CustomToolNames())
+	}
+}
+
+// With no tools nothing maps (also a nil mapping), even a provider id.
+func TestToolNameMappingNoToolsMapsNothing(t *testing.T) {
+	for _, n := range []*ToolNameMapping{newMapping(nil), nil} {
+		expectMapping(t, n, "toProviderToolName", "anthropic.computer-use", "anthropic.computer-use")
+		expectMapping(t, n, "toCustomToolName", "computer_use", "computer_use")
+	}
+}
+
+// A Go provider tool with a Name and no ProviderID is identified by its Name.
+func TestToolNameMappingProviderToolWithoutProviderIDUsesName(t *testing.T) {
+	n := newMapping([]types.Tool{{Type: types.ToolTypeProviderDefined, Name: "anthropic.computer-use"}})
+	expectMapping(t, n, "toProviderToolName", "anthropic.computer-use", "computer_use")
+	expectMapping(t, n, "toCustomToolName", "computer_use", "anthropic.computer-use")
+}
+
+// Two tools with the same id: the last one names it (TS assigns in order).
+func TestToolNameMappingDuplicateIDLastWins(t *testing.T) {
+	n := newMapping([]types.Tool{providerTool("anthropic.computer-use", "first"), providerTool("anthropic.computer-use", "second")})
+	expectMapping(t, n, "toCustomToolName", "computer_use", "second")
+	expectMapping(t, n, "toProviderToolName", "first", "computer_use")
+}

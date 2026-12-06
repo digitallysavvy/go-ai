@@ -379,17 +379,9 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 }
 
 // newToolNameMapping is TS createToolNameMapping with the Google
-// providerToolNames table (only google.code_execution has a name): a Go tool
-// counts only as a provider tool (Type "provider" with a ProviderID), as TS
-// checks tool.type === 'provider'.
+// providerToolNames table (only google.code_execution has a name).
 func newToolNameMapping(tools []types.Tool) *providerutils.ToolNameMapping {
-	var provider []types.Tool
-	for _, t := range tools {
-		if t.Type == "provider" && t.ProviderID != "" {
-			provider = append(provider, t)
-		}
-	}
-	return providerutils.NewToolNameMapping(provider, func(id string) (string, bool) {
+	return providerutils.NewToolNameMapping(tools, func(id string) (string, bool) {
 		return "code_execution", id == "google.code_execution"
 	})
 }

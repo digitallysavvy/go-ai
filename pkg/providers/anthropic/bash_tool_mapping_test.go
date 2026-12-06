@@ -20,7 +20,7 @@ func TestAnthropicBashToolUseMapsProviderNameToSDKToolName(t *testing.T) {
 			},
 		},
 		StopReason: "tool_use",
-	}, false, []types.Tool{{Name: "anthropic.bash_20250124"}})
+	}, false, []types.Tool{{Type: types.ToolTypeProviderDefined, Name: "anthropic.bash_20250124"}})
 
 	if len(result.ToolCalls) != 1 {
 		t.Fatalf("tool calls = %#v, want one", result.ToolCalls)
@@ -45,7 +45,7 @@ func TestAnthropicBashStreamMapsProviderNameToSDKToolName(t *testing.T) {
 			data:  `{"type":"content_block_stop","index":0}`,
 		},
 	})
-	stream := newAnthropicStream(body, false, []types.Tool{{Name: "anthropic.bash_20250124"}})
+	stream := newAnthropicStream(body, false, []types.Tool{{Type: types.ToolTypeProviderDefined, Name: "anthropic.bash_20250124"}})
 
 	start, err := stream.Next()
 	if err != nil {

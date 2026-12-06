@@ -178,14 +178,11 @@ func newAnthropicToolNames(tools []types.Tool) anthropicToolNames {
 	return n
 }
 
-// providerName maps a custom tool name to its Anthropic wire name. Names of
-// tools not in the request fall back to the id table, so history that names
-// a provider tool by its id ("anthropic.bash_20250124") still converts.
+// providerName maps a custom tool name to its Anthropic wire name (TS
+// toolNameMapping.toProviderToolName): a name that is not a provider tool of
+// the request is sent as it is.
 func (n anthropicToolNames) providerName(name string) string {
-	if wire := n.mapping.ToProviderToolName(name); wire != name {
-		return wire
-	}
-	return prompt.AnthropicProviderToolName(name)
+	return n.mapping.ToProviderToolName(name)
 }
 
 // customNames is the wire name -> custom name map the response parsers use

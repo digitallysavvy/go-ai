@@ -168,7 +168,7 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions) map[s
 	}
 
 	if len(opts.Files) > 0 {
-		reqBody["image_url"] = togetherImageInput(opts.Files[0])
+		reqBody["image_url"] = providerutils.ImageFileToDataURI(opts.Files[0])
 	}
 
 	// Read through the JSON form (TS options are JSON objects), so a typed
@@ -299,14 +299,4 @@ func togetherParseInt(s string) interface{} {
 		return nil
 	}
 	return sign * n
-}
-
-// togetherImageInput is the image_url of an edit: a file that carries a URL is
-// sent as that URL whatever its Type says (the request body has always done so),
-// any other file is the shared data URI.
-func togetherImageInput(file provider.ImageFile) string {
-	if file.URL != "" {
-		return file.URL
-	}
-	return providerutils.ImageFileToDataURI(file, "image/png")
 }

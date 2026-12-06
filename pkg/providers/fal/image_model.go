@@ -422,11 +422,11 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (*jsonord
 		if falOpts["useMultipleImages"] == true {
 			urls := make([]string, len(opts.Files))
 			for i, f := range opts.Files {
-				urls[i] = providerutils.ImageFileToDataURI(f, "")
+				urls[i] = providerutils.ImageFileToDataURI(f)
 			}
 			body.Set("image_urls", urls)
 		} else {
-			body.Set("image_url", providerutils.ImageFileToDataURI(opts.Files[0], ""))
+			body.Set("image_url", providerutils.ImageFileToDataURI(opts.Files[0]))
 			if len(opts.Files) > 1 {
 				warnings = append(warnings, types.Warning{
 					Type: "other",
@@ -439,7 +439,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (*jsonord
 	}
 
 	if opts.Mask != nil {
-		body.Set("mask_url", providerutils.ImageFileToDataURI(*opts.Mask, ""))
+		body.Set("mask_url", providerutils.ImageFileToDataURI(*opts.Mask))
 	}
 
 	if len(deprecated) > 0 {

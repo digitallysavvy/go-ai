@@ -13,7 +13,7 @@ import (
 
 // TS: packages/provider-utils/src/convert-image-model-file-to-data-uri.test.ts :: convertImageModelFileToDataUri() > URL files > should return the URL as-is for URL type files
 func TestTSConvertImageModelFileToDataURIURLAsIs(t *testing.T) {
-	got := ImageFileToDataURI(provider.ImageFile{Type: "url", URL: "https://example.com/image.png"}, "")
+	got := ImageFileToDataURI(provider.ImageFile{Type: "url", URL: "https://example.com/image.png"})
 	if got != "https://example.com/image.png" {
 		t.Fatalf("got %q", got)
 	}
@@ -22,7 +22,7 @@ func TestTSConvertImageModelFileToDataURIURLAsIs(t *testing.T) {
 // TS: packages/provider-utils/src/convert-image-model-file-to-data-uri.test.ts :: convertImageModelFileToDataUri() > URL files > should handle URLs with query parameters
 func TestTSConvertImageModelFileToDataURIURLWithQuery(t *testing.T) {
 	const u = "https://example.com/image.png?width=100&height=200"
-	if got := ImageFileToDataURI(provider.ImageFile{Type: "url", URL: u}, ""); got != u {
+	if got := ImageFileToDataURI(provider.ImageFile{Type: "url", URL: u}); got != u {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -44,25 +44,32 @@ func TestTSConvertImageModelFileToDataURIBytes(t *testing.T) {
 		{"should handle different media types with Uint8Array", hello, "image/webp", "data:image/webp;base64,SGVsbG8="},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ImageFileToDataURI(provider.ImageFile{Type: "file", MediaType: tc.mediaType, Data: tc.data}, ""); got != tc.want {
+			if got := ImageFileToDataURI(provider.ImageFile{Type: "file", MediaType: tc.mediaType, Data: tc.data}); got != tc.want {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
 	}
 }
 
-// The Go-only fallback for a file with no media type (fireworks, togetherai and
-// xai pass "image/png"; every other provider passes "" and keeps the TS text).
-func TestImageFileToDataURIFallbackMediaType(t *testing.T) {
-	f := provider.ImageFile{Type: "file", Data: []byte{72, 101, 108, 108, 111}}
-	if got := ImageFileToDataURI(f, "image/png"); got != "data:image/png;base64,SGVsbG8=" {
-		t.Fatalf("fallback: got %q", got)
-	}
-	if got := ImageFileToDataURI(f, ""); got != "data:;base64,SGVsbG8=" {
-		t.Fatalf("no fallback: got %q", got)
-	}
-	f.MediaType = "image/webp"
-	if got := ImageFileToDataURI(f, "image/png"); got != "data:image/webp;base64,SGVsbG8=" {
-		t.Fatalf("set type wins: got %q", got)
+// TS has no default media type and no other way to tell a URL: only Type "url"
+// is a URL, every other file is a data URI built from the bytes and the media
+// type exactly as given.
+func TestImageFileToDataURIFollowsTSExactly(t *testing.T) {
+	data := []byte{1}
+	for _, tc := range []struct {
+		name string
+		file provider.ImageFile
+		want string
+	}{
+		{"empty media type", provider.ImageFile{Type: "file", Data: data}, "data:;base64,AQ=="},
+		{"empty type", provider.ImageFile{Data: data, MediaType: "image/png"}, "data:image/png;base64,AQ=="},
+		{"file with a URL is its bytes", provider.ImageFile{Type: "file", URL: "https://x/y", Data: data, MediaType: "image/webp"}, "data:image/webp;base64,AQ=="},
+		{"url with bytes is its URL", provider.ImageFile{Type: "url", URL: "https://x/y", Data: data, MediaType: "image/webp"}, "https://x/y"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ImageFileToDataURI(tc.file); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

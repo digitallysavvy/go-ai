@@ -2,9 +2,11 @@ package providerutils
 
 import "github.com/digitallysavvy/go-ai/pkg/provider/types"
 
-// ProviderToolID is the TS tool id of a Go tool: ProviderID for a provider tool
-// (Type "provider"), otherwise the tool Name, since the Go constructors name a
-// provider tool after its id ("anthropic.bash_20250124").
+// ProviderToolID is the TS tool id of a Go tool: ProviderID for a provider
+// tool (Type "provider"), otherwise the tool Name, since the Go constructors
+// name a provider tool after its id ("anthropic.bash_20250124"). Only a tool of
+// Type "provider" has an id: a function tool is never a provider tool, whatever
+// its name.
 func ProviderToolID(t types.Tool) string {
 	if t.Type == types.ToolTypeProviderDefined && t.ProviderID != "" {
 		return t.ProviderID
@@ -21,13 +23,14 @@ type ToolNameMapping struct {
 
 // NewToolNameMapping is TS createToolNameMapping({tools, providerToolNames}).
 // providerToolName is the providerToolNames table: for a tool id it returns the
-// provider's tool name and true, or false when the id is not in the table. A
-// tool whose id is not in the table, or that has no name, adds nothing; for a
-// repeated name or provider name the last tool wins (TS assigns in order).
+// provider's tool name and true, or false when the id is not in the table.
+// Only tools of Type "provider" count (TS tool.type === 'provider'); a tool
+// whose id is not in the table adds nothing; for a repeated name or provider
+// name the last tool wins (TS assigns in order). With no tools nothing maps.
 func NewToolNameMapping(tools []types.Tool, providerToolName func(id string) (string, bool)) *ToolNameMapping {
 	m := &ToolNameMapping{toProvider: map[string]string{}, toCustom: map[string]string{}}
 	for _, t := range tools {
-		if t.Name == "" {
+		if t.Type != types.ToolTypeProviderDefined {
 			continue
 		}
 		if wire, ok := providerToolName(ProviderToolID(t)); ok {

@@ -163,10 +163,7 @@ func alibabaFileToImageString(file *provider.VideoModelV3File) string {
 }
 
 func alibabaFileToDataURI(file *provider.VideoModelV3File) string {
-	if file.Type == "url" {
-		return file.URL
-	}
-	return imageutil.ConvertToDataURI(file.Data, file.MediaType)
+	return providerutils.ImageFileToDataURI(provider.ImageFile{Type: file.Type, URL: file.URL, Data: file.Data, MediaType: file.MediaType})
 }
 
 func alibabaGetFirstFrameImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {

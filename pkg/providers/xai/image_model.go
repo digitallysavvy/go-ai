@@ -460,14 +460,14 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions, provO
 	if hasFiles {
 		if len(opts.Files) == 1 {
 			body["image"] = map[string]interface{}{
-				"url":  providerutils.ImageFileToDataURI(opts.Files[0], "image/png"),
+				"url":  providerutils.ImageFileToDataURI(opts.Files[0]),
 				"type": "image_url",
 			}
 		} else {
 			images := make([]map[string]interface{}, 0, len(opts.Files))
 			for _, f := range opts.Files {
 				images = append(images, map[string]interface{}{
-					"url":  providerutils.ImageFileToDataURI(f, "image/png"),
+					"url":  providerutils.ImageFileToDataURI(f),
 					"type": "image_url",
 				})
 			}
