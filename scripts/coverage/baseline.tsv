@@ -55,7 +55,7 @@ pkg/internal/ordered	52	52	100.0000
 pkg/internal/override	17	17	100.0000
 pkg/internal/panicvals	11	11	100.0000
 pkg/internal/perfgate	164	117	71.3414
-pkg/internal/polling	58	52	89.6551
+pkg/internal/polling	58	51	87.9310
 pkg/internal/pplxschema	6	6	100.0000
 pkg/internal/reflectfill	180	176	97.7777
 pkg/internal/retry	150	146	97.3333
@@ -117,8 +117,8 @@ pkg/providers/gateway/tools	257	251	97.6653
 pkg/providers/gemini	2367	2251	95.0992
 pkg/providers/gladia	422	406	96.2085
 pkg/providers/gmicloud	268	248	92.5373
-pkg/providers/google	5331	4849	90.9585
-pkg/providers/googlevertex	1750	1585	90.5714
+pkg/providers/google	5331	4848	90.9397
+pkg/providers/googlevertex	1750	1584	90.5142
 pkg/providers/googlevertex/anthropic	282	231	81.9148
 pkg/providers/googlevertex/internal	14	14	100.0000
 pkg/providers/googlevertex/xai	265	229	86.4150
@@ -170,6 +170,6 @@ pkg/telemetry	4512	4201	93.1072
 pkg/testutil	171	163	95.3216
 pkg/toolbash	141	122	86.5248
 pkg/toolwebfetch	983	858	87.2838
-pkg/tui	1746	1397	80.0114
+pkg/tui	1746	1396	79.9541
 pkg/version	4	4	100.0000
 pkg/workflow	4032	3788	93.9484
