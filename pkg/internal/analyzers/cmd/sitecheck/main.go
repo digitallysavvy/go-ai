@@ -27,6 +27,7 @@ func main() {
 	only := flag.String("only", "", "comma-separated analyzer names (default all)")
 	verbose := flag.Bool("v", false, "print the notes (verdict counts, dormancy) and timings")
 	verdicts := flag.String("verdicts", "", "write every start's verdict (callerreach) to this file")
+	facts := flag.String("facts", "", "print every fact (caller code reached) of the starts whose key contains this text")
 	hostOnly := flag.Bool("host", false, "type-check the host variant only (faster; misses other build tags)")
 	cpuprof := flag.String("cpuprofile", "", "write a CPU profile")
 	maxTime := flag.Duration("maxtime", 0, "stop (exit 2) after this long, writing the profile")
@@ -84,6 +85,11 @@ func main() {
 		if err := os.WriteFile(*verdicts, []byte(analyzers.VerdictReport(prog, res)), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, "sitecheck:", err)
 			os.Exit(2)
+		}
+	}
+	if *facts != "" {
+		for _, l := range analyzers.FactReport(prog, res, *facts) {
+			fmt.Println(l)
 		}
 	}
 	if *verbose {

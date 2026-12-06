@@ -716,6 +716,11 @@ func (e *Engine) indexCall(u *Package, c *ast.CallExpr) {
 			}
 			return
 		}
+		// values carried by a context: every context.WithValue value is a
+		// source of every ctx.Value (one holder, by key-insensitive merge)
+		if key == "context.WithValue" && len(c.Args) == 3 {
+			e.addStore(holder{k: "ctxvalue"}, store{u: u, expr: c.Args[2], idx: -1})
+		}
 		// a non-module function: function values handed to it escape
 		for _, a := range c.Args {
 			if r, ok := e.valueRef(u, a); ok {
@@ -1676,6 +1681,9 @@ func (e *Engine) callResult(u *Package, c *ast.CallExpr, idx int, depth int) src
 	if fn != nil {
 		sig := fn.Type().(*types.Signature)
 		key := FuncKey(fn)
+		if key == "context.Context.Value" {
+			return e.holderSrc(holder{k: "ctxvalue"}, depth+1)
+		}
 		if sig.Recv() != nil {
 			if _, iface := recvType(sig).(*types.Interface); iface {
 				var out srcSet
