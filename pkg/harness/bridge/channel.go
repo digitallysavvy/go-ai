@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/chanseam"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
@@ -257,7 +258,7 @@ type reconnectHandler struct{ fn func() }
 type pendingSend struct {
 	data      []byte
 	onSent    func()
-	onWritten func(WriteInfo)
+	onWritten func(chanseam.WriteInfo)
 }
 
 // SendOptions tunes one SendWithOptions call. Mirrors the TS
@@ -273,26 +274,9 @@ type SendOptions struct {
 	// the next reconnect, or discard it when the caller owns reconnect
 	// replay (false).
 	QueueIfDisconnected *bool
-	// OnWritten is told where the frame went, synchronously, while the channel's
-	// send lock is held: after it returns no reconnect can have published a new
-	// connection, so what it records is exact. It is called when the frame is
-	// written to a socket (Queued false, Generation the connection's), when it is
-	// queued for a later flush (Queued true), and again when a queued frame is
-	// flushed. It must be short, must not block and must not call the channel;
-	// a fault of it is reported like any callback fault. Use it, not OnSent, to
-	// decide after a reconnect whether a frame still has to be sent again: OnSent
-	// runs on another goroutine after the lock was released.
-	OnWritten func(WriteInfo)
-}
-
-// WriteInfo says where one SendOptions.OnWritten frame went.
-type WriteInfo struct {
-	// Generation numbers the connection the frame was written to: it grows by
-	// one with every connection the channel publishes (Open, each reconnect).
-	// Zero when Queued.
-	Generation uint64
-	// Queued is true when the frame is waiting for the next flush.
-	Queued bool
+	// onWritten is the internal write record (see pkg/harness/internal/chanseam):
+	// not part of the public API.
+	onWritten func(chanseam.WriteInfo)
 }
 
 type cancelHandle struct{ cancel context.CancelCauseFunc }
@@ -358,7 +342,11 @@ type Channel struct {
 	closeHandlers     []*closeHandler
 	reconnectHandlers []*reconnectHandler
 	// connGen counts the connections published (guarded by mu).
-	connGen        uint64
+	connGen uint64
+	// faults are caller faults recorded while sendMu was held; flushFaults
+	// reports them after it is released (guarded by faultMu).
+	faultMu        sync.Mutex
+	faults         []error
 	ws             Conn
 	connected      bool
 	closing        bool
@@ -630,9 +618,9 @@ func (c *Channel) SendWithOptions(cmd InboundCommand, opts SendOptions) error {
 		return err
 	}
 	queue := opts.QueueIfDisconnected == nil || *opts.QueueIfDisconnected
-	sent := c.rawSendFrame(pendingSend{data: data, onSent: opts.OnSent, onWritten: opts.OnWritten}, queue)
-	if testHookAfterWrite != nil {
-		testHookAfterWrite()
+	sent := c.rawSendFrame(pendingSend{data: data, onSent: opts.OnSent, onWritten: opts.onWritten}, queue)
+	if f := chanseam.AfterWrite.Get(); f != nil {
+		f()
 	}
 	if sent && opts.OnSent != nil {
 		c.safe(opts.OnSent)
@@ -640,9 +628,12 @@ func (c *Channel) SendWithOptions(cmd InboundCommand, opts SendOptions) error {
 	return nil
 }
 
-// testHookAfterWrite is a test seam: called by SendWithOptions after the frame
-// was written and the send lock released, before OnSent (nil in production).
-var testHookAfterWrite func()
+func init() {
+	chanseam.SendWithWriteInfo = func(ch any, cmd any, onWritten func(chanseam.WriteInfo)) error {
+		return ch.(*Channel).SendWithOptions(cmd.(InboundCommand), SendOptions{onWritten: onWritten})
+	}
+	chanseam.ConnectionGeneration = func(ch any) uint64 { return ch.(*Channel).connectionGeneration() }
+}
 
 // BeginClose marks that the host is tearing the session down: the next
 // socket close is terminal rather than triggering a reconnect. Call it before
@@ -966,6 +957,7 @@ func (c *Channel) reconnectLoop() {
 			if c.terminal || c.closing {
 				c.mu.Unlock()
 				c.sendMu.Unlock()
+				c.flushFaults()
 				acancel(nil)
 				c.closeConn(conn)
 				return
@@ -991,6 +983,7 @@ func (c *Channel) reconnectLoop() {
 				failed, flushed = c.flushPendingLocked()
 			}
 			c.sendMu.Unlock()
+			c.flushFaults()
 			if failed == nil {
 				c.mu.Lock()
 				handlers := append([]*reconnectHandler(nil), c.reconnectHandlers...)
@@ -1142,12 +1135,32 @@ func (c *Channel) rawSend(data []byte) {
 // when they are flushed).
 func (c *Channel) rawSendFrame(frame pendingSend, queue bool) bool {
 	c.sendMu.Lock()
-	defer c.sendMu.Unlock()
 	sent, failed := c.rawSendLocked(frame, queue)
 	if failed != nil {
 		c.closeConn(failed)
 	}
+	c.sendMu.Unlock()
+	c.flushFaults()
 	return sent
+}
+
+// deferFault records a caller fault found while c.sendMu is held.
+func (c *Channel) deferFault(err error) {
+	c.faultMu.Lock()
+	c.faults = append(c.faults, err)
+	c.faultMu.Unlock()
+}
+
+// flushFaults reports the faults recorded under c.sendMu; call it after the
+// lock is released (an OnBridgeError that sends would deadlock on it).
+func (c *Channel) flushFaults() {
+	c.faultMu.Lock()
+	faults := c.faults
+	c.faults = nil
+	c.faultMu.Unlock()
+	for _, err := range faults {
+		c.reportFault(err)
+	}
 }
 
 // rawSendLocked is rawSendFrame with c.sendMu held. It reports whether the
@@ -1163,7 +1176,7 @@ func (c *Channel) rawSendLocked(frame pendingSend, queue bool) (sent bool, faile
 		}
 		c.mu.Unlock()
 		if queue {
-			c.written(frame, WriteInfo{Queued: true})
+			c.written(frame, chanseam.WriteInfo{Queued: true})
 		}
 		return false, nil
 	}
@@ -1174,24 +1187,28 @@ func (c *Channel) rawSendLocked(frame pendingSend, queue bool) (sent bool, faile
 			c.mu.Lock()
 			c.pendingSends = append(c.pendingSends, frame)
 			c.mu.Unlock()
-			c.written(frame, WriteInfo{Queued: true})
+			c.written(frame, chanseam.WriteInfo{Queued: true})
 		}
 		return false, conn
 	}
-	c.written(frame, WriteInfo{Generation: gen})
+	c.written(frame, chanseam.WriteInfo{Generation: gen})
 	return true, nil
 }
 
 // written reports where a frame went to its OnWritten (c.sendMu held).
-func (c *Channel) written(frame pendingSend, info WriteInfo) {
+func (c *Channel) written(frame pendingSend, info chanseam.WriteInfo) {
 	if frame.onWritten != nil {
-		c.safe(func() { frame.onWritten(info) })
+		// c.sendMu is held: the fault is recorded now and reported after the lock
+		// is released (a callback that sends would deadlock on it).
+		if gerr := c.guard("a callback", func() { frame.onWritten(info) }); gerr != nil {
+			c.deferFault(gerr)
+		}
 	}
 }
 
-// ConnectionGeneration is the number of connections the channel has published
-// (Open and every reconnect): the generation SendOptions.OnWritten reports.
-func (c *Channel) ConnectionGeneration() uint64 {
+// connectionGeneration is the number of connections the channel has published
+// (Open and every reconnect): the generation the write record reports.
+func (c *Channel) connectionGeneration() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.connGen
@@ -1218,7 +1235,7 @@ func (c *Channel) flushPendingLocked() (failed Conn, onSent []func()) {
 			markConnClosed(conn)
 			return conn, onSent
 		}
-		c.written(frame, WriteInfo{Generation: gen})
+		c.written(frame, chanseam.WriteInfo{Generation: gen})
 		if frame.onSent != nil {
 			onSent = append(onSent, frame.onSent)
 		}

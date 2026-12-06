@@ -173,11 +173,12 @@ func (c *Channel) closeConnWithReason(rc reasonCloser, code int, reason string) 
 	}
 }
 
-// sendConn writes one frame; a fault is the send's error (and is reported).
+// sendConn writes one frame with c.sendMu held; a fault is the send's error and
+// is reported after the lock is released (flushFaults).
 func (c *Channel) sendConn(conn Conn, data []byte) error {
 	var err error
 	if gerr := c.guard("Conn.Send", func() { err = conn.Send(data) }); gerr != nil {
-		c.reportFault(gerr)
+		c.deferFault(gerr)
 		return gerr
 	}
 	return err

@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/chanseam"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 )
 
@@ -20,22 +21,22 @@ func TestR123OnWrittenIsExactAcrossAReconnect(t *testing.T) {
 	ch.OnReconnect(func() { close(handlersRan) })
 	held := make(chan struct{})
 	release := make(chan struct{})
-	testHookAfterWrite = func() { close(held); testwait.Recv(t, release) }
-	t.Cleanup(func() { testHookAfterWrite = nil })
-	var info WriteInfo
+	chanseam.AfterWrite.Set(func() { close(held); testwait.Recv(t, release) })
+	t.Cleanup(func() { chanseam.AfterWrite.Clear() })
+	var info chanseam.WriteInfo
 	var onSent bool
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		_ = ch.SendWithOptions(ResumeCommand{LastSeenEventID: 1}, SendOptions{
-			OnWritten: func(w WriteInfo) { info = w },
+			onWritten: func(w chanseam.WriteInfo) { info = w },
 			OnSent:    func() { onSent = true },
 		})
 	}()
 	testwait.Wait(t, held)
 	c.current().drop() // the leg drops while the sender is held after its write
 	testwait.Wait(t, handlersRan)
-	if got := ch.ConnectionGeneration(); got != 2 {
+	if got := ch.connectionGeneration(); got != 2 {
 		t.Fatalf("generation = %d, want 2 after the reconnect", got)
 	}
 	close(release)
@@ -77,9 +78,9 @@ func TestR123OnWrittenQueuedThenFlushed(t *testing.T) {
 	c.current().drop()
 	testwait.Wait(t, attempt) // disconnected: the reconnect is waiting for its connection
 	var mu sync.Mutex
-	var infos []WriteInfo
+	var infos []chanseam.WriteInfo
 	flushed := make(chan struct{})
-	_ = ch.SendWithOptions(ResumeCommand{LastSeenEventID: 2}, SendOptions{OnWritten: func(w WriteInfo) {
+	_ = ch.SendWithOptions(ResumeCommand{LastSeenEventID: 2}, SendOptions{onWritten: func(w chanseam.WriteInfo) {
 		mu.Lock()
 		infos = append(infos, w)
 		mu.Unlock()

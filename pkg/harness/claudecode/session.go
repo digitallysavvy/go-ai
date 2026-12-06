@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/chanseam"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/startgate"
 	"sync"
 	"time"
 
@@ -600,7 +602,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID s
 	}))
 
 	go bridge.WatchAbort(ctx, pc.done, func() {
-		_ = s.opts.channel.Send(bridge.AbortCommand{})
+		pc.gate.Abort(func() { _ = s.opts.channel.Send(bridge.AbortCommand{}) })
 		pc.settleError(context.Cause(ctx))
 	})
 
@@ -620,6 +622,9 @@ type promptControl struct {
 
 	// subs holds the turn's bridge listener unsubscribes; settle runs them.
 	subs harnessutil.Subscriptions
+
+	// gate orders the start before / after the abort (see sendPendingStart).
+	gate startgate.Gate
 
 	// mu guards the fields below.
 	mu      sync.Mutex
@@ -744,11 +749,29 @@ func (c *promptControl) sendPendingStart() error {
 	if frame == nil {
 		return nil
 	}
-	return c.channel.SendWithOptions(frame, bridge.SendOptions{OnWritten: c.recordStartWrite})
+	if f := chanseam.StartRead.Get(); f != nil {
+		f()
+	}
+	// "Is this turn still wanted?" and "write the start" are one step with respect
+	// to the abort (startgate): after the abort ran, no start is written; a start
+	// that began first is written before the abort.
+	_, err := c.gate.Start(func() error {
+		c.mu.Lock()
+		wanted := c.pendingStart != nil && !c.settled
+		c.mu.Unlock()
+		if !wanted {
+			return nil
+		}
+		return chanseam.SendWithWriteInfo(c.channel, frame, c.recordStartWrite)
+	})
+	return err
 }
 
 // recordStartWrite records, under the channel's send lock, where the start went.
-func (c *promptControl) recordStartWrite(w bridge.WriteInfo) {
+func (c *promptControl) recordStartWrite(w chanseam.WriteInfo) {
+	if f := chanseam.StartRecord.Get(); f != nil {
+		f(w)
+	}
 	c.mu.Lock()
 	// a queued start is flushed by the reconnect: not written yet
 	c.startWritten = !w.Queued
@@ -767,9 +790,17 @@ func (c *promptControl) recordStartWrite(w bridge.WriteInfo) {
 // cursor check and then fails the turn instead. Mirrors the TS
 // `channel.onReconnect` handler in `wireTurn`.
 func (c *promptControl) retryStartAfterReconnect() {
-	gen := c.channel.ConnectionGeneration()
+	decided := func(reason string) { // test seam: how the handler decided, before it acts
+		if f := chanseam.RetryExit.Get(); f != nil {
+			f(reason)
+		}
+	}
+	gen := chanseam.ConnectionGeneration(c.channel)
 	c.mu.Lock()
 	if c.pendingStart == nil || c.settled || !c.startWritten || c.startGen >= gen {
+		if chanseam.RetryExit.Get() != nil {
+			decided(fmt.Sprintf("early: pending=%v settled=%v written=%v startGen=%d gen=%d", c.pendingStart != nil, c.settled, c.startWritten, c.startGen, gen))
+		}
 		c.mu.Unlock()
 		return
 	}
@@ -777,12 +808,18 @@ func (c *promptControl) retryStartAfterReconnect() {
 	c.mu.Unlock()
 	hello := c.hello()
 	if hello != nil && hello.SupportsIdempotentStart() {
+		decided("resent")
+		if f := chanseam.RetryBeforeSend.Get(); f != nil {
+			f()
+		}
 		_ = c.sendPendingStart()
 		return
 	}
 	if hello == nil || hello.State != "waiting" || hello.LastSeq == nil || *hello.LastSeq > cursor {
+		decided("no-resend (not idempotent, not waiting)")
 		return
 	}
+	decided("failStart")
 	c.failStart(errors.New("claude-code bridge is waiting for a start after reconnect and does not support safe start retries.")) //nolint:staticcheck // matches TS SDK's exact error text
 }
 
@@ -791,7 +828,7 @@ func (c *promptControl) retryStartAfterReconnect() {
 func (c *promptControl) failStart(err error) {
 	c.settleError(err)
 	c.channel.BeginClose()
-	_ = c.channel.Send(bridge.AbortCommand{})
+	c.gate.Abort(func() { _ = c.channel.Send(bridge.AbortCommand{}) })
 	c.channel.Close()
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/startgate"
 	"regexp"
 	"sync"
 	"time"
@@ -65,6 +66,8 @@ var eventTypes = []string{
 // wired to one live bridge channel/turn. Mirrors TS `wireTurn`'s returned
 // HarnessV1PromptControl.
 type promptControl struct {
+	// gate orders the start before / after the abort (startgate).
+	gate       startgate.Gate
 	channel    *bridge.Channel
 	checkpoint *bridge.CheckpointRecorder
 	d          *bridge.Delivery
@@ -201,7 +204,7 @@ func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.Em
 	}))
 
 	go bridge.WatchAbort(ctx, c.done, func() {
-		_ = channel.Send(bridge.AbortCommand{})
+		c.gate.Abort(func() { _ = channel.Send(bridge.AbortCommand{}) })
 		c.settleError(context.Cause(ctx))
 	})
 
@@ -250,7 +253,9 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	if !content.IsText() {
 		msg.PromptContent = &content
 	}
-	if err := s.p.channel.Send(msg); err != nil {
+	// the write is one step with respect to the abort (startgate): a cancel that
+	// ran first leaves no orphan start behind
+	if _, err := control.gate.Start(func() error { return s.p.channel.Send(msg) }); err != nil {
 		control.settleError(err)
 		return nil, err
 	}

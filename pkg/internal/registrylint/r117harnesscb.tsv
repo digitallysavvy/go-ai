@@ -7,7 +7,6 @@ pkg/harness/bridge/bridgetest/membridge.go:memConn.Send:fail	safe	test support p
 pkg/harness/bridge/bridgetest/membridge.go:memConn.Send:onFrame	safe	test support package (bridgetest), not product code; its callbacks are the test's own
 pkg/harness/bridge/channel.go:Channel.drain:fn	safe	listener and close handlers run under Channel.safe (recover); the `fn` is the listener entry
 pkg/harness/claudecode/session.go:promptControl.failStart:Close	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
-pkg/harness/claudecode/session.go:promptControl.failStart:Send	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
 pkg/harness/sandbox/local/local.go:lit@465:Close	safe	Closes the read ends of the process own os pipes (SDK os.File values from os.Pipe) after the pipe grace; matched by name
 pkg/harness/sandbox/local/local.go:process.wait:Err	safe	ctx.Err() (matched by name)
 # round 117 CR (crprov): pkg/providers, pkg/providerutils, pkg/mcp. Real caller hooks found by the sweep were fixed (mcp: openInboundSSE, sendReply, handleRequest, receiveLoop Transport.Receive, event webhook); the rest are name matches.
@@ -36,3 +35,5 @@ pkg/harness/bridge/user_message.go:ExperimentalUserMessageSubmitter.Close:unsubs
 pkg/harness/claudecode/session.go:promptControl.settle:Close	safe	the SDK's own bridge.ExperimentalUserMessageSubmitter.Close (field userMessages, matched by name), not a caller hook; reached from the turn-start timer (time.AfterFunc) through failStart. Restored by the round-120 integrator: the row was dropped when a sync.Once.Do on the path was taken for a guard.Worker.Do
 pkg/providerutils/websocket/wstest/cancelfaults.go:faultyAudio.Next:Err	safe	ctx.Err() (matched by name)
 pkg/providerutils/websocket/wstest/cancelfaults.go:faultyText.Next:Err	safe	ctx.Err() (matched by name)
+pkg/harness/claudecode/session.go:promptControl.failStart:Abort	safe	startgate.Gate.Abort of the turn (an SDK type, matched by name); the func it runs is the SDK closure that writes the abort frame with the SDK channel, never a caller hook
+pkg/harness/claudecode/session.go:promptControl.failStart:Send	safe	methods of the SDK bridge.Channel (Send / Close), not a caller hook; matched only by name (now inside the Abort closure)

@@ -206,8 +206,11 @@ func (d *turnDriver) suspending() bool {
 // produced. Every runPrompt failure path settles through this single helper
 // (via settleFailure below), so a separate hard, non-data-preserving
 // channel-level failure path is never needed.
-func (d *turnDriver) fail(err error) {
-	d.stream.push(provider.StreamChunk{Type: provider.ChunkTypeError, Err: err, Text: d.errText(err)})
+func (d *turnDriver) fail(err error) { d.failText(err, d.errText(err)) }
+
+// failText is fail with the error's text already read (once; see errText).
+func (d *turnDriver) failText(err error, text string) {
+	d.stream.push(provider.StreamChunk{Type: provider.ChunkTypeError, Err: err, Text: text})
 	d.stream.closeOK()
 }
 
@@ -215,7 +218,9 @@ func (d *turnDriver) fail(err error) {
 // carrying the ctx's cancellation reason (falling back to err), then a
 // normal channel close — instead of the ChunkTypeError chunk `fail` would
 // push. Mirrors TS `HarnessStreamTextResult.abort()` (TS 86a84c9).
-func (d *turnDriver) abort(err error) {
+// abortText settles the turn as a caller-initiated stop, with the text of err
+// (when it has one) already read.
+func (d *turnDriver) abortText(err error, text string) {
 	reason := ""
 	if ctxErr := d.ctx.Err(); ctxErr != nil {
 		// TS reports getErrorMessage(abortSignal.reason): the caller's own
@@ -225,7 +230,7 @@ func (d *turnDriver) abort(err error) {
 		}
 		reason = d.errText(ctxErr)
 	} else if err != nil {
-		reason = d.errText(err)
+		reason = text
 	}
 	d.stream.push(provider.StreamChunk{Type: provider.ChunkTypeAbort, AbortReason: reason})
 	d.stream.closeOK()
@@ -258,7 +263,12 @@ func (d *turnDriver) settleAbnormalEnd(f *guard.Fault) {
 	d.settleFailure(faultError("the harness turn", f))
 }
 
-func (d *turnDriver) settleFailure(err error) {
+func (d *turnDriver) settleFailure(err error) { d.settleFailureText(err, d.errText(err)) }
+
+// settleFailureText is settleFailure with the error's text already read: the
+// adapter's Error is called once per failing turn, and the log line, the error
+// chunk and the abort reason share the text.
+func (d *turnDriver) settleFailureText(err error, text string) {
 	if d.in.OnTurnFailed != nil && !d.suspending() {
 		d.in.OnTurnFailed()
 	}
@@ -271,11 +281,11 @@ func (d *turnDriver) settleFailure(err error) {
 		// TS `lifecycle.abort(input.abortSignal.reason)`: the reason is the
 		// caller's cancellation cause, not the failure that ended the loop.
 		d.telAbort(context.Cause(d.ctx))
-		d.abort(err)
+		d.abortText(err, text)
 		return
 	}
 	d.telError(err)
-	d.fail(err)
+	d.failText(err, text)
 }
 
 func (s *chunkChannelStream) isClosed() bool {
@@ -872,8 +882,9 @@ func (d *turnDriver) run(exited chan struct{}) {
 		// turn-state callback has already run, or AgentSession.
 		// HasUnfinishedTurn() could still (harmlessly but confusingly)
 		// report true for an instant after the caller's own wait returned.
-		d.logError("failed to start harness turn", d.errText(err))
-		d.settleFailure(err)
+		text := d.errText(err)
+		d.logError("failed to start harness turn", text)
+		d.settleFailureText(err, text)
 		return
 	}
 	d.control = control
@@ -938,10 +949,11 @@ func (d *turnDriver) run(exited chan struct{}) {
 		// A harness `error` part already logged itself ("harness stream
 		// error"); the caller's own cancellation is not a malfunction. Every
 		// other failure is "harness turn failed" (TS run-prompt.ts catch).
+		text := d.errText(turnErr)
 		if !d.streamErrorLogged && !d.endedByOwnCancel(turnErr) {
-			d.logError("harness turn failed", d.errText(turnErr))
+			d.logError("harness turn failed", text)
 		}
-		d.settleFailure(turnErr)
+		d.settleFailureText(turnErr, text)
 		return
 	}
 	if d.suspending() {
@@ -2215,46 +2227,6 @@ func (d *turnDriver) releasePendingStopBoundary() {
 	}
 }
 
-// suspendOrFinishNow settles the local *ai.StreamTextResult right now, ahead
-// of any later `finish` the adapter might still emit — used only by the
-// StopConditions early-stop path. finishReason is the last completed step's;
-// the pushed chunk carries the summed step usage and the last step's
-// provider metadata, as TS `result.finish()` without input reports them
-// (contrast the FinishPart branch in consumeLoop, which carries the
-// bridge-reported total). The telemetry span's turn total is the sum of
-// every completed step's usage (TS #22259), not just the last step's.
-//
-// Whether the *underlying harness session's turn* survives this for a later
-// resume depends on d.in.OnStopConditionMet (wired to
-// AgentSession.captureStopConditionBoundary, which calls the adapter's
-// DoSuspendTurn): when it succeeds, the turn is genuinely suspended — OnTurn-
-// Finished is NOT called, so the session stays in its "suspended" state
-// (HasUnfinishedTurn() true) instead of returning to idle, and a caller can
-// continue it with ContinueGenerate/ContinueStream. When it fails (the
-// adapter's DoSuspendTurn returned an error, CapabilityUnsupportedError
-// included), the turn fails with that error like TS, whose catch settles it
-// with an error part (OnTurnFailed is skipped while the session still reports
-// the turn as suspending, as in TS). Without an OnStopConditionMet (a bare
-// runPrompt call outside an Agent/AgentSession) the turn hard-finishes and
-// OnTurnFinished fires. Mirrors TS `runPrompt`'s early-stop branch
-// (`await input.onStopConditionMet?.()` then `lifecycle.end`/
-// `result.finish()`, with no `onTurnFinished` call in that branch).
-//
-// Implemented (WG13): (1) TS's "one event of lookahead" refinement — a
-// finish-step whose step might satisfy a StopCondition only sets
-// d.pendingStopBoundary; consumeLoop's next iteration peeks at the following
-// part and skips suspending entirely when that turns out to be the harness's
-// own natural `finish` arriving right after this step anyway (avoiding a
-// redundant suspend immediately before a turn that was ending on its own),
-// or evaluates StopConditions and suspends only when they still match. See
-// consumeLoop's pendingStopBoundary handling. (2) The bridge-level
-// replay-checkpoint pinning (TS `pinSandboxChannelEventCheckpoint`), via
-// spec.go's CheckpointPinner: the pendingStopBoundary above pins one (when
-// d.control implements it) for the duration of the lookahead, so a live
-// bridge connection's event buffer isn't garbage-collected while the stop
-// decision is pending. Correctness never depended on this — DoSuspendTurn
-// (not this driver) is what actually freezes the adapter's cursor — it is
-// purely the replay-safety optimization CheckpointPinner's own doc describes.
 // errTextFallback is the text of an error whose Error could not be read.
 const errTextFallback = "the error text could not be read"
 
@@ -2298,6 +2270,46 @@ func (d *turnDriver) endedByOwnCancel(err error) bool {
 	return f == nil && own
 }
 
+// suspendOrFinishNow settles the local *ai.StreamTextResult right now, ahead
+// of any later `finish` the adapter might still emit — used only by the
+// StopConditions early-stop path. finishReason is the last completed step's;
+// the pushed chunk carries the summed step usage and the last step's
+// provider metadata, as TS `result.finish()` without input reports them
+// (contrast the FinishPart branch in consumeLoop, which carries the
+// bridge-reported total). The telemetry span's turn total is the sum of
+// every completed step's usage (TS #22259), not just the last step's.
+//
+// Whether the *underlying harness session's turn* survives this for a later
+// resume depends on d.in.OnStopConditionMet (wired to
+// AgentSession.captureStopConditionBoundary, which calls the adapter's
+// DoSuspendTurn): when it succeeds, the turn is genuinely suspended — OnTurn-
+// Finished is NOT called, so the session stays in its "suspended" state
+// (HasUnfinishedTurn() true) instead of returning to idle, and a caller can
+// continue it with ContinueGenerate/ContinueStream. When it fails (the
+// adapter's DoSuspendTurn returned an error, CapabilityUnsupportedError
+// included), the turn fails with that error like TS, whose catch settles it
+// with an error part (OnTurnFailed is skipped while the session still reports
+// the turn as suspending, as in TS). Without an OnStopConditionMet (a bare
+// runPrompt call outside an Agent/AgentSession) the turn hard-finishes and
+// OnTurnFinished fires. Mirrors TS `runPrompt`'s early-stop branch
+// (`await input.onStopConditionMet?.()` then `lifecycle.end`/
+// `result.finish()`, with no `onTurnFinished` call in that branch).
+//
+// Implemented (WG13): (1) TS's "one event of lookahead" refinement — a
+// finish-step whose step might satisfy a StopCondition only sets
+// d.pendingStopBoundary; consumeLoop's next iteration peeks at the following
+// part and skips suspending entirely when that turns out to be the harness's
+// own natural `finish` arriving right after this step anyway (avoiding a
+// redundant suspend immediately before a turn that was ending on its own),
+// or evaluates StopConditions and suspends only when they still match. See
+// consumeLoop's pendingStopBoundary handling. (2) The bridge-level
+// replay-checkpoint pinning (TS `pinSandboxChannelEventCheckpoint`), via
+// spec.go's CheckpointPinner: the pendingStopBoundary above pins one (when
+// d.control implements it) for the duration of the lookahead, so a live
+// bridge connection's event buffer isn't garbage-collected while the stop
+// decision is pending. Correctness never depended on this — DoSuspendTurn
+// (not this driver) is what actually freezes the adapter's cursor — it is
+// purely the replay-safety optimization CheckpointPinner's own doc describes.
 func (d *turnDriver) suspendOrFinishNow(finishReason FinishReason) {
 	suspended := false
 	if d.in.OnStopConditionMet != nil {
@@ -2305,10 +2317,11 @@ func (d *turnDriver) suspendOrFinishNow(finishReason FinishReason) {
 			// TS awaits onStopConditionMet inside the turn's try block: a
 			// failed suspension fails the turn ("harness turn failed").
 			_ = d.joinOutstandingExecutions()
+			text := d.errText(err)
 			if !d.endedByOwnCancel(err) {
-				d.logError("harness turn failed", d.errText(err))
+				d.logError("harness turn failed", text)
 			}
-			d.settleFailure(err)
+			d.settleFailureText(err, text)
 			return
 		}
 		suspended = true

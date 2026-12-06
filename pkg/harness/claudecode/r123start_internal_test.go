@@ -11,6 +11,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/chanseam"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 )
 
@@ -40,6 +41,8 @@ type r123sim struct {
 	legs      int
 	hello     atomic.Pointer[bridge.Hello]
 	cur       *r123conn
+	abortSeen chan struct{} // closed when an abort frame arrives
+	abortOnce sync.Once
 }
 
 type r123conn struct {
@@ -93,6 +96,12 @@ func (c *r123conn) Send(data []byte) error {
 	anyAccepted := s.acceptedN > 0
 	s.mu.Unlock()
 	switch msg.Type {
+	case "abort":
+		s.abortOnce.Do(func() {
+			if s.abortSeen != nil {
+				close(s.abortSeen)
+			}
+		})
 	case "resume":
 		if anyAccepted {
 			c.finish()
@@ -308,7 +317,7 @@ func TestR123StartWrittenToTheNewLegBeforeTheHandlers(t *testing.T) {
 // non-idempotent bridge is sent at most one start.
 func TestR123StartInterleavings(t *testing.T) {
 	actions := []string{"accept", "drop", "accept-drop", "lose"}
-	cancels := []string{"none", "after-write", "after-reconnect"}
+	cancels := []string{"none", "after-write", "after-reconnect", "at-write"}
 	for _, idem := range []bool{true, false} {
 		for _, a1 := range actions {
 			for _, a2 := range actions {
@@ -324,9 +333,19 @@ func TestR123StartInterleavings(t *testing.T) {
 							}
 							return "accept"
 						}}
+						sim.abortSeen = make(chan struct{})
 						tn := r123start(t, sim)
 						handled := make(chan struct{}, 4)
 						tn.ch.OnReconnect(func() { handled <- struct{}{} })
+						if cn == "at-write" {
+							// the caller cancels between the start's read and its write: the
+							// abort is written first, so no start may follow it
+							chanseam.StartRead.Set(func() {
+								tn.cancel()
+								testwait.Wait(t, sim.abortSeen)
+							})
+							t.Cleanup(func() { chanseam.StartRead.Clear() })
+						}
 						err := tn.pc.sendStart(&StartFrame{})
 						if err != nil {
 							t.Fatalf("send: %v", err)
@@ -345,6 +364,18 @@ func TestR123StartInterleavings(t *testing.T) {
 						tn.wait(t)
 						n, ids := sim.starts()
 						acc := sim.acceptedTurns()
+						sim.mu.Lock()
+						sawAbort := false
+						for _, f := range sim.frames {
+							if f.Type == "abort" {
+								sawAbort = true
+							}
+							if f.Type == "start" && sawAbort {
+								sim.mu.Unlock()
+								t.Fatalf("a start was written after the turn's abort: %+v", sim.frames)
+							}
+						}
+						sim.mu.Unlock()
 						if acc > 1 {
 							t.Fatalf("an accepted turn was duplicated: accepted = %d, frames = %+v", acc, sim.frames)
 						}
@@ -365,5 +396,37 @@ func TestR123StartInterleavings(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Lock order (start gate, then the channel's send lock, then the turn's lock):
+// a start, a caller cancel, a leg drop with its reconnect handlers and the abort
+// write run against each other without a cycle. Every iteration must end; the
+// bound is testwait's failure net.
+func TestR123StartGateLockOrderStress(t *testing.T) {
+	for i := 0; i < 100; i++ {
+		sim := &r123sim{idempotent: i%2 == 0, onStart: func(leg int) string {
+			if leg == 1 {
+				return "drop"
+			}
+			return "accept"
+		}}
+		tn := r123start(t, sim)
+		var wg sync.WaitGroup
+		wg.Add(3)
+		go func() { defer wg.Done(); _ = tn.pc.sendStart(&StartFrame{}) }()
+		go func() { defer wg.Done(); tn.cancel() }()
+		go func() {
+			defer wg.Done()
+			sim.mu.Lock()
+			first := sim.cur
+			sim.mu.Unlock()
+			first.drop()
+		}()
+		done := make(chan struct{})
+		go func() { wg.Wait(); close(done) }()
+		testwait.Wait(t, done)
+		tn.wait(t)
+		tn.ch.Close()
 	}
 }

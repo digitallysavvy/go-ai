@@ -166,3 +166,4 @@ pkg/internal/guard.core	quit,started,turn	pkg/internal/guard:TestGuardWorkerOrde
 pkg/mcp.requestCall	replied	pkg/mcp:TestR119providersMCPRequestAnsweredBeforeOnError,pkg/mcp:TestR118transportServerRequestPanicCells	the server request is answered once before OnError after a fault of the handler (round 120: the state of one request, formerly a local of handleRequest)
 pkg/providerutils/websocket/wstest.faultyAudio	()Cancel	skip:test double	test double (CancelFaults: counts the Cancel calls of one stream, then faults)
 pkg/providerutils/websocket/wstest.faultyText	()Cancel	skip:test double	test double (CancelFaults: counts the Cancel calls of one stream, then faults)
+pkg/harness/internal/startgate.Gate	aborted	pkg/harness/internal/startgate:TestAbortWaitsForAStartInProgress,pkg/harness/internal/startgate:TestNoStartAfterAbort	one mutex orders the start before / after the abort; the flag is set by Abort and read by Start under it

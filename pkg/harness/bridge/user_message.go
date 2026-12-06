@@ -74,6 +74,11 @@ func NewChannelUserMessageSubmitter(ch *Channel) *ExperimentalUserMessageSubmitt
 // Submit sends text as a new user message and blocks until the bridge
 // accepts it (nil), rejects it, the submitter closes, or ctx ends.
 func (s *ExperimentalUserMessageSubmitter) Submit(ctx context.Context, text string) error {
+	// a message the caller already cancelled is never sent (TS checks the signal
+	// and sends in one synchronous step)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()

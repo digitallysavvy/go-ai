@@ -37,3 +37,17 @@ func TestR123UserMessageDuplicateWindowSendsTheSameMessageId(t *testing.T) {
 		t.Fatalf("Submit: %v", err)
 	}
 }
+
+// A message submitted with an already cancelled context is not sent.
+func TestR123UserMessageCancelledBeforeSubmitIsNotSent(t *testing.T) {
+	f := newFakeSubmitterTransport()
+	s := NewExperimentalUserMessageSubmitter(f.opts())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := s.Submit(ctx, "late"); err == nil {
+		t.Fatal("Submit of a cancelled context returned nil")
+	}
+	if n := len(f.Sent()); n != 0 {
+		t.Fatalf("%d message(s) sent for a cancelled context", n)
+	}
+}
