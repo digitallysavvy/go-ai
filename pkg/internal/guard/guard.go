@@ -22,6 +22,10 @@ const (
 	// Canceled: CallIsolated stopped waiting because ctx was done; Err is the
 	// cause. The code may still be running or may have run (see CallIsolated).
 	Canceled
+	// Abandoned: Inspect stopped waiting because ctx was done; Err is the
+	// cause. What the read of the caller's error produced, if anything, is
+	// discarded inside the package.
+	Abandoned
 )
 
 func (k Kind) String() string {
@@ -32,6 +36,8 @@ func (k Kind) String() string {
 		return "goexit"
 	case Canceled:
 		return "canceled"
+	case Abandoned:
+		return "abandoned"
 	}
 	return "unknown"
 }
@@ -83,6 +89,10 @@ func (f *Fault) Error() string {
 			return f.What + ": " + f.Err.Error()
 		}
 		return f.What + ": canceled"
+	case Abandoned:
+		// Never f.Err.Error(): the text of an abandoned read says nothing about
+		// the caller's error, and a context cause may be caller code too.
+		return f.What + ": abandoned (the context ended before the read of the error did)"
 	}
 	return f.What + " panicked: " + f.Text
 }
@@ -178,6 +188,14 @@ func Call(what string, fn func()) (fault *Fault) {
 // Cost: at most 4 allocations and one goroutine per call. Do not use it per
 // chunk, token or value: use a Worker.
 func CallIsolated(ctx context.Context, what string, fn func(), late func(*Fault)) *Fault {
+	return callIsolated(ctx, what, fn, nil, late)
+}
+
+// runner is the work of an isolated call that is a method of a value the caller
+// already allocated (Inspect's cell), so that it costs no closure.
+type runner interface{ run() }
+
+func callIsolated(ctx context.Context, what string, fn func(), r runner, late func(*Fault)) *Fault {
 	var stop <-chan struct{}
 	if ctx != nil {
 		if ctx.Err() != nil {
@@ -186,7 +204,7 @@ func CallIsolated(ctx context.Context, what string, fn func(), late func(*Fault)
 		stop = ctx.Done()
 	}
 	c := &isoCall{res: make(chan *Fault, 1)}
-	go isolated(what, fn, late, c)
+	go isolated(what, fn, r, late, c)
 	return await(ctx, what, late, c, stop)
 }
 
@@ -226,7 +244,7 @@ func arrived(ctx context.Context, what string, late func(*Fault), f *Fault) *Fau
 	return f
 }
 
-func isolated(what string, fn func(), late func(*Fault), c *isoCall) {
+func isolated(what string, fn func(), r runner, late func(*Fault), c *isoCall) {
 	var f *Fault
 	returned := false
 	defer func() {
@@ -241,7 +259,11 @@ func isolated(what string, fn func(), late func(*Fault), c *isoCall) {
 			callLate(late, f) // abandoned: nobody waits for the result
 		}
 	}()
-	fn()
+	if r != nil {
+		r.run()
+	} else {
+		fn()
+	}
 	returned = true
 }
 

@@ -49,6 +49,8 @@
 //	| caller code whose Goexit must be survived on a goroutine    | CallIsolated(ctx, what,  |
 //	| that must go on (an approval function, a close path), or    | fn, late)                |
 //	| that must stop waiting when ctx ends; NOT per chunk / token |                          |
+//	| an error value caller code returned, whose methods must be  | Inspect / ErrorText /    |
+//	| read (Is, As, Unwrap, Error)                                | ErrorIs (see below)      |
 //
 // # The hot-path pattern
 //
@@ -125,6 +127,44 @@
 //
 // Fault.Error is one text for every site. A site whose existing tests pin its
 // own wording builds the error from What, Kind and Text instead.
+//
+// # Reading the error caller code returned: Inspect
+//
+// An error value that came back from caller code (a tool, a credential
+// function, a MarshalJSON, an io.Reader, a RoundTripper, a sandbox) has methods
+// (Error, Is, As, Unwrap, Format, String) that are caller code too: errors.Is,
+// errors.As, errors.Unwrap, err.Error() and an fmt verb run them, and they may
+// panic, call runtime.Goexit or block. A site reads such an error ONLY through
+//
+//	Inspect(ctx, what, err, read)   // read(err) runs on a helper goroutine
+//	ErrorText(ctx, what, err, fallback)
+//	ErrorIs(ctx, what, err, target)
+//
+// and never touches it again outside read (a lint fails errors.Is / As / Unwrap,
+// err.Error() and an fmt verb on an inspected error). Inspect returns read's
+// result and a nil fault; the zero result and one fault (Panic, Goexit) when read
+// faulted; the zero result and a fault of Kind Abandoned when ctx ended first,
+// without waiting for the helper: what the helper produces later is discarded
+// inside the package, never observable by the caller. read returns what it
+// learned and writes no captured variable (it may run after Inspect returned; a
+// lint fails an assignment or an address-of of a captured variable). A nil error
+// is not read. A nil or Background ctx waits for read: the site's row says why
+// that is right. Inspect is not for per-chunk or per-token paths and is not
+// called with a lock held.
+//
+// Every site is a row of inspect_sites.tsv with what bounds its ctx and what it
+// does on a fault.
+//
+// # The rule for a fault of Inspect (fail closed)
+//
+// Inspect does not choose; the sites follow one rule. A decision that denies,
+// cancels or protects (a write-protection check, an approval, a "was this our
+// own cancel" test that gates a security-relevant path) FAILS CLOSED on any fault,
+// Abandoned included: "the error could not be read" is "not allowed", "protected",
+// "denied", never "allowed". A classification that only picks a message or a log
+// line keeps the earlier value (the error as it was, a fixed text) on any fault.
+// The row of a site names which of fail-closed, fixed-text or keep-earlier-value
+// it is.
 //
 // # Goexit and Call
 //
