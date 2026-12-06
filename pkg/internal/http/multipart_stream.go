@@ -78,7 +78,7 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 	// inspects the errors of a request body on its own goroutines (a fault of
 	// its Error method would end the process, a blocking one would hang the
 	// upload): the pipe gets an SDK error that carries the text read through
-	// guard.ErrorText instead, bounded by the body's lifetime.
+	// guard.ErrorText instead, bounded by the body's lifetime and transportReadBound.
 	var writeErr error
 	var readFailure contentReadFailure
 	guard.Go("multipart body writer", func() {
@@ -87,7 +87,13 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 		if f != nil {
 			writeErr = f
 		} else if writeErr != nil && readFailure.set {
-			writeErr = &multipartReadError{cause: readFailure.err, text: guard.ErrorText(body.ctx, "multipart content read error", readFailure.err, multipartReadFallbackText)}
+			// the pipe is never held hostage by caller code: the text read ends
+			// at the body's Close or at transportReadBound, whichever is first
+			// (net/http closes the body only after its write loop, which waits
+			// for this pipe, returns)
+			rctx, cancel := context.WithTimeout(body.ctx, transportReadBound)
+			writeErr = &multipartReadError{cause: readFailure.err, text: guard.ErrorText(rctx, "multipart content read error", readFailure.err, multipartReadFallbackText)}
+			cancel()
 		}
 		// pw.CloseWithError(nil) is equivalent to pw.Close(): io.Pipe reports a
 		// nil error as io.EOF to the reader side.

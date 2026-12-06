@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/faultcell"
 )
@@ -119,6 +120,9 @@ func TestInspectSitesTransportErrorFaults(t *testing.T) {
 // process.
 func TestInspectSitesMultipartReadErrorFaults(t *testing.T) {
 	faultcell.RunAll(t, inspectCells(func(t *testing.T, e *faultyError) {
+		// the text read of a blocking Error method ends at this bound, which
+		// must not hold the pipe (and so Client.Do) for the real 5 s
+		transportReadBound = 20 * time.Millisecond
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.Copy(io.Discard, r.Body)
 		}))
@@ -144,16 +148,19 @@ func TestInspectSitesMultipartReadErrorFaults(t *testing.T) {
 		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL, body)
 		req.Header.Set("Content-Type", contentType)
-		resp, err := http.DefaultClient.Do(req)
-		if err == nil {
+		// Do returns promptly, whatever method of the reader's error blocks
+		var resp *http.Response
+		var doErr error
+		faultcell.Within(t, "Client.Do with a blocking reader error", func() { resp, doErr = http.DefaultClient.Do(req) })
+		if doErr == nil {
 			_ = resp.Body.Close()
 		}
 		_ = body.Close()
-		if err == nil {
+		if doErr == nil {
 			t.Fatal("the upload succeeded although the reader failed")
 		}
 		// the failure reads without running the caller's methods again
-		if text := err.Error(); e.method != "Error" && !strings.Contains(text, "faulty transport error") {
+		if text := doErr.Error(); e.method != "Error" && !strings.Contains(text, "faulty transport error") {
 			t.Fatalf("the upload error %q lost the reader's text", text)
 		}
 	}))
