@@ -103,7 +103,11 @@ func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []U
 	classes := []string{ClassVendored, ClassGenerated, ClassTestSupport, ClassOther}
 	for _, c := range classes {
 		t := tot[c]
-		fmt.Fprintf(w, "| (a) %s | %d | %d | %d |\n", c, t[0], t[1], zero[c])
+		label := c
+		if c != ClassOther {
+			label = "(a) " + c
+		}
+		fmt.Fprintf(w, "| %s | %d | %d | %d |\n", label, t[0], t[1], zero[c])
 	}
 	fmt.Fprintf(w, "\n### (b) Platform-specific and tag-excluded files\n\n")
 	var plat, tag, nop []Unmeasured
