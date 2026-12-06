@@ -1244,19 +1244,41 @@ func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, er
 	// the same guarded run, never later under the session's lock (an Is, As,
 	// Unwrap or Error of it that panics or ends the goroutine is the tool's
 	// failure, like a panic of the tool).
+	// The write-protection decision fails closed: it is made first and alone, and
+	// when reading the error faults before it is made (an Is, As or Unwrap of the
+	// caller's error that panics or ends the goroutine) the call counts as a
+	// protection violation, with a fixed text that holds no caller value.
+	var returned error
+	decided := false
 	f := guard.CallIsolated(context.Background(), "host tool", func() {
 		var err error
 		v, err = impl(ctx, value)
 		if err != nil {
-			failure = describeHostToolError(err)
+			returned = err
+			failure = &hostToolFailure{err: err}
+			describeHostToolError(failure, &decided)
 		}
 	}, nil)
 	if f != nil {
+		if returned != nil {
+			if !decided {
+				return nil, &hostToolFailure{err: errToolErrorUninspectable, text: errToolErrorUninspectable.Error(), protected: true}
+			}
+			if failure.rich == nil && failure.text == "" { // decided, but the text could not be read
+				failure.text = errToolErrorUninspectable.Error()
+			}
+			return nil, failure
+		}
 		err := callerFaultError("host tool", f)
 		return nil, &hostToolFailure{err: err, text: err.Error()}
 	}
 	return v, failure
 }
+
+// errToolErrorUninspectable is the turn's error for a host tool whose error
+// could not be read (its Is, As, Unwrap or Error faulted): it is treated as a
+// write-protection violation.
+var errToolErrorUninspectable = errors.New("the host tool's error could not be inspected: it is treated as a write-protection violation")
 
 // hostToolFailure is a failed host tool: its error and what the turn reads of it.
 type hostToolFailure struct {
@@ -1266,16 +1288,18 @@ type hostToolFailure struct {
 	protected bool                   // a write landed in a protected location
 }
 
-// describeHostToolError reads the caller's error (inside the tool's guarded run).
-func describeHostToolError(err error) *hostToolFailure {
-	out := &hostToolFailure{err: err, protected: errors.Is(err, harnessutil.ErrWriteProtectionViolation)}
+// describeHostToolError reads the caller's error (inside the tool's guarded run):
+// the protection decision first, alone; decided is set once it is made.
+func describeHostToolError(out *hostToolFailure, decided *bool) {
+	protected := errors.Is(out.err, harnessutil.ErrWriteProtectionViolation)
+	out.protected = protected
+	*decided = true
 	var rich *libfx.ToolResultError
-	if errors.As(err, &rich) {
+	if errors.As(out.err, &rich) {
 		out.rich = rich
 	} else {
-		out.text = err.Error()
+		out.text = out.err.Error()
 	}
-	return out
 }
 
 // callerFault marks the error of a caller function that panicked or ended
