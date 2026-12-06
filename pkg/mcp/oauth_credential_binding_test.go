@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -37,6 +38,7 @@ func isASMismatch(err error) bool {
 	return errors.As(err, &oe) && oe.Code == OAuthErrorCodeAuthorizationServerMismatch
 }
 
+// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > rejects an attacker-selected authorization server for $name
 func TestAuthRejectsAttackerSelectedAuthorizationServer(t *testing.T) {
 	bindings := map[string]OAuthClientInformation{
 		"unbound credentials":                      {},
@@ -45,7 +47,10 @@ func TestAuthRejectsAttackerSelectedAuthorizationServer(t *testing.T) {
 		"matching issuer, mismatching endpoint AS": {Issuer: "https://auth.example.com", AuthorizationServer: "https://legitimate-as.example", TokenEndpoint: "https://legitimate-as.example/token"},
 	}
 	for name, binding := range bindings {
-		t.Run(name, func(t *testing.T) {
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > rejects an attacker-selected authorization server for unbound credentials
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > rejects an attacker-selected authorization server for an issuer without endpoint metadata
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > rejects an attacker-selected authorization server for endpoint metadata without an issuer
+		t.Run("rejects an attacker-selected authorization server for "+name, func(t *testing.T) {
 			var posts []string
 			provider := newFakeOAuthProvider()
 			info := binding
@@ -82,6 +87,7 @@ func TestAuthRejectsUnboundCredentialsWithCustomAuthentication(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > does not let a stored flow pin override the client credential issuer
 func TestAuthStoredFlowPinDoesNotOverrideCredentialIssuer(t *testing.T) {
 	var posts []string
 	provider := newFakeOAuthProvider()
@@ -101,9 +107,12 @@ func TestAuthStoredFlowPinDoesNotOverrideCredentialIssuer(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > exchanges credentials bound only by issuer using %s
 func TestAuthExchangesCredentialsBoundOnlyByIssuer(t *testing.T) {
 	for _, method := range []string{"client_secret_basic", "client_secret_post"} {
-		t.Run(method, func(t *testing.T) {
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > exchanges credentials bound only by issuer using client_secret_basic
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > exchanges credentials bound only by issuer using client_secret_post
+		t.Run("exchanges credentials bound only by issuer using "+method, func(t *testing.T) {
 			var gotAuth, gotSecret string
 			metadata := strings.Replace(oauthFlowASMetadataJSON, `"grant_types_supported"`, `"token_endpoint_auth_methods_supported": ["`+method+`"], "grant_types_supported"`, 1)
 			client := oauthFlowTestServer(t, map[string]func(*http.Request) (*http.Response, error){
@@ -141,13 +150,12 @@ func TestAuthExchangesCredentialsBoundOnlyByIssuer(t *testing.T) {
 
 // After invalid_grant removes the rejected tokens, their binding still
 // guards the retry (even when the server changes between attempts).
+// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > retains a token-only binding after invalid_grant (server changes on retry: %s)
 func TestAuthRetainsTokenOnlyBindingAfterInvalidGrant(t *testing.T) {
 	for _, changeServer := range []bool{false, true} {
-		name := "same server"
-		if changeServer {
-			name = "server changes on retry"
-		}
-		t.Run(name, func(t *testing.T) {
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > retains a token-only binding after invalid_grant (server changes on retry: false)
+		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > retains a token-only binding after invalid_grant (server changes on retry: true)
+		t.Run(fmt.Sprintf("retains a token-only binding after invalid_grant (server changes on retry: %t)", changeServer), func(t *testing.T) {
 			const issuer = "https://auth.example.com"
 			selected := issuer
 			var mu sync.Mutex
