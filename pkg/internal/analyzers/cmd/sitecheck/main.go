@@ -30,15 +30,8 @@ func main() {
 	facts := flag.String("facts", "", "print every fact (caller code reached) of the starts whose key contains this text")
 	hostOnly := flag.Bool("host", false, "type-check the host variant only (faster; misses other build tags)")
 	cpuprof := flag.String("cpuprofile", "", "write a CPU profile")
-	maxTime := flag.Duration("maxtime", 0, "stop (exit 2) after this long, writing the profile")
 	flag.Parse()
-	if *maxTime > 0 {
-		time.AfterFunc(*maxTime, func() {
-			pprof.StopCPUProfile()
-			fmt.Fprintln(os.Stderr, "sitecheck: -maxtime reached")
-			os.Exit(2)
-		})
-	}
+
 	if *cpuprof != "" {
 		f, err := os.Create(*cpuprof)
 		if err == nil {

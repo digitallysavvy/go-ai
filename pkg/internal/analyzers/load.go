@@ -389,8 +389,6 @@ func (prog *Program) check(v Variant, host bool, need, exports []*listPkg, cover
 	}
 	units := make([]*Package, len(need))
 	errs := make([]error, len(need))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, max(2, runtime.GOMAXPROCS(0)))
 	for i, lp := range need {
 		u := &Package{Path: lp.ImportPath, Name: lp.Name, Dir: lp.Dir, Variant: v, Prog: prog}
 		units[i] = u
@@ -400,9 +398,9 @@ func (prog *Program) check(v Variant, host bool, need, exports []*listPkg, cover
 			u.Fresh = append(u.Fresh, !covered[full])
 			covered[full] = true
 		}
-		wg.Add(1)
-		go func(i int, u *Package, lp *listPkg) {
-			defer wg.Done()
+		// sequential, in the dependency order go list gives (a module
+		// import is always checked before its importer)
+		func(i int, u *Package, lp *listPkg) {
 			var pend *pending
 			if host {
 				pend = source[u.Path]
@@ -448,9 +446,7 @@ func (prog *Program) check(v Variant, host bool, need, exports []*listPkg, cover
 					<-p.done
 				}
 			}
-			sem <- struct{}{}
 			tp, _ := conf.Check(u.Path, prog.Fset, u.Files, u.Info)
-			<-sem
 			if len(terrs) > 0 {
 				errs[i] = fmt.Errorf("type-check %s (%s): %v (and %d more)", u.Path, v, terrs[0], len(terrs)-1)
 				return
@@ -461,7 +457,6 @@ func (prog *Program) check(v Variant, host bool, need, exports []*listPkg, cover
 			}
 		}(i, u, lp)
 	}
-	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
 			return nil, err
