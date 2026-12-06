@@ -231,7 +231,9 @@ func TestTSOAuthInvalidationPreservesCredentialsWhenAuthorizationCodeRejected(t 
 		{"newer", tsTokensPtr(tsInvNewTokens())},
 		{"absent", nil},
 	} {
-		// TS: packages/mcp/src/tool/oauth-credential-invalidation.test.ts :: OAuth credential invalidation > preserves <name> credentials when an authorization code is rejected
+		// TS: packages/mcp/src/tool/oauth-credential-invalidation.test.ts :: OAuth credential invalidation > preserves existing credentials when an authorization code is rejected
+		// TS: packages/mcp/src/tool/oauth-credential-invalidation.test.ts :: OAuth credential invalidation > preserves newer credentials when an authorization code is rejected
+		// TS: packages/mcp/src/tool/oauth-credential-invalidation.test.ts :: OAuth credential invalidation > preserves absent credentials when an authorization code is rejected
 		t.Run("preserves "+tc.name+" credentials when an authorization code is rejected", func(t *testing.T) {
 			store := tsInvStore(tc.tokens)
 			p := tsInvProviderFor(store)

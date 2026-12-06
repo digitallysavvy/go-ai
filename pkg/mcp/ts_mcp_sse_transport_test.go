@@ -200,7 +200,8 @@ func TestTSSSETransportSendsCustomHeadersWithAllRequests(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should share one OAuth refresh for %s stale 401 responses
 func TestTSSSETransportSharesOneOAuthRefreshForStale401s(t *testing.T) {
 	for _, timing := range []string{"simultaneous", "after-save"} {
-		// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should share one OAuth refresh for <timing> stale 401 responses
+		// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should share one OAuth refresh for simultaneous stale 401 responses
+		// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should share one OAuth refresh for after-save stale 401 responses
 		t.Run("should share one OAuth refresh for "+timing+" stale 401 responses", func(t *testing.T) {
 			const serverURL = "https://mcp.test/"
 			provider := newFakeOAuthProvider()
@@ -295,7 +296,6 @@ func TestTSSSETransportSharesOneOAuthRefreshForStale401s(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > redirect option > should pass redirect: error to GET fetch on start()
-// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > redirect option > should default redirect to error
 func TestTSSSETransportRedirectErrorOnGET(t *testing.T) {
 	for _, tc := range []struct {
 		title string
@@ -305,7 +305,7 @@ func TestTSSSETransportRedirectErrorOnGET(t *testing.T) {
 		{"should default redirect to error", ""},
 	} {
 		mode := tc.mode
-		// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > redirect option > <title>
+		// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > redirect option > should default redirect to error
 		t.Run(tc.title, func(t *testing.T) {
 			var mu sync.Mutex
 			hits := 0
@@ -420,13 +420,12 @@ func TestTSSSETransportUsesProvidedClientForPOST(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: deserializeMessage > should reject payloads containing __proto__ (prototype pollution)
-// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: deserializeMessage > should reject payloads containing constructor.prototype
 func TestTSDeserializeMessageRejectsPrototypePollution(t *testing.T) {
 	for _, tc := range []struct{ title, payload string }{
 		{"should reject payloads containing __proto__ (prototype pollution)", `{"jsonrpc":"2.0","id":1,"result":{"__proto__":{"polluted":true}}}`},
 		{"should reject payloads containing constructor.prototype", `{"jsonrpc":"2.0","id":1,"result":{"constructor":{"prototype":{"polluted":true}}}}`},
 	} {
-		// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: deserializeMessage > <title>
+		// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: deserializeMessage > should reject payloads containing constructor.prototype
 		t.Run(tc.title, func(t *testing.T) {
 			_, err := parseMCPMessage([]byte(tc.payload))
 			want := "JSON parsing failed: Text: " + tc.payload + ".\nError message: SyntaxError: Object contains forbidden prototype property"

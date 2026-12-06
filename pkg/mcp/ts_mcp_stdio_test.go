@@ -113,13 +113,12 @@ func TestTSStdioHandlesPartialMessages(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > deserializeMessage > should reject payloads containing __proto__ (prototype pollution)
-// TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > deserializeMessage > should reject payloads containing constructor.prototype
 func TestTSStdioRejectsPrototypePollutionPayloads(t *testing.T) {
 	for _, tc := range []struct{ title, payload string }{
 		{"should reject payloads containing __proto__ (prototype pollution)", `{"jsonrpc":"2.0","id":1,"result":{"__proto__":{"polluted":true}}}`},
 		{"should reject payloads containing constructor.prototype", `{"jsonrpc":"2.0","id":1,"result":{"constructor":{"prototype":{"polluted":true}}}}`},
 	} {
-		// TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > deserializeMessage > <title>
+		// TS: packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts :: StdioMCPTransport > deserializeMessage > should reject payloads containing constructor.prototype
 		t.Run(tc.title, func(t *testing.T) {
 			var reported []error
 			tr := NewStdioTransport(StdioTransportConfig{

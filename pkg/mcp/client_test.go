@@ -421,7 +421,7 @@ func TestMCPToolConverterMetadataIncludesClientNameAndApp(t *testing.T) {
 		t.Fatalf("convertTool (typed) error: %v", err)
 	}
 
-	// TS: tools.showDashboard.metadata, exactly (the app block carries the
+	// In TS, tools.showDashboard.metadata is exactly (the app block carries the
 	// resource URI, the visibility and the MCP App mime type), the same for
 	// dynamic and typed tools.
 	want := `{"app":{"mimeType":"text/html;profile=mcp-app","resourceUri":"ui://ai-sdk-e2e/dashboard","visibility":["model","app"]},"clientName":"MyMCPClient","toolName":"showDashboard"}`
@@ -1115,7 +1115,7 @@ func TestMCPClientElicitationRequestInvalidParams(t *testing.T) {
 }
 
 // TestMCPClientElicitationRequestHandlerErrorRespondsInternalError matches
-// TS: a handler error is reported as -32603 and surfaced via OnError.
+// In TS a handler error is reported as -32603 and surfaced via OnError.
 func TestMCPClientElicitationRequestHandlerErrorRespondsInternalError(t *testing.T) {
 	transport := newMockTransport()
 	var onErrMu sync.Mutex

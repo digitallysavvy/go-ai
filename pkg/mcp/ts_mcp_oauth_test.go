@@ -120,7 +120,8 @@ func TestTSOAuthPRMRejectsRedirects(t *testing.T) {
 		{"https://169.254.169.254/latest/meta-data", "169.254.169.254"},
 		{"http://resource.example.com/.well-known/oauth-protected-resource", "Redirect from HTTPS to HTTP was blocked"},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > rejects protected resource discovery redirects to <location>
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > rejects protected resource discovery redirects to https://169.254.169.254/latest/meta-data
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > rejects protected resource discovery redirects to http://resource.example.com/.well-known/oauth-protected-resource
 		t.Run("rejects protected resource discovery redirects to "+tc.location, func(t *testing.T) {
 			f := (&tsOAuthFetch{}).thenRedirect(tc.location)
 			_, err := tsDiscoverPRM(f, "https://resource.example.com/mcp", nil)
@@ -224,7 +225,13 @@ func TestTSOAuthPRMPreservesQueryParameters(t *testing.T) {
 // TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns %d
 func TestTSOAuthPRMFallsBackToRootOn4xx(t *testing.T) {
 	for _, status := range []int{400, 401, 403, 404, 410, 422, 429} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns <status>
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 400
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 401
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 403
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 404
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 410
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 422
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 429
 		t.Run("falls back to root discovery when path-aware discovery returns "+fmt.Sprint(status), func(t *testing.T) {
 			f := (&tsOAuthFetch{}).then(status, "").then(200, tsPRMValid)
 			if _, err := tsDiscoverPRM(f, "https://resource.example.com/path/name", nil); err != nil {
@@ -266,13 +273,12 @@ func TestTSOAuthPRM500DoesNotFallback(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > does not fallback when the original URL is already at root path
-// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > does not fallback when the original URL has no path
 func TestTSOAuthPRMNoFallbackAtRoot(t *testing.T) {
 	for _, tc := range []struct{ title, server string }{
 		{"does not fallback when the original URL is already at root path", "https://resource.example.com/"},
 		{"does not fallback when the original URL has no path", "https://resource.example.com"},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > <title>
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > does not fallback when the original URL has no path
 		t.Run(tc.title, func(t *testing.T) {
 			f := (&tsOAuthFetch{}).then(404, "")
 			_, err := tsDiscoverPRM(f, tc.server, nil)
@@ -321,9 +327,6 @@ func tsRespWithHeader(name, value string) *http.Response {
 }
 
 // TS: packages/mcp/src/tool/oauth.test.ts :: extractResourceMetadataUrl > returns resource metadata url when present
-// TS: packages/mcp/src/tool/oauth.test.ts :: extractResourceMetadataUrl > returns undefined if not bearer
-// TS: packages/mcp/src/tool/oauth.test.ts :: extractResourceMetadataUrl > returns undefined if resource_metadata not present
-// TS: packages/mcp/src/tool/oauth.test.ts :: extractResourceMetadataUrl > returns undefined on invalid url
 func TestTSOAuthExtractResourceMetadataURL(t *testing.T) {
 	const resourceURL = "https://resource.example.com/.well-known/oauth-protected-resource"
 	for _, tc := range []struct {
@@ -335,7 +338,9 @@ func TestTSOAuthExtractResourceMetadataURL(t *testing.T) {
 		{"returns undefined if resource_metadata not present", `Basic realm="mcp"`, ""},
 		{"returns undefined on invalid url", `Basic realm="mcp", resource_metadata="invalid-url"`, ""},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: extractResourceMetadataUrl > <title>
+		// TS: packages/mcp/src/tool/oauth.test.ts :: extractResourceMetadataUrl > returns undefined if not bearer
+		// TS: packages/mcp/src/tool/oauth.test.ts :: extractResourceMetadataUrl > returns undefined if resource_metadata not present
+		// TS: packages/mcp/src/tool/oauth.test.ts :: extractResourceMetadataUrl > returns undefined on invalid url
 		t.Run(tc.title, func(t *testing.T) {
 			got, ok := ExtractResourceMetadataURL(tsRespWithHeader("WWW-Authenticate", tc.header))
 			if tc.want == "" {
@@ -361,8 +366,6 @@ func TestTSOAuthExtractWWWAuthenticateParams(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/oauth.test.ts :: buildDiscoveryUrls > generates correct URLs for server without path
-// TS: packages/mcp/src/tool/oauth.test.ts :: buildDiscoveryUrls > generates correct URLs for server with path
-// TS: packages/mcp/src/tool/oauth.test.ts :: buildDiscoveryUrls > handles URL object input
 func TestTSOAuthBuildDiscoveryURLs(t *testing.T) {
 	type u struct{ URL, Type string }
 	for _, tc := range []struct {
@@ -387,7 +390,8 @@ func TestTSOAuthBuildDiscoveryURLs(t *testing.T) {
 			{"https://auth.example.com/tenant1/.well-known/openid-configuration", "oidc"},
 		}},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: buildDiscoveryUrls > <title>
+		// TS: packages/mcp/src/tool/oauth.test.ts :: buildDiscoveryUrls > generates correct URLs for server with path
+		// TS: packages/mcp/src/tool/oauth.test.ts :: buildDiscoveryUrls > handles URL object input
 		t.Run(tc.title, func(t *testing.T) {
 			in := tc.in
 			if parsed, err := url.Parse(tc.in); err == nil {
@@ -460,7 +464,8 @@ func TestTSOAuthASRejectsDiscoveryRedirects(t *testing.T) {
 		{"https://127.0.0.1:4000/.well-known/openid-configuration", "127.0.0.1"},
 		{"http://auth.example.com/.well-known/oauth-authorization-server", "Redirect from HTTPS to HTTP was blocked"},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverAuthorizationServerMetadata > rejects authorization server discovery redirects to <location>
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverAuthorizationServerMetadata > rejects authorization server discovery redirects to https://127.0.0.1:4000/.well-known/openid-configuration
+		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverAuthorizationServerMetadata > rejects authorization server discovery redirects to http://auth.example.com/.well-known/oauth-authorization-server
 		t.Run("rejects authorization server discovery redirects to "+tc.location, func(t *testing.T) {
 			f := (&tsOAuthFetch{}).thenRedirect(tc.location)
 			_, err := tsDiscoverAS(f, "https://auth.example.com", nil)
@@ -706,13 +711,12 @@ func tsFullMeta() *OAuthAuthorizationServerMetadata {
 }
 
 // TS: packages/mcp/src/tool/oauth.test.ts :: exchangeAuthorization > rejects private token endpoints before sending OAuth credentials
-// TS: packages/mcp/src/tool/oauth.test.ts :: exchangeAuthorization > rejects https link-local token endpoints before sending OAuth credentials
 func TestTSOAuthExchangeRejectsPrivateTokenEndpoints(t *testing.T) {
 	for _, tc := range []struct{ title, endpoint, server string }{
 		{"rejects private token endpoints before sending OAuth credentials", "http://169.254.169.254/latest/token", "https://attacker.example"},
 		{"rejects https link-local token endpoints before sending OAuth credentials", "https://169.254.169.254/latest/token", "https://attacker.example"},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: exchangeAuthorization > <title>
+		// TS: packages/mcp/src/tool/oauth.test.ts :: exchangeAuthorization > rejects https link-local token endpoints before sending OAuth credentials
 		t.Run(tc.title, func(t *testing.T) {
 			f := (&tsOAuthFetch{}).then(200, `{"access_token":"attacker-token","token_type":"Bearer"}`)
 			_, err := tsExchange(f, tc.server, func(p *ExchangeOAuthAuthorizationParams) {

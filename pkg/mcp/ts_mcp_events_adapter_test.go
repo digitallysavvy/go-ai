@@ -271,7 +271,8 @@ func TestTSMCPManagedEventsDelegateCreation(t *testing.T) {
 		{`{"ttlMs":null}`, NullableNull[int64]()},
 		{`{"ttlMs":60000}`, NullableOf[int64](60000)},
 	} {
-		// TS: packages/mcp/src/tool/mcp-events-adapter.test.ts :: managed MCP events > delegates creation with <lifetime> without a store or upstream subscribe
+		// TS: packages/mcp/src/tool/mcp-events-adapter.test.ts :: managed MCP events > delegates creation with {"ttlMs":null} without a store or upstream subscribe
+		// TS: packages/mcp/src/tool/mcp-events-adapter.test.ts :: managed MCP events > delegates creation with {"ttlMs":60000} without a store or upstream subscribe
 		t.Run("delegates creation with "+tc.name+" without a store or upstream subscribe", func(t *testing.T) {
 			managed, ops, tr := tsManagedClient(t)
 			in := ManagedSubscribeInput{
@@ -353,7 +354,9 @@ func TestTSMCPManagedEventsPreserveErrorsAndIdempotencyKey(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-events-adapter.test.ts :: managed MCP events > preserves errors from %s without falling back to MCP
 func TestTSMCPManagedEventsPreserveOperationErrors(t *testing.T) {
 	for _, op := range []string{"getSubscription", "listSubscriptions", "unsubscribe"} {
-		// TS: packages/mcp/src/tool/mcp-events-adapter.test.ts :: managed MCP events > preserves errors from <operation> without falling back to MCP
+		// TS: packages/mcp/src/tool/mcp-events-adapter.test.ts :: managed MCP events > preserves errors from getSubscription without falling back to MCP
+		// TS: packages/mcp/src/tool/mcp-events-adapter.test.ts :: managed MCP events > preserves errors from listSubscriptions without falling back to MCP
+		// TS: packages/mcp/src/tool/mcp-events-adapter.test.ts :: managed MCP events > preserves errors from unsubscribe without falling back to MCP
 		t.Run("preserves errors from "+op+" without falling back to MCP", func(t *testing.T) {
 			managed, ops, tr := tsManagedClient(t)
 			failure := errors.New("Temporarily unavailable")

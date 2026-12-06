@@ -206,10 +206,6 @@ func TestTSMCPClientCachingWorkflow(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should convert MCP image content to AI SDK format via toModelOutput
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should convert MCP text content to AI SDK format via toModelOutput
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should convert mixed MCP content to AI SDK format via toModelOutput
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should fallback to JSON for unknown content types via toModelOutput
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should fallback to JSON when result has no content array via toModelOutput
 func TestTSMCPClientToModelOutputFromServerResults(t *testing.T) {
 	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
 	img := func(data string) map[string]interface{} {
@@ -266,7 +262,10 @@ func TestTSMCPClientToModelOutputFromServerResults(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > <title>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should convert MCP text content to AI SDK format via toModelOutput
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should convert mixed MCP content to AI SDK format via toModelOutput
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should fallback to JSON for unknown content types via toModelOutput
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should fallback to JSON when result has no content array via toModelOutput
 		t.Run(tc.title, func(t *testing.T) {
 			tr := newTSMockTransport()
 			tr.tools = []MCPTool{{Name: tc.tool, InputSchema: map[string]interface{}{"type": "object"}}}
@@ -567,13 +566,12 @@ func tsRetryTransport(kind string, attempts *int) *tsMockTransport {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should retry transient HTTP tool call failures when maxRetries is configured
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should retry network-style tool call failures when maxRetries is configured
 func TestTSMCPClientRetriesTransientToolCallFailures(t *testing.T) {
 	for _, tc := range []struct{ title, kind string }{
 		{"should retry transient HTTP tool call failures when maxRetries is configured", "transient-http"},
 		{"should retry network-style tool call failures when maxRetries is configured", "network"},
 	} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > <title>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should retry network-style tool call failures when maxRetries is configured
 		t.Run(tc.title, func(t *testing.T) {
 			// The 2s backoff runs on the synctest fake clock, so no real wait.
 			synctest.Test(t, func(t *testing.T) {
@@ -603,9 +601,6 @@ func TestTSMCPClientRetriesTransientToolCallFailures(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should not retry HTTP status codes outside the default retry list
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should not retry invalid argument JSON-RPC errors
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should not retry auth failures
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should not retry successful MCP tool results with isError
 func TestTSMCPClientDoesNotRetryNonTransientToolCallResults(t *testing.T) {
 	for _, tc := range []struct {
 		title, kind string
@@ -636,7 +631,9 @@ func TestTSMCPClientDoesNotRetryNonTransientToolCallResults(t *testing.T) {
 			tsAssertJSON(t, res, `{"content":[{"type":"text","text":"tool-level error"}],"isError":true}`)
 		}},
 	} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > <title>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should not retry invalid argument JSON-RPC errors
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should not retry auth failures
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should not retry successful MCP tool results with isError
 		t.Run(tc.title, func(t *testing.T) {
 			attempts := 0
 			client := tsConnect(t, tsRetryTransport(tc.kind, &attempts), MCPClientConfig{MaxRetries: 2})
@@ -701,7 +698,6 @@ func TestTSMCPClientServerWithoutToolsErrors(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should throw if server sends invalid initialize result
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should throw if server sends invalid protocol version
 func TestTSMCPClientRejectsInvalidInitializeResults(t *testing.T) {
 	for _, tc := range []struct {
 		title string
@@ -714,7 +710,7 @@ func TestTSMCPClientRejectsInvalidInitializeResults(t *testing.T) {
 			"capabilities":    map[string]interface{}{},
 		}},
 	} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > <title>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should throw if server sends invalid protocol version
 		t.Run(tc.title, func(t *testing.T) {
 			tr := newTSMockTransport()
 			tr.initializeResult = tc.init
@@ -728,9 +724,9 @@ func TestTSMCPClientRejectsInvalidInitializeResults(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should accept server responding with 2025-11-25 protocol version
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should accept server responding with older supported protocol versions
 func TestTSMCPClientAcceptsSupportedProtocolVersions(t *testing.T) {
 	for _, version := range []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"} {
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should accept server responding with older supported protocol versions
 		t.Run(version, func(t *testing.T) {
 			tr := newTSMockTransport()
 			tr.initializeResult = map[string]interface{}{
@@ -793,9 +789,6 @@ func TestTSMCPClientResumesFromInitialInitializeResult(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should expose serverInfo from initialization
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should expose serverInfo without title when server omits it
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should expose instructions from initialization when server provides them
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should expose undefined instructions when server omits them
 func TestTSMCPClientExposesServerInfoAndInstructions(t *testing.T) {
 	init := func(info map[string]interface{}, instructions string) map[string]interface{} {
 		m := map[string]interface{}{
@@ -813,10 +806,12 @@ func TestTSMCPClientExposesServerInfoAndInstructions(t *testing.T) {
 		client := tsConnect(t, tr, MCPClientConfig{})
 		tsAssertJSON(t, client.ServerInfo(), `{"name":"my-server","title":"My Server","version":"2.0.0"}`)
 	})
+	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should expose serverInfo without title when server omits it
 	t.Run("should expose serverInfo without title when server omits it", func(t *testing.T) {
 		client := tsConnect(t, newTSMockTransport(), MCPClientConfig{})
 		tsAssertJSON(t, client.ServerInfo(), `{"name":"mock-mcp-server","version":"1.0.0"}`)
 	})
+	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should expose instructions from initialization when server provides them
 	t.Run("should expose instructions from initialization when server provides them", func(t *testing.T) {
 		tr := newTSMockTransport()
 		tr.initializeResult = init(map[string]interface{}{"name": "mock-mcp-server", "version": "1.0.0"}, "Use search tools to resolve IDs — never ask the user.")
@@ -825,6 +820,7 @@ func TestTSMCPClientExposesServerInfoAndInstructions(t *testing.T) {
 			t.Fatalf("instructions = %q", got)
 		}
 	})
+	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should expose undefined instructions when server omits them
 	t.Run("should expose undefined instructions when server omits them", func(t *testing.T) {
 		client := tsConnect(t, newTSMockTransport(), MCPClientConfig{})
 		if got := client.ServerInstructions(); got != "" {
@@ -902,7 +898,8 @@ func TestTSMCPClientRequestRejectedAtItsTimeout(t *testing.T) {
 		{"timeout", RequestOptions{TimeoutMS: 100}},
 		{"maximum total timeout", RequestOptions{MaxTotalTimeoutMS: 100}},
 	} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should reject a request at its <name>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should reject a request at its timeout
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should reject a request at its maximum total timeout
 		t.Run("should reject a request at its "+tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				tr := newTSMockTransport()
@@ -933,7 +930,7 @@ func TestTSMCPClientPassesRequestDeadlineToCustomTransports(t *testing.T) {
 		if ctx == nil {
 			t.Fatal("transport never saw the request context")
 		}
-		// TS: the signal exists while send runs, not only after the timeout.
+		// In TS the signal exists while send runs, not only after the timeout.
 		if !tr.hadDeadlineAtSend("tools/list") {
 			t.Fatal("the context handed to Send had no deadline at send time")
 		}
@@ -1010,9 +1007,6 @@ func TestTSMCPClientZeroArgumentTools(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should use custom client version when provided
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should use clientName for client info when provided
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should prefer clientName over deprecated name for client info
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should use default version when not provided
 func TestTSMCPClientInfoInInitializeRequest(t *testing.T) {
 	for _, tc := range []struct {
 		title       string
@@ -1024,7 +1018,9 @@ func TestTSMCPClientInfoInInitializeRequest(t *testing.T) {
 		{"should prefer clientName over deprecated name for client info", MCPClientConfig{ClientName: "CustomMCPClient", Name: "DeprecatedMCPServer"}, "name", "CustomMCPClient"},
 		{"should use default version when not provided", MCPClientConfig{}, "version", "1.0.0"},
 	} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > <title>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should use clientName for client info when provided
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should prefer clientName over deprecated name for client info
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should use default version when not provided
 		t.Run(tc.title, func(t *testing.T) {
 			tr := newTSMockTransport()
 			tsConnect(t, tr, tc.cfg)
@@ -1099,11 +1095,6 @@ func TestTSMCPClientOutputSchemaScalar(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should return typed output when outputSchema is provided with structuredContent
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should fallback to parsing text content when structuredContent is not present
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should return CallToolResult when outputSchema is not provided
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should handle complex nested outputSchema
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should bypass outputSchema validation when isError is true
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should bypass outputSchema validation for isError with structuredContent
 func TestTSMCPClientOutputSchemaResults(t *testing.T) {
 	users := []interface{}{
 		map[string]interface{}{"id": 1, "name": "Alice"},
@@ -1150,7 +1141,11 @@ func TestTSMCPClientOutputSchemaResults(t *testing.T) {
 			`{"content":[{"type":"text","text":"Something went wrong"}],"structuredContent":{"error_code":"DUPLICATE","message":"Already exists"},"isError":true}`},
 	}
 	for _, tc := range cases {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > <title>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should fallback to parsing text content when structuredContent is not present
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should return CallToolResult when outputSchema is not provided
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should handle complex nested outputSchema
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should bypass outputSchema validation when isError is true
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should bypass outputSchema validation for isError with structuredContent
 		t.Run(tc.title, func(t *testing.T) {
 			tool := tsOutputTool(t, "t", tc.result, tc.input, tc.output)
 			tsAssertJSON(t, tsExec(t, tool, map[string]interface{}{"name": "test", "location": "New York", "input": "test"}), tc.want)
@@ -1159,9 +1154,6 @@ func TestTSMCPClientOutputSchemaResults(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should throw error when structuredContent does not match outputSchema
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should throw error when text content is not valid JSON but outputSchema is provided
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should throw error when parsed JSON does not match outputSchema
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should still validate outputSchema when isError is false
 func TestTSMCPClientOutputSchemaMismatchErrors(t *testing.T) {
 	for _, tc := range []struct {
 		title  string
@@ -1181,7 +1173,9 @@ func TestTSMCPClientOutputSchemaMismatchErrors(t *testing.T) {
 			map[string]interface{}{"content": tsTextContent("not valid json"), "isError": false},
 			tsObj(map[string]interface{}{"value": tsTyp("string")}, "value")},
 	} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > <title>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should throw error when text content is not valid JSON but outputSchema is provided
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should throw error when parsed JSON does not match outputSchema
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > outputSchema support > should still validate outputSchema when isError is false
 		t.Run(tc.title, func(t *testing.T) {
 			tool := tsOutputTool(t, "t", tc.result, nil, tc.output)
 			_, err := tool.Execute(t.Context(), map[string]interface{}{}, types.ToolExecutionOptions{})
@@ -1226,10 +1220,6 @@ func TestTSMCPClientToolAnnotations(t *testing.T) {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > should use top-level title when provided (MCP spec-compliant)
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > should fallback to annotations.title for backward compatibility
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > should prefer top-level title over annotations.title when both present
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > should have undefined title when neither top-level nor annotations.title provided
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > should pass title through to typed tools with schemas
 func TestTSMCPClientToolTitles(t *testing.T) {
 	for _, tc := range []struct {
 		title    string
@@ -1254,7 +1244,10 @@ func TestTSMCPClientToolTitles(t *testing.T) {
 			MCPTool{Name: "typed-titled-tool", Title: "Typed Tool Title", InputSchema: tsObj(map[string]interface{}{"input": tsTyp("string")})}, true,
 			`{"clientName":"ai-sdk-mcp-client","title":"Typed Tool Title","toolName":"typed-titled-tool"}`, "Typed Tool Title"},
 	} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > <title>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > should fallback to annotations.title for backward compatibility
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > should prefer top-level title over annotations.title when both present
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > should have undefined title when neither top-level nor annotations.title provided
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > tool title support > should pass title through to typed tools with schemas
 		t.Run(tc.title, func(t *testing.T) {
 			tr := newTSMockTransport()
 			tr.tools = []MCPTool{tc.tool}
@@ -1349,7 +1342,6 @@ func (tr tsDiscoveryTransport) methods() []string {
 }
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should set protocolVersion on transport after successful init
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should set negotiated protocolVersion on transport when server downgrades
 func TestTSMCPClientSetsNegotiatedProtocolVersionOnTransport(t *testing.T) {
 	t.Run("should set protocolVersion on transport after successful init", func(t *testing.T) {
 		tr := newTSMockTransport()
@@ -1358,6 +1350,7 @@ func TestTSMCPClientSetsNegotiatedProtocolVersionOnTransport(t *testing.T) {
 			t.Fatalf("protocolVersion = %q, want %q", got, LatestLegacyProtocolVersion)
 		}
 	})
+	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should set negotiated protocolVersion on transport when server downgrades
 	t.Run("should set negotiated protocolVersion on transport when server downgrades", func(t *testing.T) {
 		tr := newTSMockTransport()
 		tr.initializeResult = map[string]interface{}{
@@ -1445,7 +1438,8 @@ func TestTSMCPClientFallsBackToLegacyWhenDiscoveryGetsNoResponse(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions $supported
 func TestTSMCPClientExplainsLegacyOptInForAdvertisedVersions(t *testing.T) {
 	for _, supported := range [][]string{{LatestLegacyProtocolVersion, "2025-06-18"}, {"2025-06-18"}} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions <supported>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions [ '2025-11-25', '2025-06-18' ]
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions [ '2025-06-18' ]
 		t.Run("should explain how to opt into legacy initialization for advertised versions "+strings.Join(supported, ","), func(t *testing.T) {
 			list := make([]interface{}, len(supported))
 			for i, v := range supported {
@@ -1490,7 +1484,8 @@ func TestTSMCPClientExplainsLegacyOptInForAdvertisedVersions(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve modern protocol error %s even when legacy versions are advertised
 func TestTSMCPClientPreservesModernProtocolErrors(t *testing.T) {
 	for _, code := range []int{-32020, -32021} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve modern protocol error <code>
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve modern protocol error -32020
+		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve modern protocol error -32021
 		t.Run("should preserve modern protocol error "+fmt.Sprint(code), func(t *testing.T) {
 			data := map[string]interface{}{"supported": []interface{}{"2025-06-18"}}
 			rpcErr := &MCPError{Code: code, Message: "Modern protocol error", Data: data}
