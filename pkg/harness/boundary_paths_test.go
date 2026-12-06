@@ -26,6 +26,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -500,7 +501,7 @@ func bhTurnPaths() []bhTurnPath {
 			tool := types.Tool{Name: "research", Parameters: map[string]any{"type": "object"},
 				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
 					close(started)
-					<-release
+					testwait.Recv(t, release)
 					return suspendWD + "/done.txt", nil
 				}}
 			var once sync.Once
@@ -531,10 +532,10 @@ func bhTurnPaths() []bhTurnPath {
 			if err != nil {
 				t.Fatal(err)
 			}
-			<-started
+			testwait.Recv(t, started)
 			done := make(chan error, 1)
 			go func() { _, err := session.SuspendTurn(context.Background()); done <- err }()
-			<-suspendCalled
+			testwait.Recv(t, suspendCalled)
 			close(release)
 			if err := <-done; err != nil {
 				t.Fatal(err)

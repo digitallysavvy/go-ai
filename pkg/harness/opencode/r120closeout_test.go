@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func TestR120closeoutFailOnPanicSeesAGoexit(t *testing.T) {
 		defer g.c.failOnPanic()
 		runtime.Goexit()
 	}()
-	<-ended
+	testwait.Recv(t, ended)
 	select {
 	case <-g.c.Done():
 	case <-time.After(5 * time.Second): // failure net only

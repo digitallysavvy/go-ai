@@ -3,6 +3,7 @@ package fx
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"net/http"
 	"runtime"
@@ -54,7 +55,7 @@ func TestR118harnessFxEmitFaults(t *testing.T) {
 				h, m := newMockHarness(t, Settings{})
 				m.setRun(func(ctx context.Context, _ runtimeOptions) error {
 					if cancelFirst {
-						<-ctx.Done()
+						testwait.Recv(t, ctx.Done())
 						return context.Cause(ctx)
 					}
 					return nil
@@ -361,7 +362,7 @@ func TestR118harnessFxFaultOnEveryCall(t *testing.T) {
 			var startedOnce sync.Once
 			sb.handle = func(ctx context.Context, _ providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
 				startedOnce.Do(func() { close(started) })
-				<-ctx.Done()
+				testwait.Recv(t, ctx.Done())
 				f.do()
 				return providerutils.SandboxRunResult{}, nil
 			}
@@ -404,7 +405,7 @@ func TestR118harnessFxHostToolBlocksPastCancel(t *testing.T) {
 	defer rel()
 	sb.handle = func(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
 		startedOnce.Do(func() { close(started) })
-		<-release
+		testwait.Recv(t, release)
 		return providerutils.SandboxRunResult{}, nil
 	}
 	m.setRun(func(ctx context.Context, o runtimeOptions) error {
@@ -425,7 +426,7 @@ func TestR118harnessFxHostToolBlocksPastCancel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-started
+	testwait.Recv(t, started)
 	cancel()
 	_ = r118waitTurn(t, c)
 	rel()
@@ -446,7 +447,7 @@ func TestR118harnessFxFetchAfterStopStartsNoPump(t *testing.T) {
 	closed := make(chan struct{})
 	network := func(req *http.Request) (*http.Response, error) {
 		close(inNetwork)
-		<-release
+		testwait.Recv(t, release)
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: &r118closeBody{Reader: strings.NewReader(fixtures[0]), closed: closed}, Request: req}, nil
 	}
 	tr := newTransport(subscriptionOptions(h, "codex", network))
@@ -458,7 +459,7 @@ func TestR118harnessFxFetchAfterStopStartsNoPump(t *testing.T) {
 		}
 		res <- err
 	}()
-	<-inNetwork
+	testwait.Recv(t, inNetwork)
 	tr.stop() // returns at once: no pump is registered yet
 	close(release)
 	select {

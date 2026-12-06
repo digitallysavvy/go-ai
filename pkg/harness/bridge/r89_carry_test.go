@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -54,7 +55,7 @@ func TestR89carryLateReconnectSocketClosed(t *testing.T) {
 			if calls.Add(1) == 1 {
 				return first, nil
 			}
-			<-release
+			testwait.Recv(t, release)
 			return late, nil
 		},
 		Decode:    decodeFake,

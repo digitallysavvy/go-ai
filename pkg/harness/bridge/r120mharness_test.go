@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"strings"
 	"sync"
@@ -116,7 +117,7 @@ func TestR120mharnessConnectOnceMatrix(t *testing.T) {
 					calls.Add(1)
 					if timing == "ctx-ends-first" {
 						close(entered)
-						<-release
+						testwait.Recv(t, release)
 					}
 					switch kind {
 					case "conn":
@@ -143,12 +144,12 @@ func TestR120mharnessConnectOnceMatrix(t *testing.T) {
 				done := make(chan struct{})
 				go func() { defer close(done); got, gotErr = c.connectOnce(ctx) }()
 				if timing == "ctx-ends-first" {
-					<-entered
+					testwait.Recv(t, entered)
 					cancel(cause)
-					<-done // returns at once, without waiting for Connect
+					testwait.Recv(t, done) // returns at once, without waiting for Connect
 					close(release)
 				} else {
-					<-done
+					testwait.Recv(t, done)
 				}
 				switch timing {
 				case "ctx-done-on-entry", "ctx-ends-first":

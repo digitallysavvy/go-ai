@@ -3,6 +3,7 @@ package fx
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync/atomic"
 	"testing"
 
@@ -71,7 +72,7 @@ func TestR121harnessL2BlockedReadIsReleasedByTurnContext(t *testing.T) {
 				_, f := callHostTool(func(context.Context, json.RawMessage) (any, error) { return nil, e }, ctx, nil)
 				got <- f
 			}()
-			<-e.entered // the read is inside the caller's method
+			testwait.Recv(t, e.entered) // the read is inside the caller's method
 			cancel()
 			f := <-got
 			if f == nil {

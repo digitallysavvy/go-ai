@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"strings"
 	"sync"
@@ -37,7 +38,7 @@ func TestR120confCDetectorStillSeesTheAbortGoroutine(t *testing.T) {
 	g.poll("the abort goroutine of a live turn to park in its select", r116v4AbortGoroutineInSelect)
 	// (2) the dispatch goroutine blocked in Emit (a Worker.Do frame under a wireTurn closure)
 	g.frame("finish")
-	<-inEmit
+	testwait.Recv(t, inEmit)
 	hidden := 0
 	for _, gr := range confCStacks() {
 		if strings.Contains(gr, "(*session).wireTurn.func") && strings.Contains(gr, "guard.(*Worker).Do") {

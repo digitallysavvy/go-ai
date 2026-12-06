@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
@@ -32,7 +33,7 @@ func startFrameFor(t *testing.T, pm *PermissionModeMapping) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-c.Done()
+	testwait.Recv(t, c.Done())
 	return <-captured
 }
 

@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"testing"
 
@@ -56,7 +57,7 @@ func TestRunPrompt_UIStreamStepCallbacks(t *testing.T) {
 			if err := <-errs; err != nil {
 				t.Fatalf("ui stream error: %v", err)
 			}
-			<-out.Done
+			testwait.Recv(t, out.Done)
 			mu.Lock()
 			defer mu.Unlock()
 			if finishSteps != 2 || ends != tc.wantEnd || finishes != tc.wantFinal {

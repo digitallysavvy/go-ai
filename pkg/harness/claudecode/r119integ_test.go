@@ -3,6 +3,7 @@ package claudecode_test
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"sync/atomic"
 	"testing"
@@ -111,7 +112,7 @@ func TestR119integEmitCancelsAndWaitsWhileToModelOutputFaults(t *testing.T) {
 				Execute: func(ctx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
 					execs.Add(1)
 					close(st.toolEntered)
-					<-st.cancelled
+					testwait.Recv(t, st.cancelled)
 					return "ok", nil
 				},
 				ToModelOutput: func(context.Context, types.ToModelOutputOptions) (*types.ToolResultOutput, error) {

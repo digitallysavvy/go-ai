@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"testing"
 )
 
@@ -23,7 +24,7 @@ func TestWatchAbortSendsForLiveTurn(t *testing.T) {
 	called := make(chan struct{})
 	go WatchAbort(ctx, done, func() { close(called) })
 	cancel()
-	<-called
+	testwait.Recv(t, called)
 }
 
 func TestWatchAbortReturnsWhenTurnSettles(t *testing.T) {
@@ -34,5 +35,5 @@ func TestWatchAbortReturnsWhenTurnSettles(t *testing.T) {
 		close(returned)
 	}()
 	close(done)
-	<-returned
+	testwait.Recv(t, returned)
 }

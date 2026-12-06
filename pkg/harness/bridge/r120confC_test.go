@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -223,7 +224,7 @@ func TestR120confCDeliveryHungEmitSealIsPrompt(t *testing.T) {
 		emit := func(harness.StreamPart) {
 			if first.CompareAndSwap(false, true) {
 				close(entered)
-				<-release
+				testwait.Recv(t, release)
 				return
 			}
 			if sealed.Load() {
@@ -241,7 +242,7 @@ func TestR120confCDeliveryHungEmitSealIsPrompt(t *testing.T) {
 				}
 			}(p)
 		}
-		<-entered
+		testwait.Recv(t, entered)
 		// let the queue fill: wait until the delivery holds the bound
 		for {
 			d.mu.Lock()

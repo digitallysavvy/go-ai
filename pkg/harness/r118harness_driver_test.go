@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"sync"
 	"testing"
@@ -56,7 +57,7 @@ func r118dRun(t *testing.T, name string, tool types.Tool, cb Callbacks) {
 				break
 			}
 		}
-		<-out.Done
+		testwait.Recv(t, out.Done)
 		close(finished)
 	}()
 	select {

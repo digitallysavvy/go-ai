@@ -500,9 +500,11 @@ func runPrompt(ctx context.Context, in runPromptInput) *runPromptOutput {
 // field is owned by the single goroutine running Run(); host tool executions
 // run in their own goroutines but only touch shared state through execMu.
 type turnDriver struct {
-	ctx    context.Context
-	in     runPromptInput
-	stream *chunkChannelStream
+	// ownCancelBound replaces ownCancelReadBound when set (tests).
+	ownCancelBound time.Duration
+	ctx            context.Context
+	in             runPromptInput
+	stream         *chunkChannelStream
 
 	// steps hands the driver the StepResult the result built for each
 	// finish-step chunk it pushed (see completeStep).
@@ -2266,7 +2268,11 @@ func (d *turnDriver) endedByOwnCancel(err error) bool {
 	if ctxErr == nil {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), ownCancelReadBound)
+	bound := d.ownCancelBound
+	if bound == 0 {
+		bound = ownCancelReadBound
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), bound)
 	defer cancel()
 	own := false
 	var mu sync.Mutex

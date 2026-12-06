@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
@@ -39,7 +40,7 @@ func TestTranslatePart_StructuredProviderExecutedErrorKeepsValue(t *testing.T) {
 			got, _ = c["errorText"].(string)
 		}
 	}
-	<-errCh
+	_, _ = testwait.Recv(t, errCh)
 	want, _ := json.Marshal(payload)
 	if got != string(want) {
 		t.Fatalf("errorText = %q, want %q", got, want)

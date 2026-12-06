@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"testing"
 	"time"
@@ -144,7 +145,7 @@ func TestRunPrompt_DeferredPauseBoundedByContext(t *testing.T) {
 				break
 			}
 		}
-		<-out.Done
+		testwait.Recv(t, out.Done)
 		close(finished)
 	}()
 	select {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -502,7 +503,7 @@ func TestLibfxDoesNotReexecuteInterruptedShellCall(t *testing.T) {
 		runs++
 		mu.Unlock()
 		executing.fire()
-		<-ctx.Done()
+		testwait.Recv(t, ctx.Done())
 		return providerutils.SandboxRunResult{}, ctx.Err()
 	})
 	var errs []string

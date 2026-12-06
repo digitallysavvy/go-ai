@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -862,7 +863,7 @@ func TestChannelQueuesSendsWhileDisconnected(t *testing.T) {
 			first = false
 			mu.Unlock()
 			if !isFirst {
-				<-gate
+				testwait.Recv(t, gate)
 			}
 			return c.connect(ctx)
 		},

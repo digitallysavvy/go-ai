@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"reflect"
 	"sync"
 	"testing"
@@ -44,7 +45,7 @@ func TestRunPrompt_StartEventsCarryToolsAndActiveTools(t *testing.T) {
 			break
 		}
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -98,7 +99,7 @@ func TestRunPrompt_LanguageModelCallStartToolsCarryInputSchema(t *testing.T) {
 			break
 		}
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(got) != 1 || got[0].Name != "a" || got[0].Description != "d" || !reflect.DeepEqual(got[0].Parameters, schema) {
@@ -132,7 +133,7 @@ func TestRunPrompt_ToolExecutionEventsCarryMessages(t *testing.T) {
 			break
 		}
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(startMsgs) != 1 || len(endMsgs) != 1 {
@@ -166,7 +167,7 @@ func TestRunPrompt_LegacyTelemetryRootSpanRecordsZeroMaxRetries(t *testing.T) {
 			break
 		}
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	roots := spansNamed(rec, "ai.harness")
 	if len(roots) != 1 {
 		t.Fatalf("ai.harness spans = %d", len(roots))
@@ -216,7 +217,7 @@ func TestRunPrompt_LifecycleMessagesArePromptText(t *testing.T) {
 					break
 				}
 			}
-			<-out.Done
+			testwait.Recv(t, out.Done)
 			mu.Lock()
 			defer mu.Unlock()
 			if len(got) != 1 || got[0].Role != types.RoleUser || len(got[0].Content) != 1 {

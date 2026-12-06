@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"os"
 	"path/filepath"
 	"strings"
@@ -368,7 +369,7 @@ func TestEngineCloseReturnsWhileNotificationHandlerBlocks(t *testing.T) {
 	defer close(release)
 	e := startFake(t, wasm, Options{OnNotification: func(string, json.RawMessage) {
 		close(entered)
-		<-release
+		testwait.Recv(t, release)
 	}})
 	select {
 	case <-entered:

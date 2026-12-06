@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 	"io"
 	"os"
@@ -99,7 +100,7 @@ func TestR116Sweep2bSteerHandoffExits(t *testing.T) {
 			release := func() { once.Do(func() { close(startGate) }) }
 			defer release()
 			sess.doPromptTurn = func(ctx context.Context, o PromptTurnOptions) (PromptControl, error) {
-				<-startGate // the adapter has not returned the control yet
+				testwait.Recv(t, startGate) // the adapter has not returned the control yet
 				if exit == "start-error" {
 					return nil, errors.New("start failed")
 				}
@@ -168,7 +169,7 @@ func TestR116Sweep2bSuspendCallSettles(t *testing.T) {
 			entered := make(chan struct{})
 			sess.doSuspendTurn = func(ctx context.Context) (*ContinueTurnState, error) {
 				close(entered)
-				<-hold
+				testwait.Recv(t, hold)
 				return c.suspend(ctx)
 			}
 			a, session := r116b2Agent(t, sess)
@@ -179,7 +180,7 @@ func TestR116Sweep2bSuspendCallSettles(t *testing.T) {
 			go func() { _ = sr.ConsumeStream() }()
 			results := make(chan error, 2)
 			go func() { _, err := session.SuspendTurn(context.Background()); results <- err }()
-			<-entered
+			testwait.Recv(t, entered)
 			go func() { _, err := session.SuspendTurn(context.Background()); results <- err }() // the waiter
 			time.Sleep(30 * time.Millisecond)
 			close(hold)
@@ -211,7 +212,7 @@ func TestR116Sweep2bSuspendWaiterCtx(t *testing.T) {
 	entered := make(chan struct{})
 	sess.doSuspendTurn = func(ctx context.Context) (*ContinueTurnState, error) {
 		close(entered)
-		<-hold
+		testwait.Recv(t, hold)
 		return nil, errors.New("late")
 	}
 	a, session := r116b2Agent(t, sess)
@@ -221,7 +222,7 @@ func TestR116Sweep2bSuspendWaiterCtx(t *testing.T) {
 	}
 	go func() { _ = sr.ConsumeStream() }()
 	go func() { _, _ = session.SuspendTurn(context.Background()) }()
-	<-entered
+	testwait.Recv(t, entered)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	r116b2Within(t, 5*time.Second, "waiter", func() {

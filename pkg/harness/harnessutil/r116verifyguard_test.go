@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -738,7 +739,7 @@ func r116vgForwarded(t *testing.T, cmdline string, lay *gmLayout, tools string) 
 	}
 	close(stop)
 	_, _ = reqF.WriteString("\n")
-	<-finished
+	testwait.Recv(t, finished)
 	mu.Lock()
 	defer mu.Unlock()
 	return got
@@ -798,7 +799,7 @@ func r116vgTraced(t *testing.T, sb providerutils.SandboxSession) (providerutils.
 	t.Cleanup(func() {
 		close(stop)
 		_, _ = reqF.WriteString("\n")
-		<-finished
+		testwait.Recv(t, finished)
 		_ = reqF.Close()
 		_ = ackF.Close()
 	})
@@ -1025,7 +1026,7 @@ func TestR116verifyguardConcurrentGuardedWrites(t *testing.T) {
 				start := make(chan struct{})
 				for k, rel := range targets {
 					go func() {
-						<-start
+						testwait.Recv(t, start)
 						err := guardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: e.sb, WorkDir: e.f.work, Path: e.f.p(rel), Content: contents[k], WriteProtectedPaths: r113symlinkEntries}, false)
 						ch <- res{k, err}
 					}()

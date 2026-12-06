@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"testing"
 	"time"
 
@@ -65,7 +66,7 @@ func TestR116revpolicyAbortDuringFinishEmitFinishesTheTurn(t *testing.T) {
 	pc := s.wireTurn(ctx, func(p harness.StreamPart) {
 		if _, ok := p.(*harness.FinishPart); ok {
 			close(inEmit)
-			<-release
+			testwait.Recv(t, release)
 		}
 	})
 	conn.in <- []byte(r116finishFrame)

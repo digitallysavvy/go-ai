@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"net/http"
 	"strings"
@@ -185,7 +186,7 @@ func TestTransportAwaitsBatchPublicationBeforeRelease(t *testing.T) {
 		o.beforeRelease = func(_ context.Context, index int, r bool) error {
 			gotIndex, gotReplay = index, r
 			close(publishing)
-			<-release
+			testwait.Recv(t, release)
 			return nil
 		}
 		tr := newTransport(o)
@@ -202,7 +203,7 @@ func TestTransportAwaitsBatchPublicationBeforeRelease(t *testing.T) {
 			mu.Unlock()
 			bodyCh <- body
 		}()
-		<-publishing
+		testwait.Recv(t, publishing)
 		time.Sleep(20 * time.Millisecond)
 		mu.Lock()
 		if released {

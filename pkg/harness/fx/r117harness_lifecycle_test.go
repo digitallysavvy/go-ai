@@ -3,6 +3,7 @@ package fx
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"net/http"
 	"runtime"
@@ -63,7 +64,7 @@ func r117fRun(t *testing.T, seq []string) {
 		kindMu.Unlock()
 		switch k {
 		case "block":
-			<-ctx.Done()
+			testwait.Recv(t, ctx.Done())
 			return context.Cause(ctx)
 		case "stubborn":
 			r117fMarker(func() { <-rel })
@@ -351,7 +352,7 @@ func TestR117harnessFxEmitPanicEveryPart(t *testing.T) {
 		h, m := newMockHarness(t, Settings{})
 		m.setRun(func(ctx context.Context, _ runtimeOptions) error {
 			if cancelFirst {
-				<-ctx.Done()
+				testwait.Recv(t, ctx.Done())
 				return context.Cause(ctx)
 			}
 			return nil

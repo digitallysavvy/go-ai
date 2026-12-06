@@ -2,6 +2,7 @@ package bridge_test
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"runtime"
 	"strings"
@@ -76,7 +77,7 @@ func TestR120mharnessDrainStreamFaultingReader(t *testing.T) {
 		t.Run("fault="+fault, func(t *testing.T) {
 			snap := gosnap.Take()
 			done := bridge.DrainBridgeProcessStream(&r120mharnessReader{chunks: []string{"a\n", "b\n"}, fault: fault})
-			<-done
+			testwait.Recv(t, done)
 			snap.Settled(t)
 		})
 	}
@@ -113,7 +114,7 @@ func TestR120mharnessForwardStreamFaultingSinkAndReader(t *testing.T) {
 						}
 					},
 				})
-				<-done
+				testwait.Recv(t, done)
 				mu.Lock()
 				defer mu.Unlock()
 				if len(got) != 3 {

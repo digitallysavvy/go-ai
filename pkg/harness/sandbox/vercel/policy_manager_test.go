@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"reflect"
 	"sync"
 	"testing"
@@ -466,7 +467,7 @@ func TestPolicyManagerKeepsQueuedOperationsInFIFOOrder(t *testing.T) {
 		if first {
 			first = false
 			close(started)
-			<-release
+			testwait.Recv(t, release)
 		}
 		return nil
 	}
@@ -478,7 +479,7 @@ func TestPolicyManagerKeepsQueuedOperationsInFIFOOrder(t *testing.T) {
 	go func() {
 		firstErr <- m.SetNetworkPolicy(ctx, harness.NetworkPolicy{Mode: harness.NetworkPolicyCustom, AllowedHosts: []string{"first.example.com"}})
 	}()
-	<-started
+	testwait.Recv(t, started)
 	go func() {
 		secondErr <- m.SetNetworkPolicy(ctx, harness.NetworkPolicy{Mode: harness.NetworkPolicyCustom, AllowedHosts: []string{"second.example.com"}})
 	}()

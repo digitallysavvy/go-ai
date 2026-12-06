@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"testing"
@@ -53,7 +54,7 @@ func r100carryaEchoRun(t *testing.T, tool types.Tool, toolsContext map[string]in
 	if err := <-errs; err != nil {
 		t.Fatalf("ui stream error: %v", err)
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	mu.Lock()
 	defer mu.Unlock()
 	return ui, out, endErr

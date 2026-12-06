@@ -2,6 +2,7 @@ package codex_test
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -217,8 +218,8 @@ func TestDoPromptTurn_PerTurnModelOverridesDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DoPromptTurn: %v", err)
 	}
-	<-captureDone
-	<-control.Done()
+	testwait.Recv(t, captureDone)
+	testwait.Recv(t, control.Done())
 	if captured["model"] != "gpt-6" {
 		t.Errorf("model = %v, want gpt-6", captured["model"])
 	}

@@ -3,6 +3,7 @@ package deepagents
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"strings"
 	"sync"
@@ -473,7 +474,7 @@ func TestSuspendResolvesTurnCleanly(t *testing.T) {
 	srv := newServer(t, token, func(turn *bridgetest.Turn, _ map[string]any) {
 		close(started)
 		turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "partial"})
-		<-release
+		testwait.Recv(t, release)
 	})
 	sandbox := newFakeSandbox(srv)
 	h := CreateDeepAgents(Settings{})

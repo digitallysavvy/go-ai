@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -149,7 +150,7 @@ func TestRunPrompt_ToolResultsPreserveInputAndOrigin(t *testing.T) {
 			emit(&ToolCallPart{ToolCallID: "native-failure", ToolName: "nativeLookup", Input: `{"query":"native failure"}`, ProviderExecuted: true, Dynamic: true})
 		},
 		func(sub ToolResultSubmission, emit func(StreamPart)) {
-			<-allCalls
+			testwait.Recv(t, allCalls)
 			emit(&ToolResultPart{ToolCallID: "host-success", ToolName: "hostLookup", Result: "host found"})
 			emit(&ToolResultPart{ToolCallID: "native-failure", ToolName: "nativeLookup", Result: "native failed", IsError: true, Dynamic: true})
 			emit(&ToolResultPart{ToolCallID: "native-success", ToolName: "nativeLookup", Result: "native found", Dynamic: true})

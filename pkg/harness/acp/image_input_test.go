@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"reflect"
 	"testing"
 	"time"
@@ -96,5 +97,5 @@ func TestDoPromptTurnSendsImageBlocks(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("bridge never received a start frame")
 	}
-	<-control.Done()
+	testwait.Recv(t, control.Done())
 }

@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"testing"
 	"time"
@@ -37,7 +38,7 @@ func drainRunPrompt(t *testing.T, out *runPromptOutput) []provider.StreamChunk {
 		}
 		chunks = append(chunks, *c)
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	return chunks
 }
 
@@ -487,7 +488,7 @@ func TestRunPrompt_CtxCancellation_JoinsOutstandingHostToolExecutions(t *testing
 		},
 		Execute: func(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
 			close(toolStarted)
-			<-release
+			testwait.Recv(t, release)
 			return map[string]interface{}{"ok": true}, nil
 		},
 	}
@@ -730,7 +731,7 @@ func TestRunPrompt_PublishesConcurrentHostToolLifecycleAndResultsPerTool(t *test
 			close(releaseSlow)
 		}
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	if !sawFastResult {
 		t.Fatal("the fast tool's tool-result chunk never streamed")
 	}

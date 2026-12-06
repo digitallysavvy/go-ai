@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"net/http"
 	"runtime"
@@ -68,7 +69,7 @@ func TestR120mharnessNotificationHandlerGoexit(t *testing.T) {
 	defer cancel()
 	_ = e.Close(ctx)
 	waitDone(t, e)
-	<-e.dispatched
+	testwait.Recv(t, e.dispatched)
 	if e.Err() == nil || !strings.Contains(e.Err().Error(), "OnNotification ended its goroutine") {
 		t.Fatalf("engine error = %v, want the handler Goexit", e.Err())
 	}

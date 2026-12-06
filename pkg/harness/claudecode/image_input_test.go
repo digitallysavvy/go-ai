@@ -2,6 +2,7 @@ package claudecode_test
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"reflect"
 	"strings"
 	"testing"
@@ -35,7 +36,7 @@ func promptStart(t *testing.T, prompt harness.Prompt) (any, error) {
 	}
 	select {
 	case start := <-got:
-		<-control.Done()
+		testwait.Recv(t, control.Done())
 		return start["prompt"], nil
 	case <-time.After(2 * time.Second):
 		t.Fatal("bridge never received a start frame")

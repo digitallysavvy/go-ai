@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"os"
 	"os/exec"
 	"reflect"
@@ -224,7 +225,7 @@ func r118Cell(t *testing.T, target string, f r118Fault) {
 		ch.Close()
 		reportedOnce()
 	case "CloseWithReason":
-		<-ch.Suspend()
+		testwait.Recv(t, ch.Suspend())
 		reportedOnce()
 	case "Decode":
 		first.deliver(map[string]any{"type": "text-delta", "delta": "a"}, 1)

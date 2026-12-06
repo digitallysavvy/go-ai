@@ -3,6 +3,7 @@ package libfx
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"strings"
 	"testing"
@@ -49,7 +50,7 @@ func TestR120confCEngineCallbackFaultMatrix(t *testing.T) {
 				defer cancel()
 				_ = e.Close(ctx)
 				waitDone(t, e)
-				<-e.dispatched
+				testwait.Recv(t, e.dispatched)
 				if e.Err() == nil {
 					t.Fatalf("a %s fault in %s left the engine looking clean", k.name, site)
 				}

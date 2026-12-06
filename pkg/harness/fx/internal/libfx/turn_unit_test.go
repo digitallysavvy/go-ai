@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"reflect"
 	"strings"
@@ -156,7 +157,7 @@ func TestTurnPushBackpressure(t *testing.T) {
 	if _, err := tr.Next(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	<-pushed
+	testwait.Recv(t, pushed)
 	// A big update waits for an empty queue, and cancel releases it.
 	blocked := make(chan struct{})
 	go func() {
@@ -172,7 +173,7 @@ func TestTurnPushBackpressure(t *testing.T) {
 	tr.cancelled = true
 	tr.signalLocked()
 	tr.mu.Unlock()
-	<-blocked
+	testwait.Recv(t, blocked)
 	tr.mu.Lock()
 	tr.finished = true
 	tr.queue = nil

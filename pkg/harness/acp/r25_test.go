@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"testing"
@@ -207,7 +208,7 @@ func TestTurnInFlightClearsWhenBridgeFinishesAfterEarlySettle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-control.Done()
+	testwait.Recv(t, control.Done())
 	s := sess.(*session)
 	deadline := time.Now().Add(2 * time.Second)
 	for {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"testing"
@@ -50,7 +51,7 @@ func TestR44CustomPendingApprovalRecordsProviderExecutedFalse(t *testing.T) {
 		},
 	})
 	drainRunPrompt(t, out)
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(recorded) != 1 {
@@ -125,7 +126,7 @@ func TestR44InactiveToolDenialReportsHostOutput(t *testing.T) {
 		}},
 	})
 	drainRunPrompt(t, out)
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(ends) != 1 {
@@ -178,7 +179,7 @@ func TestR44UntrackedToolResultFiresNoExecutionCallbacks(t *testing.T) {
 		},
 	})
 	chunks := drainRunPrompt(t, out)
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	if results := chunksOfType(chunks, provider.ChunkTypeToolResult); len(results) != 1 {
 		t.Fatalf("tool results = %+v, want the runtime's result", results)
 	}
@@ -234,7 +235,7 @@ func TestR44UnechoedHostToolPublishesEndAtStepClose(t *testing.T) {
 		},
 	})
 	drainRunPrompt(t, out)
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(ends) != 1 || ends[0].ToolOutput.Result != "ok" || !endBeforeStep {
@@ -300,7 +301,7 @@ func TestR44SuspendedHostToolFailureIsToolError(t *testing.T) {
 		Name: "research", Description: "r", Parameters: map[string]any{"type": "object"},
 		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
 			close(started)
-			<-release
+			testwait.Recv(t, release)
 			return nil, errors.New("boom")
 		},
 	}
@@ -327,13 +328,13 @@ func TestR44SuspendedHostToolFailureIsToolError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-started
+	testwait.Recv(t, started)
 	done := make(chan error, 1)
 	go func() {
 		_, err := session.SuspendTurn(context.Background())
 		done <- err
 	}()
-	<-suspendCalled
+	testwait.Recv(t, suspendCalled)
 	close(release)
 	if err := <-done; err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"sync"
 	"testing"
@@ -73,7 +74,7 @@ func r119acpRelease(t *testing.T, reenter string, laterFrames int) {
 				case "channel-close":
 					ch.Close()
 				}
-				<-gate
+				testwait.Recv(t, gate)
 			})
 		}
 	}
@@ -96,12 +97,12 @@ func r119acpRelease(t *testing.T, reenter string, laterFrames int) {
 	})
 	mb.Emit(map[string]any{"type": "text-start", "id": "m"})
 	go mb.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "hold"})
-	<-entered
+	testwait.Recv(t, entered)
 	if reenter == "none" {
 		cancel()
 	}
 	if reenter == "none" || reenter == "cancel" {
-		<-released // the abort is out: the release is next, and queues behind the Emit in flight
+		testwait.Recv(t, released) // the abort is out: the release is next, and queues behind the Emit in flight
 	}
 	for i := 0; i < 50; i++ { // let a release that does not wait for the Emit in flight show itself
 		runtime.Gosched()
@@ -113,18 +114,18 @@ func r119acpRelease(t *testing.T, reenter string, laterFrames int) {
 		// the channel's close event waits behind the listener the held Emit runs
 		// in (as at a774400df): Done follows the Emit's return
 		close(gate)
-		<-c.Done()
+		testwait.Recv(t, c.Done())
 		mu.Lock()
 		doneClosed = true
 		mu.Unlock()
 	} else {
-		<-c.Done() // closes while the held Emit is still running
+		testwait.Recv(t, c.Done()) // closes while the held Emit is still running
 		mu.Lock()
 		doneClosed = true
 		mu.Unlock()
 		close(gate)
 	}
-	<-heldReturned
+	testwait.Recv(t, heldReturned)
 	mu.Lock()
 	got := fmt.Sprint(log)
 	mu.Unlock()

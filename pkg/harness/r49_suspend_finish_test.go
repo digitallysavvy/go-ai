@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"testing"
 
@@ -44,7 +45,7 @@ func TestR49SuspendedTurnWithoutFinishStillEmitsFinish(t *testing.T) {
 	if _, err := session.SuspendTurn(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	<-suspendCalled
+	testwait.Recv(t, suspendCalled)
 	var finishes []provider.StreamChunk
 	stream := res.Stream()
 	for {

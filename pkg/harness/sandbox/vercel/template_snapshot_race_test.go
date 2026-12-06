@@ -3,6 +3,7 @@ package vercel
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"testing"
@@ -35,7 +36,7 @@ func TestEnsureTemplateSnapshotConcurrentCallersWaitForCreator(t *testing.T) {
 		onCreateCalls++
 		mu.Unlock()
 		close(started)
-		<-gate
+		testwait.Recv(t, gate)
 		return nil
 	}
 
@@ -48,7 +49,7 @@ func TestEnsureTemplateSnapshotConcurrentCallersWaitForCreator(t *testing.T) {
 		id, err := ensureTemplateSnapshot(context.Background(), client, params, "prepared-template", nil, onCreate)
 		creator <- result{id, err}
 	}()
-	<-started
+	testwait.Recv(t, started)
 
 	waiter := make(chan result, 1)
 	go func() {

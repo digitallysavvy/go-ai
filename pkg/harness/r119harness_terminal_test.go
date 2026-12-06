@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"runtime"
 	"sync"
@@ -48,7 +49,7 @@ func TestR119harnessDriverControlFaultIsNeverACleanEnd(t *testing.T) {
 							break
 						}
 					}
-					<-out.Done
+					testwait.Recv(t, out.Done)
 					sawError <- bad
 				}()
 				select {
@@ -76,7 +77,7 @@ func TestR119harnessSandboxSetupFaultIsNeverCleanForWaitingOrLateOperations(t *t
 				n := calls
 				mu.Unlock()
 				if n == 1 {
-					<-release
+					testwait.Recv(t, release)
 					f.do()
 				}
 				return nil

@@ -3,6 +3,7 @@ package fx
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func TestLibfxAgentRetryWhileCleanupPending(t *testing.T) {
 			m.mu.Lock()
 			m.close = func() error {
 				closeStarted.fire()
-				<-release
+				testwait.Recv(t, release)
 				return nil
 			}
 			m.run = func(context.Context, runtimeOptions) error {

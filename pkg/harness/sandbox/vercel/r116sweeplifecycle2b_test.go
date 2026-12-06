@@ -3,6 +3,7 @@ package vercel
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"net/http"
 	"strings"
@@ -145,7 +146,7 @@ func TestR116Sweep2bVercelRemoteProcessExits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		<-e.f.logsStarted
+		testwait.Recv(t, e.f.logsStarted)
 		got := make(chan error, 3)
 		go func() { _, err := io.ReadAll(proc.Stdout()); got <- err }()
 		go func() { _, err := io.ReadAll(proc.Stderr()); got <- err }()
@@ -193,7 +194,7 @@ func TestR116Sweep2bVercelRemoteProcessExits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		<-e.f.logsStarted
+		testwait.Recv(t, e.f.logsStarted)
 		wctx, cancel := context.WithTimeout(bg, 150*time.Millisecond)
 		defer cancel()
 		r116vWithin(t, 5*time.Second, "Wait", func() {
@@ -265,7 +266,7 @@ func TestR116Sweep2bVercelStalledLogsWayOut(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			<-e.f.logsStarted
+			testwait.Recv(t, e.f.logsStarted)
 			got := make(chan error, 1)
 			go func() { _, err := proc.Wait(); got <- err }()
 			time.Sleep(50 * time.Millisecond)

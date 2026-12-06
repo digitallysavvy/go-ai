@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"strings"
 	"sync"
@@ -369,7 +370,7 @@ func portcarryharAssertRedactedHostToolError(t *testing.T, out *runPromptOutput,
 		parts = append(parts, *c)
 	}
 	body := uiBody()
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	var toolErrors []provider.StreamChunk
 	for _, p := range parts {
 		if p.Type == provider.ChunkTypeToolResult && p.ToolResult != nil && p.ToolResult.Error != nil {
@@ -401,7 +402,7 @@ func TestPortcarryharRedactToolErrorsHostToolErrorToUIMessageStream(t *testing.T
 		for c := range chunks {
 			all = append(all, c)
 		}
-		<-errs
+		_, _ = testwait.Recv(t, errs)
 		b, _ := json.Marshal(all)
 		body.Write(b)
 	}()
@@ -461,7 +462,7 @@ func TestPortcarryharFormatsFailedHostToolResultWithOnError(t *testing.T) {
 	if err := <-errs; err != nil {
 		t.Fatalf("ui stream error: %v", err)
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	if len(outputs) != 1 || outputs[0]["type"] != "tool-output-error" || outputs[0]["toolCallId"] != "c1" || outputs[0]["errorText"] != "Tool failed" {
 		t.Fatalf("tool-output chunks = %+v, want one tool-output-error c1 \"Tool failed\"", outputs)
 	}

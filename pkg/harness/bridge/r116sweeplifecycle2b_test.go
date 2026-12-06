@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"golang.org/x/net/websocket"
 	"io"
 	"net"
@@ -263,7 +264,7 @@ func TestR116Sweep2bChannelReconnectLoop(t *testing.T) {
 				if calls.Add(1) == 1 {
 					return mb.Connect(ctx)
 				}
-				<-hang // a connect that ignores its context
+				testwait.Recv(t, hang) // a connect that ignores its context
 				return nil, errors.New("late")
 			},
 			KeepAlive: -1, Reconnect: bridge.ReconnectOptions{MaxElapsed: 30 * time.Second},
@@ -723,7 +724,7 @@ func TestR116Sweep2bForwarderPanicGoesToStderr(t *testing.T) {
 	})
 	proc.WriteStderr("one\n")
 	proc.Exit(0)
-	<-done
+	testwait.Recv(t, done)
 	os.Stderr = old
 	_ = w.Close()
 	out, _ := io.ReadAll(r)

@@ -3,6 +3,7 @@ package libfx
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"net/http"
 	"runtime"
 	"strings"
@@ -107,7 +108,7 @@ var r121sites = map[string]func(t *testing.T, bad error){
 		defer cancel()
 		_ = e.Close(ctx)
 		r121waitEnd(t, e)
-		<-e.dispatched
+		testwait.Recv(t, e.dispatched)
 		// the request goroutine ends after its reply: wait for it before reading the error
 		snap.Settled(t)
 		if err := e.Err(); err != nil && strings.Contains(err.Error(), "core request") {
@@ -171,7 +172,7 @@ func TestR121harnessL2BlockedToolErrorIsReleasedByContext(t *testing.T) {
 		res, _ := a.executeHostTool(ctx, "t", json.RawMessage("{}"), "c")
 		got <- res
 	}()
-	<-entered
+	testwait.Recv(t, entered)
 	cancel()
 	res := <-got
 	if !res.IsError || res.Content == "" {

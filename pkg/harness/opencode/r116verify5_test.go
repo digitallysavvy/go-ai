@@ -3,6 +3,7 @@ package opencode
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"testing"
 	"time"
@@ -94,7 +95,7 @@ func TestR116verify5GhostFinishIsConsumedByItsOwnTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn.in <- r116vFrame("error", 1)
-	<-pc.Done()
+	testwait.Recv(t, pc.Done())
 	res := make(chan harness.PromptControl, 1)
 	var got []harness.StreamPart
 	go func() { pc2, _ := r116v5Prompt(s, context.Background(), &got); res <- pc2 }()
@@ -130,7 +131,7 @@ func TestR116verify5ErrorOnlyBridgeReleasedByGrace(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn.in <- r116vFrame("error", 1)
-	<-pc.Done()
+	testwait.Recv(t, pc.Done())
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := r116v5Prompt(s, ctx, nil); err != nil {
@@ -147,7 +148,7 @@ func TestR116verify5GhostFinishDoesNotCompleteACompaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn.in <- r116vFrame("error", 1)
-	<-pc.Done()
+	testwait.Recv(t, pc.Done())
 	res := make(chan error, 1)
 	go func() { res <- s.DoCompact(context.Background(), "") }()
 	time.Sleep(100 * time.Millisecond)
@@ -203,7 +204,7 @@ func TestR116verify5GhostRateBackToBack(t *testing.T) {
 		}
 		conn.in <- r116vFrame("error", 1)
 		conn.in <- r116vFrame("finish", 2)
-		<-pc.Done()
+		testwait.Recv(t, pc.Done())
 		pc2, err := r116v5Prompt(s, context.Background(), nil)
 		if err != nil {
 			t.Fatal(err)

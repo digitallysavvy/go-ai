@@ -3,6 +3,7 @@ package libfx
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"net/http"
 	"strings"
 	"testing"
@@ -102,7 +103,7 @@ func TestR116crharnessNotificationHandlerPanics(t *testing.T) {
 			defer cancel()
 			_ = e.Close(ctx)
 			waitDone(t, e)
-			<-e.dispatched
+			testwait.Recv(t, e.dispatched)
 			if name == "OnNotification" && (e.Err() == nil || !strings.Contains(e.Err().Error(), "OnNotification panicked")) {
 				t.Fatalf("engine error = %v, want the handler panic", e.Err())
 			}

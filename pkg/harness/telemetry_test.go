@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"testing"
@@ -265,7 +266,7 @@ func TestAgent_TelemetryToolExecutionStartFiresWhileToolRunning(t *testing.T) {
 		Name: "slowTool", Description: "a slow tool", Parameters: map[string]any{"type": "object"},
 		Execute: func(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
 			close(started)
-			<-release
+			testwait.Recv(t, release)
 			return "done", nil
 		},
 	}
@@ -322,7 +323,7 @@ func TestAgent_TelemetryToolExecutionStartFiresWhileToolRunning(t *testing.T) {
 			break
 		}
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	if out.Result.Err() != nil {
 		t.Fatalf("turn error: %v", out.Result.Err())
 	}
@@ -628,7 +629,7 @@ func TestAgent_TelemetryToolExecutionEventsCarryNoToolContext(t *testing.T) {
 			break
 		}
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if len(rec.starts) != 1 || len(rec.ends) != 1 {

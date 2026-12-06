@@ -2,6 +2,7 @@ package bridge_test
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"net/http/httptest"
 	"runtime"
 	"strings"
@@ -35,7 +36,7 @@ func TestR120closeoutDialOnHelloGoexitClosesTheSocket(t *testing.T) {
 		})
 		t.Error("Dial returned after OnHello ended the goroutine")
 	}()
-	<-exited
+	testwait.Recv(t, exited)
 	select {
 	case <-ended:
 	case <-time.After(5 * time.Second): // failure net only

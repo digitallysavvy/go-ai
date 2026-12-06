@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1250,7 +1251,7 @@ func TestR115guardCancelMidScript(t *testing.T) {
 	started := make(chan struct{})
 	sb := &r115guardFake{run: func(ctx context.Context, _ string) (providerutils.SandboxRunResult, error) {
 		close(started)
-		<-ctx.Done()
+		testwait.Recv(t, ctx.Done())
 		return providerutils.SandboxRunResult{}, ctx.Err()
 	}}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -1259,7 +1260,7 @@ func TestR115guardCancelMidScript(t *testing.T) {
 	go func() {
 		done <- guardedWriteTextFile(ctx, GuardedWriteOptions{Sandbox: sb, WorkDir: root, Path: root + "/a/x.txt", Content: "x", WriteProtectedPaths: r113symlinkEntries}, true)
 	}()
-	<-started
+	testwait.Recv(t, started)
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
@@ -1305,7 +1306,7 @@ func TestR115guardProbeOutcomeTable(t *testing.T) {
 	started := make(chan struct{})
 	sb := &r115guardFake{run: func(ctx context.Context, _ string) (providerutils.SandboxRunResult, error) {
 		close(started)
-		<-ctx.Done()
+		testwait.Recv(t, ctx.Done())
 		return providerutils.SandboxRunResult{}, ctx.Err()
 	}}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -1318,7 +1319,7 @@ func TestR115guardProbeOutcomeTable(t *testing.T) {
 		ok, err := GuardedWriteSupported(ctx, sb)
 		done <- result{ok, err}
 	}()
-	<-started
+	testwait.Recv(t, started)
 	cancel()
 	if r := <-done; r.ok || !errors.Is(r.err, context.Canceled) {
 		t.Fatalf("canceled probe = %v, %v", r.ok, r.err)

@@ -2,6 +2,7 @@ package codex_test
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -126,7 +127,7 @@ func TestDoContinueTurn_AbortedRerunConsumesRecoveryStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-c1.Done()
+	testwait.Recv(t, c1.Done())
 	c2, err := sess.DoContinueTurn(context.Background(), harness.ContinueTurnOptions{Emit: func(harness.StreamPart) {}})
 	if err != nil {
 		t.Fatal(err)

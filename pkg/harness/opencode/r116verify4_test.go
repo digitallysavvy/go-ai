@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"strings"
 	"sync"
@@ -320,7 +321,7 @@ func TestR116verify4HeldStartEveryOrdering(t *testing.T) {
 				inTransform, release := make(chan struct{}), make(chan struct{})
 				g.s.p.transformModel = func(m string) (string, error) {
 					close(inTransform)
-					<-release
+					testwait.Recv(t, release)
 					return m, nil
 				}
 				closed := make(chan struct{})
@@ -339,12 +340,12 @@ func TestR116verify4HeldStartEveryOrdering(t *testing.T) {
 					}
 					out <- err
 				}()
-				<-inTransform
+				testwait.Recv(t, inTransform)
 				for _, st := range steps {
 					g.event(st)
 				}
 				close(release)
-				<-out
+				_, _ = testwait.Recv(t, out)
 				g.s.p.transformModel = nil
 				g.settleAndCheck(name, false)
 			})
@@ -376,7 +377,7 @@ func TestR116verify4TerminalFrameEmittingEveryOrdering(t *testing.T) {
 					t.Fatal(err)
 				}
 				g.frame(terminal)
-				<-inEmit
+				testwait.Recv(t, inEmit)
 				// The channel's dispatch goroutine is blocked in Emit: a cancel is
 				// the only event that can land now (the others queue behind the
 				// frame and land when it is released, in the given order).

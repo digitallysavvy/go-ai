@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"testing"
 
@@ -39,7 +40,7 @@ func TestRunPrompt_HostToolJoinErrorMasksHarnessErrorPart(t *testing.T) {
 		Prompt: TextPrompt("go"), Tools: tools, ActiveTools: tools,
 		SandboxSession: testSandbox(),
 	})
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	err := out.Result.Err()
 	if !errors.Is(err, submitErr) {
 		t.Fatalf("Err() = %v, want the host tool join error", err)
@@ -80,7 +81,7 @@ func TestRunPrompt_AbortReasonIsCancelCause(t *testing.T) {
 		Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
 	})
 	cancel(errors.New("user pressed stop"))
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	err := out.Result.Err()
 	if err == nil || !strings.Contains(err.Error(), "user pressed stop") {
 		t.Fatalf("Err() = %v, want the cancel cause", err)

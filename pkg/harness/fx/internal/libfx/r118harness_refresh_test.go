@@ -2,6 +2,7 @@ package libfx
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"sync"
 	"testing"
@@ -22,7 +23,7 @@ func TestR118harnessRefreshJoinersAfterOwnerEnds(t *testing.T) {
 				var enteredOnce sync.Once
 				auth.RefreshLock = func(context.Context, CredentialRequest, func(context.Context) error) error {
 					enteredOnce.Do(func() { close(entered) })
-					<-release
+					testwait.Recv(t, release)
 					switch how {
 					case "goexit":
 						runtime.Goexit()
@@ -59,7 +60,7 @@ func TestR118harnessRefreshJoinersAfterOwnerEnds(t *testing.T) {
 					return ch
 				}
 				first := run()
-				<-entered
+				testwait.Recv(t, entered)
 				var chans []chan out
 				for i := 0; i < joiners; i++ {
 					chans = append(chans, run())

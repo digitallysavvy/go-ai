@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"testing"
 	"time"
@@ -84,7 +85,7 @@ func TestR116SweepLifecycleUserMessageSubmitter(t *testing.T) {
 		"ctx-cancel": func(t *testing.T, e *env) {
 			ctx, cancel := context.WithCancel(context.Background())
 			ch := submit(e, ctx)
-			<-e.sent
+			testwait.Recv(t, e.sent)
 			cancel()
 			if err := wait(t, ch, "ctx-cancel"); err == nil {
 				t.Fatal("cancelled Submit returned nil")
@@ -92,7 +93,7 @@ func TestR116SweepLifecycleUserMessageSubmitter(t *testing.T) {
 		},
 		"close-nil": func(t *testing.T, e *env) {
 			ch := submit(e, context.Background())
-			<-e.sent
+			testwait.Recv(t, e.sent)
 			e.s.Close(nil)
 			if err := wait(t, ch, "close-nil"); !errors.Is(err, ErrUserMessageTurnDone) {
 				t.Fatalf("Close(nil) released the waiter with %v", err)
@@ -100,7 +101,7 @@ func TestR116SweepLifecycleUserMessageSubmitter(t *testing.T) {
 		},
 		"close-err-then-submit": func(t *testing.T, e *env) {
 			ch := submit(e, context.Background())
-			<-e.sent
+			testwait.Recv(t, e.sent)
 			boom := errors.New("boom")
 			e.s.Close(boom)
 			if err := wait(t, ch, "close-err"); !errors.Is(err, boom) {
@@ -128,9 +129,9 @@ func TestR116SweepLifecycleUserMessageSubmitter(t *testing.T) {
 		},
 		"reconnect-resend-then-close": func(t *testing.T, e *env) {
 			ch := submit(e, context.Background())
-			<-e.sent
+			testwait.Recv(t, e.sent)
 			e.recon()
-			<-e.sent // resent with the same id
+			testwait.Recv(t, e.sent) // resent with the same id
 			e.s.Close(nil)
 			_ = wait(t, ch, "reconnect")
 			e.recon() // a reconnect after Close sends nothing and does not panic

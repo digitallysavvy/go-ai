@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"sync"
 	"testing"
@@ -54,7 +55,7 @@ func TestR119harnessReleaseCodexWhileEmitInFlight(t *testing.T) {
 							if reenter {
 								cancel()
 							}
-							<-gate
+							testwait.Recv(t, gate)
 						})
 					}
 				}
@@ -67,23 +68,23 @@ func TestR119harnessReleaseCodexWhileEmitInFlight(t *testing.T) {
 					}
 				})
 				go mb.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "hold", "seq": 1})
-				<-entered
+				testwait.Recv(t, entered)
 				if !reenter {
 					cancel()
 				}
-				<-aborted // the abort is out: the settle is next and queues behind the Emit in flight
+				testwait.Recv(t, aborted) // the abort is out: the settle is next and queues behind the Emit in flight
 				for i := 0; i < 50; i++ {
 					runtime.Gosched()
 				}
 				for i := 0; i < later; i++ {
 					go mb.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "later", "seq": 2 + i})
 				}
-				<-pc.Done() // closes while the held Emit is still running
+				testwait.Recv(t, pc.Done()) // closes while the held Emit is still running
 				mu.Lock()
 				doneClosed = true
 				mu.Unlock()
 				close(gate)
-				<-heldReturned
+				testwait.Recv(t, heldReturned)
 				mu.Lock()
 				got := append([]string(nil), log...)
 				mu.Unlock()

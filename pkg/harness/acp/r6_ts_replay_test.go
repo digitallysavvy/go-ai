@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/bridgeauthkeys"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"reflect"
 	"strings"
@@ -106,7 +107,7 @@ func TestTSReplay_PermissionModeOnStartFrame(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		<-c.Done()
+		testwait.Recv(t, c.Done())
 		return <-captured
 	}
 	got := run(nil, harness.PermissionModeAllowReads)
@@ -235,7 +236,7 @@ func TestTSReplay_StopAndDestroyIdempotent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		<-c.Done()
+		testwait.Recv(t, c.Done())
 		if cmd == "stop" {
 			first, err := sess.DoStop(context.Background())
 			if err != nil {
@@ -405,7 +406,7 @@ func TestTSReplay_SuspendAndAttachContinuation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			<-turn1.Done()
+			testwait.Recv(t, turn1.Done())
 			if got := delivered(); len(got) != len(tc.wantFirst) || (len(got) > 0 && !reflect.DeepEqual(got, tc.wantFirst)) {
 				t.Fatalf("delivered = %v, want %v", got, tc.wantFirst)
 			}

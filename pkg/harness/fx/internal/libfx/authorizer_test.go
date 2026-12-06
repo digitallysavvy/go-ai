@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -730,7 +731,7 @@ func TestAuthorizerLateRequestReusesFinishedRefresh(t *testing.T) {
 	testHookBeforeRefresh = func(ctx context.Context) {
 		if ctx.Value(pauseKey{}) != nil {
 			close(paused)
-			<-release
+			testwait.Recv(t, release)
 		}
 	}
 	defer func() { testHookBeforeRefresh = nil }()
@@ -746,7 +747,7 @@ func TestAuthorizerLateRequestReusesFinishedRefresh(t *testing.T) {
 		}
 		late <- err
 	}()
-	<-paused // the late request chose the expiring credentials
+	testwait.Recv(t, paused) // the late request chose the expiring credentials
 	resp, err := sendCtx(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -824,13 +825,13 @@ func TestR117crharnessRefreshJoinerAfterPanickingRefreshGetsAnError(t *testing.T
 			if where == "RefreshLock" {
 				auth.RefreshLock = func(context.Context, CredentialRequest, func(context.Context) error) error {
 					enteredOnce.Do(func() { close(entered) })
-					<-release
+					testwait.Recv(t, release)
 					panic("lock failed")
 				}
 			} else {
 				auth.OnCredentials = func(context.Context, Credentials, CredentialRequest) error {
 					enteredOnce.Do(func() { close(entered) })
-					<-release
+					testwait.Recv(t, release)
 					panic("save failed")
 				}
 			}
@@ -860,7 +861,7 @@ func TestR117crharnessRefreshJoinerAfterPanickingRefreshGetsAnError(t *testing.T
 				return ch
 			}
 			first := run()
-			<-entered // the first request is inside the host callback
+			testwait.Recv(t, entered) // the first request is inside the host callback
 			second := run()
 			select {
 			case <-joined:

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"reflect"
 	"regexp"
@@ -576,7 +577,7 @@ func runTurn(t *testing.T, sess harness.Session, opts harness.PromptTurnOptions)
 	if err != nil {
 		t.Fatalf("DoPromptTurn: %v", err)
 	}
-	<-c.Done()
+	testwait.Recv(t, c.Done())
 	if c.Err() != nil {
 		t.Fatalf("turn error: %v", c.Err())
 	}
@@ -851,7 +852,7 @@ func TestTSReplay_PreservesBridgeCapabilityErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-c.Done()
+	testwait.Recv(t, c.Done())
 	var unsupported *harness.CapabilityUnsupportedError
 	if !errors.As(c.Err(), &unsupported) || unsupported.HarnessID != "codex-acp" || !strings.Contains(unsupported.Error(), "The catalog was not refreshed.") {
 		t.Fatalf("control.Err() = %#v", c.Err())
@@ -1301,7 +1302,7 @@ func TestTSReplay_SubmitToolResultToNativeResponsePanicIsReturnedAsError(t *test
 	}
 	turn := <-started
 	turn.Emit(map[string]any{"type": "acp-question-request", "requestId": "request-1", "nativeRequest": map[string]any{}})
-	<-toolResults // handled reply: the question is now active
+	testwait.Recv(t, toolResults) // handled reply: the question is now active
 	result := types.ToolResultContent{ToolCallID: "question-1", ToolName: "askUserQuestions",
 		Output: &types.ToolResultOutput{Type: types.ToolResultOutputText, Value: "nope"}}
 	err = control.SubmitToolResult(context.Background(), harness.ToolResultSubmission{ToolCallID: "question-1", Output: "nope", ToolResult: &result})

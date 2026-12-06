@@ -3,6 +3,7 @@ package libfx
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ var r116cbTable = cbcell.Table{
 			defer cancel()
 			_ = e.Close(ctx)
 			waitDone(t, e)
-			<-e.dispatched
+			testwait.Recv(t, e.dispatched)
 			return fmt.Sprint("completed, err=", e.Err())
 		}()
 	}},

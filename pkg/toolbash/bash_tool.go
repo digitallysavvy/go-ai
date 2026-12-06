@@ -247,12 +247,6 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 	timedOut := false
 	select {
 	case result = <-waited:
-		// The Wait error is the caller sandbox's: reading it (As, Is, Unwrap) runs
-		// caller code, so it is read once, isolated; a fault of that read is read
-		// as a Wait that faulted (the process is stopped, the error is fixed text).
-		if waitFault, readFault, _ := readWaitError(ctx, result.err); waitFault || readFault {
-			_ = proc.Kill()
-		}
 	case <-faulted:
 		// a reader of the sandbox's output died: nobody drains the pipe any more,
 		// so the process could block on a full pipe for ever: stop it and report
@@ -273,6 +267,15 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 		if ctx.Err() == nil {
 			timedOut = true
 		}
+	}
+	// The Wait error is the caller sandbox's: reading it (As, Is, Unwrap) runs
+	// caller code, so it is read once, here (before the wait for the readers: a
+	// cancel in that window must not turn an ordinary error into an unreadable
+	// one), isolated. A fault of the read is read as a Wait that faulted: the
+	// process is stopped and the error is fixed text.
+	waitFault, unreadable, benign := readWaitError(ctx, result.err)
+	if waitFault || unreadable {
+		_ = proc.Kill()
 	}
 	if ctx.Err() != nil {
 		_ = proc.Kill()
@@ -302,9 +305,10 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 	case timedOut:
 		exitCode = TimeoutExitCode
 	case result.err != nil:
-		if _, readFault, benign := readWaitError(ctx, result.err); readFault {
+		if unreadable {
 			return Output{}, errWaitErrorUnreadable
-		} else if !benign {
+		}
+		if !benign {
 			return Output{}, result.err
 		}
 	}
@@ -317,20 +321,30 @@ var errWaitErrorUnreadable = errors.New("bash: the sandbox's Wait error could no
 
 // readWaitError reads the sandbox's Wait error, which is caller code's: whether
 // it is the SDK's own guard fault (waitFault), and whether it is a context end
-// (benign). It runs isolated (once per command); readFault says the read itself
-// faulted.
+// (benign). It runs isolated (once per command) and waits on the tool ctx; a
+// helper the ctx end leaves behind publishes only under mu. readFault says the
+// read itself faulted; a read that only ended because ctx ended is not a fault
+// (the caller returns the context's cause then).
 func readWaitError(ctx context.Context, err error) (waitFault, readFault, benign bool) {
 	if err == nil {
 		return false, false, false
 	}
-	if f := guard.CallIsolated(ctx, "sandbox Wait error", func() {
-		var wf *guard.Fault
-		waitFault = errors.As(err, &wf)
-		benign = errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
-	}, nil); f != nil {
-		return false, true, false
+	var mu sync.Mutex
+	var wf, bn bool
+	f := guard.CallIsolated(ctx, "sandbox Wait error", func() {
+		var g *guard.Fault
+		a := errors.As(err, &g)
+		b := errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+		mu.Lock()
+		wf, bn = a, b
+		mu.Unlock()
+	}, nil)
+	if f != nil {
+		return false, f.Kind != guard.Canceled, false
 	}
-	return waitFault, false, benign
+	mu.Lock()
+	defer mu.Unlock()
+	return wf, false, bn
 }
 
 func closeIfCloser(r io.Reader) {

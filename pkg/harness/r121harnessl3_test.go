@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"runtime"
 	"testing"
+	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"github.com/digitallysavvy/go-ai/pkg/internal/faultcell"
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/internal/panicvals"
 )
 
@@ -67,4 +70,35 @@ func TestR121harnessL3OwnCancelRead(t *testing.T) {
 	if d.endedByOwnCancel(fmt.Errorf("other")) {
 		t.Fatal("another error recognised")
 	}
+}
+
+type r121blockingIs struct{ entered, release chan struct{} }
+
+func (e r121blockingIs) Error() string { return "blocking" }
+func (e r121blockingIs) Is(error) bool {
+	select {
+	case e.entered <- struct{}{}:
+	default:
+	}
+	<-e.release
+	return true
+}
+
+// A read of an adapter error that does not end is bounded: the turn goes on
+// with its own error ("not the own cancel") instead of waiting for it, and the
+// helper ends once released.
+func TestR121harnessL3OwnCancelReadIsBounded(t *testing.T) {
+	snap := gosnap.Take()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	d := &turnDriver{ctx: ctx, ownCancelBound: time.Millisecond}
+	e := r121blockingIs{make(chan struct{}, 1), make(chan struct{})}
+	got := make(chan bool, 1)
+	go func() { got <- d.endedByOwnCancel(e) }()
+	if own, _ := testwait.Recv(t, got); own {
+		t.Fatal("a read that did not end counted as the turn's own cancel")
+	}
+	testwait.Recv(t, e.entered)
+	close(e.release)
+	snap.Settled(t)
 }

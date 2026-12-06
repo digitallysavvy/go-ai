@@ -2,6 +2,7 @@ package bridge_test
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func TestReconnectIntegrationTransientDrop(t *testing.T) {
 		OnStart: func(turn *bridgetest.Turn, _ map[string]any) {
 			turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "one"})   // seq 1
 			turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "two"})   // seq 2
-			<-release                                                                    // socket is dropped while we wait here
+			testwait.Recv(t, release)                                                    // socket is dropped while we wait here
 			turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "three"}) // seq 3
 			turn.Emit(map[string]any{
 				"type":         "finish",
@@ -165,7 +166,7 @@ func TestReconnectIntegrationSuspendAndResume(t *testing.T) {
 		OnStart: func(turn *bridgetest.Turn, _ map[string]any) {
 			turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "one"})   // seq 1
 			turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "two"})   // seq 2
-			<-release                                                                    // suspended here — no active socket
+			testwait.Recv(t, release)                                                    // suspended here — no active socket
 			turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "three"}) // seq 3
 			turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "four"})  // seq 4
 			turn.Emit(map[string]any{

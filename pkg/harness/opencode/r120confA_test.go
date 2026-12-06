@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"testing"
 )
@@ -18,7 +19,7 @@ func TestR120confAFailOnPanicGoexitWhileCancelWired(t *testing.T) {
 		defer g.c.failOnPanic()
 		runtime.Goexit()
 	}()
-	<-ended
+	testwait.Recv(t, ended)
 	select {
 	case <-g.c.Done():
 	default:

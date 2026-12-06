@@ -2,6 +2,7 @@ package libfx
 
 import (
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"net/http"
 	"runtime"
 	"testing"
@@ -96,11 +97,11 @@ func TestStreamStatusReleasedByAbortWhenFetchIgnoresContext(t *testing.T) {
 	t.Cleanup(func() { close(unblock) })
 	inst.fetch = func(*http.Request) (*http.Response, error) {
 		close(entered)
-		<-unblock // ignores req.Context(), like a broken custom Fetch
+		testwait.Recv(t, unblock) // ignores req.Context(), like a broken custom Fetch
 		return nil, errors.New("late")
 	}
 	h := callHost(ctx, mod, streamOpen, putRequestArgs(t, mod, "GET", "https://ai-gateway.vercel.sh/x", "", "")...)
-	<-entered
+	testwait.Recv(t, entered)
 	stop := make(chan struct{})
 	got := pollUntil(func() int32 { return callHost(ctx, mod, streamStatus, uint64(h), 0) }, 0, stop)
 	inst.abortHostEffects()

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"net/http"
 	"strings"
@@ -565,7 +566,7 @@ func TestHostToolCall(t *testing.T) {
 			panic("tool bug")
 		case "block":
 			toolEntered.Do(func() { close(entered) })
-			<-ctx.Done()
+			testwait.Recv(t, ctx.Done())
 			return ToolResult{Content: "late"}, nil
 		}
 		return ToolResult{}, nil

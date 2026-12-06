@@ -28,6 +28,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"os"
 	"runtime"
@@ -291,7 +292,7 @@ func r116fsmNew(t *testing.T, initial tstate, blockOn string) *r116fsmRig {
 		g.mu.Unlock()
 		if blk != nil && name == blockOn {
 			g.once.Do(func() { close(g.inEmit) })
-			<-blk
+			testwait.Recv(t, blk)
 		}
 	}
 	if blockOn != "" {
@@ -639,20 +640,33 @@ func TestR116opencodefsmGhostFinishAfterErrorIsNotTheNextTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn.in <- r116vFrame("error", 1)
-	<-pc.Done()
+	testwait.Recv(t, pc.Done())
 	conn.in <- r116vFrame("finish", 2) // the ghost
-	for ch.LastSeenEventID() < 2 {
-		runtime.Gosched()
+	for deadline := time.Now().Add(20 * time.Second); ch.LastSeenEventID() < 2; runtime.Gosched() {
+		if time.Now().After(deadline) {
+			t.Fatal("the ghost frame was never read")
+		}
 	}
 	pc2, err := s.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("again"), Emit: func(harness.StreamPart) {}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// a barrier through the channel: a frame of the new turn, after the ghost
-	conn.in <- r116vFrame("text", 3)
+	// a barrier through the channel: a frame of the new turn, after the ghost. The
+	// listener is registered BEFORE the frame is sent (a frame the channel handled
+	// first would never reach a later listener) and the wait is bounded.
 	marked := make(chan struct{}, 1)
-	ch.On(harness.PartTypeTextDelta, func(bridge.Event) { marked <- struct{}{} })
-	<-marked
+	ch.On(harness.PartTypeTextDelta, func(bridge.Event) {
+		select {
+		case marked <- struct{}{}:
+		default:
+		}
+	})
+	conn.in <- r116vFrame("text", 3)
+	select {
+	case <-marked:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the barrier frame never reached the listener")
+	}
 	select {
 	case <-pc2.Done():
 		t.Fatal("the late finish of the errored turn ended the next turn")

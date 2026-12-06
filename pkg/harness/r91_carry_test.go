@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/agent"
@@ -196,7 +197,7 @@ func TestR91carryInvalidHostToolInputUIStreamReportsOnce(t *testing.T) {
 			t.Errorf("unexpected %v", c)
 		}
 	}
-	<-errCh
+	_, _ = testwait.Recv(t, errCh)
 	if inputErrors != 1 || outputErrors != 0 || onErrorCalls != 1 {
 		t.Fatalf("tool-input-error %d, tool-output-error %d, onError calls %d; want 1, 0, 1", inputErrors, outputErrors, onErrorCalls)
 	}

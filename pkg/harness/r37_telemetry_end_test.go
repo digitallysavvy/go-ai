@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"testing"
 
@@ -49,7 +50,7 @@ func TestAgent_TelemetryEndCarriesToolResults(t *testing.T) {
 			break
 		}
 	}
-	<-out.Done
+	testwait.Recv(t, out.Done)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if len(rec.ends) != 1 {

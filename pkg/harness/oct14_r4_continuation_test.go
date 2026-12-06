@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"testing"
@@ -175,7 +176,7 @@ func TestSuspendKeepsHostToolResultCompletedAfterSuspension(t *testing.T) {
 			executed++
 			mu.Unlock()
 			close(started)
-			<-release
+			testwait.Recv(t, release)
 			return "retained", nil
 		},
 	}
@@ -203,7 +204,7 @@ func TestSuspendKeepsHostToolResultCompletedAfterSuspension(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-started
+	testwait.Recv(t, started)
 
 	type suspended struct {
 		state *ContinueTurnState
@@ -214,7 +215,7 @@ func TestSuspendKeepsHostToolResultCompletedAfterSuspension(t *testing.T) {
 		st, err := session.SuspendTurn(context.Background())
 		ch <- suspended{st, err}
 	}()
-	<-suspendCalled
+	testwait.Recv(t, suspendCalled)
 	close(release)
 
 	var got suspended

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"net/http"
 	"strings"
@@ -213,7 +214,7 @@ func blockingFetch(t *testing.T, started chan<- struct{}) FetchFunc {
 			case started <- struct{}{}:
 			default:
 			}
-			<-req.Context().Done()
+			testwait.Recv(t, req.Context().Done())
 			_ = pw.CloseWithError(req.Context().Err())
 		}()
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: pr}, nil

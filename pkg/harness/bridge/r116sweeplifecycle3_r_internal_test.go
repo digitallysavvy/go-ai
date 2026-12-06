@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -88,7 +89,7 @@ func TestR116SweepLifecycle3OpenCloseDuringHungConnect(t *testing.T) {
 	ch := NewChannel(ChannelOptions{
 		Connect: func(context.Context) (Conn, error) {
 			close(entered)
-			<-release
+			testwait.Recv(t, release)
 			mu.Lock()
 			late = newFakeConn()
 			mu.Unlock()
@@ -98,7 +99,7 @@ func TestR116SweepLifecycle3OpenCloseDuringHungConnect(t *testing.T) {
 	})
 	res := make(chan error, 1)
 	go func() { res <- ch.Open(context.Background(), false) }()
-	<-entered
+	testwait.Recv(t, entered)
 	ch.Close()
 	select {
 	case err := <-res:
@@ -182,7 +183,7 @@ func TestR116SweepLifecycle3CheckpointRecorder(t *testing.T) {
 	wg.Wait()
 
 	ch.Close()
-	<-ch.Done()
+	testwait.Recv(t, ch.Done())
 	done := make(chan struct{})
 	go func() { defer close(done); rec.Record(Event{HasSeq: true, Seq: 1}); rec.Pin()() }()
 	select {

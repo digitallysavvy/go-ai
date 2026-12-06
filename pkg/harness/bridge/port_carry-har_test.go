@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -313,7 +314,7 @@ func TestPortcarryharKeepAliveStopsOnClose(t *testing.T) {
 			case "close":
 				ch.Close()
 			case "suspend":
-				<-ch.Suspend()
+				testwait.Recv(t, ch.Suspend())
 			case "beginClose":
 				ch.BeginClose()
 			}

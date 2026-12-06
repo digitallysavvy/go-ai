@@ -2,6 +2,7 @@ package fx
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"math/rand"
 	"runtime"
 	"sync"
@@ -68,7 +69,7 @@ func TestR119harnessFxDispatcherModel(t *testing.T) {
 		a.emitClosed = true
 		s.mu.Unlock()
 		a.deliver()
-		<-a.done
+		testwait.Recv(t, a.done)
 		mu.Lock()
 		if overlap {
 			t.Fatalf("seed %d: overlapping Emits", seed)

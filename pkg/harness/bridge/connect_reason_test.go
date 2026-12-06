@@ -3,6 +3,7 @@ package bridge_test
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"testing"
@@ -126,7 +127,7 @@ func TestChannelTagsConnectReason(t *testing.T) {
 	if err := ch.Send(bridge.StartBase{Tools: []harness.ToolSpec{}}); err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	<-started
+	testwait.Recv(t, started)
 	srv.DropActive()
 
 	deadline := time.Now().Add(3 * time.Second)

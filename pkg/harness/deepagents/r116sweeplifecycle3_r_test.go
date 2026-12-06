@@ -3,6 +3,7 @@ package deepagents
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"strings"
 	"sync"
@@ -279,7 +280,7 @@ func TestR116SweepLifecycle3DeepagentsSessionRace(t *testing.T) {
 			t.Fatal("turn never settled")
 		}
 		e.ch.Close()
-		<-e.ch.Done()
+		testwait.Recv(t, e.ch.Done())
 		r116sl3WaitNoNew(t, before, "race")
 	}
 }

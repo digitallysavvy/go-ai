@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"sync"
 	"testing"
 
@@ -22,7 +23,7 @@ func TestR45SuspendedHostToolOutcomeOmitsProviderExecuted(t *testing.T) {
 		Name: "research", Description: "r", Parameters: map[string]any{"type": "object"},
 		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
 			close(started)
-			<-release
+			testwait.Recv(t, release)
 			return "done", nil
 		},
 	}
@@ -50,13 +51,13 @@ func TestR45SuspendedHostToolOutcomeOmitsProviderExecuted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-started
+	testwait.Recv(t, started)
 	done := make(chan error, 1)
 	go func() {
 		_, err := session.SuspendTurn(context.Background())
 		done <- err
 	}()
-	<-suspendCalled
+	testwait.Recv(t, suspendCalled)
 	close(release)
 	if err := <-done; err != nil {
 		t.Fatal(err)

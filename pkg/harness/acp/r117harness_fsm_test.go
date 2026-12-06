@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"os"
 	"strconv"
 	"strings"
@@ -130,7 +131,7 @@ func r117acpRun(t *testing.T, seq []string) {
 			mu.Lock()
 			controls = append(controls, c)
 			mu.Unlock()
-			<-c.Done()
+			testwait.Recv(t, c.Done())
 			cmu.Lock()
 			closed = true
 			cmu.Unlock()

@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"os"
 	"os/exec"
 	"strings"
@@ -67,7 +68,7 @@ func TestR118harnessControlFaultsChild(t *testing.T) {
 						break
 					}
 				}
-				<-out.Done
+				testwait.Recv(t, out.Done)
 				close(fin)
 			}()
 			select {

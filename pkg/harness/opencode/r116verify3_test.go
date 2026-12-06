@@ -3,6 +3,7 @@ package opencode
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"runtime"
 	"strings"
 	"testing"
@@ -71,7 +72,7 @@ func TestR116verify3AbortFrameFollowsStartFrame(t *testing.T) {
 			inTransform, release := make(chan struct{}), make(chan struct{})
 			s.p.transformModel = func(m string) (string, error) {
 				close(inTransform)
-				<-release
+				testwait.Recv(t, release)
 				return m, nil
 			}
 			s.mu.Lock()
@@ -96,7 +97,7 @@ func TestR116verify3AbortFrameFollowsStartFrame(t *testing.T) {
 				}
 				out <- res{pc, err}
 			}()
-			<-inTransform
+			testwait.Recv(t, inTransform)
 			cancel()
 			r116v3WaitDecided(t, s, conn)
 			close(release)
@@ -144,7 +145,7 @@ func TestR116verify3StartFailsWhileCancelled(t *testing.T) {
 				default:
 					close(inTransform)
 				}
-				<-release
+				testwait.Recv(t, release)
 				return "", errors.New("model cannot be mapped")
 			}
 			s.mu.Lock()
@@ -163,7 +164,7 @@ func TestR116verify3StartFailsWhileCancelled(t *testing.T) {
 				}
 				errc <- err
 			}()
-			<-inTransform
+			testwait.Recv(t, inTransform)
 			cancel()
 			r116v3WaitDecided(t, s, conn)
 			close(release)

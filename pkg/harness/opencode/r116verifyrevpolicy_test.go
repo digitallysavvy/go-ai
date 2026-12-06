@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"testing"
@@ -170,7 +171,7 @@ func TestR116verifyrevpolicyEveryPathOutOfATurn(t *testing.T) {
 						_ = s.DoDestroy(context.Background())
 						channelClosed = true
 					case "suspend":
-						<-ch.Suspend()
+						testwait.Recv(t, ch.Suspend())
 						channelClosed = true
 					}
 					time.Sleep(10 * time.Millisecond)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"io"
 	"reflect"
 	"strings"
@@ -96,7 +97,7 @@ func TestR100toolsaSubmitUserMessageWaitsForBridgeAcceptance(t *testing.T) {
 		PublicKey: bridgeauthkeys.Testing().PublicKey,
 		OnUserMessage: func(id, text string) (bool, string) {
 			got <- seen{id, text}
-			<-release
+			testwait.Recv(t, release)
 			return true, ""
 		},
 	})

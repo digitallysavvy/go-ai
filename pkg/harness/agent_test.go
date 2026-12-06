@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1166,7 +1167,7 @@ func TestAgent_StopWhenReleasesCheckpointPinOnAbort(t *testing.T) {
 	uiChunks, errs := ai.ToUIMessageStream(context.Background(), result.Stream())
 	for range uiChunks {
 	}
-	<-errs
+	_, _ = testwait.Recv(t, errs)
 
 	if ctrl == nil {
 		t.Fatal("onControl was never called")
@@ -1865,7 +1866,7 @@ func TestAgent_ConcurrentStream_SecondCallerRejected(t *testing.T) {
 		Harness: mock.harness,
 		PrepareCall: func(ctx context.Context, opts PrepareCallOptions) (PrepareCallResult, error) {
 			atomic.AddInt32(&prepareCalls, 1)
-			<-gate
+			testwait.Recv(t, gate)
 			return PrepareCallResult{}, nil
 		},
 	})
