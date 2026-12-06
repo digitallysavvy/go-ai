@@ -127,14 +127,37 @@ var inspectSlips = []slip{
 	{"d", "lock-in-if", `func f(mu *sync.Mutex, c bool, err error) { if c { mu.Lock() }; guard.ErrorText(nil, "x", err, ""); if c { mu.Unlock() } }`},
 	{"d", "once", `func f(once *sync.Once, err error) { once.Do(func() { guard.ErrorText(nil, "x", err, "") }) }`},
 	{"d", "once-func", `var g = sync.OnceFunc(func() { guard.ErrorText(nil, "x", nil, "") })`},
-	{"d", "chan-lock", `func f(sem chan struct{}, err error) { sem <- struct{}{}; guard.ErrorText(nil, "x", err, ""); <-sem }`},
-	{"d", "lock-helper", `func f(s *S, err error) { s.lock(); guard.ErrorText(nil, "x", err, ""); s.unlock() }`},
 	{"d", "inst-under-lock", `func f(mu *sync.Mutex, err error) { mu.Lock(); guard.Inspect[int](nil, "x", err, func(error) int { return 0 }); mu.Unlock() }`},
 	{"d", "unlock-only-in-branch", `func f(mu *sync.Mutex, c bool, err error) { mu.Lock(); if c { mu.Unlock(); return }; guard.ErrorText(nil, "x", err, ""); mu.Unlock() }`},
 	{"d", "lock-in-case-clause", `func f(mu *sync.Mutex, c bool, err error) { switch { case c: mu.Lock(); guard.ErrorText(nil, "x", err, ""); mu.Unlock() } }`},
 	{"d", "lock-in-type-switch", `func f(mu *sync.Mutex, v any, err error) { switch v.(type) { case int: mu.Lock(); defer mu.Unlock(); guard.ErrorText(nil, "x", err, "") } }`},
 	{"d", "lock-in-select-clause", `func f(mu *sync.Mutex, ch chan int, err error) { select { case <-ch: mu.Lock(); guard.ErrorText(nil, "x", err, ""); mu.Unlock() } }`},
 	{"d", "inspectwith-under-lock", `func f(mu *sync.Mutex, err error) { mu.Lock(); guard.InspectWith(nil, "x", err, 1, func(e error, a int) int { return a }); mu.Unlock() }`},
+	// round 4
+	{"b", "pkg-var-read-written-after", "var gm int\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { return gm }); gm = 2 }"},
+	{"b", "pkg-index-write", "var gs = []int{0}\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { gs[0] = 1; return 0 }) }"},
+	{"b", "pkg-map-write", "var gmap = map[string]int{}\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { gmap[\"k\"] = 1; return 0 }) }"},
+	{"b", "pkg-star-write", "var gp = new(int)\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { *gp = 1; return 0 }) }"},
+	{"b", "pkg-delete", "var gmap = map[string]int{}\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { delete(gmap, \"k\"); return 0 }) }"},
+	{"b", "pkg-clear", "var gmap = map[string]int{}\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { clear(gmap); return 0 }) }"},
+	{"b", "pkg-copy-into", "var gbuf = make([]byte, 4)\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { return copy(gbuf, e.Error()) }) }"},
+	{"b", "pkg-index-incdec", "var gs = []int{0}\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { gs[0]++; return 0 }) }"},
+	{"b", "pkg-error-assigned-elsewhere", "var gerr error = &T{}\nfunc set(e error) { gerr = e }\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) bool { return errors.Is(e, gerr) }) }"},
+	{"b", "pkg-error-assigned-in-literal", "var gerr error = &T{}\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { gerr = e; return 0 }) }"},
+	{"b", "error-arg-holds-pointer", "type B struct{ n int }\nfunc (*B) Error() string { return \"\" }\nfunc f(ctx context.Context, err error) { b := &B{}; guard.InspectWith(ctx, \"x\", err, error(b), func(e error, a error) int { return a.(*B).n }); b.n = 2 }"},
+	{"b", "with-error-target", `func f(ctx context.Context, err, target error) bool { b, _ := guard.InspectWith(ctx, "x", err, target, func(e error, t error) bool { return errors.Is(e, t) }); return b }`},
+	{"b", "interface-arg", `func f(ctx context.Context, err error, v any) { guard.InspectWith(ctx, "x", err, v, func(e error, a any) int { return 0 }) }`},
+	{"b", "struct-with-error-field", "type opts struct{ e error }\nfunc f(ctx context.Context, err error, o opts) { guard.InspectWith(ctx, \"x\", err, o, func(e error, a opts) int { return 0 }) }"},
+	{"c", "logger-method", `func f(ctx context.Context, err error, l *log.Logger) { guard.ErrorText(ctx, "x", err, ""); l.Printf("%v", err) }`},
+	{"c", "slog-logger-method", `func f(ctx context.Context, err error, l *slog.Logger) { guard.ErrorText(ctx, "x", err, ""); l.Error("m", "err", err) }`},
+	{"c", "slog-any", `func f(ctx context.Context, err error) slog.Attr { guard.ErrorText(ctx, "x", err, ""); return slog.Any("err", err) }`},
+	{"d", "iife-under-lock", `func f(ctx context.Context, mu *sync.Mutex, err error) { mu.Lock(); func() { guard.ErrorText(ctx, "x", err, "") }(); mu.Unlock() }`},
+	{"d", "lock-inside-iife", `func f(ctx context.Context, mu *sync.Mutex, err error) { func() { mu.Lock(); guard.ErrorText(ctx, "x", err, ""); mu.Unlock() }() }`},
+	{"d", "deferred-literal-before-unlock", `func f(ctx context.Context, mu *sync.Mutex, err error) { mu.Lock(); defer mu.Unlock(); defer func() { guard.ErrorText(ctx, "x", err, "") }() }`},
+	{"d", "labeled-lock", "func f(ctx context.Context, mu *sync.Mutex, err error) {\nL:\n\tmu.Lock()\n\tguard.ErrorText(ctx, \"x\", err, \"\")\n\tmu.Unlock()\n\tgoto L\n}"},
+	{"d", "trylock", `func f(ctx context.Context, mu *sync.Mutex, err error) { if mu.TryLock() { guard.ErrorText(ctx, "x", err, ""); mu.Unlock() } }`},
+	{"d", "embedded-mutex", "type E struct{ sync.Mutex }\nfunc f(ctx context.Context, e *E, err error) { e.Lock(); guard.ErrorText(ctx, \"x\", err, \"\"); e.Unlock() }"},
+	{"d", "locker-interface", `func f(ctx context.Context, l sync.Locker, err error) { l.Lock(); guard.ErrorText(ctx, "x", err, ""); l.Unlock() }`},
 }
 
 // ctxSlips are the sites whose ctx never ends: a row that does not say
@@ -158,13 +181,12 @@ var cleanTwins = []slip{
 	{"", "returns", `func f(err error) { guard.Inspect(context.Background(), "x", err, func(e error) int { n := 0; n++; return n }) }`},
 	{"", "local-as", `func f(ctx context.Context, err error) bool { b, _ := guard.Inspect(ctx, "x", err, func(e error) bool { var t *T; return errors.As(e, &t) }); return b }`},
 	{"", "param-reuse", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) bool { e = errors.Unwrap(e); return e == nil }) }`},
-	{"", "pkg-level-sentinel", "var errX = errors.New(\"x\")\nvar limit = 3\nfunc f(ctx context.Context, err error) bool { b, _ := guard.Inspect(ctx, \"x\", err, func(e error) bool { return errors.Is(e, errX) && len(e.Error()) > limit && errX.Error() != \"\" }); return b }"},
+	{"", "pkg-level-sentinel", "var errX = errors.New(\"x\")\nconst limit = 3\nfunc f(ctx context.Context, err error) bool { b, _ := guard.Inspect(ctx, \"x\", err, func(e error) bool { return errors.Is(e, errX) && len(e.Error()) > limit && errX.Error() != \"\" }); return b }"},
 	{"", "pkg-level-func-and-type", "type rd struct{ ok bool }\nfunc helper(e error) bool { return e != nil }\nfunc f(ctx context.Context, err error) rd { r, _ := guard.Inspect(ctx, \"x\", err, func(e error) rd { return rd{helper(e)} }); return r }"},
 	{"", "local-type-in-literal", `func f(ctx context.Context, err error) int { type tc struct{ n int }; r, _ := guard.Inspect(ctx, "x", err, func(e error) tc { return tc{len(e.Error())} }); return r.n }`},
 	{"", "with-int", `func f(ctx context.Context, err error, limit int) bool { b, _ := guard.InspectWith(ctx, "x", err, limit, func(e error, n int) bool { return len(e.Error()) > n }); return b }`},
-	{"", "with-error-target", `func f(ctx context.Context, err, target error) bool { b, _ := guard.InspectWith(ctx, "x", err, target, func(e error, t error) bool { return errors.Is(e, t) }); return b }`},
 	{"", "with-string", `func f(ctx context.Context, err error, name string) bool { b, _ := guard.InspectWith(ctx, "x", err, name, func(e error, n string) bool { return n != "" }); return b }`},
-	{"", "with-struct-of-basics", "type opts struct{ n int; s string; e error; a [2]bool }\nfunc f(ctx context.Context, err error, o opts) bool { b, _ := guard.InspectWith(ctx, \"x\", err, o, func(e error, o opts) bool { return o.n > 0 }); return b }"},
+	{"", "with-struct-of-basics", "type opts struct{ n int; s string; a [2]bool }\nfunc f(ctx context.Context, err error, o opts) bool { b, _ := guard.InspectWith(ctx, \"x\", err, o, func(e error, o opts) bool { return o.n > 0 }); return b }"},
 	{"", "with-inst", `func f(ctx context.Context, err error) int { v, _ := guard.InspectWith[int, int](ctx, "x", err, 2, func(e error, a int) int { return a }); return v }`},
 	{"", "inst-clean", `func f(ctx context.Context, err error) int { v, _ := guard.Inspect[int](ctx, "x", err, func(e error) int { return len(e.Error()) }); return v }`},
 	{"", "inside-closure", `func f(ctx context.Context, err error) { guard.Inspect(ctx, "x", err, func(e error) bool { return errors.Is(e, nil) && e.Error() != "" }) }`},
@@ -189,6 +211,13 @@ var cleanTwins = []slip{
 	{"", "other-func", "func f(mu *sync.Mutex) { mu.Lock(); defer mu.Unlock() }\nfunc g(ctx context.Context, err error) { guard.ErrorText(ctx, \"x\", err, \"\") }"},
 	{"", "lock-in-closure-not-this", `func f(ctx context.Context, mu *sync.Mutex, err error) { go func() { mu.Lock(); mu.Unlock() }(); guard.ErrorText(ctx, "x", err, "") }`},
 	{"", "case-clause-no-lock", `func f(ctx context.Context, c bool, err error) { switch { case c: guard.ErrorText(ctx, "x", err, "") } }`},
+	{"", "signal-send-not-a-lock", "type W struct{ wake chan struct{} }\nfunc (w *W) f(ctx context.Context, err error) string { w.wake <- struct{}{}; return guard.ErrorText(ctx, \"x\", err, \"\") }"},
+	{"", "locked-named-getter", "type W struct{}\nfunc (*W) lockedCount() {}\nfunc (w *W) f(ctx context.Context, err error) string { w.lockedCount(); return guard.ErrorText(ctx, \"x\", err, \"\") }"},
+	{"", "pkg-error-sentinel-read-only", "var gerr error = &T{}\nfunc f(ctx context.Context, err error) string { return guard.ErrorText(ctx, \"x\", err, gerr.Error()) }\nfunc g(ctx context.Context, err error) bool { b, _ := guard.Inspect(ctx, \"x\", err, func(e error) bool { return errors.Is(e, gerr) && gerr.Error() != \"\" }); return b }"},
+	{"", "deferred-literal-before-lock", `func f(ctx context.Context, mu *sync.Mutex, err error) { defer func() { guard.ErrorText(ctx, "x", err, "") }(); mu.Lock(); defer mu.Unlock() }`},
+	{"", "iife-after-unlock", `func f(ctx context.Context, mu *sync.Mutex, err error) { mu.Lock(); mu.Unlock(); func() { guard.ErrorText(ctx, "x", err, "") }() }`},
+	{"", "logger-without-err", `func f(ctx context.Context, err error, l *log.Logger) { guard.ErrorText(ctx, "x", err, ""); l.Printf("%d", 1) }`},
+	{"", "trylock-released", `func f(ctx context.Context, mu *sync.Mutex, err error) { if mu.TryLock() { mu.Unlock() }; guard.ErrorText(ctx, "x", err, "") }`},
 	{"", "bounded-ctx", `func f(ctx context.Context, err error) { c, cancel := context.WithCancel(ctx); defer cancel(); guard.ErrorText(c, "x", err, "") }`},
 }
 
@@ -206,6 +235,10 @@ var outsideTheLints = []slip{
 	{"c", "inspected-index", `func f(ctx context.Context, errs []error) string { guard.ErrorText(ctx, "x", errs[0], ""); return errs[0].Error() }`},
 	{"c", "helper-formats", "func f(ctx context.Context, err error) { guard.ErrorText(ctx, \"x\", err, \"\"); logIt(err) }\nfunc logIt(e error) { println(e.Error()) }"},
 	{"c", "go-statement", `func f(ctx context.Context, err error) { guard.ErrorText(ctx, "x", err, ""); go report(err) }`},
+	{"b", "write-through-param", "type B struct{ n int }\nfunc (*B) Error() string { return \"\" }\nfunc f(ctx context.Context, err error) { guard.Inspect(ctx, \"x\", err, func(e error) int { e.(*B).n = 1; return 0 }) }"},
+	{"d", "lock-helper", "func f(s *S, err error) { s.lock(); guard.ErrorText(context.Background(), \"x\", err, \"\"); s.unlock() }"},
+	{"d", "chan-lock", "func f(sem chan struct{}, err error) { sem <- struct{}{}; guard.ErrorText(context.Background(), \"x\", err, \"\"); <-sem }"},
+	{"d", "lock-of-unresolved-type", "func f(w *other.W, err error) { w.Lock(); guard.ErrorText(context.Background(), \"x\", err, \"\"); w.Unlock() }"},
 	{"d", "once-from-stub", `func f(w *other.W, err error) { w.Once.Do(func() { guard.ErrorText(context.Background(), "x", err, "") }) }`},
 }
 
@@ -299,7 +332,7 @@ func TestGuardLintInspectRows(t *testing.T) {
 // and no restructuring, passes every lint and has a valid row.
 func TestGuardLintInspectTheEightSites(t *testing.T) {
 	srcs := map[string]string{}
-	for _, name := range []string{"sites.go", "stubs.go"} {
+	for _, name := range []string{"sites.go", "stubs.go", "real.go"} {
 		raw, err := os.ReadFile(filepath.Join("testdata", "r121sites", name))
 		if err != nil {
 			t.Fatal(err)
@@ -310,8 +343,8 @@ func TestGuardLintInspectTheEightSites(t *testing.T) {
 	for _, f := range a.finds {
 		t.Errorf("%s (%s): %s", f.file, f.fn, f.msg)
 	}
-	if len(a.sites) != 9 {
-		t.Errorf("%d call sites, want 9 (8 functions, one with two calls)", len(a.sites))
+	if len(a.sites) != 12 {
+		t.Errorf("%d call sites, want 12 (8 functions, one with two calls, and the two real-code rewrites)", len(a.sites))
 	}
 	for _, m := range lintInspectRows(loadInspectRows(t, filepath.Join("testdata", "r121sites", "rows.tsv")), a.sites) {
 		t.Error(m)

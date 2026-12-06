@@ -7,7 +7,6 @@ import (
 	"go/token"
 	"go/types"
 	"os"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,17 +30,23 @@ import (
 //	     ctx read from a struct field: the row names the field and who sets it.
 //	(b)  the read argument is a function literal written at the call that
 //	     captures NOTHING function-local: inside it only its own parameters and
-//	     locals, and package-level identifiers, may be referenced (a package-level
-//	     variable only read). A local input goes through InspectWith, whose arg is a
-//	     basic type, a string, an error, or a struct or array of those.
+//	     locals, and package-level identifiers, may be referenced; of the
+//	     package-level variables only those of type error that the package never
+//	     assigns outside their declaration (sentinels). Constants, types and
+//	     functions are free. A local input goes through InspectWith, whose arg is a
+//	     basic type, a string, or a struct or array of those (not error, not an
+//	     interface: either can hold a pointer the caller writes later).
 //	(c)  after the call, in the same function body, the same identifier is not the
 //	     receiver of a method call or a selector, not an argument of errors.Is /
 //	     As / Unwrap / Join, not an operand of an fmt / log / slog call, and not
-//	     type-asserted or type-switched. Nothing else is this lint's business (see
+//	     type-asserted or type-switched, and not an argument of a method of a
+//	     *log.Logger / *slog.Logger. Nothing else is this lint's business (see
 //	     the package doc: the whole-module analyzer follows values).
-//	(d)  no call site between a lock and its unlock in one function body (Lock /
-//	     RLock / lock-named helpers, a channel semaphore; block, case and select
-//	     clauses), none inside a sync.Once function.
+//	(d)  no call site between a lock and its unlock in one function body, where a
+//	     lock is a call of Lock / RLock / TryLock on a value of a type that has
+//	     Lock and Unlock (sync.Mutex, sync.RWMutex, sync.Locker) and sync.Once.Do;
+//	     block, case and select clauses, a literal invoked on the spot, a deferred
+//	     literal registered after the deferred Unlock, a labelled lock statement.
 
 // inspectFuncs are the entry points that read a caller's error through Inspect.
 var inspectFuncs = map[string]bool{"Inspect": true, "InspectWith": true, "ErrorText": true, "ErrorIs": true}
@@ -68,7 +73,7 @@ var onFaultKinds = map[string]bool{"fail-closed": true, "fixed-text": true, "kee
 // lintStd lists the standard packages the lints resolve from source; every other
 // import is an empty package, so an identifier from it is unresolved and the
 // rules treat it as the worst case.
-var lintStd = map[string]bool{"context": true, "errors": true, "fmt": true, "io": true, "log": true, "strings": true, "sync": true, "sync/atomic": true, "time": true}
+var lintStd = map[string]bool{"context": true, "errors": true, "fmt": true, "io": true, "log": true, "log/slog": true, "strings": true, "sync": true, "sync/atomic": true, "time": true}
 
 var lintTypes struct {
 	sync.Mutex
@@ -129,7 +134,7 @@ func typecheck(files []srcFile) *types.Info {
 	for i, sf := range files {
 		asts[i] = sf.f
 	}
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
 	conf := types.Config{Importer: lintImporter{}, Error: func(error) {}, FakeImportC: true}
 	_, _ = conf.Check(files[0].f.Name.Name, files[0].fset, asts, info)
 	return info
@@ -197,8 +202,9 @@ type callSite struct {
 }
 
 type inspectAnalysis struct {
-	sites []siteRec
-	finds []inspectFinding
+	sites   []siteRec
+	finds   []inspectFinding
+	written map[types.Object]bool // variables the package assigns, increments, takes the address of or ranges into
 }
 
 func (a *inspectAnalysis) add(cat string, s callSite, n ast.Node, msg string) {
@@ -235,6 +241,7 @@ func analyzeInspect(files []srcFile) inspectAnalysis {
 	}
 	info := typecheck(files)
 	assigns := collectAssigns(files, info)
+	a.written = writtenVars(files, info)
 	var sites []callSite
 	for _, sf := range files {
 		walkStack(sf.f, func(n ast.Node, stack []ast.Node) bool {
@@ -315,6 +322,63 @@ func analyzeInspect(files []srcFile) inspectAnalysis {
 	}
 	a.checkSameErr(sites, info)
 	return a
+}
+
+// writtenVars returns the variables the package writes anywhere: the root
+// identifier of an assignment target (also through an index, a selector or a
+// star), an increment, an address-of, a range assignment. A declaration with a
+// value is not a write.
+func writtenVars(files []srcFile, info *types.Info) map[types.Object]bool {
+	w := map[types.Object]bool{}
+	mark := func(e ast.Expr) {
+		for {
+			switch x := e.(type) {
+			case *ast.Ident:
+				if o := info.Uses[x]; o != nil {
+					w[o] = true
+				}
+				return
+			case *ast.SelectorExpr:
+				e = x.X
+			case *ast.IndexExpr:
+				e = x.X
+			case *ast.StarExpr:
+				e = x.X
+			case *ast.ParenExpr:
+				e = x.X
+			default:
+				return
+			}
+		}
+	}
+	for _, sf := range files {
+		ast.Inspect(sf.f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				if x.Tok != token.DEFINE {
+					for _, l := range x.Lhs {
+						mark(l)
+					}
+				}
+			case *ast.IncDecStmt:
+				mark(x.X)
+			case *ast.UnaryExpr:
+				if x.Op == token.AND {
+					mark(x.X)
+				}
+			case *ast.RangeStmt:
+				if x.Tok == token.ASSIGN {
+					for _, e := range []ast.Expr{x.Key, x.Value} {
+						if e != nil {
+							mark(e)
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	return w
 }
 
 // ---- (a) unbounded contexts ------------------------------------------------
@@ -507,13 +571,11 @@ func lintInspectRows(rows map[string]inspectRow, sites []siteRec) []string {
 
 // ---- (b) the read literal ---------------------------------------------------
 
-// readOnlyArg: a basic type, a string, an error, or a struct / array of those.
+// readOnlyArg: a basic type, a string, or a struct / array of those. Not error
+// and not any interface: either can hold a pointer the caller writes later.
 func readOnlyArg(t types.Type) bool {
 	if t == nil {
 		return false
-	}
-	if isErrorType(t) {
-		return true
 	}
 	switch u := t.Underlying().(type) {
 	case *types.Basic:
@@ -543,7 +605,7 @@ func (a *inspectAnalysis) checkRead(s callSite, info *types.Info) {
 	}
 	if s.name == "InspectWith" {
 		if tv, ok := info.Types[s.call.Args[ri-1]]; !ok || !readOnlyArg(tv.Type) {
-			a.add("b", s, s.call.Args[ri-1], "the arg of InspectWith must be of basic, string or error type, or a struct or array of those (a pointer, map, slice, channel or function the caller can still write brings the race back)")
+			a.add("b", s, s.call.Args[ri-1], "the arg of InspectWith must be of basic or string type, or a struct or array of those (an error or any interface, a pointer, map, slice, channel or function can hold something the caller still writes: the race is back)")
 		}
 	}
 	lit, ok := unparen(s.call.Args[ri]).(*ast.FuncLit)
@@ -567,35 +629,13 @@ func (a *inspectAnalysis) checkRead(s callSite, info *types.Info) {
 			a.add("b", s, id, "the read literal captures the function-local variable "+id.Name+": it captures nothing local (the helper may still run after the call returned); pass a value in with InspectWith, return what the read learned")
 			return true
 		}
-		// a package-level variable: read only
-		child := ast.Node(id)
-		for i := len(stack) - 1; i >= 0; i-- {
-			switch p := stack[i].(type) {
-			case *ast.ParenExpr:
-				child = p
-				continue
-			case *ast.AssignStmt:
-				for _, l := range p.Lhs {
-					if l == child && p.Tok != token.DEFINE {
-						a.add("b", s, id, "the read literal assigns the package-level variable "+id.Name)
-					}
-				}
-			case *ast.IncDecStmt:
-				a.add("b", s, id, "the read literal increments or decrements the package-level variable "+id.Name)
-			case *ast.UnaryExpr:
-				if p.Op == token.AND {
-					a.add("b", s, id, "the read literal takes the address of the package-level variable "+id.Name)
-				}
-			case *ast.RangeStmt:
-				if (p.Key == child || p.Value == child) && p.Tok == token.ASSIGN {
-					a.add("b", s, id, "the read literal assigns the package-level variable "+id.Name+" in a range")
-				}
-			case *ast.SelectorExpr:
-				if p.X == child && !isErrorType(v.Type()) {
-					a.add("b", s, id, "the read literal uses a method or field of the package-level variable "+id.Name+" (a pointer method writes it)")
-				}
-			}
-			break
+		// a package-level variable: only an error that the package never assigns
+		// outside its declaration (a sentinel)
+		switch {
+		case !isErrorType(v.Type()):
+			a.add("b", s, id, "the read literal uses the package-level variable "+id.Name+" of type "+types.TypeString(v.Type(), nil)+": only package-level errors that are never assigned (sentinels) may be referenced, besides constants, types and functions")
+		case a.written[v]:
+			a.add("b", s, id, "the read literal uses the package-level error "+id.Name+", which the package assigns outside its declaration: a write by the caller later races with the helper")
 		}
 		return true
 	})
@@ -615,6 +655,24 @@ func importedPath(x ast.Expr, info *types.Info) string {
 		return pn.Imported().Path()
 	}
 	return ""
+}
+
+// recvInPackage reports whether t (or what it points to) is a named type of one
+// of the packages.
+func recvInPackage(t types.Type, paths ...string) bool {
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	n, ok := t.(*types.Named)
+	if !ok || n.Obj().Pkg() == nil {
+		return false
+	}
+	for _, p := range paths {
+		if n.Obj().Pkg().Path() == p {
+			return true
+		}
+	}
+	return false
 }
 
 // checkSameErr is (c): the identifier given as the error is not used, after the
@@ -668,6 +726,10 @@ func (a *inspectAnalysis) checkSameErr(sites []callSite, info *types.Info) {
 					if ca != child {
 						continue
 					}
+					if sel := info.Selections[fn]; sel != nil && recvInPackage(sel.Recv(), "log", "log/slog") {
+						a.add("c", s, id, "a method of a logger with the inspected error as an argument after the call: the verb runs its Error method on this goroutine")
+						continue
+					}
 					switch path := importedPath(fn.X, info); {
 					case path == "errors" && errorsFuncs[fn.Sel.Name]:
 						a.add("c", s, id, "errors."+fn.Sel.Name+" on the inspected error after the call: it runs the caller's Is / As / Unwrap on this goroutine; read it inside the read function")
@@ -683,72 +745,120 @@ func (a *inspectAnalysis) checkSameErr(sites []callSite, info *types.Info) {
 
 // ---- (d) locks ---------------------------------------------------------------
 
-var (
-	lockName   = regexp.MustCompile(`(?i)^(r?lock\w*|acquire\w*)$`)
-	unlockName = regexp.MustCompile(`(?i)^(r?unlock\w*|release\w*)$`)
-)
+// A lock is identified by TYPE: a call of Lock / RLock / TryLock / TryRLock on a
+// value whose type has Lock and Unlock methods (sync.Mutex, sync.RWMutex, a
+// sync.Locker), and sync.Once.Do. Names ("lock..." helpers) and channels used as
+// semaphores are outside the lint (package doc).
 
 type lockOp struct {
-	kind string // "lock", "unlock", "defer-unlock"
+	kind string // "lock", "unlock"
 	recv string
 }
 
-func lockStmt(sf srcFile, s ast.Stmt) (lockOp, bool) {
-	var call *ast.CallExpr
-	deferred := false
-	switch s := s.(type) {
+func hasLockUnlock(t types.Type) bool {
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	ms := types.NewMethodSet(types.NewPointer(t))
+	if _, isIface := t.Underlying().(*types.Interface); isIface {
+		ms = types.NewMethodSet(t) // sync.Locker and its kin
+	}
+	for _, name := range []string{"Lock", "Unlock"} {
+		var found bool
+		for i := 0; i < ms.Len(); i++ {
+			if ms.At(i).Obj().Name() == name {
+				if sig, ok := ms.At(i).Type().(*types.Signature); ok && sig.Params().Len() == 0 && sig.Results().Len() == 0 {
+					found = true
+				}
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+func lockCall(c *ast.CallExpr, sf srcFile, info *types.Info) (op lockOp, try bool, ok bool) {
+	se, isSel := unparen(c.Fun).(*ast.SelectorExpr)
+	if !isSel || len(c.Args) != 0 {
+		return lockOp{}, false, false
+	}
+	sel := info.Selections[se]
+	if sel == nil || sel.Kind() != types.MethodVal || !hasLockUnlock(sel.Recv()) {
+		return lockOp{}, false, false
+	}
+	recv := exprString(sf.fset, se.X)
+	switch se.Sel.Name {
+	case "Lock", "RLock":
+		return lockOp{"lock", recv}, false, true
+	case "TryLock", "TryRLock":
+		return lockOp{"lock", recv}, true, true
+	case "Unlock", "RUnlock":
+		return lockOp{"unlock", recv}, false, true
+	}
+	return lockOp{}, false, false
+}
+
+// lockStmt classifies a statement: a lock call, an unlock call (a deferred unlock
+// does not release before the end of the function), through a label.
+func lockStmt(sf srcFile, info *types.Info, s ast.Stmt) (op lockOp, deferred, ok bool) {
+	for {
+		l, isLabel := s.(*ast.LabeledStmt)
+		if !isLabel {
+			break
+		}
+		s = l.Stmt
+	}
+	switch x := s.(type) {
 	case *ast.ExprStmt:
-		if u, ok := s.X.(*ast.UnaryExpr); ok && u.Op == token.ARROW {
-			return lockOp{"unlock", exprString(sf.fset, u.X)}, true // <-sem
+		if c, isCall := x.X.(*ast.CallExpr); isCall {
+			op, try, ok := lockCall(c, sf, info)
+			return op, false, ok && !try
 		}
-		call, _ = s.X.(*ast.CallExpr)
-	case *ast.SendStmt:
-		if cl, ok := s.Value.(*ast.CompositeLit); ok && len(cl.Elts) == 0 {
-			return lockOp{"lock", exprString(sf.fset, s.Chan)}, true // sem <- struct{}{}
-		}
-		return lockOp{}, false
 	case *ast.DeferStmt:
-		call, deferred = s.Call, true
+		op, _, ok := lockCall(x.Call, sf, info)
+		return op, true, ok
 	}
-	if call == nil {
-		return lockOp{}, false
-	}
-	var name, recv string
-	switch f := unparen(call.Fun).(type) {
-	case *ast.SelectorExpr:
-		name, recv = f.Sel.Name, exprString(sf.fset, f.X)
-	case *ast.Ident:
-		name = f.Name
-		if len(call.Args) > 0 {
-			recv = exprString(sf.fset, call.Args[0])
-		}
-	default:
-		return lockOp{}, false
-	}
-	switch {
-	case lockName.MatchString(name) && !deferred && !strings.HasPrefix(strings.ToLower(name), "trylock"):
-		return lockOp{"lock", recv}, true
-	case unlockName.MatchString(name):
-		if deferred {
-			return lockOp{"defer-unlock", recv}, true
-		}
-		return lockOp{"unlock", recv}, true
-	}
-	return lockOp{}, false
+	return lockOp{}, false, false
 }
 
 func (a *inspectAnalysis) checkLocks(s callSite, info *types.Info) {
-	// the innermost function (declaration or literal) around the call
-	var fnBody *ast.BlockStmt
-	for i := len(s.stack) - 1; i >= 0 && fnBody == nil; i-- {
-		switch f := s.stack[i].(type) {
+	// The function body the call runs in. A literal invoked on the spot runs
+	// inside its caller (the lock is held there); a deferred literal runs at the end
+	// of the function, before the deferred calls registered earlier; a literal given
+	// to go, or passed along, runs elsewhere and is its own body.
+	var body *ast.BlockStmt
+	var deferLit *ast.FuncLit
+	var deferPos token.Pos
+climb:
+	for i := len(s.stack) - 1; i >= 0; i-- {
+		switch n := s.stack[i].(type) {
 		case *ast.FuncDecl:
-			fnBody = f.Body
+			body = n.Body
+			break climb
 		case *ast.FuncLit:
-			fnBody = f.Body
+			if i >= 2 {
+				if c, ok := s.stack[i-1].(*ast.CallExpr); ok && c.Fun == n {
+					switch g := s.stack[i-2].(type) {
+					case *ast.GoStmt:
+						body = n.Body
+						break climb
+					case *ast.DeferStmt:
+						if deferLit == nil {
+							deferLit, deferPos = n, g.Pos()
+						}
+						continue
+					default:
+						continue // invoked on the spot
+					}
+				}
+			}
+			body = n.Body
+			break climb
 		}
 	}
-	if fnBody == nil {
+	if body == nil {
 		return
 	}
 	// a sync.Once function holds the Once's mutex while it runs
@@ -765,9 +875,41 @@ func (a *inspectAnalysis) checkLocks(s callSite, info *types.Info) {
 			}
 		}
 	}
-	ast.Inspect(fnBody, func(n ast.Node) bool {
-		if _, ok := n.(*ast.FuncLit); ok && n != ast.Node(fnBody) {
-			return false // a nested function runs elsewhere
+	report := func(lockEnd, end token.Pos, lockAt ast.Node, recv string) {
+		pos := s.call.Pos()
+		if deferLit != nil && (lockAt.Pos() < deferLit.Pos() || lockAt.End() > deferLit.End()) {
+			pos = deferPos // the deferred literal runs at the end of the function
+		}
+		if pos > lockEnd && pos < end {
+			a.add("d", s, s.call, "guard."+s.name+" while "+recv+" is locked (a Lock taken before and released after, or never released in its block): release it first")
+		}
+	}
+	walkStack(body, func(n ast.Node, stack []ast.Node) bool {
+		if lit, ok := n.(*ast.FuncLit); ok && n != ast.Node(body) {
+			// only a literal invoked on the spot or deferred runs under the locks around it
+			if len(stack) >= 2 {
+				if c, ok := stack[len(stack)-1].(*ast.CallExpr); ok && c.Fun == lit {
+					if _, isGo := stack[len(stack)-2].(*ast.GoStmt); !isGo {
+						return true
+					}
+				}
+			}
+			return false
+		}
+		if ifs, ok := n.(*ast.IfStmt); ok { // if mu.TryLock() { ... }
+			if c, ok := ifs.Cond.(*ast.CallExpr); ok {
+				if op, try, ok := lockCall(c, s.sf, info); ok && try {
+					end := ifs.Body.End()
+					for _, st := range ifs.Body.List {
+						if u, d, ok := lockStmt(s.sf, info, st); ok && !d && u.kind == "unlock" && u.recv == op.recv {
+							end = st.Pos()
+							break
+						}
+					}
+					report(ifs.Body.Lbrace, end, ifs.Body, op.recv)
+				}
+			}
+			return true
 		}
 		var list []ast.Stmt
 		switch b := n.(type) {
@@ -781,20 +923,18 @@ func (a *inspectAnalysis) checkLocks(s callSite, info *types.Info) {
 			return true
 		}
 		for i, st := range list {
-			op, ok := lockStmt(s.sf, st)
-			if !ok || op.kind != "lock" {
+			op, deferred, ok := lockStmt(s.sf, info, st)
+			if !ok || deferred || op.kind != "lock" {
 				continue
 			}
-			end := fnBody.End()
+			end := body.End()
 			for _, later := range list[i+1:] {
-				if u, ok := lockStmt(s.sf, later); ok && u.kind == "unlock" && u.recv == op.recv {
+				if u, d, ok := lockStmt(s.sf, info, later); ok && !d && u.kind == "unlock" && u.recv == op.recv {
 					end = later.Pos()
 					break
 				}
 			}
-			if s.call.Pos() > st.End() && s.call.Pos() < end {
-				a.add("d", s, s.call, "guard."+s.name+" while "+op.recv+" is locked (a lock, a lock helper or a channel semaphore taken before and released after, or never released in its block): release it first")
-			}
+			report(st.End(), end, st, op.recv)
 		}
 		return true
 	})

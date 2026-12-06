@@ -7,3 +7,5 @@ sites.go	endedByOwnCancel	1	a timeout the caller bounds (ownCancelBound)	keep-ea
 sites.go	inspectable	1	unbounded: the marshal error path has no ctx and the methods read are the encoder's caller values	fixed-text	a fault becomes a MarshalPanicError with the fault text
 sites.go	SetErr	1	unbounded: the session has no ctx at that point	keep-earlier-value	a fault becomes the stream's error
 sites.go	callCredentialFunc	1	unbounded: runCtx is context.WithoutCancel(ctx) when ctx had already ended, else ctx	fixed-text	a fault maps to the LoadAPIKeyError texts of a function fault; Abandoned returns the context cause
+real.go	inspectHostToolErrorReal	2	the turn ctx passed by the caller	fail-closed	the protection decision is its own ErrorIs and a fault counts as a violation; the text read has a fixed text on a fault
+real.go	callCredentialFuncReal	1	unbounded: runCtx is context.WithoutCancel(ctx) when ctx had already ended, else ctx	fixed-text	a fault maps to the LoadAPIKeyError texts, Abandoned to the context cause
