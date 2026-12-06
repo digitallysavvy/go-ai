@@ -114,10 +114,22 @@ type Event struct {
 	HasSeq bool
 
 	ch *Channel
+
+	// typ is the frame discriminator, read once under the channel's guard when
+	// the frame is accepted (a Decode of the caller returns the caller's own
+	// message type, whose FrameType must not run again on a goroutine of the
+	// channel: the selective-flush timer, a listener registration).
+	typ    string
+	hasTyp bool
 }
 
 // Type returns the frame discriminator.
-func (e Event) Type() string { return e.Message.FrameType() }
+func (e Event) Type() string {
+	if e.hasTyp {
+		return e.typ
+	}
+	return e.Message.FrameType()
+}
 
 // PinCheckpoint pins the suspension cursor to this event: a later Suspend
 // returns this event's seq even if later events were already dispatched, so
@@ -1246,15 +1258,23 @@ func (c *Channel) handleIncoming(data []byte) {
 	if gerr := c.guard("decoding a frame", func() { msg, seq, err = c.decode(data) }); gerr != nil {
 		err = gerr
 	}
+	var ev Event
 	if err == nil {
-		ev := Event{Message: msg, ch: c}
-		if seq != nil {
-			ev.Seq, ev.HasSeq = *seq, true
+		// The type of the caller's message is read here, once, guarded.
+		var typ string
+		if gerr := c.guard("reading the type of a frame", func() { typ = msg.FrameType() }); gerr != nil {
+			err = gerr
+		} else {
+			ev = Event{Message: msg, ch: c, typ: typ, hasTyp: true}
+			if seq != nil {
+				ev.Seq, ev.HasSeq = *seq, true
+			}
 		}
-		c.dispatch(ev)
-	} else {
-		c.dispatch(Event{Message: StreamPartFrame{Part: &harness.ErrorPart{Error: err}}, ch: c})
 	}
+	if err != nil {
+		ev = Event{Message: StreamPartFrame{Part: &harness.ErrorPart{Error: err}}, ch: c, typ: harness.PartTypeError, hasTyp: true}
+	}
+	c.dispatch(ev)
 	if seq != nil {
 		c.mu.Lock()
 		if *seq > c.lastSeen {
