@@ -181,7 +181,6 @@ func TestTSOAuthAuthUsesScopeForAuthorization(t *testing.T) {
 		{"protected resource metadata scopes", "", "mcp.read mcp.write"},
 		{"provided scope before protected resource metadata scopes", "mcp.challenge", "mcp.challenge"},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > uses $name for authorization
 		t.Run("uses "+tc.name+" for authorization", func(t *testing.T) {
 			srv := tsPRMAndASServer("https://resource.example.com", []string{"mcp.read", "mcp.write"}, false, nil)
 			p := tsFlowProvider(t, &OAuthClientInformation{ClientID: "test-client", ClientSecret: "test-secret", Issuer: "https://auth.example.com"})
@@ -206,7 +205,6 @@ func TestTSOAuthAuthUsesScopeForDynamicRegistrationAndAuthorization(t *testing.T
 		{"protected resource metadata scopes", "", []string{"mcp.read", "mcp.write"}, "mcp.read mcp.write", true},
 		{"no discovered scope", "", nil, "", false},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > uses $name for dynamic registration and authorization
 		t.Run("uses "+tc.name+" for dynamic registration and authorization", func(t *testing.T) {
 			srv := tsPRMAndASServer("https://resource.example.com", tc.resourceScopes, true, nil)
 			p := tsFlowProvider(t, nil)

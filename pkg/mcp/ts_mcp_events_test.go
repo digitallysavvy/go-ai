@@ -175,9 +175,6 @@ func TestTSMCPEventsNormalizeResponseCursor(t *testing.T) {
 		{"null", nil},
 		{`"cursor_from_server"`, "cursor_from_server"},
 	} {
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > normalizes subscribe and refresh response cursor undefined without leaving pending state
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > normalizes subscribe and refresh response cursor null without leaving pending state
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > normalizes subscribe and refresh response cursor "cursor_from_server" without leaving pending state
 		t.Run("normalizes subscribe and refresh response cursor "+tc.name+" without leaving pending state", func(t *testing.T) {
 			tr, store := newTSEventTransport(), newMemEventStore()
 			tr.subscribeCursor = tc.cursor
@@ -380,8 +377,6 @@ func TestTSMCPEventsUnsubscribeUsesProtocolIdentity(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > recovers an uncertain non-expiring subscription by key with %s after recreating the client
 func TestTSMCPEventsRecoverUncertainSubscriptionByKey(t *testing.T) {
 	for _, action := range []string{"refresh", "unsubscribe"} {
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > recovers an uncertain non-expiring subscription by key with refresh after recreating the client
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > recovers an uncertain non-expiring subscription by key with unsubscribe after recreating the client
 		t.Run("recovers an uncertain non-expiring subscription by key with "+action+" after recreating the client", func(t *testing.T) {
 			tr, store := newTSEventTransport(), newMemEventStore()
 			client := tsEventsClient(t, tr, store)
@@ -467,8 +462,6 @@ func TestTSMCPEventsRecoverUncertainSubscriptionByKey(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > rejects an unknown key before sending %s
 func TestTSMCPEventsRejectUnknownKeyBeforeSending(t *testing.T) {
 	for _, method := range []string{"refresh", "unsubscribe"} {
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > rejects an unknown key before sending refresh
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > rejects an unknown key before sending unsubscribe
 		t.Run("rejects an unknown key before sending "+method, func(t *testing.T) {
 			tr := newTSEventTransport()
 			client := tsEventsClient(t, tr, newMemEventStore())
@@ -492,8 +485,6 @@ func TestTSMCPEventsRejectUnknownKeyBeforeSending(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > returns 503 during renewal %s and accepts delivery after the new expiration is persisted
 func TestTSMCPEventsReturn503DuringRenewal(t *testing.T) {
 	for _, phase := range []string{"request", "persistence"} {
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > returns 503 during renewal request and accepts delivery after the new expiration is persisted
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > returns 503 during renewal persistence and accepts delivery after the new expiration is persisted
 		t.Run("returns 503 during renewal "+phase+" and accepts delivery after the new expiration is persisted", func(t *testing.T) {
 			tr := newTSEventTransport()
 			mem := newMemEventStore()
@@ -572,8 +563,6 @@ func TestTSMCPEventsReturn503DuringRenewal(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > retains pending state after a failed renewal and allows %s by the saved ID
 func TestTSMCPEventsRetainPendingStateAfterFailedRenewal(t *testing.T) {
 	for _, action := range []string{"refresh", "unsubscribe"} {
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > retains pending state after a failed renewal and allows refresh by the saved ID
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > retains pending state after a failed renewal and allows unsubscribe by the saved ID
 		t.Run("retains pending state after a failed renewal and allows "+action+" by the saved ID", func(t *testing.T) {
 			tr, store := newTSEventTransport(), newMemEventStore()
 			client := tsEventsClient(t, tr, store)
@@ -769,9 +758,6 @@ func TestTSMCPEventsRejectPollPushOnlyEventTypes(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > rejects callback URL %s
 func TestTSMCPEventsRejectCallbackURL(t *testing.T) {
 	for _, u := range []string{"http://app.example/events", "https://user:password@app.example/events", "https://app.example/events#fragment"} {
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > rejects callback URL http://app.example/events
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > rejects callback URL https://user:password@app.example/events
-		// TS: packages/mcp/src/tool/mcp-events.test.ts :: MCP client events > rejects callback URL https://app.example/events#fragment
 		t.Run("rejects callback URL "+u, func(t *testing.T) {
 			tr := newTSEventTransport()
 			client := tsEventsClient(t, tr, newMemEventStore())

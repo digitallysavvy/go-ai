@@ -837,7 +837,6 @@ func TestManagedMCPEventsAdapterBinding(t *testing.T) {
 		{"http", NewHTTPTransport(HTTPTransportConfig{URL: "https://example.com/tenant/mcp?region=west"}), MCPEventAdapterTransport{Type: "http", URL: "https://example.com/tenant/mcp?region=west"}},
 		{"sse", NewSSETransport(SSETransportConfig{URL: "https://example.com/sse"}), MCPEventAdapterTransport{Type: "sse", URL: "https://example.com/sse"}},
 	} {
-		// TS: packages/mcp/src/tool/mcp-events-adapter-creation.test.ts :: managed MCP event adapter creation > binds the configured %s URL once before starting, without passing credentials
 		t.Run("binds the configured "+tc.name+" URL once before starting, without passing credentials", func(t *testing.T) {
 			ops := &fakeOps{sub: &ManagedSubscription{ID: "managed_1", Name: "comment.created"}}
 			adapter := &fakeAdapter{ops: ops}

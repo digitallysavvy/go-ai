@@ -135,7 +135,6 @@ func TestTSMCPClientToolsFromDefinitions(t *testing.T) {
 func TestTSMCPClientPreservesPrototypeNamedTools(t *testing.T) {
 	names := []string{"__proto__", "constructor", "toString"}
 	for _, mode := range []string{"automatic", "explicit"} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > preserves prototype-named tools with %s schemas
 		t.Run(mode, func(t *testing.T) {
 			tr := newTSMockTransport()
 			tr.tools = nil
@@ -296,7 +295,6 @@ func TestTSMCPClientToModelOutputFromServerResults(t *testing.T) {
 	}
 }
 
-// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should convert non-object output $output via toModelOutput
 func TestTSMCPClientToModelOutputNonObject(t *testing.T) {
 	_, tools := tsTools(t, newTSMockTransport(), MCPClientConfig{})
 	tool := tools["mock-tool"]
@@ -411,7 +409,6 @@ func TestTSMCPClientCompletionsUnsupported(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should list prompts from the server with %s
 func TestTSMCPClientListPrompts(t *testing.T) {
 	// The experimental_listPrompts alias does not exist in Go.
-	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should list prompts from the server with %s
 	t.Run("should list prompts from the server with listPrompts", func(t *testing.T) {
 		tsListPrompts(t)
 	})
@@ -429,7 +426,6 @@ func tsListPrompts(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should get a prompt by name with %s
 func TestTSMCPClientGetPrompt(t *testing.T) {
 	// The experimental_getPrompt alias does not exist in Go.
-	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should get a prompt by name with %s
 	t.Run("should get a prompt by name with getPrompt", func(t *testing.T) {
 		tsGetPrompt(t)
 	})
@@ -899,8 +895,6 @@ func TestTSMCPClientRequestRejectedAtItsTimeout(t *testing.T) {
 		{"timeout", RequestOptions{TimeoutMS: 100}},
 		{"maximum total timeout", RequestOptions{MaxTotalTimeoutMS: 100}},
 	} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should reject a request at its timeout
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should reject a request at its maximum total timeout
 		t.Run("should reject a request at its "+tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				tr := newTSMockTransport()
@@ -1439,8 +1433,6 @@ func TestTSMCPClientFallsBackToLegacyWhenDiscoveryGetsNoResponse(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions $supported
 func TestTSMCPClientExplainsLegacyOptInForAdvertisedVersions(t *testing.T) {
 	for _, supported := range [][]string{{LatestLegacyProtocolVersion, "2025-06-18"}, {"2025-06-18"}} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions [ '2025-11-25', '2025-06-18' ]
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions [ '2025-06-18' ]
 		t.Run("should explain how to opt into legacy initialization for advertised versions "+strings.Join(supported, ","), func(t *testing.T) {
 			list := make([]interface{}, len(supported))
 			for i, v := range supported {
@@ -1485,8 +1477,6 @@ func TestTSMCPClientExplainsLegacyOptInForAdvertisedVersions(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve modern protocol error %s even when legacy versions are advertised
 func TestTSMCPClientPreservesModernProtocolErrors(t *testing.T) {
 	for _, code := range []int{-32020, -32021} {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve modern protocol error -32020
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve modern protocol error -32021
 		t.Run("should preserve modern protocol error "+fmt.Sprint(code), func(t *testing.T) {
 			data := map[string]interface{}{"supported": []interface{}{"2025-06-18"}}
 			rpcErr := &MCPError{Code: code, Message: "Modern protocol error", Data: data}

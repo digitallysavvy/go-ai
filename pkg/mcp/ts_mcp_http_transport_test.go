@@ -302,8 +302,6 @@ func TestTSHTTPTransportAbortsUnterminatedRequestResponse(t *testing.T) {
 		{"timeout", RequestOptions{TimeoutMS: 100}},
 		{"maximum total timeout", RequestOptions{MaxTotalTimeoutMS: 100}},
 	} {
-		// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should abort an unterminated request response at its timeout
-		// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should abort an unterminated request response at its maximum total timeout
 		t.Run("should abort an unterminated request response at its "+tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var mu sync.Mutex

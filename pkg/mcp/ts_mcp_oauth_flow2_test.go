@@ -73,7 +73,6 @@ func TestTSOAuthAuthKeepsDiscoveryOnApprovedEndpointsWithSchemeRelativeIssuerPat
 		if confidential {
 			name = strings.Replace(name, "false", "true", 1)
 		}
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > keeps discovery and code exchange on approved endpoints with a scheme-relative issuer path (confidential client: %s)
 		t.Run(name, func(t *testing.T) {
 			const serverURL = "https://api.example.com/mcp-server"
 			const issuer = "https://auth.example.com//evil.example"
@@ -158,7 +157,6 @@ func TestTSOAuthAuthRequiresCredentialBindingEvenWhenServerIsAllowlisted(t *test
 		if custom {
 			name = strings.Replace(name, "false", "true", 1)
 		}
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > requires credential binding even when the selected server is allowlisted (custom authentication: %s)
 		t.Run(name, func(t *testing.T) {
 			srv := tsAPIServer(true, `{"access_token":"access123","token_type":"Bearer"}`)
 			info := &OAuthClientInformation{ClientID: "legitimate-client"}

@@ -16,7 +16,6 @@ func TestTSCallToolResultRejectsNonJSONStructuredContent(t *testing.T) {
 		{"NaN", `{"structuredContent":NaN}`},
 		{"Infinity", `{"structuredContent":Infinity}`},
 	} {
-		// TS: packages/mcp/src/tool/types.test.ts :: CallToolResultSchema > rejects non-JSON structured content
 		t.Run(tc.name, func(t *testing.T) {
 			var res CallToolResult
 			err := json.Unmarshal([]byte(tc.body), &res)

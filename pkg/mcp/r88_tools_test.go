@@ -35,7 +35,6 @@ func TestR88toolsSelectResourceURLWithoutMetadata(t *testing.T) {
 			t.Fatalf("got %v, %v", got, err)
 		}
 	})
-	// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses $resource without metadata
 	t.Run("uses https://api.example.com/ without metadata", func(t *testing.T) {
 		got, err := SelectOAuthResourceURL(ctx, "https://api.example.com", newFakeOAuthProvider(), nil)
 		if err != nil || got == nil || resourceURLStripSlash(got) != "https://api.example.com" {
@@ -49,8 +48,6 @@ func TestR88toolsSelectResourceURLWithoutMetadata(t *testing.T) {
 			name = `{"resource":"https://api.example.com"}`
 		}
 		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses the canonical resource when custom validation returns undefined (metadata: %j)
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses the canonical resource when custom validation returns undefined (metadata: undefined)
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > resource selection > uses the canonical resource when custom validation returns undefined (metadata: {"resource":"https://api.example.com"})
 		t.Run("uses the canonical resource when custom validation returns undefined (metadata: "+name+")", func(t *testing.T) {
 			p := &r88toolsResourceValidator{fakeOAuthProvider: newFakeOAuthProvider()}
 			got, err := SelectOAuthResourceURL(ctx, "https://api.example.com/mcp-server?tenant=1#fragment", p, md)
@@ -229,8 +226,6 @@ func TestR88toolsUnboundTokenThatCannotBeCleared(t *testing.T) {
 		"missing":     func(f *fakeOAuthProvider) OAuthClientProvider { return r88toolsNoInvalidator{f} },
 		"ineffective": func(f *fakeOAuthProvider) OAuthClientProvider { return &r88toolsIneffectiveInvalidator{f} },
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > does not save a new binding when token invalidation is missing
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > does not save a new binding when token invalidation is ineffective
 		t.Run("does not save a new binding when token invalidation is "+name, func(t *testing.T) {
 			c := &r88toolsCaptured{}
 			f := newFakeOAuthProvider()

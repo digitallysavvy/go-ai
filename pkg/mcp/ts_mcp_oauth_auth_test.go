@@ -46,8 +46,6 @@ func TestTSOAuthAuthPreservesPreRegisteredClientWhenCodeExchangeReturnsClientErr
 		{"invalid_client", IsInvalidClientError},
 		{"unauthorized_client", IsUnauthorizedClientError},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > preserves a pre-registered client when code exchange returns invalid_client
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > preserves a pre-registered client when code exchange returns unauthorized_client
 		t.Run("preserves a pre-registered client when code exchange returns "+tc.code, func(t *testing.T) {
 			client, counts := tsClientErrorFlow(t, tc.code)
 			provider := newFakeOAuthProvider()
@@ -83,8 +81,6 @@ func TestTSOAuthAuthPreservesFullShapedPreRegisteredClientWhenRefreshReturnsClie
 		{"invalid_client", IsInvalidClientError},
 		{"unauthorized_client", IsUnauthorizedClientError},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > preserves a full-shaped pre-registered client when token refresh returns invalid_client
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > preserves a full-shaped pre-registered client when token refresh returns unauthorized_client
 		t.Run("preserves a full-shaped pre-registered client when token refresh returns "+tc.code, func(t *testing.T) {
 			client, counts := tsClientErrorFlow(t, tc.code)
 			provider := newFakeOAuthProvider()

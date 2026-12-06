@@ -203,8 +203,6 @@ func TestTSMCPEventWebhookRejectsTamperedBody(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > accepts signing timestamps %s seconds from now at the tolerance boundary
 func TestTSMCPEventWebhookAcceptsTimestampsAtToleranceBoundary(t *testing.T) {
 	for _, seconds := range []int64{-300, 300} {
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > accepts signing timestamps -300 seconds from now at the tolerance boundary
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > accepts signing timestamps 300 seconds from now at the tolerance boundary
 		t.Run("accepts signing timestamps "+fmt.Sprint(seconds)+" seconds from now at the tolerance boundary", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			body, _ := json.Marshal(testEvent)
@@ -219,8 +217,6 @@ func TestTSMCPEventWebhookAcceptsTimestampsAtToleranceBoundary(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects signing timestamps %s seconds from now
 func TestTSMCPEventWebhookRejectsTimestampsOutsideTolerance(t *testing.T) {
 	for _, seconds := range []int64{-301, 301} {
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects signing timestamps -301 seconds from now
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects signing timestamps 301 seconds from now
 		t.Run("rejects signing timestamps "+fmt.Sprint(seconds)+" seconds from now", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			body, _ := json.Marshal(testEvent)
@@ -238,10 +234,6 @@ func TestTSMCPEventWebhookRejectsTimestampsOutsideTolerance(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > requires the %s header
 func TestTSMCPEventWebhookRequiresHeaders(t *testing.T) {
 	for _, header := range []string{"webhook-id", "webhook-timestamp", "webhook-signature", "X-MCP-Subscription-Id"} {
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > requires the webhook-id header
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > requires the webhook-timestamp header
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > requires the webhook-signature header
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > requires the X-MCP-Subscription-Id header
 		t.Run("requires the "+header+" header", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			req := signedEventRequest(h.sub, testEvent, "evt_1")
@@ -306,7 +298,6 @@ func TestTSMCPEventWebhookRejectsInvalidEnvelopesOrPayloads(t *testing.T) {
 		mod("data", map[string]interface{}{"text": 42}),
 		mod("data", map[string]interface{}{"text": "comment", "unexpected": true}),
 	} {
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects invalid event envelopes or payloads
 		t.Run(fmt.Sprintf("rejects invalid event envelopes or payloads #%d", i+1), func(t *testing.T) {
 			h := newWebhookHarness(t)
 			if code := h.do(signedEventRequest(h.sub, invalid, "evt_1")); code != 400 || h.events != 0 {
@@ -323,8 +314,6 @@ func TestTSMCPEventWebhookRejectsInvalidEnvelopesOrPayloads(t *testing.T) {
 func TestTSMCPEventWebhookHandlesSignedControls(t *testing.T) {
 	for _, control := range tsWhControls() {
 		typ := control["type"].(string)
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > handles signed gap controls separately from events
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > handles signed terminated controls separately from events
 		t.Run("handles signed "+typ+" controls separately from events", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			id := "msg_" + typ + "_1"
@@ -373,8 +362,6 @@ func TestTSMCPEventWebhookHandlesSignedControls(t *testing.T) {
 func TestTSMCPEventWebhookControlCallbackFailure(t *testing.T) {
 	for _, control := range tsWhControls() {
 		typ := control["type"].(string)
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > returns 503 and preserves state when gap control handling fails
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > returns 503 and preserves state when terminated control handling fails
 		t.Run("returns 503 and preserves state when "+typ+" control handling fails", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			before := *h.store.get("local_1")
@@ -398,8 +385,6 @@ func TestTSMCPEventWebhookControlCallbackFailure(t *testing.T) {
 func TestTSMCPEventWebhookControlStorageFailure(t *testing.T) {
 	for _, control := range tsWhControls() {
 		typ := control["type"].(string)
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > returns 503 if saving gap control state fails
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > returns 503 if saving terminated control state fails
 		t.Run("returns 503 if saving "+typ+" control state fails", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			before := *h.store.get("local_1")
@@ -424,8 +409,6 @@ func TestTSMCPEventWebhookControlStorageFailure(t *testing.T) {
 func TestTSMCPEventWebhookControlStateWithoutLifecycleCallbacks(t *testing.T) {
 	for _, control := range tsWhControls() {
 		typ := control["type"].(string)
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > updates gap control state when no lifecycle callbacks are configured
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > updates terminated control state when no lifecycle callbacks are configured
 		t.Run("updates "+typ+" control state when no lifecycle callbacks are configured", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			events := 0
@@ -456,8 +439,6 @@ func TestTSMCPEventWebhookControlStateWithoutLifecycleCallbacks(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > allows configuring only %s and still handles both control types
 func TestTSMCPEventWebhookOnlyOneLifecycleCallback(t *testing.T) {
 	for _, name := range []string{"onGap", "onTerminated"} {
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > allows configuring only onGap and still handles both control types
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > allows configuring only onTerminated and still handles both control types
 		t.Run("allows configuring only "+name+" and still handles both control types", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			var gaps []MCPEventWebhookGapArgs
@@ -500,8 +481,6 @@ func TestTSMCPEventWebhookOnlyOneLifecycleCallback(t *testing.T) {
 func TestTSMCPEventWebhookControlsAfterLocalExpiration(t *testing.T) {
 	for _, control := range tsWhControls() {
 		typ := control["type"].(string)
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > handles gap controls even when the local expiration has passed
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > handles terminated controls even when the local expiration has passed
 		t.Run("handles "+typ+" controls even when the local expiration has passed", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			tsWhPatch(t, h, tsWhExpired())
@@ -519,8 +498,6 @@ func TestTSMCPEventWebhookControlsAfterLocalExpiration(t *testing.T) {
 func TestTSMCPEventWebhookControlsWhileActivationPending(t *testing.T) {
 	for _, control := range tsWhControls() {
 		typ := control["type"].(string)
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > returns 503 for gap controls while subscription activation is pending
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > returns 503 for terminated controls while subscription activation is pending
 		t.Run("returns 503 for "+typ+" controls while subscription activation is pending", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			pending := MCPEventStatusPending
@@ -558,8 +535,6 @@ func TestTSMCPEventWebhookGapWhileRenewalPending(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > returns 503 and preserves a pending renewal when termination %s fails
 func TestTSMCPEventWebhookTerminationFailsDuringRenewal(t *testing.T) {
 	for _, failure := range []string{"callback", "storage"} {
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > returns 503 and preserves a pending renewal when termination callback fails
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > returns 503 and preserves a pending renewal when termination storage fails
 		t.Run("returns 503 and preserves a pending renewal when termination "+failure+" fails", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			tsWhPatch(t, h, tsWhPending())
@@ -590,10 +565,6 @@ func TestTSMCPEventWebhookTerminationFailsDuringRenewal(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects %s termination while renewal is pending
 func TestTSMCPEventWebhookRejectsInvalidTerminationDuringRenewal(t *testing.T) {
 	for _, invalid := range []string{"unsigned", "wrong signature", "wrong subscription", "malformed"} {
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects unsigned termination while renewal is pending
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects wrong signature termination while renewal is pending
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects wrong subscription termination while renewal is pending
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects malformed termination while renewal is pending
 		t.Run("rejects "+invalid+" termination while renewal is pending", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			tsWhPatch(t, h, tsWhPending())
@@ -630,8 +601,6 @@ func TestTSMCPEventWebhookRejectsInvalidTerminationDuringRenewal(t *testing.T) {
 func TestTSMCPEventWebhookRejectsUnsignedControls(t *testing.T) {
 	for _, control := range tsWhControls() {
 		typ := control["type"].(string)
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects unsigned gap controls without notifying or changing state
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects unsigned terminated controls without notifying or changing state
 		t.Run("rejects unsigned "+typ+" controls without notifying or changing state", func(t *testing.T) {
 			h := newWebhookHarness(t)
 			before := *h.store.get("local_1")
@@ -658,11 +627,6 @@ func TestTSMCPEventWebhookRejectsInvalidControlEnvelopes(t *testing.T) {
 		{"type": "terminated", "error": map[string]interface{}{"code": "invalid", "message": "Forbidden"}},
 	} {
 		raw, _ := json.Marshal(control)
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects invalid control envelopes without notifying or changing state: {"type":"unknown","cursor":"cursor_3"}
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects invalid control envelopes without notifying or changing state: {"type":"gap"}
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects invalid control envelopes without notifying or changing state: {"type":"gap","cursor":42}
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects invalid control envelopes without notifying or changing state: {"type":"terminated"}
-		// TS: packages/mcp/src/tool/mcp-event-webhook.test.ts :: MCP event webhook receiver > rejects invalid control envelopes without notifying or changing state: {"type":"terminated","error":{"code":"invalid","message":"Forbidden"}}
 		t.Run("rejects invalid control envelopes without notifying or changing state: "+string(raw), func(t *testing.T) {
 			h := newWebhookHarness(t)
 			before := *h.store.get("local_1")

@@ -528,7 +528,6 @@ func TestMCPToolConverterModelOutputPrimitiveAndNullish(t *testing.T) {
 		{"null", nil, types.ToolResultOutputJSON, nil},
 	}
 	for _, tt := range tests {
-		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should convert non-object output $output via toModelOutput
 		t.Run("should convert non-object output "+tt.name+" via toModelOutput", func(t *testing.T) {
 			out := converter.convertToModelOutput(tt.output)
 			if out.Type != tt.wantType || out.Value != tt.want || len(out.Content) != 0 {

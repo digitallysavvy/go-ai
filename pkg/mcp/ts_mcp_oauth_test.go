@@ -119,8 +119,6 @@ func TestTSOAuthPRMRejectsRedirects(t *testing.T) {
 		{"https://169.254.169.254/latest/meta-data", "169.254.169.254"},
 		{"http://resource.example.com/.well-known/oauth-protected-resource", "Redirect from HTTPS to HTTP was blocked"},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > rejects protected resource discovery redirects to https://169.254.169.254/latest/meta-data
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > rejects protected resource discovery redirects to http://resource.example.com/.well-known/oauth-protected-resource
 		t.Run("rejects protected resource discovery redirects to "+tc.location, func(t *testing.T) {
 			f := (&tsOAuthFetch{}).thenRedirect(tc.location)
 			_, err := tsDiscoverPRM(f, "https://resource.example.com/mcp", nil)
@@ -223,13 +221,6 @@ func TestTSOAuthPRMPreservesQueryParameters(t *testing.T) {
 // TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns %d
 func TestTSOAuthPRMFallsBackToRootOn4xx(t *testing.T) {
 	for _, status := range []int{400, 401, 403, 404, 410, 422, 429} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 400
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 401
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 403
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 404
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 410
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 422
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns 429
 		t.Run("falls back to root discovery when path-aware discovery returns "+fmt.Sprint(status), func(t *testing.T) {
 			f := (&tsOAuthFetch{}).then(status, "").then(200, tsPRMValid)
 			if _, err := tsDiscoverPRM(f, "https://resource.example.com/path/name", nil); err != nil {
@@ -462,8 +453,6 @@ func TestTSOAuthASRejectsDiscoveryRedirects(t *testing.T) {
 		{"https://127.0.0.1:4000/.well-known/openid-configuration", "127.0.0.1"},
 		{"http://auth.example.com/.well-known/oauth-authorization-server", "Redirect from HTTPS to HTTP was blocked"},
 	} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverAuthorizationServerMetadata > rejects authorization server discovery redirects to https://127.0.0.1:4000/.well-known/openid-configuration
-		// TS: packages/mcp/src/tool/oauth.test.ts :: discoverAuthorizationServerMetadata > rejects authorization server discovery redirects to http://auth.example.com/.well-known/oauth-authorization-server
 		t.Run("rejects authorization server discovery redirects to "+tc.location, func(t *testing.T) {
 			f := (&tsOAuthFetch{}).thenRedirect(tc.location)
 			_, err := tsDiscoverAS(f, "https://auth.example.com", nil)

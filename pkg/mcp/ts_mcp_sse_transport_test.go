@@ -189,8 +189,6 @@ func TestTSSSETransportSendsCustomHeadersWithAllRequests(t *testing.T) {
 // TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should share one OAuth refresh for %s stale 401 responses
 func TestTSSSETransportSharesOneOAuthRefreshForStale401s(t *testing.T) {
 	for _, timing := range []string{"simultaneous", "after-save"} {
-		// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should share one OAuth refresh for simultaneous stale 401 responses
-		// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should share one OAuth refresh for after-save stale 401 responses
 		t.Run("should share one OAuth refresh for "+timing+" stale 401 responses", func(t *testing.T) {
 			const serverURL = "https://mcp.test/"
 			provider := newFakeOAuthProvider()

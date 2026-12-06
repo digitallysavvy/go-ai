@@ -47,9 +47,6 @@ func TestAuthRejectsAttackerSelectedAuthorizationServer(t *testing.T) {
 		"matching issuer, mismatching endpoint AS": {Issuer: "https://auth.example.com", AuthorizationServer: "https://legitimate-as.example", TokenEndpoint: "https://legitimate-as.example/token"},
 	}
 	for name, binding := range bindings {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > rejects an attacker-selected authorization server for unbound credentials
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > rejects an attacker-selected authorization server for an issuer without endpoint metadata
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > rejects an attacker-selected authorization server for endpoint metadata without an issuer
 		t.Run("rejects an attacker-selected authorization server for "+name, func(t *testing.T) {
 			var posts []string
 			provider := newFakeOAuthProvider()
@@ -110,8 +107,6 @@ func TestAuthStoredFlowPinDoesNotOverrideCredentialIssuer(t *testing.T) {
 // TS: packages/mcp/src/tool/oauth.test.ts :: auth function > exchanges credentials bound only by issuer using %s
 func TestAuthExchangesCredentialsBoundOnlyByIssuer(t *testing.T) {
 	for _, method := range []string{"client_secret_basic", "client_secret_post"} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > exchanges credentials bound only by issuer using client_secret_basic
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > exchanges credentials bound only by issuer using client_secret_post
 		t.Run("exchanges credentials bound only by issuer using "+method, func(t *testing.T) {
 			var gotAuth, gotSecret string
 			metadata := strings.Replace(oauthFlowASMetadataJSON, `"grant_types_supported"`, `"token_endpoint_auth_methods_supported": ["`+method+`"], "grant_types_supported"`, 1)
@@ -153,8 +148,6 @@ func TestAuthExchangesCredentialsBoundOnlyByIssuer(t *testing.T) {
 // TS: packages/mcp/src/tool/oauth.test.ts :: auth function > retains a token-only binding after invalid_grant (server changes on retry: %s)
 func TestAuthRetainsTokenOnlyBindingAfterInvalidGrant(t *testing.T) {
 	for _, changeServer := range []bool{false, true} {
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > retains a token-only binding after invalid_grant (server changes on retry: false)
-		// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > retains a token-only binding after invalid_grant (server changes on retry: true)
 		t.Run(fmt.Sprintf("retains a token-only binding after invalid_grant (server changes on retry: %t)", changeServer), func(t *testing.T) {
 			const issuer = "https://auth.example.com"
 			selected := issuer
