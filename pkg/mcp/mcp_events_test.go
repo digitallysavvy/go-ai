@@ -508,7 +508,11 @@ func newWebhookHarness(t *testing.T) *webhookHarness {
 	var err error
 	h.handler, err = ExperimentalCreateMCPEventWebhook(MCPEventWebhookOptions{
 		Store: h.store,
-		ValidatePayload: func(_ context.Context, _ MCPEventDefinition, data map[string]interface{}) error {
+		ValidatePayload: func(_ context.Context, def MCPEventDefinition, data map[string]interface{}) error {
+			// TS: expect(definition.name).toBe(eventDefinition.name)
+			if def.Name != testEventDefinition.Name {
+				return fmt.Errorf("validator got definition %q, want %q", def.Name, testEventDefinition.Name)
+			}
 			if _, ok := data["text"].(string); !ok || len(data) != 1 {
 				return errors.New("bad payload")
 			}

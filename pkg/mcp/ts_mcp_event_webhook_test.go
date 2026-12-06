@@ -72,6 +72,15 @@ func TestTSMCPEventWebhookVerifiesBodyBytesAndForwardsData(t *testing.T) {
 	var got []MCPEventWebhookEventArgs
 	handler, err := ExperimentalCreateMCPEventWebhook(MCPEventWebhookOptions{
 		Store: h.store,
+		ValidatePayload: func(_ context.Context, def MCPEventDefinition, data map[string]interface{}) error {
+			if def.Name != "comment.created" {
+				return fmt.Errorf("validator got definition %q", def.Name)
+			}
+			if _, ok := data["text"].(string); !ok || len(data) != 1 {
+				return errors.New("payload is not exactly {text: string}")
+			}
+			return nil
+		},
 		OnEvent: func(_ context.Context, a MCPEventWebhookEventArgs) error {
 			got = append(got, a)
 			return nil
@@ -93,7 +102,7 @@ func TestTSMCPEventWebhookVerifiesBodyBytesAndForwardsData(t *testing.T) {
 	}
 	ev := got[0].Event
 	if ev.EventID != "evt_1" || ev.Name != "comment.created" || ev.Timestamp != "2026-10-05T12:00:00Z" ||
-		ev.Cursor == nil || *ev.Cursor != "cursor_2" || ev.Data["text"] != "Please review ✨" {
+		ev.Cursor == nil || *ev.Cursor != "cursor_2" || !reflect.DeepEqual(ev.Data, map[string]interface{}{"text": "Please review ✨"}) {
 		t.Fatalf("event = %#v", ev)
 	}
 	if tsWhCursor(t, h) != "cursor_2" {
@@ -144,8 +153,14 @@ func TestTSMCPEventWebhookWithoutPayloadValidator(t *testing.T) {
 	delivered["data"] = map[string]interface{}{"different": true}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, signedEventRequest(h.sub, delivered, "evt_1"))
-	if rec.Code != 204 || len(got) != 1 || got[0].Event.Data["different"] != true {
+	if rec.Code != 204 || len(got) != 1 {
 		t.Fatalf("status = %d, got = %#v", rec.Code, got)
+	}
+	// The whole forwarded event equals the delivered one.
+	ev := got[0].Event
+	if ev.EventID != "evt_1" || ev.Name != "comment.created" || ev.Timestamp != "2026-10-05T12:00:00Z" ||
+		ev.Cursor == nil || *ev.Cursor != "cursor_2" || !reflect.DeepEqual(ev.Data, map[string]interface{}{"different": true}) {
+		t.Fatalf("event = %#v", ev)
 	}
 	if tsWhCursor(t, h) != "cursor_2" {
 		t.Fatal("cursor not advanced")

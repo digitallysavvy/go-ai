@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
@@ -582,9 +583,15 @@ func TestTSMCPClientRetriesTransientToolCallFailures(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer client.Close() //nolint:errcheck
+				start := time.Now()
 				res, err := client.CallTool(t.Context(), "retry-tool", map[string]interface{}{"value": "test"})
 				if err != nil {
 					t.Fatal(err)
+				}
+				// TS advances its fake timers by exactly 2000 ms; the synctest
+				// clock is exact, so the backoff must fit in that bound.
+				if elapsed := time.Since(start); elapsed > 2*time.Second {
+					t.Fatalf("the retry waited %v on the fake clock, want at most 2s", elapsed)
 				}
 				tsAssertJSON(t, res, `{"content":[{"type":"text","text":"retried successfully"}],"isError":false}`)
 				if attempts != 2 {
