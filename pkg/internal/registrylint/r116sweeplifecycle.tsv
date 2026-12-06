@@ -98,7 +98,7 @@ pkg/mcp.StdioTransport	connected,writeSemCh	pkg/mcp:TestR116SweepLifecycle3Stdio
 pkg/mcp.authFlight	done	skip:read: startFlight always releases the flight, also on panic or Goexit (errAuthFlowPanicked); waiters woken after the flight is cleared (TestTransportAuthFlowGoexitIsReleased)	
 pkg/mcp.bgTracker	changed,running	pkg/mcp:TestR116SweepLifecycleMCPHTTP	Close waits for the tracker in every HTTP cell
 pkg/mcp.stdioRead	done	pkg/mcp:TestR116SweepLifecycle3StdioScan	one in-flight read shared by every Receive waiter; DEFECT FIXED with StdioTransport
-pkg/mcp.transportAuth	inflight,lifeCancel	skip:read: see authFlight; close() cancels the lifetime and the flight ends (TestTransportAuthCloseDuringFlight)	
+pkg/mcp.transportAuth	inflight	skip:read: see authFlight; a flight outliving Close ends by itself (TestTransportAuthFlightOutlivingCloseEndsByItself)	
 pkg/middleware.simulatedStream	closed	pkg/middleware:TestR116SL3QSimulatedStreamEveryPosition	memory replay, no defect
 pkg/policy.OPAApproval	variants	skip:derived-approval cache under mu, no goroutine, no waiter	read: derived-approval cache under mu, no goroutine, no waiter
 pkg/policy.opaState	responses	skip:per-approval evaluation history, no goroutine, no waiter	read: per-approval evaluation history, no goroutine, no waiter

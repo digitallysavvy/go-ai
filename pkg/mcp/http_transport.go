@@ -684,7 +684,6 @@ func (t *HTTPTransport) CloseContext(ctx context.Context) error {
 	t.closeGen++
 	t.mu.Unlock()
 	t.stopInboundSSE()
-	t.auth.close()
 
 	t.mu.Lock()
 	t.connected = false

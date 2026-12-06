@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-// The shared OAuth flow is bounded by the transport's lifetime: a Close while
-// the 401 recovery runs ends it. The flow's callers get the cancellation (not
-// an UnauthorizedError) and nothing redirects the end user to authorization.
-func TestSSETransportAuthFlowEndsOnClose(t *testing.T) {
+// TS authorizeOnce is not tied to the abort signal: a Close while the 401
+// recovery runs does not silence it, and its UnauthorizedError still reaches
+// onerror and rejects start().
+func TestSSETransportAuthFailureAfterCloseIsReported(t *testing.T) {
 	provider := newFakeOAuthProvider()
 	inAuth := make(chan struct{})
 	release := make(chan struct{})
@@ -52,22 +52,14 @@ func TestSSETransportAuthFlowEndsOnClose(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Connect hung")
 	}
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Connect err = %v, want the cancellation of the ended flow", err)
-	}
 	var unauthorized *UnauthorizedError
-	if errors.As(err, &unauthorized) {
-		t.Fatalf("Connect err = %v, want no UnauthorizedError", err)
-	}
-	if got := provider.redirectedTo; len(got) != 0 {
-		t.Fatalf("authorization redirects = %v, want none", got)
+	if !errors.As(err, &unauthorized) {
+		t.Fatalf("Connect err = %v, want UnauthorizedError", err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	for _, r := range reported {
-		if errors.As(r, &unauthorized) {
-			t.Fatalf("OnError got %v, want no UnauthorizedError", r)
-		}
+	if len(reported) != 1 || !errors.As(reported[0], &unauthorized) {
+		t.Fatalf("OnError got %v, want the UnauthorizedError once", reported)
 	}
 	if transport.IsConnected() {
 		t.Fatal("connected after Close")

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // authFlightEnv is a transportAuth over a provider with a refresh token and a
@@ -162,35 +164,36 @@ func TestTransportAuthLastWaiterLeavesFlightStillCompletes(t *testing.T) {
 	})
 }
 
-// Closing the transport ends the flight: callers still waiting get an error
-// that is a cancellation, nothing redirects, the slot is free, and a later
-// authorization (after a reconnect) runs a fresh flight.
-func TestTransportAuthCloseDuringFlight(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		e := newAuthFlightEnv()
-		a, b := make(chan authFlightOutcome, 1), make(chan authFlightOutcome, 1)
-		e.join(t.Context(), a)
-		synctest.Wait()
-		e.join(t.Context(), b)
-		synctest.Wait()
-		e.ta.close()
-		synctest.Wait()
-		for name, ch := range map[string]chan authFlightOutcome{"A": a, "B": b} {
-			if got := <-ch; !errors.Is(got.err, context.Canceled) {
-				t.Errorf("caller %s = %q, %v; want a cancellation", name, got.result, got.err)
-			}
-		}
-		if got := e.redirects(); len(got) != 0 {
-			t.Errorf("authorization redirects = %v, want none", got)
-		}
-		close(e.gate)
-		again := make(chan authFlightOutcome, 1)
-		e.join(t.Context(), again)
-		synctest.Wait()
-		if got := <-again; got.err != nil || got.result != AuthResultAuthorized {
-			t.Errorf("after the close a new flight = %q, %v; want AUTHORIZED", got.result, got.err)
-		}
-	})
+// The flight is not cancelled by a Close of the transport (as TS): once every
+// caller has left (which is what a Close does to the requests) it still ends by
+// itself, stores the token, frees the slot and leaves no goroutine.
+func TestTransportAuthFlightOutlivingCloseEndsByItself(t *testing.T) {
+	snap := gosnap.Take()
+	e := newAuthFlightEnv()
+	ctx, cancel := context.WithCancel(t.Context())
+	out := make(chan authFlightOutcome, 1)
+	e.join(ctx, out)
+	if !waitFor(5*time.Second, func() bool { return e.tokenRequests() == 1 }) {
+		t.Fatal("the refresh was never requested")
+	}
+	cancel() // the request is gone (the transport was closed)
+	if got := <-out; !errors.Is(got.err, context.Canceled) {
+		t.Fatalf("caller = %q, %v; want its own ctx error", got.result, got.err)
+	}
+	close(e.gate)
+	snap.Settled(t)
+	if got := e.accessToken(); got != "fresh" {
+		t.Errorf("stored access token = %q, want the refreshed one", got)
+	}
+	if got := e.redirects(); len(got) != 0 {
+		t.Errorf("authorization redirects = %v, want none", got)
+	}
+	e.ta.mu.Lock()
+	left := e.ta.inflight
+	e.ta.mu.Unlock()
+	if left != nil {
+		t.Error("the finished flight is still in the slot")
+	}
 }
 
 // A refresh that really fails (the authorization server answers 500, which the
