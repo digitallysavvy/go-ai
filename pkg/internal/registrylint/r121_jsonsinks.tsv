@@ -1,0 +1,2 @@
+# r121 json sinks: functions that call encoding/json on a value that cannot hold a caller value.
+# Columns: function symbol<TAB>callee<TAB>reason (why no caller value can be inside). Keyed by symbol, not line.

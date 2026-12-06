@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 )
@@ -30,6 +31,9 @@ func FindJSONLoop(v any) error {
 	}
 	switch v.(type) {
 	case string, bool, float64, float32, int, int64, int32, uint, uint64, uint32, json.Number:
+		return nil
+	}
+	if !loopCapable(reflect.TypeOf(v)) {
 		return nil
 	}
 	var w cycleWalk
@@ -67,6 +71,9 @@ func CheckDecode(target any) error {
 	if target == nil {
 		return nil
 	}
+	if !loopCapable(reflect.TypeOf(target)) {
+		return nil
+	}
 	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, json: true, decode: true, bound: int(stepBound.Load())}
 	if !w.walk(reflect.ValueOf(target)) {
 		return nil
@@ -75,4 +82,63 @@ func CheckDecode(target any) error {
 		return fmt.Errorf("json: cannot decode into a target that reaches itself: %w", ErrCycle)
 	}
 	return w.err
+}
+
+// loopCapable reports whether a value of static type t can hold something the
+// encoder (or decoder) does not stop on: an interface (it may hold any
+// pointer), a pointer to a pointer, a named pointer type (type P *P), or a map
+// key of such a type. A type made of structs, slices, maps, arrays, plain
+// pointers and scalars has loops only through containers, which both encoders
+// end with their own cycle error: the walk is skipped for it, so a typed SDK
+// record costs one cached lookup. Types the walk treats as leaves (marshalers)
+// are not looked into; fields the encoder never reads are skipped as the walk
+// skips them.
+func loopCapable(t reflect.Type) bool {
+	if v, ok := loopCapableCache.Load(t); ok {
+		return v.(bool)
+	}
+	r := loopCapableWalk(t, map[reflect.Type]bool{}, 0)
+	loopCapableCache.Store(t, r)
+	return r
+}
+
+var loopCapableCache sync.Map // reflect.Type -> bool
+
+func loopCapableWalk(t reflect.Type, seen map[reflect.Type]bool, depth int) bool {
+	if depth > 40 {
+		return true
+	}
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	if t.Kind() != reflect.Interface && (t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType)) &&
+		t.Kind() != reflect.Struct {
+		return false
+	}
+	switch t.Kind() {
+	case reflect.Interface:
+		return true
+	case reflect.Pointer:
+		if t.Name() != "" || t.Elem().Kind() == reflect.Pointer {
+			return true
+		}
+		return loopCapableWalk(t.Elem(), seen, depth+1)
+	case reflect.Slice, reflect.Array:
+		return loopCapableWalk(t.Elem(), seen, depth+1)
+	case reflect.Map:
+		return loopCapableWalk(t.Key(), seen, depth+1) || loopCapableWalk(t.Elem(), seen, depth+1)
+	case reflect.Struct:
+		// a marshaler held by value: the encoder calls a value-receiver
+		// method but descends into the fields for a pointer-receiver one
+		if t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType) {
+			return false
+		}
+		for _, idx := range jsonFields(t) {
+			if loopCapableWalk(t.FieldByIndex(idx).Type, seen, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
 }
