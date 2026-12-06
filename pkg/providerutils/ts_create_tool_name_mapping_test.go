@@ -126,16 +126,19 @@ func TestToolNameMappingDuplicateIDLastWins(t *testing.T) {
 	expectMapping(t, n, "toProviderToolName", "first", "computer_use")
 }
 
-// A hand-built tool with no Type counts as a provider tool when its Name is a
-// table id (the request builders send it as one, so it must map back); a tool
-// that says it is a function never does, whatever its name.
-func TestToolNameMappingTypelessToolWithAProviderIDName(t *testing.T) {
-	n := newMapping([]types.Tool{{Name: "anthropic.computer-use"}})
-	expectMapping(t, n, "toProviderToolName", "anthropic.computer-use", "computer_use")
-	expectMapping(t, n, "toCustomToolName", "computer_use", "anthropic.computer-use")
-	n = newMapping([]types.Tool{{Type: types.ToolTypeFunction, Name: "anthropic.computer-use"}})
-	expectMapping(t, n, "toCustomToolName", "computer_use", "computer_use")
-	// A typeless tool with an ordinary name adds nothing.
-	n = newMapping([]types.Tool{{Name: "my-tool"}})
+// A tool that is not Type "provider" (no Type, "function", "dynamic") is a
+// function tool and never maps, whatever its name or ProviderID looks like: a
+// name chosen by a caller or by an MCP server must not select a provider tool.
+func TestToolNameMappingOnlyTypeProviderMaps(t *testing.T) {
+	for _, typ := range []string{"", types.ToolTypeFunction, types.ToolTypeDynamic, types.ToolTypeProviderExecuted} {
+		n := newMapping([]types.Tool{{Type: typ, Name: "anthropic.computer-use"}, {Type: typ, Name: "x", ProviderID: "anthropic.computer-use"}})
+		expectMapping(t, n, "toProviderToolName", "anthropic.computer-use", "anthropic.computer-use")
+		expectMapping(t, n, "toCustomToolName", "computer_use", "computer_use")
+		if n.CustomToolNames() != nil {
+			t.Fatalf("Type %q: CustomToolNames = %v, want nil", typ, n.CustomToolNames())
+		}
+	}
+	// A typeless tool with an ordinary name adds nothing either.
+	n := newMapping([]types.Tool{{Name: "my-tool"}})
 	expectMapping(t, n, "toProviderToolName", "my-tool", "my-tool")
 }

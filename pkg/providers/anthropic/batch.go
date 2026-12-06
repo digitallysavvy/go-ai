@@ -581,7 +581,7 @@ func validateAnthropicBatchBody(body map[string]interface{}, requestID string) e
 // independently of the start call's tool list.
 func findAliasedAnthropicProviderTool(tools []types.Tool, toolsetNames map[string]string) string {
 	for _, t := range tools {
-		if t.Type != types.ToolTypeProviderDefined {
+		if !providerutils.IsProviderToolType(t) {
 			continue
 		}
 		if mapped, ok := toolsetNames[t.Name]; ok && mapped != t.Name {

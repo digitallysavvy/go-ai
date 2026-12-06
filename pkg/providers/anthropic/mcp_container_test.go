@@ -844,7 +844,7 @@ func TestContainerSkillsWarning(t *testing.T) {
 	t.Run("no warning when code-execution-20260120 tool present", func(t *testing.T) {
 		w := model.detectSkillsWarning(&provider.GenerateOptions{
 			Prompt: types.Prompt{Text: "test"},
-			Tools:  []types.Tool{{Name: codeExecution20260120ToolName}},
+			Tools:  []types.Tool{{Name: codeExecution20260120ToolName, Type: types.ToolTypeProviderDefined}},
 		})
 		if w != nil {
 			t.Errorf("expected no warning when 20260120 code execution tool present, got %+v", w)
@@ -854,7 +854,7 @@ func TestContainerSkillsWarning(t *testing.T) {
 	t.Run("no warning when code-execution-20250825 tool present", func(t *testing.T) {
 		w := model.detectSkillsWarning(&provider.GenerateOptions{
 			Prompt: types.Prompt{Text: "test"},
-			Tools:  []types.Tool{{Name: codeExecution20250825ToolName}},
+			Tools:  []types.Tool{{Name: codeExecution20250825ToolName, Type: types.ToolTypeProviderDefined}},
 		})
 		if w != nil {
 			t.Errorf("expected no warning when 20250825 code execution tool present, got %+v", w)

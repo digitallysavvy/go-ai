@@ -120,7 +120,7 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 	providerName := m.cfg.ProviderName
 
 	for _, t := range opts.Tools {
-		if t.Type == "provider" && t.ProviderID == "google.vertex_rag_store" && !isVertex {
+		if providerutils.ProviderToolID(t) == "google.vertex_rag_store" && !isVertex {
 			warnings = append(warnings, otherWarning(fmt.Sprintf(
 				"The 'vertex_rag_store' tool is only supported with the Google Vertex provider and might not be supported or could behave unexpectedly with the current Google provider (%s).", providerName)))
 			break

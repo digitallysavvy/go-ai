@@ -151,7 +151,7 @@ func (m *ResponsesLanguageModel) getArgs(opts *provider.GenerateOptions) (map[st
 
 	webSearchToolName := ""
 	for _, t := range opts.Tools {
-		if t.Type == types.ToolTypeProviderDefined && t.ProviderID == WebSearchToolID {
+		if providerutils.ProviderToolID(t) == WebSearchToolID {
 			webSearchToolName = t.Name
 			break
 		}

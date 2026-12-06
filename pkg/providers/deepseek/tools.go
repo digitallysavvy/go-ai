@@ -5,6 +5,7 @@ import (
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
 )
 
@@ -20,10 +21,10 @@ func (m *LanguageModel) prepareDeepSeekTools(tools []types.Tool, toolChoice type
 	var warnings []types.Warning
 	var functionTools []types.Tool
 	for _, t := range tools {
-		if t.Type == "provider" {
+		if providerutils.IsProviderToolType(t) {
 			warnings = append(warnings, types.Warning{
 				Type:    "unsupported",
-				Feature: fmt.Sprintf("provider-defined tool %s", firstNonEmptyDS(t.ProviderID, t.Name)),
+				Feature: fmt.Sprintf("provider-defined tool %s", providerutils.ProviderToolID(t)),
 			})
 			continue
 		}

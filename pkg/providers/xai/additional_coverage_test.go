@@ -163,10 +163,14 @@ func TestXAIResponsesToolNameResolutionHelpers(t *testing.T) {
 	t.Parallel()
 
 	toolNames := resolveProviderToolNames([]types.Tool{
-		{Name: "xai.web_search"},
-		{Name: "xai.code_execution"},
+		{Name: "xai.web_search", Type: types.ToolTypeProviderDefined},
+		{Name: "xai.code_execution", Type: types.ToolTypeProviderDefined},
+		{Name: "xai.x_search"}, // no Type: a function tool, never mapped
 		{Name: "custom-tool"},
 	})
+	if _, mapped := toolNames["xai.x_search"]; mapped {
+		t.Fatalf("a function tool named like a provider id was mapped: %#v", toolNames)
+	}
 	if toolNames["xai.web_search"] != "xai.web_search" {
 		t.Fatalf("resolveProviderToolNames missing web_search: %#v", toolNames)
 	}

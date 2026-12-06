@@ -2,20 +2,26 @@ package providerutils
 
 import "github.com/digitallysavvy/go-ai/pkg/provider/types"
 
-// IsProviderToolType is the one predicate of "this tool may be a provider
-// tool", used by every request builder and by NewToolNameMapping: a tool of
-// Type "provider" or a hand-built tool with no Type (whose Name is then its id,
-// like the Go constructors name it); never a tool that says it is a function.
-// Whether it IS one is then its id being in the provider's table.
+// IsProviderToolType is the ONE predicate of "this tool is a provider tool",
+// used by every request builder, tool-choice lookup, tool-name table, history
+// conversion and response-name mapping: a tool is a provider tool if and only
+// if its Type is types.ToolTypeProviderDefined (TS tool.type === 'provider').
+// A tool of any other Type (empty, "function", "dynamic") is a function tool
+// under its own name, whatever the name looks like: a name chosen by a caller
+// or by a remote MCP server must never select a provider-executed tool.
 func IsProviderToolType(t types.Tool) bool {
-	return t.Type != types.ToolTypeFunction
+	return t.Type == types.ToolTypeProviderDefined
 }
 
-// ProviderToolID is the TS tool id of a Go tool: ProviderID for a provider
-// tool (Type "provider"), otherwise the tool Name, since the Go constructors
-// name a provider tool after its id ("anthropic.bash_20250124").
+// ProviderToolID is the TS tool id of a provider tool: its ProviderID, or its
+// Name when the (Type "provider") tool has no ProviderID, since the Go
+// constructors name a provider tool after its id ("anthropic.bash_20250124").
+// A tool that is not a provider tool (IsProviderToolType) has no id: "".
 func ProviderToolID(t types.Tool) string {
-	if t.Type == types.ToolTypeProviderDefined && t.ProviderID != "" {
+	if !IsProviderToolType(t) {
+		return ""
+	}
+	if t.ProviderID != "" {
 		return t.ProviderID
 	}
 	return t.Name
@@ -31,10 +37,10 @@ type ToolNameMapping struct {
 // NewToolNameMapping is TS createToolNameMapping({tools, providerToolNames}).
 // providerToolName is the providerToolNames table: for a tool id it returns the
 // provider's tool name and true, or false when the id is not in the table.
-// Only tools IsProviderToolType accepts count (TS tool.type === 'provider': a
-// Go tool that says it is a function never does; a typeless tool counts when
-// its Name is a table id); a tool whose id is not in the table adds nothing; for a repeated name or provider
-// name the last tool wins (TS assigns in order). With no tools nothing maps.
+// Only tools IsProviderToolType accepts count (TS tool.type === 'provider');
+// a tool whose id is not in the table adds nothing; for a repeated name or
+// provider name the last tool wins (TS assigns in order). With no tools
+// nothing maps.
 func NewToolNameMapping(tools []types.Tool, providerToolName func(id string) (string, bool)) *ToolNameMapping {
 	m := &ToolNameMapping{toProvider: map[string]string{}, toCustom: map[string]string{}}
 	for _, t := range tools {

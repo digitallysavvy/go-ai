@@ -776,12 +776,12 @@ func convertToolsToOpenResponses(tools []types.Tool, registry *ExtensionRegistry
 	// A schema.Schema Parameters value is sent as its JSON Schema (TS
 	// parameters: tool.inputSchema), not dropped.
 	for _, t := range providertool.ResolveToolSchemas(tools) {
-		if t.Type == "provider" {
+		if providerutils.IsProviderToolType(t) {
 			// Caller-executed "custom" tool (Config.CustomToolID), matched by
 			// provider-tool ID before the Extensions registry. Mirrors TS's
 			// getArgs: description/format are forwarded only when they have
 			// the expected shape, otherwise omitted (not defaulted).
-			if customToolID != "" && t.ProviderID == customToolID {
+			if customToolID != "" && providerutils.ProviderToolID(t) == customToolID {
 				custom := CustomToolItem{Type: "custom", Name: t.Name}
 				desc, hasDesc := t.ProviderArgs["description"].(string)
 				custom.Description = desc
@@ -799,7 +799,7 @@ func convertToolsToOpenResponses(tools []types.Tool, registry *ExtensionRegistry
 
 			var ext *Extension
 			if registry != nil {
-				ext = registry.ByProviderToolID[t.ProviderID]
+				ext = registry.ByProviderToolID[providerutils.ProviderToolID(t)]
 			}
 
 			var encoded map[string]interface{}
@@ -817,7 +817,7 @@ func convertToolsToOpenResponses(tools []types.Tool, registry *ExtensionRegistry
 			if encoded == nil {
 				warnings = append(warnings, types.Warning{
 					Type:    "unsupported",
-					Feature: fmt.Sprintf("provider-defined tool %s", t.ProviderID),
+					Feature: fmt.Sprintf("provider-defined tool %s", providerutils.ProviderToolID(t)),
 				})
 				continue
 			}
@@ -901,7 +901,7 @@ func openResponsesToolChoiceTargetsProviderTool(tools []types.Tool, toolName str
 	}
 	for _, t := range tools {
 		if t.Name == toolName {
-			return t.Type == "provider"
+			return providerutils.IsProviderToolType(t)
 		}
 	}
 	return false

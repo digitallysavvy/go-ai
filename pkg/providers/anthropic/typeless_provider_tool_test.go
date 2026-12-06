@@ -13,10 +13,11 @@ import (
 )
 
 // One predicate decides "this is a provider tool" for the request and for the
-// name mapping: a tool built with no Type and a provider id as its Name is sent
-// as the provider tool AND its response name maps back to the caller's name; a
-// tool that says it is a function is neither.
-func TestTypelessProviderToolIsMappedBack(t *testing.T) {
+// name mapping: only Type "provider" is sent as the provider tool and maps its
+// response name back to the caller's name; a tool with no Type, "function" or
+// "dynamic" (an MCP tool, whose name a remote server chooses) is a function
+// tool under its own name in both directions.
+func TestOnlyTypeProviderToolIsMappedBack(t *testing.T) {
 	var body string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -29,7 +30,7 @@ func TestTypelessProviderToolIsMappedBack(t *testing.T) {
 		name         string
 		typ          string
 		wantProvider bool
-	}{{"typeless", "", true}, {"provider", types.ToolTypeProviderDefined, true}, {"function", types.ToolTypeFunction, false}} {
+	}{{"typeless", "", false}, {"provider", types.ToolTypeProviderDefined, true}, {"function", types.ToolTypeFunction, false}, {"dynamic", types.ToolTypeDynamic, false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			model, _ := New(Config{APIKey: "k", BaseURL: srv.URL}).LanguageModel(ClaudeSonnet4_5)
 			res, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{

@@ -1016,7 +1016,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 // `tools?.some(tool => tool.type === 'function')`).
 func chatHasFunctionTool(tools []types.Tool) bool {
 	for _, t := range tools {
-		if t.Type != "provider" {
+		if !providerutils.IsProviderToolType(t) {
 			return true
 		}
 	}

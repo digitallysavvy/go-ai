@@ -717,8 +717,8 @@ func TestConvertToAnthropicPrompt_Golden(t *testing.T) {
 		{
 			name: "web_fetch tool call and result",
 			messages: []types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{
-				types.ToolCallContent{ToolCallID: "f", ToolName: "anthropic.web_fetch_20250910", ProviderExecuted: true, Arguments: map[string]interface{}{"url": "https://example.com"}},
-				types.ToolResultContent{ToolCallID: "f", ToolName: "anthropic.web_fetch_20250910", Output: &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]interface{}{
+				types.ToolCallContent{ToolCallID: "f", ToolName: "web_fetch", ProviderExecuted: true, Arguments: map[string]interface{}{"url": "https://example.com"}},
+				types.ToolResultContent{ToolCallID: "f", ToolName: "web_fetch", Output: &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]interface{}{
 					"type": "web_fetch_result", "url": "https://example.com", "retrievedAt": "2025-01-01",
 					"content": map[string]interface{}{"type": "document", "title": "Example", "citations": map[string]interface{}{"enabled": true},
 						"source": map[string]interface{}{"type": "text", "mediaType": "text/plain", "data": "body"}},

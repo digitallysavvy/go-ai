@@ -1,6 +1,9 @@
 package gemini
 
-import "github.com/digitallysavvy/go-ai/pkg/provider/types"
+import (
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+)
 
 // The constructors below name each tool after its Gemini tool name (TS takes
 // the name from the tools record key); set Name to use another one. The name
@@ -150,7 +153,7 @@ func MCPServerTool(args ...map[string]interface{}) types.Tool {
 // entry format. Returns nil for unrecognized ProviderIDs.
 func buildNativeToolEntry(t types.Tool) map[string]interface{} {
 	args := t.ProviderArgs
-	switch t.ProviderID {
+	switch providerutils.ProviderToolID(t) {
 	case "google.google_search":
 		if args != nil {
 			return map[string]interface{}{"googleSearch": args}

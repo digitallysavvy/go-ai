@@ -98,7 +98,9 @@ func tsProviderTool(id, name string, args map[string]interface{}) (types.Tool, b
 	default:
 		return t, false
 	}
-	t.Name, t.ProviderID = name, id
+	// A TS provider tool is `type: 'provider'`: only the Type selects a hosted
+	// tool, so the fixture tool carries it whatever the constructor built.
+	t.Type, t.Name, t.ProviderID = types.ToolTypeProviderDefined, name, id
 	return t, true
 }
 

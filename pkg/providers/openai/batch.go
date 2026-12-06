@@ -128,13 +128,9 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 			warnings = append(warnings, provider.BatchV4Warning{RequestID: textReq.ID, Warning: w})
 		}
 		for _, tool := range textReq.Options.Tools {
-			// Typed hosted tools (openaitool.*) carry the id in Name and are
-			// flagged ProviderExecuted instead of Type "provider".
-			toolID := tool.ProviderID
-			if toolID == "" {
-				toolID = tool.Name
-			}
-			if (tool.Type == types.ToolTypeProviderDefined || tool.ProviderExecuted || strings.HasPrefix(toolID, "openai.")) && !openAIBatchConvertibleProviderToolIDs[toolID] {
+			// Only a provider tool (Type "provider") has a hosted-tool id; a
+			// function tool is converted like any other, whatever its name.
+			if providerutils.IsProviderToolType(tool) && !openAIBatchConvertibleProviderToolIDs[providerutils.ProviderToolID(tool)] {
 				warnings = append(warnings, provider.BatchV4Warning{
 					RequestID: textReq.ID,
 					Warning: types.Warning{

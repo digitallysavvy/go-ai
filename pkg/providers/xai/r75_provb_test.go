@@ -34,7 +34,7 @@ func TestR75ProvbTSShapedToolArgsSentAsGiven(t *testing.T) {
 	if got := wire(mcp); got != `{"headers":{},"server_label":"","server_url":"https://x","type":"mcp"}` {
 		t.Errorf("mcp = %s", got)
 	}
-	hand := types.Tool{Name: "xai.mcp", ProviderOptions: MCPServerConfig{ServerURL: "https://y", ServerLabel: "l"}}
+	hand := types.Tool{Name: "xai.mcp", Type: types.ToolTypeProviderDefined, ProviderOptions: MCPServerConfig{ServerURL: "https://y", ServerLabel: "l"}}
 	if got := wire(hand); got != `{"server_label":"l","server_url":"https://y","type":"mcp"}` {
 		t.Errorf("hand-built MCPServerConfig = %s", got)
 	}

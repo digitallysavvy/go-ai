@@ -971,7 +971,7 @@ func checkInlineToolChoice(opts *provider.GenerateOptions, usesJSONResponseTool 
 		isFunction := false
 		for _, t := range opts.Tools {
 			if t.Name == selectedSDKName {
-				isFunction = t.Type == "" || t.Type == types.ToolTypeFunction
+				isFunction = !providerutils.IsProviderToolType(t)
 				break
 			}
 		}

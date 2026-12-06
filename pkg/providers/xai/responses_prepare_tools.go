@@ -139,7 +139,7 @@ func xaiToolArgs(t types.Tool, id string) map[string]interface{} {
 		}
 		return t.ProviderArgs
 	}
-	if built.ProviderID != id {
+	if providerutils.ProviderToolID(built) != id {
 		// A typed config of another tool: validate the tool's own args.
 		if t.ProviderArgs == nil {
 			return map[string]interface{}{}
@@ -150,18 +150,14 @@ func xaiToolArgs(t types.Tool, id string) map[string]interface{} {
 }
 
 // xaiProviderToolID reports whether t is an xAI provider-defined tool and its
-// id (TS tool.id). TS-shaped tools carry the id in ProviderID; Go-style tools
-// use the canonical id as Name.
+// id (TS tool.id): only a tool of Type "provider" is one
+// (providerutils.IsProviderToolType); its id is ProviderID, or its Name when it
+// has none. A tool of any other Type is a function tool, whatever its Name.
 func xaiProviderToolID(t types.Tool) (string, bool) {
-	switch {
-	case t.ProviderID != "":
-		return t.ProviderID, true
-	case t.Type == "provider":
-		return t.Name, true
-	case strings.HasPrefix(t.Name, "xai."):
-		return t.Name, true
+	if !providerutils.IsProviderToolType(t) {
+		return "", false
 	}
-	return "", false
+	return providerutils.ProviderToolID(t), true
 }
 
 func argStrings(args map[string]interface{}, key string) []string {
@@ -389,8 +385,9 @@ func xaiTypedConfig(t types.Tool, id string) bool {
 // its wire key unchanged, so maxNumResults 0 or an empty serverLabel is sent
 // as given (the typed config treats zero values as unset).
 func xaiTSShapedWire(t types.Tool) (map[string]interface{}, bool) {
-	spec, ok := xaiTSArgWireKeys[t.Name]
-	if !ok || t.ProviderArgs == nil || xaiTypedConfig(t, t.Name) {
+	id := providerutils.ProviderToolID(t)
+	spec, ok := xaiTSArgWireKeys[id]
+	if !ok || t.ProviderArgs == nil || xaiTypedConfig(t, id) {
 		return nil, false
 	}
 	m := map[string]interface{}{"type": spec.wireType}
@@ -408,10 +405,13 @@ func xaiTSShapedWire(t types.Tool) (map[string]interface{}, bool) {
 }
 
 func convertXAIResponsesTool(t types.Tool) interface{} {
+	if !providerutils.IsProviderToolType(t) {
+		return xaiFunctionTool(t) // any other Type is a function tool, whatever its Name
+	}
 	if wire, ok := xaiTSShapedWire(t); ok {
 		return wire
 	}
-	switch t.Name {
+	switch providerutils.ProviderToolID(t) {
 	case "xai.web_search":
 		cfg := xaiWebSearchArgs(t)
 		m := map[string]interface{}{"type": "web_search"}
@@ -502,26 +502,29 @@ func convertXAIResponsesTool(t types.Tool) interface{} {
 		return m
 
 	default:
-		// Regular function tool. Parameters are sent unchanged, including any
-		// `additionalProperties: false` in the JSON schema (row 6e405ae:
-		// xAI's upstream removal of the additionalProperties flag was itself
-		// reverted, so the SDK must stop stripping it).
-		m := map[string]interface{}{
-			"type":       "function",
-			"name":       t.Name,
-			"parameters": providerutils.ToolParametersOrEmptyObject(t.Parameters),
-		}
-		// TS `description: tool.description`: an unset description is
-		// undefined and left out of the request.
-		if t.Description != "" {
-			m["description"] = t.Description
-		}
-		// TS xai-responses-prepare-tools.ts: `...(tool.strict != null ?
-		// {strict: tool.strict} : {})` — forward the explicit value,
-		// including `false`.
-		if t.Strict != nil {
-			m["strict"] = *t.Strict
-		}
-		return m
+		return xaiFunctionTool(t)
 	}
+}
+
+// xaiFunctionTool is the wire form of a function tool. Parameters are sent
+// unchanged, including any `additionalProperties: false` in the JSON schema
+// (row 6e405ae: xAI's upstream removal of the additionalProperties flag was
+// itself reverted, so the SDK must stop stripping it).
+func xaiFunctionTool(t types.Tool) interface{} {
+	m := map[string]interface{}{
+		"type":       "function",
+		"name":       t.Name,
+		"parameters": providerutils.ToolParametersOrEmptyObject(t.Parameters),
+	}
+	// TS `description: tool.description`: an unset description is undefined
+	// and left out of the request.
+	if t.Description != "" {
+		m["description"] = t.Description
+	}
+	// TS xai-responses-prepare-tools.ts: `...(tool.strict != null ? {strict:
+	// tool.strict} : {})`: forward the explicit value, including `false`.
+	if t.Strict != nil {
+		m["strict"] = *t.Strict
+	}
+	return m
 }

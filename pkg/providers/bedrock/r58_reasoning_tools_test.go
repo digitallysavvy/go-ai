@@ -19,7 +19,7 @@ func TestR58PrepareToolsUsesResolvedReasoningBudget(t *testing.T) {
 		m := NewLanguageModel(p, arn)
 		args, err := m.getArgs(&provider.GenerateOptions{
 			Prompt:    types.Prompt{Text: "hi"},
-			Tools:     []types.Tool{{Name: "anthropic.bash_20250124", ProviderExecuted: true}},
+			Tools:     []types.Tool{{Name: "anthropic.bash_20250124", Type: types.ToolTypeProviderDefined, ProviderExecuted: true}},
 			Reasoning: reasoning,
 			ProviderOptions: map[string]interface{}{"amazonBedrock": map[string]interface{}{
 				"reasoningConfig": map[string]interface{}{"type": "disabled", "budgetTokens": 1024},

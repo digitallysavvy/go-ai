@@ -8,6 +8,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -19,10 +20,10 @@ import (
 // API. Tools without TS args (a hand-built tool with only a typed
 // ProviderOptions config) are not checked.
 func validateOpenAIToolArgsSchema(t types.Tool) error {
-	if t.Type != types.ToolTypeProviderDefined || t.ProviderArgs == nil {
+	if !providerutils.IsProviderToolType(t) || t.ProviderArgs == nil {
 		return nil
 	}
-	node, ok := openAIToolArgsNodes[t.ProviderID]
+	node, ok := openAIToolArgsNodes[providerutils.ProviderToolID(t)]
 	if !ok {
 		return nil
 	}
@@ -44,7 +45,7 @@ func validateOpenAIToolArgsSchema(t types.Tool) error {
 	if m, ok := args.(map[string]interface{}); ok {
 		args = withoutPrototypeKeys(m)
 	}
-	if issues := zodIssueText(openAIToolArgsStrictNodes[t.ProviderID], args); issues != "" {
+	if issues := zodIssueText(openAIToolArgsStrictNodes[providerutils.ProviderToolID(t)], args); issues != "" {
 		return openAIToolArgsError(args, issues, errors.New(issues))
 	}
 	return nil

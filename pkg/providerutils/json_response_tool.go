@@ -10,11 +10,10 @@ import (
 )
 
 // HasFunctionTool reports whether tools contains a function tool (as opposed
-// to a provider-defined or provider-executed tool).
+// to a provider-defined tool: IsProviderToolType).
 func HasFunctionTool(tools []types.Tool) bool {
 	for _, t := range tools {
-		switch t.Type {
-		case "", types.ToolTypeFunction, types.ToolTypeDynamic:
+		if !IsProviderToolType(t) {
 			return true
 		}
 	}

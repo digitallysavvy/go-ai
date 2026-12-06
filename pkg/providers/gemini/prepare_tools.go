@@ -59,7 +59,7 @@ func prepareTools(tools []types.Tool, toolChoice types.ToolChoice, modelID strin
 
 	hasFunctionTools, hasProviderTools := false, false
 	for _, t := range tools {
-		if t.Type == "provider" {
+		if providerutils.IsProviderToolType(t) {
 			hasProviderTools = true
 		} else {
 			hasFunctionTools = true
@@ -73,12 +73,12 @@ func prepareTools(tools []types.Tool, toolChoice types.ToolChoice, modelID strin
 	if hasProviderTools {
 		var googleTools []map[string]interface{}
 		for _, t := range tools {
-			if t.Type != "provider" {
+			if !providerutils.IsProviderToolType(t) {
 				continue
 			}
-			feature := "provider-defined tool " + t.ProviderID
+			feature := "provider-defined tool " + providerutils.ProviderToolID(t)
 			gate, details := caps.ProviderTools, ""
-			switch t.ProviderID {
+			switch providerutils.ProviderToolID(t) {
 			case "google.google_search":
 				details = "Google Search requires Gemini 2.0 or newer."
 			case "google.enterprise_web_search":
@@ -110,7 +110,7 @@ func prepareTools(tools []types.Tool, toolChoice types.ToolChoice, modelID strin
 		if hasFunctionTools && caps.Mixed && len(googleTools) > 0 {
 			var decls []map[string]interface{}
 			for _, t := range tools {
-				if t.Type != "provider" {
+				if !providerutils.IsProviderToolType(t) {
 					decls = append(decls, functionDeclaration(t))
 				}
 			}
@@ -180,7 +180,7 @@ func prepareTools(tools []types.Tool, toolChoice types.ToolChoice, modelID strin
 func functionToolsOnly(tools []types.Tool) []types.Tool {
 	var out []types.Tool
 	for _, t := range tools {
-		if t.Type != "provider" {
+		if !providerutils.IsProviderToolType(t) {
 			out = append(out, t)
 		}
 	}

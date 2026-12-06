@@ -30,15 +30,11 @@ func prepareResponsesTools(tools []types.Tool, toolChoice types.ToolChoice) (hfT
 	hfTools = []hfTool{}
 
 	for _, tool := range tools {
-		switch tool.Type {
-		case types.ToolTypeProviderDefined:
-			id := tool.ProviderID
-			if id == "" {
-				id = tool.Name // siblings (tool.DropProviderDefinedTools) fall back the same way
-			}
+		switch {
+		case providerutils.IsProviderToolType(tool):
 			warnings = append(warnings, types.Warning{
 				Type:    "unsupported",
-				Feature: fmt.Sprintf("provider-defined tool %s", id),
+				Feature: fmt.Sprintf("provider-defined tool %s", providerutils.ProviderToolID(tool)),
 			})
 		default:
 			hfTools = append(hfTools, hfTool{

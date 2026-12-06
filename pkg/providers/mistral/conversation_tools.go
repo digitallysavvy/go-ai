@@ -2,6 +2,7 @@ package mistral
 
 import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
 )
 
@@ -82,10 +83,11 @@ func mistralWebSearchOutputSchema() map[string]interface{} {
 // mistralToolID returns the provider tool ID of t ("mistral.web_search" or
 // "mistral.web_search_premium"), or "" for any other tool.
 func mistralToolID(t types.Tool) string {
-	for _, id := range []string{t.ProviderID, t.Name} {
-		if _, ok := mistralProviderToolNames[id]; ok {
-			return id
-		}
+	// Only a Type "provider" tool has an id (providerutils.IsProviderToolType);
+	// a function tool is never selected by its name.
+	id := providerutils.ProviderToolID(t)
+	if _, ok := mistralProviderToolNames[id]; ok {
+		return id
 	}
 	return ""
 }
@@ -145,12 +147,8 @@ func prepareConversationTools(tools []types.Tool, choice types.ToolChoice) (wire
 			continue
 		}
 		// TS: every tool.type === "provider" tool that is not a Mistral one.
-		if t.Type == types.ToolTypeProviderDefined || t.ProviderExecuted || t.ProviderID != "" {
-			feature := t.ProviderID
-			if feature == "" {
-				feature = t.Name
-			}
-			warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "provider-defined tool " + feature})
+		if providerutils.IsProviderToolType(t) {
+			warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "provider-defined tool " + providerutils.ProviderToolID(t)})
 			continue
 		}
 		wireTools = append(wireTools, tool.ToJSONSchema(t))

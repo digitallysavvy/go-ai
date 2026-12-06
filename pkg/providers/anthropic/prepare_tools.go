@@ -158,13 +158,10 @@ func prepareTools(o prepareToolsOptions) preparedTools {
 			return out
 		}
 		// TS selects provider tools by id; the Name is the caller's choice.
-		id := ProviderToolID(t)
-		if !providerutils.IsProviderToolType(t) {
-			id = "" // a tool that says it is a function is never a provider tool
-		}
+		id := ProviderToolID(t) // "" unless Type is provider
 		// Self-serializing provider tools carry their own args (advisor model,
 		// max_uses, ... ) and win over the plain builtin table entry.
-		if mapper, ok := t.ProviderOptions.(anthropicAPIMapper); ok && t.ProviderOptions != nil {
+		if mapper, ok := t.ProviderOptions.(anthropicAPIMapper); ok && t.ProviderOptions != nil && providerutils.IsProviderToolType(t) {
 			if _, builtin := anthropicBuiltinToolTypes[id]; builtin {
 				if v, ok := t.ProviderOptions.(interface{ Validate() error }); ok {
 					if err := v.Validate(); err != nil {
@@ -194,8 +191,8 @@ func prepareTools(o prepareToolsOptions) preparedTools {
 			wire = append(wire, m)
 			continue
 		}
-		// Self-serializing provider tools.
-		if mapper, ok := t.ProviderOptions.(anthropicAPIMapper); ok && t.ProviderOptions != nil {
+		// Self-serializing provider tools (never a function tool).
+		if mapper, ok := t.ProviderOptions.(anthropicAPIMapper); ok && t.ProviderOptions != nil && providerutils.IsProviderToolType(t) {
 			if v, ok := t.ProviderOptions.(interface{ Validate() error }); ok {
 				if err := v.Validate(); err != nil {
 					out.err = &providererrors.TypeValidationError{Field: "args", Message: err.Error(), Cause: err}
@@ -208,10 +205,9 @@ func prepareTools(o prepareToolsOptions) preparedTools {
 			}
 			continue
 		}
-		if t.Type == "provider" || (strings.HasPrefix(t.Name, "anthropic.")) {
-			// Anthropic function names cannot contain ".", so an
-			// "anthropic.*" name is always a provider tool id; unknown ids
-			// get exactly one warning, as in TS.
+		if providerutils.IsProviderToolType(t) {
+			// A provider tool whose id is not known gets exactly one warning,
+			// as in TS.
 			out.warnings = append(out.warnings, types.Warning{Type: "unsupported", Feature: "provider-defined tool " + id})
 			continue
 		}
@@ -366,21 +362,25 @@ func prepareTools(o prepareToolsOptions) preparedTools {
 func forcedToolWireName(tools []types.Tool, name string) string {
 	// The exact name of a tool wins over the unprefixed-id spelling of another.
 	for _, t := range tools {
-		if id := ProviderToolID(t); t.Name == name && id == name {
-			// a function tool (or a provider tool the caller named like its id)
-			// is sent under its wire name when it has one, else as named
+		if t.Name != name {
+			continue
+		}
+		// A provider tool the caller named like its id is sent under its wire
+		// name when it has one; any other tool (a function tool, whatever its
+		// name) is sent as named.
+		if id := ProviderToolID(t); id == name {
 			if wire := prompt.AnthropicProviderToolName(id); wire != id {
 				return wire
 			}
-			return name
 		}
+		return name
 	}
 	// The id without its provider prefix ("bash_20250124" for
 	// anthropic.bash_20250124) selects a provider tool too (the tool choice
 	// check accepts it, round 117); the API knows it by the wire name only.
 	for _, t := range tools {
 		id := ProviderToolID(t)
-		if t.Type == types.ToolTypeProviderDefined && (id == name || func() bool { i := strings.IndexByte(id, '.'); return i >= 0 && id[i+1:] == name }()) {
+		if providerutils.IsProviderToolType(t) && (id == name || func() bool { i := strings.IndexByte(id, '.'); return i >= 0 && id[i+1:] == name }()) {
 			if wire := prompt.AnthropicProviderToolName(id); wire != id {
 				return wire
 			}

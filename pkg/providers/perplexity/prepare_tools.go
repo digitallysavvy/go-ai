@@ -23,7 +23,7 @@ func preparePerplexityTools(tools []types.Tool, toolChoice types.ToolChoice) ([]
 	}
 
 	for _, tool := range tools {
-		if tool.Type == types.ToolTypeProviderDefined {
+		if providerutils.IsProviderToolType(tool) {
 			warnings = append(warnings, types.Warning{
 				Type:    "unsupported",
 				Feature: fmt.Sprintf("provider-defined tool %s", tool.Name),

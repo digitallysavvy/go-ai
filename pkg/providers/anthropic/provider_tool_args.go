@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
-	"strings"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -24,11 +23,9 @@ import (
 // unknown ids are returned as is. The tool's Name (TS: its key in the tools
 // record) may differ from its id.
 func restoreProviderToolOptions(t types.Tool) (types.Tool, error) {
-	// A provider tool (TS shape), or a tool literal named after an Anthropic
-	// tool id: Anthropic function names cannot contain ".", so prepareTools
-	// treats every "anthropic.*" name as a provider tool id.
-	isProviderTool := t.Type == types.ToolTypeProviderDefined && t.ProviderID != ""
-	if !isProviderTool && !strings.HasPrefix(t.Name, "anthropic.") {
+	// Only a provider tool (TS tool.type === 'provider') is rebuilt; a tool of
+	// any other Type is a function tool whatever its name looks like.
+	if !providerutils.IsProviderToolType(t) {
 		return t, nil
 	}
 	id := ProviderToolID(t)

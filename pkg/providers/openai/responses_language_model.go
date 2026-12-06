@@ -1390,7 +1390,12 @@ func resolveResponsesToolChoiceName(name string, tools []types.Tool) (string, *t
 	}
 	if mapped, ok := providerNames[name]; ok {
 		for i := range tools {
-			if tools[i].Name == name || tools[i].Name == "openai."+mapped || tools[i].ProviderID == "openai."+mapped {
+			if tools[i].Name == name || providerutils.ProviderToolID(tools[i]) == "openai."+mapped {
+				if name != mapped && !providerutils.IsProviderToolType(tools[i]) {
+					// the prefixed id spelling of a hosted tool, naming a function
+					// tool: the function is chosen, as given
+					return name, &tools[i]
+				}
 				return mapped, &tools[i]
 			}
 		}
@@ -1398,11 +1403,9 @@ func resolveResponsesToolChoiceName(name string, tools []types.Tool) (string, *t
 	}
 	for i := range tools {
 		tool := &tools[i]
-		if tool.Name == name || tool.ProviderID == name {
-			if mapped, ok := providerNames[tool.Name]; ok {
-				return mapped, tool
-			}
-			if mapped, ok := providerNames[tool.ProviderID]; ok {
+		id := providerutils.ProviderToolID(*tool) // "" unless Type is provider
+		if tool.Name == name || (id != "" && id == name) {
+			if mapped, ok := providerNames[id]; ok {
 				return mapped, tool
 			}
 			return tool.Name, tool
@@ -1461,20 +1464,21 @@ func openAIProviderToolNames(tools []types.Tool) map[string]string {
 	for _, tool := range tools {
 		// openai.custom is not in TS providerToolNames: a custom tool keeps
 		// its own name.
-		if tool.Name == "" || !strings.HasPrefix(tool.ProviderID, "openai.") || tool.ProviderID == "openai.custom" {
+		id := providerutils.ProviderToolID(tool)
+		if tool.Name == "" || !strings.HasPrefix(id, "openai.") || id == "openai.custom" {
 			continue
 		}
 		if m == nil {
 			m = map[string]string{}
 		}
-		m[tool.Name] = strings.TrimPrefix(tool.ProviderID, "openai.")
+		m[tool.Name] = strings.TrimPrefix(id, "openai.")
 	}
 	return m
 }
 
 func hasTool(tools []types.Tool, name string) bool {
 	for _, tool := range tools {
-		if tool.Name == name || tool.ProviderID == name {
+		if providerutils.ProviderToolID(tool) == name {
 			return true
 		}
 	}
@@ -1488,7 +1492,7 @@ func hasTool(tools []types.Tool, name string) bool {
 // bare-name fallback (see openAIProviderToolDisplayName for that).
 func toolSearchToolName(tools []types.Tool) string {
 	for _, tool := range tools {
-		if tool.ProviderID == "openai.tool_search" {
+		if providerutils.ProviderToolID(tool) == "openai.tool_search" {
 			return tool.Name
 		}
 	}
@@ -1512,7 +1516,7 @@ func toolSearchToolName(tools []types.Tool) string {
 // provider name.
 func openAIDeclaredToolName(tools []types.Tool, providerID, bareName string) string {
 	for _, tool := range tools {
-		if tool.ProviderID == providerID || (tool.ProviderID == "" && tool.Name == providerID) {
+		if providerutils.ProviderToolID(tool) == providerID {
 			return tool.Name
 		}
 	}
@@ -1524,7 +1528,7 @@ func openAIProviderToolDisplayName(tools []types.Tool, providerID, bareName stri
 		// The openaitool constructors name a hosted tool by its id
 		// (Name == ProviderID); such a tool keeps the bare name, as it did
 		// before the constructors set ProviderID.
-		if tool.ProviderID == providerID && tool.Name != providerID {
+		if providerutils.ProviderToolID(tool) == providerID && tool.Name != providerID {
 			return tool.Name
 		}
 	}
@@ -1560,10 +1564,13 @@ func openAIToolSearchDisplayName(tools []types.Tool) string {
 // openaitool.CustomTool (CustomTool.ToTool) or a TS-shaped "openai.custom"
 // provider tool.
 func isOpenAICustomSDKTool(tool types.Tool) bool {
+	if !providerutils.IsProviderToolType(tool) {
+		return false
+	}
 	if _, ok := tool.ProviderOptions.(openaitool.CustomTool); ok {
 		return true
 	}
-	return tool.Type == types.ToolTypeProviderDefined && tool.ProviderID == "openai.custom"
+	return providerutils.ProviderToolID(tool) == "openai.custom"
 }
 
 // outputSchemaToolNames returns the set of function tool names that declared
@@ -1629,21 +1636,13 @@ func extractApprovalRequestIDToToolCallIDFromPrompt(prompt types.Prompt) map[str
 
 func responsesWebSearchToolName(tools []types.Tool) string {
 	for _, tool := range tools {
-		switch {
-		case tool.ProviderID == "openai.web_search_preview":
-			if tool.Name != "" && tool.Name != "openai.web_search_preview" {
+		id := providerutils.ProviderToolID(tool)
+		switch id {
+		case "openai.web_search_preview", "openai.web_search":
+			if tool.Name != "" && tool.Name != id {
 				return tool.Name
 			}
-			return "web_search_preview"
-		case tool.Name == "openai.web_search_preview":
-			return "web_search_preview"
-		case tool.ProviderID == "openai.web_search":
-			if tool.Name != "" && tool.Name != "openai.web_search" {
-				return tool.Name
-			}
-			return "web_search"
-		case tool.Name == "openai.web_search":
-			return "web_search"
+			return strings.TrimPrefix(id, "openai.")
 		}
 	}
 	return "web_search"

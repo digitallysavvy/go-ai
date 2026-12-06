@@ -79,15 +79,13 @@ func prepareBedrockTools(tools []types.Tool, toolChoice types.ToolChoice, hasToo
 
 	isAnthropic := isAnthropicModelID(modelID, modelFamily, reasoningBudgetTokens)
 
-	// Provider tools (TS tool.type === "provider"): Type ==
-	// types.ToolTypeProviderDefined, which every constructor in
-	// pkg/providers/anthropic/tools sets, or a hand-built tool named after an
-	// Anthropic tool id ("anthropic.<tool>_<version>"). One Bedrock cannot
-	// send (another provider's tool, or one used with a non-Anthropic model)
-	// gets an "unsupported" warning, as in TS.
-	isAnthropicProviderTool := func(t types.Tool) bool {
-		return strings.HasPrefix(t.Name, "anthropic.") || t.Type == types.ToolTypeProviderDefined
-	}
+	// Provider tools (TS tool.type === "provider"): exactly the tools of Type
+	// types.ToolTypeProviderDefined (providerutils.IsProviderToolType), which
+	// every constructor in pkg/providers/anthropic/tools sets. One Bedrock
+	// cannot send (another provider's tool, or one used with a non-Anthropic
+	// model) gets an "unsupported" warning, as in TS. A tool of any other Type
+	// is a function tool, whatever its name.
+	isAnthropicProviderTool := providerutils.IsProviderToolType
 
 	var providerTools []types.Tool
 	var functionTools []types.Tool
