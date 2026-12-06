@@ -232,7 +232,7 @@ func TestTSOAuthInvalidationPreservesCredentialsWhenAuthorizationCodeRejected(t 
 		{"absent", nil},
 	} {
 		// TS: packages/mcp/src/tool/oauth-credential-invalidation.test.ts :: OAuth credential invalidation > preserves <name> credentials when an authorization code is rejected
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run("preserves "+tc.name+" credentials when an authorization code is rejected", func(t *testing.T) {
 			store := tsInvStore(tc.tokens)
 			p := tsInvProviderFor(store)
 			var forms []url.Values

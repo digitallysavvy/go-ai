@@ -408,6 +408,14 @@ func TestTSMCPClientCompletionsUnsupported(t *testing.T) {
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should list prompts from the server with %s
 func TestTSMCPClientListPrompts(t *testing.T) {
+	// The experimental_listPrompts alias does not exist in Go.
+	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should list prompts from the server with listPrompts
+	t.Run("should list prompts from the server with listPrompts", func(t *testing.T) {
+		tsListPrompts(t)
+	})
+}
+
+func tsListPrompts(t *testing.T) {
 	client := tsConnect(t, newTSMockTransport(), MCPClientConfig{})
 	prompts, err := client.ListPromptsWithCursor(t.Context(), "")
 	if err != nil {
@@ -418,6 +426,14 @@ func TestTSMCPClientListPrompts(t *testing.T) {
 
 // TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should get a prompt by name with %s
 func TestTSMCPClientGetPrompt(t *testing.T) {
+	// The experimental_getPrompt alias does not exist in Go.
+	// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should get a prompt by name with getPrompt
+	t.Run("should get a prompt by name with getPrompt", func(t *testing.T) {
+		tsGetPrompt(t)
+	})
+}
+
+func tsGetPrompt(t *testing.T) {
 	client := tsConnect(t, newTSMockTransport(), MCPClientConfig{})
 	prompt, err := client.GetPrompt(t.Context(), "code_review", map[string]interface{}{"code": "print(42)"})
 	if err != nil {
@@ -876,7 +892,7 @@ func TestTSMCPClientRequestRejectedAtItsTimeout(t *testing.T) {
 		{"maximum total timeout", RequestOptions{MaxTotalTimeoutMS: 100}},
 	} {
 		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should reject a request at its <name>
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run("should reject a request at its "+tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				tr := newTSMockTransport()
 				tr.hook = func(msg *MCPMessage, _ *tsMockTransport) (bool, error) { return msg.Method == "tools/list", nil }
@@ -1420,7 +1436,7 @@ func TestTSMCPClientFallsBackToLegacyWhenDiscoveryGetsNoResponse(t *testing.T) {
 func TestTSMCPClientExplainsLegacyOptInForAdvertisedVersions(t *testing.T) {
 	for _, supported := range [][]string{{LatestLegacyProtocolVersion, "2025-06-18"}, {"2025-06-18"}} {
 		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions <supported>
-		t.Run(strings.Join(supported, ","), func(t *testing.T) {
+		t.Run("should explain how to opt into legacy initialization for advertised versions "+strings.Join(supported, ","), func(t *testing.T) {
 			list := make([]interface{}, len(supported))
 			for i, v := range supported {
 				list[i] = v
@@ -1465,7 +1481,7 @@ func TestTSMCPClientExplainsLegacyOptInForAdvertisedVersions(t *testing.T) {
 func TestTSMCPClientPreservesModernProtocolErrors(t *testing.T) {
 	for _, code := range []int{-32020, -32021} {
 		// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve modern protocol error <code>
-		t.Run(fmt.Sprint(code), func(t *testing.T) {
+		t.Run("should preserve modern protocol error "+fmt.Sprint(code), func(t *testing.T) {
 			data := map[string]interface{}{"supported": []interface{}{"2025-06-18"}}
 			rpcErr := &MCPError{Code: code, Message: "Modern protocol error", Data: data}
 			tr := newTSDiscoveryTransport("unsupported", true, rpcErr)

@@ -303,7 +303,7 @@ func TestTSHTTPTransportAbortsUnterminatedRequestResponse(t *testing.T) {
 		{"maximum total timeout", RequestOptions{MaxTotalTimeoutMS: 100}},
 	} {
 		// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should abort an unterminated request response at its <name>
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run("should abort an unterminated request response at its "+tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var mu sync.Mutex
 				aborted := false
@@ -374,6 +374,9 @@ func TestTSHTTPTransportSendsCustomHeadersWithAllRequests(t *testing.T) {
 			!strings.Contains(h.Get("User-Agent"), "ai-sdk/") {
 			t.Fatalf("%s headers = %v", c.Method, h)
 		}
+	}
+	for len(f.find(http.MethodGet)) == 0 {
+		runtimeGosched() // the inbound SSE GET is opened by a goroutine
 	}
 	gets, posts := f.find(http.MethodGet), f.find(http.MethodPost)
 	if len(gets) == 0 || len(posts) != 1 {

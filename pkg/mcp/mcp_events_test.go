@@ -834,11 +834,14 @@ func TestManagedMCPEventsAdapterBinding(t *testing.T) {
 		{"http", NewHTTPTransport(HTTPTransportConfig{URL: "https://example.com/tenant/mcp?region=west"}), MCPEventAdapterTransport{Type: "http", URL: "https://example.com/tenant/mcp?region=west"}},
 		{"sse", NewSSETransport(SSETransportConfig{URL: "https://example.com/sse"}), MCPEventAdapterTransport{Type: "sse", URL: "https://example.com/sse"}},
 	} {
-		adapter := &fakeAdapter{ops: ops}
-		c := NewMCPClient(tc.tr, MCPClientConfig{ExperimentalEvents: &MCPEventsConfig{Adapter: adapter}})
-		if adapter.calls != 1 || adapter.ctxs[0].Transport != tc.want || c.ExperimentalManagedEvents() == nil {
-			t.Fatalf("%s: %#v", tc.name, adapter.ctxs)
-		}
+		// TS: packages/mcp/src/tool/mcp-events-adapter-creation.test.ts :: managed MCP event adapter creation > binds the configured %s URL once before starting, without passing credentials
+		t.Run("binds the configured "+tc.name+" URL once before starting, without passing credentials", func(t *testing.T) {
+			adapter := &fakeAdapter{ops: ops}
+			c := NewMCPClient(tc.tr, MCPClientConfig{ExperimentalEvents: &MCPEventsConfig{Adapter: adapter}})
+			if adapter.calls != 1 || adapter.ctxs[0].Transport != tc.want || c.ExperimentalManagedEvents() == nil {
+				t.Fatalf("%s: %#v", tc.name, adapter.ctxs)
+			}
+		})
 	}
 }
 
@@ -856,15 +859,32 @@ func TestManagedMCPEventsConfigErrorsSurfaceBeforeTransportStarts(t *testing.T) 
 		"mixed validate": {&MCPEventsConfig{Adapter: &fakeAdapter{ops: &fakeOps{}}, ValidateArguments: func(context.Context, MCPEventDefinition, map[string]interface{}) error { return nil }}, "either an adapter or a store", nil},
 		"nil operations": {&MCPEventsConfig{Adapter: &fakeAdapter{}}, "must return an object implementing", nil},
 	} {
-		t.Run(name, func(t *testing.T) {
-			tr := &countingConnectTransport{eventsTransport: newEventsTransport()}
-			c := NewMCPClient(tr, MCPClientConfig{ExperimentalEvents: tc.cfg})
-			var mErr *MCPClientError
-			err := c.Connect(context.Background())
-			if !errors.As(err, &mErr) || !strings.Contains(err.Error(), tc.want) || tr.connects != 0 {
-				t.Fatalf("err = %v connects=%d", err, tr.connects)
+		titles := []string{name}
+		switch name {
+		case "mixed store", "mixed validate":
+			member := map[string]string{"mixed store": "store", "mixed validate": "validateArguments"}[name]
+			titles = []string{
+				"rejects mixed configuration before invoking the adapter: " + member,
+				"rejects mixed managed/direct configuration before starting a transport: " + member,
 			}
-		})
+		case "nil operations":
+			titles = []string{"rejects an invalid operations result (null) before starting the transport"}
+		}
+		for _, title := range titles {
+			t.Run(title, func(t *testing.T) {
+				cfg := tc.cfg
+				if name == "mixed store" {
+					cfg = &MCPEventsConfig{Adapter: &fakeAdapter{ops: &fakeOps{}}, Store: newMemEventStore()}
+				}
+				tr := &countingConnectTransport{eventsTransport: newEventsTransport()}
+				c := NewMCPClient(tr, MCPClientConfig{ExperimentalEvents: cfg})
+				var mErr *MCPClientError
+				err := c.Connect(context.Background())
+				if !errors.As(err, &mErr) || !strings.Contains(err.Error(), tc.want) || tr.connects != 0 {
+					t.Fatalf("err = %v connects=%d", err, tr.connects)
+				}
+			})
+		}
 	}
 	sentinel := errors.New("Missing endpoint configuration")
 	tr := &countingConnectTransport{eventsTransport: newEventsTransport()}
