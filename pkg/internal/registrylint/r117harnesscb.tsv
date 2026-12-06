@@ -8,10 +8,10 @@ pkg/harness/bridge/bridgetest/membridge.go:memConn.Send:onFrame	safe	test suppor
 pkg/harness/bridge/channel.go:Channel.drain:fn	safe	listener and close handlers run under Channel.safe (recover); the `fn` is the listener entry
 pkg/harness/claudecode/session.go:promptControl.failStart:Close	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
 pkg/harness/claudecode/session.go:promptControl.failStart:Send	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
+pkg/harness/sandbox/local/local.go:lit@465:Close	safe	Closes the read ends of the process own os pipes (SDK os.File values from os.Pipe) after the pipe grace; matched by name
 pkg/harness/sandbox/local/local.go:process.wait:Err	safe	ctx.Err() (matched by name)
 # round 117 CR (crprov): pkg/providers, pkg/providerutils, pkg/mcp. Real caller hooks found by the sweep were fixed (mcp: openInboundSSE, sendReply, handleRequest, receiveLoop Transport.Receive, event webhook); the rest are name matches.
-pkg/mcp/stdio_transport.go:lit@400:Write	safe	the SDK own stdin pipe write (matched by name)
-pkg/mcp/stdio_transport.go:stdioProcess.wait:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
+pkg/mcp/stdio_transport.go:lit@340:Write	safe	the SDK own stdin pipe write (matched by name)
 pkg/providers/deepinfra/image_model.go:lit@355:Close	safe	the SDK own body / pipe close (matched by name)
 pkg/providers/deepinfra/image_model.go:writeImageFilePart:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
 pkg/providers/elevenlabs/speech_stream.go:elevenLabsSpeechStream.send:Err	safe	ctx.Err() (matched by name)

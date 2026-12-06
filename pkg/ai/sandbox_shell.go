@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -121,7 +122,14 @@ func (s *ShellSandbox) spawn(ctx context.Context, command, workingDirectory stri
 	if shell == "" {
 		shell = "/bin/sh"
 	}
-	cmd := exec.CommandContext(ctx, shell, "-c", command)
+	// Not exec.CommandContext: it kills only the shell. The command runs in
+	// its own process group and the group is killed when ctx ends (see
+	// procgroup), so a child the shell started (a blocked open of a FIFO, a
+	// server) cannot outlive the call.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(shell, "-c", command)
 	if workingDirectory != "" {
 		cmd.Dir = workingDirectory
 	}
@@ -140,10 +148,12 @@ func (s *ShellSandbox) spawn(ctx context.Context, command, workingDirectory stri
 	if err != nil {
 		return nil, err
 	}
-	if err := cmd.Start(); err != nil {
+	proc, err := procgroup.Start(cmd)
+	if err != nil {
 		return nil, err
 	}
-	return newShellSandboxProcess(ctx, cmd, stdout, stderr), nil
+	proc.KillOnDone(ctx)
+	return newShellSandboxProcess(ctx, cmd, proc, stdout, stderr), nil
 }
 
 // ReadFile opens a file for streaming. It returns nil when the file does not exist.
@@ -338,6 +348,7 @@ func encodeSandboxText(text string, encodingLabel string) ([]byte, error) {
 type shellSandboxProcess struct {
 	ctx    context.Context
 	cmd    *exec.Cmd
+	proc   *procgroup.Proc
 	stdout io.Reader
 	stderr io.Reader
 
@@ -352,10 +363,11 @@ type shellSandboxProcess struct {
 	mu       sync.RWMutex
 }
 
-func newShellSandboxProcess(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Reader) *shellSandboxProcess {
+func newShellSandboxProcess(ctx context.Context, cmd *exec.Cmd, proc *procgroup.Proc, stdout, stderr io.Reader) *shellSandboxProcess {
 	return &shellSandboxProcess{
 		ctx:      ctx,
 		cmd:      cmd,
+		proc:     proc,
 		stdout:   stdout,
 		stderr:   stderr,
 		waitDone: make(chan struct{}),
@@ -380,7 +392,7 @@ func (p *shellSandboxProcess) Stderr() io.Reader {
 
 func (p *shellSandboxProcess) Wait() (SandboxProcessResult, error) {
 	p.waitOnce.Do(func() {
-		err := p.cmd.Wait()
+		err := p.proc.Reap(false)
 		exitCode := -1
 		if p.cmd.ProcessState != nil {
 			exitCode = p.cmd.ProcessState.ExitCode()
@@ -420,11 +432,9 @@ func (p *shellSandboxProcess) Kill() error {
 		if exited {
 			return
 		}
-		err := p.cmd.Process.Kill()
-		if errors.Is(err, os.ErrProcessDone) {
-			err = nil
-		}
-		p.killErr = err
+		// The whole process group, not only the shell (procgroup: only while
+		// the shell is not reaped).
+		p.proc.Kill()
 	})
 	return p.killErr
 }

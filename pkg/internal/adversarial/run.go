@@ -13,11 +13,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 )
 
 // DefaultChildTest is the test function a package must define for the runner
 // to re-execute: func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }.
 const DefaultChildTest = "TestAdversarialChild"
+
+// childPipeGrace bounds how long Run waits for the output pipes of a child
+// whose process left the group.
+const childPipeGrace = 2 * time.Second
 
 // cycleStack is the stack limit for a cyclic kind in the child.
 const cycleStack = 64 << 20
@@ -231,7 +237,7 @@ func Run(e Entry, opts RunOptions) (*Report, error) {
 func runChild(entry string, kinds []string, opts RunOptions) (map[string]Outcome, *Crash, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), opts.Overall)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+opts.ChildTest+"$", "-test.count=1")
+	cmd := exec.Command(os.Args[0], "-test.run=^"+opts.ChildTest+"$", "-test.count=1")
 	cmd.Env = append(os.Environ(),
 		envEntry+"="+entry,
 		envKinds+"="+strings.Join(kinds, ","),
@@ -241,7 +247,10 @@ func runChild(entry string, kinds []string, opts RunOptions) (map[string]Outcome
 	cmd.Stdin = nil
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
-	runErr := cmd.Run()
+	// The child runs in its own process group and the whole group is killed at
+	// the overall limit and when the child ends: a process an entry started
+	// cannot outlive the child.
+	runErr := procgroup.Run(ctx, cmd, childPipeGrace)
 	if os.Getenv("ADVERSARIAL_PROFILE") != "" {
 		for _, line := range strings.Split(buf.String(), "\n") {
 			if strings.HasPrefix(line, marker+"TIME|") {

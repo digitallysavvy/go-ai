@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -61,74 +62,13 @@ type StdioTransport struct {
 	config TransportConfig
 }
 
-// stdioProcess is one started child: wait runs cmd.Wait exactly once, from
-// Close or from the exit watcher, whichever comes first.
+// stdioProcess is one started child (the shared procgroup implementation: it
+// waits exactly once, from Close or from the exit watcher, whichever comes
+// first, and ends the child's whole process group only while the child is not
+// reaped).
 type stdioProcess struct {
-	cmd       *exec.Cmd
-	waitOnce  sync.Once
+	*procgroup.Proc
 	watchOnce sync.Once
-
-	// mu orders the raw group kill against the reap: a raw kill (a pgid or pid
-	// syscall) is only issued while the child is provably not reaped (see
-	// killTree), so it can never reach a reused pid.
-	mu     sync.Mutex
-	reaped bool
-	// noRawKill is set, under mu and BEFORE cmd.Wait is called, by the waiter
-	// that cannot wait without reaping (Windows, a platform without a
-	// non-reaping wait, a failed kqueue / waitid call): from then on the
-	// reap can happen at any moment, so Close may only use the os.Process
-	// handle (stdioHandleKill), never a raw pid or pgid.
-	noRawKill bool
-}
-
-// Test hooks: assigned only by tests (TestR118transportHooksAssignedOnlyByTests
-// fails on an assignment in production code), so the fallback branch of wait
-// can be forced on a platform that has the non-reaping wait, and the kills
-// observed.
-var (
-	stdioWaitUnreaped = waitStdioExitUnreaped
-	stdioRawKillTree  = killStdioProcessTree
-	stdioHandleKill   = func(cmd *exec.Cmd) { _ = cmd.Process.Kill() }
-)
-
-// wait reaps the child exactly once. When the child exits by itself, whatever it
-// left in its process group is killed first, while the exited child is still
-// unreaped (its zombie reserves the group id). Where the exit cannot be awaited
-// without reaping, nothing is killed here (the child may still be running) and
-// the waiter marks noRawKill before it calls cmd.Wait.
-func (p *stdioProcess) wait() {
-	p.waitOnce.Do(func() {
-		if p.cmd.Process != nil && stdioWaitUnreaped(p.cmd.Process.Pid) {
-			p.mu.Lock()
-			killStdioProcessGroupLeftovers(p.cmd)
-			_ = p.cmd.Wait()
-			p.reaped = true
-			p.mu.Unlock()
-			return
-		}
-		p.mu.Lock()
-		p.noRawKill = true
-		p.mu.Unlock()
-		_ = p.cmd.Wait()
-		p.mu.Lock()
-		p.reaped = true
-		p.mu.Unlock()
-	})
-}
-
-// killTree ends the child and its group unless the child was already reaped;
-// once a fallback waiter is (or may be) reaping, only the os.Process handle is
-// used.
-func (p *stdioProcess) killTree() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	switch {
-	case p.reaped:
-	case p.noRawKill:
-		stdioHandleKill(p.cmd)
-	default:
-		stdioRawKillTree(p.cmd)
-	}
 }
 
 // StdioTransportConfig contains configuration for stdio transport
@@ -250,7 +190,7 @@ func (t *StdioTransport) Connect(ctx context.Context) error {
 	t.cmd.Dir = t.workingDir
 	// Own process group on Unix: Close ends the child's whole tree (a server
 	// behind npx or a shell wrapper runs in a grandchild).
-	setStdioProcessGroup(t.cmd)
+	procgroup.Setup(t.cmd)
 	// TS close() does not wait for the child. Close here waits, so bound the
 	// wait for the stderr copy: a grandchild that inherited the stderr pipe
 	// would otherwise hold Close (and t.mu) until it exits.
@@ -301,7 +241,7 @@ func (t *StdioTransport) Connect(ctx context.Context) error {
 		go t.logStderr()
 	}
 
-	t.proc = &stdioProcess{cmd: t.cmd}
+	t.proc = &stdioProcess{Proc: procgroup.New(t.cmd)}
 	t.scan = nil
 	t.connected = true
 	return nil
@@ -316,7 +256,7 @@ func (t *StdioTransport) Connect(ctx context.Context) error {
 func (t *StdioTransport) watchExit(proc *stdioProcess) {
 	proc.watchOnce.Do(func() {
 		go func() {
-			proc.wait()
+			_ = proc.Reap(true)
 			t.mu.Lock()
 			if t.proc == proc && t.connected {
 				t.connected = false
@@ -349,10 +289,10 @@ func (t *StdioTransport) Close() error {
 	// Kill process
 	if t.cmd != nil && t.cmd.Process != nil {
 		if t.proc != nil {
-			t.proc.killTree()
-			t.proc.wait()
+			t.proc.Kill()
+			_ = t.proc.Reap(true)
 		} else {
-			killStdioProcessTree(t.cmd)
+			_ = t.cmd.Process.Kill()
 		}
 	}
 

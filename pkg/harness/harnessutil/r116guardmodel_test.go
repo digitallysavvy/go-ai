@@ -963,8 +963,12 @@ const gmTraceRC = `__r116_dbg() {
     *'$('*|cd\ *|exec\ *|:\ *|mkdir\ *|mv\ *|rm\ *|ln\ *|chmod\ *|stat\ *|mktemp\ *|realpath\ *|base64\ *|cat\ *|find\ *|tr\ *|read\ *|.\ *|source\ *|test\ *|'['*) ;;
     *) return $__st ;;
   esac
-  printf '%s\037%s\037%s\037%s\037%s\n' "$__c" "${FUNCNAME[*]}" "${tmp-}" "${probe_dir-}" "${probe_tmp-}" >> "$R116_REQ"
-  read -r __ack < "$R116_ACK"
+  # Both FIFOs are opened read-write (an open of a FIFO for one end blocks for
+  # ever once the test binary that holds the other end is gone) and the wait for
+  # the ack is bounded, so a trace that outlives a killed test binary ends by
+  # itself (round 120).
+  printf '%s\037%s\037%s\037%s\037%s\n' "$__c" "${FUNCNAME[*]}" "${tmp-}" "${probe_dir-}" "${probe_tmp-}" 1<> "$R116_REQ"
+  read -r -t 300 __ack 0<> "$R116_ACK"
   return $__st
 }
 set -T

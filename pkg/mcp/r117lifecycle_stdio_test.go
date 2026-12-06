@@ -237,30 +237,3 @@ func TestR117LifecycleStdioProcessGroupMatrix(t *testing.T) {
 		}
 	}
 }
-
-// A kill is never issued once the child is reaped: its pid (and group id) may
-// belong to another process by then. The "victim" below stands for that process:
-// a group leader whose pid the reaped stdioProcess still records.
-func TestR117StdioNoKillAfterReap(t *testing.T) {
-	victim := exec.Command("sleep", "30")
-	victim.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := victim.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = syscall.Kill(-victim.Process.Pid, syscall.SIGKILL); _ = victim.Wait() })
-	p := &stdioProcess{cmd: &exec.Cmd{Process: victim.Process}, reaped: true}
-	p.killTree()
-	time.Sleep(50 * time.Millisecond)
-	if !r117Alive(victim.Process.Pid) {
-		t.Fatal("killTree signalled a process after the child was reaped")
-	}
-	p.reaped = false
-	p.killTree()
-	deadline := time.Now().Add(5 * time.Second)
-	for r117Alive(victim.Process.Pid) && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if r117Alive(victim.Process.Pid) {
-		t.Fatal("killTree did not kill an unreaped child")
-	}
-}

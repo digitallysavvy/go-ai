@@ -1,6 +1,6 @@
 //go:build darwin || freebsd || openbsd || netbsd || dragonfly
 
-package mcp
+package procgroup
 
 import (
 	"errors"
@@ -9,11 +9,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// waitStdioExitUnreaped blocks until the child pid has exited WITHOUT reaping
+// waitExitUnreaped blocks until the child pid has exited WITHOUT reaping
 // it (kqueue EVFILT_PROC NOTE_EXIT; wait4 has no WNOWAIT here) and reports
 // whether it did. A registration that fails with ESRCH means the process is
 // already gone; only this transport reaps it, so it is an unreaped zombie.
-func waitStdioExitUnreaped(pid int) bool {
+func waitExitUnreaped(pid int) bool {
 	kq, err := unix.Kqueue()
 	if err != nil {
 		return false
