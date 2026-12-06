@@ -469,7 +469,7 @@ func TestR87carryDoesNotDuplicateAcceptedTurn(t *testing.T) {
 				ids[s.StartID] = true
 			}
 			if len(starts) != want || len(ids) != 1 || accepted != 1 {
-				t.Fatalf("finished=%v notIdempotent=%v: starts = %+v, accepted = %d", finished, notIdempotent, starts, accepted)
+				t.Fatalf("finished=%v notIdempotent=%v: starts = %+v, accepted = %d, all frames = %+v", finished, notIdempotent, starts, accepted, frames)
 			}
 		}
 	}
