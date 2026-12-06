@@ -6,7 +6,7 @@ pkg/core	80	64	80.0000
 pkg/harness	4209	3815	90.6391
 pkg/harness/acp	2314	2066	89.2826
 pkg/harness/bridge	1948	1829	93.8911
-pkg/harness/bridge/bridgetest	800	710	88.7500
+pkg/harness/bridge/bridgetest	800	707	88.3750
 pkg/harness/bridges	48	32	66.6666
 pkg/harness/bridges/internal/syncbridges	102	62	60.7843
 pkg/harness/claudecode	861	793	92.1022
@@ -77,7 +77,7 @@ pkg/internal/zodjson	23	21	91.3043
 pkg/internal/zodlite	385	374	97.1428
 pkg/jsonparser	159	157	98.7421
 pkg/langchain	1545	1395	90.2912
-pkg/llamaindex	58	48	82.7586
+pkg/llamaindex	58	45	77.5862
 pkg/mcp	5999	5414	90.2483
 pkg/middleware	820	748	91.2195
 pkg/modelcatalog	57	50	87.7192
@@ -149,7 +149,7 @@ pkg/providers/stability	76	72	94.7368
 pkg/providers/subquadratic	524	482	91.9847
 pkg/providers/tencent	933	824	88.3172
 pkg/providers/together	502	463	92.2310
-pkg/providers/topaz	892	804	90.1345
+pkg/providers/topaz	892	803	90.0224
 pkg/providers/typesafeai	456	416	91.2280
 pkg/providers/vercel	7	7	100.0000
 pkg/providers/voyage	179	171	95.5307
