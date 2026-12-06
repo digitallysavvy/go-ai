@@ -71,7 +71,7 @@ func pct(c, s int) string { return fmt.Sprintf("%.2f%%", Percent(c, s)) }
 func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []Unmeasured, runInfo string) {
 	stmts, cov := Total(s.Pkgs)
 	fmt.Fprintf(w, "# Coverage baseline\n\n%s\n\n", runInfo)
-	fmt.Fprintf(w, "Profile: merged from the CI shards, mode %s, built with -coverpkg=./pkg/... so a test in one package counts for the code it runs in another. Linux (Go from go.mod) and macOS profiles are merged.\n\n", s.Profile.Mode)
+	fmt.Fprintf(w, "Profile: merged from the CI coverage runs (Linux and macOS, Go from go.mod, without -race, -covermode=set, per-block run counts summed), built with -coverpkg=./pkg/... so a test in one package counts for the code it runs in another.\n\n")
 	fmt.Fprintf(w, "## Module total\n\n- all instrumented code: %d of %d statements covered, %s\n", cov, stmts, pct(cov, stmts))
 	tot, zero := s.ClassTotals()
 	var oStmts, oUnc int
@@ -123,11 +123,11 @@ func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []U
 		}
 		return
 	}
-	fmt.Fprintf(w, "Files in no profile, from the syntax tree (the statement counts are approximate, not go cover's):\n\n- not built on Linux or macOS (for example Windows): %d files, about %d statements. Unmeasurable on these runners.\n- built only without -race (the coverage runs use -race): %d files, about %d statements.\n- built on the runners but in no profile: %d files, about %d statements.\n\n", len(plat), sum(plat), len(tag), sum(tag), len(nop), sum(nop))
+	fmt.Fprintf(w, "Files in no profile, from the syntax tree (the statement counts are approximate, not go cover's):\n\n- not built on Linux or macOS (for example Windows): %d files, about %d statements. Unmeasurable on these runners.\n- built only with -race (the coverage runs do not use it): %d files, about %d statements.\n- built on the runners but in no profile: %d files, about %d statements.\n\n", len(plat), sum(plat), len(tag), sum(tag), len(nop), sum(nop))
 	for _, g := range []struct {
 		t  string
 		us []Unmeasured
-	}{{"Not built on Linux or macOS", plat}, {"Built only without -race", tag}, {"Built but in no profile", nop}} {
+	}{{"Not built on Linux or macOS", plat}, {"Built only with -race", tag}, {"Built but in no profile", nop}} {
 		if len(g.us) == 0 {
 			continue
 		}

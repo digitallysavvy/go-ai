@@ -262,10 +262,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/testlogs"
           echo "go test -timeout $TEST_TIMEOUT per package ($SLOW_TEST_TIMEOUT for the slow ones)"
           status=0
-          xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard.log" || status=1
+          xargs go test -v -race -timeout "$TEST_TIMEOUT" -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard.log" || status=1
           if [ -s "$RUNNER_TEMP/packages-slow.txt" ]; then
-            xargs go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage-slow.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard-slow.log" || status=1
-            if [ -f coverage-slow.out ]; then tail -n +2 coverage-slow.out >> coverage.out; fi
+            xargs go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard-slow.log" || status=1
           fi
           exit "$status"
 
@@ -281,13 +280,6 @@ jobs:
           .github/scripts/kinds-matrix.sh -v -race -timeout "$SLOW_TEST_TIMEOUT" < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds-slow.log" || status=1
           exit "$status"
 
-      - name: Upload coverage profile
-        if: matrix.go == 'mod'
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-profile-${{ matrix.os }}-shard-${{ matrix.shard }}
-          path: coverage.out
-          retention-days: 1
 
       - name: Upload the test logs
         if: failure()
@@ -348,7 +340,7 @@ jobs:
             ai-*|workflow-*|provider-*|telemetry-*|cycleguard-*) TEST_TIMEOUT="$SLOW_TEST_TIMEOUT" ;;
           esac
           echo "go test -timeout $TEST_TIMEOUT"
-          .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out 2>&1 | tee "$RUNNER_TEMP/testlogs/split.log"
+          .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" 2>&1 | tee "$RUNNER_TEMP/testlogs/split.log"
 
       # As in the shards: the rest group's package runs its kind matrix
       # without coverage (the named groups never select it).
@@ -359,13 +351,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/testlogs"
           .github/scripts/test-splits.sh package "${{ matrix.group }}" | .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds.log"
 
-      - name: Upload coverage profile
-        if: matrix.go == 'mod'
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-profile-${{ matrix.os }}-split-${{ matrix.group }}
-          path: coverage.out
-          retention-days: 1
 
       - name: Upload the test logs
         if: failure()
@@ -428,8 +413,8 @@ jobs:
   # TestTSWire wire recordings (some wait for a call timeout, which is 2 minutes
   # under -race) in WIRE_GROUPS groups selected with TSWIRE_PKG, "heavy" (the
   # tests named in PROVIDERS_HEAVY) and "rest" (every other test). The shards-prove job checks the split. The package has
-  # no non-test code, but its tests run the providers, so each group writes a
-  # coverage profile (-coverpkg=./pkg/...) that the coverage job merges.
+  # no non-test code, so there is no coverage profile to merge here (the
+  # coverage runs below cover it).
   test-providers:
     name: Test providers (${{ matrix.go }}, ${{ matrix.group }})${{ matrix.os == 'macos-latest' && ' on macOS' || '' }}
     runs-on: ${{ matrix.os }}
@@ -473,23 +458,16 @@ jobs:
           group="${{ matrix.group }}"
           {
             if [ "$group" = heavy ]; then
-              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out -run "^($PROVIDERS_HEAVY)\$" ./pkg/providers
+              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -run "^($PROVIDERS_HEAVY)\$" ./pkg/providers
             elif [ "$group" = rest ]; then
-              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out -skip "^(TestTSWire|$PROVIDERS_HEAVY)\$" ./pkg/providers
+              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -skip "^(TestTSWire|$PROVIDERS_HEAVY)\$" ./pkg/providers
             else
               TSWIRE_PKG="$(.github/scripts/wire-groups.sh "${group#wire-}" "$WIRE_GROUPS")"
               echo "TSWIRE_PKG=$TSWIRE_PKG"
-              TSWIRE_PKG="$TSWIRE_PKG" go test -v -race -timeout "$TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out -run '^TestTSWire$' ./pkg/providers
+              TSWIRE_PKG="$TSWIRE_PKG" go test -v -race -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
             fi
           } 2>&1 | tee "$RUNNER_TEMP/testlogs/providers.log"
 
-      - name: Upload coverage profile
-        if: matrix.go == 'mod'
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-profile-${{ matrix.os }}-providers-${{ matrix.group }}
-          path: coverage.out
-          retention-days: 1
 
       - name: Upload the test logs
         if: failure()
@@ -544,7 +522,15 @@ jobs:
           esac
           echo "$group: $(wc -l < "$RUNNER_TEMP/packages.txt") packages, go test -timeout $timeout"
           cat "$RUNNER_TEMP/packages.txt"
-          xargs go test -v -count=1 -timeout "$timeout" < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log"
+          # shellcheck disable=SC2046
+          go test -v -count=1 -timeout "$timeout" -covermode=set -coverpkg=./pkg/... -coverprofile=coverage.out $(cat "$RUNNER_TEMP/packages.txt") 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log"
+
+      - name: Upload coverage profile
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-profile-macos-${{ matrix.group }}
+          path: coverage.out
+          retention-days: 1
 
       - name: Upload the test logs
         if: failure()
@@ -555,12 +541,95 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The coverage profiles of Linux: the whole module without -race in the same
+  # 7 groups as the macOS job above, -covermode=set -coverpkg=./pkg/... (a test
+  # counts for the code it runs in other packages; set mode and no race
+  # detector keep the instrumentation cheap, so the time-bounded tests of the
+  # race jobs are not slowed by it). The coverage job merges these profiles and
+  # the macOS ones.
+  test-coverage-linux:
+    name: Coverage run on Linux, without -race (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [shard-0, shard-1, shard-2, shard-3, shard-4, split-packages, providers]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      # The libfx runtime tests boot the real fx-core.wasm (see the test job).
+      - name: Read the fx-core.wasm pin
+        id: fxpin
+        run: |
+          pin=pkg/harness/fx/internal/libfx/pin_gen.go
+          version=$(sed -n 's/^[[:space:]]*Version *= *"\([^"]*\)"/\1/p' "$pin")
+          sha256=$(sed -n 's/^[[:space:]]*WasmSHA256 *= *"\([0-9a-f]*\)"/\1/p' "$pin")
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || ! printf '%s' "$sha256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "could not read the fx-core.wasm pin from $pin" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Cache fx-core.wasm
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-ai/fx/${{ steps.fxpin.outputs.version }}/fx-core.wasm
+          key: fx-wasm-${{ runner.os }}-${{ steps.fxpin.outputs.sha256 }}
+
+      - name: Run the tests without -race
+        env:
+          GOAI_FX_WASM_TEST: '1'
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          module="$(go list -m)"
+          group="${{ matrix.group }}"
+          timeout="$TEST_TIMEOUT"
+          case "$group" in
+            shard-*) go list ./... | grep -v -x "$module/pkg/providers" | .github/scripts/shard-packages.sh "${group#shard-}" "$SHARDS" > "$RUNNER_TEMP/packages.txt" ;;
+            split-packages) .github/scripts/test-splits.sh packages > "$RUNNER_TEMP/packages.txt"; timeout="$SLOW_TEST_TIMEOUT" ;;
+            providers) echo "$module/pkg/providers" > "$RUNNER_TEMP/packages.txt"; timeout="$SLOW_TEST_TIMEOUT" ;;
+          esac
+          echo "$group: $(wc -l < "$RUNNER_TEMP/packages.txt") packages, go test -timeout $timeout"
+          cat "$RUNNER_TEMP/packages.txt"
+          # shellcheck disable=SC2046
+          go test -v -count=1 -timeout "$timeout" -covermode=set -coverpkg=./pkg/... -coverprofile=coverage.out $(cat "$RUNNER_TEMP/packages.txt") 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log"
+
+      - name: Upload coverage profile
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-profile-linux-${{ matrix.group }}
+          path: coverage.out
+          retention-days: 1
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-coverage-linux-${{ matrix.group }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Merges the shards' coverage profiles (the shards share no package; the two
   # halves of a split package report the same blocks, whose counts are added),
   # writes the summary, and publishes the badge from main.
   coverage:
     name: Coverage
-    needs: [base, test, test-split]
+    needs: [base, test-coverage-linux, test-macos-plain]
     # Runs after a failed test job too (so the changed-line report of a ci/**
     # push still appears); the profiles of the failed jobs are then missing, the
     # summary says so, and the badge is published only from a green run.
@@ -591,8 +660,8 @@ jobs:
           path: profiles
 
       # Every profile is built with -coverpkg=./pkg/... (a test counts for the
-      # code it runs in other packages) in atomic mode (-race). The same block
-      # in several profiles has its counts added. scripts/covergate merge.
+      # code it runs in other packages), -covermode=set, without -race. The same
+      # block in several profiles has its counts added. scripts/covergate merge.
       - name: Merge profiles
         run: |
           set -e
@@ -620,8 +689,8 @@ jobs:
       # Coverage of the SDK packages (pkg/...), written to the run's Summary page.
       - name: Coverage summary
         env:
-          TEST_RESULT: ${{ needs.test.result }}
-          SPLIT_RESULT: ${{ needs.test-split.result }}
+          TEST_RESULT: ${{ needs.test-coverage-linux.result }}
+          SPLIT_RESULT: ${{ needs.test-macos-plain.result }}
         run: |
           grep -v -E '/(examples|pkg/testutil|pkg/internal/third_party)/' coverage.out > sdk.cov
           total=$(go tool cover -func=sdk.cov | awk '/^total:/ {print $3}')
@@ -629,7 +698,7 @@ jobs:
             echo "## Test coverage: ${total}"
             echo
             if [ "$TEST_RESULT" != success ] || [ "$SPLIT_RESULT" != success ]; then
-              echo "**Partial: a test job failed (test: $TEST_RESULT, test-split: $SPLIT_RESULT), so its profile is missing.**"
+              echo "**Partial: a test job failed (Linux coverage run: $TEST_RESULT, macOS: $SPLIT_RESULT), so its profile is missing.**"
               echo
             fi
             echo "SDK packages only (pkg/..., excluding test helpers and vendored code)."
@@ -660,7 +729,7 @@ jobs:
 
       # README badge: shields.io reads badges/coverage.json from the `badges` branch.
       - name: Publish coverage badge
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.test-split.result == 'success'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test-coverage-linux.result == 'success' && needs.test-macos-plain.result == 'success'
         continue-on-error: true
         run: |
           pct=$(go tool cover -func=sdk.cov | awk '/^total:/ {sub("%", "", $3); print $3}')
@@ -1039,7 +1108,7 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [base, shards-prove, test, test-split, test-norace, test-providers, test-macos-plain, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
+    needs: [base, shards-prove, test, test-split, test-norace, test-providers, test-macos-plain, test-coverage-linux, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

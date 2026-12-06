@@ -233,6 +233,8 @@ func FindUnmeasured(module string, p *Profile, src *Sources) ([]Unmeasured, erro
 			continue
 		}
 		reason := "in no profile, built on the runners (a package no test binary instrumented?)"
+		// The coverage runs are built without -race. A file that is built
+		// only with -race (or only on another OS) is in no profile.
 		anyRace, anyPlain := false, false
 		for _, e := range ciEnvs {
 			if Built(f, pf, e) {
@@ -246,8 +248,8 @@ func FindUnmeasured(module string, p *Profile, src *Sources) ([]Unmeasured, erro
 		switch {
 		case !anyRace && !anyPlain:
 			reason = "platform-specific: not built on Linux or macOS"
-		case !anyRace:
-			reason = "build tag: built only without -race"
+		case !anyPlain:
+			reason = "build tag: built only with -race"
 		}
 		out = append(out, Unmeasured{f, n, reason})
 	}
