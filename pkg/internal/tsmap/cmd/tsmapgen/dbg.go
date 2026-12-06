@@ -107,3 +107,38 @@ func why(pkg, title string) error {
 	}
 	return nil
 }
+
+// replaystats counts, per reason, the recorded TS-wire tests that the Go
+// replay does not fully run, and the case-file entries it drops.
+func replaystats() error {
+	recs, err := tsmap.ReadRecordings("pkg/providers/testdata/tswire")
+	if err != nil {
+		return err
+	}
+	wire, err := tsmap.WireSuites(".")
+	if err != nil {
+		return err
+	}
+	by := map[string]int{}
+	total := 0
+	for _, e := range recs {
+		w, ok := wire[e.Pkg]
+		if !ok {
+			by["no replay suite for the package"]++
+			continue
+		}
+		total++
+		r := w.NotReplayed(e)
+		if r == "" {
+			r = "replayed"
+		} else if strings.HasPrefix(r, "unsupported call") {
+			r = "unsupported call"
+		}
+		by[r]++
+	}
+	fmt.Println("recorded tests:", len(recs), "of packages with a suite:", total)
+	for k, v := range by {
+		fmt.Printf("  %5d %s\n", v, k)
+	}
+	return nil
+}

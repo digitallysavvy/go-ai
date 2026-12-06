@@ -565,3 +565,64 @@ func TestDiffRows(t *testing.T) {
 		t.Fatalf("output:\n%s", b.String())
 	}
 }
+
+func TestCiteNeedsAUniqueTitleAndIgnoresReplacementComments(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "pkg/providers/zai/a_test.go", `package zai
+
+import "testing"
+
+// Ports zai-chat.test.ts.
+func TestRepeated(t *testing.T) {
+	t.Run("should prune all tool calls and results", func(t *testing.T) {})
+	t.Run("should keep every message of the unique case", func(t *testing.T) {})
+}
+
+// This test replaces the TS case "should send the temperature setting to the endpoint" and asserts the opposite.
+func TestReplacement(t *testing.T) {}
+`)
+	row := func(ct string) Row {
+		return Row{Key: Key("packages/zai/src/zai-chat.test.ts", ct, 1), Path: "packages/zai/src/zai-chat.test.ts", ChainTitle: ct}
+	}
+	rows := []Row{
+		row("A > should prune all tool calls and results"), // the same title in two describes
+		row("B > should prune all tool calls and results"),
+		row("A > should keep every message of the unique case"),
+		row("A > should send the temperature setting to the endpoint"),
+	}
+	out, err := Build(BuildInput{Rows: rows, GoRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out[0].Status != StatusMissing || out[1].Status != StatusMissing {
+		t.Errorf("a title that repeats in the TS file must not be matched by name: %+v %+v", out[0], out[1])
+	}
+	if out[2].Status != StatusCovered || out[2].How != HowCite {
+		t.Errorf("the unique title: %+v", out[2])
+	}
+	if out[3].Status != StatusMissing {
+		t.Errorf("a comment that says the Go test replaces the TS case is not a citation: %+v", out[3])
+	}
+}
+
+func TestEvalMeasuresPrecisionAndRecall(t *testing.T) {
+	rows := []Row{
+		{Key: "k1", Status: StatusCovered, How: "cite", ChainTitle: "x"},
+		{Key: "k2", Status: StatusCovered, How: "cite", ChainTitle: "y"},
+		{Key: "k3", Status: StatusCovered, How: "title", ChainTitle: "z"},
+		{Key: "k4", Status: StatusNA, How: "path", ChainTitle: "w"},
+		{Key: "k5", Status: StatusMissing, ChainTitle: "v"},
+	}
+	sample := ParseSample([]byte("#header\n" +
+		"cite\ts\t1\tk1\tp\t1\tx\tcovered\tr\thow\tid\tC\te\n" +
+		"cite\ts\t1\tk2\tp\t1\ty\tcovered\tr\thow\tid\tP\te\n" +
+		"title\ts\t1\tk3\tp\t1\tz\tcovered\tr\thow\tid\tC\te\n" +
+		"missing\ts\t1\tk4\tp\t1\tw\tmissing\t\t\tid\tb-vend\te\n" +
+		"missing\ts\t1\tk5\tp\t1\tv\tmissing\t\t\tid\ta\te\n"))
+	out := Eval(rows, sample)
+	for _, want := range []string{"cite                 1 /   2 =  50.0%", "title                1 /   1 = 100.0%", "judged n/a (b, b-int, b-vend) 1, now n/a 1", "judged covered-uncited (a) 1, now covered 0"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Eval output lacks %q:\n%s", want, out)
+		}
+	}
+}

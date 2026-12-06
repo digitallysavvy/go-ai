@@ -45,6 +45,8 @@ func main() {
 		err = allowInit(len(os.Args) > 2 && os.Args[2] == "-force")
 	case "eval":
 		err = evalSample(os.Args[2])
+	case "replaystats":
+		err = replaystats()
 	case "why":
 		err = why(os.Args[2], os.Args[3])
 	case "oldstats":
