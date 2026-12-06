@@ -1239,45 +1239,73 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 // (once per tool call; ctx never ends: an abort is the tool's own business, as
 // it was).
 func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (v any, failure *hostToolFailure) {
-	// The tool's error is the caller's: what the turn needs from it (is it the
-	// write-protection error, does it carry a rich result, its text) is read in
-	// the same guarded run, never later under the session's lock (an Is, As,
-	// Unwrap or Error of it that panics or ends the goroutine is the tool's
-	// failure, like a panic of the tool).
-	// The write-protection decision fails closed: it is made first and alone, and
-	// when reading the error faults before it is made (an Is, As or Unwrap of the
-	// caller's error that panics or ends the goroutine) the call counts as a
-	// protection violation, with a fixed text that holds no caller value.
+	// The tool itself runs isolated and is waited for (an abort is its own business).
 	var returned error
-	decided := false
-	f := guard.CallIsolated(context.Background(), "host tool", func() {
-		var err error
-		v, err = impl(ctx, value)
-		if err != nil {
-			returned = err
-			failure = &hostToolFailure{err: err}
-			describeHostToolError(failure, &decided)
-		}
-	}, nil)
-	if f != nil {
-		if returned != nil {
-			if !decided {
-				return nil, &hostToolFailure{err: errToolErrorUninspectable, text: errToolErrorUninspectable.Error(), protected: true}
-			}
-			if failure.rich == nil && failure.text == "" { // decided, but the text could not be read
-				failure.text = errToolErrorUninspectable.Error()
-			}
-			return nil, failure
-		}
+	if f := guard.CallIsolated(context.Background(), "host tool", func() { v, returned = impl(ctx, value) }, nil); f != nil {
 		err := callerFaultError("host tool", f)
 		return nil, &hostToolFailure{err: err, text: err.Error()}
 	}
-	return v, failure
+	if returned == nil {
+		return v, nil
+	}
+	return nil, inspectHostToolError(ctx, returned)
+}
+
+// inspectHostToolError reads the error the caller's tool returned (Is, As,
+// Unwrap, Error: caller code) in its own isolated run, which waits on the TURN's
+// context: an Is that blocks, or an Unwrap that returns itself, ends with the
+// turn instead of holding it for good. The write-protection decision fails
+// closed: it is made first and alone, and when the read ends before it is made
+// (a fault of any kind, or the turn's context ending) the call counts as a
+// protection violation, with a fixed text that holds no caller value. A helper
+// the turn's end left behind may still be running: it publishes only under
+// st.mu, and the result is read only under st.mu.
+func inspectHostToolError(ctx context.Context, err error) *hostToolFailure {
+	st := &hostToolInspection{}
+	f := guard.CallIsolated(ctx, "host tool error", func() {
+		protected := errors.Is(err, harnessutil.ErrWriteProtectionViolation)
+		st.mu.Lock()
+		st.decided, st.protected = true, protected
+		st.mu.Unlock()
+		var rich *libfx.ToolResultError
+		var text string
+		if errors.As(err, &rich) {
+			st.mu.Lock()
+			st.rich, st.textRead = rich, true
+			st.mu.Unlock()
+			return
+		}
+		text = err.Error()
+		st.mu.Lock()
+		st.text, st.textRead = text, true
+		st.mu.Unlock()
+	}, nil)
+	_ = f // a fault or a cancel: what the helper published before it is all there is
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if !st.decided {
+		return &hostToolFailure{err: errToolErrorUninspectable, text: errToolErrorUninspectable.Error(), protected: true}
+	}
+	out := &hostToolFailure{err: err, protected: st.protected, rich: st.rich, text: st.text}
+	if !st.textRead {
+		out.text = errToolErrorUninspectable.Error()
+	}
+	return out
+}
+
+// hostToolInspection is what the read of a tool error published so far.
+type hostToolInspection struct {
+	mu        sync.Mutex
+	decided   bool
+	textRead  bool
+	protected bool
+	rich      *libfx.ToolResultError
+	text      string
 }
 
 // errToolErrorUninspectable is the turn's error for a host tool whose error
-// could not be read (its Is, As, Unwrap or Error faulted): it is treated as a
-// write-protection violation.
+// could not be read (its Is, As, Unwrap or Error faulted, or the turn ended while
+// it read): it is treated as a write-protection violation.
 var errToolErrorUninspectable = errors.New("the host tool's error could not be inspected: it is treated as a write-protection violation")
 
 // hostToolFailure is a failed host tool: its error and what the turn reads of it.
@@ -1286,20 +1314,6 @@ type hostToolFailure struct {
 	text      string                 // err.Error(), when there is no rich result
 	rich      *libfx.ToolResultError // a failure carrying a rich result (TS error.toolResult)
 	protected bool                   // a write landed in a protected location
-}
-
-// describeHostToolError reads the caller's error (inside the tool's guarded run):
-// the protection decision first, alone; decided is set once it is made.
-func describeHostToolError(out *hostToolFailure, decided *bool) {
-	protected := errors.Is(out.err, harnessutil.ErrWriteProtectionViolation)
-	out.protected = protected
-	*decided = true
-	var rich *libfx.ToolResultError
-	if errors.As(out.err, &rich) {
-		out.rich = rich
-	} else {
-		out.text = out.err.Error()
-	}
 }
 
 // callerFault marks the error of a caller function that panicked or ended

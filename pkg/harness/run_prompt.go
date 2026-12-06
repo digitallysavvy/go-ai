@@ -936,7 +936,7 @@ func (d *turnDriver) run(exited chan struct{}) {
 		// A harness `error` part already logged itself ("harness stream
 		// error"); the caller's own cancellation is not a malfunction. Every
 		// other failure is "harness turn failed" (TS run-prompt.ts catch).
-		if !d.streamErrorLogged && (d.ctx.Err() == nil || !errors.Is(turnErr, d.ctx.Err())) {
+		if !d.streamErrorLogged && !d.endedByOwnCancel(turnErr) {
 			d.logError("harness turn failed", turnErr)
 		}
 		d.settleFailure(turnErr)
@@ -2253,6 +2253,36 @@ func (d *turnDriver) releasePendingStopBoundary() {
 // decision is pending. Correctness never depended on this — DoSuspendTurn
 // (not this driver) is what actually freezes the adapter's cursor — it is
 // purely the replay-safety optimization CheckpointPinner's own doc describes.
+// ownCancelReadBound bounds the read of an error that ended a cancelled turn.
+const ownCancelReadBound = 5 * time.Second
+
+// endedByOwnCancel reports whether err is the end of the turn's own cancelled
+// context (such an error is not logged as a malfunction). err may be the caller
+// adapter's: the read (errors.Is calls its Is and Unwrap) runs isolated and is
+// bounded, and a fault, a Goexit or a read that does not end counts as "not the
+// turn's own cancel", so the error is logged and the turn settles with it.
+func (d *turnDriver) endedByOwnCancel(err error) bool {
+	ctxErr := d.ctx.Err()
+	if ctxErr == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), ownCancelReadBound)
+	defer cancel()
+	own := false
+	var mu sync.Mutex
+	if f := guard.CallIsolated(ctx, "turn error check", func() {
+		v := errors.Is(err, ctxErr)
+		mu.Lock()
+		own = v
+		mu.Unlock()
+	}, nil); f != nil {
+		return false
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return own
+}
+
 func (d *turnDriver) suspendOrFinishNow(finishReason FinishReason) {
 	suspended := false
 	if d.in.OnStopConditionMet != nil {
@@ -2260,7 +2290,7 @@ func (d *turnDriver) suspendOrFinishNow(finishReason FinishReason) {
 			// TS awaits onStopConditionMet inside the turn's try block: a
 			// failed suspension fails the turn ("harness turn failed").
 			_ = d.joinOutstandingExecutions()
-			if d.ctx.Err() == nil || !errors.Is(err, d.ctx.Err()) {
+			if !d.endedByOwnCancel(err) {
 				d.logError("harness turn failed", err)
 			}
 			d.settleFailure(err)

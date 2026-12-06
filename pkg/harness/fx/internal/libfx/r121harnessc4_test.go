@@ -152,3 +152,42 @@ func TestR121harnessC4CallerErrorMatrix(t *testing.T) {
 	}
 	faultcell.RunAll(t, cells)
 }
+
+// A caller tool error whose Error blocks holds the failed tool call only until
+// the call's context ends: executeHostTool returns at once with a message.
+func TestR121harnessL2BlockedToolErrorIsReleasedByContext(t *testing.T) {
+	snap := gosnap.Take()
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	a := &Agent{tools: map[string]Tool{"t": {Name: "t", Execute: func(context.Context, json.RawMessage) (any, error) {
+		return nil, r121blockErr{entered, release}
+	}}}}
+	turn := newBareTurn()
+	turn.agent = a
+	a.active = turn
+	ctx, cancel := context.WithCancel(context.Background())
+	got := make(chan ToolResult, 1)
+	go func() {
+		res, _ := a.executeHostTool(ctx, "t", json.RawMessage("{}"), "c")
+		got <- res
+	}()
+	<-entered
+	cancel()
+	res := <-got
+	if !res.IsError || res.Content == "" {
+		t.Fatalf("result = %+v", res)
+	}
+	close(release)
+	snap.Settled(t)
+}
+
+type r121blockErr struct{ entered, release chan struct{} }
+
+func (e r121blockErr) Error() string {
+	select {
+	case e.entered <- struct{}{}:
+	default:
+	}
+	<-e.release
+	return "blocked"
+}

@@ -437,15 +437,29 @@ func (e *Engine) handleCoreRequest(msg rpcMessage) {
 		ctx, release := e.inst.newEffect()
 		res, err := e.executeTool(ctx, p.Name, p.Input, p.ToolCallID)
 		aborted := ctx.Err() != nil
-		release()
 		if err != nil {
-			// The error is the caller's: its Error that panics or ends its goroutine
-			// is the failure of this tool call, not of the request goroutine.
+			// The error is the caller's: its Error that panics, ends its goroutine
+			// or blocks is the failure of this tool call, not of the request
+			// goroutine. The read is isolated and waits on the effect's context (an
+			// abort ends it; read before release); a helper left behind publishes
+			// only under mu.
 			res = ToolResult{IsError: true}
-			if f := guard.CallIsolated(context.Background(), "fx runtime: host tool error", func() { res.Content = err.Error() }, nil); f != nil || res.Content == "" {
+			var mu sync.Mutex
+			text := ""
+			_ = guard.CallIsolated(ctx, "fx runtime: host tool error", func() {
+				t := err.Error()
+				mu.Lock()
+				text = t
+				mu.Unlock()
+			}, nil)
+			mu.Lock()
+			res.Content = text
+			mu.Unlock()
+			if res.Content == "" {
 				res.Content = fmt.Sprintf("Tool %s failed without a message", p.Name)
 			}
 		}
+		release()
 		if res.Cancelled || aborted {
 			return
 		}

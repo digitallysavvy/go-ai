@@ -247,9 +247,10 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 	timedOut := false
 	select {
 	case result = <-waited:
-		var wf *guard.Fault
-		if errors.As(result.err, &wf) {
-			// the sandbox's Wait faulted: nothing reaps the process, stop it
+		// The Wait error is the caller sandbox's: reading it (As, Is, Unwrap) runs
+		// caller code, so it is read once, isolated; a fault of that read is read
+		// as a Wait that faulted (the process is stopped, the error is fixed text).
+		if waitFault, readFault, _ := readWaitError(ctx, result.err); waitFault || readFault {
 			_ = proc.Kill()
 		}
 	case <-faulted:
@@ -300,10 +301,36 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 	switch {
 	case timedOut:
 		exitCode = TimeoutExitCode
-	case result.err != nil && !errors.Is(result.err, context.DeadlineExceeded) && !errors.Is(result.err, context.Canceled):
-		return Output{}, result.err
+	case result.err != nil:
+		if _, readFault, benign := readWaitError(ctx, result.err); readFault {
+			return Output{}, errWaitErrorUnreadable
+		} else if !benign {
+			return Output{}, result.err
+		}
 	}
 	return Output{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: exitCode}, nil
+}
+
+// errWaitErrorUnreadable is the tool's error when the error of the sandbox's
+// Wait could not be read (its As, Is or Unwrap panicked or ended its goroutine).
+var errWaitErrorUnreadable = errors.New("bash: the sandbox's Wait error could not be inspected")
+
+// readWaitError reads the sandbox's Wait error, which is caller code's: whether
+// it is the SDK's own guard fault (waitFault), and whether it is a context end
+// (benign). It runs isolated (once per command); readFault says the read itself
+// faulted.
+func readWaitError(ctx context.Context, err error) (waitFault, readFault, benign bool) {
+	if err == nil {
+		return false, false, false
+	}
+	if f := guard.CallIsolated(ctx, "sandbox Wait error", func() {
+		var wf *guard.Fault
+		waitFault = errors.As(err, &wf)
+		benign = errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+	}, nil); f != nil {
+		return false, true, false
+	}
+	return waitFault, false, benign
 }
 
 func closeIfCloser(r io.Reader) {
