@@ -389,91 +389,77 @@ func TestTSHTTPTransportSendsCustomHeadersWithAllRequests(t *testing.T) {
 
 // TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should deduplicate OAuth refresh when inbound SSE and initialize both get 401
 func TestTSHTTPTransportDeduplicatesOAuthRefreshOnInboundSSEAndInitialize(t *testing.T) {
-	provider := newFakeOAuthProvider()
-	provider.clientInfo = &OAuthClientInformation{ClientID: "test-client"}
-	provider.tokens = &OAuthTokens{
-		AccessToken: "expired-access-token", RefreshToken: "rotating-refresh-token",
-		Issuer: "http://localhost:4000", AuthorizationServer: "http://localhost:4000/", TokenEndpoint: "http://localhost:4000/token",
-	}
-	gate := make(chan struct{})
-	var mu sync.Mutex
-	refreshes := 0
-	seen401 := map[string]bool{}
-	both401 := make(chan struct{})
-	f := &tsFetch{}
-	f.fn = func(req *http.Request, c tsFetchCall) (*http.Response, error) {
-		switch {
-		case req.URL.Path == "/mcp":
-			if req.Header.Get("Authorization") == "Bearer expired-access-token" {
-				mu.Lock()
-				seen401[c.Method] = true
-				if seen401["GET"] && seen401["POST"] {
-					select {
-					case <-both401:
-					default:
-						close(both401)
-					}
-				}
-				mu.Unlock()
-				return tsResp(401, "", "", "WWW-Authenticate", `Bearer resource_metadata="http://localhost:4000/.well-known/oauth-protected-resource"`), nil
-			}
-			if c.Method == http.MethodGet {
-				return tsResp(405, "", ""), nil
-			}
-			if strings.Contains(c.Body, "notifications/initialized") {
-				return tsResp(202, "", ""), nil
-			}
-			return tsJSONRPCResp(c.rpcID(), `{"protocolVersion":"`+LatestLegacyProtocolVersion+`","capabilities":{},"serverInfo":{"name":"test-server","version":"1.0.0"}}`), nil
-		case strings.HasSuffix(req.URL.Path, "/.well-known/oauth-protected-resource"):
-			return jsonResponse(200, `{"resource":"http://localhost:4000/mcp","authorization_servers":["http://localhost:4000"]}`), nil
-		case strings.HasSuffix(req.URL.Path, "/.well-known/oauth-authorization-server"):
-			return jsonResponse(200, `{"issuer":"http://localhost:4000","authorization_endpoint":"http://localhost:4000/authorize","token_endpoint":"http://localhost:4000/token","response_types_supported":["code"],"code_challenge_methods_supported":["S256"],"grant_types_supported":["refresh_token"],"token_endpoint_auth_methods_supported":["none"]}`), nil
-		case req.URL.Path == "/token":
-			mu.Lock()
-			refreshes++
-			n := refreshes
-			mu.Unlock()
-			<-gate
-			return jsonResponse(200, `{"access_token":"refreshed-access-token-`+string(rune('0'+n))+`","token_type":"Bearer","refresh_token":"rotating-refresh-token-`+string(rune('0'+n))+`"}`), nil
+	// The synctest bubble makes the TS ordering exact: Wait returns once every
+	// goroutine is blocked, i.e. both requests got their 401 and joined the
+	// refresh that is held on the gate.
+	synctest.Test(t, func(t *testing.T) {
+		provider := newFakeOAuthProvider()
+		provider.clientInfo = &OAuthClientInformation{ClientID: "test-client"}
+		provider.tokens = &OAuthTokens{
+			AccessToken: "expired-access-token", RefreshToken: "rotating-refresh-token",
+			Issuer: "http://localhost:4000", AuthorizationServer: "http://localhost:4000/", TokenEndpoint: "http://localhost:4000/token",
 		}
-		return tsResp(404, "", ""), nil
-	}
-	tr := NewHTTPTransport(HTTPTransportConfig{
-		URL: "http://localhost:4000/mcp", InitialProtocolVersion: LatestLegacyProtocolVersion,
-		HTTPClient: f.client(), AuthHTTPClient: f.client(), AuthProvider: provider,
-	})
-	client := NewMCPClient(tr, MCPClientConfig{ProtocolVersionDiscovery: tsNoDiscovery()})
-	done := make(chan error, 1)
-	go func() { done <- client.Connect(t.Context()) }()
-	<-both401
-	// Both 401s are in; the refresh request they share is still blocked.
-	for {
+		gate := make(chan struct{})
+		var mu sync.Mutex
+		refreshes := 0
+		seen401 := map[string]bool{}
+		f := &tsFetch{}
+		f.fn = func(req *http.Request, c tsFetchCall) (*http.Response, error) {
+			switch {
+			case req.URL.Path == "/mcp":
+				if req.Header.Get("Authorization") == "Bearer expired-access-token" {
+					mu.Lock()
+					seen401[c.Method] = true
+					mu.Unlock()
+					return tsResp(401, "", "", "WWW-Authenticate", `Bearer resource_metadata="http://localhost:4000/.well-known/oauth-protected-resource"`), nil
+				}
+				if c.Method == http.MethodGet {
+					return tsResp(405, "", ""), nil
+				}
+				if strings.Contains(c.Body, "notifications/initialized") {
+					return tsResp(202, "", ""), nil
+				}
+				return tsJSONRPCResp(c.rpcID(), `{"protocolVersion":"`+LatestLegacyProtocolVersion+`","capabilities":{},"serverInfo":{"name":"test-server","version":"1.0.0"}}`), nil
+			case strings.HasSuffix(req.URL.Path, "/.well-known/oauth-protected-resource"):
+				return jsonResponse(200, `{"resource":"http://localhost:4000/mcp","authorization_servers":["http://localhost:4000"]}`), nil
+			case strings.HasSuffix(req.URL.Path, "/.well-known/oauth-authorization-server"):
+				return jsonResponse(200, `{"issuer":"http://localhost:4000","authorization_endpoint":"http://localhost:4000/authorize","token_endpoint":"http://localhost:4000/token","response_types_supported":["code"],"code_challenge_methods_supported":["S256"],"grant_types_supported":["refresh_token"],"token_endpoint_auth_methods_supported":["none"]}`), nil
+			case req.URL.Path == "/token":
+				mu.Lock()
+				refreshes++
+				n := refreshes
+				mu.Unlock()
+				<-gate
+				return jsonResponse(200, `{"access_token":"refreshed-access-token-`+string(rune('0'+n))+`","token_type":"Bearer","refresh_token":"rotating-refresh-token-`+string(rune('0'+n))+`"}`), nil
+			}
+			return tsResp(404, "", ""), nil
+		}
+		tr := NewHTTPTransport(HTTPTransportConfig{
+			URL: "http://localhost:4000/mcp", InitialProtocolVersion: LatestLegacyProtocolVersion,
+			HTTPClient: f.client(), AuthHTTPClient: f.client(), AuthProvider: provider,
+		})
+		client := NewMCPClient(tr, MCPClientConfig{ProtocolVersionDiscovery: tsNoDiscovery()})
+		done := make(chan error, 1)
+		go func() { done <- client.Connect(t.Context()) }()
+		synctest.Wait()
 		mu.Lock()
 		n := refreshes
 		mu.Unlock()
-		if n >= 1 {
-			if n != 1 {
-				t.Fatalf("refresh requests while blocked = %d, want 1", n)
-			}
-			break
+		if n != 1 || !(seen401["GET"] && seen401["POST"]) {
+			t.Fatalf("with both 401s in and the refresh held: refresh requests = %d (401 on GET %v, POST %v), want 1", n, seen401["GET"], seen401["POST"])
 		}
-		select {
-		case err := <-done:
-			t.Fatalf("Connect ended before the shared refresh was requested: %v", err)
-		default:
+		close(gate)
+		if err := <-done; err != nil {
+			t.Fatal(err)
 		}
-		runtimeGosched()
-	}
-	close(gate)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	_ = client.Close()
-	mu.Lock()
-	defer mu.Unlock()
-	if refreshes != 1 {
-		t.Fatalf("refresh requests = %d, want 1", refreshes)
-	}
+		_ = client.Close()
+		tsSettle()
+		mu.Lock()
+		defer mu.Unlock()
+		if refreshes != 1 {
+			t.Fatalf("refresh requests = %d, want 1", refreshes)
+		}
+	})
 }
 
 // TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > redirect option > should pass redirect: error to POST fetch on send()
