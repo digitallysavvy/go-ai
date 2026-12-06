@@ -95,8 +95,18 @@ type Config struct {
 	// Defaults to "openai.chat".
 	ChatProviderName string
 
+	// Query contains query parameters added to the URL of every model request
+	// (TS openai-compatible `queryParams`, one setting for chat, completion,
+	// embedding and image URLs; here also the Responses model, which is the
+	// default language model, and the audio models). A per-kind field below
+	// (ChatQuery, CompletionQuery, EmbeddingQuery, ImageQuery, AudioQuery,
+	// ResponsesQuery) extends it key by key: for a key set in both, the
+	// per-kind value wins. The query is written with its keys sorted (TS keeps
+	// insertion order, which a Go map cannot).
+	Query map[string]string
+
 	// ChatQuery contains query parameters added to Chat Completions requests
-	// (Azure api-version).
+	// (Azure api-version); see Query for how it combines with the general one.
 	ChatQuery map[string]string
 
 	// AudioQuery contains query parameters added to speech and transcription
@@ -393,16 +403,7 @@ func (p *Provider) responsesProviderName() string {
 	return "openai.responses"
 }
 
-func (p *Provider) responsesQuery() map[string]string {
-	if len(p.config.ResponsesQuery) == 0 {
-		return nil
-	}
-	query := make(map[string]string, len(p.config.ResponsesQuery))
-	for k, v := range p.config.ResponsesQuery {
-		query[k] = v
-	}
-	return query
-}
+func (p *Provider) responsesQuery() map[string]string { return p.query(p.config.ResponsesQuery) }
 
 func (p *Provider) responsesProviderOptionsName() string {
 	if p.config.ResponsesProviderOptionsName != "" {
@@ -424,16 +425,7 @@ func (p *Provider) completionProviderName() string {
 	return "openai.completion"
 }
 
-func (p *Provider) completionQuery() map[string]string {
-	if len(p.config.CompletionQuery) == 0 {
-		return nil
-	}
-	query := make(map[string]string, len(p.config.CompletionQuery))
-	for k, v := range p.config.CompletionQuery {
-		query[k] = v
-	}
-	return query
-}
+func (p *Provider) completionQuery() map[string]string { return p.query(p.config.CompletionQuery) }
 
 func (p *Provider) completionProviderOptionsName() string {
 	if p.config.CompletionProviderOptionsName != "" {
@@ -597,4 +589,20 @@ func (p *Provider) apiError(name string, err error) (*providererrors.ProviderErr
 		return p.config.CompatErrorStructure(name, err)
 	}
 	return nil, false
+}
+
+// query is the query of one model kind: the general Query with the per-kind
+// one over it, key by key. nil when both are empty. The result is a copy.
+func (p *Provider) query(kind map[string]string) map[string]string {
+	if len(p.config.Query) == 0 && len(kind) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(p.config.Query)+len(kind))
+	for k, v := range p.config.Query {
+		out[k] = v
+	}
+	for k, v := range kind {
+		out[k] = v
+	}
+	return out
 }

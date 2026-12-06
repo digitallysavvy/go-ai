@@ -143,7 +143,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	resp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
 		Method:           http.MethodPost,
 		Path:             "/chat/completions",
-		Query:            m.provider.config.ChatQuery,
+		Query:            m.provider.query(m.provider.config.ChatQuery),
 		Body:             reqBody,
 		Headers:          opts.Headers,
 		ValidateResponse: providerutils.ChatResponseValidator(m.Provider(), m.responseKind()),
@@ -288,7 +288,7 @@ func (m *LanguageModel) openChatStream(ctx context.Context, opts *provider.Gener
 	httpResp, err := m.provider.client.DoStream(ctx, internalhttp.Request{
 		Method:  http.MethodPost,
 		Path:    "/chat/completions",
-		Query:   m.provider.config.ChatQuery,
+		Query:   m.provider.query(m.provider.config.ChatQuery),
 		Body:    reqBody,
 		Headers: internalhttp.MergeHeaders(map[string]string{"Accept": "text/event-stream"}, opts.Headers),
 	})
@@ -322,8 +322,8 @@ func (m *LanguageModel) chatRequestURL() string {
 		return ""
 	}
 	u := m.provider.config.BaseURL + "/chat/completions"
-	if len(m.provider.config.ChatQuery) > 0 {
-		u += "?" + internalhttp.EncodeQuery(m.provider.config.ChatQuery)
+	if q := m.provider.query(m.provider.config.ChatQuery); len(q) > 0 {
+		u += "?" + internalhttp.EncodeQuery(q)
 	}
 	return u
 }

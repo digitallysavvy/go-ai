@@ -42,6 +42,10 @@ func TestTSConnectToWebSocketAlreadyAbortedOpensNoSocket(t *testing.T) {
 	if conn != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("Dial = %v, %v; want no connection and a context error", conn, err)
 	}
+	// TS onAbort receives the abort reason ('early').
+	if !errors.Is(err, cause) {
+		t.Fatalf("err = %v does not carry the context's cause", err)
+	}
 	if n := handshakes.Load(); n != 0 {
 		t.Fatalf("server saw %d handshakes, want 0", n)
 	}

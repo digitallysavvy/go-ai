@@ -107,10 +107,24 @@ func Dial(ctx context.Context, rawURL string, opts DialOptions) (*websocket.Conn
 		conn, err = wsConfig.DialContext(ctx)
 	}
 	if err != nil {
-		return nil, redactDialError(rawURL, err)
+		err = redactDialError(rawURL, err)
+		// TS onAbort(abortSignal.reason): a context that was ended WITH a cause
+		// reports that cause, errors.Is-able, on top of the dial failure.
+		if cause := context.Cause(ctx); ctx.Err() != nil && cause != nil && cause != ctx.Err() { //nolint:errorlint // identity of the context's own error
+			err = &dialAbortError{err: err, cause: cause}
+		}
+		return nil, err
 	}
 	return conn, nil
 }
+
+// dialAbortError is a dial failure of a context ended with a cause. Its text
+// is the dial failure's (the cause is the caller's value, never formatted
+// here); errors.Is / As reach both.
+type dialAbortError struct{ err, cause error }
+
+func (e *dialAbortError) Error() string   { return e.err.Error() }
+func (e *dialAbortError) Unwrap() []error { return []error{e.err, e.cause} }
 
 // redactDialError strips the query string and any embedded userinfo
 // (user:password@ or a bare token before the @) from rawURL before folding

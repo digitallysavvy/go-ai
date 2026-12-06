@@ -80,7 +80,7 @@ func (m *ImageModel) doCompat(ctx context.Context, opts *provider.ImageGenerateO
 			ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaCompatImage),
 			Method:           http.MethodPost,
 			Path:             "/images/edits",
-			Query:            m.provider.config.ImageQuery,
+			Query:            m.provider.query(m.provider.config.ImageQuery),
 			Headers:          internalhttp.MergeHeaders(opts.Headers, map[string]string{"Content-Type": contentType}),
 			Body:             body,
 		}, &response)
@@ -102,7 +102,7 @@ func (m *ImageModel) doCompat(ctx context.Context, opts *provider.ImageGenerateO
 			ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaCompatImage),
 			Method:           http.MethodPost,
 			Path:             "/images/generations",
-			Query:            m.provider.config.ImageQuery,
+			Query:            m.provider.query(m.provider.config.ImageQuery),
 			Body:             body,
 			Headers:          opts.Headers,
 		}, &response)
