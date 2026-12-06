@@ -413,34 +413,26 @@ func (a *Agent) executeHostTool(ctx context.Context, name string, input json.Raw
 			res.IsError = true
 			// The error is the caller's tool's: an As, Unwrap or Error of it that
 			// panics, ends its goroutine or blocks is this tool's failure, not the
-			// end of the engine's request goroutine. The read is isolated and waits
-			// on the tool's context (the turn's cancel ends it); a helper left
-			// behind publishes only under mu. Once per failed tool call.
-			var mu sync.Mutex
-			var content string
-			var rich, done bool
-			_ = guard.CallIsolated(tctx, "fx runtime: host tool error", func() {
-				var c string
-				var r bool
-				var typed *ToolResultError
-				if errors.As(err, &typed) {
-					var cerr error
-					c, r, cerr = hostToolContent(typed.Result)
-					if cerr != nil {
-						c, r = err.Error(), false
-					}
-				} else {
-					c = err.Error()
-				}
-				mu.Lock()
-				content, rich, done = c, r, true
-				mu.Unlock()
-			}, nil)
-			mu.Lock()
-			if done {
-				res.Content, res.Rich = content, rich
+			// end of the engine's request goroutine. One guard.Inspect on the tool's
+			// context (the turn's cancel ends it); a fault leaves the content empty
+			// and the "failed without a message" fallback follows.
+			type toolErrRead struct {
+				content string
+				rich    bool
 			}
-			mu.Unlock()
+			if c, f := guard.Inspect(tctx, "fx runtime: host tool error", err, func(e error) toolErrRead {
+				var typed *ToolResultError
+				if errors.As(e, &typed) {
+					content, rich, cerr := hostToolContent(typed.Result)
+					if cerr != nil {
+						return toolErrRead{e.Error(), false}
+					}
+					return toolErrRead{content, rich}
+				}
+				return toolErrRead{e.Error(), false}
+			}); f == nil {
+				res.Content, res.Rich = c.content, c.rich
+			}
 		default:
 			content, rich, cerr := hostToolContent(value)
 			if cerr != nil {

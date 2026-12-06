@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
 	"strings"
 	"sync"
@@ -667,7 +668,7 @@ func TestTerminalRendererCtrlCAtExitPromptDoesNotInterruptCompletedStream(t *tes
 		done <- err
 	}()
 
-	<-out.seen
+	testwait.Wait(t, out.seen)
 	if n := out.active.Load(); n != 0 {
 		t.Fatalf("%d stream key reads were still in flight when the Done frame was painted", n)
 	}

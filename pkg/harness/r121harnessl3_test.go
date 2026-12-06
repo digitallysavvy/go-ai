@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
 	"github.com/digitallysavvy/go-ai/pkg/internal/faultcell"
 	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/internal/panicvals"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 )
 
 type r121isErr struct {

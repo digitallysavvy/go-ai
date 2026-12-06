@@ -2,7 +2,7 @@ package bridge
 
 import (
 	"fmt"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"runtime"
 	"sync"
 	"sync/atomic"

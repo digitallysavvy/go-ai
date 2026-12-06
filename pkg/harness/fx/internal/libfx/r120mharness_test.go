@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
 	"net/http"
 	"runtime"

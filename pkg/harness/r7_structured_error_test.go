@@ -3,7 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"

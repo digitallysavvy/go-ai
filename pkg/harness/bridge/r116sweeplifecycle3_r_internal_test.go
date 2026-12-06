@@ -2,7 +2,7 @@ package bridge
 
 import (
 	"context"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"sync"
 	"sync/atomic"
 	"testing"

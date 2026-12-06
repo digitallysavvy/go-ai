@@ -2,7 +2,7 @@ package libfx
 
 import (
 	"errors"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"net/http"
 	"runtime"
 	"testing"

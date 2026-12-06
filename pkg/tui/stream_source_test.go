@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
 	"runtime"
 	"sync"
@@ -174,7 +175,7 @@ func TestStreamRenderSourceCloseBoundedWhenStreamNextNeverReturns(t *testing.T) 
 		close(nextStarted)
 		_, _ = src.Next(context.Background())
 	}()
-	<-nextStarted
+	testwait.Wait(t, nextStarted)
 	time.Sleep(10 * time.Millisecond) // let the pump actually call stream.Next()
 
 	done := make(chan struct{})

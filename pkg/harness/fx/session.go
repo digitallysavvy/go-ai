@@ -1252,55 +1252,33 @@ func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, er
 }
 
 // inspectHostToolError reads the error the caller's tool returned (Is, As,
-// Unwrap, Error: caller code) in its own isolated run, which waits on the TURN's
+// Unwrap, Error: caller code) through guard.Inspect, which waits on the TURN's
 // context: an Is that blocks, or an Unwrap that returns itself, ends with the
-// turn instead of holding it for good. The write-protection decision fails
-// closed: it is made first and alone, and when the read ends before it is made
-// (a fault of any kind, or the turn's context ending) the call counts as a
-// protection violation, with a fixed text that holds no caller value. A helper
-// the turn's end left behind may still be running: it publishes only under
-// st.mu, and the result is read only under st.mu.
+// turn instead of holding it for good. The write-protection decision is its own
+// call and fails closed: when it cannot be made (a fault of any kind, or the
+// turn's context ending) the call counts as a protection violation, with a fixed
+// text that holds no caller value.
 func inspectHostToolError(ctx context.Context, err error) *hostToolFailure {
-	st := &hostToolInspection{}
-	f := guard.CallIsolated(ctx, "host tool error", func() {
-		protected := errors.Is(err, harnessutil.ErrWriteProtectionViolation)
-		st.mu.Lock()
-		st.decided, st.protected = true, protected
-		st.mu.Unlock()
-		var rich *libfx.ToolResultError
-		var text string
-		if errors.As(err, &rich) {
-			st.mu.Lock()
-			st.rich, st.textRead = rich, true
-			st.mu.Unlock()
-			return
-		}
-		text = err.Error()
-		st.mu.Lock()
-		st.text, st.textRead = text, true
-		st.mu.Unlock()
-	}, nil)
-	_ = f // a fault or a cancel: what the helper published before it is all there is
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	if !st.decided {
+	protected, f := guard.ErrorIs(ctx, "host tool error", err, harnessutil.ErrWriteProtectionViolation)
+	if f != nil {
 		return &hostToolFailure{err: errToolErrorUninspectable, text: errToolErrorUninspectable.Error(), protected: true}
 	}
-	out := &hostToolFailure{err: err, protected: st.protected, rich: st.rich, text: st.text}
-	if !st.textRead {
+	type toolErrRead struct {
+		rich *libfx.ToolResultError
+		text string
+	}
+	r, f := guard.Inspect(ctx, "host tool error text", err, func(e error) toolErrRead {
+		var rich *libfx.ToolResultError
+		if errors.As(e, &rich) {
+			return toolErrRead{rich: rich}
+		}
+		return toolErrRead{text: e.Error()}
+	})
+	out := &hostToolFailure{err: err, protected: protected, rich: r.rich, text: r.text}
+	if f != nil {
 		out.text = errToolErrorUninspectable.Error()
 	}
 	return out
-}
-
-// hostToolInspection is what the read of a tool error published so far.
-type hostToolInspection struct {
-	mu        sync.Mutex
-	decided   bool
-	textRead  bool
-	protected bool
-	rich      *libfx.ToolResultError
-	text      string
 }
 
 // errToolErrorUninspectable is the turn's error for a host tool whose error

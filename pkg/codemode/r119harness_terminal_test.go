@@ -2,6 +2,7 @@ package codemode
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"runtime"
 	"testing"
 	"time"
@@ -46,7 +47,7 @@ func TestR119harnessRaceAgainstAbortFaultIsNeverSuccess(t *testing.T) {
 					go run()
 				} else {
 					go run()
-					<-started
+					testwait.Wait(t, started)
 					close(release)
 				}
 				select {

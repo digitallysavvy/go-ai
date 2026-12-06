@@ -3,7 +3,7 @@ package harness
 import (
 	"context"
 	"errors"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"strings"
 	"sync"
 	"sync/atomic"

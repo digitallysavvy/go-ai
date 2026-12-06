@@ -440,21 +440,13 @@ func (e *Engine) handleCoreRequest(msg rpcMessage) {
 		if err != nil {
 			// The error is the caller's: its Error that panics, ends its goroutine
 			// or blocks is the failure of this tool call, not of the request
-			// goroutine. The read is isolated and waits on the effect's context (an
-			// abort ends it; read before release); a helper left behind publishes
-			// only under mu.
+			// goroutine. One guard.Inspect on the effect's context (an abort ends
+			// it; read before release). Not ErrorText: its 64 KiB cut would change
+			// what the core is told.
 			res = ToolResult{IsError: true}
-			var mu sync.Mutex
-			text := ""
-			_ = guard.CallIsolated(ctx, "fx runtime: host tool error", func() {
-				t := err.Error()
-				mu.Lock()
-				text = t
-				mu.Unlock()
-			}, nil)
-			mu.Lock()
-			res.Content = text
-			mu.Unlock()
+			if text, f := guard.Inspect(ctx, "fx runtime: host tool error", err, func(e error) string { return e.Error() }); f == nil {
+				res.Content = text
+			}
 			if res.Content == "" {
 				res.Content = fmt.Sprintf("Tool %s failed without a message", p.Name)
 			}

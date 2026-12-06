@@ -3,7 +3,7 @@ package acp
 import (
 	"context"
 	"errors"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/testwait"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"os"
 	"strconv"
 	"strings"

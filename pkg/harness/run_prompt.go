@@ -2274,19 +2274,8 @@ func (d *turnDriver) endedByOwnCancel(err error) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), bound)
 	defer cancel()
-	own := false
-	var mu sync.Mutex
-	if f := guard.CallIsolated(ctx, "turn error check", func() {
-		v := errors.Is(err, ctxErr)
-		mu.Lock()
-		own = v
-		mu.Unlock()
-	}, nil); f != nil {
-		return false
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	return own
+	own, f := guard.ErrorIs(ctx, "turn error check", err, ctxErr)
+	return f == nil && own
 }
 
 func (d *turnDriver) suspendOrFinishNow(finishReason FinishReason) {

@@ -319,32 +319,21 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 // Wait could not be read (its As, Is or Unwrap panicked or ended its goroutine).
 var errWaitErrorUnreadable = errors.New("bash: the sandbox's Wait error could not be inspected")
 
-// readWaitError reads the sandbox's Wait error, which is caller code's: whether
-// it is the SDK's own guard fault (waitFault), and whether it is a context end
-// (benign). It runs isolated (once per command) and waits on the tool ctx; a
-// helper the ctx end leaves behind publishes only under mu. readFault says the
-// read itself faulted; a read that only ended because ctx ended is not a fault
-// (the caller returns the context's cause then).
+// readWaitError reads the sandbox's Wait error, which is caller code's, through
+// guard.Inspect on the tool ctx: whether it is the SDK's own guard fault
+// (waitFault), and whether it is a context end (benign). readFault says the read
+// itself faulted; a read that only ended because ctx ended (Abandoned) is not a
+// fault (the caller returns the context's cause).
 func readWaitError(ctx context.Context, err error) (waitFault, readFault, benign bool) {
-	if err == nil {
-		return false, false, false
-	}
-	var mu sync.Mutex
-	var wf, bn bool
-	f := guard.CallIsolated(ctx, "sandbox Wait error", func() {
+	type waitRead struct{ waitFault, benign bool }
+	r, f := guard.Inspect(ctx, "sandbox Wait error", err, func(e error) waitRead {
 		var g *guard.Fault
-		a := errors.As(err, &g)
-		b := errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
-		mu.Lock()
-		wf, bn = a, b
-		mu.Unlock()
-	}, nil)
+		return waitRead{errors.As(e, &g), errors.Is(e, context.DeadlineExceeded) || errors.Is(e, context.Canceled)}
+	})
 	if f != nil {
-		return false, f.Kind != guard.Canceled, false
+		return false, f.Kind != guard.Abandoned, false
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	return wf, false, bn
+	return r.waitFault, false, r.benign
 }
 
 func closeIfCloser(r io.Reader) {
