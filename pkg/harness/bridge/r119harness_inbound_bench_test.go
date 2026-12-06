@@ -3,6 +3,7 @@ package bridge_test
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"sync/atomic"
 	"testing"
 
@@ -35,7 +36,7 @@ func BenchmarkR119harnessInboundFrame(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		mb.EmitRaw(frame)
 	}
-	<-got
+	testwait.Recv(b, got)
 	b.StopTimer()
 	_ = fmt.Sprint
 }

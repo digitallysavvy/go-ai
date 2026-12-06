@@ -294,7 +294,7 @@ func TestTSReplay_CancelledTurnRejectsWhenConnectionFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn := <-started
+	turn, _ := testwait.Recv(t, started)
 	turn.Emit(map[string]any{"type": "reasoning-start", "id": "partial"})
 	waitForParts(t, getParts, 1)
 	// Round 116: the cancellation releases the caller at once (it no longer
@@ -388,7 +388,7 @@ func TestTSReplay_SuspendAndAttachContinuation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			bt := <-started
+			bt, _ := testwait.Recv(t, started)
 			for _, f := range tc.beforeSuspend {
 				bt.Emit(f)
 			}

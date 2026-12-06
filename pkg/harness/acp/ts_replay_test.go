@@ -1028,12 +1028,12 @@ func TestTSReplay_TranslatesQuestionRequestsAndClientResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn := <-started
+	turn, _ := testwait.Recv(t, started)
 	nativeRequest := map[string]any{"sessionId": "native-session", "toolCallId": "native-question-1"}
 	gotRequestID = "request-1"
 	turn.Emit(map[string]any{"type": "acp-question-request", "requestId": gotRequestID, "nativeRequest": nativeRequest})
 
-	handled := <-toolResults
+	handled, _ := testwait.Recv(t, toolResults)
 	if handled["toolCallId"] != "request-1" || !reflect.DeepEqual(handled["output"], map[string]any{"type": "handled", "toolCallId": "question-1"}) {
 		t.Fatalf("handled reply = %v", handled)
 	}
@@ -1068,7 +1068,7 @@ func TestTSReplay_TranslatesQuestionRequestsAndClientResults(t *testing.T) {
 	if err := control.SubmitToolResult(context.Background(), harness.ToolResultSubmission{ToolCallID: "question-1", Output: result.Output.Value, ToolResult: &result}); err != nil {
 		t.Fatal(err)
 	}
-	reply := <-toolResults
+	reply, _ := testwait.Recv(t, toolResults)
 	if reply["toolCallId"] != "question-1" {
 		t.Fatalf("reply = %v", reply)
 	}
@@ -1122,7 +1122,7 @@ func TestTSReplay_QuestionToolCallWithOmittedProviderExecutedIsRejected(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn := <-started
+	turn, _ := testwait.Recv(t, started)
 	turn.Emit(map[string]any{"type": "acp-question-request", "requestId": "r1", "nativeRequest": map[string]any{}})
 	select {
 	case <-control.Done():
@@ -1173,7 +1173,7 @@ func TestTSReplay_QuestionCallbackPanicFailsTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn := <-started
+	turn, _ := testwait.Recv(t, started)
 	turn.Emit(map[string]any{"type": "acp-question-request", "requestId": "r1", "nativeRequest": map[string]any{}})
 	select {
 	case <-control.Done():
@@ -1300,7 +1300,7 @@ func TestTSReplay_SubmitToolResultToNativeResponsePanicIsReturnedAsError(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn := <-started
+	turn, _ := testwait.Recv(t, started)
 	turn.Emit(map[string]any{"type": "acp-question-request", "requestId": "request-1", "nativeRequest": map[string]any{}})
 	testwait.Recv(t, toolResults) // handled reply: the question is now active
 	result := types.ToolResultContent{ToolCallID: "question-1", ToolName: "askUserQuestions",

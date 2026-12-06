@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
 	"strings"
 	"sync/atomic"
@@ -57,7 +58,7 @@ func TestR120confCRenderStreamWriterFaultInKeyPaint(t *testing.T) {
 		st.nextFn = func() (*provider.StreamChunk, error) {
 			n++
 			if n == 1 {
-				<-release
+				testwait.Recv(t, release)
 				return &provider.StreamChunk{Type: provider.ChunkTypeText, Text: "x"}, nil
 			}
 			return nil, io.EOF

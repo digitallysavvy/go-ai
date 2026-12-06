@@ -1034,7 +1034,7 @@ func TestR116verifyguardConcurrentGuardedWrites(t *testing.T) {
 				close(start)
 				ok := map[string]bool{}
 				for i := 0; i < 2; i++ {
-					r := <-ch
+					r, _ := testwait.Recv(t, ch)
 					// "could not be verified" is the typed outcome of a writer whose
 					// file another writer replaced.
 					if r.err != nil && !errors.Is(r.err, ErrWriteProtectedPath) && !strings.Contains(r.err.Error(), "could not be verified") {

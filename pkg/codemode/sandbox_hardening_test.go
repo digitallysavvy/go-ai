@@ -3,6 +3,7 @@ package codemode
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
 	"os"
 	"path/filepath"
@@ -200,7 +201,7 @@ func TestSandboxHardening_ConsoleOutputIsCappedAndNeverReachesRealHostStdout(t *
 
 	_ = w.Close()
 	os.Stdout = realStdout
-	captured := <-done
+	captured, _ := testwait.Recv(t, done)
 
 	if err != nil {
 		t.Fatalf("console output exceeding the cap must not error the invocation, got: %v", err)

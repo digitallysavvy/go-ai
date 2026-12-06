@@ -2,6 +2,7 @@ package deepagents
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"strings"
 	"testing"
 	"time"
@@ -93,7 +94,7 @@ func TestR88toolsDeepAgentsReadableSkillRoots(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		start := <-starts
+		start, _ := testwait.Recv(t, starts)
 		roots, present := start["readableSkillRoots"]
 		if skills == nil {
 			if present {

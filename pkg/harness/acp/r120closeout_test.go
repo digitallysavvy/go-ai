@@ -8,6 +8,7 @@ package acp
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"runtime"
 	"strings"
 	"testing"
@@ -171,7 +172,7 @@ func TestR120closeoutQuestionRequestFaultSettlesTurn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			turn := <-started
+			turn, _ := testwait.Recv(t, started)
 			turn.Emit(map[string]any{"type": "acp-question-request", "requestId": "request-1", "nativeRequest": map[string]any{}})
 			select {
 			case <-control.Done():

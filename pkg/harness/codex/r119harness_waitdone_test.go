@@ -2,6 +2,7 @@ package codex
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"testing"
 	"time"
 
@@ -30,7 +31,7 @@ func TestR119harnessEmitCancelsThenWaitsForDonecodexCodex(t *testing.T) {
 			return
 		}
 		cancel()
-		pc := <-ctlCh
+		pc, _ := testwait.Recv(t, ctlCh)
 		select {
 		case <-pc.Done():
 			result <- "ok"

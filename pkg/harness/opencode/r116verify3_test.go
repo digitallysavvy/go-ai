@@ -101,7 +101,7 @@ func TestR116verify3AbortFrameFollowsStartFrame(t *testing.T) {
 			cancel()
 			r116v3WaitDecided(t, s, conn)
 			close(release)
-			r := <-out
+			r, _ := testwait.Recv(t, out)
 			if r.err != nil {
 				t.Fatal(r.err)
 			}

@@ -177,7 +177,7 @@ func r123start(t *testing.T, sim *r123sim) *r123turn {
 	if err := ch.Open(ctx, false); err != nil {
 		t.Fatal(err)
 	}
-	s := newSession(sessionOptions{sessionID: "s1", channel: ch, turnStartTimeout: 500 * time.Millisecond, bridgeHello: sim.hello.Load})
+	s := newSession(sessionOptions{sessionID: "s1", channel: ch, turnStartTimeout: 200 * time.Millisecond, bridgeHello: sim.hello.Load})
 	pc := s.wireTurn(ctx, func(harness.StreamPart) {}, "")
 	return &r123turn{sim: sim, ch: ch, pc: pc, cancel: cancel}
 }
@@ -283,7 +283,7 @@ func TestR123StartWrittenToTheNewLegBeforeTheHandlers(t *testing.T) {
 					sentFirst <- pc.sendStart(&StartFrame{})
 				}
 			})
-			s := newSession(sessionOptions{sessionID: "s1", channel: ch, turnStartTimeout: 500 * time.Millisecond, bridgeHello: sim.hello.Load})
+			s := newSession(sessionOptions{sessionID: "s1", channel: ch, turnStartTimeout: 200 * time.Millisecond, bridgeHello: sim.hello.Load})
 			pc = s.wireTurn(ctx, func(harness.StreamPart) {}, "")
 			sim.mu.Lock()
 			first := sim.cur

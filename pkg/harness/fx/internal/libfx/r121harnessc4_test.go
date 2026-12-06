@@ -174,7 +174,7 @@ func TestR121harnessL2BlockedToolErrorIsReleasedByContext(t *testing.T) {
 	}()
 	testwait.Recv(t, entered)
 	cancel()
-	res := <-got
+	res, _ := testwait.Recv(t, got)
 	if !res.IsError || res.Content == "" {
 		t.Fatalf("result = %+v", res)
 	}

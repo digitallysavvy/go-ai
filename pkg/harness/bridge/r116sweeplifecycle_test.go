@@ -62,7 +62,7 @@ func TestR116SweepLifecycleUserMessageSubmitter(t *testing.T) {
 	cases := map[string]func(t *testing.T, e *env){
 		"accepted": func(t *testing.T, e *env) {
 			ch := submit(e, context.Background())
-			c := <-e.sent
+			c, _ := testwait.Recv(t, e.sent)
 			e.respFn(&UserMessageResponse{MessageID: c.MessageID, Accepted: true})
 			if err := wait(t, ch, "accepted"); err != nil {
 				t.Fatal(err)
@@ -70,7 +70,7 @@ func TestR116SweepLifecycleUserMessageSubmitter(t *testing.T) {
 		},
 		"rejected": func(t *testing.T, e *env) {
 			ch := submit(e, context.Background())
-			c := <-e.sent
+			c, _ := testwait.Recv(t, e.sent)
 			e.respFn(&UserMessageResponse{MessageID: c.MessageID, Accepted: false})
 			if err := wait(t, ch, "rejected"); err == nil {
 				t.Fatal("rejected message returned nil")
@@ -115,7 +115,7 @@ func TestR116SweepLifecycleUserMessageSubmitter(t *testing.T) {
 			for i := 0; i < 50; i++ {
 				e2 := newEnv()
 				ch := submit(e2, context.Background())
-				c := <-e2.sent
+				c, _ := testwait.Recv(t, e2.sent)
 				var wg sync.WaitGroup
 				wg.Add(2)
 				go func() { defer wg.Done(); e2.respFn(&UserMessageResponse{MessageID: c.MessageID, Accepted: true}) }()

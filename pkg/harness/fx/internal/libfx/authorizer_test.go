@@ -872,7 +872,7 @@ func TestR117crharnessRefreshJoinerAfterPanickingRefreshGetsAnError(t *testing.T
 			if o := <-first; !o.panicked {
 				t.Fatalf("the first request: want the host panic to propagate, got %+v", o)
 			}
-			o := <-second
+			o, _ := testwait.Recv(t, second)
 			if o.panicked {
 				t.Fatal("the joined request panicked (it used the nil result of the refresh that panicked)")
 			}

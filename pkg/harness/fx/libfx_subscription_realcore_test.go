@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
 	"net/http"
 	"strings"
@@ -313,7 +314,7 @@ func TestLibfxRealCoreSubscriptionParsedOutputColdReplay(t *testing.T) {
 			var continueFrom *harness.ContinueTurnState
 			select {
 			case ch := <-suspended:
-				continueFrom = <-ch
+				continueFrom, _ = testwait.Recv(t, ch)
 			case <-time.After(60 * time.Second):
 				t.Fatalf("no text arrived (unknown requests %v, parts %d)", network.unknown, len(before.snapshot()))
 			}
@@ -435,7 +436,7 @@ func TestLibfxRealCoreSubscriptionColdReplayFromPartialRecord(t *testing.T) {
 			var continueFrom *harness.ContinueTurnState
 			select {
 			case ch := <-suspended:
-				continueFrom = <-ch
+				continueFrom, _ = testwait.Recv(t, ch)
 			case <-time.After(60 * time.Second):
 				t.Fatal("no text arrived")
 			}

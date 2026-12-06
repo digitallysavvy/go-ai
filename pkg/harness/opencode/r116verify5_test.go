@@ -105,7 +105,7 @@ func TestR116verify5GhostFinishIsConsumedByItsOwnTurn(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	conn.in <- r116vFrame("finish", 2) // the ghost
-	pc2 := <-res
+	pc2, _ := testwait.Recv(t, res)
 	select {
 	case <-pc2.Done():
 		t.Fatal("the previous turn's finish ended the next turn")

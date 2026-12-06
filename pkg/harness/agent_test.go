@@ -1905,8 +1905,8 @@ func TestAgent_ConcurrentStream_SecondCallerRejected(t *testing.T) {
 	}
 	close(gate)
 
-	r1 := <-results
-	r2 := <-results
+	r1, _ := testwait.Recv(t, results)
+	r2, _ := testwait.Recv(t, results)
 	close(turnHold)
 
 	var succeeded, failed []callResult

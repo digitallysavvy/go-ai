@@ -472,7 +472,7 @@ func TestTSReplay_RerunContinuationCarriesEnvAndContinue(t *testing.T) {
 	if _, err := sess.DoContinueTurn(context.Background(), harness.ContinueTurnOptions{Emit: func(harness.StreamPart) {}}); err != nil {
 		t.Fatal(err)
 	}
-	start := <-ch
+	start, _ := testwait.Recv(t, ch)
 	if env, _ := start["env"].(map[string]any); env["DEPLOYMENT_ENV"] != "staging" || start["continue"] != true || start["prompt"] != "Continue." {
 		t.Fatalf("start = %v", start)
 	}
@@ -693,7 +693,7 @@ func TestTSReplay_InstructionsTransport(t *testing.T) {
 		if _, err := sess.DoContinueTurn(context.Background(), harness.ContinueTurnOptions{TurnSettings: harness.TurnSettings{Instructions: instructions}, Emit: func(harness.StreamPart) {}}); err != nil {
 			t.Fatal(err)
 		}
-		start := <-ch
+		start, _ := testwait.Recv(t, ch)
 		if start["prompt"] != "Continue." || start["instructions"] != instructions || start["continue"] != true {
 			t.Fatalf("start = %v", start)
 		}

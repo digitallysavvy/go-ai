@@ -3,6 +3,7 @@ package bridge_test
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"strconv"
 	"testing"
 	"time"
@@ -115,14 +116,14 @@ var r116cbBridgeTable = cbcell.Table{
 			return fmt.Sprint("returned, err=", err)
 		})
 	}},
-	"ForwardOptions": {Zero: bridge.ForwardOptions{}, Run: func(_ *testing.T, plug func(interface{})) string {
+	"ForwardOptions": {Zero: bridge.ForwardOptions{}, Run: func(t *testing.T, plug func(interface{})) string {
 		proc := bridgetest.NewProcess()
 		o := bridge.ForwardOptions{StreamName: "stderr", Source: "x", Tail: bridge.NewLineTail(4)}
 		plug(&o)
 		done := bridge.ForwardBridgeProcessStream(proc.Stderr(), o)
 		proc.WriteStderr("a\nb\n")
 		proc.Exit(0)
-		<-done
+		testwait.Recv(t, done)
 		return "completed"
 	}},
 	"LaunchOptions": {Zero: bridge.LaunchOptions{}, Run: func(_ *testing.T, plug func(interface{})) string {

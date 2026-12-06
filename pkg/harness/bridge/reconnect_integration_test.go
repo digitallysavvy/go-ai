@@ -210,7 +210,7 @@ func TestReconnectIntegrationSuspendAndResume(t *testing.T) {
 		return len(deltasA) == 2
 	})
 
-	cursor := <-chA.Suspend()
+	cursor, _ := testwait.Recv(t, chA.Suspend())
 	muA.Lock()
 	gotA := append([]string(nil), deltasA...)
 	muA.Unlock()

@@ -151,7 +151,7 @@ func TestLibfxEmitMayStartNextTurnOnFinish(t *testing.T) {
 	if nextErr != nil {
 		t.Fatal(nextErr)
 	}
-	c := <-next
+	c, _ := testwait.Recv(t, next)
 	if err := waitDone(t, c); err != nil {
 		t.Fatal(err)
 	}

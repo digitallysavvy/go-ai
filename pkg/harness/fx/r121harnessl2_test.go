@@ -74,7 +74,7 @@ func TestR121harnessL2BlockedReadIsReleasedByTurnContext(t *testing.T) {
 			}()
 			testwait.Recv(t, e.entered) // the read is inside the caller's method
 			cancel()
-			f := <-got
+			f, _ := testwait.Recv(t, got)
 			if f == nil {
 				t.Fatal("no failure")
 			}

@@ -3,6 +3,7 @@ package libfx
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"testing"
 	"time"
 
@@ -76,7 +77,7 @@ func TestR121harnessL2EngineBlockedErrorCloseDoesNotHang(t *testing.T) {
 	e := startFake(t, wasm, Options{ExecuteTool: func(context.Context, string, json.RawMessage, string) (ToolResult, error) {
 		return ToolResult{}, bad
 	}})
-	<-bad.entered
+	testwait.Recv(t, bad.entered)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	start := time.Now()

@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestBufferedQuestionResultToNativeResponsePanicSettlesTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn := <-started
+	turn, _ := testwait.Recv(t, started)
 	result := types.ToolResultContent{ToolCallID: "question-1", ToolName: "askUserQuestions",
 		Output: &types.ToolResultOutput{Type: types.ToolResultOutputText, Value: "nope"}}
 	if err := control.SubmitToolResult(context.Background(), harness.ToolResultSubmission{ToolCallID: "question-1", Output: "nope", ToolResult: &result}); err != nil {

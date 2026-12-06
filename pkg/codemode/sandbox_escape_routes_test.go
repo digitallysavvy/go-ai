@@ -3,6 +3,7 @@ package codemode
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
 	"os"
 	"os/exec"
@@ -344,8 +345,8 @@ func TestSandboxEscapeRoutes_FdWriteNeverReachesRealHostFds(t *testing.T) {
 	_ = wOut.Close()
 	_ = wErr.Close()
 	os.Stdout, os.Stderr = realOut, realErr
-	capturedOut := <-doneOut
-	capturedErr := <-doneErr
+	capturedOut, _ := testwait.Recv(t, doneOut)
+	capturedErr, _ := testwait.Recv(t, doneErr)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
