@@ -5684,13 +5684,17 @@ type abortAsFinishStream struct {
 	synthetic bool
 }
 
+func (s *abortAsFinishStream) popPending() (*provider.StreamChunk, error) {
+	s.synthetic = true
+	next := s.pending[0]
+	s.pending = s.pending[1:]
+	return &next, nil
+}
+
 func (s *abortAsFinishStream) Next() (*provider.StreamChunk, error) {
 	s.synthetic = false
 	if len(s.pending) > 0 {
-		s.synthetic = true
-		next := s.pending[0]
-		s.pending = s.pending[1:]
-		return &next, nil
+		return s.popPending()
 	}
 	if s.done {
 		return nil, io.EOF
@@ -5725,7 +5729,7 @@ func (s *abortAsFinishStream) endAborted() (*provider.StreamChunk, error) {
 		s.pending = append(s.pending, provider.StreamChunk{Type: provider.ChunkTypeStartStep})
 	}
 	s.pending = append(s.pending, provider.StreamChunk{Type: provider.ChunkTypeFinishStep}, provider.StreamChunk{Type: provider.ChunkTypeFinish})
-	return s.Next()
+	return s.popPending()
 }
 
 func (s *abortAsFinishStream) Err() error {
