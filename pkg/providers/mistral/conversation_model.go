@@ -110,6 +110,9 @@ func (m *ConversationLanguageModel) buildRequest(opts *provider.GenerateOptions)
 	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
 		return nil, nil, err
 	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, nil, err
+	}
 	names := newConversationToolNames(opts.Tools)
 	inputs, instructions, err := convertToMistralConversationInputs(messages, names)
 	if err != nil {

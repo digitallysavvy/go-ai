@@ -208,6 +208,9 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	if _, err := extractMistralProviderOptions(opts); err != nil {
 		return nil, err
 	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, err
+	}
 	// TS mistral prepareTools throws for an unknown tool choice type.
 	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
 		return nil, err
@@ -269,6 +272,9 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 		return nil, err
 	}
 	if _, err := extractMistralProviderOptions(opts); err != nil {
+		return nil, err
+	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
 		return nil, err
 	}
 	// TS mistral prepareTools throws for an unknown tool choice type.

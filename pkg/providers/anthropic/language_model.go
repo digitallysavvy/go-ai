@@ -438,6 +438,9 @@ type convertOptions struct {
 	// used instead of the one derived from tools (batch results, which have
 	// no tool list; see batchToolNameStore).
 	customToolNames map[string]string
+	// clientClash: wire names a function tool of the batch request has as its
+	// exact name; client tool_use blocks keep them (batch results only).
+	clientClash map[string]bool
 }
 
 // textOrThinkingBlockTypes mirrors TS TEXT_OR_THINKING_BLOCK_TYPES.
@@ -484,7 +487,8 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 	if co.customToolNames != nil {
 		toolNameMap = co.customToolNames
 	}
-	clientNameMap := clientToolNameMap(tools, toolNameMap)
+	clientNameMap := excludeToolNames(toolNameMap, functionToolNames(tools))
+	clientNameMap = excludeToolNames(clientNameMap, co.clientClash)
 
 	// byBlock collects the content parts each response block produced, so the
 	// final result.Content follows the order the model emitted them (TS builds
@@ -957,22 +961,60 @@ func anthropicProviderToolNameMap(tools []types.Tool) map[string]string {
 // bash tool renamed "myBash") is that function tool's call: the exact name wins
 // and the call is never redirected to a provider tool.
 func clientToolNameMap(tools []types.Tool, full map[string]string) map[string]string {
-	if len(full) == 0 {
-		return full
-	}
-	out := full
+	return excludeToolNames(full, functionToolNames(tools))
+}
+
+// functionToolNames is the set of names of the tools of the request that are
+// not provider tools.
+func functionToolNames(tools []types.Tool) map[string]bool {
+	var out map[string]bool
 	for _, t := range tools {
 		if providerutils.IsProviderToolType(t) {
 			continue
 		}
-		if _, clash := out[t.Name]; clash {
-			if len(out) == len(full) {
-				out = make(map[string]string, len(full))
-				for k, v := range full {
-					out[k] = v
-				}
+		if out == nil {
+			out = map[string]bool{}
+		}
+		out[t.Name] = true
+	}
+	return out
+}
+
+// excludeToolNames returns full without the wire names in exclude (full itself
+// when none is in it). The one place the "function tool wins" rule is applied,
+// for generate, stream and batch results.
+func excludeToolNames(full map[string]string, exclude map[string]bool) map[string]string {
+	var out map[string]string
+	for name := range exclude {
+		if _, clash := full[name]; !clash {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]string, len(full))
+			for k, v := range full {
+				out[k] = v
 			}
-			delete(out, t.Name)
+		}
+		delete(out, name)
+	}
+	if out == nil {
+		return full
+	}
+	return out
+}
+
+// batchClientClash is the wire names of the provider tools of a batch request
+// that a function tool of that request has as its exact name (stored at start,
+// since results are read without the request's tool list).
+func batchClientClash(tools []types.Tool) map[string]bool {
+	var out map[string]bool
+	full := anthropicProviderToolNameMap(tools)
+	for name := range functionToolNames(tools) {
+		if _, clash := full[name]; clash {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[name] = true
 		}
 	}
 	return out

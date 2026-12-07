@@ -1,6 +1,11 @@
 package providerutils
 
-import "github.com/digitallysavvy/go-ai/pkg/provider/types"
+import (
+	"fmt"
+
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+)
 
 // IsProviderToolType is the ONE predicate of "this tool is a provider tool",
 // used by every request builder, tool-choice lookup, tool-name table, history
@@ -89,4 +94,24 @@ func (m *ToolNameMapping) CustomToolNames() map[string]string {
 		return nil
 	}
 	return m.toCustom
+}
+
+// ValidateUniqueToolNames fails when two tools of a request have the same
+// name. TS cannot express it (the tools are a record keyed by name); in Go a
+// function tool and a typed provider tool sharing one name is ambiguous: the
+// model's call maps to that name and the SDK would run whichever tool comes first
+// in the list. The error is an InvalidArgumentError on "tools", returned before
+// any request is sent. Tools with an empty name are skipped.
+func ValidateUniqueToolNames(tools []types.Tool) error {
+	seen := make(map[string]bool, len(tools))
+	for _, t := range tools {
+		if t.Name == "" {
+			continue
+		}
+		if seen[t.Name] {
+			return providererrors.NewArgumentError("tools", fmt.Sprintf("two tools of the request are named %q: tool names must be unique", t.Name), nil)
+		}
+		seen[t.Name] = true
+	}
+	return nil
 }

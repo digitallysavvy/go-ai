@@ -157,7 +157,9 @@ func prepareBedrockTools(tools []types.Tool, toolChoice types.ToolChoice, hasToo
 		for _, tool := range providerToolsForRequest {
 			if spec := bedrockAnthropicProviderTool(tool); spec != nil {
 				bedrockTools = append(bedrockTools, map[string]interface{}{"toolSpec": spec})
-				if name, _ := spec["name"].(string); name != tool.Name {
+				// A function tool of the request with this exact name wins: a model
+				// call to it is that tool's call, never the provider tool's.
+				if name, _ := spec["name"].(string); name != tool.Name && !functionToolNamed(functionTools, name) {
 					if result.ToolNames == nil {
 						result.ToolNames = map[string]string{}
 					}
@@ -434,4 +436,13 @@ func appendUnique(list []string, v string) []string {
 		}
 	}
 	return append(list, v)
+}
+
+func functionToolNamed(tools []types.Tool, name string) bool {
+	for _, t := range tools {
+		if t.Name == name {
+			return true
+		}
+	}
+	return false
 }

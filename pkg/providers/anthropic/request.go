@@ -769,6 +769,9 @@ func (m *LanguageModel) prepareRequestWithBetas(opts *provider.GenerateOptions, 
 	// check, whose error text TS shares for a choice no tool carries.
 	// With no declared tools nothing is checked, as for every provider (the empty
 	// list rule; the inline tools only widen a non-empty list).
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, err
+	}
 	if len(opts.Tools) > 0 {
 		if err := prompt.ValidateToolChoiceType(nameTools, opts.ToolChoice); err != nil {
 			return nil, err

@@ -56,6 +56,11 @@ func TestToolDecisionGenerated(t *testing.T) {
 				if specName != tool.Name || len(res.Warnings) != 0 || len(res.ToolNames) != 0 {
 					t.Fatalf("function tool: toolSpec name %q want %q (warnings %v, names %v)", specName, tool.Name, res.Warnings, res.ToolNames)
 				}
+				// history: a call named like the id stays under its own name
+				msgs := []types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{types.ToolCallContent{ToolCallID: "c1", ToolName: tool.Name, Arguments: map[string]interface{}{"q": "x"}}}}}
+				if got := renameBedrockToolCalls(msgs, res.ToolNames); got[0].Content[0].(types.ToolCallContent).ToolName != tool.Name {
+					t.Errorf("history call renamed to %q", got[0].Content[0].(types.ToolCallContent).ToolName)
+				}
 				if anthropic.ProviderToolID(tool) != "" {
 					t.Errorf("function tool has the provider id %q", anthropic.ProviderToolID(tool))
 				}

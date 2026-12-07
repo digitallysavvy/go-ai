@@ -231,6 +231,9 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
 		return nil, nil, nil, err
 	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, nil, nil, err
+	}
 	prepared := prepareTools(opts.Tools, opts.ToolChoice, m.modelID, isVertex)
 	if prepared.err != nil {
 		return nil, nil, nil, prepared.err

@@ -3,6 +3,7 @@ package anthropic
 import (
 	"encoding/json"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -90,6 +91,26 @@ func TestToolDecisionGenerated(t *testing.T) {
 				}
 				if tool.Name != "" && forcedToolWireName([]types.Tool{tool}, tool.Name) != tool.Name {
 					t.Errorf("forced tool choice %q sent as %q", tool.Name, forcedToolWireName([]types.Tool{tool}, tool.Name))
+				}
+				// history: a provider-executed call named like the id (or the wire name)
+				// is hosted only through the request's typed tools; with a function
+				// tool (or none) it is not a server_tool_use, with the request's
+				// mapping and with none at all.
+				if tool.Name != "" {
+					for _, opts := range []prompt.AnthropicPromptOptions{{}, {ToProviderToolName: names.providerName}} {
+						conv, err := prompt.ConvertToAnthropicPrompt([]types.Message{
+							{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "hi"}}},
+							{Role: types.RoleAssistant, Content: []types.ContentPart{
+								types.ToolCallContent{ToolCallID: "srvtoolu_1", ToolName: tool.Name, ProviderExecuted: true, Arguments: map[string]interface{}{"query": "x"}},
+							}},
+						}, opts)
+						if err != nil {
+							t.Fatalf("history: %v", err)
+						}
+						if b, _ := json.Marshal(conv.Messages); strings.Contains(string(b), "server_tool_use") {
+							t.Errorf("history call named %q became a server_tool_use: %s", tool.Name, b)
+						}
+					}
 				}
 				// response, generate: the client call keeps the name; a server call
 				// (provider-executed) is not mapped to the function tool either

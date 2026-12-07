@@ -941,6 +941,9 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		if !m.provider.config.OpenAICompatible {
 			label = func(types.Tool) string { return "tool type: provider" }
 		}
+		if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+			return nil, nil, err
+		}
 		functionTools, droppedTools := tool.DropProviderDefinedTools(opts.Tools, label)
 		warnings = append(warnings, droppedTools...)
 		openaiTools := tool.ToOpenAIFormat(functionTools)

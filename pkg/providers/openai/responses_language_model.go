@@ -991,6 +991,9 @@ func (m *ResponsesLanguageModel) buildRequest(opts *provider.GenerateOptions, st
 	// Tools. TS appends every tool warning after all other warnings.
 	var toolWarnings []types.Warning
 	if len(opts.Tools) > 0 {
+		if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+			return nil, false, warnings, err
+		}
 		preparedTools, err := responses.PrepareToolsWithOptionsName(opts.Tools, providerOptionsName)
 		if err != nil {
 			return nil, false, nil, err

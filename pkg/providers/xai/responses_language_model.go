@@ -523,6 +523,9 @@ func (m *ResponsesLanguageModel) buildRequestBody(opts *provider.GenerateOptions
 		if err := validateXAIResponsesToolArgs(opts.Tools); err != nil {
 			return nil, nil, err
 		}
+		if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+			return nil, nil, err
+		}
 		preparedTools, toolWarnings := prepareXAIResponsesToolsWithWarnings(opts.Tools)
 		warnings = append(warnings, toolWarnings...)
 		// TS sets tools only when at least one tool survived preparation.

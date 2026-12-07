@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -712,37 +713,34 @@ func TestToolDecisionPublicIDListsCoverTheConstructors(t *testing.T) {
 	notTools := map[string]bool{"openai.chat": true, "openai.responses": true, "openai.completion": true, "openai.embedding": true, "openai.image": true, "openai.transcription": true,
 		"openai.speech": true, "openai.batch": true, "openai.files": true, "openai.skills": true, "openai.api": true, "anthropic.messages": true, "anthropic.api": true,
 		"google.generative-ai": true, "xai.chat": true, "xai.responses": true, "mistral.chat": true, "groq.chat": true}
-	re := regexp.MustCompile(`"((?:anthropic|openai|xai|google|gateway|mistral|groq|deepseek)\.[a-z0-9_]+)"`)
-	constructorFiles := map[string][]string{ // nil: every file of the directory
-		"anthropic/tools": nil, "gateway/tools": nil, "openai/tool": nil,
-		"openai/responses": {"shell_tools.go", "computer_tool.go", "programmatic_tool_calling.go"},
-		"xai":              {"tool_helpers.go", "code_execution.go", "file_search.go", "image_generation.go", "mcp_server.go", "web_search.go", "view_image.go", "view_x_video.go", "x_search.go"},
-		"gemini":           {"tools.go"}, "mistral": {"conversation_tools.go"}, "groq": {"tools.go"}, "deepseek": {"responses_tools.go"},
-	}
-	for dir, only := range constructorFiles {
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			name := e.Name()
-			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+	// Every non-test file of EVERY provider package directory: a literal id of a
+	// provider tool on a line that builds a tool (ProviderID, a provider-tool
+	// helper, or a constructor's Name) must be in the lists.
+	re := regexp.MustCompile(`"((?:anthropic|openai|xai|google|gateway|mistral|groq|deepseek|perplexity|cohere|moonshot|huggingface|openresponses)\.[a-z0-9_]+)"`)
+	building := regexp.MustCompile(`ProviderID|[pP]roviderTool\(|providerDefinedTool\(|Name:`)
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		b, rerr := os.ReadFile(path)
+		if rerr != nil {
+			return rerr
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			if !building.MatchString(line) || strings.HasPrefix(strings.TrimSpace(line), "//") {
 				continue
 			}
-			if only != nil {
-				listed := false
-				for _, o := range only {
-					listed = listed || o == name
-				}
-				if !listed {
-					continue
-				}
-			}
-			b, _ := os.ReadFile(filepath.Join(dir, name))
-			for _, m := range re.FindAllSubmatch(b, -1) {
-				id := string(m[1])
+			for _, m := range re.FindAllStringSubmatch(line, -1) {
+				id := m[1]
 				if !covered[id] && !notTools[id] && !strings.HasPrefix(id, "openai.gpt") {
-					t.Errorf("%s mentions %q, which is not a constructor id in the lists", filepath.Join(dir, name), id)
+					t.Errorf("%s: %q is not a constructor id in the lists: %s", path, id, strings.TrimSpace(line))
 				}
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, l := range [][]string{tdAnthropicIDs, tdOpenaiIDs, tdGatewayIDs, tdXaiIDs, tdGoogleIDs, tdMistralIDs} {
 		if len(l) < 2 {
@@ -751,5 +749,46 @@ func TestToolDecisionPublicIDListsCoverTheConstructors(t *testing.T) {
 	}
 	if len(tdAnthropicIDs) < 23 || len(tdXaiIDs) < 8 || len(tdOpenaiIDs) < 12 {
 		t.Fatalf("id lists too short: anthropic %d xai %d openai %d", len(tdAnthropicIDs), len(tdXaiIDs), len(tdOpenaiIDs))
+	}
+}
+
+// Two tools of a request with the same name (a function tool and a typed provider
+// tool sharing one Go name) are ambiguous for the model's call: the request is
+// refused before anything is sent (TS cannot express it: tools are a record
+// keyed by name).
+func TestToolDecisionPublicDuplicateToolNamesRefused(t *testing.T) {
+	typed := map[string]types.Tool{
+		"anthropic":            at.Bash20250124(),
+		"openai-responses":     responses.NewLocalShellTool(),
+		"openai-chat":          responses.NewLocalShellTool(),
+		"xai":                  xai.CodeExecution(),
+		"google":               gemini.CodeExecutionTool(),
+		"mistral-chat":         mistral.WebSearch(),
+		"mistral-conversation": mistral.WebSearch(),
+	}
+	for _, m := range tdModels() {
+		tool, ok := typed[m.name]
+		if !ok {
+			continue
+		}
+		t.Run(m.name, func(t *testing.T) {
+			rec := tdNewRecorder(t)
+			model := m.model(rec.srv.URL)
+			fn := tdFnTool(types.ToolTypeDynamic, tool.Name, "")
+			for _, tools := range [][]types.Tool{{fn, tool}, {tool, fn}, {fn, fn}} {
+				_, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: tools})
+				if err == nil || !strings.Contains(err.Error(), "must be unique") {
+					t.Errorf("duplicate names: err = %v, want the unique-name error", err)
+				}
+			}
+			if len(rec.bodies) != 0 {
+				t.Errorf("a request was sent: %s", tdTrunc(rec.last()))
+			}
+			// distinct names are fine
+			fn.Name = "other_fn"
+			if _, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: []types.Tool{fn, tool}}); err != nil && strings.Contains(err.Error(), "must be unique") {
+				t.Errorf("distinct names refused: %v", err)
+			}
+		})
 	}
 }
