@@ -720,7 +720,7 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 	if json.Unmarshal(jsonData, &pollFix) == nil {
 		changed := false
 		for _, k := range []string{"pollIntervalMs", "pollTimeoutMs"} {
-			if f, ok := pollFix[k].(float64); ok && (f != math.Trunc(f) || f > math.MaxInt32) {
+			if f, ok := providerutils.CoerceFloat64(pollFix[k]); ok && (f != math.Trunc(f) || f > math.MaxInt32) {
 				pollFix[k] = math.Min(math.Ceil(f), math.MaxInt32)
 				changed = true
 			}

@@ -1200,7 +1200,7 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 	var members map[string]interface{}
 	if json.Unmarshal(jsonData, &members) == nil && members != nil {
 		for _, k := range []string{"pollIntervalMs", "pollTimeoutMs"} {
-			if f, ok := members[k].(float64); ok && (f != math.Trunc(f) || f > math.MaxInt32) {
+			if f, ok := providerutils.CoerceFloat64(members[k]); ok && (f != math.Trunc(f) || f > math.MaxInt32) {
 				members[k] = math.Min(math.Ceil(f), math.MaxInt32)
 			}
 		}

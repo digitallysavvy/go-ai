@@ -361,7 +361,7 @@ func parseMistralTranscriptionOptions(providerOptions map[string]interface{}) (*
 	if v, ok := m["returnLanguage"].(bool); ok {
 		result.ReturnLanguage = &v
 	}
-	if v, ok := m["temperature"].(float64); ok {
+	if v, ok := providerutils.CoerceFloat64(m["temperature"]); ok {
 		result.Temperature = &v
 	}
 	if items, ok := m["timestampGranularities"].([]interface{}); ok {
@@ -382,7 +382,7 @@ func parseMistralTranscriptionOptions(providerOptions map[string]interface{}) (*
 			}
 		}
 	}
-	if v, ok := m["targetStreamingDelayMs"].(float64); ok {
+	if v, ok := providerutils.CoerceFloat64(m["targetStreamingDelayMs"]); ok {
 		result.TargetStreamingDelayMs = &v
 	}
 	if refs, ok := m["speakerReferences"].(map[string]interface{}); ok {
@@ -393,7 +393,7 @@ func parseMistralTranscriptionOptions(providerOptions map[string]interface{}) (*
 	}
 	if td, ok := m["turnDetection"].(map[string]interface{}); ok {
 		num := func(key string) *float64 {
-			if v, ok := td[key].(float64); ok {
+			if v, ok := providerutils.CoerceFloat64(td[key]); ok {
 				return &v
 			}
 			return nil

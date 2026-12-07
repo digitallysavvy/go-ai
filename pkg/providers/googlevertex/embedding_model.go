@@ -326,9 +326,6 @@ func vertexEmbeddingOptions(opts *provider.EmbedModelOptions) VertexEmbeddingPro
 				if t, ok := m["title"].(string); ok {
 					result.Title, result.titleSet = t, true
 				}
-				// CoerceInt (not a bare `.(int)` assertion) because
-				// ProviderOptions commonly arrives via encoding/json.Unmarshal,
-				// which decodes JSON numbers as float64, not int.
 				if d, ok := providerutils.CoerceInt(m["outputDimensionality"]); ok {
 					result.OutputDimensionality = &d
 				}
