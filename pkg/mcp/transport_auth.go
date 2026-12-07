@@ -39,6 +39,9 @@ type transportAuth struct {
 
 	mu       sync.Mutex
 	inflight *authFlight
+	// callbackGate serialises the provider's write / act callbacks of this
+	// transport's flows (see gatedCallback).
+	callbackGate chan struct{}
 }
 
 type authFlight struct {
@@ -55,7 +58,7 @@ func newTransportAuth(provider OAuthClientProvider, serverURL string, httpClient
 	if provider == nil {
 		return nil
 	}
-	return &transportAuth{provider: provider, serverURL: serverURL, httpClient: httpClient}
+	return &transportAuth{provider: provider, serverURL: serverURL, httpClient: httpClient, callbackGate: make(chan struct{}, 1)}
 }
 
 func (a *transportAuth) enabled() bool { return a != nil }
@@ -143,12 +146,12 @@ func (a *transportAuth) authorizeOnce(ctx context.Context, resourceMetadataURL *
 func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, resourceMetadataURL *url.URL, scope string) {
 	bound := authFlightBound
 	flowCtx, cancelFlow := context.WithTimeoutCause(context.WithoutCancel(ctx), bound, errAuthFlightBound)
-	flowCtx = context.WithValue(flowCtx, flightKey{}, true)
+	flowCtx = context.WithValue(flowCtx, flightKey{}, &flightMark{gate: a.callbackGate})
 	ended := make(chan struct{})
 	var result AuthResult
 	var err error
 	guard.Go("OAuth authorization", func() {
-		result, err = Auth(flowCtx, a.provider, AuthOptions{
+		result, err = authRun(flowCtx, a.provider, AuthOptions{
 			ServerURL:           a.serverURL,
 			ResourceMetadataURL: resourceMetadataURL,
 			Scope:               scope,

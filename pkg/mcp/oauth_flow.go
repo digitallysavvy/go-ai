@@ -64,6 +64,15 @@ type AuthOptions struct {
 // refresh it retries once after invalidating the refreshed tokens; an
 // invalid_grant from an authorization-code exchange is returned as-is.
 func Auth(ctx context.Context, provider OAuthClientProvider, options AuthOptions) (AuthResult, error) {
+	// a call made from inside a provider callback of a shared flight (the
+	// callback passes its ctx on) is an ordinary Auth call: it is not gated
+	// by, and cannot deadlock on, the flight's callback gate
+	return authRun(unmarkFlight(ctx), provider, options)
+}
+
+// authRun is Auth for the context it is given: the transports' shared flight
+// calls it with its marked context.
+func authRun(ctx context.Context, provider OAuthClientProvider, options AuthOptions) (AuthResult, error) {
 	refreshAttempt := &oauthRefreshAttempt{}
 	result, err := authInternal(ctx, provider, options, refreshAttempt, nil)
 	if err == nil {
@@ -91,7 +100,7 @@ func Auth(ctx context.Context, provider OAuthClientProvider, options AuthOptions
 			return "", err
 		}
 		if invalidator, ok := provider.(OAuthCredentialInvalidator); ok {
-			if ierr := invalidator.InvalidateCredentials(ctx, OAuthInvalidateAll); ierr != nil {
+			if ierr := gatedCallback(ctx, func() error { return invalidator.InvalidateCredentials(ctx, OAuthInvalidateAll) }); ierr != nil {
 				return "", ierr
 			}
 		}
@@ -139,11 +148,11 @@ type oauthRefreshAttempt struct {
 func invalidateOAuthTokens(ctx context.Context, provider OAuthClientProvider, tokens *OAuthTokens) error {
 	if tokens != nil {
 		if invalidator, ok := provider.(OAuthTokenInvalidator); ok {
-			return invalidator.InvalidateCredentialsForTokens(ctx, *tokens)
+			return gatedCallback(ctx, func() error { return invalidator.InvalidateCredentialsForTokens(ctx, *tokens) })
 		}
 	}
 	if invalidator, ok := provider.(OAuthCredentialInvalidator); ok {
-		return invalidator.InvalidateCredentials(ctx, OAuthInvalidateTokens)
+		return gatedCallback(ctx, func() error { return invalidator.InvalidateCredentials(ctx, OAuthInvalidateTokens) })
 	}
 	return nil
 }
@@ -364,7 +373,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		}
 		info := addOAuthASInfoToClientInformation(full.AsClientInformation(), currentASInfo)
 		clientInformation = &info
-		if err := saver.SaveClientInformation(ctx, *clientInformation); err != nil {
+		if err := gatedCallback(ctx, func() error { return saver.SaveClientInformation(ctx, *clientInformation) }); err != nil {
 			return "", err
 		}
 	}
@@ -434,10 +443,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		if err != nil {
 			return "", err
 		}
-		if err := flightAbandoned(ctx); err != nil {
-			return "", err
-		}
-		if err := provider.SaveTokens(ctx, addOAuthASInfoToTokens(*tokens, currentASInfo)); err != nil {
+		if err := gatedCallback(ctx, func() error { return provider.SaveTokens(ctx, addOAuthASInfoToTokens(*tokens, currentASInfo)) }); err != nil {
 			return "", err
 		}
 		return AuthResultAuthorized, nil
@@ -459,12 +465,13 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 			TrustedOrigin:           trustedASOrigin,
 		})
 		if refreshErr == nil {
+			// TS saves the refreshed tokens inside the same try block, so a
+			// failing saveTokens is handled like a failed refresh.
+			saveErr := gatedCallback(ctx, func() error { return provider.SaveTokens(ctx, addOAuthASInfoToTokens(*newTokens, currentASInfo)) })
 			if err := flightAbandoned(ctx); err != nil {
 				return "", err
 			}
-			// TS saves the refreshed tokens inside the same try block, so a
-			// failing saveTokens is handled like a failed refresh.
-			if saveErr := provider.SaveTokens(ctx, addOAuthASInfoToTokens(*newTokens, currentASInfo)); saveErr != nil {
+			if saveErr != nil {
 				refreshErr = saveErr
 			} else {
 				return AuthResultAuthorized, nil
@@ -521,7 +528,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 	if err := provider.SaveCodeVerifier(ctx, codeVerifier); err != nil {
 		return "", err
 	}
-	if err := provider.RedirectToAuthorization(ctx, authorizationURL); err != nil {
+	if err := gatedCallback(ctx, func() error { return provider.RedirectToAuthorization(ctx, authorizationURL) }); err != nil {
 		return "", err
 	}
 	return AuthResultRedirect, nil
@@ -1208,7 +1215,9 @@ func saveOAuthAuthorizationServerInformation(ctx context.Context, provider OAuth
 		return true, nil
 	}
 	if saver, ok := provider.(OAuthClientInformationSaver); ok {
-		if err := saver.SaveClientInformation(ctx, addOAuthASInfoToClientInformation(clientInformation, asInfo)); err != nil {
+		if err := gatedCallback(ctx, func() error {
+			return saver.SaveClientInformation(ctx, addOAuthASInfoToClientInformation(clientInformation, asInfo))
+		}); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -1288,16 +1297,58 @@ func oauthRefreshErrorEscalates(err error) bool {
 	return false
 }
 
-// flightKey marks the context of a transport's shared OAuth flight (see
-// transportAuth.startFlight).
+// flightKey marks the context of a transport's shared OAuth flow (see
+// transportAuth.startFlight) with its flightMark.
 type flightKey struct{}
 
-// flightAbandoned reports, for the context of a shared flight, that the SDK's
-// bound ended it: its late results (tokens, a redirect) are discarded, so they
-// cannot overwrite what a newer flight stored. nil for any other context.
+// flightMark carries the callback gate of the transport whose flow this is.
+type flightMark struct{ gate chan struct{} }
+
+func flightMarkOf(ctx context.Context) *flightMark {
+	m, _ := ctx.Value(flightKey{}).(*flightMark)
+	return m
+}
+
+// unmarkFlight returns ctx without the flight mark.
+func unmarkFlight(ctx context.Context) context.Context {
+	if flightMarkOf(ctx) == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, flightKey{}, (*flightMark)(nil))
+}
+
+// flightAbandoned reports, for the context of a shared flow, that the SDK's
+// bound ended it (nil for any other context).
 func flightAbandoned(ctx context.Context) error {
-	if ctx.Value(flightKey{}) == nil {
+	if flightMarkOf(ctx) == nil {
 		return nil
 	}
 	return ctx.Err()
+}
+
+// gatedCallback runs a provider callback that writes or acts for the
+// transport (tokens, client information, invalidation, the authorization
+// redirect). The callbacks of one transport's flows are serialised by the
+// flight gate, held only around the callback itself, and the abandoned check
+// is made AFTER the gate is acquired: a flow abandoned at the bound that has
+// not entered its callback never runs it, and a callback already running is
+// allowed to finish while the newer flow's waits, so the newer flow's callback
+// lands last. The wait ends with the flow's own bound. A panic or Goexit in the
+// callback releases the gate (deferred). The SDK cannot interrupt caller code:
+// a callback already running when the bound fires still completes.
+func gatedCallback(ctx context.Context, fn func() error) error {
+	m := flightMarkOf(ctx)
+	if m == nil {
+		return fn()
+	}
+	select {
+	case m.gate <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-m.gate }()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fn()
 }
