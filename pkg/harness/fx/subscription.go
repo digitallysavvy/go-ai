@@ -15,6 +15,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil/subscription"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 )
 
 // This file is the v0.5.x subscription support of the sandbox-ACP runtime
@@ -343,7 +344,7 @@ func fetchGrokAccountID(ctx context.Context, accessToken string, client *http.Cl
 		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
-	resp, err := client.Do(req)
+	resp, err := internalhttp.WithFetchRedirects(client).Do(req)
 	if err != nil {
 		return "", err
 	}

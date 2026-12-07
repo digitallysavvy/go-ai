@@ -45,6 +45,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	vertexinternal "github.com/digitallysavvy/go-ai/pkg/providers/googlevertex/internal"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/version"
 	"golang.org/x/oauth2"
 )
@@ -270,7 +271,11 @@ func (t *providerHeadersTransport) RoundTrip(req *http.Request) (*http.Response,
 		return t.base.RoundTrip(req)
 	}
 	clone := req.Clone(req.Context())
+	crossOrigin := providerutils.IsCrossOriginRedirectHop(req)
 	for k, v := range t.headers {
+		if crossOrigin && (strings.EqualFold(k, "Authorization") || strings.EqualFold(k, "Proxy-Authorization") || strings.EqualFold(k, "Cookie")) {
+			continue
+		}
 		clone.Header.Set(k, v)
 	}
 	return t.base.RoundTrip(clone)
