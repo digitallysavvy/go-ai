@@ -380,6 +380,7 @@ func (p *Provider) ResponsesModelWithSettings(modelID string, settings *Language
 	}
 	responsesProvider := openai.New(openai.Config{
 		Name:                         "azure",
+		NoAPIKey:                     true,
 		HeadersFuncCtx:               p.openaiHeadersFunc,
 		BaseURL:                      p.responsesBaseURL(deploymentID),
 		Headers:                      headers,
@@ -415,6 +416,7 @@ func (p *Provider) openaiDelegate(deploymentID string) *openai.Provider {
 	}
 	return openai.New(openai.Config{
 		Name:           "azure",
+		NoAPIKey:       true,
 		HeadersFuncCtx: p.openaiHeadersFunc,
 		BaseURL:        p.responsesBaseURL(deploymentID),
 		Headers:        p.staticAuthHeaders(),
