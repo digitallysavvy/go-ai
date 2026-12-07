@@ -1227,8 +1227,16 @@ func TestStreamTextResult_StatusLifecycle(t *testing.T) {
 		mu.Unlock()
 	}
 
+	// The stream goroutine waits on gate until the Submitted assertion is made,
+	// so it cannot set Streaming first (DoStream runs inside that goroutine).
+	gate := make(chan struct{})
+	var openGate sync.Once
+	release := func() { openGate.Do(func() { close(gate) }) }
+	defer release()
+
 	model := &testutil.MockLanguageModel{
 		DoStreamFunc: func(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+			<-gate
 			return testutil.NewMockTextStream([]provider.StreamChunk{
 				{Type: provider.ChunkTypeText, Text: "hello"},
 				{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop},
@@ -1252,6 +1260,7 @@ func TestStreamTextResult_StatusLifecycle(t *testing.T) {
 	if result.Status() != StreamStatusSubmitted {
 		t.Errorf("expected Submitted immediately after StreamText, got %q", result.Status())
 	}
+	release()
 
 	// Wait for the goroutine to finish (poll rather than a fixed sleep,
 	// which flakes under -race with parallel package load).

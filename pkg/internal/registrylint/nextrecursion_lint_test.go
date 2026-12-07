@@ -86,7 +86,7 @@ func rlNewMethod(fset *token.FileSet, rel string, d *ast.FuncDecl) *rlMethod {
 	if len(names) == 0 || names[0].Name == "_" {
 		return m
 	}
-	w := &rlCallWalker{typ: rlRecvName(d.Recv.List[0].Type), fset: fset, recv: map[string]bool{names[0].Name: true}, lits: map[string]*ast.FuncLit{}, active: map[*ast.FuncLit]bool{}}
+	w := &rlCallWalker{typ: rlRecvName(d.Recv.List[0].Type), fset: fset, recv: map[string]bool{names[0].Name: true}, locals: rlParamNames(d.Type), lits: map[string]*ast.FuncLit{}, active: map[*ast.FuncLit]bool{}}
 	w.walk(d.Body)
 	m.calls = w.edges
 	return m
@@ -96,6 +96,7 @@ type rlCallWalker struct {
 	typ    string // the receiver's type name: T.m and (*T).m are method expressions
 	fset   *token.FileSet
 	recv   map[string]bool // identifiers that denote the receiver in the current scope
+	locals map[string]bool // names declared in the method (parameters, :=, var, range): they shadow the type name
 	lits   map[string]*ast.FuncLit
 	active map[*ast.FuncLit]bool
 	edges  []rlCallEdge
@@ -118,17 +119,37 @@ func (w *rlCallWalker) children(root ast.Node) {
 	})
 }
 
+func rlParamNames(ft *ast.FuncType) map[string]bool {
+	out := map[string]bool{}
+	for _, fl := range []*ast.FieldList{ft.Params, ft.Results} {
+		if fl == nil {
+			continue
+		}
+		for _, f := range fl.List {
+			for _, n := range f.Names {
+				out[n.Name] = true
+			}
+		}
+	}
+	return out
+}
+
 func (w *rlCallWalker) scoped(n ast.Node, shadow ...string) {
-	saved := w.recv
+	saved, savedLocals := w.recv, w.locals
 	w.recv = make(map[string]bool, len(saved))
 	for k := range saved {
 		w.recv[k] = true
 	}
+	w.locals = make(map[string]bool, len(savedLocals))
+	for k := range savedLocals {
+		w.locals[k] = true
+	}
 	for _, s := range shadow {
 		delete(w.recv, s)
+		w.locals[s] = true
 	}
 	w.children(n)
-	w.recv = saved
+	w.recv, w.locals = saved, savedLocals
 }
 
 // rlUnwrap strips parentheses and dereferences: (s), (*s), (*S).
@@ -138,6 +159,27 @@ func rlUnwrap(e ast.Expr) ast.Expr {
 		case *ast.ParenExpr:
 			e = x.X
 		case *ast.StarExpr:
+			e = x.X
+		case *ast.UnaryExpr:
+			if x.Op != token.AND {
+				return e
+			}
+			e = x.X
+		default:
+			return e
+		}
+	}
+}
+
+// rlUnwrapType is rlUnwrap for a type name: it also strips the type arguments
+// of a generic type, (*S[T]).
+func rlUnwrapType(e ast.Expr) ast.Expr {
+	for {
+		e = rlUnwrap(e)
+		switch x := e.(type) {
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.IndexListExpr:
 			e = x.X
 		default:
 			return e
@@ -153,8 +195,8 @@ func (w *rlCallWalker) isRecv(e ast.Expr) bool {
 // isTypeName reports T or (*T) naming the receiver's own type (a method
 // expression T.m / (*T).m, whose first argument is the receiver).
 func (w *rlCallWalker) isTypeName(e ast.Expr) bool {
-	id, ok := rlUnwrap(e).(*ast.Ident)
-	return ok && id.Name == w.typ && !w.recv[id.Name]
+	id, ok := rlUnwrapType(e).(*ast.Ident)
+	return ok && id.Name == w.typ && !w.recv[id.Name] && !w.locals[id.Name]
 }
 
 // bind records names defined or assigned from values (alias of the receiver,
@@ -172,9 +214,15 @@ func (w *rlCallWalker) bind(names []ast.Expr, values []ast.Expr, define bool) {
 		}
 		if lit, ok := v.(*ast.FuncLit); ok {
 			w.lits[id.Name] = lit
+			if define {
+				w.locals[id.Name] = true
+			}
 			continue
 		}
 		delete(w.lits, id.Name)
+		if define {
+			w.locals[id.Name] = true
+		}
 		switch {
 		case v != nil && w.isRecv(v):
 			w.recv[id.Name] = true
@@ -410,6 +458,19 @@ func (s S) h() (*chunk, error) { return s.Next() }`, []string{"Next -> h -> Next
 func (s *S) Next() (*chunk, error) { return (s).Next() }`, []string{"Next -> Next"}},
 		{"dereferenced receiver", `type S struct{}
 func (s *S) Next() (*chunk, error) { return (*s).Next() }`, []string{"Next -> Next"}},
+		{"local variable named like the type", `type S struct{}
+func (s *S) Next() (*chunk, error) { S := &O{}; return S.Next() }
+type O struct{}
+func (o *O) Next() (*chunk, error) { return nil, nil }`, nil},
+		{"parameter named like the type", `type S struct{}
+func (s *S) Next() (*chunk, error) { return s.h(&O{}) }
+func (s *S) h(S *O) (*chunk, error) { return S.Next() }
+type O struct{}
+func (o *O) Next() (*chunk, error) { return nil, nil }`, nil},
+		{"generic method expression", `type S[T any] struct{}
+func (s *S[T]) Next() (*chunk, error) { return (*S[T]).Next(s) }`, []string{"Next -> Next"}},
+		{"address of a dereference", `type S struct{}
+func (s *S) Next() (*chunk, error) { return (&(*s)).Next() }`, []string{"Next -> Next"}},
 		{"alias of the receiver", `type S struct{}
 func (s *S) Next() (*chunk, error) { t := s; return t.Next() }`, []string{"Next -> Next"}},
 		{"embedded struct helper", `type Base struct{ n int }
