@@ -70,6 +70,10 @@ import (
 // Every other key deserializes fine from an empty config (most New()
 // functions fall back to env vars / zero values with no validation error).
 var registryConfigOverrides = map[string]map[string]interface{}{
+	// anthropic-aws: the restore computes its own endpoint (the stored base URL
+	// or the regional endpoint of the stored region) and fails without either,
+	// instead of inheriting the Anthropic API URL.
+	"anthropic-aws.messages": {"region": "us-east-1"},
 	// google-vertex's LanguageModel/EmbeddingModel/ImageModel: New() errors
 	// without project+location+an access token unless an Express Mode API
 	// key is set instead.

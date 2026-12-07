@@ -78,3 +78,49 @@ func TestConfigNoAPIKeyNeverForwardsTheAnthropicEnvKey(t *testing.T) {
 		t.Errorf("a decoded config with NoAPIKey set after decoding sent the Anthropic key")
 	}
 }
+
+// A wrapper (NoAPIKey) never inherits the Anthropic endpoint: with an empty
+// BaseURL every request fails before anything is sent, whatever
+// ANTHROPIC_BASE_URL holds; and APIKeyEnvVar must not name the base variable.
+func TestConfigNoAPIKeyNeverInheritsTheAnthropicEndpointOrKeyVariable(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", noAPIKeyFixture())
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	t.Setenv("ANTHROPIC_BASE_URL", srv.URL)
+	gen := func(cfg Config) error {
+		m, err := New(cfg).LanguageModel("claude-sonnet-4-5")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
+		return err
+	}
+	// control: the plain provider uses ANTHROPIC_BASE_URL
+	_ = gen(Config{})
+	if hits != 1 {
+		t.Fatalf("control: the plain provider sent %d requests to ANTHROPIC_BASE_URL, want 1", hits)
+	}
+	hits = 0
+	for _, cfg := range []Config{
+		{NoAPIKey: true},
+		{NoAPIKey: true, APIKey: "own", UserAgentName: "w"},
+		{NoAPIKey: true, APIKeyEnvVar: "OWN_KEY_VAR"},
+	} {
+		err := gen(cfg)
+		if err == nil || !strings.Contains(err.Error(), "baseURL") {
+			t.Errorf("empty BaseURL on a wrapper: err = %v, want the baseURL configuration error", err)
+		}
+	}
+	err := gen(Config{NoAPIKey: true, BaseURL: srv.URL, APIKeyEnvVar: "ANTHROPIC_API_KEY"})
+	if err == nil || !strings.Contains(err.Error(), "ANTHROPIC_API_KEY") {
+		t.Errorf("APIKeyEnvVar naming the base variable: err = %v, want a configuration error", err)
+	}
+	if hits != 0 {
+		t.Errorf("%d requests were sent by misconfigured wrappers", hits)
+	}
+}

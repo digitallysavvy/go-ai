@@ -5,7 +5,9 @@ import (
 	"os"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 func init() {
@@ -53,6 +55,29 @@ func deserializeModel(serialized provider.SerializedModel) (provider.LanguageMod
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return nil, err
+	}
+	// The endpoint is the wrapper's own on every path, as in New: the stored
+	// baseURL, else the regional AWS endpoint from the stored region (or
+	// AWS_REGION). A config with neither fails here; it never reaches the
+	// Anthropic API or ANTHROPIC_BASE_URL with this provider's key.
+	if cfg.BaseURL == "" {
+		region := ""
+		for _, k := range []string{"region", "Region"} {
+			if s, ok := serialized.Config[k].(string); ok && s != "" {
+				region = s
+				break
+			}
+		}
+		if region == "" {
+			region = os.Getenv("AWS_REGION")
+		}
+		if region == "" {
+			return nil, providererrors.NewLoadSettingError("AWS region", "region", "AWS_REGION")
+		}
+		if !providerutils.IsValidHostnamePart(region) {
+			return nil, providererrors.NewArgumentError("region", "Invalid AWS region. Expected a single DNS label (letters, digits, and hyphens). Use `baseURL` for custom endpoints.", nil) //nolint:staticcheck // matches TS SDK's exact error text
+		}
+		cfg.BaseURL = defaultEndpoint(region)
 	}
 	if cfg.APIKey == "" && cfg.Headers["x-api-key"] == "" {
 		cfg.APIKey = os.Getenv("ANTHROPIC_AWS_API_KEY")

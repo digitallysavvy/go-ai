@@ -54,6 +54,7 @@ var wrapperCallAllowed = map[string]string{}
 type baseInfo struct {
 	pkg     string          // directory below pkg/providers, "openai"
 	ctors   map[string]int  // exported function -> index of its Config parameter
+	methods map[string]int  // exported method name -> index of its Config parameter
 	fields  map[string]bool // fields of the Config struct
 	dirPath string
 }
@@ -87,13 +88,22 @@ func loadBases(t *testing.T, root string) map[string]*baseInfo {
 		rel = filepath.ToSlash(rel)
 		bi := out[rel]
 		if bi == nil {
-			bi = &baseInfo{pkg: rel, ctors: map[string]int{}, fields: map[string]bool{}, dirPath: filepath.Dir(path)}
+			bi = &baseInfo{pkg: rel, ctors: map[string]int{}, methods: map[string]int{}, fields: map[string]bool{}, dirPath: filepath.Dir(path)}
 			out[rel] = bi
+		}
+		for _, decl := range file.Decls { // type aliases of Config first
+			if gd, ok := decl.(*ast.GenDecl); ok {
+				for _, sp := range gd.Specs {
+					if ts, ok := sp.(*ast.TypeSpec); ok && ts.Assign.IsValid() && isConfigType(ts.Type) {
+						configAliases[rel+"."+ts.Name.Name] = true
+					}
+				}
+			}
 		}
 		for _, decl := range file.Decls {
 			switch dd := decl.(type) {
 			case *ast.FuncDecl:
-				if dd.Recv != nil || !dd.Name.IsExported() || dd.Type.Params == nil {
+				if !dd.Name.IsExported() || dd.Type.Params == nil {
 					continue
 				}
 				idx := 0
@@ -102,8 +112,12 @@ func loadBases(t *testing.T, root string) map[string]*baseInfo {
 					if n == 0 {
 						n = 1
 					}
-					if isConfigType(f.Type) {
-						bi.ctors[dd.Name.Name] = idx
+					if isConfigTypeIn(f.Type, rel) {
+						if dd.Recv != nil {
+							bi.methods[dd.Name.Name] = idx
+						} else {
+							bi.ctors[dd.Name.Name] = idx
+						}
 					}
 					idx += n
 				}
@@ -129,11 +143,25 @@ func loadBases(t *testing.T, root string) map[string]*baseInfo {
 		t.Fatal(err)
 	}
 	for k, bi := range out {
-		if len(bi.ctors) == 0 {
+		if len(bi.ctors) == 0 && len(bi.methods) == 0 {
 			delete(out, k)
 		}
 	}
 	return out
+}
+
+// configAliases holds "<dir>.<Name>" of every `type Name = Config`.
+var configAliases = map[string]bool{}
+
+// isConfigTypeIn is isConfigType that also accepts an alias of Config declared
+// in the same package (aliases are read before the functions of the file; one
+// declared in a later file is seen on the next load).
+func isConfigTypeIn(e ast.Expr, dir string) bool {
+	if star, ok := e.(*ast.StarExpr); ok {
+		e = star.X
+	}
+	id, ok := e.(*ast.Ident)
+	return ok && (id.Name == "Config" || configAliases[dir+"."+id.Name])
 }
 
 func isConfigType(e ast.Expr) bool {
@@ -242,15 +270,23 @@ func (res *wrapperScan) scanNode(fset *token.FileSet, node ast.Node, fnBody *ast
 		if !ok {
 			return true
 		}
-		id, ok := sel.X.(*ast.Ident)
-		if !ok {
-			return true
+		var bi *baseInfo
+		if id, ok := sel.X.(*ast.Ident); ok {
+			bi = aliases[id.Name]
 		}
-		bi := aliases[id.Name]
-		if bi == nil {
-			return true
+		argIdx, isCtor := 0, false
+		if bi != nil {
+			argIdx, isCtor = bi.ctors[sel.Sel.Name]
 		}
-		argIdx, isCtor := bi.ctors[sel.Sel.Name]
+		if !isCtor {
+			// A method of a base provider that takes a Config (the receiver type is
+			// not resolved: any method of that name in a file importing the base).
+			for _, b := range aliases {
+				if i, ok := b.methods[sel.Sel.Name]; ok && bi == nil {
+					bi, argIdx, isCtor = b, i, true
+				}
+			}
+		}
 		if !isCtor {
 			return true
 		}
@@ -336,6 +372,13 @@ func (a *authState) setLit(lit *ast.CompositeLit) {
 }
 
 func (a authState) satisfies(rule baseAuthRule) bool {
+	// APIKeyEnvVar naming the base vendor's own variable sends the base key
+	// whatever else is set (the base constructors reject it at run time too).
+	for _, e := range rule.envVars {
+		if a.envVar == e {
+			return false
+		}
+	}
 	for _, f := range rule.fields {
 		switch f {
 		case "NoAPIKey":
@@ -404,6 +447,15 @@ func configStatesAuthSource(arg ast.Expr, body *ast.BlockStmt, rule baseAuthRule
 }
 
 func assignInto(x *ast.AssignStmt, name string, st *authState, found *bool, conditional bool) {
+	if len(x.Rhs) == 1 && len(x.Lhs) > 1 { // cfg, err := f()
+		for _, lhs := range x.Lhs {
+			if l, ok := lhs.(*ast.Ident); ok && l.Name == name {
+				*found = true
+				*st = authState{}
+			}
+		}
+		return
+	}
 	for i, lhs := range x.Lhs {
 		if i >= len(x.Rhs) {
 			continue
@@ -411,11 +463,15 @@ func assignInto(x *ast.AssignStmt, name string, st *authState, found *bool, cond
 		switch l := lhs.(type) {
 		case *ast.Ident: // cfg := openai.Config{...} / cfg = ...
 			if l.Name == name {
-				if lit, ok := x.Rhs[i].(*ast.CompositeLit); ok {
-					*found = true
-					if !conditional {
-						st.setLit(lit)
-					}
+				*found = true
+				// A whole-config assignment replaces the state: a literal is read
+				// when unconditional; a conditional one, or any non-literal
+				// right-hand side (another variable, a call), leaves the state
+				// unknown (nothing is stated).
+				if lit, ok := x.Rhs[i].(*ast.CompositeLit); ok && !conditional {
+					st.setLit(lit)
+				} else {
+					*st = authState{}
 				}
 			}
 		case *ast.SelectorExpr: // cfg.NoAPIKey = true
@@ -462,22 +518,32 @@ func specInto(x *ast.ValueSpec, name string, st *authState, found *bool) {
 // Every wrapper construction path counts, including a deserialiser that
 // decodes stored data into the Config: the field must be set after decoding.
 //
-// What it catches: inline literals, a variable built in the same function
+// What it catches: inline literals; a variable built in the same function
 // (literal, var, later cfg.Field = ... in source order; an assignment inside a
-// branch or loop does not count, and a conditional "= false" undoes it), a
-// later unconditional cfg.NoAPIKey = false, APIKeyEnvVar naming the base
-// vendor's own variable, a constructor used as a function value, a dot
-// import, a call of a base that has no baseAuthRules row.
+// branch, loop or func literal does not count, and a conditional "= false" undoes
+// it; a whole-config reassignment from another variable or a call, or inside a
+// branch or func literal, leaves nothing stated); a later unconditional
+// cfg.NoAPIKey = false; APIKeyEnvVar naming the base vendor's own variable, also
+// next to NoAPIKey: true (the base constructors reject that at run time too); a
+// constructor used as a function value; a dot import; a constructor whose
+// parameter is `type X = Config` (an alias declared in the base package); a
+// method of the base provider that takes a Config (any method of that name, the
+// receiver type is not resolved); a call of a base that has no baseAuthRules row.
 //
 // What it cannot see: a Config built by a helper in another function or file
-// (it is flagged as unresolved and needs an allow row, even when the helper is
-// safe), a Config passed in as a parameter, an option function applied later,
-// reflection, a constructor wrapped in a package-level func variable, and
-// anything that sets the field through a pointer alias. It reads names, not
-// types, so a local type called Config in a base package counts. The run-time
-// sweep (TestWrapperDeserialisersNeverSendAnotherVendorsKey and the
-// behaviour tests next to TestWrapperProvidersDoNotSendOpenAIKey) is the real
-// check; this one stops the cheap spellings early.
+// (flagged as unresolved and needs an allow row, even when the helper is safe), a
+// Config passed in as a parameter, a struct that embeds the Config, an option
+// function applied later, reflection, a constructor wrapped in a package-level
+// func variable, anything that sets the field through a pointer alias, a defined
+// type (`type X Config`) or a differently named config type of a base (only the
+// name Config and aliases of it are constructors), and the endpoint rule (a
+// wrapper must give the base its own BaseURL: the base constructors fail every
+// request without one, and the run-time sweep checks the endpoint of every
+// registered deserialiser). It reads names, not types, so a local type called
+// Config in a base package counts. The run-time sweep
+// (TestWrapperDeserialisersNeverSendAnotherVendorsKey and the behaviour tests
+// next to TestWrapperProvidersDoNotSendOpenAIKey) is the real check; this one
+// stops the cheap spellings early.
 func TestWrapperCallsOfBaseConstructorsSpecifyAuthSource(t *testing.T) {
 	bases := loadBases(t, ".")
 	res := scanWrapperCalls(t, ".", bases)
@@ -604,6 +670,65 @@ func TestWrapperCallsOfBaseConstructorsSpecifyAuthSourcePlants(t *testing.T) {
 		{"xai has no field", "\t\"" + providersImportPrefix + "xai\"\n", `_ = xai.New(xai.Config{APIKey: k})`, 1},
 	} {
 		if got := scan(c.imports, c.body); got != c.want {
+			t.Errorf("%s: %d violations, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// Plants on a synthetic base package (a Config alias, a method that takes a
+// Config) and on whole-config reassignments.
+func TestWrapperCallsOfBaseConstructorsSpecifyAuthSourcePlantsOnASyntheticBase(t *testing.T) {
+	baseAuthRules["fakebase"] = baseAuthRule{fields: []string{"NoAPIKey"}, envVars: []string{"FAKEBASE_API_KEY"}}
+	t.Cleanup(func() { delete(baseAuthRules, "fakebase") })
+	baseSrc := `package fakebase
+
+type Config struct {
+	APIKey       string
+	NoAPIKey     bool
+	APIKeyEnvVar string
+}
+
+type Options = Config
+
+type Provider struct{}
+
+func New(cfg Config) *Provider             { return &Provider{} }
+func NewFromOptions(o Options) *Provider   { return &Provider{} }
+func (p *Provider) WithConfig(c Config) *Provider { return p }
+`
+	scan := func(body string) int {
+		root := t.TempDir()
+		for path, src := range map[string]string{
+			"fakebase/b.go": baseSrc,
+			"wrapper/w.go":  "package w\n\nimport \"" + providersImportPrefix + "fakebase\"\n\nfunc f(k string, other fakebase.Config) {\n" + body + "\n}\n",
+		} {
+			full := filepath.Join(root, path)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return len(scanWrapperCalls(t, root, loadBases(t, root)).violations)
+	}
+	for _, c := range []struct {
+		name, body string
+		want       int
+	}{
+		{"New neither", `_ = fakebase.New(fakebase.Config{APIKey: k})`, 1},
+		{"New NoAPIKey", `_ = fakebase.New(fakebase.Config{NoAPIKey: true})`, 0},
+		{"alias constructor neither", `_ = fakebase.NewFromOptions(fakebase.Config{APIKey: k})`, 1},
+		{"alias constructor NoAPIKey", `_ = fakebase.NewFromOptions(fakebase.Config{NoAPIKey: true})`, 0},
+		{"method neither", `p := fakebase.New(fakebase.Config{NoAPIKey: true})` + "\n" + `_ = p.WithConfig(fakebase.Config{APIKey: k})`, 1},
+		{"method NoAPIKey", `p := fakebase.New(fakebase.Config{NoAPIKey: true})` + "\n" + `_ = p.WithConfig(fakebase.Config{NoAPIKey: true})`, 0},
+		{"base env var with NoAPIKey", `_ = fakebase.New(fakebase.Config{NoAPIKey: true, APIKeyEnvVar: "FAKEBASE_API_KEY"})`, 1},
+		{"reassigned from a variable", "cfg := fakebase.Config{NoAPIKey: true}\ncfg = other\n_ = fakebase.New(cfg)", 1},
+		{"reassigned from a call", "cfg := fakebase.Config{NoAPIKey: true}\ncfg, _ = load()\n_ = fakebase.New(cfg)", 1},
+		{"reassigned inside a func literal", "cfg := fakebase.Config{NoAPIKey: true}\nfunc() { cfg = fakebase.Config{APIKey: k} }()\n_ = fakebase.New(cfg)", 1},
+		{"reassigned to a stated literal", "cfg := fakebase.Config{APIKey: k}\ncfg = fakebase.Config{NoAPIKey: true}\n_ = fakebase.New(cfg)", 0},
+	} {
+		if got := scan(c.body); got != c.want {
 			t.Errorf("%s: %d violations, want %d", c.name, got, c.want)
 		}
 	}

@@ -218,8 +218,12 @@ type Config struct {
 	NoUserAgentTag bool `json:"noUserAgentTag,omitempty"`
 
 	// NoAPIKey marks a wrapper provider (anthropicaws, minimax, Bedrock and
-	// Vertex Anthropic): ANTHROPIC_API_KEY is never read or forwarded, whatever
-	// UserAgentName / NoUserAgentTag hold. A wrapper sets it on every
+	// Vertex Anthropic): it means "wrapper: no base-vendor environment or
+	// defaults". ANTHROPIC_API_KEY is never read or forwarded, whatever
+	// UserAgentName / NoUserAgentTag hold; ANTHROPIC_BASE_URL and the default
+	// API host are never used (an empty BaseURL fails every request with a
+	// configuration error before anything is sent); APIKeyEnvVar must not name
+	// ANTHROPIC_API_KEY (the request fails). A wrapper sets it on every
 	// construction path, including after decoding a serialized config; the
 	// field is never serialized, so stored data cannot unset it. The wrapper's
 	// own credential comes from APIKey / APIKeyFunc / APIKeyEnvVar / Headers.
@@ -248,12 +252,32 @@ func DefaultSupportedURLs() map[string][]string {
 
 // New creates a new Anthropic provider with the given configuration
 func New(cfg Config) *Provider {
-	baseURL, err := NormalizeBaseURL(cfg.BaseURL)
-	if err != nil {
-		panic(err)
-	}
-	if baseURL == "" {
-		baseURL = DefaultBaseURL
+	var baseURL string
+	var configErr error
+	if cfg.NoAPIKey {
+		// A wrapper never inherits the Anthropic endpoint (ANTHROPIC_BASE_URL or
+		// the default host) nor the Anthropic key variable: without a BaseURL of
+		// its own every request fails before anything is sent.
+		if cfg.BaseURL == "" {
+			configErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the Anthropic API URL or ANTHROPIC_BASE_URL", nil)
+		}
+		if cfg.APIKeyEnvVar == "ANTHROPIC_API_KEY" {
+			configErr = providererrors.NewArgumentError("apiKeyEnvVar", "a wrapper provider (Config.NoAPIKey) must not name ANTHROPIC_API_KEY as its key variable", nil)
+		}
+		if cfg.BaseURL != "" {
+			var err error
+			if baseURL, err = NormalizeBaseURL(cfg.BaseURL); err != nil {
+				panic(err)
+			}
+		}
+	} else {
+		var err error
+		if baseURL, err = NormalizeBaseURL(cfg.BaseURL); err != nil {
+			panic(err)
+		}
+		if baseURL == "" {
+			baseURL = DefaultBaseURL
+		}
 	}
 
 	apiVersion := cfg.APIVersion
@@ -288,7 +312,12 @@ func New(cfg Config) *Provider {
 		HTTPClient: cfg.HTTPClient,
 		// TS getHeaders runs per request: the key is (re)loaded then, and a
 		// missing key fails the request with a LoadAPIKeyError.
-		HeadersFuncCtx: func(ctx context.Context) (map[string]string, error) { return requestAuthHeaders(ctx, cfg) },
+		HeadersFuncCtx: func(ctx context.Context) (map[string]string, error) {
+			if configErr != nil {
+				return nil, configErr
+			}
+			return requestAuthHeaders(ctx, cfg)
+		},
 	}
 	client := http.NewClient(clientConfig)
 

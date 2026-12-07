@@ -88,7 +88,7 @@ func New(cfg Config) (*Provider, error) {
 
 	baseURL := strings.TrimSuffix(cfg.BaseURL, "/")
 	if baseURL == "" {
-		baseURL = fmt.Sprintf("https://aws-external-anthropic.%s.api.aws/v1", region)
+		baseURL = defaultEndpoint(region)
 	}
 
 	headers := internalhttp.MergeHeaders(map[string]string{
@@ -129,6 +129,11 @@ func New(cfg Config) (*Provider, error) {
 	})
 
 	return &Provider{config: cfg, inner: inner, region: region, baseURL: baseURL, transport: transport}, nil
+}
+
+// defaultEndpoint is the regional endpoint of the AWS-hosted Anthropic API.
+func defaultEndpoint(region string) string {
+	return fmt.Sprintf("https://aws-external-anthropic.%s.api.aws/v1", region)
 }
 
 func CreateAnthropicAws(cfg Config) (*Provider, error) {

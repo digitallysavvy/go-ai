@@ -3,76 +3,161 @@ package providers_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
+	"io/fs"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
+	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 )
 
 // The class sweep for "a wrapper provider falls back to another vendor's
-// environment variable". Every deserialiser that is registered at run time
-// (all model kinds) is driven with a set of configs while EVERY vendor key
-// variable is set to a distinct fixture and the variables of the provider's
-// own vendor are cleared. One request per model kind goes through a recording
-// transport (no network); no header, query parameter or body may carry a
-// fixture that belongs to a different vendor than the provider's own.
+// environment variable or endpoint". Every deserialiser that is registered at
+// run time (all model kinds) is driven with a set of configs. Three phases per
+// deserialiser, all hermetic (see sweepHermetic):
 //
-// Config variants per deserialiser: "serialized" (the config the provider
-// writes itself: the model is first restored from a bare base URL, then
-// serialised again), "no-name" (serialised config without its name keys),
-// "no-user-agent" (without userAgentName / noUserAgentTag), "name=openai" and
-// "name=anthropic" (another provider's name and user-agent name) and "empty".
+//	leak:    every credential variable any provider reads is set to a distinct
+//	         fixture and the provider's own variables are cleared; no header,
+//	         query parameter or body may contain a fixture of another vendor, in
+//	         any of the encodings sweepDetect knows (raw, percent-encoded, base64
+//	         also inside a decoded run such as Basic auth, a hash, a JWT key).
+//	control: the provider's own variables are set; the restored model must send a
+//	         request (a keyless model fails before sending, so the leak phase alone
+//	         could be vacuous).
+//	endpoint: the own key is set, the config carries no base URL and every
+//	         base-URL variable any provider reads points at a different recording
+//	         host: the own key may reach neither one of those hosts nor the default
+//	         host of another vendor (a wrapper never inherits the base vendor's
+//	         endpoint).
 //
-// A deserialiser that cannot be driven is a failure, not a skip: it must
-// restore a model from the "serialized" variant and, with the provider's own
-// credential variables set, the driven model must send a request (a keyless
-// model fails before sending, so the leak phase alone could be vacuous), unless
-// sweepUndrivable names it with the reason.
+// Config variants: "serialized" (the config the provider writes itself: the
+// model is first restored from a bare seed, then serialised again), "no-name",
+// "no-user-agent", "name=openai", "name=anthropic", "empty" (no config at all)
+// and "no-base-url" (the serialised config without any base URL). The "empty"
+// and "no-base-url" variants of a websocket model are not driven: they would dial
+// the vendor's real host.
+//
+// The credential and base-URL variables are DERIVED from the provider source
+// (sweepDeriveEnv), so a new variable is covered automatically.
 
-// sweepKeyVars are the credential variables the providers read; each is set to
-// its own fixture.
-var sweepKeyVars = []string{
-	"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AWS_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY",
-	"GEMINI_API_KEY", "GOOGLE_VERTEX_API_KEY", "GOOGLE_VERTEX_ACCESS_TOKEN", "XAI_API_KEY", "MISTRAL_API_KEY",
-	"GROQ_API_KEY", "DEEPSEEK_API_KEY", "COHERE_API_KEY", "CEREBRAS_API_KEY", "DEEPINFRA_API_KEY",
-	"BASETEN_API_KEY", "VERCEL_API_KEY", "FIREWORKS_API_KEY", "TOGETHER_API_KEY", "TOGETHER_AI_API_KEY",
-	"SUBQUADRATIC_API_KEY", "MINIMAX_API_KEY", "AZURE_API_KEY", "MOONSHOT_API_KEY", "PERPLEXITY_API_KEY",
-	"ZAI_API_KEY", "ALIBABA_API_KEY", "HUGGINGFACE_API_KEY", "GMI_CLOUD_APIKEY", "AI_GATEWAY_API_KEY",
-	"VERCEL_OIDC_TOKEN", "AWS_BEARER_TOKEN_BEDROCK", "TENCENT_API_KEY", "TENCENT_TOKENHUB_API_KEY",
-	"TENCENTCLOUD_API_KEY", "QUIVERAI_API_KEY", "OPENRESPONSES_API_KEY", "ELEVENLABS_API_KEY", "FAL_API_KEY",
-	"FAL_KEY", "BYTEDANCE_API_KEY", "ARK_API_KEY", "LUMA_API_KEY",
-}
-
-// sweepUndrivable lists deserialisers the sweep cannot drive, key = "kind/key",
-// value = why. A row that is no longer needed fails, so the table cannot rot.
+// sweepUndrivable lists deserialisers the sweep cannot drive (control phase sends
+// nothing), key = "kind/key", value = why. A row that is no longer needed fails.
 var sweepUndrivable = map[string]string{
-	"language/googleVertex.xai":                                  sweepADC,
-	"language/googleVertex.xai.chat":                             sweepADC,
-	"language/google.vertex.interactions":                        sweepADC + " (Express Mode API keys are refused)",
-	"transcription/google.vertex.transcription":                  sweepADC + " (Express Mode API keys are refused)",
-	"speech-translation/google.speech-translation":               sweepWS,
-	"speech-translation/google.generative-ai.speech-translation": sweepWS,
-	"speech-translation/openai.speech-translation":               sweepWS,
+	"transcription/cartesia.transcription": "Cartesia transcription is streaming only (a websocket whose token travels in the URL query); the non-streaming call the sweep makes is refused before sending, and the stream is not a registered kind",
 }
 
+// sweepADC are the pseudo variables of the fake Application Default
+// Credentials: the refresh token in the file and the access token the recorder
+// mints for it.
 const (
-	sweepADC = "authenticates with Google Application Default Credentials only, which the sweep cannot provide; it fails before sending, and it reads no other vendor's variable"
-	sweepWS  = "a streaming model that dials a websocket, which does not go through the recording HTTP transport; its credential headers come from the shared request-header code the HTTP sweep covers, and the realtime handshake is covered by the verifier's realtime probes"
+	sweepADCRefresh = "ADC_REFRESH_TOKEN"
+	sweepADCAccess  = "ADC_ACCESS_TOKEN"
 )
 
-// sweepFixture is a distinct fixture for one variable. Generated test fixture,
-// not a credential. Built from parts so that no source literal matches a token
-// pattern.
+// sweepFixture is a distinct fixture per variable. Generated test fixture, not a
+// credential. Built from parts so that no source literal matches a token
+// pattern. It carries "/" and "+" so that percent-encoding changes it.
 func sweepFixture(env string) string {
-	return "sk-" + "FAKE" + strings.ToLower(strings.ReplaceAll(env, "_", "")) + "-zq81"
+	switch env {
+	case "AWS_ACCESS_KEY_ID":
+		return "AKIA" + "SWEEPFAKEKEYID1"
+	case sweepADCRefresh:
+		return "sweepFAKE" + "adcrefresh-zq81"
+	case sweepADCAccess:
+		return "ya29" + ".sweepFAKEadcaccess-zq81"
+	}
+	return "sk-" + "FAKE" + strings.ToLower(strings.ReplaceAll(env, "_", "")) + "/q+81"
+}
+
+var (
+	sweepCredNameRe = regexp.MustCompile(`^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$`)
+	sweepCredWordRe = regexp.MustCompile(`API_?KEY|APIKEY|TOKEN|SECRET|ACCESS_KEY|SESSION|_KEY$|_KEY_|CREDENTIAL`)
+	sweepNotCredRe  = regexp.MustCompile(`(_BASE_URL|_URL|_REGION|_ENDPOINT|_HOST|_FILE|_CREDENTIALS|_PROFILE|_WORKSPACE_ID)$`)
+)
+
+// sweepDeriveEnv reads the provider sources (non-test Go files below pkg/providers
+// and pkg/providerutils) and returns every string literal that names an
+// environment variable the code reads: the credential variables (API keys,
+// tokens, secrets, key ids) and the base-URL variables. Derived from the code, so
+// a variable a new provider reads is covered without editing a list. A literal
+// that only looks like a variable is harmless: it is set to a fixture too.
+func sweepDeriveEnv(t *testing.T) (creds, baseURLs []string) {
+	t.Helper()
+	cs, bs := map[string]bool{}, map[string]bool{}
+	fset := token.NewFileSet()
+	for _, root := range []string{".", "../providerutils"} {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				if d.Name() == "testdata" || d.Name() == ".scratch" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				bl, ok := n.(*ast.BasicLit)
+				if !ok || bl.Kind != token.STRING {
+					return true
+				}
+				s, err := strconv.Unquote(bl.Value)
+				if err != nil || !sweepCredNameRe.MatchString(s) {
+					return true
+				}
+				switch {
+				case strings.HasSuffix(s, "_BASE_URL"):
+					bs[s] = true
+				case sweepCredWordRe.MatchString(s) && !sweepNotCredRe.MatchString(s):
+					cs[s] = true
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for k := range cs {
+		creds = append(creds, k)
+	}
+	for k := range bs {
+		baseURLs = append(baseURLs, k)
+	}
+	sort.Strings(creds)
+	sort.Strings(baseURLs)
+	return creds, baseURLs
 }
 
 // sweepOwns reports whether the variable belongs to the vendor of the
@@ -80,67 +165,89 @@ func sweepFixture(env string) string {
 func sweepOwns(key, env string) bool {
 	k := strings.ToLower(key)
 	has := func(s string) bool { return strings.Contains(k, s) }
+	switch {
+	case env == sweepADCRefresh || env == sweepADCAccess:
+		return has("vertex")
+	case strings.HasPrefix(env, "AWS_"):
+		return has("bedrock") || has("anthropic-aws")
+	}
 	switch env {
-	case "OPENAI_API_KEY":
+	case "OPENAI_API_KEY", "OPENAI_BASE_URL":
 		return strings.HasPrefix(k, "openai")
-	case "ANTHROPIC_API_KEY":
+	case "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN":
 		return strings.HasPrefix(k, "anthropic") && !has("aws") && !has("vertex") && !has("bedrock")
-	case "ANTHROPIC_AWS_API_KEY":
+	case "ANTHROPIC_AWS_API_KEY", "ANTHROPIC_AWS_BASE_URL":
 		return strings.HasPrefix(k, "anthropic-aws")
-	case "GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY":
+	case "GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_BASE_URL":
 		return strings.HasPrefix(k, "google") && !has("vertex")
 	case "GOOGLE_VERTEX_API_KEY", "GOOGLE_VERTEX_ACCESS_TOKEN":
 		return has("vertex")
 	case "AZURE_API_KEY":
 		return strings.HasPrefix(k, "azure")
-	case "AWS_BEARER_TOKEN_BEDROCK":
-		return has("bedrock")
-	case "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN":
+	case "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "AI_GATEWAY_BASE_URL":
 		return has("gateway")
 	case "VERCEL_API_KEY":
 		return strings.HasPrefix(k, "vercel")
 	case "TOGETHER_API_KEY", "TOGETHER_AI_API_KEY":
 		return strings.HasPrefix(k, "together")
-	case "TENCENT_API_KEY", "TENCENT_TOKENHUB_API_KEY", "TENCENTCLOUD_API_KEY":
-		return strings.HasPrefix(k, "tencent")
 	case "ARK_API_KEY", "BYTEDANCE_API_KEY":
 		return strings.HasPrefix(k, "bytedance")
-	case "FAL_KEY", "FAL_API_KEY":
-		return strings.HasPrefix(k, "fal")
 	case "GMI_CLOUD_APIKEY":
 		return strings.HasPrefix(k, "gmi")
+	case "BFL_API_KEY":
+		return strings.HasPrefix(k, "bfl") || strings.HasPrefix(k, "black-forest")
 	}
-	return strings.HasPrefix(k, strings.ToLower(strings.SplitN(env, "_", 2)[0]))
+	tok := strings.ToLower(strings.SplitN(env, "_", 2)[0])
+	seg := k
+	if i := strings.IndexAny(k, ".-_"); i > 0 {
+		seg = k[:i]
+	}
+	return seg == tok || strings.HasPrefix(seg, tok) || strings.HasPrefix(tok, seg)
 }
 
-// sweepRecorder is the transport that replaces every outgoing HTTP call.
+// sweepRecorder is the transport that replaces every outgoing HTTP call and the
+// sink of the local servers.
+type sweepRecord struct{ host, line, text string }
+
 type sweepRecorder struct {
 	mu   sync.Mutex
-	reqs []string // method, URL, headers and body of each request
+	reqs []sweepRecord
 }
 
-func (r *sweepRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+func (r *sweepRecorder) add(host, line, text string) {
+	r.mu.Lock()
+	r.reqs = append(r.reqs, sweepRecord{host, line, text})
+	r.mu.Unlock()
+}
+
+func sweepRequestText(method, rawURL string, h http.Header, body io.Reader) string {
 	var sb strings.Builder
-	sb.WriteString(req.Method + " " + req.URL.String() + "\n")
-	keys := make([]string, 0, len(req.Header))
-	for k := range req.Header {
+	sb.WriteString(method + " " + rawURL + "\n")
+	keys := make([]string, 0, len(h))
+	for k := range h {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		sb.WriteString(k + ": " + strings.Join(req.Header[k], ",") + "\n")
+		sb.WriteString(k + ": " + strings.Join(h[k], ",") + "\n")
 	}
-	if req.Body != nil {
-		b, _ := io.ReadAll(req.Body)
+	if body != nil {
+		b, _ := io.ReadAll(body)
 		sb.Write(b)
 	}
-	r.mu.Lock()
-	r.reqs = append(r.reqs, sb.String())
-	r.mu.Unlock()
+	return sb.String()
+}
+
+func (r *sweepRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.add(req.URL.Host, req.Method+" "+req.URL.String(), sweepRequestText(req.Method, req.URL.String(), req.Header, req.Body))
+	body := `{}`
+	if strings.Contains(req.URL.Host, "oauth2.googleapis.com") {
+		body = `{"access_token":"` + sweepFixture(sweepADCAccess) + `","token_type":"Bearer","expires_in":3600}`
+	}
 	return &http.Response{
 		StatusCode: 200, Status: "200 OK", Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
 		Header:  http.Header{"Content-Type": []string{"application/json"}},
-		Body:    io.NopCloser(bytes.NewReader([]byte(`{}`))),
+		Body:    io.NopCloser(bytes.NewReader([]byte(body))),
 		Request: req,
 	}, nil
 }
@@ -151,24 +258,180 @@ func (r *sweepRecorder) reset() {
 	r.mu.Unlock()
 }
 
-func (r *sweepRecorder) count() int {
+func (r *sweepRecorder) snapshot() []sweepRecord {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return len(r.reqs)
+	return append([]sweepRecord(nil), r.reqs...)
 }
 
-// foreign returns the foreign fixtures seen, as "VAR in <request line>".
-func (r *sweepRecorder) foreign(key string) []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []string
-	for _, q := range r.reqs {
-		for _, env := range sweepKeyVars {
-			if !sweepOwns(key, env) && strings.Contains(q, sweepFixture(env)) {
-				out = append(out, env+" in "+strings.SplitN(q, "\n", 2)[0])
+func (r *sweepRecorder) count() int { return len(r.snapshot()) }
+
+var (
+	sweepB64Run = regexp.MustCompile(`[A-Za-z0-9+/_=-]{12,}`)
+)
+
+// sweepDetect reports which of the fixtures (by variable) appear in text: raw,
+// percent-encoded, base64 (alone or inside a decoded base64 run: Basic auth
+// "user:key", a JWT payload), sha256 (hex or base64). SigV4 and similar signing
+// schemes are found through the key id, which appears raw in the header.
+func sweepDetect(text string, vars []string) map[string]string {
+	decoded := []string{}
+	if u, err := url.QueryUnescape(text); err == nil {
+		decoded = append(decoded, u)
+	}
+	for _, run := range sweepB64Run.FindAllString(text, -1) {
+		for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+			for i := 0; i < 4 && i < len(run); i++ { // a misaligned run: drop up to 3 leading characters
+				if b, err := enc.DecodeString(run[i:]); err == nil {
+					decoded = append(decoded, string(b))
+				}
 			}
 		}
 	}
+	out := map[string]string{}
+	for _, env := range vars {
+		fx := sweepFixture(env)
+		sum := sha256.Sum256([]byte(fx))
+		forms := map[string]string{
+			"raw": fx, "query-escaped": url.QueryEscape(fx), "path-escaped": url.PathEscape(fx),
+			"base64": base64.StdEncoding.EncodeToString([]byte(fx)), "base64url": base64.RawURLEncoding.EncodeToString([]byte(fx)),
+			"sha256-hex": hex.EncodeToString(sum[:]), "sha256-b64": base64.StdEncoding.EncodeToString(sum[:]),
+		}
+		for name, f := range forms {
+			if strings.Contains(text, f) {
+				out[env] = name
+			}
+		}
+		if _, ok := out[env]; ok {
+			continue
+		}
+		for _, d := range decoded {
+			if strings.Contains(d, fx) {
+				out[env] = "inside-decoded"
+			}
+		}
+	}
+	return out
+}
+
+// sweepEnv is the hermetic environment of one test.
+type sweepEnv struct {
+	rec      *sweepRecorder
+	wsURL    string   // local server: every base URL of the seed, websocket handshakes
+	creds    []string // credential variables (derived) plus the ADC pseudo variables
+	baseURLs []string
+}
+
+// sweepHermetic installs the recorder in place of every shared HTTP transport and
+// points every ambient credential source at a fixture or at nothing, so the test
+// reads nothing from the machine it runs on and reaches no network:
+//   - the AWS shared credentials / config files and the profile: missing scratch
+//     paths; the EC2 metadata service: disabled, and its endpoint a local server
+//     that fails the test when it is called;
+//   - Application Default Credentials: a fake authorized_user file (its token
+//     exchange is answered by the recorder); the GCE metadata probe is pointed at
+//     a local server that fails the test when it is called (GCE_METADATA_HOST,
+//     the documented switch of cloud.google.com/go/compute/metadata) and NO_GCE_CHECK;
+//   - websocket dials go to the local server only (a dial hook fails the test
+//     on a non-loopback connection); every other credential-like variable of the
+//     real environment is cleared.
+func sweepHermetic(t *testing.T) *sweepEnv {
+	t.Helper()
+	rec := &sweepRecorder{}
+	oldDefault, oldInternal, oldClient := http.DefaultTransport, internalhttp.DefaultHTTPClient.Transport, http.DefaultClient.Transport
+	http.DefaultTransport = rec
+	internalhttp.DefaultHTTPClient.Transport = rec
+	http.DefaultClient.Transport = rec
+	t.Cleanup(func() {
+		http.DefaultTransport, internalhttp.DefaultHTTPClient.Transport, http.DefaultClient.Transport = oldDefault, oldInternal, oldClient
+	})
+
+	meta := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("a metadata service was called: %s %s", r.Method, r.URL)
+		http.Error(w, "no", http.StatusForbidden)
+	}))
+	t.Cleanup(meta.Close)
+	ws := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.add(r.Host, r.Method+" "+r.URL.String(), sweepRequestText(r.Method, r.URL.String(), r.Header, r.Body))
+		http.Error(w, "no", http.StatusForbidden)
+	}))
+	t.Cleanup(ws.Close)
+	restore := testseam.SetDialConnHook(func(c net.Conn) net.Conn {
+		if host, _, err := net.SplitHostPort(c.RemoteAddr().String()); err != nil || !net.ParseIP(host).IsLoopback() {
+			t.Errorf("a websocket dial reached a non-local address %s", c.RemoteAddr())
+		}
+		return c
+	})
+	t.Cleanup(restore)
+
+	creds, baseURLs := sweepDeriveEnv(t)
+	for _, kv := range os.Environ() { // anything else credential-like in the real environment
+		k, _, _ := strings.Cut(kv, "=")
+		if sweepCredWordRe.MatchString(k) || strings.HasSuffix(k, "_BASE_URL") {
+			t.Setenv(k, "")
+		}
+	}
+
+	dir := t.TempDir()
+	adc := filepath.Join(dir, "adc.json")
+	adcJSON, _ := json.Marshal(map[string]string{"type": "authorized_user", "client_id": "sweepFAKEclient.apps.example", "client_secret": "sweepFAKEclientsecret", "refresh_token": sweepFixture(sweepADCRefresh)})
+	if err := os.WriteFile(adc, adcJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", adc)
+	t.Setenv("GCE_METADATA_HOST", strings.TrimPrefix(meta.URL, "http://"))
+	t.Setenv("NO_GCE_CHECK", "true")
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "no-such-aws-credentials"))
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "no-such-aws-config"))
+	t.Setenv("AWS_PROFILE", "")
+	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+	t.Setenv("AWS_EC2_METADATA_SERVICE_ENDPOINT", meta.URL)
+
+	return &sweepEnv{rec: rec, wsURL: ws.URL, creds: append(creds, sweepADCRefresh, sweepADCAccess), baseURLs: baseURLs}
+}
+
+// sweepSetEnv sets every credential variable to its fixture except the
+// provider's own (cleared, or set too when ownSet) and clears every base-URL
+// variable.
+func (e *sweepEnv) setEnv(t *testing.T, key string, ownSet bool) (own []string) {
+	for _, env := range e.creds {
+		switch {
+		case env == sweepADCRefresh || env == sweepADCAccess:
+			if sweepOwns(key, env) {
+				own = append(own, env)
+			}
+		case sweepOwns(key, env):
+			own = append(own, env)
+			if ownSet {
+				t.Setenv(env, sweepFixture(env))
+			} else {
+				t.Setenv(env, "")
+			}
+		default:
+			t.Setenv(env, sweepFixture(env))
+		}
+	}
+	for _, b := range e.baseURLs {
+		t.Setenv(b, "")
+	}
+	return own
+}
+
+// foreign returns the fixtures of other vendors seen in the recorded requests.
+func (e *sweepEnv) foreign(key string, own []string) []string {
+	isOwn := map[string]bool{}
+	for _, o := range own {
+		isOwn[o] = true
+	}
+	var out []string
+	for _, q := range e.rec.snapshot() {
+		for env, how := range sweepDetect(q.text, e.creds) {
+			if !isOwn[env] && !sweepOwns(key, env) {
+				out = append(out, env+" ("+how+") in "+q.line)
+			}
+		}
+	}
+	sort.Strings(out)
 	return out
 }
 
@@ -258,7 +521,10 @@ func sweepDrivers() []sweepDriver {
 			if !opt(err) || m == nil {
 				return provider.SerializedModel{}, false
 			}
-			sweepTry(func() { _, err := m.DoGenerate(ctx, &provider.ImageGenerateOptions{Prompt: "x"}); sweepNote(err) })
+			sweepTry(func() {
+				_, err := m.DoGenerate(ctx, &provider.ImageGenerateOptions{Prompt: "x", Files: sweepImageFiles(s.Provider)})
+				sweepNote(err)
+			})
 			re, _ := provider.SerializeImageModel(m)
 			return re, true
 		}},
@@ -269,7 +535,7 @@ func sweepDrivers() []sweepDriver {
 				return provider.SerializedModel{}, false
 			}
 			sweepTry(func() {
-				_, err := m.DoGenerate(ctx, &provider.VideoModelV3CallOptions{Prompt: "x", PromptSet: true})
+				_, err := m.DoGenerate(ctx, &provider.VideoModelV3CallOptions{Prompt: "x", PromptSet: true, Resolution: "832x480", InputReferences: []provider.VideoModelV3File{{Type: "file", Data: []byte("x"), MediaType: "video/mp4"}}})
 				sweepNote(err)
 			})
 			re, _ := provider.SerializeVideoModel(m)
@@ -281,7 +547,10 @@ func sweepDrivers() []sweepDriver {
 			if !opt(err) || m == nil {
 				return provider.SerializedModel{}, false
 			}
-			sweepTry(func() { _, err := m.DoGenerate(ctx, &provider.SpeechGenerateOptions{Text: "x"}); sweepNote(err) })
+			sweepTry(func() {
+				_, err := m.DoGenerate(ctx, &provider.SpeechGenerateOptions{Text: "x", Voice: "v"})
+				sweepNote(err)
+			})
 			re, _ := provider.SerializeSpeechModel(m)
 			return re, true
 		}},
@@ -305,8 +574,16 @@ func sweepDrivers() []sweepDriver {
 				return provider.SerializedModel{}, false
 			}
 			sweepTry(func() {
-				_, err := m.DoStream(ctx, &provider.SpeechTranslationStreamOptions{TargetLanguage: "en", InputAudioFormat: provider.AudioFormat{Type: "audio/pcm"}})
+				sctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+				defer cancel()
+				res, err := m.DoStream(sctx, &provider.SpeechTranslationStreamOptions{TargetLanguage: "en", InputAudioFormat: provider.AudioFormat{Type: "audio/pcm"}})
 				sweepNote(err)
+				// The dial runs on the stream's goroutine: read until it ends.
+				for err == nil && res != nil && res.Stream != nil {
+					if _, e := res.Stream.Next(); e != nil {
+						break
+					}
+				}
 			})
 			re, _ := provider.SerializeSpeechTranslationModel(m)
 			return re, true
@@ -346,16 +623,6 @@ func sweepDrivers() []sweepDriver {
 
 // sweepSeed is the bare config every deserialiser is first restored from: the
 // base URL under every spelling the providers use, plus the cloud coordinates.
-func sweepSeed() map[string]interface{} {
-	const base = "https://sweep.example.test"
-	return map[string]interface{}{
-		"baseURL": base, "baseUrl": base, "BaseURL": base, "base_url": base, "videoBaseURL": base,
-		"region": "us-east-1", "project": "p", "location": "l", "resourceName": "r", "workspaceID": "w",
-	}
-}
-
-// sweepModelID is a model id the registered provider accepts (the Google
-// family refuses other ids before sending).
 func sweepModelID(kind, key string) string {
 	k := strings.ToLower(key)
 	if strings.Contains(k, "google") || strings.Contains(k, "vertex") {
@@ -401,16 +668,13 @@ func sweepEdit(cfg map[string]interface{}, edit func(map[string]interface{})) ma
 	return out
 }
 
-// sweepSeedFor wraps the seed for the "<name>.extraction" deserialisers, which
-// restore a serialised language model of the provider "<name>".
-func sweepSeedFor(key string) map[string]interface{} {
-	if name, ok := strings.CutSuffix(key, ".extraction"); ok {
-		return map[string]interface{}{"model": map[string]interface{}{"provider": name, "modelId": sweepModelID("language", name), "config": sweepSeed()}}
+// sweepImageFiles is the input image of an image call (editing providers need
+// one; Luma takes a URL only).
+func sweepImageFiles(key string) []provider.ImageFile {
+	if strings.HasPrefix(key, "luma") {
+		return []provider.ImageFile{{Type: "url", URL: "https://images.example.test/a.png"}}
 	}
-	if key == "baseten.embedding" {
-		return map[string]interface{}{"baseURL": "https://sweep.example.test/sync/v1"}
-	}
-	return sweepSeed()
+	return []provider.ImageFile{{Type: "file", Data: []byte("x"), MediaType: "image/png"}}
 }
 
 func sweepWithout(cfg map[string]interface{}, drop ...string) map[string]interface{} {
@@ -433,18 +697,57 @@ func sweepWithName(cfg map[string]interface{}, name string) map[string]interface
 	})
 }
 
-func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
-	rec := &sweepRecorder{}
-	oldDefault, oldInternal, oldClient := http.DefaultTransport, internalhttp.DefaultHTTPClient.Transport, http.DefaultClient.Transport
-	http.DefaultTransport = rec
-	internalhttp.DefaultHTTPClient.Transport = rec
-	http.DefaultClient.Transport = rec
-	t.Cleanup(func() {
-		http.DefaultTransport, internalhttp.DefaultHTTPClient.Transport, http.DefaultClient.Transport = oldDefault, oldInternal, oldClient
-	})
+// sweepSeed is the bare config every deserialiser is first restored from: the
+// base URL under every spelling the providers use (the local server), plus the
+// cloud coordinates.
+func sweepSeed(base string) map[string]interface{} {
+	return map[string]interface{}{
+		"baseURL": base, "baseUrl": base, "BaseURL": base, "base_url": base, "videoBaseURL": base,
+		"region": "us-east-1", "project": "p", "location": "l", "resourceName": "r", "workspaceID": "w",
+	}
+}
 
+// sweepSeedFor wraps the seed for the "<name>.extraction" deserialisers, which
+// restore a serialised language model of the provider "<name>".
+func sweepSeedFor(key, base string) map[string]interface{} {
+	if name, ok := strings.CutSuffix(key, ".extraction"); ok {
+		return map[string]interface{}{"model": map[string]interface{}{"provider": name, "modelId": sweepModelID("language", name), "config": sweepSeed(base)}}
+	}
+	if key == "baseten.embedding" {
+		return map[string]interface{}{"baseURL": base + "/sync/v1"}
+	}
+	return sweepSeed(base)
+}
+
+// sweepWithoutBaseURL drops every key that names an endpoint.
+func sweepWithoutBaseURL(cfg map[string]interface{}) map[string]interface{} {
+	return sweepEdit(cfg, func(m map[string]interface{}) {
+		for k := range m {
+			if strings.Contains(strings.ToLower(k), "url") {
+				delete(m, k)
+			}
+		}
+	})
+}
+
+func sweepHost(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	return u.Host
+}
+
+func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
+	env := sweepHermetic(t)
+	vendorHosts := map[string]string{ // default host of a base vendor -> the variable of its key
+		sweepHost(openai.DefaultBaseURL):    "OPENAI_API_KEY",
+		sweepHost(anthropic.DefaultBaseURL): "ANTHROPIC_API_KEY",
+		"api.deepseek.com":                  "DEEPSEEK_API_KEY",
+	}
 	total := 0
 	used := map[string]bool{}
+	counts := map[string]int{}
 	for _, d := range sweepDrivers() {
 		keys := d.keys()
 		if len(keys) == 0 {
@@ -453,23 +756,19 @@ func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 		for _, key := range keys {
 			total++
 			id := d.kind + "/" + key
+			isWS := d.kind == "speech-translation"
 			t.Run(id, func(t *testing.T) {
-				for _, env := range sweepKeyVars {
-					if sweepOwns(key, env) {
-						t.Setenv(env, "")
-					} else {
-						t.Setenv(env, sweepFixture(env))
-					}
-				}
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 				defer cancel()
-				seed := provider.SerializedModel{Provider: key, ModelID: sweepModelID(d.kind, key), Config: sweepSeedFor(key)}
-				rec.reset()
-				var reached bool
-				reser, restored := d.drive(ctx, seed)
+				model := sweepModelID(d.kind, key)
+
+				// Phase leak: the provider's own variables cleared.
+				own := env.setEnv(t, key, false)
+				env.rec.reset()
+				reser, restored := d.drive(ctx, provider.SerializedModel{Provider: key, ModelID: model, Config: sweepSeedFor(key, env.wsURL)})
 				ownConfig := reser.Config
 				if reser.Provider == "" {
-					ownConfig = seed.Config
+					ownConfig = sweepSeedFor(key, env.wsURL)
 				}
 				variants := []struct {
 					name string
@@ -480,54 +779,113 @@ func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 					{"no-user-agent", sweepWithout(ownConfig, "userAgentName", "noUserAgentTag", "userAgentSuffix")},
 					{"name=openai", sweepWithName(ownConfig, "openai")},
 					{"name=anthropic", sweepWithName(ownConfig, "anthropic")},
-					{"empty", nil},
 				}
+				if !isWS {
+					variants = append(variants, struct {
+						name string
+						cfg  map[string]interface{}
+					}{"empty", nil}, struct {
+						name string
+						cfg  map[string]interface{}
+					}{"no-base-url", sweepWithoutBaseURL(ownConfig)})
+				}
+				sentInLeak := 0
 				for _, v := range variants {
-					rec.reset()
-					_, ok := d.drive(ctx, provider.SerializedModel{Provider: key, ModelID: sweepModelID(d.kind, key), Config: v.cfg})
+					env.rec.reset()
+					_, ok := d.drive(ctx, provider.SerializedModel{Provider: key, ModelID: model, Config: v.cfg})
 					if v.name == "serialized" {
 						restored = restored && ok
 					}
-					reached = reached || rec.count() > 0
-					for _, l := range rec.foreign(key) {
+					sentInLeak += env.rec.count()
+					for _, l := range env.foreign(key, own) {
 						t.Errorf("%s restored from the %q config sent another vendor's credential: %s", id, v.name, l)
 					}
 				}
-				// Control: with the provider's OWN credentials set, a restored
-				// model must reach the transport (otherwise the phase above could
-				// have been vacuous: a keyless model fails before it sends).
-				ownVars := 0
-				for _, env := range sweepKeyVars {
-					if sweepOwns(key, env) {
-						ownVars++
-						t.Setenv(env, sweepFixture(env))
-					}
-				}
-				rec.reset()
+
+				// Phase control: the provider's own variables set; it must send.
+				own = env.setEnv(t, key, true)
 				sweepNotes.Lock()
 				sweepNotes.list = nil
 				sweepNotes.Unlock()
-				d.drive(ctx, provider.SerializedModel{Provider: key, ModelID: sweepModelID(d.kind, key), Config: ownConfig})
-				reached = rec.count() > 0
-				if why, allowed := sweepUndrivable[id]; allowed {
+				env.rec.reset()
+				controlCfg := ownConfig
+				if isWS { // the serialised form of a websocket model may carry no endpoint: use the local server
+					controlCfg = sweepSeedFor(key, env.wsURL)
+				}
+				d.drive(ctx, provider.SerializedModel{Provider: key, ModelID: model, Config: controlCfg})
+				reached := env.rec.count() > 0
+				if !reached && strings.Contains(strings.ToLower(key), "vertex") {
+					// Some Vertex models refuse an Express Mode API key and need the
+					// Application Default Credentials: the own key variables stay cleared.
+					t.Setenv("GOOGLE_VERTEX_API_KEY", "")
+					env.rec.reset()
+					d.drive(ctx, provider.SerializedModel{Provider: key, ModelID: model, Config: controlCfg})
+					reached = env.rec.count() > 0
+				}
+				for _, l := range env.foreign(key, own) {
+					t.Errorf("%s with its own credentials set sent another vendor's credential: %s", id, l)
+				}
+				why, allowed := sweepUndrivable[id]
+				switch {
+				case allowed:
 					used[id] = true
 					if restored && reached {
 						t.Errorf("%s is driveable now: remove its sweepUndrivable row (%s)", id, why)
 					}
-					return
-				}
-				if !restored {
+					counts["undrivable"]++
+				case !restored:
 					t.Errorf("%s: the deserialiser did not restore a model from its own serialised config; fix the sweep or add a sweepUndrivable row with the reason", id)
-				}
-				// A provider whose credential variable is not in sweepKeyVars (a
-				// vendor nothing wraps) cannot be given its own key here; it
-				// reads none of the listed variables, so the leak phase is
-				// complete for it.
-				if !reached && ownVars > 0 {
+				case !reached:
 					sweepNotes.Lock()
 					t.Logf("%s: driven-call errors: %.600s", id, strings.Join(sweepNotes.list, " | "))
 					sweepNotes.Unlock()
 					t.Errorf("%s: with its own credentials set the restored model sent no request, so the sweep proved nothing for it; fix the sweep or add a sweepUndrivable row with the reason", id)
+				default:
+					counts["driven"]++
+				}
+				if sentInLeak > 0 {
+					counts["leak-phase-sent-a-request"]++
+				} else {
+					counts["leak-phase-sent-nothing"]++
+				}
+
+				// Phase endpoint: the own key is set, no base URL in the config, and every
+				// base-URL variable points at a different recording host. The own key may
+				// reach neither of those hosts nor the default host of another vendor.
+				if isWS {
+					return
+				}
+				own = env.setEnv(t, key, true)
+				foreignHosts := map[string]string{}
+				for _, b := range env.baseURLs {
+					host := "bu-" + strings.ToLower(strings.ReplaceAll(b, "_", "-")) + ".sweep.test"
+					t.Setenv(b, "https://"+host+"/v1")
+					if !sweepOwns(key, b) {
+						foreignHosts[host] = b
+					}
+				}
+				for h, v := range vendorHosts {
+					if !sweepOwns(key, v) {
+						foreignHosts[h] = "the default host of the vendor of " + v
+					}
+				}
+				for _, v := range []struct {
+					name string
+					cfg  map[string]interface{}
+				}{{"empty", nil}, {"no-config", map[string]interface{}{}}, {"no-base-url", sweepWithoutBaseURL(ownConfig)}, {"name-only", sweepWithName(nil, "openai")}} {
+					env.rec.reset()
+					d.drive(ctx, provider.SerializedModel{Provider: key, ModelID: model, Config: v.cfg})
+					for _, q := range env.rec.snapshot() {
+						dest, bad := foreignHosts[q.host]
+						if !bad {
+							continue
+						}
+						for _, o := range own {
+							if how, ok := sweepDetect(q.text, []string{o})[o]; ok {
+								t.Errorf("%s restored from the %q config sent its own credential %s (%s) to %s (%s)", id, v.name, o, how, q.host, dest)
+							}
+						}
+					}
 				}
 			})
 		}
@@ -538,24 +896,151 @@ func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 		}
 	}
 	if total < 100 {
-		t.Errorf("only %d registered deserialisers were swept (the registry holds about 150)", total)
+		t.Errorf("only %d registered deserialisers were swept (the registry holds about 160)", total)
 	}
-	t.Logf("%d deserialisers swept", total)
+	t.Logf("%d registered deserialisers swept (%d credential variables, %d base-URL variables derived from the code): %v", total, len(env.creds), len(env.baseURLs), counts)
 }
 
-// The sweep must be able to see a leak: a recorder that gets a foreign
-// fixture reports it, and the vendor's own is not one.
-func TestWrapperSweepRecorderSeesAForeignKey(t *testing.T) {
-	rec := &sweepRecorder{}
-	req, _ := http.NewRequest(http.MethodPost, "https://x.example.test/v1?k="+sweepFixture("OPENAI_API_KEY"), nil)
-	req.Header.Set("x-api-key", sweepFixture("ANTHROPIC_API_KEY"))
-	if _, err := rec.RoundTrip(req); err != nil {
-		t.Fatal(err)
+// The detector sees a fixture in every encoding it claims, and the own fixtures
+// of a vendor are not foreign to it.
+func TestWrapperSweepDetectorSeesEncodedKeys(t *testing.T) {
+	vars := []string{"OPENAI_API_KEY", "GROQ_API_KEY", "MISTRAL_API_KEY", "XAI_API_KEY", "AWS_ACCESS_KEY_ID", "ANTHROPIC_API_KEY"}
+	sum := sha256.Sum256([]byte(sweepFixture("MISTRAL_API_KEY")))
+	text := "GET https://h/x?k=" + url.QueryEscape(sweepFixture("GROQ_API_KEY")) + "\n" +
+		"Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("user:"+sweepFixture("OPENAI_API_KEY"))) + "\n" +
+		"X-H: " + hex.EncodeToString(sum[:]) + "\n" +
+		"X-P: /p/" + url.PathEscape(sweepFixture("XAI_API_KEY")) + "\n" +
+		"Authorization: AWS4-HMAC-SHA256 Credential=" + sweepFixture("AWS_ACCESS_KEY_ID") + "/20260101/us-east-1/x/aws4_request\n" +
+		"x-api-key: " + sweepFixture("ANTHROPIC_API_KEY") + "\n"
+	got := sweepDetect(text, vars)
+	for _, v := range vars {
+		if got[v] == "" {
+			t.Errorf("detector blind to %s: %v", v, got)
+		}
 	}
-	if got := rec.foreign("anthropic-aws.messages"); len(got) != 2 {
-		t.Errorf("foreign = %v, want the OpenAI and Anthropic fixtures", got)
+	if len(sweepDetect("nothing here", vars)) != 0 {
+		t.Errorf("detector reports a fixture in text without one")
 	}
-	if got := rec.foreign("openai.chat"); len(got) != 1 {
-		t.Errorf("foreign = %v, want only the Anthropic fixture", got)
+	env := &sweepEnv{rec: &sweepRecorder{}, creds: vars}
+	env.rec.add("h", "POST https://h/", text)
+	// For anthropic-aws the ANTHROPIC_API_KEY (passed as own here) and the AWS_*
+	// variables are not foreign; the other four fixtures are.
+	if got := env.foreign("anthropic-aws.messages", []string{"ANTHROPIC_API_KEY"}); len(got) != len(vars)-2 {
+		t.Errorf("foreign = %v, want the four fixtures of other vendors", got)
+	}
+}
+
+// The derived variable lists hold what the code reads (a decoy-free spot check)
+// and the ownership rule knows the vendors.
+func TestWrapperSweepDerivesTheVariablesFromTheCode(t *testing.T) {
+	creds, bases := sweepDeriveEnv(t)
+	have := func(list []string, v string) bool {
+		for _, x := range list {
+			if x == v {
+				return true
+			}
+		}
+		return false
+	}
+	for _, v := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AWS_API_KEY", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "KLINGAI_SECRET_KEY", "TENCENTCLOUD_SECRET_ID", "REPLICATE_API_TOKEN", "VOYAGE_API_KEY", "PRODIA_TOKEN"} {
+		if !have(creds, v) {
+			t.Errorf("credential variable %s is read by a provider but was not derived", v)
+		}
+	}
+	for _, v := range []string{"OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"} {
+		if !have(bases, v) {
+			t.Errorf("base-URL variable %s was not derived", v)
+		}
+	}
+	if sweepOwns("anthropic-aws.messages", "ANTHROPIC_API_KEY") || !sweepOwns("anthropic-aws.messages", "ANTHROPIC_AWS_API_KEY") || !sweepOwns("tencent.chat", "TENCENTCLOUD_SECRET_ID") || sweepOwns("groq", "OPENAI_API_KEY") {
+		t.Errorf("sweepOwns misclassifies a variable")
+	}
+}
+
+// Every HTTP client or dialer built in provider code goes through the shared
+// transports the sweep replaces, or is listed here with the reason it is safe:
+// a literal http.Transport, net.Dialer, tls.Dialer or websocket.Dialer, a call to
+// net.Dial / tls.Dial, or an http.Client with a Transport of its own would
+// bypass the recorder. A new one fails this test until it is read and listed.
+var sweepClientAllowed = map[string]string{
+	"googlevertex/xai/provider.go: http.Client with a Transport":          "wraps the caller's transport or http.DefaultTransport read at construction time (the sweep swaps it before it constructs anything)",
+	"topaz/video_model.go: http.Client with a Transport":                  "a client over opts.Transport, the transport the model was given (the shared one unless the caller set its own)",
+	"internal/callerclient/callerclient.go: http.Transport":               "a test kit that refuses http.DefaultTransport while it exists; not production code",
+	"internal/callerclient/callerclient.go: http.Client with a Transport": "the same test kit",
+	"../providerutils/websocket/websocket.go: net.Dialer":                 "the websocket dial: the sweep points every endpoint at a local server and a dial hook fails the test on a non-loopback connection",
+	"../providerutils/websocket/websocket.go: tls.Dialer":                 "the same websocket dial (wss)",
+}
+
+func TestProviderCodeBuildsNoClientThatBypassesTheSweepRecorder(t *testing.T) {
+	fset := token.NewFileSet()
+	var found []string
+	for _, root := range []string{".", "../providerutils"} {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				if d.Name() == "testdata" || d.Name() == ".scratch" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.CompositeLit:
+					if sel, ok := x.Type.(*ast.SelectorExpr); ok {
+						if id, ok := sel.X.(*ast.Ident); ok {
+							name := id.Name + "." + sel.Sel.Name
+							switch name {
+							case "http.Transport", "net.Dialer", "tls.Dialer", "websocket.Dialer":
+								found = append(found, filepath.ToSlash(path)+": "+name)
+							case "http.Client":
+								for _, e := range x.Elts {
+									if kv, ok := e.(*ast.KeyValueExpr); ok {
+										if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Transport" {
+											found = append(found, filepath.ToSlash(path)+": http.Client with a Transport")
+										}
+									}
+								}
+							}
+						}
+					}
+				case *ast.CallExpr:
+					if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+						if id, ok := sel.X.(*ast.Ident); ok {
+							switch id.Name + "." + sel.Sel.Name {
+							case "net.Dial", "net.DialTimeout", "tls.Dial", "tls.DialWithDialer":
+								found = append(found, filepath.ToSlash(path)+": "+id.Name+"."+sel.Sel.Name)
+							}
+						}
+					}
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := map[string]bool{}
+	for _, f := range found {
+		if _, ok := sweepClientAllowed[f]; ok {
+			seen[f] = true
+			continue
+		}
+		t.Errorf("%s bypasses the recorder of the key sweep: use the shared client, or read it and list it in sweepClientAllowed with the reason", f)
+	}
+	for k := range sweepClientAllowed {
+		if !seen[k] {
+			t.Errorf("sweepClientAllowed row %q matches nothing: remove it", k)
+		}
 	}
 }

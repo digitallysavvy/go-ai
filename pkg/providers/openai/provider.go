@@ -274,7 +274,18 @@ type Config struct {
 // New creates a new OpenAI provider with the given configuration
 func New(cfg Config) *Provider {
 	baseURL := cfg.BaseURL
-	if baseURL == "" {
+	// A wrapper (NoAPIKey) never inherits the OpenAI endpoint (OPENAI_BASE_URL
+	// or the default host) nor the OpenAI key variable: without a BaseURL of its
+	// own every request fails before anything is sent.
+	var wrapperErr error
+	if cfg.NoAPIKey {
+		if baseURL == "" {
+			wrapperErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the OpenAI API URL or OPENAI_BASE_URL", nil)
+		}
+		if cfg.APIKeyEnvVar == "OPENAI_API_KEY" {
+			wrapperErr = providererrors.NewArgumentError("apiKeyEnvVar", "a wrapper provider (Config.NoAPIKey) must not name OPENAI_API_KEY as its key variable", nil)
+		}
+	} else if baseURL == "" {
 		baseURL = os.Getenv("OPENAI_BASE_URL")
 	}
 	// TS validateBaseURL(loadOptionalSetting(...)): a whitespace-only base
@@ -282,7 +293,7 @@ func New(cfg Config) *Provider {
 	// from the constructor; New keeps returning a provider (v0.5.2 accepted
 	// these values) and every request fails with that error instead.
 	baseURLErr := providerutils.ValidateBaseURL(baseURL)
-	if baseURL == "" {
+	if baseURL == "" && !cfg.NoAPIKey {
 		baseURL = DefaultBaseURL
 	}
 	baseURL = providerutils.WithoutTrailingSlash(baseURL) // TS withoutTrailingSlash: one "/"
@@ -351,6 +362,8 @@ func New(cfg Config) *Provider {
 	}
 	if baseURLErr != nil {
 		clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, baseURLErr }
+	} else if wrapperErr != nil {
+		clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, wrapperErr }
 	}
 	client := http.NewClient(clientCfg)
 

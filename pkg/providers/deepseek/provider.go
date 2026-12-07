@@ -95,7 +95,15 @@ func New(cfg Config) *Provider {
 		cfg.APIKey = providerutils.APIKeyOrEnv(cfg.APIKey, "DEEPSEEK_API_KEY")
 	}
 	baseURL := cfg.BaseURL
-	if baseURL == "" {
+	// A wrapper (NoAPIKey) never inherits the DeepSeek endpoint or key
+	// variable: without a BaseURL of its own every request fails before
+	// anything is sent.
+	var wrapperErr error
+	if cfg.NoAPIKey {
+		if baseURL == "" {
+			wrapperErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the DeepSeek API URL", nil)
+		}
+	} else if baseURL == "" {
 		baseURL = "https://api.deepseek.com"
 	}
 	// TS withoutTrailingSlash(baseURL).
@@ -124,6 +132,9 @@ func New(cfg Config) *Provider {
 	if cfg.NoAPIKey {
 		clientCfg.HeadersFunc = cfg.HeadersFunc
 		clientCfg.HeadersFuncCtx = cfg.HeadersFuncCtx
+		if wrapperErr != nil {
+			clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, wrapperErr }
+		}
 	} else {
 		// TS loadApiKey runs per request: a missing key is a LoadAPIKeyError.
 		clientCfg.HeadersFuncCtx = func(ctx context.Context) (map[string]string, error) {
