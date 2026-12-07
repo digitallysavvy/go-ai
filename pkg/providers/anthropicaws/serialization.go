@@ -57,5 +57,8 @@ func deserializeModel(serialized provider.SerializedModel) (provider.LanguageMod
 	if cfg.APIKey == "" && cfg.Headers["x-api-key"] == "" {
 		cfg.APIKey = os.Getenv("ANTHROPIC_AWS_API_KEY")
 	}
+	// A wrapper never falls back to ANTHROPIC_API_KEY, whatever the stored
+	// config carries (userAgentName may be missing).
+	cfg.NoAPIKey = true
 	return anthropic.New(cfg).LanguageModel(serialized.ModelID)
 }

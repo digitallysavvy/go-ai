@@ -127,6 +127,7 @@ func New(cfg Config) *Provider {
 			return map[string][]string{}
 		},
 		UserAgentName: "minimax",
+		NoAPIKey:      true,
 		// TS createMiniMax does not opt in to message threads (6b101ac076).
 		SupportsMessageThreads: &noMessageThreads,
 	}

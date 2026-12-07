@@ -14,6 +14,7 @@ anthropic	APIKey	credential
 anthropic	AuthToken	credential	
 anthropic	AuthTokenFunc	omitted	func field
 anthropic	APIKeyFunc	omitted	func field
+anthropic	NoAPIKey	omitted	json:"-"
 anthropic	Name	survive	
 anthropic	BaseURL	survive	
 anthropic	APIVersion	survive	

@@ -114,6 +114,7 @@ func (p *GoogleVertexAnthropicProvider) LanguageModelWithOptions(modelID string,
 		// @ai-sdk/anthropic's own "ai-sdk-anthropic/VERSION" tag. Only the
 		// runtime tag (added centrally downstream) reaches the wire.
 		NoUserAgentTag: true,
+		NoAPIKey:       true,
 		// Vertex-Anthropic forces base64 conversion instead of passing URLs
 		// through, matching TS google-vertex-anthropic-provider.ts
 		// (`supportedUrls: () => ({})`).

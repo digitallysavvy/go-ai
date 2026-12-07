@@ -51,6 +51,7 @@ var minimaxVersionPattern = regexp.MustCompile(`(?i)^minimax-m(\d+)(?:\.(\d+))?(
 // (the TS MiniMaxChatLanguageModel config overrides).
 func (p *Provider) newM31AnthropicProvider(row minimaxLanguageModelRow) *anthropic.Provider {
 	cfg := p.anthropicConfig
+	cfg.NoAPIKey = true // a wrapper never falls back to ANTHROPIC_API_KEY (already set on the provider config)
 	if row.mediaURLs {
 		cfg.ConvertMediaPart = convertToMiniMaxMediaPart
 		cfg.SupportedURLs = func(string) map[string][]string {

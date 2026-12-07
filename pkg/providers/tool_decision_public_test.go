@@ -703,6 +703,22 @@ func tdIDs(tools []types.Tool) []string {
 
 // Every id the constructor source files mention is covered by the lists above
 // (a new built-in tool that skips them fails here).
+//
+// It is a text scan, not a type check, and it cannot see:
+//   - an id built by concatenation or formatting ("zai." + "x", fmt.Sprintf);
+//   - an id on the line after `ProviderID:` (or after `Name:`), because it reads
+//     one line at a time and needs the building marker on the same line;
+//   - an id with a prefix outside its list. The prefixes are those of every
+//     provider package that has tool constructors today (anthropic, openai, xai,
+//     google, gateway, mistral, groq, deepseek, open-responses, openresponses)
+//     plus the providers that only drop typed tools (perplexity, cohere,
+//     moonshot, huggingface); a new provider with constructors needs its prefix
+//     added to the expression below;
+//   - ids in comments or in other files than the non-test Go files of
+//     pkg/providers.
+//
+// The generated tests of each provider package (toolshapes) and the public
+// tests of this file are the real check; this one catches the common slip.
 func TestToolDecisionPublicIDListsCoverTheConstructors(t *testing.T) {
 	covered := map[string]bool{"groq.browser_search": true, "deepseek.web_search": true}
 	for _, l := range [][]string{tdAnthropicIDs, tdOpenaiIDs, tdGatewayIDs, tdXaiIDs, tdGoogleIDs, tdMistralIDs} {
@@ -716,7 +732,7 @@ func TestToolDecisionPublicIDListsCoverTheConstructors(t *testing.T) {
 	// Every non-test file of EVERY provider package directory: a literal id of a
 	// provider tool on a line that builds a tool (ProviderID, a provider-tool
 	// helper, or a constructor's Name) must be in the lists.
-	re := regexp.MustCompile(`"((?:anthropic|openai|xai|google|gateway|mistral|groq|deepseek|perplexity|cohere|moonshot|huggingface|openresponses)\.[a-z0-9_]+)"`)
+	re := regexp.MustCompile(`"((?:anthropic|openai|xai|google|gateway|mistral|groq|deepseek|perplexity|cohere|moonshot|huggingface|openresponses|open-responses)\.[a-z0-9_]+)"`)
 	building := regexp.MustCompile(`ProviderID|[pP]roviderTool\(|providerDefinedTool\(|Name:`)
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -757,6 +773,12 @@ func TestToolDecisionPublicIDListsCoverTheConstructors(t *testing.T) {
 // refused before anything is sent (TS cannot express it: tools are a record
 // keyed by name).
 func TestToolDecisionPublicDuplicateToolNamesRefused(t *testing.T) {
+	seen := 0
+	defer func() {
+		if seen != 10 {
+			t.Errorf("%d providers were checked, want 10 (the set that carries a typed-tool name table)", seen)
+		}
+	}()
 	typed := map[string]types.Tool{
 		"anthropic":            at.Bash20250124(),
 		"openai-responses":     responses.NewLocalShellTool(),
@@ -765,12 +787,16 @@ func TestToolDecisionPublicDuplicateToolNamesRefused(t *testing.T) {
 		"google":               gemini.CodeExecutionTool(),
 		"mistral-chat":         mistral.WebSearch(),
 		"mistral-conversation": mistral.WebSearch(),
+		"bedrock-anthropic":    at.Bash20250124(),
+		"deepseek-responses":   deepseek.WebSearch(),
+		"openresponses":        openresponses.NewTools("x.custom").CustomTool("custom_one", openresponses.CustomToolOptions{}),
 	}
 	for _, m := range tdModels() {
 		tool, ok := typed[m.name]
 		if !ok {
 			continue
 		}
+		seen++
 		t.Run(m.name, func(t *testing.T) {
 			rec := tdNewRecorder(t)
 			model := m.model(rec.srv.URL)
@@ -784,11 +810,54 @@ func TestToolDecisionPublicDuplicateToolNamesRefused(t *testing.T) {
 			if len(rec.bodies) != 0 {
 				t.Errorf("a request was sent: %s", tdTrunc(rec.last()))
 			}
+			// Two or more typed provider tools sharing a name are not ambiguous
+			// (two MCP tools keep the default name): never the unique-name error.
+			// With a function tool of that name in the group the call is refused.
+			rec.bodies = nil
+			_, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: []types.Tool{tool, tool}})
+			if err != nil && strings.Contains(err.Error(), "must be unique") {
+				t.Errorf("two typed provider tools sharing a name were refused: %v", err)
+			}
+			for _, tools := range [][]types.Tool{{tool, fn, tool}, {tool, tool, fn}} {
+				_, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: tools})
+				if err == nil || !strings.Contains(err.Error(), "must be unique") {
+					t.Errorf("typed tools plus a function tool of the same name: err = %v, want the unique-name error", err)
+				}
+			}
 			// distinct names are fine
 			fn.Name = "other_fn"
 			if _, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: []types.Tool{fn, tool}}); err != nil && strings.Contains(err.Error(), "must be unique") {
 				t.Errorf("distinct names refused: %v", err)
 			}
 		})
+	}
+}
+
+// Two typed OpenAI MCP tools for different servers keep the default name
+// "openai.mcp"; both are sent (the unique-name check applies only when a
+// function tool is among the tools sharing the name).
+func TestToolDecisionPublicTwoMCPServersWithTheDefaultNameAreSent(t *testing.T) {
+	rec := tdNewRecorder(t)
+	m := tdMust(openai.New(openai.Config{APIKey: "k", BaseURL: rec.srv.URL}).ResponsesModel("gpt-5"))
+	tools := []types.Tool{
+		ot.MCP(ot.MCPConfig{ServerLabel: "one", ServerURL: "https://one.example/mcp"}),
+		ot.MCP(ot.MCPConfig{ServerLabel: "two", ServerURL: "https://two.example/mcp"}),
+	}
+	_, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: tools})
+	if err != nil && strings.Contains(err.Error(), "must be unique") {
+		t.Fatalf("two typed MCP tools were refused: %v", err)
+	}
+	if len(rec.bodies) != 1 {
+		t.Fatalf("%d requests sent, want 1", len(rec.bodies))
+	}
+	body := string(rec.bodies[0])
+	if !strings.Contains(body, `"server_label":"one"`) || !strings.Contains(body, `"server_label":"two"`) {
+		t.Errorf("both MCP servers must be in the request: %s", tdTrunc(rec.last()))
+	}
+	// A function tool of the same name next to them is ambiguous.
+	fn := tdFnTool(types.ToolTypeFunction, tools[0].Name, "")
+	_, err = m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: append(tools, fn)})
+	if err == nil || !strings.Contains(err.Error(), `two tools of the request are named "openai.mcp": tool names must be unique`) {
+		t.Errorf("err = %v, want the unique-name error", err)
 	}
 }

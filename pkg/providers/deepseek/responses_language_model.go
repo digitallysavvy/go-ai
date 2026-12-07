@@ -146,6 +146,9 @@ func (m *ResponsesLanguageModel) getArgs(opts *provider.GenerateOptions) (map[st
 	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
 		return nil, nil, "", err
 	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, nil, "", err
+	}
 	tools, toolChoice, toolWarnings := prepareDeepSeekResponsesTools(opts.Tools, opts.ToolChoice)
 	warnings = append(warnings, toolWarnings...)
 

@@ -124,6 +124,7 @@ func New(cfg Config) (*Provider, error) {
 		Headers:       headers,
 		HTTPClient:    httpClient,
 		UserAgentName: "anthropic-aws",
+		NoAPIKey:      true,
 		GenerateID:    cfg.GenerateID,
 	})
 

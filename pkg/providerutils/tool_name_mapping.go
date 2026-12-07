@@ -96,22 +96,48 @@ func (m *ToolNameMapping) CustomToolNames() map[string]string {
 	return m.toCustom
 }
 
-// ValidateUniqueToolNames fails when two tools of a request have the same
-// name. TS cannot express it (the tools are a record keyed by name); in Go a
-// function tool and a typed provider tool sharing one name is ambiguous: the
-// model's call maps to that name and the SDK would run whichever tool comes first
-// in the list. The error is an InvalidArgumentError on "tools", returned before
-// any request is sent. Tools with an empty name are skipped.
+// ValidateUniqueToolNames refuses a request in which a tool name is shared by
+// tools that a call could be dispatched to ambiguously. TS cannot express it
+// (the tools are a record keyed by name); in Go a function tool and another
+// tool of the same name is ambiguous: the model's call maps to that name and
+// the SDK would run whichever tool comes first in the list.
+//
+// The rule: a name shared by two or more tools is an error only when at least
+// one of them is NOT a typed provider tool (Type other than
+// types.ToolTypeProviderDefined: empty, "function", "dynamic"). Two or more
+// typed provider tools may share a name (two MCP tools of different servers
+// keep the default name "openai.mcp"; the provider sends each of them), as
+// before this check existed. The comparison is case-sensitive and exact
+// ("Bash" and "bash" are different names). The error is an
+// InvalidArgumentError on "tools" with the text
+//
+//	two tools of the request are named "<name>": tool names must be unique
+//
+// returned before any request is sent. Tools with an empty name are skipped.
+// Providers that send only function tools do not call it (the vendor API
+// rejects a duplicate itself).
 func ValidateUniqueToolNames(tools []types.Tool) error {
-	seen := make(map[string]bool, len(tools))
+	type group struct {
+		count int
+		typed int
+	}
+	seen := make(map[string]*group, len(tools))
 	for _, t := range tools {
 		if t.Name == "" {
 			continue
 		}
-		if seen[t.Name] {
+		g := seen[t.Name]
+		if g == nil {
+			g = &group{}
+			seen[t.Name] = g
+		}
+		g.count++
+		if IsProviderToolType(t) {
+			g.typed++
+		}
+		if g.count > 1 && g.typed < g.count {
 			return providererrors.NewArgumentError("tools", fmt.Sprintf("two tools of the request are named %q: tool names must be unique", t.Name), nil)
 		}
-		seen[t.Name] = true
 	}
 	return nil
 }

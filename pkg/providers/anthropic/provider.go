@@ -217,7 +217,15 @@ type Config struct {
 	// this to match.
 	NoUserAgentTag bool `json:"noUserAgentTag,omitempty"`
 
-	// APIKeyEnvVar makes a wrapper provider (UserAgentName/NoUserAgentTag set)
+	// NoAPIKey marks a wrapper provider (anthropicaws, minimax, Bedrock and
+	// Vertex Anthropic): ANTHROPIC_API_KEY is never read or forwarded, whatever
+	// UserAgentName / NoUserAgentTag hold. A wrapper sets it on every
+	// construction path, including after decoding a serialized config; the
+	// field is never serialized, so stored data cannot unset it. The wrapper's
+	// own credential comes from APIKey / APIKeyFunc / APIKeyEnvVar / Headers.
+	NoAPIKey bool `json:"-"`
+
+	// APIKeyEnvVar makes a wrapper provider (NoAPIKey/UserAgentName/NoUserAgentTag set)
 	// load its key at request time like TS loadApiKey: APIKey, else this
 	// environment variable, else a LoadAPIKeyError. Empty keeps the wrapper's
 	// own credentials untouched (anthropicaws, Vertex, Bedrock).
@@ -302,7 +310,7 @@ func authHeadersFor(cfg Config) map[string]string {
 		// The credential is resolved per request (requestAuthHeaders).
 		return headers
 	}
-	if apiKey == "" && cfg.AuthToken == "" && cfg.UserAgentName == "" && !cfg.NoUserAgentTag {
+	if apiKey == "" && cfg.AuthToken == "" && cfg.UserAgentName == "" && !cfg.NoUserAgentTag && !cfg.NoAPIKey {
 		// The plain Anthropic provider reads ANTHROPIC_API_KEY (TS loadApiKey);
 		// wrapper providers always set UserAgentName or NoUserAgentTag and must
 		// not forward an Anthropic key to another service.
@@ -319,7 +327,7 @@ func authHeadersFor(cfg Config) map[string]string {
 // requestAuthHeaders resolves the credentials of a plain Anthropic provider
 // at request time like TS getHeaders/loadApiKey: the API key comes from
 // Config.APIKey or the ANTHROPIC_API_KEY environment variable, and a missing
-// key is a LoadAPIKeyError. Wrapper providers (UserAgentName/NoUserAgentTag
+// key is a LoadAPIKeyError. Wrapper providers (NoAPIKey/UserAgentName/NoUserAgentTag
 // set), AuthToken users and callers that authenticate through explicit
 // Config.Headers (x-api-key or Authorization) keep their own credentials.
 func requestAuthHeaders(ctx context.Context, cfg Config) (map[string]string, error) {
@@ -333,7 +341,7 @@ func requestAuthHeaders(ctx context.Context, cfg Config) (map[string]string, err
 		return nil, nil
 	}
 	envVar, description := "ANTHROPIC_API_KEY", "Anthropic"
-	if cfg.UserAgentName != "" || cfg.NoUserAgentTag {
+	if cfg.UserAgentName != "" || cfg.NoUserAgentTag || cfg.NoAPIKey {
 		envVar, description = cfg.APIKeyEnvVar, cfg.APIKeyDescription
 		if envVar == "" && cfg.APIKeyFunc == nil {
 			return nil, nil

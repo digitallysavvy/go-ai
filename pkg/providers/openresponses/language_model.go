@@ -349,6 +349,9 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	// when no matching extension is registered. Only send the tools field
 	// when the resulting list is non-empty (TS: `tools: convertedTools.length
 	// ? convertedTools : undefined`).
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, warnings, err
+	}
 	convertedTools, encodedProviderTools, toolWarnings, err := convertToolsToOpenResponses(opts.Tools, m.provider.extensionRegistry, m.provider.config.CustomToolID)
 	if err != nil {
 		return nil, warnings, err
