@@ -61,21 +61,7 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 // DoEmbed performs embedding for a single input. TS has only
 // doEmbed({values}), so this is a one-value batch (array input on the wire).
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
-	many, err := m.DoEmbedMany(ctx, []string{input}, opts)
-	if err != nil {
-		return nil, err
-	}
-	if len(many.Embeddings) == 0 {
-		// TS embed() rejects a response without embeddings with
-		// InvalidResponseDataError("No embedding generated.", data: []).
-		return nil, providererrors.NewInvalidResponseDataError([][]float64{}, "No embedding generated.")
-	}
-	embedding := many.Embeddings[0]
-	result := &types.EmbeddingResult{Embedding: embedding, Usage: many.Usage, Warnings: many.Warnings}
-	if len(many.Responses) > 0 {
-		result.Response = many.Responses[0]
-	}
-	return result, nil
+	return providerutils.EmbedSingle(ctx, m, input, opts)
 }
 
 // azureEmbeddingOptionsSchema is openaiEmbeddingModelOptions (Azure reuses

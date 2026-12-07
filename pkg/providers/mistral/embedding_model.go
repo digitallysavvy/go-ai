@@ -54,34 +54,7 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 
 // DoEmbed performs embedding for a single input
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
-	// Typed-option ruling: read Go-typed option literals in their JSON form.
-	if opts != nil && opts.ProviderOptions != nil {
-		normalized := *opts
-		optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
-		if optsErr1 != nil {
-			return nil, optsErr1
-		}
-		normalized.ProviderOptions = optsChecked1
-		opts = &normalized
-	}
-	result, err := m.DoEmbedMany(ctx, []string{input}, opts)
-	if err != nil {
-		return nil, err
-	}
-	if len(result.Embeddings) == 0 {
-		// TS embed() rejects a response without embeddings with
-		// InvalidResponseDataError("No embedding generated.", data: []).
-		return nil, providererrors.NewInvalidResponseDataError([][]float64{}, "No embedding generated.")
-	}
-	embedding := result.Embeddings[0]
-	r := &types.EmbeddingResult{
-		Embedding: embedding,
-		Usage:     result.Usage,
-	}
-	if len(result.Responses) > 0 {
-		r.Response = result.Responses[0]
-	}
-	return r, nil
+	return providerutils.EmbedSingle(ctx, m, input, opts)
 }
 
 // DoEmbedMany performs embedding for multiple inputs in a batch

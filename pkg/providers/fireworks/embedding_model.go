@@ -53,26 +53,7 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 
 // DoEmbed performs embedding for a single input
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
-	result, err := m.DoEmbedMany(ctx, []string{input}, opts)
-	if err != nil {
-		return nil, err
-	}
-	if len(result.Embeddings) == 0 {
-		// TS embed() rejects a response without embeddings with
-		// InvalidResponseDataError("No embedding generated.", data: []).
-		return nil, providererrors.NewInvalidResponseDataError([][]float64{}, "No embedding generated.")
-	}
-	embedding := result.Embeddings[0]
-	r := &types.EmbeddingResult{
-		Embedding:        embedding,
-		Usage:            result.Usage,
-		Warnings:         result.Warnings,
-		ProviderMetadata: result.ProviderMetadata,
-	}
-	if len(result.Responses) > 0 {
-		r.Response = result.Responses[0]
-	}
-	return r, nil
+	return providerutils.EmbedSingle(ctx, m, input, opts)
 }
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
