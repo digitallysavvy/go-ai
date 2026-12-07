@@ -18,7 +18,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -1351,101 +1350,45 @@ func TestR115guardCommandSize(t *testing.T) {
 // --- structural guard: no command writes or changes a file through a name ---
 
 // The only commands that create, change or remove files in the guard scripts,
-// by shape. A new by-name write (a plain redirection to a name, chmod of a
-// name, cat > name, touch, cp, tee) has to be added here on purpose, with its
-// row in the report's table.
+// by shape (r126ScanScripts, whole commands, in ANY of the five scripts: probe,
+// write, size, replaceable, decision). A new by-name write (a plain redirection
+// to a name, chmod of a name, cat > name, touch, cp, tee) has to be added to
+// r126AllowedCommands on purpose, with its row in the report's table.
 func TestR115guardNoByNameWrites(t *testing.T) {
-	var script string
-	sb := &r115guardFake{run: func(_ context.Context, c string) (providerutils.SandboxRunResult, error) {
-		script = c
-		return providerutils.SandboxRunResult{Stdout: guardedWriteDoneOutput}, nil
-	}}
-	root := t.TempDir()
-	if err := guardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: sb, WorkDir: root, Path: root + "/a/x", Content: "x", WriteProtectedPaths: r113symlinkEntries}, true); err != nil {
-		t.Fatal(err)
+	scripts := r125guardScripts(t)
+	if len(scripts) != 5 {
+		t.Fatalf("captured %d scripts, want 5", len(scripts))
 	}
-	script = strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(script, "bash -c '"), "'"), `'\''`, "'")
-	var lines []string
-	for _, l := range strings.Split(script, "\n") {
-		if trimmed := strings.TrimSpace(l); trimmed != "" && !strings.HasPrefix(trimmed, "#") {
-			lines = append(lines, trimmed)
+	for name, body := range scripts {
+		for _, problem := range r126ScanScript(body) {
+			t.Errorf("%s: %s", name, problem)
 		}
 	}
-	// External commands that change the file system, with every allowed shape.
-	allowed := map[string][]string{
-		"rm":    {`rm -f -- "./$tmp"`, `rm -f -- "./$base"`, `rm -rf -- "$probe_dir"`, `rm -f -- "./$probe_tmp"`},
-		"chmod": {`chmod 751 /dev/fd/3`, `chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3`},
-		"mv":    {`mv -fT -- f l`, `mv -fT -- "$tmp" "./$base"`},
-		"mkdir": {`mkdir d`, `mkdir l`, `mkdir -- "./$seg"`},
-		"ln":    {`ln -s d l`, `ln -s f lf`, `ln -s nothing ld`},
-	}
-	commands := regexp.MustCompile(`^(rm|chmod|mv|mkdir|ln|touch|cp|tee|dd|install|cat|sed|truncate|unlink|rmdir|find)\s`)
-	separators := regexp.MustCompile(`&&|\|\||;|\|`)
-	for _, l := range lines {
-		for _, part := range separators.Split(l, -1) {
-			part = strings.TrimSpace(part)
-			for _, prefix := range []string{"if ", "then ", "! ", "( ", "do ", "fd3_retry "} {
-				part = strings.TrimSpace(strings.TrimPrefix(part, prefix))
-			}
-			part = strings.TrimLeft(part, "!( ")
-			m := commands.FindStringSubmatch(part)
-			if m == nil {
-				continue
-			}
-			// the whole command, not a prefix of it: an allowed shape followed by more
-			// operands (`rm -f -- "./$probe_tmp" /etc/passwd`) is another command.
-			// Only a trailing redirection of the output may follow.
-			whole := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(part), "}"))
-			for _, redirect := range []string{" 2>&1", " >/dev/null", " 2>/dev/null"} {
-				whole = strings.TrimSuffix(whole, redirect)
-			}
-			ok := false
-			for _, shape := range allowed[m[1]] {
-				if whole == shape {
-					ok = true
-				}
-			}
-			if !ok {
-				t.Errorf("a %s command outside the allowed shapes: %q (line %q)", m[1], part, l)
-			}
-		}
-	}
-	// A trap runs its command at an exit nobody sees: only these, whole.
-	allowedTraps := map[string]bool{
-		`trap 'rm -f -- "./$tmp"' EXIT`: true,
-		`trap - EXIT`:                   true,
-		`trap 'if [ -n "$probe_tmp" ]; then rm -f -- "./$probe_tmp"; fi' EXIT`: true,
-	}
-	for _, l := range lines {
-		if strings.Contains(l, "trap ") && !allowedTraps[strings.TrimSuffix(l, " &&")] {
-			t.Errorf("a trap outside the allowed forms: %q", l)
-		}
-	}
-	// Redirections to a name: only the exclusive creations under noclobber
-	// (exec N>name after set -C), the probe's noclobber probes and the
-	// descriptor / null forms.
-	redir := regexp.MustCompile(`[0-9]?>>?\s*[^&\s);]+`)
-	okRedir := regexp.MustCompile(`^(2>/dev/null|>/dev/null|3>"\./\$tmp"|3>"\./\$probe_tmp"|5>\./(f|lf|ld)|>f|>&3)$`)
-	for _, l := range lines {
-		l = strings.ReplaceAll(l, "2>&1", "")
-		for _, m := range redir.FindAllString(l, -1) {
-			if !okRedir.MatchString(strings.ReplaceAll(m, "> ", ">")) {
-				t.Errorf("a redirection to a name outside the allowed forms: %q in %q", m, l)
-			}
-		}
-	}
-	// The creating redirections are exclusive: set -C precedes them.
-	text := strings.Join(lines, "\n")
-	for _, want := range []string{"set -C\nexec 3>\"./$tmp\"", "set -C\npin \"$probe_dir\""} {
-		if !strings.Contains(text, want) {
-			t.Errorf("missing noclobber before: %q", want)
+	// the scan sees what it must: planted commands in every shape the verifier
+	// of round 10 found it blind to
+	for _, plant := range []string{
+		"case x in a) rm -rf -- \"$workdir/.fx\" ;; esac",
+		"if true; then :; else rm -rf -- \"$workdir/.fx\"; fi",
+		"command rm -rf -- \"$workdir/.fx\"",
+		"trap\t'rm -rf -- \"$workdir/.fx\"' EXIT",
+		"{ rm -rf -- \"$workdir/.fx\"; }",
+		"/bin/rm -rf -- \"$workdir/.fx\"",
+		"builtin command /usr/bin/rm -rf -- x",
+		"( rm -rf x )",
+		"x=$(rm -rf x)",
+		"true &&\trm -rf x",
+		"echo | tee y",
+		"rm -f -- \"./$probe_tmp\" /etc/passwd",
+		"rm -f -- \"./$probe_tmp\" > .fx/s",
+		"eval 'rm -rf x'",
+		"bash -c 'rm -rf x'",
+	} {
+		if len(r126ScanScript(plant)) == 0 {
+			t.Errorf("the scan does not see the planted command %q", plant)
 		}
 	}
 }
 
-// The temp file cannot be filled (ENOSPC, quota, EROFS look the same to the
-// script): its own outcome, nothing written at the target name, the old
-// content intact, no temp file left.
 func r115guardNoSpace(t *testing.T, ts r115guardTools) {
 	e := ts.env(t, map[string]r115hook{"base64": {before: r115inWork(`case "$*" in *-d*) echo 'base64: write error: No space left on device' >&2; exit 1 ;; esac`)}})
 	e.f.file("a/x.txt", "OLD")

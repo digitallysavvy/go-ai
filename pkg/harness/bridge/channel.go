@@ -450,6 +450,9 @@ func (c *Channel) Open(ctx context.Context, resume bool) error {
 	c.mu.Unlock()
 
 	conn, err := c.connectOnce(WithConnectReason(connectCtx, ConnectReasonOpen))
+	if err == nil && conn != nil {
+		conn = &onceConn{Conn: conn} // its Close runs once per connection
+	}
 
 	c.mu.Lock()
 	if c.activeConnect == handle {
@@ -709,8 +712,8 @@ func (c *Channel) Suspend() <-chan float64 {
 			// The bridge reads the reason to tell a suspend from a drop, so a
 			// --host-disconnect-timeout-ms bridge does not abort the
 			// suspended turn (TS `ws.close(1000, 'suspended')`, a54f0fd8c6).
-			if rc, ok := conn.(reasonCloser); ok {
-				c.closeConnWithReason(rc, 1000, CloseReasonSuspended)
+			if rc, ok := underlyingConn(conn).(reasonCloser); ok {
+				c.closeConnWithReason(conn, rc, 1000, CloseReasonSuspended)
 			} else {
 				c.closeConn(conn)
 			}
@@ -807,7 +810,7 @@ type heartbeatConn interface {
 // two unanswered pings, with no inbound bytes either, is reported through
 // onTimeout (TS SandboxChannel.keepalive). Closing done stops the heartbeat.
 func (c *Channel) startKeepAlive(conn Conn, done <-chan struct{}, onTimeout func()) {
-	hb, ok := conn.(heartbeatConn)
+	hb, ok := underlyingConn(conn).(heartbeatConn)
 	if !ok || c.keepAlive <= 0 {
 		return
 	}
@@ -940,6 +943,9 @@ func (c *Channel) reconnectLoop() {
 		c.mu.Unlock()
 
 		conn, err := c.connectOnce(WithConnectReason(actx, ConnectReasonReconnect))
+		if err == nil && conn != nil {
+			conn = &onceConn{Conn: conn} // its Close runs once per connection
+		}
 
 		timer.Stop()
 		if err == nil {
@@ -1279,14 +1285,14 @@ type openStateConn interface {
 }
 
 func connIsOpen(conn Conn) bool {
-	if o, ok := conn.(openStateConn); ok {
+	if o, ok := underlyingConn(conn).(openStateConn); ok {
 		return o.isOpen()
 	}
 	return true
 }
 
 func markConnClosed(conn Conn) {
-	if o, ok := conn.(openStateConn); ok {
+	if o, ok := underlyingConn(conn).(openStateConn); ok {
 		o.markClosed()
 	}
 }

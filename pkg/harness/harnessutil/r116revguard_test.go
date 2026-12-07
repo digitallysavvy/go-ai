@@ -225,7 +225,7 @@ var (
 	r116revguardBuiltins = map[string]bool{
 		"[": true, "]": true, ":": true, "true": true, "false": true, "exit": true, "return": true, "cd": true, "pwd": true,
 		"set": true, "exec": true, "trap": true, "printf": true, "echo": true, "read": true, "export": true, "local": true,
-		"shift": true, "unset": true, "test": true, "eval": true, "break": true, "continue": true, "type": true, "ulimit": true,
+		"shift": true, "unset": true, "shopt": true, "test": true, "eval": true, "break": true, "continue": true, "type": true, "ulimit": true,
 	}
 	r116revguardWord  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.+-]*$`)
 	r116revguardFuncs = regexp.MustCompile(`(?m)^\s*([A-Za-z_][A-Za-z0-9_]*)\(\)\s*\{`)
@@ -236,7 +236,7 @@ var (
 // reads the first word of every simple command (after ; & | ( { $( && ||
 // newline and the keywords then / do / else).
 func r116revguardCommandWords(script string) []string {
-	script = strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(script, "bash -c '"), "'"), `'\''`, "'")
+	script = r126scriptOf(script)
 	funcs := map[string]bool{}
 	for _, m := range r116revguardFuncs.FindAllStringSubmatch(script, -1) {
 		funcs[m[1]] = true

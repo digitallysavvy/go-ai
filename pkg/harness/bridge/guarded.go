@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
@@ -154,20 +155,54 @@ func (c *Channel) reportFault(err error) {
 	}, nil)
 }
 
+// onceConn is the channel's view of a caller's Conn: Close reaches the caller's
+// Conn exactly ONCE per connection, however many of the sender's late close, the
+// reader's drop, Suspend and Channel.Close ask for it, and concurrently (the
+// Conn contract does not require Close to be idempotent or safe against a
+// concurrent Close). A caller that finds the close already started returns at
+// once, it does not wait for it. The optional interfaces of the caller's Conn
+// (heartbeat, open state, close with reason) are asked of the Conn itself
+// (underlyingConn).
+type onceConn struct {
+	Conn
+	closing atomic.Bool
+}
+
+func (o *onceConn) Close() error {
+	if !o.closing.CompareAndSwap(false, true) {
+		return nil
+	}
+	return o.Conn.Close()
+}
+
+// underlyingConn is the caller's own Conn behind the channel's wrapper.
+func underlyingConn(conn Conn) Conn {
+	if o, ok := conn.(*onceConn); ok {
+		return o.Conn
+	}
+	return conn
+}
+
 // closeConn closes a caller's Conn; a fault is reported and the close counts as
-// done (Close is idempotent and its error was always dropped).
+// done (its error was always dropped). conn is a *onceConn (connectOnce wraps
+// every connection), so the caller's Close runs once per connection.
 func (c *Channel) closeConn(conn Conn) {
 	if conn == nil {
 		return
 	}
-	// Once per connection; ctx never ends.
+	// ctx never ends.
 	if f := guard.CallIsolated(context.Background(), "Conn.Close", func() { _ = conn.Close() }, nil); f != nil {
 		c.reportFault(faultErr("Conn.Close", f))
 	}
 }
 
-func (c *Channel) closeConnWithReason(rc reasonCloser, code int, reason string) {
-	// Once per connection; ctx never ends.
+// closeConnWithReason closes conn with a close code and reason (rc is its
+// reasonCloser): the caller's close, once per connection like closeConn.
+func (c *Channel) closeConnWithReason(conn Conn, rc reasonCloser, code int, reason string) {
+	if o, ok := conn.(*onceConn); ok && !o.closing.CompareAndSwap(false, true) {
+		return
+	}
+	// ctx never ends.
 	if f := guard.CallIsolated(context.Background(), "Conn.CloseWithReason", func() { _ = rc.CloseWithReason(code, reason) }, nil); f != nil {
 		c.reportFault(faultErr("Conn.CloseWithReason", f))
 	}

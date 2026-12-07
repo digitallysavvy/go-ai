@@ -167,3 +167,4 @@ pkg/mcp.requestCall	replied	pkg/mcp:TestR119providersMCPRequestAnsweredBeforeOnE
 pkg/providerutils/websocket/wstest.faultyAudio	()Cancel	skip:test double	test double (CancelFaults: counts the Cancel calls of one stream, then faults)
 pkg/providerutils/websocket/wstest.faultyText	()Cancel	skip:test double	test double (CancelFaults: counts the Cancel calls of one stream, then faults)
 pkg/harness/internal/startgate.Gate	aborted	pkg/harness/internal/startgate:TestAbortWaitsForAStartInProgress,pkg/harness/internal/startgate:TestNoStartAfterAbort	one mutex orders the start before / after the abort; the flag is set by Abort and read by Start under it
+pkg/harness/bridge.onceConn	closing	pkg/harness/bridge:TestR126ConnCloseIsCalledOncePerConnection	one caller Close per connection (atomic compare-and-swap); the sender, the reader drop and Channel.Close race it

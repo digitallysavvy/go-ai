@@ -21,7 +21,7 @@ func r125env(t *testing.T, ts r115guardTools, hooks map[string]r115hook, extra .
 			tmp = strings.TrimPrefix(kv, "TMPDIR=")
 		}
 	}
-	e.sb.env = append(e.sb.env, extra...)
+	e.sb.inner = append(e.sb.inner, extra...)
 	return e, tmp
 }
 
@@ -51,7 +51,7 @@ func r125guardScripts(t *testing.T) map[string]string {
 	capture := func(name string) *r115guardFake {
 		return &r115guardFake{run: func(_ context.Context, c string) (providerutils.SandboxRunResult, error) {
 			if _, ok := out[name]; !ok {
-				out[name] = strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(c, "bash -c '"), "'"), `'\''`, "'")
+				out[name] = r126scriptOf(c)
 			}
 			if name == "decision" {
 				return providerutils.SandboxRunResult{}, fmt.Errorf("stop")
@@ -116,7 +116,7 @@ func TestR125GuardScriptsStartFromAnEmptyEnvironment(t *testing.T) {
 		t.Fatalf("captured %d scripts, want 5", len(scripts))
 	}
 	for name, body := range scripts {
-		if !strings.HasPrefix(body, "set +u\nunset -v ") {
+		if !strings.HasPrefix(body, guardedWritePrelude+"unset -v ") {
 			t.Errorf("%s: the script does not start with the scrub statement", name)
 		}
 		never, notScrubbed := r125unassigned(body)

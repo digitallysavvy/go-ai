@@ -34,7 +34,18 @@ type r113symlinkSandbox struct {
 	beforeRun func(index int, command string)
 	shimDir   string
 	env       []string // extra environment (r115 shims read R_* and R115_*)
-	writes    []string
+	// poison is environment the guard must IGNORE: it is given to the process
+	// that runs the command, never to the guard's shell (see r126inject).
+	poison []string
+	// inner is environment handed to the guard's own shell (written into the
+	// command line after env -i): the tests of the protections that stay in the
+	// script as defence in depth use it to put a variable where env -i keeps
+	// everything out.
+	inner []string
+	// mutate, when set, rewrites every command before it runs (the mutation
+	// proofs: the guard as it was without a protection).
+	mutate func(string) string
+	writes []string
 }
 
 func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
@@ -46,13 +57,13 @@ func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.Sandbox
 	if hook != nil {
 		hook(index, opts.Command)
 	}
-	cmd := exec.CommandContext(ctx, "bash", "-c", opts.Command)
+	cmd := exec.CommandContext(ctx, "bash", "-c", r126injectPairs(r126inject(s.mutated(opts.Command), s.env), s.inner))
 	// Round 116: a canceled command is killed with its whole process group and
 	// does not wait for a child that keeps the pipes open.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 2 * time.Second
-	cmd.Env = append(os.Environ(), s.env...)
+	cmd.Env = append(append(os.Environ(), s.env...), s.poison...)
 	if s.shimDir != "" {
 		cmd.Env = append(cmd.Env, "PATH="+s.shimDir+":"+os.Getenv("PATH"))
 	}
@@ -220,3 +231,10 @@ func TestR113symlinkOptionIsWhatRefuses(t *testing.T) {
 }
 
 // --- the guarded write ---
+
+func (s *r113symlinkSandbox) mutated(command string) string {
+	if s.mutate == nil {
+		return command
+	}
+	return s.mutate(command)
+}

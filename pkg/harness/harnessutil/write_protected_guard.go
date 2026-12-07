@@ -58,9 +58,14 @@ import (
 // is not an access control. (2) The pinned directory itself being renamed
 // into a protected location between the last check and the rename: detected
 // afterwards (the created file is removed; an overwritten file is NOT
-// restored; ErrWriteProtectionViolation). (3) The honesty of the sandbox's
-// tools, PATH, BASH_ENV and bash: a process that can replace them already
-// acts as the sandbox user. (4) Symlinks planted inside a protected
+// restored; ErrWriteProtectionViolation). (3) The honesty of the PATH the
+// guard is started with and of the binaries it resolves (env, bash and the
+// tools): a process that can replace them already acts as the sandbox user.
+// This is the ONLY thing the guard trusts from its process: every script runs
+// in a fresh shell with an empty environment (guardedWriteLaunch: env -i with
+// PATH and LC_ALL=C), so SHELLOPTS, BASHOPTS, BASH_ENV, ENV, PS4, exported
+// functions (BASH_FUNC_*), TMPDIR, IFS, CDPATH, GLOBIGNORE, POSIXLY_CORRECT and
+// locale variables of the caller do not exist for it. (4) Symlinks planted inside a protected
 // directory (the decision script scans them; the guarded script does not).
 // (5) Atomicity of the pre-write decision (an advisory Run before the script).
 // (6) Preservation of ACLs, xattrs, mtime, birth time, file watches on the old
@@ -99,24 +104,36 @@ func guardedWriteScriptSeconds() int {
 	return n
 }
 
-// guardedWriteRun runs one guard command in the sandbox under a deadline of
-// cap (or the caller's, when earlier). It needs a sandbox whose Run honors the
-// context, as every Run of this SDK must.
-// guardedWriteBashCommand is the command line every guard script runs under.
-// The script is written for a shell without nounset (an empty array expands
-// to nothing); a caller's SHELLOPTS=nounset or a BASH_ENV file that runs
-// set -u would make it refuse on bash 3.2. The first statement turns the
-// option off, so the guard behaves the same whatever the caller's shell
-// options say.
+// guardedWriteLaunch starts every guard script as a FRESH shell with an empty
+// environment built here: env -i passes only PATH (the sandbox's own, the one
+// documented assumption: an honest PATH, and the env and bash binaries it
+// resolves) and LC_ALL=C. Nothing else of the process environment reaches the
+// script: no SHELLOPTS, BASHOPTS, BASH_ENV, ENV, PS4, BASH_FUNC_* (exported
+// functions that shadow a command or a builtin), TMPDIR, IFS, CDPATH,
+// GLOBIGNORE, POSIXLY_CORRECT or locale variables. The sandbox interface only
+// ADDS per-command variables (SandboxProcessOptions.Env), it cannot clear them,
+// so the clearing is part of the command line. bash runs with --noprofile
+// --norc (BASH_ENV does not exist in the empty environment).
 //
-// The second statement unsets every variable the script assigns itself
-// (guardedWriteScrub): bash imports the environment as shell variables, so a
-// variable the script expands before it assigns it (a trap armed early, a
-// failure path that reads a name not yet set) would otherwise carry a value of
-// the caller's environment into a destructive command (rm, mv, a redirection,
-// cd). Every such name starts unset, whatever the environment holds.
+// The scripts use mktemp -d for the probe's private directory: with no TMPDIR it
+// is /tmp, which is the guard's own choice, not the caller's.
+const guardedWriteLaunch = `exec env -i PATH="${PATH:-/usr/local/bin:/usr/bin:/bin}" LC_ALL=C bash --noprofile --norc -c `
+
+// guardedWritePrelude sets, first thing in every script, the shell options the
+// scripts rely on, explicitly (the empty environment already gives bash's
+// defaults; this makes the scripts independent of them): no errexit, nounset,
+// xtrace, noglob, allexport, noclobber, pipefail or POSIX mode, and none of the
+// shopt options the patterns and the unquoted word splitting could depend on.
+// The probe's and the write script's own `set -C` / `set +C` come after it.
+const guardedWritePrelude = "set +e +u +x +f +a +C +o pipefail +o posix\nshopt -u extglob nocasematch nocaseglob nullglob failglob dotglob expand_aliases 2>/dev/null\n"
+
+// guardedWriteBashCommand is the command line every guard script runs under:
+// guardedWriteLaunch and the script as the one argument of bash -c. The script
+// begins with the option prelude, then unsets every variable the script assigns
+// (guardedWriteScrub): defence in depth for a variable the script expands before
+// it assigns it, which in a fresh shell is empty anyway.
 func guardedWriteBashCommand(script string) string {
-	return "bash -c " + ShellQuote("set +u\n"+guardedWriteScrub(script)+script)
+	return guardedWriteLaunch + ShellQuote(guardedWritePrelude+guardedWriteScrub(script)+script)
 }
 
 var (
@@ -160,6 +177,9 @@ func guardedWriteScrub(script string) string {
 	return "unset -v " + strings.Join(names, " ") + "\n"
 }
 
+// guardedWriteRun runs one guard command in the sandbox under a deadline of
+// cap (or the caller's, when earlier). It needs a sandbox whose Run honors the
+// context, as every Run of this SDK must.
 func guardedWriteRun(ctx context.Context, sandbox providerutils.SandboxSession, command string, limit time.Duration) (providerutils.SandboxRunResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
