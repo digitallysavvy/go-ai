@@ -27,8 +27,20 @@ package registrylint
 //     receiver that its struct declares any / interface{} / a slice or map of
 //     them.
 //
-// A call to a cycleguard function is the guard and is never reported. Every
-// other such call must be a row of fmtvalues.tsv:
+// A call to a cycleguard function is the guard and is never reported, EXCEPT
+// when its operand is a recovered value (recover() or a variable assigned from
+// it): the text of a recovered panic is also unbounded (a 10 MB panic string
+// makes a 10 MB error message), so it must be made by cycleguard.PanicText, which
+// cuts it to cycleguard.MaxText. cycleguard.Sprint / Sprintf / Errorf / Fprintf
+// of a recovered value is reported like an unguarded fmt call. The recovered value
+// is followed through a direct alias (v := r) and a type assertion
+// (e, ok := r.(error)) in the same function. It is NOT followed through: a helper
+// that takes the value (func str(r any) string { return cycleguard.Sprint(r) }),
+// a struct field built from it (x := w{r}; Sprint(x.v)), a value stored in a
+// struct and formatted by another method (libfx compilerPanic), or a log
+// attribute (slog.Error("x", "panic", r)); a site of that shape is found by
+// review (the table of recover sites in the platform reports). Every other such
+// call must be a row of fmtvalues.tsv:
 //
 //	file <TAB> function <TAB> reason
 //
@@ -137,6 +149,64 @@ func fmtvaluesFuncName(fd *ast.FuncDecl) (name, recvType, recvName string) {
 		return fd.Name.Name, "", recvName
 	}
 	return recvType + "." + fd.Name.Name, recvType, recvName
+}
+
+// fmtvaluesCycleguardFormat reports a cycleguard format function (the cycle
+// guard, not the length bound): used for a recovered operand it is a hit.
+func fmtvaluesCycleguardFormat(call *ast.CallExpr) (string, bool) {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok || id.Name != "cycleguard" {
+		return "", false
+	}
+	switch sel.Sel.Name {
+	case "Sprint", "Sprintf", "Errorf", "Fprintf":
+		return "cycleguard." + sel.Sel.Name, true
+	}
+	return "", false
+}
+
+// fmtvaluesRecovered returns the names in fd assigned from recover(), from such
+// a name (v := r) or from a type assertion on one (e, ok := r.(error)).
+func fmtvaluesRecovered(fd *ast.FuncDecl) map[string]bool {
+	t := map[string]bool{}
+	derived := func(e ast.Expr) bool {
+		if ta, ok := e.(*ast.TypeAssertExpr); ok {
+			e = ta.X
+		}
+		if id, ok := e.(*ast.Ident); ok {
+			return t[id.Name]
+		}
+		return fmtvaluesIsRecover(e)
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for i, r := range x.Rhs {
+				if derived(r) && i < len(x.Lhs) {
+					if id, ok := x.Lhs[i].(*ast.Ident); ok {
+						t[id.Name] = true
+					}
+				}
+			}
+			if len(x.Rhs) == 1 && len(x.Lhs) == 2 && derived(x.Rhs[0]) {
+				if id, ok := x.Lhs[0].(*ast.Ident); ok {
+					t[id.Name] = true
+				}
+			}
+		case *ast.ValueSpec:
+			for i, r := range x.Values {
+				if fmtvaluesIsRecover(r) && i < len(x.Names) {
+					t[x.Names[i].Name] = true
+				}
+			}
+		}
+		return true
+	})
+	return t
 }
 
 func fmtvaluesFormatCall(call *ast.CallExpr) (string, bool) {
@@ -356,10 +426,31 @@ func fmtvaluesFile(fset *token.FileSet, f *ast.File, rel string, anyFields map[s
 		fn, recvType, recvName := fmtvaluesFuncName(fd)
 		taint := fmtvaluesTaint(fd)
 		clauses := fmtvaluesClauses(fd)
+		recovered := fmtvaluesRecovered(fd)
 		stringer := recvType != "" && (fd.Name.Name == "Error" || fd.Name.Name == "String" || fd.Name.Name == "GoString" || fd.Name.Name == "Format")
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
+				return true
+			}
+			if cname, ok := fmtvaluesCycleguardFormat(call); ok {
+				for _, a := range call.Args {
+					hit := ""
+					switch x := a.(type) {
+					case *ast.CallExpr:
+						if fmtvaluesIsRecover(x) {
+							hit = "recover()"
+						}
+					case *ast.Ident:
+						if recovered[x.Name] {
+							hit = x.Name
+						}
+					}
+					if hit != "" {
+						out = append(out, fmtvaluesSite{file: rel, fn: fn, call: cname, operand: hit, line: fset.Position(call.Pos()).Line})
+						break
+					}
+				}
 				return true
 			}
 			name, ok := fmtvaluesFormatCall(call)
@@ -541,6 +632,7 @@ func fmtvaluesCheck(t rlT, sites []fmtvaluesSite, rows []fmtvaluesRow) {
 	if len(missing) > 0 {
 		t.Errorf("%d format call(s) take a recovered or interface-typed operand without cycleguard and without a row in %s.\n"+
 			"A map, slice or pointer that contains itself makes fmt recurse until a FATAL stack overflow that recover cannot catch (rounds 108-112).\n"+
+			"A recovered panic value also needs a length bound: its text is cycleguard.PanicText(r) (at most cycleguard.MaxText bytes), never cycleguard.Sprint / Errorf of the value.\n"+
 			"Do ONE of: (1) use cycleguard.Sprint(v) for the operand, or cycleguard.Errorf / Sprintf / Fprintf for the whole call (same text for every ordinary value);\n"+
 			"(2) add a row (file, function, reason) when the operand is provably an SDK-built or decoded-JSON value that cannot contain itself. Rows to add:\n%s",
 			len(missing), fmtvaluesTable, strings.Join(missing, "\n"))
@@ -590,6 +682,30 @@ func d(v any) string {
 func e(f string, args ...any) string { return fmt.Sprintf(f, args...) }
 func g() { log.Println(recover()) }
 func h(v any) string { return cycleguard.Sprint(v) + cycleguard.Sprintf("%v", v) }
+func k() error {
+	return cycleguard.Errorf("x: %v", recover())
+}
+func k2() {
+	defer func() {
+		r := recover()
+		_ = cycleguard.Sprint(r)
+	}()
+}
+func m() string {
+	r := recover()
+	return cycleguard.PanicText(r)
+}
+func n1() string {
+	r := recover()
+	v := r
+	return cycleguard.Sprint(v)
+}
+func n2() string {
+	r := recover()
+	e, ok := r.(error)
+	_ = ok
+	return cycleguard.Sprint(e)
+}
 func i(n int, s string) string { return fmt.Sprintf("%d %s", n, s) }
 func j(v any) { switch x := v.(type) { case string: _ = fmt.Sprint(x) } }
 `
@@ -602,7 +718,7 @@ func j(v any) { switch x := v.(type) { case string: _ = fmt.Sprint(x) } }
 	for _, s := range fmtvaluesFile(fset, f, "p.go", fmtvaluesAnyFields([]*ast.File{f})) {
 		got[s.fn] = s.operand
 	}
-	want := map[string]string{"E.Error": "e.V", "a": "r", "b": "v", "c": "m[...]", "d": "x", "e": "args...", "g": "recover()"}
+	want := map[string]string{"E.Error": "e.V", "a": "r", "b": "v", "c": "m[...]", "d": "x", "e": "args...", "g": "recover()", "k": "recover()", "k2": "r", "n1": "v", "n2": "e"}
 	for fn, op := range want {
 		if got[fn] != op {
 			t.Errorf("function %s: scanner reported operand %q, want %q", fn, got[fn], op)

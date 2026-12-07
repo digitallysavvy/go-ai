@@ -131,11 +131,7 @@ func newProxyErr(id uint64, r any) error {
 		return fmt.Errorf("functionProxy [%d]: %w", id, err)
 	}
 
-	if str, ok := r.(string); ok {
-		return fmt.Errorf("functionProxy [%d]: %s", id, str)
-	}
-
-	return cycleguard.Errorf("functionProxy [%d]: %v", id, r)
+	return fmt.Errorf("functionProxy [%d]: %s", id, cycleguard.PanicText(r))
 }
 
 func newInvokeErr(input *Value, err error) error {

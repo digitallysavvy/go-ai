@@ -9,3 +9,4 @@ pkg/internal/tsfixture/wire_run.go	wireRerank	test support: reads a recorded TS 
 pkg/internal/tsfixture/wire.go	diffRequest	test support: diffs recorded fixture requests (decoded JSON, acyclic)
 pkg/providers/anthropic/call_options.go	decodeAnthropicCallOptions	the %q operand v is the string-typed binding of `case string:` in a type switch; no other operand of the function reaches a format verb
 pkg/providers/gateway/internal/gen/main.go	fatalf	code generator (go:generate), formats its own diagnostics, not a runtime path
+pkg/harness/opencode/session.go	promptControl.failOnPanic	cycle-guarded (never fatal) but the text of the recovered value is not bounded: change request to the harness owner to use cycleguard.PanicText(r); until then listed here (r120 panic text bound)

@@ -708,6 +708,23 @@ mutation-checked by restoring `debug.Stack()` in `newProxyErr`) and
 `pkg/codemode/robustness_test.go`'s
 `TestRunawayRecursionErrorDoesNotLeakHostTrace` (WASM call path).
 
+## Bounded text of a recovered panic value (Dec 2026) — qjs.wasm NOT rebuilt
+
+Upstream formats the value a Go function panicked with into an error text
+without any length limit (`%s` / `%v` of the value), so a 10 MB panic string
+became a 10 MB error message that reaches the script and the host.
+
+- `newProxyErr` (`errors.go`) and `AnyToError` (`common.go`): the string and
+  other-value branches now use `cycleguard.PanicText(value)`, which cuts the text
+  to `cycleguard.MaxText` bytes with an `[Output truncated: N characters
+  omitted.]` marker (texts of that size or less are unchanged). An `error` value
+  is still wrapped / returned as is: its own text is the caller's.
+- Go-only change; `qjs.wasm` is untouched.
+
+**On re-sync:** re-apply this patch. Regression test:
+`panictext_bound_test.go` in this package
+(`TestRecoveredPanicErrorTextIsBounded`).
+
 ## Catchable stack overflow (Oct 14 2026) — qjs.wasm rebuilt
 
 **Problem.** Runaway JS recursion ended in an uncatchable engine trap
