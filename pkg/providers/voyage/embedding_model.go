@@ -29,18 +29,7 @@ func (m *EmbeddingModel) MaxEmbeddingsPerCall() int    { return 128 }
 func (m *EmbeddingModel) SupportsParallelCalls() bool  { return true }
 
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
-	out, err := m.DoEmbedMany(ctx, []string{input}, opts)
-	if err != nil {
-		return nil, err
-	}
-	if len(out.Embeddings) == 0 {
-		return nil, fmt.Errorf("no embedding data in response")
-	}
-	res := &types.EmbeddingResult{Embedding: out.Embeddings[0], Usage: out.Usage, Warnings: out.Warnings}
-	if len(out.Responses) > 0 {
-		res.Response = out.Responses[0]
-	}
-	return res, nil
+	return providerutils.EmbedSingle(ctx, m, input, opts)
 }
 
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {

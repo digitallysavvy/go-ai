@@ -2,15 +2,27 @@ package providers_test
 
 import (
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providers/alibaba"
+	"github.com/digitallysavvy/go-ai/pkg/providers/azure"
 	"github.com/digitallysavvy/go-ai/pkg/providers/cohere"
 	"github.com/digitallysavvy/go-ai/pkg/providers/fireworks"
+	"github.com/digitallysavvy/go-ai/pkg/providers/google"
+	"github.com/digitallysavvy/go-ai/pkg/providers/googlevertex"
 	"github.com/digitallysavvy/go-ai/pkg/providers/mistral"
 	"github.com/digitallysavvy/go-ai/pkg/providers/ollama"
+	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/perplexity"
 	"github.com/digitallysavvy/go-ai/pkg/providers/together"
 	"github.com/digitallysavvy/go-ai/pkg/providers/voyage"
 )
@@ -23,17 +35,43 @@ func TestDoEmbedEmptyEmbeddingsDoesNotPanic(t *testing.T) {
 		body string
 		mk   func(url string) (provider.EmbeddingModel, error)
 	}{
+		"alibaba": {compat, func(u string) (provider.EmbeddingModel, error) {
+			return alibaba.New(alibaba.Config{APIKey: "k", BaseURL: u}).EmbeddingModel("m")
+		}},
+		"azure": {compat, func(u string) (provider.EmbeddingModel, error) {
+			p, err := azure.New(azure.Config{APIKey: "k", BaseURL: u})
+			if err != nil {
+				return nil, err
+			}
+			return p.EmbeddingModel("m")
+		}},
 		"cohere": {`{"id":"x","embeddings":{"float":[]},"texts":[],"meta":{"billed_units":{"input_tokens":1}}}`, func(u string) (provider.EmbeddingModel, error) {
 			return cohere.New(cohere.Config{APIKey: "k", BaseURL: u}).EmbeddingModel("m")
 		}},
 		"fireworks": {compat, func(u string) (provider.EmbeddingModel, error) {
 			return fireworks.New(fireworks.Config{APIKey: "k", BaseURL: u}).EmbeddingModel("m")
 		}},
+		"google": {`{"embedding":{"values":[]}}`, func(u string) (provider.EmbeddingModel, error) {
+			return google.New(google.Config{APIKey: "k", BaseURL: u}).EmbeddingModel("m")
+		}},
+		"googlevertex": {`{"predictions":[]}`, func(u string) (provider.EmbeddingModel, error) {
+			p, err := googlevertex.New(googlevertex.Config{Project: "p", Location: "us-central1", AccessToken: "k", BaseURL: u})
+			if err != nil {
+				return nil, err
+			}
+			return p.EmbeddingModel("text-embedding-005")
+		}},
 		"mistral": {compat, func(u string) (provider.EmbeddingModel, error) {
 			return mistral.New(mistral.Config{APIKey: "k", BaseURL: u}).EmbeddingModel("m")
 		}},
 		"ollama": {compat, func(u string) (provider.EmbeddingModel, error) {
 			return ollama.New(ollama.Config{BaseURL: u}).EmbeddingModel("m")
+		}},
+		"openai": {compat, func(u string) (provider.EmbeddingModel, error) {
+			return openai.New(openai.Config{APIKey: "k", BaseURL: u}).EmbeddingModel("m")
+		}},
+		"perplexity": {`{"object":"list","data":[],"model":"m"}`, func(u string) (provider.EmbeddingModel, error) {
+			return perplexity.New(perplexity.Config{APIKey: "k", BaseURL: u}).EmbeddingModel("pplx-embed-v1-4b")
 		}},
 		"together": {compat, func(u string) (provider.EmbeddingModel, error) {
 			return together.New(together.Config{APIKey: "k", BaseURL: u}).EmbeddingModel("m")
@@ -62,5 +100,52 @@ func TestDoEmbedEmptyEmbeddingsDoesNotPanic(t *testing.T) {
 				t.Fatal("DoEmbed with no embeddings returned no error")
 			}
 		})
+	}
+}
+
+// TestDoEmbedDelegationUsesEmbedSingle statically verifies that any provider
+// DoEmbed method that delegates to DoEmbedMany goes through
+// providerutils.EmbedSingle instead of hand-unwrapping result.Embeddings[0].
+func TestDoEmbedDelegationUsesEmbedSingle(t *testing.T) {
+	fset := token.NewFileSet()
+	var violations []string
+
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil || fn.Name.Name != "DoEmbed" || fn.Body == nil {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "DoEmbedMany" {
+					return true
+				}
+				pos := fset.Position(call.Pos())
+				violations = append(violations, pos.String()+": DoEmbed delegating to DoEmbedMany must call providerutils.EmbedSingle(ctx, m, input, opts) instead of hand-unwrapping Embeddings[0]")
+				return true
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk pkg/providers: %v", err)
+	}
+	for _, v := range violations {
+		t.Error(v)
 	}
 }
