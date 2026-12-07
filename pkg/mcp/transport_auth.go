@@ -55,8 +55,10 @@ type authFlight struct {
 	err      error
 	// fault is set when the flow panicked or ended its goroutine.
 	fault *guard.Fault
-	// finished is set (under transportAuth.mu) by the first finishFlight.
+	// finished is set (under transportAuth.mu) by the first finishFlight; waiters
+	// counts the callers waiting for the result (also under transportAuth.mu).
 	finished bool
+	waiters  int
 }
 
 func newTransportAuth(provider OAuthClientProvider, serverURL string, httpClient *http.Client) *transportAuth {
@@ -138,13 +140,21 @@ func (a *transportAuth) authorizeOnce(ctx context.Context, resourceMetadataURL *
 			flight = &authFlight{a: a, done: make(chan struct{}), slotFree: make(chan struct{})}
 			a.inflight = flight
 			starter = true
+			flight.waiters++
 			a.startFlight(ctx, flight, resourceMetadataURL, scope)
 			a.mu.Unlock()
 			break
 		}
 		a.mu.Unlock()
 		if !flight.isAbandoned() {
-			break // join it
+			a.mu.Lock()
+			if flight.finished { // published meanwhile: look again
+				a.mu.Unlock()
+				continue
+			}
+			flight.waiters++
+			a.mu.Unlock()
+			break // joined it
 		}
 		// An abandoned flight (its bound passed) still holds the slot because a
 		// provider callback of it is running: no new flow may start until that
@@ -170,8 +180,24 @@ func (a *transportAuth) authorizeOnce(ctx context.Context, resourceMetadataURL *
 		}
 		return flight.result, flight.err
 	case <-ctx.Done():
+		if a.leave(flight) {
+			return flight.result, flight.err // published at the same moment: it is this caller's result
+		}
 		return "", ctx.Err()
 	}
+}
+
+// leave removes a waiter whose ctx ended. It reports whether the flight had
+// already published its result: then the caller received it (it is not counted
+// as gone, so a fault in it is not also reported to OnError).
+func (a *transportAuth) leave(flight *authFlight) (published bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if flight.finished {
+		return true
+	}
+	flight.waiters--
+	return false
 }
 
 // startFlight runs the shared OAuth flow on its own goroutine and always
@@ -199,10 +225,10 @@ func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, res
 		flight.endFlow()
 		switch {
 		case f != nil:
-			if !a.finishFlight(flight, "", errAuthFlowPanicked, f) && a.onError != nil {
-				// the waiters were released at the bound: nobody gets the
-				// fault as a request error, so it is reported to OnError
-				a.onError(NewMCPClientError(0, "OAuth authorization abandoned at the flight bound: "+f.Error(), f))
+			if a.finishFlight(flight, "", errAuthFlowPanicked, f) && a.onError != nil {
+				// no waiter received the fault as its error (they left, or the
+				// bound released them): it is reported to OnError, once
+				a.onError(NewMCPClientError(0, "OAuth authorization failed with no request waiting for it: "+f.Error(), f))
 			}
 		case err != nil && errors.Is(context.Cause(flowCtx), errAuthFlightBound):
 			// the SDK's bound ended the flight: a timeout, not an
@@ -275,18 +301,24 @@ func (f *authFlight) settle() {
 }
 
 // finishFlight releases the waiters of the flight once: the first call wins,
-// later results of an abandoned flow are dropped.
+// later results of an abandoned flow are dropped. It reports whether a FAULT
+// (non-nil fault) reached nobody: the flight was already finished (the bound
+// released its waiters with the timeout), or no waiter was present when the
+// result was published. Decided under a.mu with the publication, and a waiter
+// that leaves takes the same lock (leave), so a fault goes to a waiter or to
+// OnError, never both and never neither.
 func (a *transportAuth) finishFlight(flight *authFlight, result AuthResult, err error, fault *guard.Fault) bool {
 	a.mu.Lock()
 	if flight.finished {
 		a.mu.Unlock()
-		return false
+		return fault != nil
 	}
 	flight.finished = true
 	flight.result, flight.err, flight.fault = result, err, fault
+	unseen := fault != nil && flight.waiters == 0
 	a.mu.Unlock()
 	close(flight.done)
-	return true
+	return unseen
 }
 
 // authFlightBound bounds every shared OAuth flight: the flight is detached from
