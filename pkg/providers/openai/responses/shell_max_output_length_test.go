@@ -40,7 +40,7 @@ func TestConvertShellOutput_MaxOutputLengthRoundTrip(t *testing.T) {
 		input, _, err := ConvertPromptToInputWithOptions(types.Prompt{Messages: []types.Message{{
 			Role:    types.RoleTool,
 			Content: []types.ContentPart{shellResultPart(shellOutputValue(tc.withMax))},
-		}}}, "system", ConvertOptions{HasShellTool: true, Store: true})
+		}}}, "system", ConvertOptions{HasShellTool: true, Store: true, ProviderToolNames: hostedNames})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -66,7 +66,7 @@ func TestConvertShellOutput_MaxOutputLengthAssistantHistoryStoreFalse(t *testing
 			types.ToolResultContent{ToolCallID: "call_shell", ToolName: "openai.shell",
 				Output: &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: shellOutputValue(true)}},
 		},
-	}}}, "system", ConvertOptions{HasShellTool: true, Store: false})
+	}}}, "system", ConvertOptions{HasShellTool: true, Store: false, ProviderToolNames: hostedNames})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -141,12 +141,13 @@ func restoreProviderToolOptions(t types.Tool) (types.Tool, error) {
 	return t, nil
 }
 
-// ProviderToolID returns the TS tool id that selects an Anthropic provider
-// tool: ProviderID for a provider tool (Type "provider"), otherwise the tool
-// Name, since the constructors in pkg/providers/anthropic/tools name each tool
-// after its id ("anthropic.bash_20250124"). TS switches on tool.id and lets
-// the caller choose the name (the tools record key), so a provider tool
-// renamed to, for example, "bash" is still that provider tool.
+// ProviderToolID returns the TS tool id of an Anthropic provider tool: its
+// ProviderID, or its Name when a Type "provider" tool has none (the
+// constructors in pkg/providers/anthropic/tools also name each tool after its
+// id, "anthropic.bash_20250124"). A tool whose Type is not "provider" is a
+// function tool and has no id: "". TS switches on tool.id of a provider tool
+// and lets the caller choose the name (the tools record key), so a provider
+// tool renamed to, for example, "bash" is still that provider tool.
 func ProviderToolID(t types.Tool) string { return providerutils.ProviderToolID(t) }
 
 // anthropicToolNames mirrors the TS createToolNameMapping with the Anthropic

@@ -247,12 +247,12 @@ func TestResponsesLanguageModel_WebSearchPreviewPreservesToolNameAndEmptyArrays(
 	if err != nil {
 		t.Fatalf("convertResponse failed: %v", err)
 	}
-	if result.ToolCalls[0].ToolName != "web_search_preview" {
-		t.Fatalf("tool name = %q, want web_search_preview", result.ToolCalls[0].ToolName)
+	if result.ToolCalls[0].ToolName != "openai.web_search_preview" {
+		t.Fatalf("tool name = %q, want openai.web_search_preview", result.ToolCalls[0].ToolName)
 	}
 	toolResult := result.Content[1].(types.ToolResultContent)
-	if toolResult.ToolName != "web_search_preview" {
-		t.Fatalf("tool result name = %q, want web_search_preview", toolResult.ToolName)
+	if toolResult.ToolName != "openai.web_search_preview" {
+		t.Fatalf("tool result name = %q, want openai.web_search_preview", toolResult.ToolName)
 	}
 	output := toolResult.Result.(map[string]interface{})
 	action := output["action"].(map[string]interface{})
@@ -1260,10 +1260,10 @@ func TestResponsesLanguageModel_DoStream_WebSearchCallLifecycle(t *testing.T) {
 			t.Fatalf("chunks = %v, want prefix %v", got, wantPrefix)
 		}
 	}
-	if toolCall == nil || toolCall.ToolName != "web_search_preview" || !toolCall.ProviderExecuted {
+	if toolCall == nil || toolCall.ToolName != "openai.web_search_preview" || !toolCall.ProviderExecuted {
 		t.Fatalf("tool call = %#v, want provider-executed web_search_preview", toolCall)
 	}
-	if toolResult == nil || toolResult.ToolName != "web_search_preview" {
+	if toolResult == nil || toolResult.ToolName != "openai.web_search_preview" {
 		t.Fatalf("tool result = %#v, want web_search_preview", toolResult)
 	}
 	output := toolResult.Result.(map[string]interface{})
@@ -2937,7 +2937,7 @@ func TestResponsesLanguageModel_AsyncToolCallRoundTrip(t *testing.T) {
 	// Replay this tool call back into an input item.
 	input, _, err := responses.ConvertPromptToInputWithOptions(types.Prompt{
 		Messages: []types.Message{{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{tc}}},
-	}, "system", responses.ConvertOptions{})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions failed: %v", err)
 	}
@@ -3137,7 +3137,7 @@ func TestResponsesLanguageModel_ComputerToolInputReplay(t *testing.T) {
 	}
 	input, _, err := responses.ConvertPromptToInputWithOptions(types.Prompt{
 		Messages: []types.Message{{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{tc}}},
-	}, "system", responses.ConvertOptions{HasComputerTool: true})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasComputerTool: true})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions failed: %v", err)
 	}
@@ -3163,7 +3163,7 @@ func TestResponsesLanguageModel_ComputerToolInputReplay(t *testing.T) {
 				},
 			}},
 		}},
-	}, "system", responses.ConvertOptions{HasComputerTool: true})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasComputerTool: true})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions (tool result) failed: %v", err)
 	}
@@ -3284,7 +3284,7 @@ func TestResponsesLanguageModel_ProgrammaticToolCallingInputReplay(t *testing.T)
 	}
 	input, _, err := responses.ConvertPromptToInputWithOptions(types.Prompt{
 		Messages: []types.Message{{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{tc}}},
-	}, "system", responses.ConvertOptions{})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions failed: %v", err)
 	}
@@ -3308,7 +3308,7 @@ func TestResponsesLanguageModel_ProgrammaticToolCallingInputReplay(t *testing.T)
 				},
 			}},
 		}},
-	}, "system", responses.ConvertOptions{})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions (tool result) failed: %v", err)
 	}
@@ -3336,7 +3336,7 @@ func TestResponsesLanguageModel_ProgrammaticToolCallingInputReplay(t *testing.T)
 	}
 	fnInput, _, err := responses.ConvertPromptToInputWithOptions(types.Prompt{
 		Messages: []types.Message{{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{fnCall}}},
-	}, "system", responses.ConvertOptions{})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions (function call) failed: %v", err)
 	}
@@ -3379,7 +3379,7 @@ func TestResponsesLanguageModel_ProgrammaticToolCallingRejectsDeniedResult(t *te
 			{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{fnCall}},
 			{Role: types.RoleTool, Content: []types.ContentPart{deniedResult}},
 		},
-	}, "system", responses.ConvertOptions{})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err == nil {
 		t.Fatal("expected an error rejecting the execution-denied programmatic tool result")
 	}
@@ -3395,7 +3395,7 @@ func TestResponsesLanguageModel_ProgrammaticToolCallingRejectsDeniedResult(t *te
 			{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{fnCall}},
 			{Role: types.RoleTool, Content: []types.ContentPart{deniedResult}},
 		},
-	}, "system", responses.ConvertOptions{})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("direct caller's execution-denied result should not be rejected: %v", err)
 	}
@@ -3546,7 +3546,7 @@ func TestResponsesLanguageModel_ParallelToolCallReplayGrouping(t *testing.T) {
 			{Role: types.RoleAssistant, ToolCalls: toolCalls},
 			{Role: types.RoleTool, Content: toolResults},
 		},
-	}, "system", responses.ConvertOptions{HasConversation: true})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasConversation: true})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions failed: %v", err)
 	}
@@ -3572,7 +3572,7 @@ func TestResponsesLanguageModel_ParallelToolCallReplayGrouping(t *testing.T) {
 			{Role: types.RoleAssistant, ToolCalls: toolCalls},
 			{Role: types.RoleTool, Content: toolResults},
 		},
-	}, "system", responses.ConvertOptions{})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions (stateless) failed: %v", err)
 	}
@@ -3661,7 +3661,7 @@ func TestResponsesLanguageModel_ComputerCallReplaySendsEmptyPendingSafetyChecks(
 	}}
 	input, _, err := responses.ConvertPromptToInputWithOptions(types.Prompt{
 		Messages: []types.Message{{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{tc}}},
-	}, "system", responses.ConvertOptions{HasComputerTool: true})
+	}, "system", responses.ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasComputerTool: true})
 	if err != nil || len(input) != 1 {
 		t.Fatalf("input=%#v err=%v", input, err)
 	}

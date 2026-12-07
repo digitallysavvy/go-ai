@@ -15,7 +15,7 @@ import (
 func TestToolDecisionGenerated(t *testing.T) {
 	const id = "gateway.perplexity_search"
 	cells := 0
-	for _, sh := range toolshapes.Generate(id, map[string]bool{id: true}) {
+	for _, sh := range toolshapes.GenerateAll(toolshapes.RealToolsWithPrefix("gateway.")) {
 		cells++
 		t.Run(sh.Label, func(t *testing.T) {
 			tool := sh.Tool

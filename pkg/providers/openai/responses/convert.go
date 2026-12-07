@@ -70,8 +70,8 @@ type ConvertOptions struct {
 	// ProviderToolNames maps the SDK tool name a caller declared for an OpenAI
 	// provider-defined tool (e.g. "program" for openai.programmatic_tool_calling)
 	// to the bare provider tool name ("programmatic_tool_calling"), like the
-	// TS toolNameMapping.toProviderToolName. Names without an entry fall back
-	// to trimming an "openai." prefix.
+	// TS toolNameMapping.toProviderToolName. Names without an entry map to
+	// themselves: only a typed provider tool of the request names a hosted item.
 	ProviderToolNames map[string]string
 	// IncludePromptCacheBreakpoint forwards providerOptions.<name>.
 	// promptCacheBreakpoint as prompt_cache_breakpoint on system messages,
@@ -168,18 +168,13 @@ type parallelToolResultGroup struct {
 	results  []types.ToolResultContent
 }
 
-// toolSearchName returns the configured tool_search tool name, defaulting to
-// the literal "tool_search" for backward compatibility when no tool in the
-// request declares ProviderID "openai.tool_search".
-func (o ConvertOptions) toolSearchName() string {
-	if o.ToolSearchToolName != "" {
-		return o.ToolSearchToolName
-	}
-	// The Go tool_search factory (openaitool.ToolSearch) always sets both Name
-	// and ProviderID to "openai.tool_search" (Go does not support renaming
-	// this tool), so that is the correct default when no request-specific
-	// name has been resolved (e.g. direct ConvertOptions calls in tests).
-	return "openai.tool_search"
+// isToolSearchName reports whether name is the request's tool_search tool: the
+// exact SDK name of the typed (Type "provider") openai.tool_search tool of this
+// request (TS `part.toolName === toolSearchToolName`, undefined without one). A
+// function or MCP tool with that or any other name is a function call, and
+// with no typed tool in the request nothing is tool_search.
+func (o ConvertOptions) isToolSearchName(name string) bool {
+	return o.ToolSearchToolName != "" && name == o.ToolSearchToolName
 }
 
 // ConvertPromptToInputWithOptions converts a prompt to Responses API input and
@@ -986,7 +981,7 @@ func convertAssistantToolCallItem(tc types.ToolCall, itemID string, opts Convert
 		}
 	}
 	toolName := opts.providerToolName(tc.ToolName)
-	if tc.ToolName == opts.toolSearchName() {
+	if opts.isToolSearchName(tc.ToolName) {
 		if opts.Store && itemID != "" {
 			return map[string]interface{}{"type": "item_reference", "id": itemID}, true, nil
 		}
@@ -1331,7 +1326,7 @@ func droppedToolResultWarning(part types.ToolResultContent, opts ConvertOptions)
 	if opts.Store || opts.HasConversation || isExecutionDeniedOutput(part.Output) {
 		return nil
 	}
-	if part.ToolName == opts.toolSearchName() || opts.providerToolName(part.ToolName) == "programmatic_tool_calling" {
+	if opts.isToolSearchName(part.ToolName) || opts.providerToolName(part.ToolName) == "programmatic_tool_calling" {
 		return nil
 	}
 	if opts.HasShellTool && opts.providerToolName(part.ToolName) == "shell" {
@@ -1362,7 +1357,7 @@ func convertAssistantToolResultItem(part types.ToolResultContent, opts ConvertOp
 			return call, nil
 		}
 	}
-	if part.ToolName == opts.toolSearchName() {
+	if opts.isToolSearchName(part.ToolName) {
 		itemID := firstNonEmpty(openAIToolResultItemID(part, openAIProviderOptionsName(opts)), part.ToolCallID)
 		if opts.Store {
 			return map[string]interface{}{
@@ -2070,7 +2065,7 @@ func convertSpecialToolOutput(part types.ToolResultContent, opts ConvertOptions)
 	if part.Output == nil || part.Output.Type != types.ToolResultOutputJSON {
 		return nil, nil
 	}
-	if part.ToolName == opts.toolSearchName() {
+	if opts.isToolSearchName(part.ToolName) {
 		return convertToolSearchOutput(part, "client")
 	}
 	toolName := opts.providerToolName(part.ToolName)
@@ -2091,7 +2086,10 @@ func convertSpecialToolOutput(part types.ToolResultContent, opts ConvertOptions)
 		// the tool "openai.apply_patch", so that default name is the raw name
 		// of a Go caller's tool and is accepted too; a custom name mapped onto
 		// apply_patch is not.
-		if !opts.HasApplyPatchTool || (part.ToolName != "apply_patch" && part.ToolName != "openai.apply_patch") {
+		// "openai.apply_patch" counts only when the request declares the typed
+		// tool under that default name (the mapping holds it).
+		rawName := part.ToolName == "apply_patch" || (part.ToolName == "openai.apply_patch" && opts.providerToolName(part.ToolName) == "apply_patch")
+		if !opts.HasApplyPatchTool || !rawName {
 			return nil, nil
 		}
 		return convertApplyPatchOutput(part)
@@ -2223,13 +2221,16 @@ func convertApplyPatchOutput(part types.ToolResultContent) (interface{}, error) 
 	}, nil
 }
 
-// providerToolName resolves an SDK tool name to the bare OpenAI provider tool
-// name, honouring custom names declared for provider tools.
+// providerToolName is TS toolNameMapping.toProviderToolName: the bare OpenAI
+// provider tool name of an SDK tool name declared for a typed provider tool of
+// this request (ProviderToolNames); any other name is returned as it is. There
+// is no prefix fallback: a function or MCP tool named "openai.local_shell" maps
+// to nothing.
 func (o ConvertOptions) providerToolName(name string) string {
 	if mapped, ok := o.ProviderToolNames[name]; ok {
 		return mapped
 	}
-	return normalizeOpenAIToolName(name)
+	return name
 }
 
 func normalizeOpenAIToolName(name string) string {
@@ -2240,7 +2241,7 @@ func isOpenAICustomToolName(name string, customToolNames map[string]bool) bool {
 	if len(customToolNames) == 0 {
 		return false
 	}
-	return customToolNames[name] || customToolNames[normalizeOpenAIToolName(name)]
+	return customToolNames[name]
 }
 
 func localShellActionFromArgs(args map[string]interface{}) (LocalShellAction, error) {
@@ -2695,7 +2696,7 @@ func isWebSearchToolName(name string, opts ConvertOptions) bool {
 	if opts.WebSearchToolName != "" && name == opts.WebSearchToolName {
 		return true
 	}
-	switch normalizeOpenAIToolName(name) {
+	switch opts.providerToolName(name) {
 	case "web_search", "web_search_preview":
 		return true
 	}

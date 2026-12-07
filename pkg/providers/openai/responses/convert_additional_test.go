@@ -88,13 +88,13 @@ func TestConvertPromptToInputWithOptionsUnsupportedFileDefaultAndPassThrough(t *
 			types.FileContent{Data: []byte("csv"), MediaType: "text/csv", Filename: "data.csv"},
 		},
 	}}}
-	if _, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{}); err == nil {
+	if _, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"}); err == nil {
 		t.Fatal("expected unsupported file media type error")
 	}
-	if _, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderOptionsName: "azure"}); !providerrors.IsUnsupportedFunctionalityError(err) || !strings.Contains(err.Error(), "'file part media type text/csv' functionality not supported.") {
+	if _, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", ProviderOptionsName: "azure"}); !providerrors.IsUnsupportedFunctionalityError(err) || !strings.Contains(err.Error(), "'file part media type text/csv' functionality not supported.") {
 		t.Fatalf("azure unsupported file error = %v, want TS UnsupportedFunctionalityError", err)
 	}
-	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{PassThroughUnsupportedFiles: true})
+	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", PassThroughUnsupportedFiles: true})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions error = %v", err)
 	}
@@ -136,7 +136,7 @@ func TestConvertPromptToInput_UserContentArrayAndDefaultFilenames(t *testing.T) 
 				},
 			},
 		},
-	}, "system", ConvertOptions{})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestConvertPromptToInput_UserFileDataVariants(t *testing.T) {
 				},
 			},
 		},
-	}, "system", ConvertOptions{FileIDPrefixes: []string{"file-"}})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", FileIDPrefixes: []string{"file-"}})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -237,7 +237,7 @@ func TestConvertPromptToInput_UserFileDataVariants(t *testing.T) {
 				FileData: types.FileData{Type: types.FileDataTypeText, Text: "inline text"},
 			}},
 		}},
-	}, "system", ConvertOptions{})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if !providerrors.IsUnsupportedFunctionalityError(err) {
 		t.Fatalf("err = %v, want UnsupportedFunctionalityError for text file parts", err)
 	}
@@ -263,7 +263,7 @@ func TestConvertPromptToInput_ProviderOptionsName(t *testing.T) {
 				},
 			}},
 		}},
-	}, "system", ConvertOptions{ProviderOptionsName: "azure"})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", ProviderOptionsName: "azure"})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -287,7 +287,7 @@ func TestConvertPromptToInputResponsesReasoningItems(t *testing.T) {
 		Content: []types.ContentPart{reasoning},
 	}}}
 
-	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{Store: true})
+	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions: %v", err)
 	}
@@ -296,7 +296,7 @@ func TestConvertPromptToInputResponsesReasoningItems(t *testing.T) {
 		t.Fatalf("stored reasoning item = %#v, want item_reference rs_123", itemRef)
 	}
 
-	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{HasPreviousResponseID: true, Store: true})
+	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasPreviousResponseID: true, Store: true})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions with previous response id: %v", err)
 	}
@@ -306,7 +306,7 @@ func TestConvertPromptToInputResponsesReasoningItems(t *testing.T) {
 
 	reasoning.ProviderOptions = nil
 	prompt.Messages[0].Content = []types.ContentPart{reasoning}
-	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{})
+	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions full reasoning: %v", err)
 	}
@@ -336,7 +336,7 @@ func TestConvertPromptToInputResponsesReasoningConversationSkipAndDedup(t *testi
 		Content: []types.ContentPart{reasoning, duplicate},
 	}}}
 
-	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{HasConversation: true})
+	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasConversation: true})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions with conversation: %v", err)
 	}
@@ -344,7 +344,7 @@ func TestConvertPromptToInputResponsesReasoningConversationSkipAndDedup(t *testi
 		t.Fatalf("stored reasoning with conversation should be skipped, got %#v", input)
 	}
 
-	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{})
+	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions dedupe: %v", err)
 	}
@@ -366,7 +366,7 @@ func TestConvertPromptToInputResponsesReasoningConversationSkipAndDedup(t *testi
 			types.ReasoningContent{Text: "summary without encrypted content"},
 		},
 	}}}
-	input, _, err = ConvertPromptToInputWithOptions(summaryOnly, "system", ConvertOptions{})
+	input, _, err = ConvertPromptToInputWithOptions(summaryOnly, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions summary-only reasoning: %v", err)
 	}
@@ -377,7 +377,7 @@ func TestConvertPromptToInputResponsesReasoningConversationSkipAndDedup(t *testi
 	firstWithoutEncrypted := reasoning
 	firstWithoutEncrypted.EncryptedContent = ""
 	prompt.Messages[0].Content = []types.ContentPart{firstWithoutEncrypted, duplicate}
-	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{})
+	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions late encrypted reasoning: %v", err)
 	}
@@ -403,7 +403,7 @@ func TestConvertReasoningItemNonOpenAIPartWarns(t *testing.T) {
 		Role:    types.RoleAssistant,
 		Content: []types.ContentPart{types.ReasoningContent{Text: "summary without encrypted content"}},
 	}}}
-	input, warnings, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{})
+	input, warnings, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions: %v", err)
 	}
@@ -438,7 +438,7 @@ func TestConvertReasoningItemEmptyAppendWarns(t *testing.T) {
 		Role:    types.RoleAssistant,
 		Content: []types.ContentPart{first, emptyFollowUp},
 	}}}
-	input, warnings, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{})
+	input, warnings, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions: %v", err)
 	}
@@ -481,7 +481,7 @@ func TestConvertPromptToInputResponsesStoredAssistantTextAndClientFunctionCalls(
 		},
 	}}}
 
-	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{Store: true})
+	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions store=true: %v", err)
 	}
@@ -497,7 +497,7 @@ func TestConvertPromptToInputResponsesStoredAssistantTextAndClientFunctionCalls(
 		t.Fatalf("function call item = %#v, want full client function_call without item id", callItem)
 	}
 
-	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{HasConversation: true, Store: true})
+	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasConversation: true, Store: true})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions conversation: %v", err)
 	}
@@ -505,7 +505,7 @@ func TestConvertPromptToInputResponsesStoredAssistantTextAndClientFunctionCalls(
 		t.Fatalf("stored assistant text/function calls should be skipped with conversation, got %#v", input)
 	}
 
-	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{})
+	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("ConvertPromptToInputWithOptions full items: %v", err)
 	}
@@ -619,7 +619,7 @@ func TestConvertToolResultOutput_ProviderOptionsName(t *testing.T) {
 				},
 			},
 		},
-	}, ConvertOptions{ProviderOptionsName: "azure"})
+	}, ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", ProviderOptionsName: "azure"})
 	parts, ok := out.([]CustomToolCallOutputPart)
 	if !ok || len(parts) != 2 {
 		t.Fatalf("expected 2 structured parts, got %#v", out)
@@ -727,7 +727,7 @@ func TestConvertPromptToInput_StoredToolApprovalAddsItemReference(t *testing.T) 
 				},
 			},
 		},
-	}, "system", ConvertOptions{Store: true})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -806,7 +806,7 @@ func TestConvertPromptToInput_OpenAISpecialToolOutputs(t *testing.T) {
 				},
 			},
 		},
-	}, "system", ConvertOptions{
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search",
 		HasLocalShellTool: true,
 		HasShellTool:      true,
 		HasApplyPatchTool: true,
@@ -849,7 +849,7 @@ func TestConvertPromptToInput_OpenAICustomToolOutput(t *testing.T) {
 				Content: []types.ContentPart{
 					types.ToolResultContent{
 						ToolCallID: "custom-call",
-						ToolName:   "openai.grammar_tool",
+						ToolName:   "grammar_tool",
 						Output: &types.ToolResultOutput{
 							Type:  types.ToolResultOutputJSON,
 							Value: map[string]interface{}{"answer": "ok"},
@@ -858,7 +858,7 @@ func TestConvertPromptToInput_OpenAICustomToolOutput(t *testing.T) {
 				},
 			},
 		},
-	}, "system", ConvertOptions{CustomToolNames: map[string]bool{"grammar_tool": true}})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", CustomToolNames: map[string]bool{"grammar_tool": true}})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -903,7 +903,7 @@ func TestConvertPromptToInput_OpenAISpecialAssistantToolCalls(t *testing.T) {
 				},
 			},
 		},
-	}, "system", ConvertOptions{
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search",
 		HasShellTool:    true,
 		CustomToolNames: map[string]bool{"grammar_tool": true},
 	})
@@ -973,7 +973,7 @@ func TestConvertPromptToInput_OpenAIAssistantToolResultOutputs(t *testing.T) {
 				},
 			},
 		},
-	}, "system", ConvertOptions{HasShellTool: true})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasShellTool: true})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1019,7 +1019,7 @@ func TestConvertPromptToInput_AssistantToolCallContentParts(t *testing.T) {
 				},
 			},
 		},
-	}, "system", ConvertOptions{CustomToolNames: map[string]bool{"grammar_tool": true}})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", CustomToolNames: map[string]bool{"grammar_tool": true}})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1065,7 +1065,7 @@ func TestConvertPromptToInput_AssistantToolCallContentDeduplicatesTopLevelToolCa
 				}},
 			},
 		},
-	}, "system", ConvertOptions{PassThroughUnsupportedFiles: true})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", PassThroughUnsupportedFiles: true})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1123,7 +1123,7 @@ func TestConvertPromptToInput_ClientExecutedToolCallsDoNotUseItemIDs(t *testing.
 						},
 					},
 				},
-			}, "system", ConvertOptions{Store: store})
+			}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: store})
 			if err != nil {
 				t.Fatalf("conversion failed: %v", err)
 			}
@@ -1184,7 +1184,7 @@ func TestConvertPromptToInput_StoredOpenAISpecialAssistantToolCalls(t *testing.T
 				},
 			},
 		},
-	}, "system", ConvertOptions{
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search",
 		Store:             true,
 		HasShellTool:      true,
 		HasApplyPatchTool: true,
@@ -1216,7 +1216,7 @@ func TestConvertPromptToInput_StoredOpenAISpecialAssistantToolCalls(t *testing.T
 				}},
 			},
 		},
-	}, "system", ConvertOptions{
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search",
 		Store:                 true,
 		HasPreviousResponseID: true,
 		CustomToolNames:       map[string]bool{"grammar_tool": true},
@@ -1261,7 +1261,7 @@ func TestConvertPromptToInput_StoredAssistantToolCallContentParts(t *testing.T) 
 				},
 			},
 		},
-	}, "system", ConvertOptions{
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search",
 		Store:             true,
 		HasLocalShellTool: true,
 		HasApplyPatchTool: true,
@@ -1300,7 +1300,7 @@ func TestConvertPromptToInput_StoredAssistantToolResultReferencesItem(t *testing
 				},
 			},
 		},
-	}, "system", ConvertOptions{Store: true})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1326,7 +1326,7 @@ func TestConvertPromptToInput_StoredAssistantToolResultReferencesItem(t *testing
 				},
 			},
 		},
-	}, "system", ConvertOptions{Store: true, HasConversation: true})
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true, HasConversation: true})
 	if err != nil {
 		t.Fatalf("conversion with conversation failed: %v", err)
 	}
@@ -1357,7 +1357,7 @@ func TestConvertPromptToInput_OpenAICompactionCustomContent(t *testing.T) {
 		},
 	}
 
-	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{})
+	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1369,7 +1369,7 @@ func TestConvertPromptToInput_OpenAICompactionCustomContent(t *testing.T) {
 		t.Fatalf("input[0] = %#v, want compaction item", input[0])
 	}
 
-	stored, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{Store: true})
+	stored, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true})
 	if err != nil {
 		t.Fatalf("stored conversion failed: %v", err)
 	}
@@ -1446,7 +1446,7 @@ func TestConvertPromptToInput_ToolCallsWithoutItemIDDoNotSetID(t *testing.T) {
 				},
 			},
 		},
-	}, "system", ConvertOptions{
+	}, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search",
 		HasLocalShellTool: true,
 		HasShellTool:      true,
 		HasApplyPatchTool: true,
@@ -1512,7 +1512,7 @@ func TestConvertAssistantText_ExplicitMessageItemType(t *testing.T) {
 		Content: []types.ContentPart{types.TextContent{Text: "hello there"}},
 	}}}
 
-	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{})
+	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1524,7 +1524,7 @@ func TestConvertAssistantText_ExplicitMessageItemType(t *testing.T) {
 		t.Fatalf("item = %#v, want role/content", item)
 	}
 
-	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ExplicitMessageItemType: true})
+	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", ExplicitMessageItemType: true})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1557,7 +1557,7 @@ func TestConvertPromptToInput_ShellCallReconstructedWhenNotStored(t *testing.T) 
 	}}}
 
 	// store=false, HasShellTool=true: must reconstruct in full with the item id.
-	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{HasShellTool: true, Store: false})
+	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasShellTool: true, Store: false})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1570,7 +1570,7 @@ func TestConvertPromptToInput_ShellCallReconstructedWhenNotStored(t *testing.T) 
 	}
 
 	// store=true: item_reference is preferred (existing behavior unaffected).
-	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{HasShellTool: true, Store: true})
+	input, _, err = ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", HasShellTool: true, Store: true})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1586,7 +1586,7 @@ func TestConvertPromptToInput_ShellCallReconstructedWhenNotStored(t *testing.T) 
 			{ID: "web-call", ToolName: "openai.web_search", ProviderExecuted: true},
 		},
 	}}}
-	input, _, err = ConvertPromptToInputWithOptions(nonShellPrompt, "system", ConvertOptions{Store: false})
+	input, _, err = ConvertPromptToInputWithOptions(nonShellPrompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: false})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1612,7 +1612,7 @@ func TestConvertPromptToInput_MCPApprovalResponseItemReferenceGating(t *testing.
 	}
 
 	// store=true, no conversation/previousResponseId: item_reference + response.
-	input, _, err := ConvertPromptToInputWithOptions(newPrompt(), "system", ConvertOptions{Store: true})
+	input, _, err := ConvertPromptToInputWithOptions(newPrompt(), "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1625,7 +1625,7 @@ func TestConvertPromptToInput_MCPApprovalResponseItemReferenceGating(t *testing.
 	}
 
 	// store=true + HasConversation: no item_reference, only the response.
-	input, _, err = ConvertPromptToInputWithOptions(newPrompt(), "system", ConvertOptions{Store: true, HasConversation: true})
+	input, _, err = ConvertPromptToInputWithOptions(newPrompt(), "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true, HasConversation: true})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1637,7 +1637,7 @@ func TestConvertPromptToInput_MCPApprovalResponseItemReferenceGating(t *testing.
 	}
 
 	// store=true + HasPreviousResponseID: no item_reference either.
-	input, _, err = ConvertPromptToInputWithOptions(newPrompt(), "system", ConvertOptions{Store: true, HasPreviousResponseID: true})
+	input, _, err = ConvertPromptToInputWithOptions(newPrompt(), "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true, HasPreviousResponseID: true})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1653,7 +1653,7 @@ func TestConvertPromptToInput_MCPApprovalResponseItemReferenceGating(t *testing.
 func TestConvertToolResultOutput_OutputSchemaJSONEncodesScalarOutputs(t *testing.T) {
 	t.Parallel()
 
-	opts := ConvertOptions{OutputSchemaToolNames: map[string]bool{"search": true}}
+	opts := ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", OutputSchemaToolNames: map[string]bool{"search": true}}
 
 	textOut := toolResultOutputWithOptions(types.ToolResultContent{
 		ToolName: "search",
@@ -1700,7 +1700,7 @@ func TestConvertPromptToInput_ReasoningWithoutEncryptedContentWarns(t *testing.T
 		},
 	}}}
 
-	input, warnings, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{Store: false})
+	input, warnings, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: false})
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
 	}
@@ -1734,7 +1734,7 @@ func TestConvertPromptToInput_WrapsToolErrors(t *testing.T) {
 				{
 					output := tc.output
 					part := types.ToolResultContent{ToolCallID: "call_error", ToolName: "deploy", Output: &output}
-					opts := ConvertOptions{Store: true}
+					opts := ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", Store: true}
 					if custom {
 						opts.CustomToolNames = map[string]bool{"deploy": true}
 					}
@@ -1777,7 +1777,7 @@ func TestConvertPromptToInput_NonPDFURLFilePassesThrough(t *testing.T) {
 			FileData:  types.FileData{Type: types.FileDataTypeURL, URL: "https://x/a.csv"},
 		}},
 	}}}
-	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{})
+	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"})
 	if err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -1804,7 +1804,7 @@ func TestConvertPromptToInput_ApplyPatchOutputMatchesRawToolName(t *testing.T) {
 				},
 			}},
 		}},
-	}, "system", ConvertOptions{
+	}, "system", ConvertOptions{ToolSearchToolName: "openai.tool_search",
 		HasApplyPatchTool: true,
 		ProviderToolNames: map[string]string{"patcher": "apply_patch"},
 	})
@@ -1832,11 +1832,11 @@ func TestConvertPromptToInput_FileIDNonPDFHonorsPassThroughCheck(t *testing.T) {
 			MediaType:  "text/plain",
 		}}},
 	}}}
-	_, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{FileIDPrefixes: []string{"file-"}})
+	_, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", FileIDPrefixes: []string{"file-"}})
 	if !providerrors.IsUnsupportedFunctionalityError(err) || !strings.Contains(err.Error(), "file part media type text/plain") {
 		t.Fatalf("err = %v, want unsupported file part media type text/plain", err)
 	}
-	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{FileIDPrefixes: []string{"file-"}, PassThroughUnsupportedFiles: true})
+	input, _, err := ConvertPromptToInputWithOptions(prompt, "system", ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search", FileIDPrefixes: []string{"file-"}, PassThroughUnsupportedFiles: true})
 	if err != nil {
 		t.Fatalf("pass-through err = %v", err)
 	}

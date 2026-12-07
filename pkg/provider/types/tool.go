@@ -15,10 +15,14 @@ const (
 	ToolTypeDynamic = "dynamic"
 
 	// ToolTypeProviderDefined is a provider-defined native tool. The wire value
-	// remains "provider" to match the TypeScript SDK shape.
+	// remains "provider" to match the TypeScript SDK shape. It is the only Type
+	// that makes a tool a provider tool (providerutils.IsProviderToolType).
 	ToolTypeProviderDefined = "provider"
 
-	// ToolTypeProviderExecuted is a provider-executed tool.
+	// ToolTypeProviderExecuted is a legacy Type value with no TypeScript
+	// counterpart. The providers do not treat it as a provider tool: only
+	// ToolTypeProviderDefined selects a provider (hosted) tool; a tool of this
+	// Type is sent as a function tool like any other Type.
 	ToolTypeProviderExecuted = "provider-executed"
 )
 

@@ -1525,10 +1525,11 @@ func openAIDeclaredToolName(tools []types.Tool, providerID, bareName string) str
 
 func openAIProviderToolDisplayName(tools []types.Tool, providerID, bareName string) string {
 	for _, tool := range tools {
-		// The openaitool constructors name a hosted tool by its id
-		// (Name == ProviderID); such a tool keeps the bare name, as it did
-		// before the constructors set ProviderID.
-		if providerutils.ProviderToolID(tool) == providerID && tool.Name != providerID {
+		// TS toolNameMapping.toCustomToolName(bareName) is the tool's own name
+		// (its record key), whatever it is: a typed tool keeps its own Name even
+		// when that is its id, so a hosted call can never be reported under the
+		// name of a caller's function tool.
+		if providerutils.ProviderToolID(tool) == providerID {
 			return tool.Name
 		}
 	}
@@ -1639,7 +1640,7 @@ func responsesWebSearchToolName(tools []types.Tool) string {
 		id := providerutils.ProviderToolID(tool)
 		switch id {
 		case "openai.web_search_preview", "openai.web_search":
-			if tool.Name != "" && tool.Name != id {
+			if tool.Name != "" {
 				return tool.Name
 			}
 			return strings.TrimPrefix(id, "openai.")

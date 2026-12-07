@@ -12,7 +12,7 @@ import (
 // a function tool under its own name whatever the name or ProviderID looks like.
 func TestToolDecisionGenerated(t *testing.T) {
 	cells := 0
-	for _, sh := range toolshapes.Generate("groq.browser_search", map[string]bool{"groq.browser_search": true}) {
+	for _, sh := range toolshapes.GenerateAll([]types.Tool{BrowserSearchTool()}) {
 		cells++
 		t.Run(sh.Label, func(t *testing.T) {
 			tool := sh.Tool

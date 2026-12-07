@@ -484,6 +484,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 	if co.customToolNames != nil {
 		toolNameMap = co.customToolNames
 	}
+	clientNameMap := clientToolNameMap(tools, toolNameMap)
 
 	// byBlock collects the content parts each response block produced, so the
 	// final result.Content follows the order the model emitted them (TS builds
@@ -706,7 +707,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 			} else {
 				addToolCall(blockIdx, types.ToolCall{
 					ID:               content.ID,
-					ToolName:         mapAnthropicToolName(content.Name, toolNameMap),
+					ToolName:         mapAnthropicToolName(content.Name, clientNameMap),
 					Arguments:        content.Input,
 					RawArguments:     inputText(content.RawInput, content.Input),
 					ProviderMetadata: anthropicCallerMetadata(content.Caller),
@@ -944,6 +945,37 @@ func providerToolResultName(resultType string) string {
 // caller's tool names (TS toolNameMapping.toCustomToolName), by tool id.
 func anthropicProviderToolNameMap(tools []types.Tool) map[string]string {
 	return newAnthropicToolNames(tools).customNames()
+}
+
+// clientToolNameMap is the name map for CLIENT tool_use blocks. TS leaves
+// client tool_use names as the API sent them (toolName: part.name; only server
+// tool use and toolset calls go through toCustomToolName). A Go provider tool
+// keeps its constructor's id as its Name ("anthropic.bash_20250124") while the
+// model calls it by the wire name ("bash"), so Go still maps that name for the
+// provider tool that runs on the client; but a wire name that is also the exact
+// name of a function tool of the request (an MCP tool "bash" next to a typed
+// bash tool renamed "myBash") is that function tool's call: the exact name wins
+// and the call is never redirected to a provider tool.
+func clientToolNameMap(tools []types.Tool, full map[string]string) map[string]string {
+	if len(full) == 0 {
+		return full
+	}
+	out := full
+	for _, t := range tools {
+		if providerutils.IsProviderToolType(t) {
+			continue
+		}
+		if _, clash := out[t.Name]; clash {
+			if len(out) == len(full) {
+				out = make(map[string]string, len(full))
+				for k, v := range full {
+					out[k] = v
+				}
+			}
+			delete(out, t.Name)
+		}
+	}
+	return out
 }
 
 func mapAnthropicToolName(name string, providerToSDK map[string]string) string {
@@ -1760,6 +1792,9 @@ type anthropicStream struct {
 	// the corresponding *_tool_result block arrives (potentially in a later step).
 	serverToolCallNames map[string]string
 	toolNameMap         map[string]string
+	// clientToolNameMap is toolNameMap without the wire names of function
+	// tools of the request (see clientToolNameMap).
+	clientToolNameMap map[string]string
 	// mcpToolCalls maps mcp_tool_use tool_use_id -> its toolName/providerMetadata
 	// (TS mcpToolCalls[part.id]), so the paired mcp_tool_result can resolve the
 	// same toolName, set dynamic:true, and reuse the same providerMetadata.
@@ -1893,6 +1928,7 @@ func newAnthropicStreamWithWarnings(reader io.ReadCloser, usesJsonResponseTool b
 		mcpToolCalls:            make(map[string]mcpToolCallInfo),
 		usesJsonResponseTool:    usesJsonResponseTool,
 		toolNameMap:             anthropicProviderToolNameMap(tools),
+		clientToolNameMap:       clientToolNameMap(tools, anthropicProviderToolNameMap(tools)),
 	}
 }
 
@@ -2129,7 +2165,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				block := &streamContentBlock{
 					blockType:    "tool-call",
 					toolCallID:   start.ContentBlock.ID,
-					toolName:     mapAnthropicToolName(start.ContentBlock.Name, s.toolNameMap),
+					toolName:     mapAnthropicToolName(start.ContentBlock.Name, s.clientToolNameMap),
 					firstDelta:   initialInput == "", // expect deltas only when no initial input
 					isCustomTool: true,               // user-defined function tool
 					caller:       anthropicCallerInfo(start.ContentBlock.Caller),
@@ -2637,10 +2673,9 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					}
 					// TS JSON.stringify(part.input ?? {}).
 					inputJSON := inputText(nonNullRaw(part.RawInput), args)
-					// Go maps provider tool names back to SDK names here as
-					// for streamed tool_use blocks (Known difference since
-					// r34; TS passes part.name through raw).
-					toolName := mapAnthropicToolName(part.Name, s.toolNameMap)
+					// A client tool_use name: see clientToolNameMap (as for
+					// streamed tool_use blocks).
+					toolName := mapAnthropicToolName(part.Name, s.clientToolNameMap)
 					s.pending = append(s.pending,
 						&provider.StreamChunk{Type: provider.ChunkTypeToolInputStart, ToolCall: &types.ToolCall{ID: part.ID, ToolName: toolName}},
 						&provider.StreamChunk{Type: provider.ChunkTypeToolInputDelta, ID: part.ID, Text: inputJSON},

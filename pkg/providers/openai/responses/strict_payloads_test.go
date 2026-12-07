@@ -13,7 +13,7 @@ func convertCall(t *testing.T, tool string, args map[string]interface{}) ([]inte
 	t.Helper()
 	input, _, err := ConvertPromptToInputWithOptions(types.Prompt{
 		Messages: []types.Message{{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{{ID: "c1", ToolName: tool, Arguments: args}}}},
-	}, "system", ConvertOptions{HasLocalShellTool: true, HasShellTool: true, HasApplyPatchTool: true, HasComputerTool: true})
+	}, "system", ConvertOptions{ToolSearchToolName: "openai.tool_search", HasLocalShellTool: true, HasShellTool: true, HasApplyPatchTool: true, HasComputerTool: true, ProviderToolNames: hostedNames})
 	return input, err
 }
 
@@ -22,7 +22,7 @@ func convertResult(tool string, value interface{}) error {
 		Messages: []types.Message{{Role: types.RoleTool, Content: []types.ContentPart{types.ToolResultContent{
 			ToolCallID: "c1", ToolName: tool, Output: &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: value},
 		}}}},
-	}, "system", ConvertOptions{HasLocalShellTool: true, HasShellTool: true, HasApplyPatchTool: true, HasComputerTool: true})
+	}, "system", ConvertOptions{ToolSearchToolName: "openai.tool_search", HasLocalShellTool: true, HasShellTool: true, HasApplyPatchTool: true, HasComputerTool: true, ProviderToolNames: hostedNames})
 	return err
 }
 
@@ -90,7 +90,7 @@ func TestStrictComputerInputStripsUnknownKeysR33(t *testing.T) {
 // shell/computer ones; an empty-string call_id is still a client search and an
 // absent `arguments` key is omitted.
 func TestStrictToolSearchAndProgramPayloadsR33(t *testing.T) {
-	opts := ConvertOptions{}
+	opts := ConvertOptions{ProviderToolNames: hostedNames, ToolSearchToolName: "openai.tool_search"}
 	call := func(tool string, args map[string]interface{}) ([]interface{}, error) {
 		input, _, err := ConvertPromptToInputWithOptions(types.Prompt{
 			Messages: []types.Message{{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{{ID: "c1", ToolName: tool, Arguments: args}}}},

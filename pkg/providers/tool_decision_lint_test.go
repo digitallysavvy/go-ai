@@ -9,6 +9,16 @@ package providers_test
 // Constructors may assign ProviderID and Type; everything else asks the
 // predicate. A new site that skips the predicate fails here, and the plants
 // below prove the scanner sees each spelling.
+//
+// Limits: this is a line scanner. It cannot see a decision made through a
+// helper in another file with other variable names, a comparison on a variable
+// that is not named t / tool / tools[i] / built / tl, a method on a named type,
+// a table in generated code, or a rule allowed for a whole file (an allowlist
+// row covers every line of that file for that rule). The generated tests
+// (tool_decision_generated_test.go in each provider package, built from the
+// providers' own constructors, and tool_decision_public_test.go over 18 model
+// surfaces through the public API: request, history and response) are the real
+// check; this lint only catches the obvious spellings early.
 
 import (
 	"io/fs"
