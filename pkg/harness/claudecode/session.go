@@ -790,11 +790,18 @@ func (c *promptControl) recordStartWrite(w chanseam.WriteInfo) {
 // cursor check and then fails the turn instead. Mirrors the TS
 // `channel.onReconnect` handler in `wireTurn`.
 func (c *promptControl) retryStartAfterReconnect() {
+	var outcome string
 	decided := func(reason string) { // test seam: how the handler decided, before it acts
+		outcome = reason
 		if f := chanseam.RetryExit.Get(); f != nil {
 			f(reason)
 		}
 	}
+	defer func() { // test seam: the handler has acted and returns
+		if f := chanseam.RetryDone.Get(); f != nil {
+			f(outcome)
+		}
+	}()
 	gen := chanseam.ConnectionGeneration(c.channel)
 	c.mu.Lock()
 	if c.pendingStart == nil || c.settled || !c.startWritten || c.startGen >= gen {

@@ -74,15 +74,18 @@ func NewChannelUserMessageSubmitter(ch *Channel) *ExperimentalUserMessageSubmitt
 // Submit sends text as a new user message and blocks until the bridge
 // accepts it (nil), rejects it, the submitter closes, or ctx ends.
 func (s *ExperimentalUserMessageSubmitter) Submit(ctx context.Context, text string) error {
-	// a message the caller already cancelled is never sent (TS checks the signal
-	// and sends in one synchronous step)
-	if ctx.Err() != nil {
-		return context.Cause(ctx)
-	}
+	// Go-only: TS submit(text) takes no signal and always sends. A message whose
+	// ctx is already done is not sent (nothing is pending, so a reconnect sends
+	// nothing either). A closed submitter wins over a done ctx: it is the more
+	// specific fact.
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return ErrUserMessagesClosed
+	}
+	if ctx.Err() != nil {
+		s.mu.Unlock()
+		return context.Cause(ctx)
 	}
 	entry := &pendingUserMessage{
 		request: UserMessageCommand{MessageID: newUUID(), Text: text},

@@ -98,6 +98,7 @@ func r123hooksCleanup(t *testing.T) {
 	t.Cleanup(func() {
 		chanseam.StartRecord.Clear()
 		chanseam.RetryExit.Clear()
+		chanseam.RetryDone.Clear()
 		chanseam.RetryBeforeSend.Clear()
 		chanseam.StartRead.Clear()
 	})
@@ -278,7 +279,10 @@ func TestR123windowResendWrittenAfterAbortOnCancel(t *testing.T) {
 	chanseam.RetryBeforeSend.Set(func() { inRetry.Store(true) })
 	exited := make(chan struct{})
 	var exitOnce sync.Once
-	chanseam.RetryExit.Set(func(r string) {
+	// RetryDone: the handler has RETURNED, so its resend (if any) was made;
+	// RetryExit fires before the handler acts and would let the test read the
+	// frames too early.
+	chanseam.RetryDone.Set(func(r string) {
 		if r == "resent" {
 			exitOnce.Do(func() { close(exited) })
 		}

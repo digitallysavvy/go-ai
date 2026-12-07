@@ -4,12 +4,12 @@ import (
 	"context"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
-	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -115,7 +115,7 @@ func TestStreamRenderSourceCloseWaitsForOwningGoroutine(t *testing.T) {
 // -- the pump must never outlive a completed Close() (R2-3's "make sure no
 // goroutine leaks" requirement).
 func TestStreamRenderSourceNoGoroutineLeak(t *testing.T) {
-	before := runtime.NumGoroutine()
+	snap := gosnap.Take()
 
 	stream := &countingFastStream{limit: 5}
 	src := NewStreamRenderSourceFromTextStream(stream, nil, types.StepResult{})
@@ -129,13 +129,7 @@ func TestStreamRenderSourceNoGoroutineLeak(t *testing.T) {
 		t.Fatalf("Close() error = %v", err)
 	}
 
-	deadline := time.Now().Add(30 * time.Second)
-	for runtime.NumGoroutine() > before && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
-	if got := runtime.NumGoroutine(); got > before {
-		t.Fatalf("goroutine count after Close() = %d, want <= baseline %d (leaked pump goroutine)", got, before)
-	}
+	snap.Settled(t) // by identity: a leaked pump goroutine
 }
 
 // neverReturningStream.Next never returns on its own and Close is a no-op

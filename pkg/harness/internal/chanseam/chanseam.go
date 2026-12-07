@@ -62,6 +62,16 @@ var (
 	// RetryExit is called when the reconnect handler has decided, before it acts
 	// (resend, fail the turn, or nothing), with how it decided.
 	RetryExit Hook[func(reason string)]
+	// StartPending is called by the codex and deepagents sessions with the start
+	// built, right before it is handed to the start gate.
+	StartPending Hook[func()]
+	// BeforeStartWrite is called by the codex and deepagents sessions inside the
+	// start gate, after the "still wanted" check and right before the start is
+	// written.
+	BeforeStartWrite Hook[func()]
+	// RetryDone is called when the reconnect handler has acted and returns, with
+	// the reason RetryExit got (empty if it never decided).
+	RetryDone Hook[func(reason string)]
 	// RetryBeforeSend is called by the reconnect handler right before it resends.
 	RetryBeforeSend Hook[func()]
 )

@@ -306,6 +306,11 @@ pin() {
 // refers to), stat of /dev/fd/3 against a name (the inode the descriptor
 // refers to), the size of /dev/fd/3, base64 -d, realpath through a symlink.
 //
+// The probe subshell removes its temp file on exit through the directory it
+// runs in (its pinned working directory), not through the directory's name: a
+// directory renamed while the probe runs (on a case-sensitive file system a
+// change of case is a rename) is no longer at the name the final rm -rf uses.
+//
 // Every command that reads or changes the descriptor through /dev/fd/3 runs
 // again (fd3_retry, up to 5 runs in all, round 119) when a run FAILS (the retry never follows a
 // comparison that came out different, only a command that reported an error):
@@ -325,6 +330,7 @@ guard_probe() {
   if canonical "$probe_parent"; then
     probe_expect=${canonical_path%/}/${probe_dir##*/}
     (
+      trap 'if [ -n "${probe_tmp:-}" ]; then rm -f -- "./$probe_tmp"; fi' EXIT
       set -C
       pin "$probe_dir" "$probe_expect" &&
       mkdir d && : > f && ln -s d l && ln -s f lf && ln -s nothing ld &&

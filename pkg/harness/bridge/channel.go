@@ -1136,10 +1136,12 @@ func (c *Channel) rawSend(data []byte) {
 func (c *Channel) rawSendFrame(frame pendingSend, queue bool) bool {
 	c.sendMu.Lock()
 	sent, failed := c.rawSendLocked(frame, queue)
+	c.sendMu.Unlock()
 	if failed != nil {
+		// after the unlock: Conn.Close is caller code, and a fault of it goes to
+		// OnBridgeError, which may send
 		c.closeConn(failed)
 	}
-	c.sendMu.Unlock()
 	c.flushFaults()
 	return sent
 }

@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"math/rand"
 	"runtime"
@@ -37,19 +38,14 @@ func TestR119harnessDeliveryModel(t *testing.T) {
 	if testing.Short() {
 		schedules = 500
 	}
-	base := runtime.NumGoroutine()
+	snap := gosnap.Take() // by identity: a count of all goroutines flaked on CI (4 -> 5)
 	for seed := 0; seed < schedules; seed++ {
 		r119hdSchedule(t, int64(seed))
 		if t.Failed() {
 			t.Fatalf("seed %d failed", seed)
 		}
 	}
-	for i := 0; i < 5000 && runtime.NumGoroutine() > base; i++ {
-		runtime.Gosched()
-	}
-	if n := runtime.NumGoroutine(); n > base {
-		t.Fatalf("goroutines %d -> %d after %d schedules", base, n, schedules)
-	}
+	snap.Settled(t)
 	t.Logf("r119harness delivery model: %d schedules", schedules)
 }
 

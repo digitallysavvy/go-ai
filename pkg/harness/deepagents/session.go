@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/chanseam"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/startgate"
 	"regexp"
 	"sync"
@@ -255,7 +256,15 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	}
 	// the write is one step with respect to the abort (startgate): a cancel that
 	// ran first leaves no orphan start behind
-	if _, err := control.gate.Start(func() error { return s.p.channel.Send(msg) }); err != nil {
+	if f := chanseam.StartPending.Get(); f != nil {
+		f()
+	}
+	if _, err := control.gate.Start(func() error {
+		if f := chanseam.BeforeStartWrite.Get(); f != nil {
+			f()
+		}
+		return s.p.channel.Send(msg)
+	}); err != nil {
 		control.settleError(err)
 		return nil, err
 	}

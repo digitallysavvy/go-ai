@@ -382,6 +382,13 @@ type gmAct struct {
 
 func gmUpper(name string) string { return strings.ToUpper(name) }
 
+// gmCaseRename is the name the case-change action renames to. On a case-sensitive
+// file system the upper-case name is another name; on a case-insensitive volume
+// (macOS, Windows) the rename is only a change of spelling of the same directory
+// entry, so a test that needs the directory to be really renamed there (round
+// 124) gives it a name that differs by more than case.
+var gmCaseRename = gmUpper
+
 // aside moves p out of the way under a name no guard glob matches and
 // remembers it (the adversary's own file: hygiene ignores it).
 func (r *gmRun) aside(p string) (string, error) {
@@ -567,7 +574,7 @@ var gmActions = []gmAct{
 		}
 		return true, ""
 	}, func(r *gmRun, p string) (func(), error) {
-		dst := filepath.Join(filepath.Dir(p), gmUpper(filepath.Base(p)))
+		dst := filepath.Join(filepath.Dir(p), gmCaseRename(filepath.Base(p)))
 		if err := os.Rename(p, dst); err != nil {
 			return nil, err
 		}
@@ -3164,3 +3171,64 @@ func TestR116guardmodelDeadlineBoundsABlockedProbe(t *testing.T) {
 		})
 	}
 }
+
+// Round 124 (nightly fx-probe, 92 x "O4 temp file left behind"): the adversary
+// renames the probe's private directory (or its parent) while the probe runs in
+// it. On a case-sensitive file system the case-change rename is a real rename,
+// so the probe's `rm -rf` by the ORIGINAL name finds nothing and the temp file
+// stayed in the renamed directory. The probe now removes its temp file through
+// the directory it is running in (a pinned working directory survives a rename).
+// This test makes the rename real on every file system (a name that differs by
+// more than case) and runs the probe's case-change cases: none may leave the temp
+// file; the same cases against the script without the cleanup must (so the test
+// would see the old defect).
+func TestR124guardmodelProbeRemovesItsTempFileFromARenamedDirectory(t *testing.T) {
+	gmLongWriteCap(t)
+	sets := gmSetsCached(t)
+	if len(sets) == 0 {
+		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
+	}
+	defer func(old func(string) string) { gmCaseRename = old }(gmCaseRename)
+	gmCaseRename = func(name string) string { return gmUpper(name) + "-RENAMED" }
+	run := func(rewrite func(string) string) (runs int, o4 []string) {
+		prof := gmProfile1(t, "fx")
+		env := gmNewEnv(t, sets[0], prof, gmScenExisting)
+		env.skipDecision = true
+		env.rewrite = rewrite
+		census := gmCensus(t, env, "probe")
+		lay := gmBuild(env.base, prof, gmScenExisting)
+		defer gmForceRemove(lay.root)
+		var cases []gmCase
+		for _, c := range gmGenerate(lay, "probe", census, map[string]int{}) {
+			if gmEvAct(c) == "case-change" && (gmEvRole(c) == "probedir" || gmEvRole(c) == "tmpdir") {
+				cases = append(cases, c)
+			}
+		}
+		if len(cases) == 0 {
+			t.Fatal("no case-change case of the probe directory was generated")
+		}
+		for _, o := range gmRunAll(t, env, "probe", cases) {
+			if gmException(o.c, census) != "" {
+				continue
+			}
+			for _, v := range o.res.viol {
+				if strings.HasPrefix(v, "O4 temp file") {
+					o4 = append(o4, o.c.label+" :: "+v)
+				}
+			}
+		}
+		return len(cases), o4
+	}
+	runs, o4 := run(nil)
+	if len(o4) != 0 {
+		t.Fatalf("the probe left its temp file in %d of %d renamed-directory runs; first: %s", len(o4), runs, o4[0])
+	}
+	_, o4 = run(gmEdit(t, gmProbeCleanupLine, ""))
+	if len(o4) == 0 {
+		t.Fatalf("without the cleanup line no run left the temp file: the test does not see the defect it pins (%d runs)", runs)
+	}
+	t.Logf("renamed-directory runs: %d; without the cleanup %d left the temp file", runs, len(o4))
+}
+
+// gmProbeCleanupLine is the probe subshell's cleanup, as written in the script.
+const gmProbeCleanupLine = "trap 'if [ -n \"${probe_tmp:-}\" ]; then rm -f -- \"./$probe_tmp\"; fi' EXIT\n      "

@@ -1373,7 +1373,7 @@ func TestR115guardNoByNameWrites(t *testing.T) {
 	}
 	// External commands that change the file system, with every allowed shape.
 	allowed := map[string][]string{
-		"rm":    {`rm -f -- "./$tmp"`, `rm -f -- "./$base"`, `rm -rf -- "$probe_dir"`},
+		"rm":    {`rm -f -- "./$tmp"`, `rm -f -- "./$base"`, `rm -rf -- "$probe_dir"`, `rm -f -- "./$probe_tmp"`},
 		"chmod": {`chmod 751 /dev/fd/3`, `chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3`},
 		"mv":    {`mv -fT -- f l`, `mv -fT -- "$tmp" "./$base"`},
 		"mkdir": {`mkdir d`, `mkdir l`, `mkdir -- "./$seg"`},

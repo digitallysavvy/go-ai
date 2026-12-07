@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"errors"
 	"runtime"
 	"testing"
 	"time"
@@ -49,5 +50,35 @@ func TestR123UserMessageCancelledBeforeSubmitIsNotSent(t *testing.T) {
 	}
 	if n := len(f.Sent()); n != 0 {
 		t.Fatalf("%d message(s) sent for a cancelled context", n)
+	}
+}
+
+// A closed submitter reports ErrUserMessagesClosed whether or not the context is
+// done (closed is the more specific fact); an open one with a done context
+// reports the context's cause. Nothing is sent in either case.
+func TestR124UserMessageClosedWinsOverDoneContext(t *testing.T) {
+	for _, done := range []bool{false, true} {
+		f := newFakeSubmitterTransport()
+		s := NewExperimentalUserMessageSubmitter(f.opts())
+		s.Close(nil)
+		ctx, cancel := context.WithCancel(context.Background())
+		if done {
+			cancel()
+		}
+		if err := s.Submit(ctx, "x"); !errors.Is(err, ErrUserMessagesClosed) {
+			t.Fatalf("closed submitter, ctx done=%v: err = %v, want ErrUserMessagesClosed", done, err)
+		}
+		cancel()
+		if n := len(f.Sent()); n != 0 {
+			t.Fatalf("%d message(s) sent by a closed submitter", n)
+		}
+	}
+	f := newFakeSubmitterTransport()
+	s := NewExperimentalUserMessageSubmitter(f.opts())
+	cause := errors.New("caller gave up")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(cause)
+	if err := s.Submit(ctx, "x"); !errors.Is(err, cause) {
+		t.Fatalf("open submitter, done ctx: err = %v, want the ctx cause", err)
 	}
 }
