@@ -15,16 +15,9 @@ import (
 // NAME=value arguments. It is a test seam only; anything else in the process
 // environment (including what a test means as an attack: sb.poison) is dropped by
 // env -i, which is what the tests of the poisoned environment check.
-var r126channel = []string{"R_", "R115_", "R116_", "R117_", "TMPDIR="}
+var r126channel = regexp.MustCompile(`^(R[0-9]*_|TMPDIR=)`)
 
-func r126isChannel(kv string) bool {
-	for _, p := range r126channel {
-		if strings.HasPrefix(kv, p) {
-			return true
-		}
-	}
-	return false
-}
+func r126isChannel(kv string) bool { return r126channel.MatchString(kv) }
 
 // r126inject adds the channel variables of env to a command that starts with
 // guardedWriteLaunch (a later entry of the same name wins).
