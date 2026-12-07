@@ -1,0 +1,16 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+1d562495a334	packages/harness-cursor/src/cursor-harness.test.ts	createCursor > enforces the Cursor ACP agent	missing			
+7ade700884d8	packages/harness-cursor/src/cursor-harness.test.ts	createCursor > forwards user-configurable settings	missing			
+f3231c79d2e8	packages/harness-cursor/src/cursor-harness.test.ts	createCursor > applies headers to configured model request routes	missing			
+2c5c8554a21a	packages/harness-cursor/src/cursor-harness.test.ts	createCursor > accepts %s auth and warns that Cursor configuration controls routing	missing			
+b85d6b1da9fa	packages/harness-cursor/src/cursor-harness.test.ts	createCursor > accepts auto auth without warning	missing			
+65044867f179	packages/harness-cursor/src/cursor-harness.test.ts	createCursor > forwards a supplied authentication environment for Cursor credentials	missing			
+0b98f4684914	packages/harness-cursor/src/cursor-harness.test.ts	createCursor > classifies Cursor MCP calls from their raw input	missing			
+2b4c93757ce7	packages/harness-cursor/src/cursor-harness.test.ts	resolveHostToolCall > resolves the captured host tool call update	missing			
+6c049df38c73	packages/harness-cursor/src/cursor-harness.test.ts	resolveHostToolCall > does not resolve before the identifying update arrives	missing			
+d2d082432712	packages/harness-cursor/src/cursor-harness.test.ts	resolveHostToolCall > does not resolve a mismatched raw input: %j	missing			
+d24754234583	packages/harness-cursor/src/cursor-subscription.test.ts	resolveCursorSubscriptionEnvironment > does not inspect subscriptions for Gateway auth	missing			
+a28712432a37	packages/harness-cursor/src/cursor-subscription.test.ts	resolveCursorSubscriptionEnvironment > prefers CURSOR_API_KEY over native storage	missing			
+8b31fac9e133	packages/harness-cursor/src/cursor-subscription.test.ts	readCursorSubscription > reads a file-backed browser access token	missing			
+328f0740cfe9	packages/harness-cursor/src/cursor-subscription.test.ts	readCursorSubscription > rejects an expiring JWT instead of inventing a refresh endpoint	missing			
+9dfd65a42ce5	packages/harness-cursor/src/cursor-subscription.test.ts	resolveCursorAuthPath > uses each native platform path	missing			

@@ -1,0 +1,67 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+7c58fe4b9aa8	packages/fireworks/src/fireworks-chat-language-model.test.ts	Fireworks chat reasoning > should map unsupported reasoning for %s from "%s" to "%s" with a warning in doGenerate	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+705a3615a7b7	packages/fireworks/src/fireworks-chat-language-model.test.ts	Fireworks chat reasoning > should return the compatibility warning in stream-start	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+5cc7d43dfd85	packages/fireworks/src/fireworks-chat-language-model.test.ts	Fireworks chat reasoning > should send "%s" directly without warnings	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+0de49cda3514	packages/fireworks/src/fireworks-chat-language-model.test.ts	Fireworks chat reasoning > should honor provider reasoning effort without warning about ignored portable max	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+64dd74edfeb7	packages/fireworks/src/fireworks-chat-language-model.test.ts	Fireworks chat reasoning > should send provider reasoning effort for %s unchanged as "%s"	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+ea1276629540	packages/fireworks/src/fireworks-chat-language-model.test.ts	Fireworks chat prepareRequest > should apply the Fireworks request body transform	missing			
+10c8bd9e1351	packages/fireworks/src/fireworks-chat-language-model.test.ts	Fireworks chat prepareRequest > should map reasoning with the compatibility warning	missing			
+e1d3713464a6	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId	missing			
+545e6682ba33	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should pass the correct parameters including aspect ratio and seed	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+0c72f10023ec	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should call the correct url	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+ce0603345b95	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should pass headers	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+daa821c468a0	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should handle empty response body	missing			
+ff8a69c6cdc6	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should handle API errors	error-not-compared		error-not-compared	
+d6dec4e87dc1	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should handle size parameter for supported models	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+79ac7318accb	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should pass typed workflow provider options to the API	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+45f41e166dd2	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should pass typed image_generation provider options to the API	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+c5d95afcadc8	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should reject invalid provider options	missing			
+d981e74a76e8	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > warnings > should return size warning on workflow model	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+b9e028e7244e	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > warnings > should return aspectRatio warning on size-supporting model	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+88cb8a808cc3	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should respect the abort signal	missing			
+3f4f2589c489	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should use custom fetch function when provided	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+34772d76a766	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > should pass samples parameter to API	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+e82ed1b973e9	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > response metadata > should include timestamp, headers and modelId in response	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+30bedf9188f7	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > doGenerate > response metadata > should include response headers from API call	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+29724a70d874	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > constructor > should expose correct provider and model information	missing			
+791697a60ba3	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > Image Editing > should send edit request with files as data URI	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+456bd3265cf3	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > Image Editing > should use correct URL for Kontext model (no text_to_image suffix)	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+23b590fdf5e4	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > Image Editing > should send edit request with URL-based file	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+34203d4cc8b2	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > Image Editing > should send edit request with base64 string data	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+eb55fc1067f1	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > Image Editing > should warn when multiple files are provided	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+baf002f04953	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > Image Editing > should warn when mask is provided	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+f6059666d9db	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > Image Editing > should pass provider options with edit request	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+f2cf87348e88	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > async models (flux-kontext-*) > should submit request and poll for result	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+4f5504f57894	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > async models (flux-kontext-*) > should poll multiple times until Ready	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+ed290293eba0	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > async models (flux-kontext-*) > should throw error when generation fails	error-not-compared		error-not-compared	
+99a5f5fbca6a	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > async models (flux-kontext-*) > should enforce pollTimeoutMillis while a polling request is pending	missing			
+91e280151149	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > async models (flux-kontext-*) > should throw error when Ready but missing sample	error-not-compared		error-not-compared	
+18b900372930	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > async models (flux-kontext-*) > should pass provider options to submit request	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+8baffc39fc71	packages/fireworks/src/fireworks-image-model.test.ts	FireworksImageModel > async models (flux-kontext-*) > should include response metadata	covered-by-fixture	tswire:fireworks.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+9672a4b5df5c	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > createFireworks > should create a FireworksProvider instance with default options	missing			
+f7c30ab84291	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > createFireworks > should create a FireworksProvider instance with custom options	missing			
+f7f69a924314	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > createFireworks > should return a chat model when called as a function	missing			
+a809792e9586	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should construct a chat model with correct configuration	missing			
+2d239c002c4a	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should set includeUsage so streaming responses report token usage	missing			
+6c89c6168706	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should set supportsStructuredOutputs so response_format json_schema is forwarded	missing			
+7c151e648b7b	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > errorStructure > should parse the object error envelope Fireworks returns	missing			
+9c399cbf1bda	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > errorStructure > should parse an error envelope with a null param and numeric code	missing			
+ce6cbb94926a	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > errorStructure > should ignore unknown keys alongside the error object	missing			
+3650aa2e9358	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > errorStructure > should still accept a bare string error	missing			
+f660faef8143	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > errorStructure > should reject an error object without a message	missing			
+21c82e4c7395	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should pass transformRequestBody that converts thinking options	missing			
+ff607c585ffd	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should handle thinking without budgetTokens	missing			
+1916168ac861	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should map top-level reasoning for %s from %s to reasoning_effort %s	missing			
+6a633f9128a4	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should pass through provider reasoning_effort values unchanged	missing			
+9f141f693654	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should map promptCacheKey to prompt_cache_key	missing			
+9a83d687168f	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should prefer promptCacheKey over raw prompt_cache_key	missing			
+99859594be08	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should map serviceTier to service_tier	missing			
+72043fbdd36b	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should prefer serviceTier over raw service_tier	missing			
+52f7a578116e	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should pass through supported reasoning_effort values unchanged	missing			
+a79eafa29055	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > chatModel > should handle request without thinking options	missing			
+6457ed53037e	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > completionModel > should construct a completion model with correct configuration	missing			
+f61a7686ca79	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > completionModel > should set includeUsage so streaming responses report token usage	missing			
+c2362bcee667	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > embeddingModel > should construct a text embedding model with correct configuration	missing			
+38ef3c0fc394	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > image > should construct an image model with correct configuration	missing			
+3a0f04bec887	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > image > should use default settings when none provided	missing			
+4a1b559f987d	packages/fireworks/src/fireworks-provider.test.ts	FireworksProvider > image > should respect custom baseURL	missing			

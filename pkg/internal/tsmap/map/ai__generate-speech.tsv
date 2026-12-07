@@ -1,0 +1,47 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+e84ac269b61e	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should send args to doGenerate	missing			
+f27ebeca14ab	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should return warnings	missing			
+1488290e40cb	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should call logWarnings with the correct warnings	missing			
+0fc1803769b8	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should call logWarnings with empty array when no warnings are present	missing			
+7747cfa2201e	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should return the audio data	missing			
+c1fff7182a0e	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should return ADTS AAC audio with AAC metadata	missing			
+092206597914	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > audio metadata > should identify headerless PCM returned as $label from the requested format	missing			
+1ff8d11f342c	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > audio metadata > should identify headerless %s audio	missing			
+880fe9756a57	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > audio metadata > should identify headerless audio from the response content type	missing			
+deb1797c7620	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > audio metadata > should prefer the detected format over response and request metadata	missing			
+1616b21b8084	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > error handling > should throw NoSpeechGeneratedError when no audio is returned	missing			
+ab6ee1848fd3	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > error handling > should include response headers in error when no audio generated	missing			
+8f4dd11b9fb7	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should return response metadata	missing			
+899799dae926	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should emit telemetry start and end events without raw audio	missing			
+b29838007aa3	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should not measure output bytes when no telemetry integration is configured	missing			
+cada001282f7	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should emit a telemetry error event when speech generation fails	missing			
+0b68561ceefa	packages/ai/src/generate-speech/generated-audio-file.test.ts	DefaultGeneratedAudioFile > should throw an SDK error when the audio subtype is empty	missing			
+252bd25a149a	packages/ai/src/generate-speech/generated-audio-file.test.ts	DefaultGeneratedAudioFile > should derive $format from "$mediaType"	missing			
+dd0d9e62ae21	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should send args to doStream	missing			
+6ee6aff7a5cf	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should pass %s as a text part stream	missing			
+393f017f2035	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should stream audio bytes through audioStream	missing			
+91c3c0509aec	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should expose audio, raw and error parts through fullStream	missing			
+8c5c75a44c15	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should drop empty audio chunks	missing			
+b0773b03963b	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should keep empty audio parts that carry provider metadata in fullStream only	missing			
+b06eacf8e772	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should not count metadata-only audio parts as audio	missing			
+1e1d0c786de5	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should resolve result promises	missing			
+89ca72449e84	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should reject when the stream finishes without audio	missing			
+10cfe22e5bc8	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should reject with no-speech when the stream ends without audio or a finish part	missing			
+8d3806f74dc4	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should skip error parts in audioStream and report them through onError	missing			
+1861f9a5a844	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should log error parts with console.error by default	missing			
+cfd7d9f2540d	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should keep streaming when onError %s	missing			
+1e97795a0806	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should reject result promises and error the output on a user abort while doStream is pending	missing			
+e93b81817e18	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should accept a readonly array of text parts directly	missing			
+f93509edaa49	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should surface the provider error when the stream ends after audio without finishing	missing			
+919b853b6a9d	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should fail with a stream error, not no-speech, when audio was streamed but no finish arrived	missing			
+db65dba89963	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should not throw when breaking out of fullStream early	missing			
+544b163e88b7	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should reject result promises and cancel the text when doStream rejects	covered	pkg/ai/r94_stream_test.go:TestR94streamSpeechCancelsTextOnlyBeforeTheModelOwnsIt	oldmap:named	
+a90d451a4598	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should abort the model call when fullStream is cancelled	missing			
+7c22c82a8c33	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should preserve the response body from doStream and response-metadata parts	missing			
+4cc8cce8b0d0	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > cancellation while doStream is pending > should reject result promises when fullStream is cancelled	missing			
+4b25672ec7a6	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > cancellation while doStream is pending > should reject result promises when audioStream is cancelled	missing			
+12e31cb1e997	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should keep a preceding error part as the cause of a no-audio failure	missing			
+1f90dc2ce289	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should cancel the model stream without unhandled rejections when audioStream is cancelled early	missing			
+3f5ba506e268	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should allow only one stream owner	missing			
+570867a9208d	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should not allow stream access after a result promise	missing			
+0120b4eff1ef	packages/ai/src/generate-speech/stream-speech.test.ts	experimental_streamSpeech > should throw when the model does not support streaming	missing			

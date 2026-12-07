@@ -1,0 +1,6 @@
+#glob	code	source	except	reason
+packages/harness-acp/src/**bridge/**	no-go-counterpart	pkg/harness/bridges/bridges.go	profile-values.test.ts,protocol-configuration.test.ts	In-sandbox bridge code that Go embeds as bytes and never re-implements (documented in the bridges package).
+packages/harness-claude-code/src/**bridge/**	no-go-counterpart	pkg/harness/bridges/bridges.go	profile-values.test.ts,protocol-configuration.test.ts	In-sandbox bridge code that Go embeds as bytes and never re-implements (documented in the bridges package).
+packages/harness-codex/src/**bridge/**	no-go-counterpart	pkg/harness/bridges/bridges.go	profile-values.test.ts,protocol-configuration.test.ts	In-sandbox bridge code that Go embeds as bytes and never re-implements (documented in the bridges package).
+packages/harness-deepagents/src/**bridge/**	no-go-counterpart	pkg/harness/bridges/bridges.go	profile-values.test.ts,protocol-configuration.test.ts	In-sandbox bridge code that Go embeds as bytes and never re-implements (documented in the bridges package).
+packages/harness-opencode/src/**bridge/**	no-go-counterpart	pkg/harness/bridges/bridges.go	profile-values.test.ts,protocol-configuration.test.ts	In-sandbox bridge code that Go embeds as bytes and never re-implements (documented in the bridges package).

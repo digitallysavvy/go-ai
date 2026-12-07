@@ -1,0 +1,88 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+35d6ab78dabb	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > omits listeners when no integrations are configured	missing			
+bca0df03c807	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > accepts a single integration	missing			
+f27757db2c86	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > adds the emitting SDK version without modifying the original event	missing			
+eccec3d876be	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > accepts an array of integrations	missing			
+b91d16bf0e65	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > omits listeners for methods that no integration implements	missing			
+c48ca4cfc45c	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > broadcasts an event to all integrations that implement the method	missing			
+3fc28fc4a6f4	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > fans out step-end events to deprecated onStepFinish integrations	missing			
+a61218e0b46d	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > skips integrations that do not implement the method	missing			
+698e489c061f	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > swallows async errors from individual integrations without affecting others	missing			
+605525204a4b	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > swallows sync errors thrown by integrations	missing			
+2c8325ff9159	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > works with all lifecycle methods	missing			
+20d7e59e07e2	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > handles an empty array of integrations	missing			
+c0c1a08bc32c	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > isEnabled filter > does not invoke any integration callbacks when isEnabled is false	missing			
+d5bfa144a85b	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > isEnabled filter > ignores globally registered integrations when isEnabled is false	missing			
+d1e7e6245097	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > isEnabled filter > invokes integrations when isEnabled is true	missing			
+08e79a7805a3	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > isEnabled filter > invokes integrations when isEnabled is undefined (default enabled)	missing			
+b9cb841cfd18	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > isEnabled filter > does not augment events with isEnabled	missing			
+c1e0500488de	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > global vs local integration resolution > uses globally registered integrations when no local integrations are provided	missing			
+d65e388b43e3	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > global vs local integration resolution > uses only local integrations when provided, ignoring global	missing			
+bef5a0ce6d22	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > global vs local integration resolution > uses only local integration array when provided, ignoring global	missing			
+262fa23d790c	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > global vs local integration resolution > global integrations still work for calls without local integrations	missing			
+cefc316a1bb3	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > global vs local integration resolution > auto-binds class-based global integrations	missing			
+fb1b2ecdacfd	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > class-based integrations > preserves this context for local integrations	missing			
+bab6f4e3345a	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > class-based integrations > preserves this context across multiple methods	missing			
+26f7d5d5b9d8	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeLanguageModelCall > preserves stream replacements through %s redacted integrations	missing			
+3ec83872d8cb	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeLanguageModelCall > redacts provider error metadata for nested integrations and preserves the application error	missing			
+f7aa7d67bdbf	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeLanguageModelCall > passes through when no integrations implement executeLanguageModelCall	missing			
+3a1a8c0b2a11	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeLanguageModelCall > wraps execute with a single integration	missing			
+5eee7ca5e69f	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeLanguageModelCall > auto-binds class-based executeLanguageModelCall integrations	missing			
+b556db0c0a9a	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeTool > passes through when no integrations implement executeTool	missing			
+1f3f135e872c	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeTool > wraps execute with a single integration	missing			
+c434b1570ec4	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeTool > uses only local executeTool when provided, ignoring global	missing			
+7511e736b9c7	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeTool > uses global executeTool when no local integrations are provided	missing			
+f249e6a278e8	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	createTelemetryDispatcher > executeTool > auto-binds class-based executeTool integrations	missing			
+da60d036e2fd	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	recordInputs / recordOutputs filtering > strips input content from events sent to integrations when recordInputs is false	missing			
+ad398f2f3a08	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	recordInputs / recordOutputs filtering > strips extraction fields and the reference date when recordInputs is false	missing			
+9d2f90984e4d	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	recordInputs / recordOutputs filtering > redacts download urls from errors sent to integrations	missing			
+6ba65f75d8ea	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	recordInputs / recordOutputs filtering > strips output content when recordOutputs is false	missing			
+c0d2e056cbcd	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	recordInputs / recordOutputs filtering > keeps content when the flags are not set	missing			
+c8b73f31c798	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	recordInputs / recordOutputs filtering > does not mutate the original event object	missing			
+dcc2aece113e	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	recordInputs / recordOutputs filtering > treats text as input for speech and as output elsewhere	missing			
+755149284497	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	credential redaction > applies provider-owned views throughout SDK metadata without mutating originals	missing			
+7aab6baf55a6	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	credential redaction > omits an annotated value if its redactor throws	missing			
+08676fd1cb3b	packages/ai/src/telemetry/gateway-byok-telemetry.test.ts	Gateway BYOK credentials in telemetry > keeps BYOK credentials out of telemetry integration errors	missing			
+099f0f88ac2d	packages/ai/src/telemetry/gateway-byok-telemetry.test.ts	Gateway BYOK credentials in telemetry > keeps BYOK credentials out of telemetry integration errors on extraction	covered	pkg/ai/integ_port2_extract_gateway_test.go:TestIntegPort2ExtractKeepsGatewayBYOKCredentialsOutOfTelemetryErrors	oldmap:named	
+40a5dc702022	packages/ai/src/telemetry/get-request-origin.test.ts	preserves metadata and its input while removing sensitive URL components	missing			
+2fc501610fbb	packages/ai/src/telemetry/get-request-origin.test.ts	omits unavailable HTTP origins (%s)	missing			
+134dc1a63c9c	packages/ai/src/telemetry/get-request-origin.test.ts	preserves requests without endpoint metadata	missing			
+0ea258bc4106	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > adds an integration to the global registry	missing			
+78b62ce0dc91	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > adds multiple integrations in registration order	missing			
+667a29cf7826	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > adds multiple integrations passed in a single call	missing			
+df1b3212a98d	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > is a no-op when called with no integrations	missing			
+d4c995643a2b	packages/ai/src/telemetry/telemetry-registry.test.ts	getGlobalTelemetryIntegrations > returns an empty array when no integrations are registered	missing			
+8122a1112f5b	packages/ai/src/telemetry/tracing-channel-publisher.test.ts	runWithTracingChannelSpan runtime switch > skips the diagnostics channel when not running on Node	missing			
+bb77188958f8	packages/ai/src/telemetry/tracing-channel-publisher.test.ts	runWithTracingChannelSpan runtime switch > handles rejected span completion when not running on Node	missing			
+f9601d83a402	packages/ai/src/telemetry/tracing-channel-publisher.test.ts	runWithTracingChannelSpan runtime switch > traces through the diagnostics channel when running on Node	missing			
+6d0838ec0607	packages/ai/src/telemetry/tracing-channel-publisher.test.ts	runWithTracingChannelSpan runtime switch > preserves subscriber stream replacements with redaction=%s	missing			
+9411adb7a5d0	packages/ai/src/telemetry/tracing-channel-publisher.test.ts	runWithTracingChannelSpan runtime switch > redacts long-lived completion metadata with recordResult=%s	missing			
+ec43149e9db4	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > does not trace callback-only lifecycle events	missing			
+6b38bed6dcf0	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > does not trace semantic spans when telemetry is disabled	missing			
+957ba277da5a	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces semantic spans with telemetry settings	missing			
+46cec2c8cf71	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > propagates language model execution context through async work	missing			
+9887c4e239c7	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > propagates tool execution context through async work	missing			
+ffc4356d40ae	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces the current generateText lifecycle sequence with a tool call	missing			
+9ebe3a866b7e	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces the current streamText lifecycle sequence with a tool call	missing			
+fcfe2b14ae04	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces one step span when a steering interrupt redoes the generateText model call	covered	pkg/ai/integ_port2_prepare_step_system_test.go:TestIntegPort2GenerateInterruptTelemetryStartsASecondModelCallInTheStep	oldmap:named	
+f630924a0b65	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces one step span when a steering interrupt redoes the streamText model call	missing			
+39651e915498	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > includes the SDK version with allowlisted context on every tracing span	missing			
+98e49ac64a33	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces the current embed lifecycle sequence	missing			
+a7d9fbc508d7	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces the current embedMany lifecycle sequence	missing			
+0a03b0dd38d5	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces the current rerank lifecycle sequence	missing			
+90aae652f49b	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces the current decide lifecycle sequence	missing			
+d3c1f081a8c0	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > excludes decide runtime context with $name	missing			
+20881f256101	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > includes only allowlisted decide runtime context in tracing	missing			
+00f4c2577209	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > traces the current extract lifecycle sequence	missing			
+a067ee49337f	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > excludes extract runtime context with $name	missing			
+d29cdc8a04c6	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > includes only allowlisted extract runtime context in tracing	missing			
+f6f28de2ec8e	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > keeps request headers and provider options out of extract tracing	missing			
+b1405dd19cf8	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > redacts file urls and failed download urls from extract tracing	missing			
+2d2b70ce7928	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > hides extraction inputs in tracing when inputs are not recorded	missing			
+3eeaf4943ce4	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > %s request metadata > applies OpenAI redaction through middleware with HTTP %s	missing			
+1f32781968b7	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > %s request metadata > sanitizes $request before telemetry observes the provider result	missing			
+2f74e1c940ac	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > publishes the embed result on asyncEnd	missing			
+d2f138557a4b	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > publishes the embedMany result on asyncEnd	missing			
+2f18da42b3cb	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > publishes the rerank result on asyncEnd	missing			
+80187210d68d	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > preserves streamText tracing-channel parentage with a tool call	missing			
+82cf73fd6417	packages/ai/src/telemetry/tracing-channel.test.ts	telemetry tracing channel publisher > preserves streamText abort behavior with a tracing-channel subscriber	missing			

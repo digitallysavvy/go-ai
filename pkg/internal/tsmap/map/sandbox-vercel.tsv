@@ -1,0 +1,150 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+1b4b35c8f4c1	packages/sandbox-vercel/src/utils.test.ts	Vercel template snapshots > prepares and manually snapshots a named template once when a cache is supplied	missing			
+05ce1a110849	packages/sandbox-vercel/src/utils.test.ts	Vercel template snapshots > makes concurrent callers wait for the creator to publish a manual snapshot	missing			
+df00a310ab1b	packages/sandbox-vercel/src/utils.test.ts	Vercel template snapshots > waits for the winner when concurrent builders hit a name conflict	missing			
+1deb2ac00853	packages/sandbox-vercel/src/utils.test.ts	Vercel template snapshots > waits for a manual snapshot published after 30 seconds	missing			
+3665a7ffee04	packages/sandbox-vercel/src/utils.test.ts	Vercel template snapshots > ignores automatic snapshots while waiting for a prepared template	missing			
+27e4dab54717	packages/sandbox-vercel/src/utils.test.ts	Vercel template snapshots > times out when no manual snapshot is published	missing			
+1f7832470693	packages/sandbox-vercel/src/utils.test.ts	Vercel template snapshots > keeps the default timeout when polling for a snapshot directly	missing			
+ed2dbea44470	packages/sandbox-vercel/src/utils.test.ts	Vercel template snapshots > forks a live sandbox with the derived snapshot and its own name	missing			
+d8c7b277ff1a	packages/sandbox-vercel/src/utils.test.ts	Vercel template snapshots > keeps persistent: false on the live sandbox so stopping it writes no snapshot	missing			
+1569697948b7	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > produces a network sandbox session whose ports come from sandbox.routes	missing			
+7b1386081182	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > restricted() returns an Experimental_SandboxSession wrapping the underlying	missing			
+9b45fc0c4abd	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > stop is a no-op (caller owns lifecycle)	missing			
+d422093d2e8a	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > destroy is a no-op (caller owns lifecycle)	missing			
+3e992bdd75d0	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > getPortEndpoint > returns the value from sandbox.domain for https	missing			
+8441c19ca86e	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > getPortEndpoint > upgrades ws to wss when domain is https	missing			
+28271306666b	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > getPortEndpoint > keeps ws as ws when domain is http	missing			
+d59da0b33b5d	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > getPortEndpoint > throws when the requested port is not in the sandbox routes	missing			
+f942c793c19e	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > getPortEndpoint > keeps getPortUrl as a compatibility wrapper	missing			
+0ddfce541531	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setNetworkPolicy > maps allow-all	missing			
+695be5ddae21	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setNetworkPolicy > maps deny-all	missing			
+1c14a68e3883	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setNetworkPolicy > maps custom with allowedHosts to { allow: [...] }	missing			
+289af3c26b73	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setNetworkPolicy > maps custom with allowedCIDRs to { subnets: { allow: [...] } }	missing			
+b8f81fb39a53	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setNetworkPolicy > maps custom with allowedHosts + deniedCIDRs to combined shape	missing			
+54cd5f385bcd	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setNetworkPolicy > maps custom with both allowedCIDRs + deniedCIDRs	missing			
+aa997bd6fb3f	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setRequestTransformations > preserves allow-all when only request transformations are configured	covered	pkg/harness/sandbox/vercel/legacy_r5_test.go:TestLegacySetRequestTransformations/preserves allow-all when only request transformations are configured	title	
+9605f9f8db0f	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setRequestTransformations > groups several request transformations for the same host	covered	pkg/harness/sandbox/vercel/legacy_r5_test.go:TestLegacySetRequestTransformations/groups several request transformations for the same host	title	
+2d3266371adb	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setRequestTransformations > keeps access policy authoritative regardless of setter order	missing			
+b8d3b8b6f766	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setRequestTransformations > keeps transformations pending when the initial policy does not allow their host	missing			
+901dfa0ad431	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setRequestTransformations > restores the access policy when request transformations are cleared	covered	pkg/harness/sandbox/vercel/legacy_r5_test.go:TestLegacySetRequestTransformations/restores the access policy when request transformations are cleared	title	
+9d42ec0cadd4	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > addRequestTransformations > delegates additive transformations to the policy manager	covered	pkg/harness/sandbox/vercel/legacy_r5_test.go:TestLegacySetRequestTransformations/delegates additive transformations to the policy manager	title	
+c9de01a32f84	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (wrap existing) > setPorts > forwards the requested port list to sandbox.update	missing			
+09c418ed29c0	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > reports the opaque missing-auth path failure as sandbox authentication	missing			
+3801606d34fb	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > reports nested OIDC credential failures as sandbox authentication	missing			
+0dad0b52e105	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > preserves unrelated Vercel Sandbox failures	missing			
+198931ab7cd3	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > does not treat an opaque path error as missing auth when explicit credentials are configured	missing			
+06167a798bf3	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > preserves the Node 24 runtime and 30 minute timeout defaults	missing			
+0ec08dbaf8ed	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > does not add the legacy runtime when an image is provided	missing			
+f62fe77a7375	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > uses an image for a template without forwarding it to snapshot forks	missing			
+537934602abc	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > preserves the explicit template name and caches its snapshot across sessions	missing			
+c3ed2eb33ade	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > does not add the legacy runtime when restoring a snapshot	missing			
+09aac7c1c77d	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > respects an explicitly provided timeout	missing			
+aed8b54caa15	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > destroy stops before deleting owned sandboxes	missing			
+ea28774b5409	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > destroy deletes owned sandboxes even when stop fails	missing			
+350e5895a7f8	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > forwards credentials when resuming a named session	missing			
+5bad765ec9af	packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts	createVercelSandbox (create from scratch) > forwards credentials when polling for a template snapshot	missing			
+f33282dd25bb	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > replaces request transformations with setRequestTransformations	missing			
+50fd825d6901	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > adds to transformations previously set or added	missing			
+77dfd10e8d28	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > replaces an already managed transformation with the same match and headers	missing			
+f1f41a3404ab	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > does not update the policy when adding the same transformation twice	missing			
+09ef961a1bf9	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > preserves forwarding rules across every policy operation and merges same-host values	missing			
+0a3825587198	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > keeps transformations pending while access denies their hosts and activates them later	missing			
+e1cc3f8080e1	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > intersects exact and wildcard host rules without widening access	missing			
+a06bd96d0fcb	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > does not activate hostname rules for CIDR-only access	missing			
+04ef0b0b8df1	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > reconstructs and preserves the initial hostname and subnet access policy	missing			
+7d556a26482c	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > rehydrates matching redacted transformations and allows additional pending rules	missing			
+eb1861ef7601	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > rehydrates a wildcard transformation materialized under a narrower allowed host	missing			
+d3965ef5f848	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > rehydrates same-host redacted transformations despite unmatched $name	missing			
+e002dad2c511	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > rejects redacted transformations for a host absent from the incoming transformations	missing			
+b8823728e241	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > blocks an initial network policy change when redacted transformations exist	missing			
+ce297c8736c1	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > allows setRequestTransformations to replace redacted transformations explicitly	missing			
+1c289ebb91d2	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > keeps queued operations in FIFO order	missing			
+e7b0536eac23	packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts	VercelNetworkPolicyManager > does not commit failed updates and continues processing later operations	missing			
+b73605f84022	packages/sandbox-vercel/src/vercel-network-policy-response-rules.test.ts	Vercel network policy response rules > %s rejects response rules supplied in the current policy without updating	missing			
+beb3aa530bb7	packages/sandbox-vercel/src/vercel-network-policy-response-rules.test.ts	Vercel network policy response rules > %s rejects response rules omitted by native SDK readback	missing			
+ad1759783d91	packages/sandbox-vercel/src/vercel-network-policy-response-rules.test.ts	Vercel network policy response rules > rejects when the current session policy cannot be inspected: $sessions	missing			
+a1384fbe1c5b	packages/sandbox-vercel/src/vercel-network-policy-response-rules.test.ts	Vercel network policy response rules > rejects an unrecognized response-rules representation	missing			
+6a4868b83274	packages/sandbox-vercel/src/vercel-network-policy-response-rules.test.ts	Vercel network policy response rules > does not commit state when inspection fails and allows a safe retry	missing			
+432882f51026	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > description > mentions the sandbox name	missing			
+e17e5ab0e1fd	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > drains capped output to completion without using native output buffers	missing			
+f11f9bf14663	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > preserves Unicode code units and empty output with a cap	missing			
+beab5a0e0809	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > cancels bounded log reads when waiting fails	missing			
+eb697c769d81	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > forwards cancellation to waiting and log streaming with a cap	missing			
+9d2cf73c53bc	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > cancels an in-flight capped command and both pending requests	covered	pkg/harness/sandbox/vercel/port2_tools_test.go:TestPort2toolsSessionRunBoundedCancelsInFlightCommand	oldmap:named	
+2110a95117c1	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > kills capped commands aborted during startup and preserves the reason	missing			
+b764d702e823	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > wraps the command in bash -c and maps stdout/stderr/exitCode	missing			
+0a2ce5fa793c	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > forwards workingDirectory as cwd	missing			
+98b34c7cdf30	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > resolves a relative workingDirectory against the session cwd	missing			
+e9bf761b7b89	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > does not normalize a relative workingDirectory	missing			
+b4533c94a696	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > resumes a stopped sandbox before resolving a relative workingDirectory	missing			
+827dd1bd3e89	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > run > throws on pre-aborted signal	missing			
+9e1b5a4b41bd	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > file I/O > writeBinaryFile creates parent dirs and writes Uint8Array	missing			
+e1bb7996b1a5	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > file I/O > writeTextFile encodes utf-8 and delegates	missing			
+fc9aeba08ed0	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > file I/O > readBinaryFile returns the buffer bytes	missing			
+e3581aa5296f	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > file I/O > readBinaryFile returns null when SDK returns null	missing			
+f513107ea99d	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > file I/O > readBinaryFile maps ENOENT-shaped errors to null	missing			
+603636ff919c	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > file I/O > readTextFile honours startLine/endLine	missing			
+3cebfc3b6fcb	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > file I/O > readFile/writeFile round-trip through Web streams	missing			
+2f7d7d143aed	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > enables writable stdin and forwards bytes and the abort signal	missing			
+a2f658b560a0	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > waits for pending writes before sending more bytes or EOF	missing			
+4345ac30368c	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > aborting stdin sends EOF without killing or waiting for the process	missing			
+822096726055	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > aborting the signal errors idle stdin when locked is %s	missing			
+a0f3c5ae44cc	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > cancels an in-flight write and rejects queued writes on signal abortion	missing			
+d951dd1d292a	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > cancels an in-flight close on signal abortion without retrying EOF	missing			
+c9617a7f036c	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > handles signal abortion while the command is starting	missing			
+6f99ee49e0ed	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > preserves the abort reason if killing fails and allows an explicit retry	missing			
+0244180d8cc1	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > removes only the stdin abort listener after %s	missing			
+ec9ec787c449	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > propagates write failures without retrying or sending queued writes	missing			
+9c1800c2bbc9	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > propagates close failures	missing			
+60eb56f4c75d	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > preserves a %s failure after signal abortion without sending EOF again	missing			
+8f65bf1af1fd	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > propagates EOF failures from explicit stdin abortion	missing			
+eb942d2a4bf5	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > omits stdin when the option is %s	missing			
+90a37421b70f	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > does not start a command when the signal is already aborted	missing			
+f4a26379d807	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > streams stdout and stderr from logs() and resolves wait()	missing			
+3880bb5e9f06	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > surfaces non-zero exit codes via wait()	missing			
+53897e521b65	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > kill() delegates to the underlying command	missing			
+b4282b419d36	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > kills the running process and cancels wait and logs when stdin is %s	missing			
+09e8532579a8	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > kills a command aborted during startup when stdin is %s	missing			
+3da1f914f75c	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > removes the process abort listener after successful %s	missing			
+d4b8260ce653	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > keeps process cancellation active after failed %s	missing			
+41544fca509a	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession > spawn > pre-aborted signal causes wait() to reject	missing			
+d0f9737ba3c0	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > returns the type and size of a file	missing			
+44829a55e8de	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > returns directory for a directory	missing			
+f880ab3db8bd	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > follows symbolic links	missing			
+715f9778816a	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > returns null for a missing path	missing			
+bc82a01e61a7	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > returns null for a broken symbolic link	missing			
+ea41792d0f62	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > returns other for a named pipe	missing			
+77d95ca97833	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > rejects instead of returning null when a parent directory is not searchable	missing			
+cdbcd4c65822	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > rejects instead of returning null when a symbolic link target is not searchable	missing			
+7ab128ac1a67	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > rejects for a symbolic link loop	missing			
+5fd78eed8ad5	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > stat > rejects when the signal is already aborted	missing			
+30f4b44e0fcb	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > lists entries with their types, including hidden entries	missing			
+2912427ddfda	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > resolves `..` after a symbolic link in the filesystem	missing			
+10608637a848	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > returns an empty array for an empty directory	missing			
+c8e9471da18d	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > returns null for a missing directory	missing			
+653cf6271dae	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > rejects for a file	missing			
+288c38172f68	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > lists a directory through a symbolic link	missing			
+4656964840d3	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > returns null for a broken symbolic link	missing			
+0a13839077ba	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > rejects for a directory that can be entered but not read	missing			
+5eac96438f83	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > lists a directory named `-`	missing			
+fcd3545396ca	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > listDirectory > ignores CDPATH	missing			
+1966c0a1d506	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > deleteFile > deletes a file	missing			
+574d1e81c2ef	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > deleteFile > returns false for a missing file	missing			
+18d420f7479d	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > deleteFile > rejects for a directory	missing			
+2536cf0fca58	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > deleteFile > deletes a symbolic link to a directory but not the directory	missing			
+44fd5f6294a5	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > deleteFile > rejects for a symbolic link to a directory with a trailing slash	missing			
+934f72cb3512	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > deleteFile > deletes a broken symbolic link	missing			
+dce9604d6b79	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > deleteFile > deletes a file in a symbolically linked directory	missing			
+1d8008c17368	packages/sandbox-vercel/src/vercel-sandbox-session.test.ts	VercelSandboxSession path methods > passes paths as arguments instead of interpolating them	missing			
+0f4331e17ac8	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > adapts basic and network sessions with explicit native lifecycle	missing			
+d8f0eff12a29	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > rejects native sandbox inputs	missing			
+96c061c513fb	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > creates a newly named sandbox without looking up that ID	missing			
+b6477584eb93	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > preserves native names and rejects a conflicting sandboxId	missing			
+89ea962bf16d	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > surfaces native duplicate-name failures without a preflight lookup	missing			
+d32f5d8cadf5	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > reattaches to a running or stopped named sandbox without creating one	missing			
+c1840a167b55	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > rejects missing sandboxes and respects an aborted signal	missing			
+155cde81f612	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > derives a reusable snapshot from a source snapshot without using the live name	missing			
+40713c7f5576	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > names the template with templateName and the fork with its live name	covered	pkg/harness/sandbox/vercel/port_tools_test.go:TestPortToolsTemplateNameNamesTemplateAndLiveSandbox	oldmap:named	
+0f8ec19661e8	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > keeps the derived template name when templateName is absent	covered	pkg/harness/sandbox/vercel/port_tools_test.go:TestPortToolsTemplateNameAbsentKeepsDerivedName	oldmap:named	
+4ead38acfa39	packages/sandbox-vercel/src/vercel-sandbox.test.ts	new Vercel sandbox sessions > ignores templateName when there is no template	missing			

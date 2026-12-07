@@ -1,0 +1,27 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+c3dbde62db7d	packages/harness-grok-build/src/grok-build-harness.test.ts	createGrokBuild > enforces the Grok Build ACP agent	missing			
+b0864bbec959	packages/harness-grok-build/src/grok-build-harness.test.ts	createGrokBuild > disables Claude and Cursor hook and MCP compatibility with auth %s	missing			
+df9ea844a2b8	packages/harness-grok-build/src/grok-build-harness.test.ts	createGrokBuild > forwards user-configurable settings	missing			
+958f37b12fd0	packages/harness-grok-build/src/grok-build-harness.test.ts	createGrokBuild > configures reasoning effort without a model override	missing			
+da24304717ab	packages/harness-grok-build/src/grok-build-harness.test.ts	createGrokBuild > delegates default model selection without a reasoning effort override	missing			
+a426819da7a3	packages/harness-grok-build/src/grok-build-harness.test.ts	createGrokBuild > classifies Grok Build MCP tool calls from ACP metadata	missing			
+6daec914856d	packages/harness-grok-build/src/grok-build-harness.test.ts	createGrokBuild > exposes a test version outside the bundle	missing			
+f5bfddb4a97c	packages/harness-grok-build/src/grok-build-harness.test.ts	createGrokBuild > returns the ACP harness without wrapping its lifecycle	missing			
+98ba9669c55f	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > creates the native read ask rule when configuration is absent	missing			
+e8a751af7f21	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > preserves native settings and permission rules	missing			
+8a2be94faf89	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > does not rewrite configuration that already asks for reads	missing			
+4c6ae70b9abd	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > is idempotent across repeated preparation calls	missing			
+230e9924a393	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > resolves native configuration at $expected	missing			
+523cd91f5dd3	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > rejects invalid configuration without overwriting it: %s	missing			
+b68ea142f295	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > preserves the original configuration when the %s operation fails	missing			
+63f9342b1f8c	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > propagates cancellation without writing configuration	missing			
+1d7350d768d0	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > cleans up a cancelled write without replacing configuration	missing			
+e7eedc19ee47	packages/harness-grok-build/src/grok-build-harness.test.ts	prepareSandbox > rejects failed configuration-directory resolution without writing files	missing			
+8670d5287cec	packages/harness-grok-build/src/grok-build-harness.test.ts	resolveHostToolCall > resolves the captured use_tool raw input %j	missing			
+f6a9431608ca	packages/harness-grok-build/src/grok-build-harness.test.ts	resolveHostToolCall > does not resolve a mismatched raw input: %j	missing			
+b620c8496034	packages/harness-grok-build/src/grok-build-question-tool.test.ts	grokBuildAskUserQuestions > translates the native request	missing			
+bd1291690de5	packages/harness-grok-build/src/grok-build-question-tool.test.ts	grokBuildAskUserQuestions > translates selected and freeform answers	missing			
+9718244da94e	packages/harness-grok-build/src/grok-build-subscription.test.ts	resolveGrokBuildSubscriptionEnvironment > does not read a subscription when Gateway auth is selected	missing			
+7d0a73fa9a99	packages/harness-grok-build/src/grok-build-subscription.test.ts	resolveGrokBuildSubscriptionEnvironment > prefers an environment API key	missing			
+4edfd727be52	packages/harness-grok-build/src/grok-build-subscription.test.ts	readGrokBuildSubscription > reads a fresh scope-keyed OAuth record	missing			
+bbbc2ad31f14	packages/harness-grok-build/src/grok-build-subscription.test.ts	readGrokBuildSubscription > discovers, refreshes, and persists an expiring record	missing			

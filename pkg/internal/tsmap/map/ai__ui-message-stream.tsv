@@ -1,0 +1,152 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+daf6647525eb	packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts	createSseStreamWithKeepAlive > should pass through the original stream when keepAliveMs is undefined	missing			
+163792ccef11	packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts	createSseStreamWithKeepAlive > should send an opening comment immediately and comments while the source is idle	missing			
+f4f6046ee1e6	packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts	createSseStreamWithKeepAlive > should retain one pending source read across many idle keep-alives	missing			
+d0cb8c4bca0e	packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts	createSseStreamWithKeepAlive > should reset the keep-alive timer after source activity	missing			
+525625d31773	packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts	createSseStreamWithKeepAlive > should preserve source chunks and completion	missing			
+296560b43685	packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts	createSseStreamWithKeepAlive > should cancel the source stream	missing			
+fdcb6922c023	packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts	createUIMessageStreamResponse > should create a Response with correct headers and encoded stream	missing			
+0a1eb27b7af6	packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts	createUIMessageStreamResponse > should send opening and keep-alive comments for an idle stream	covered	pkg/ai/ui_message_stream_test.go:TestPipeUIMessageStreamToResponseWithInit_KeepAlive	oldmap:named	
+59460eb9f7b9	packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts	createUIMessageStreamResponse > can respond with a stream created by toUIMessageStream	missing			
+26892d486fac	packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts	createUIMessageStreamResponse > should handle errors in the stream	missing			
+c0ae27a655db	packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts	createUIMessageStreamResponse > should call consumeSseStream with a teed stream	missing			
+b827349d770f	packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts	createUIMessageStreamResponse > should not block the response when consumeSseStream takes time	missing			
+56a353df2861	packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts	createUIMessageStreamResponse > should handle synchronous consumeSseStream	missing			
+e2dcc4fb6685	packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts	createUIMessageStreamResponse > should handle consumeSseStream errors gracefully	missing			
+d625b7fa917a	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should send data stream part and close the stream	missing			
+84a20aea7a46	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should forward a single stream with 2 elements	missing			
+758b5e03ab4b	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should cancel merged streams when the consumer cancels	missing			
+92eb01a188e3	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should send async message annotation and close the stream	missing			
+b1aa3ba5597d	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should forward elements from multiple streams and data parts	missing			
+7b43bc9e651b	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should add error parts when stream errors	missing			
+53e37eddc136	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should add error parts when execute throws	missing			
+b5f00b9f34e9	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should add error parts when execute throws with promise	missing			
+b7daa32cbd8f	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should handle reader acquisition errors without interrupting execute	missing			
+12025fa103eb	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should handle reader acquisition errors when merging after execute returns	missing			
+2b817e75668b	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should suppress error when writing to closed stream	missing			
+b9a3c548ac8f	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should support writing from delayed merged streams	missing			
+c73de8c6b492	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should handle onFinish without original messages	missing			
+c6bed12ac01b	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should handle onEnd without original messages	missing			
+90c009627df0	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should report consumer cancellation when the consumer cancels before an outcome is declared	missing			
+739909994e2d	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should handle onFinish with messages	missing			
+7fd8a261cb25	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should inject a messageId into the stream when originalMessages are provided	missing			
+7e08c8e399eb	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > should keep existing messageId from start chunk when originalMessages are provided	missing			
+6831cd65d8db	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > reports operation outcomes without inferring failure from error chunks	missing			
+df0d3e4740db	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > reports errors thrown by onError as failed exactly once	missing			
+24448db51ad7	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > reports invalid chunk processing as failed after completion was declared	missing			
+cf0bcd8310fa	packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts	createUIMessageStream > injects message IDs without mutating frozen start chunks	missing			
+38752af7c091	packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts	getResponseUIMessageId > should return undefined when originalMessages is null	missing			
+502f00c9a3af	packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts	getResponseUIMessageId > should return the last assistant message id when present	missing			
+46b3fb3b5cc4	packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts	getResponseUIMessageId > should generate new id when last message is not from assistant	missing			
+e19e6c554200	packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts	getResponseUIMessageId > should generate new id when messages array is empty	missing			
+3075480cea85	packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts	getResponseUIMessageId > should use the responseMessageId when it is a string	missing			
+be75c124cab5	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream pass-through without onFinish > should pass through stream chunks without processing when onFinish is not provided	missing			
+d2dc7cc17aeb	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream pass-through without onFinish > should inject messageId when not present in start chunk	missing			
+86d1318c03c7	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream processing with onFinish callback > should process stream and call onFinish with correct parameters	missing			
+33052f870bff	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream processing with onFinish callback > should prefer onEnd over deprecated onFinish	missing			
+dbe1fe54e4e3	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream processing with onFinish callback > should pass the stream owner outcome to onEnd	missing			
+898c623e6782	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream processing with onFinish callback > should report UI message processing failures before and after a declared outcome	missing			
+ab6bb7d49984	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream processing with onFinish callback > should inject message IDs without mutating frozen start chunks	missing			
+f1a17b8869ff	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream processing with onFinish callback > should handle empty original messages array	missing			
+4b3dce4ea847	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream processing with continuation scenario > should handle continuation when last message is assistant	missing			
+4cb1db540cae	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > stream processing with continuation scenario > should not treat user message as continuation	missing			
+d9bfec2053e9	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > abort scenarios > should set isAborted to true when abort chunk is encountered	missing			
+02beaba25fc0	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > abort scenarios > should pass through abort reason when provided	missing			
+33c176472cda	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > abort scenarios > should set isAborted to false when no abort chunk is encountered	missing			
+091b2a26c16b	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > abort scenarios > should handle abort chunk in pass-through mode without onFinish	missing			
+d77c9a2e8607	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > abort scenarios > should handle multiple abort chunks correctly	missing			
+99b1615e0835	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > abort scenarios > should report consumer cancellation when the reader is cancelled before an outcome is declared	missing			
+6f8a43b458c0	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > abort scenarios > should preserve a declared $status outcome when the reader is cancelled	missing			
+86556ea59c6d	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > abort scenarios > should prefer an observed abort over cancellation	missing			
+538e41bb6aea	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > onStepFinish callback > should call onStepEnd when finish-step chunk is encountered	missing			
+e47dc42093ec	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > onStepFinish callback > should prefer onStepEnd over deprecated onStepFinish	missing			
+f86edc8c1517	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > onStepFinish callback > should call onStepFinish when finish-step chunk is encountered	missing			
+bad43086a11c	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > onStepFinish callback > should call onStepFinish multiple times for multiple steps	missing			
+a8ad4dc1881d	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > onStepFinish callback > should call both onStepFinish and onFinish when both are provided	missing			
+09bbfa972794	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > onStepFinish callback > should handle onStepFinish errors by logging and continuing	missing			
+d6ab7a5aaff1	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > onStepFinish callback > should handle continuation scenario with onStepFinish	missing			
+36e9a4012692	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > onStepFinish callback > should provide deep-cloned messages in onStepFinish to prevent mutation	missing			
+769ca1bad023	packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts	handleUIMessageStreamFinish > onStepFinish callback > should not process stream when neither onFinish nor onStepFinish is provided	missing			
+0301715990cd	packages/ai/src/ui-message-stream/pipe-ui-message-stream-to-response.test.ts	pipeUIMessageStreamToResponse > should write to ServerResponse with correct headers and encoded stream	missing			
+89a4f3a423bf	packages/ai/src/ui-message-stream/pipe-ui-message-stream-to-response.test.ts	pipeUIMessageStreamToResponse > should write an opening comment when keep-alives are enabled	missing			
+5efb70296401	packages/ai/src/ui-message-stream/pipe-ui-message-stream-to-response.test.ts	pipeUIMessageStreamToResponse > should preserve multiple Set-Cookie headers with $name	missing			
+ef863e569eca	packages/ai/src/ui-message-stream/pipe-ui-message-stream-to-response.test.ts	pipeUIMessageStreamToResponse > should handle errors in the stream	missing			
+0fac9bb9affa	packages/ai/src/ui-message-stream/pipe-ui-message-stream-to-response.test.ts	pipeUIMessageStreamToResponse > can pipe a stream created by toUIMessageStream	missing			
+6a18012a1422	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > resumes raw text input after persistence (dynamic: %s)	missing			
+991b0411b958	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > keeps JSON parsing for interleaved calls with encoding %s	missing			
+033795ff7e37	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should discard a seeded assistant message when the stream starts with a different message id	missing			
+93455ca1faf2	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should preserve a seeded assistant message with $name	missing			
+aba04372e74c	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should continue a hydrated partial static tool call	missing			
+ce78ddf7351b	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should accept a hydrated partial static tool call without raw input	missing			
+1d6ac09080e8	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should return a ui message object stream for a basic input stream	missing			
+4ae15d9bad71	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should preserve tool parts when tool call ids repeat across steps	missing			
+ca84c0810f6e	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should preserve independent snapshots without cloning accumulated text	missing			
+8c1c7aa9ab9d	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should exclude accumulated text from structured cloning	missing			
+003ff3f6d72f	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should isolate nested snapshot values from other snapshots and inputs	missing			
+34406d2a8c86	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should throw an error when encountering an error UI stream part	missing			
+b339aa5533de	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should cancel the input stream when iteration exits early	missing			
+b6c117252b56	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts	readUIMessageStream > should cancel the input stream when its reader is cancelled	missing			
+db2a5d0c1187	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps text parts and preserves provider metadata	missing			
+f8fa04f7c98f	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps reasoning parts by default and suppresses them when disabled	missing			
+d8f7c6e8a699	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps files and suppresses reasoning files when reasoning is disabled	missing			
+2381d35c9fca	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps steering messages with text content	missing			
+df02704b078b	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > keeps provider options of steering message parts as provider metadata	missing			
+e9054b5c7c30	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps files in steering messages to ui file parts	missing			
+08ec9bd406b5	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > skips sources by default and sends them when enabled	missing			
+8d9aa98e5e28	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps custom and lifecycle parts	missing			
+bcc6ab6d22c9	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps tool input streaming parts	missing			
+e7d0a82cf7b4	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps valid and invalid tool call parts	missing			
+824094937a7d	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > preserves schema input for transformed tool approval requests	missing			
+1032ee75f118	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps tool result, tool error, tool denial, and approval parts	missing			
+d76951698792	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > maps error parts through onError	missing			
+f913dab4803b	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > masks error parts by default	missing			
+88471eeffc76	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > masks error parts when redactToolErrors is false	covered	pkg/ai/port_stream_ui_errors_test.go:TestPortStreamUIChunkMasksStreamErrors	oldmap:named	
+8eeca6c3c06f	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > error text of failed tool calls > $name	missing			
+56fcfbdd72aa	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > error text of failed tool calls > uses onError when the tool error cannot be serialized	missing			
+410dbb878788	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > error text of failed tool calls > uses onError for invalid tool calls of provider-executed tools	missing			
+ebe1c284a2c5	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > returns undefined for parts that do not produce UI message chunks	missing			
+13a6fb025a7b	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts	toUIMessageChunk > throws for unknown part types	missing			
+c14213a76624	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > includes finish-step metadata in the snapshot before forwarding the boundary	missing			
+7d873f1aa700	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > resolves the deprecated step callback alias (onStepEnd provided: %s)	missing			
+9552d4b00d2c	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > awaits the UI callback before delivering finish-step	missing			
+cdd6e94797d1	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > maps text and lifecycle parts to UI message chunks	missing			
+6446cbd68862	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > attaches the generated message id to the start chunk when provided	missing			
+a4a03ba759de	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > suppresses start/finish chunks when sendStart/sendFinish are false	missing			
+e12caf2d96c3	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > skips reasoning parts when sendReasoning is false	missing			
+4f85801316f4	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > routes error parts through onError	missing			
+d97544db6971	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > routes an invalid tool call through onError once	covered	pkg/ai/r91_stream_test.go:TestR91streamUIInvalidToolCallOnErrorOnce	oldmap:named	
+cc3d3005774a	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > forwards tool errors for valid tool calls	covered	pkg/ai/r91_stream_test.go:TestR91streamUIInvalidToolCallOnErrorOnce	oldmap:named	
+e40bb259dfd9	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > sends a $name that converts back to the tool result the model received	missing			
+05ec6c37d7d6	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > emits separate metadata chunks for non-lifecycle parts	missing			
+a299c9871848	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > injects generated message id and calls onFinish	missing			
+88449f8e04e4	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > calls onStepEnd with the accumulated UI message	missing			
+9cd0c9000634	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > calls onEnd when stream finishes	missing			
+836256e1f557	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > reports the source outcome to onEnd	missing			
+9a6a0d3be157	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > reports an errored source stream as failed exactly once	missing			
+63b9a9806d93	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > releases the source reader lock after completion	missing			
+350272c941db	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > releases the source reader lock after cancellation	missing			
+c364f8a4f8a2	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > does not let an earlier finish part hide a source stream failure	missing			
+87f0913f40cf	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > reports message metadata failures as failed exactly once	missing			
+000b9382ecd7	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > reports UI chunk conversion failures as failed exactly once	missing			
+b64221d9fbae	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > warns when a masked tool error is followed by reasoning from a later step	covered	pkg/ai/port_stream_ui_errors_test.go:TestPortStreamToolErrorTextMismatchWarning	title	
+19d2fc0cb9b9	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > warns once per stream	missing			
+7c7263f8f8bd	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > does not warn by default because the UI receives the text the model received	missing			
+2c99dcabab69	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > does not warn when a provided onError does not redact tool errors	covered	pkg/ai/port_stream_ui_errors_test.go:TestPortStreamToolErrorTextMismatchWarning	title	
+c0f9f9ad1670	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > warns when onError returns a text that differs from the text the model received	missing			
+61180d9247fa	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > does not warn when onError returns the text the model received	covered	pkg/ai/port_stream_ui_errors_test.go:TestPortStreamToolErrorTextMismatchWarning	oldmap:named	
+6a1fa15e0eac	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > does not warn when reasoning is not sent	covered	pkg/ai/port_stream_ui_errors_test.go:TestPortStreamToolErrorTextMismatchWarning	title	
+8e2e19fece22	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > does not warn when the reasoning precedes the tool error	covered	pkg/ai/port_stream_ui_errors_test.go:TestPortStreamToolErrorTextMismatchWarning	title	
+c7a5f1a5f88c	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > does not warn when the reasoning follows the tool error in the same step	covered	pkg/ai/port_stream_ui_errors_test.go:TestPortStreamToolErrorTextMismatchWarning	title	
+13270a6c04f0	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > warns when a masked tool error precedes the first step	covered	pkg/ai/port_stream_ui_errors_test.go:TestPortStreamToolErrorTextMismatchWarning	title	
+905258416da9	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > warns when a masked invalid tool call is followed by reasoning from a later step	covered	pkg/ai/port_stream_ui_errors_test.go:TestPortStreamToolErrorTextMismatchWarning	title	
+91b9b657def6	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > does not fail the stream when the tool error cannot be serialized	missing			
+a6fa7de90a03	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts	toUIMessageStream > tool error text mismatch warning > does not warn for provider-executed tool errors	missing			
+04d3f739c4f6	packages/ai/src/ui-message-stream/ui-message-chunks.test.ts	uiMessageChunkSchema > accepts interrupted finish chunks over SSE	missing			
+4d75ab0dac8c	packages/ai/src/ui-message-stream/ui-message-chunks.test.ts	uiMessageChunkSchema > returns UI message chunks	missing			
+a7741834f4fa	packages/ai/src/ui-message-stream/ui-message-chunks.test.ts	uiMessageChunkSchema > accepts reset-step chunks	missing			
+856e3bd3798a	packages/ai/src/ui-message-stream/ui-message-chunks.test.ts	uiMessageChunkSchema > accepts steering message chunks over SSE	missing			
+174c45a9a605	packages/ai/src/ui-message-stream/ui-message-chunks.test.ts	uiMessageChunkSchema > accepts known chunks with fields added by newer servers	missing			
+158f03fb9072	packages/ai/src/ui-message-stream/ui-message-chunks.test.ts	uiMessageChunkSchema > rejects chunk types unknown to the client	missing			
+962badc78bb8	packages/ai/src/ui-message-stream/ui-message-stream-cancellation.node.test.ts	UI message stream HTTP cancellation > reports consumer cancellation for the same-tick streamText race ($s)	missing			
+58c9762f5c03	packages/ai/src/ui-message-stream/ui-message-stream-cancellation.node.test.ts	UI message stream HTTP cancellation > reports consumer cancellation when abort and response cancellation happen in the same tick	missing			
+3aa78fd27c0f	packages/ai/src/ui-message-stream/ui-message-stream-cancellation.node.test.ts	UI message stream HTTP cancellation > reports an observed abort when consumeSseStream keeps the source flowing	missing			
