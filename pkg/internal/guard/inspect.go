@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
@@ -128,8 +127,10 @@ func (c *inspection[T]) run() {
 }
 
 // ErrorText is err.Error(), read through Inspect, cut to MaxErrorText bytes at a
-// character boundary and returned as valid UTF-8 (a bad byte becomes U+FFFD; the
-// cut text is a copy, it does not keep the caller's text alive); the
+// character boundary with a "[Output truncated: N characters omitted.]" marker
+// inside the bound (cycleguard.BoundText, as for a panic's text) and returned as
+// valid UTF-8 (a bad byte becomes U+FFFD; the cut text is a copy, it does not
+// keep the caller's text alive); the
 // fallback when err is nil or the read faulted or was abandoned. A text of an
 // error that is itself empty is returned as is (empty). It is for a site that
 // only picks a message or a log line: a decision uses Inspect and fails closed.
@@ -146,31 +147,15 @@ func ErrorText(ctx context.Context, what string, err error, fallback string) str
 
 func errorString(e error) string { return e.Error() }
 
+// cutText makes s valid UTF-8 (a bad byte becomes U+FFFD) and bounds it with
+// cycleguard.BoundText, the cut a recovered panic's text gets: a text over
+// MaxErrorText ends with the marker "[Output truncated: N characters
+// omitted.]", inside the bound, and is a copy.
 func cutText(s string) string {
-	orig := len(s)
-	s = cutAtRune(s, MaxErrorText)
-	v := strings.ToValidUTF8(s, "\uFFFD") // a bad byte becomes 3 bytes: cut again below
-	v = cutAtRune(v, MaxErrorText)
-	if orig > MaxErrorText {
-		return strings.Clone(v) // not the caller's (possibly huge) text
+	if len(s) <= MaxErrorText {
+		s = strings.ToValidUTF8(s, "\uFFFD") // a bad byte becomes 3 bytes: the bound is applied after
 	}
-	return v
-}
-
-// cutAtRune cuts s to at most n bytes without splitting a character (at most
-// utf8.UTFMax-1 bytes of a trailing partial character are dropped).
-func cutAtRune(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	s = s[:n]
-	for i := 0; i < utf8.UTFMax && len(s) > 0; i++ {
-		if r, size := utf8.DecodeLastRuneInString(s); r != utf8.RuneError || size != 1 {
-			break
-		}
-		s = s[:len(s)-1]
-	}
-	return s
+	return cycleguard.BoundText(s)
 }
 
 // ErrorIs is errors.Is(err, target), built on InspectWith (target is its arg).

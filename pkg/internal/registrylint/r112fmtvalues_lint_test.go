@@ -32,7 +32,14 @@ package registrylint
 // it): the text of a recovered panic is also unbounded (a 10 MB panic string
 // makes a 10 MB error message), so it must be made by cycleguard.PanicText, which
 // cuts it to cycleguard.MaxText. cycleguard.Sprint / Sprintf / Errorf / Fprintf
-// of a recovered value is reported like an unguarded fmt call. Every other such
+// of a recovered value is reported like an unguarded fmt call. The recovered value
+// is followed through a direct alias (v := r) and a type assertion
+// (e, ok := r.(error)) in the same function. It is NOT followed through: a helper
+// that takes the value (func str(r any) string { return cycleguard.Sprint(r) }),
+// a struct field built from it (x := w{r}; Sprint(x.v)), a value stored in a
+// struct and formatted by another method (libfx compilerPanic), or a log
+// attribute (slog.Error("x", "panic", r)); a site of that shape is found by
+// review (the table of recover sites in the platform reports). Every other such
 // call must be a row of fmtvalues.tsv:
 //
 //	file <TAB> function <TAB> reason
@@ -162,17 +169,32 @@ func fmtvaluesCycleguardFormat(call *ast.CallExpr) (string, bool) {
 	return "", false
 }
 
-// fmtvaluesRecovered returns the names in fd assigned from recover().
+// fmtvaluesRecovered returns the names in fd assigned from recover(), from such
+// a name (v := r) or from a type assertion on one (e, ok := r.(error)).
 func fmtvaluesRecovered(fd *ast.FuncDecl) map[string]bool {
 	t := map[string]bool{}
+	derived := func(e ast.Expr) bool {
+		if ta, ok := e.(*ast.TypeAssertExpr); ok {
+			e = ta.X
+		}
+		if id, ok := e.(*ast.Ident); ok {
+			return t[id.Name]
+		}
+		return fmtvaluesIsRecover(e)
+	}
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.AssignStmt:
 			for i, r := range x.Rhs {
-				if fmtvaluesIsRecover(r) && i < len(x.Lhs) {
+				if derived(r) && i < len(x.Lhs) {
 					if id, ok := x.Lhs[i].(*ast.Ident); ok {
 						t[id.Name] = true
 					}
+				}
+			}
+			if len(x.Rhs) == 1 && len(x.Lhs) == 2 && derived(x.Rhs[0]) {
+				if id, ok := x.Lhs[0].(*ast.Ident); ok {
+					t[id.Name] = true
 				}
 			}
 		case *ast.ValueSpec:
@@ -673,6 +695,17 @@ func m() string {
 	r := recover()
 	return cycleguard.PanicText(r)
 }
+func n1() string {
+	r := recover()
+	v := r
+	return cycleguard.Sprint(v)
+}
+func n2() string {
+	r := recover()
+	e, ok := r.(error)
+	_ = ok
+	return cycleguard.Sprint(e)
+}
 func i(n int, s string) string { return fmt.Sprintf("%d %s", n, s) }
 func j(v any) { switch x := v.(type) { case string: _ = fmt.Sprint(x) } }
 `
@@ -685,7 +718,7 @@ func j(v any) { switch x := v.(type) { case string: _ = fmt.Sprint(x) } }
 	for _, s := range fmtvaluesFile(fset, f, "p.go", fmtvaluesAnyFields([]*ast.File{f})) {
 		got[s.fn] = s.operand
 	}
-	want := map[string]string{"E.Error": "e.V", "a": "r", "b": "v", "c": "m[...]", "d": "x", "e": "args...", "g": "recover()", "k": "recover()", "k2": "r"}
+	want := map[string]string{"E.Error": "e.V", "a": "r", "b": "v", "c": "m[...]", "d": "x", "e": "args...", "g": "recover()", "k": "recover()", "k2": "r", "n1": "v", "n2": "e"}
 	for fn, op := range want {
 		if got[fn] != op {
 			t.Errorf("function %s: scanner reported operand %q, want %q", fn, got[fn], op)

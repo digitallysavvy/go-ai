@@ -208,3 +208,50 @@ func TestPanicTextFaultingMethodsStayBounded(t *testing.T) {
 type ptPanicErr struct{ msg string }
 
 func (e ptPanicErr) Error() string { panic(e.msg) }
+
+// The []byte path decides from the exact length of the text: around every
+// threshold (the old len/4 one, the bound, the kept prefix) and for every digit
+// width the text is the plain fmt text when it fits, else bounded with a marker
+// whose count is exact and never 0.
+func TestPanicTextBytesAroundEveryThreshold(t *testing.T) {
+	keep := MaxText - markerReserve
+	lens := map[int]bool{0: true, 1: true, 2: true}
+	for _, v := range []byte{0, 9, 10, 99, 100, 200, 255} {
+		w := len(strconv.Itoa(int(v))) + 1 // bytes per element with its separator
+		for _, edge := range []int{MaxText, keep, MaxText - 1, MaxText + 1} {
+			n := (edge - 1) / w
+			for d := -2; d <= 2; d++ {
+				lens[n+d] = true
+			}
+		}
+		for _, n := range []int{MaxText / 4, 16383, 16385} {
+			lens[n] = true
+			lens[n-1] = true
+			lens[n+1] = true
+		}
+		for n := range lens {
+			if n < 0 {
+				continue
+			}
+			b := make([]byte, n)
+			for i := range b {
+				b[i] = v
+			}
+			full := fmt.Sprint(b) //nolint:staticcheck // the numbers form
+			got := PanicText(b)
+			if len(full) <= MaxText {
+				if got != full {
+					t.Fatalf("v=%d n=%d: text of %d bytes changed (got %d bytes)", v, n, len(full), len(got))
+				}
+				continue
+			}
+			if len(got) > MaxText {
+				t.Fatalf("v=%d n=%d: %d bytes", v, n, len(got))
+			}
+			kept, omitted := ptSplitMarker(t, got)
+			if omitted == 0 || omitted != len(full)-len(kept) || !strings.HasPrefix(full, kept) {
+				t.Fatalf("v=%d n=%d: omitted %d, want %d", v, n, omitted, len(full)-len(kept))
+			}
+		}
+	}
+}

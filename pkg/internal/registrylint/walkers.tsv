@@ -478,3 +478,4 @@ pkg/internal/guard.core.runOne	decoded:not a walker: runs one call and starts th
 pkg/internal/guard.Fault.Error	guarded:cycleguard.BoundText	-	pkg/internal/guard:TestCanceledFaultErrorIsBounded	pkg/internal/guard/guard.go:117 (r120: the text of a Canceled fault's cause is cut to cycleguard.MaxText)
 pkg/internal/third_party/qjs.AnyToError	guarded:cycleguard.PanicText	-	pkg/internal/cycleguard:TestPanicTextEqualsBoundedSprint	pkg/internal/third_party/qjs/common.go:809 (r120: the text of a recovered value is PanicText, bounded)
 pkg/internal/third_party/qjs.newProxyErr	guarded:cycleguard.PanicText	-	pkg/internal/cycleguard:TestPanicTextEqualsBoundedSprint	pkg/internal/third_party/qjs/errors.go:129 (r120: the text of a recovered value is PanicText, bounded)
+pkg/internal/guard.cutText	guarded:cycleguard.BoundText	-	pkg/internal/guard:TestGuardErrorText	pkg/internal/guard/inspect.go:154 (r120: ErrorText is cut by cycleguard.BoundText, the cut of a panic text)

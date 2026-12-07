@@ -482,7 +482,9 @@ func TestGuardErrorText(t *testing.T) {
 	for _, pad := range []string{"", "a", "ab", "abc"} {
 		long := errors.New(pad + strings.Repeat("é€😀", MaxErrorText))
 		got := ErrorText(noCtx, "x", long, "fb")
-		if len(got) > MaxErrorText || len(got) < MaxErrorText-utf8.UTFMax || !utf8.ValidString(got) {
+		// the marker "\n[Output truncated: N characters omitted.]" is inside the bound
+		if len(got) > MaxErrorText || len(got) < MaxErrorText-64-utf8.UTFMax || !utf8.ValidString(got) ||
+			!strings.HasSuffix(got, " characters omitted.]") {
 			t.Errorf("pad %q: len=%d valid=%v", pad, len(got), utf8.ValidString(got))
 		}
 	}
@@ -629,7 +631,7 @@ func TestGuardAbandonedFaultDoesNotCallTheCause(t *testing.T) {
 func TestGuardErrorTextDoesNotPinTheCallersText(t *testing.T) {
 	big := strings.Repeat("x", 64<<20)
 	got := ErrorText(noCtx, "x", errors.New(big), "fb")
-	if len(got) != MaxErrorText {
+	if len(got) > MaxErrorText || len(got) < MaxErrorText-64 || !strings.HasSuffix(got, " characters omitted.]") {
 		t.Fatalf("len %d", len(got))
 	}
 	if unsafe.StringData(got) == unsafe.StringData(big) {

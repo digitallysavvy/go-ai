@@ -135,36 +135,43 @@ func methodText(f func() string) (s string, ok bool) {
 }
 
 // boundedBytes is BoundText(fmt.Sprint(b)) for a []byte, which fmt prints as
-// "[1 2 3]": the prefix is written number by number and the length of the rest
-// is counted without writing it.
+// "[1 2 3]": the exact length of that text is counted first (no allocation); a
+// text that fits is printed by fmt as is, a longer one is written only as far as
+// the bound needs, and the rest is counted, not written.
 func boundedBytes(b []byte) string {
-	if len(b) <= MaxText/4 { // at most 4 bytes per element: under the bound
+	total := 2 // the brackets
+	if len(b) > 0 {
+		total += len(b) - 1 // the separators
+	}
+	for _, x := range b {
+		switch {
+		case x < 10:
+			total++
+		case x < 100:
+			total += 2
+		default:
+			total += 3
+		}
+	}
+	if total <= MaxText {
 		return fmt.Sprint(b) //nolint:staticcheck // QF1010 is wrong here: fmt prints a []byte as numbers, string(b) would change the text
 	}
 	keep := MaxText - markerReserve
 	var sb strings.Builder
 	sb.Grow(MaxText)
 	sb.WriteByte('[')
-	total := 2 + len(b) - 1 // brackets and separators
 	var num [3]byte
 	for i, x := range b {
-		n := 3
-		if x < 10 {
-			n = 1
-		} else if x < 100 {
-			n = 2
+		if sb.Len() >= keep {
+			break
 		}
-		total += n
-		if sb.Len() < keep {
-			if i > 0 {
-				sb.WriteByte(' ')
-			}
-			sb.Write(strconv.AppendUint(num[:0], uint64(x), 10))
+		if i > 0 {
+			sb.WriteByte(' ')
 		}
+		sb.Write(strconv.AppendUint(num[:0], uint64(x), 10))
 	}
-	// cut at keep: all ASCII
 	s := sb.String()
-	if len(s) > keep {
+	if len(s) > keep { // ASCII: cut anywhere
 		s = s[:keep]
 	}
 	var out strings.Builder
