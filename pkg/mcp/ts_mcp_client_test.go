@@ -1588,19 +1588,22 @@ func TestTSMCPClientUsesOnErrorCallbackForTransportErrors(t *testing.T) {
 	reported := make(chan error, 4)
 	client := tsConnect(t, tr, MCPClientConfig{OnError: func(err error) { reported <- err }})
 	close(tr.trigger)
-	// Connection-lost behaviour is unchanged: later requests fail.
-	if _, err := client.CallTool(t.Context(), "mock-tool", nil); err == nil || err.Error() != "Connection closed" {
-		t.Fatalf("CallTool after the transport failed: err = %v", err)
-	}
-	// The error is reported before the connection is marked lost, so it is
-	// already queued here.
+	// The connection is marked lost BEFORE OnError runs (a blocking OnError
+	// must not stall pending calls), so once the report has arrived the loss
+	// is certain and a new call fails at once with the closed-client error
+	// (TS request() on a closed client). Before the report a call could see
+	// either that error or, if it was already waiting, "Connection closed";
+	// the test therefore waits for the report instead of racing the loop.
 	select {
 	case got := <-reported:
 		if got != boom {
 			t.Fatalf("OnError got %v, want the transport's error", got)
 		}
-	default:
+	case <-t.Context().Done():
 		t.Fatal("OnError was not called for the transport's Receive error")
+	}
+	if _, err := client.CallTool(t.Context(), "mock-tool", nil); err == nil || err.Error() != "Attempted to send a request from a closed client" {
+		t.Fatalf("CallTool after the transport failed: err = %v", err)
 	}
 	_ = client.Close()
 	select {
