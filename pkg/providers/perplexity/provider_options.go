@@ -2,7 +2,6 @@ package perplexity
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -248,11 +247,10 @@ func perplexityAgentPositiveIntField(raw map[string]interface{}, field string) (
 	if !ok || v == nil {
 		return nil, nil
 	}
-	f, ok := v.(float64)
-	if !ok || f != math.Trunc(f) || f <= 0 {
+	n, ok := providerutils.CoerceInt64(v)
+	if !ok || n <= 0 {
 		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a positive integer, got %s", cycleguard.Sprint(v)))
 	}
-	n := int64(f)
 	return &n, nil
 }
 
@@ -261,11 +259,10 @@ func perplexityAgentNonnegativeIntField(raw map[string]interface{}, field string
 	if !ok || v == nil {
 		return nil, nil
 	}
-	f, ok := v.(float64)
-	if !ok || f != math.Trunc(f) || f < 0 {
+	n, ok := providerutils.CoerceInt64(v)
+	if !ok || n < 0 {
 		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a nonnegative integer, got %s", cycleguard.Sprint(v)))
 	}
-	n := int64(f)
 	return &n, nil
 }
 
@@ -452,9 +449,9 @@ func validatePerplexityNativeToolFieldTypes(toolType string, tool map[string]int
 		return nil
 	}
 	isStr := func(v interface{}) bool { _, ok := v.(string); return ok }
-	isNum := func(v interface{}) bool { _, ok := v.(float64); return ok }
+	isNum := func(v interface{}) bool { _, ok := providerutils.CoerceFloat64(v); return ok }
 	isBool := func(v interface{}) bool { _, ok := v.(bool); return ok }
-	isPosInt := func(v interface{}) bool { f, ok := v.(float64); return ok && f > 0 && f == float64(int64(f)) }
+	isPosInt := func(v interface{}) bool { n, ok := providerutils.CoerceInt64(v); return ok && n > 0 }
 	isStrArr := func(v interface{}) bool {
 		arr, ok := v.([]interface{})
 		if !ok {

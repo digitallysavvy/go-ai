@@ -1267,8 +1267,7 @@ func validateXAIVideoStorageOptions(storage map[string]interface{}) error {
 		if !has {
 			return nil
 		}
-		f, isNumber := raw.(float64)
-		if !isNumber || f != math.Trunc(f) {
+		if _, isInt := providerutils.CoerceInt(raw); !isInt {
 			return fmt.Errorf("xai provider option storageOptions.publicUrl.expiresAfter must be an integer")
 		}
 		return nil
@@ -1287,11 +1286,10 @@ func publicURLObjectExpiresAfter(publicURL interface{}) (expiresAfter *int, ok b
 		if !present {
 			return nil, true
 		}
-		f, isFloat := raw.(float64)
-		if !isFloat {
+		i, isInt := providerutils.CoerceInt(raw)
+		if !isInt {
 			return nil, true
 		}
-		i := int(f)
 		return &i, true
 	case *XAIVideoPublicURLOptions:
 		return v.ExpiresAfter, true

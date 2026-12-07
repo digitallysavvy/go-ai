@@ -137,3 +137,61 @@ func TestCoerceInt_JSONRoundTrip(t *testing.T) {
 		t.Fatalf("CoerceInt(pollTimeoutMs) = (%d, %v), want (222, true)", timeout, ok)
 	}
 }
+
+func TestCoerceInt64(t *testing.T) {
+	tests := []struct {
+		name   string
+		in     interface{}
+		want   int64
+		wantOk bool
+	}{
+		{"int", int(42), 42, true},
+		{"int64", int64(1 << 40), 1 << 40, true},
+		{"uint64 max int64", uint64(math.MaxInt64), math.MaxInt64, true},
+		{"uint64 overflow", uint64(math.MaxInt64) + 1, 0, false},
+		{"float64 whole", float64(100), 100, true},
+		{"float64 fractional", float64(1.5), 0, false},
+		{"float64 NaN", math.NaN(), 0, false},
+		{"float64 Inf", math.Inf(1), 0, false},
+		{"json.Number int", json.Number("9007199254740993"), 9007199254740993, true},
+		{"json.Number fractional", json.Number("1.5"), 0, false},
+		{"string", "42", 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := CoerceInt64(tt.in)
+			if ok != tt.wantOk || got != tt.want {
+				t.Fatalf("CoerceInt64(%#v) = (%d, %v), want (%d, %v)", tt.in, got, ok, tt.want, tt.wantOk)
+			}
+		})
+	}
+}
+
+func TestCoerceFloat64(t *testing.T) {
+	tests := []struct {
+		name   string
+		in     interface{}
+		want   float64
+		wantOk bool
+	}{
+		{"float64", float64(0.5), 0.5, true},
+		{"float32", float32(0.5), 0.5, true},
+		{"int", int(2), 2, true},
+		{"int64", int64(-3), -3, true},
+		{"uint64", uint64(7), 7, true},
+		{"json.Number", json.Number("1.25"), 1.25, true},
+		{"NaN", math.NaN(), 0, false},
+		{"+Inf", math.Inf(1), 0, false},
+		{"-Inf", math.Inf(-1), 0, false},
+		{"json.Number NaN", json.Number("NaN"), 0, false},
+		{"string", "1.5", 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := CoerceFloat64(tt.in)
+			if ok != tt.wantOk || got != tt.want {
+				t.Fatalf("CoerceFloat64(%#v) = (%v, %v), want (%v, %v)", tt.in, got, ok, tt.want, tt.wantOk)
+			}
+		})
+	}
+}

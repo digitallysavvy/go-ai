@@ -435,11 +435,6 @@ func (m *VideoModel) getPollOptions(providerOpts map[string]interface{}) polling
 		// Go-typed option values (map[string]int, a typed struct) read like
 		// their JSON form, as in VideoStartStatusPollDefaults.
 		if repOpts, ok := providerutils.NormalizeOptionsJSON(providerOpts)["replicate"].(map[string]interface{}); ok {
-			// CoerceInt (not a bare `.(int)` assertion) because
-			// providerOpts commonly arrives via encoding/json.Unmarshal
-			// (a JSON config file, or a request body forwarded straight
-			// into ProviderOptions), which decodes JSON numbers as
-			// float64, not int.
 			if interval, ok := providerutils.CoerceInt(repOpts["pollIntervalMs"]); ok {
 				opts.PollIntervalMs = interval
 			}

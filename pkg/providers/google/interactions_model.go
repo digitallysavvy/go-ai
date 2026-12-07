@@ -807,9 +807,6 @@ func checkInteractionsOptionTypes(v map[string]interface{}) error {
 	}
 	if x, ok := v["pollingTimeoutMs"]; ok && x != nil {
 		n, isNum := numberToInt(x)
-		if f, isF := x.(float64); isNum && isF && f != float64(n) {
-			isNum = false
-		}
 		if !isNum || n <= 0 {
 			return fmt.Errorf("google.interactions: pollingTimeoutMs: expected a positive integer, received %s", cycleguard.Sprint(x))
 		}
@@ -1326,7 +1323,7 @@ func numberToInt(v interface{}) (int, bool) {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		return int(rv.Uint()), true
 	case reflect.Float32, reflect.Float64:
-		return int(rv.Float()), true
+		return providerutils.CoerceInt(rv.Float())
 	default:
 		return 0, false
 	}
