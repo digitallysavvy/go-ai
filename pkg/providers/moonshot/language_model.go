@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -1260,9 +1259,5 @@ func (s *moonshotStream) Err() error {
 // fractional value keeps its milliseconds (truncated) and 0 is the epoch. A
 // value outside the JS Date range is an Invalid Date in TS: no timestamp.
 func moonshotCreatedTimestamp(created float64) time.Time {
-	ms := created * 1000
-	if math.IsNaN(ms) || math.IsInf(ms, 0) || math.Abs(ms) > 8.64e15 {
-		return time.Time{}
-	}
-	return time.UnixMilli(int64(ms))
+	return providerutils.UnixSecondsTimestamp(created)
 }

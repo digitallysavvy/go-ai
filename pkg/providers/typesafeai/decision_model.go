@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"mime/multipart"
 	"net/http"
 	"sort"
@@ -545,22 +544,7 @@ type typesafeUsageWire struct {
 // typesafeTokenCount maps a usage count to the integral Go usage field:
 // truncated toward zero and clamped to the int range (the schema already
 // rejected a non-finite value).
-func typesafeTokenCount(v *float64) *int {
-	if v == nil {
-		return nil
-	}
-	f := math.Trunc(*v)
-	var n int
-	switch {
-	case f >= math.MaxInt:
-		n = math.MaxInt
-	case f <= math.MinInt:
-		n = math.MinInt
-	default:
-		n = int(f)
-	}
-	return &n
-}
+func typesafeTokenCount(v *float64) *int { return providerutils.TruncateTokenCount(v) }
 
 // DoEvaluate is the deprecated form of DoDecide.
 //

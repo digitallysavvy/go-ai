@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	stdhttp "net/http"
@@ -910,11 +909,7 @@ func anthropicBatchLineError(line []byte) error {
 // JSONParseError, keeps its SyntaxError as the cause instead of nesting a
 // second JSONParseError.
 func jsonParseFailure(text string, err error) *providererrors.JSONParseError {
-	var parseErr *providererrors.JSONParseError
-	if errors.As(err, &parseErr) {
-		return providererrors.NewJSONParseError(text, parseErr.Cause)
-	}
-	return providererrors.NewJSONParseError(text, err)
+	return providerutils.JSONParseFailure(text, err)
 }
 
 func (s *anthropicBatchResultsStream) convertResult(wire anthropicBatchResultLineWire) *provider.BatchV4ItemResult {

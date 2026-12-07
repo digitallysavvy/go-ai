@@ -14,6 +14,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/eventstream"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
@@ -334,11 +335,7 @@ func (s *bedrockConverseStream) Next() (*provider.StreamChunk, error) {
 // JSONParseError, keeps its SyntaxError as the cause instead of nesting a
 // second JSONParseError.
 func jsonParseFailure(text string, err error) *providererrors.JSONParseError {
-	var parseErr *providererrors.JSONParseError
-	if errors.As(err, &parseErr) {
-		return providererrors.NewJSONParseError(text, parseErr.Cause)
-	}
-	return providererrors.NewJSONParseError(text, err)
+	return providerutils.JSONParseFailure(text, err)
 }
 
 func (s *bedrockConverseStream) handleMetadata(metadata map[string]interface{}) {

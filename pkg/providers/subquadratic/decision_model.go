@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -385,22 +384,7 @@ func fileDataType(file *types.FileContent) types.FileDataType {
 
 // tokenCount maps a usage count to the integral Go usage field: truncated
 // toward zero and clamped to the int range.
-func tokenCount(v *float64) *int {
-	if v == nil {
-		return nil
-	}
-	f := math.Trunc(*v)
-	var n int
-	switch {
-	case f >= math.MaxInt:
-		n = math.MaxInt
-	case f <= math.MinInt:
-		n = math.MinInt
-	default:
-		n = int(f)
-	}
-	return &n
-}
+func tokenCount(v *float64) *int { return providerutils.TruncateTokenCount(v) }
 
 // subquadraticDecisionResponse is the decoded successful response (validated
 // by decisionResponseNode first).

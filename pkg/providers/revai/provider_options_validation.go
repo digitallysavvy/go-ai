@@ -1,8 +1,6 @@
 package revai
 
 import (
-	"reflect"
-
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -74,13 +72,4 @@ func validateOptions(providerOptions map[string]interface{}) error {
 
 // revaiOptionIsNil reports whether a provider option value is nil, typed or
 // not (typed nil pointer, nil map, nil slice): TS undefined.
-func revaiOptionIsNil(v interface{}) bool {
-	if v == nil {
-		return true
-	}
-	switch rv := reflect.ValueOf(v); rv.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
-		return rv.IsNil()
-	}
-	return false
-}
+func revaiOptionIsNil(v interface{}) bool { return providerutils.IsNilOption(v) }

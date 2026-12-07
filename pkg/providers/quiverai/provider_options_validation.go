@@ -2,7 +2,6 @@ package quiverai
 
 import (
 	"fmt"
-	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -77,13 +76,4 @@ func validateImageOptions(providerOptions map[string]interface{}) error {
 	return err
 }
 
-func quiverOptionIsNil(v interface{}) bool {
-	if v == nil {
-		return true
-	}
-	switch rv := reflect.ValueOf(v); rv.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
-		return rv.IsNil()
-	}
-	return false
-}
+func quiverOptionIsNil(v interface{}) bool { return providerutils.IsNilOption(v) }

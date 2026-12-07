@@ -3,12 +3,11 @@ package elevenlabs
 import (
 	"encoding/json"
 	"errors"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
-	"reflect"
 	"unicode/utf16"
 
 	providerrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // TranscriptionModelOptions contains ElevenLabs-specific transcription
@@ -267,16 +266,7 @@ var elevenLabsTranscriptionStreamingKeys = []string{"commitStrategy", "enableLog
 
 // isAbsentOption reports whether an option value is undefined for TS: nil,
 // a typed nil pointer, or a nil map or slice.
-func isAbsentOption(v interface{}) bool {
-	if v == nil {
-		return true
-	}
-	switch rv := reflect.ValueOf(v); rv.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
-		return rv.IsNil()
-	}
-	return false
-}
+func isAbsentOption(v interface{}) bool { return providerutils.IsNilOption(v) }
 
 // transcriptionOptionsObject returns providerOptions["elevenlabs"] as a JSON
 // object (a typed option struct is read through its json tags, the TS keys).

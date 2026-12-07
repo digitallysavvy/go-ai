@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -395,22 +394,7 @@ func liquidFileDataURL(part provider.DecisionStatePart) (string, string, error) 
 
 // liquidTokenCount maps a usage count to the integral Go usage field:
 // truncated toward zero and clamped to the int range.
-func liquidTokenCount(v *float64) *int {
-	if v == nil {
-		return nil
-	}
-	f := math.Trunc(*v)
-	var n int
-	switch {
-	case f >= math.MaxInt:
-		n = math.MaxInt
-	case f <= math.MinInt:
-		n = math.MinInt
-	default:
-		n = int(f)
-	}
-	return &n
-}
+func liquidTokenCount(v *float64) *int { return providerutils.TruncateTokenCount(v) }
 
 // liquidDecisionResponse is the decoded successful response (validated by
 // liquidResponseNode first).

@@ -154,21 +154,11 @@ func invalidVertexVideoOptionsFor(key string, cause error) error {
 }
 
 func vertexVideoGetFirstFrameImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeFirstFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoFirstFrameImage(opts)
 }
 
 func vertexVideoGetLastFrameImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeLastFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoLastFrameImage(opts)
 }
 
 func vertexVideoResolveStartImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {

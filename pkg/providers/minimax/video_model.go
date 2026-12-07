@@ -830,22 +830,12 @@ var minimaxVideoBodyOrder = map[string][]string{
 
 // minimaxGetFirstFrame returns the frameImages first_frame entry, if any.
 func minimaxGetFirstFrame(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeFirstFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoFirstFrameImage(opts)
 }
 
 // minimaxGetLastFrame returns the frameImages last_frame entry, if any.
 func minimaxGetLastFrame(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeLastFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoLastFrameImage(opts)
 }
 
 // minimaxTopLevelMediaType returns the part of a MIME type before the "/",
