@@ -23,6 +23,9 @@ package registrylint
 //     whose name is not a declared method of the type creates no edge, so
 //     Next(ctx) elsewhere does not get an edge to Next() by name, and a stream
 //     that embeds an interface (delegation) is not recursion;
+//   - x may be parenthesised or dereferenced: (s).Next(), (*s).Next(); a method
+//     expression T.Next(s) / (*T).Next(s) naming the receiver's own type is an
+//     edge too;
 //   - x.inner.Next() (a field of the receiver) is delegation to another value
 //     and is never an edge;
 //   - synchronous closures count: func(){...}() and defer func(){...}() run in
@@ -83,13 +86,14 @@ func rlNewMethod(fset *token.FileSet, rel string, d *ast.FuncDecl) *rlMethod {
 	if len(names) == 0 || names[0].Name == "_" {
 		return m
 	}
-	w := &rlCallWalker{fset: fset, recv: map[string]bool{names[0].Name: true}, lits: map[string]*ast.FuncLit{}, active: map[*ast.FuncLit]bool{}}
+	w := &rlCallWalker{typ: rlRecvName(d.Recv.List[0].Type), fset: fset, recv: map[string]bool{names[0].Name: true}, lits: map[string]*ast.FuncLit{}, active: map[*ast.FuncLit]bool{}}
 	w.walk(d.Body)
 	m.calls = w.edges
 	return m
 }
 
 type rlCallWalker struct {
+	typ    string // the receiver's type name: T.m and (*T).m are method expressions
 	fset   *token.FileSet
 	recv   map[string]bool // identifiers that denote the receiver in the current scope
 	lits   map[string]*ast.FuncLit
@@ -127,9 +131,30 @@ func (w *rlCallWalker) scoped(n ast.Node, shadow ...string) {
 	w.recv = saved
 }
 
+// rlUnwrap strips parentheses and dereferences: (s), (*s), (*S).
+func rlUnwrap(e ast.Expr) ast.Expr {
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.StarExpr:
+			e = x.X
+		default:
+			return e
+		}
+	}
+}
+
 func (w *rlCallWalker) isRecv(e ast.Expr) bool {
-	id, ok := e.(*ast.Ident)
+	id, ok := rlUnwrap(e).(*ast.Ident)
 	return ok && w.recv[id.Name]
+}
+
+// isTypeName reports T or (*T) naming the receiver's own type (a method
+// expression T.m / (*T).m, whose first argument is the receiver).
+func (w *rlCallWalker) isTypeName(e ast.Expr) bool {
+	id, ok := rlUnwrap(e).(*ast.Ident)
+	return ok && id.Name == w.typ && !w.recv[id.Name]
 }
 
 // bind records names defined or assigned from values (alias of the receiver,
@@ -227,7 +252,7 @@ func (w *rlCallWalker) visit(n ast.Node) bool {
 				w.runLit(lit)
 			}
 		case *ast.SelectorExpr:
-			if w.isRecv(f.X) {
+			if w.isRecv(f.X) || w.isTypeName(f.X) {
 				w.edges = append(w.edges, rlCallEdge{name: f.Sel.Name, line: w.fset.Position(x.Pos()).Line})
 			}
 		}
@@ -236,7 +261,7 @@ func (w *rlCallWalker) visit(n ast.Node) bool {
 		}
 		if _, ok := x.Fun.(*ast.FuncLit); !ok {
 			if _, ok := x.Fun.(*ast.Ident); !ok {
-				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && !w.isRecv(sel.X) {
+				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && !w.isRecv(sel.X) && !w.isTypeName(sel.X) {
 					w.walk(sel.X) // a call inside the operand: g(s.Next()).m()
 				}
 			}
@@ -376,6 +401,15 @@ func (s *S) g() (*chunk, error) { return s.Next() }`, []string{"Next -> h -> g -
 		{"different receiver spelling", `type S struct{}
 func (s *S) Next() (*chunk, error) { return s.h() }
 func (x *S) h() (*chunk, error) { return x.Next() }`, []string{"Next -> h -> Next"}},
+		{"method expression", `type S struct{}
+func (s *S) Next() (*chunk, error) { return (*S).Next(s) }`, []string{"Next -> Next"}},
+		{"method expression through a helper", `type S struct{}
+func (s *S) Next() (*chunk, error) { return S.h(*s) }
+func (s S) h() (*chunk, error) { return s.Next() }`, []string{"Next -> h -> Next"}},
+		{"parenthesised receiver", `type S struct{}
+func (s *S) Next() (*chunk, error) { return (s).Next() }`, []string{"Next -> Next"}},
+		{"dereferenced receiver", `type S struct{}
+func (s *S) Next() (*chunk, error) { return (*s).Next() }`, []string{"Next -> Next"}},
 		{"alias of the receiver", `type S struct{}
 func (s *S) Next() (*chunk, error) { t := s; return t.Next() }`, []string{"Next -> Next"}},
 		{"embedded struct helper", `type Base struct{ n int }
