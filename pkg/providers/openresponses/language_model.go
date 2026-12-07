@@ -892,7 +892,7 @@ func (m *LanguageModel) convertResponse(response OpenResponsesResponse) (*types.
 
 			var args map[string]interface{}
 			if item.Arguments != "" {
-				_ = json.Unmarshal([]byte(item.Arguments), &args) //nolint:errcheck
+				_ = json.Unmarshal([]byte(item.Arguments), &args)
 			}
 
 			toolCalls = append(toolCalls, types.ToolCall{
@@ -908,7 +908,7 @@ func (m *LanguageModel) convertResponse(response OpenResponsesResponse) (*types.
 			// literal for RawArguments/ContentPart.Input, distinct from
 			// Arguments (a synthetic {"input": ...} map used only internally).
 			hasToolCalls = true
-			rawArgs, _ := json.Marshal(item.Input) //nolint:errcheck
+			rawArgs, _ := json.Marshal(item.Input)
 			toolCalls = append(toolCalls, types.ToolCall{
 				ID:               item.CallID,
 				ToolName:         item.Name,
@@ -1353,7 +1353,7 @@ func (s *openResponsesStream) handleStreamEvent(event *StreamEvent) (*provider.S
 			}
 			var args map[string]interface{}
 			if argsJSON != "" {
-				_ = json.Unmarshal([]byte(argsJSON), &args) //nolint:errcheck
+				_ = json.Unmarshal([]byte(argsJSON), &args)
 			}
 			return &provider.StreamChunk{
 				Type: provider.ChunkTypeToolCall,
@@ -1387,7 +1387,7 @@ func (s *openResponsesStream) handleStreamEvent(event *StreamEvent) (*provider.S
 				}
 			}
 			delete(s.customToolCallsByItemID, event.Item.ID)
-			rawArgs, _ := json.Marshal(input) //nolint:errcheck
+			rawArgs, _ := json.Marshal(input)
 			// TS enqueues tool-input-end then tool-call as two separate parts;
 			// queue the tool-call chunk for the next Next() call and return
 			// tool-input-end first, mirroring that ordering.

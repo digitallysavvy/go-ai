@@ -77,7 +77,7 @@ func wrapPerToolApproval(value types.ToolApprovalValue, fallback types.ToolAppro
 			return orFallback(fn(opts))
 		})
 	case types.ToolApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
-		return types.ToolApprovalFunc(func(toolCall types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck
+		return types.ToolApprovalFunc(func(toolCall types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck // wrapping deprecated ToolApprovalFunc for compatibility
 			return orFallback(fn(toolCall, tools, messages, runtimeCtx, toolsCtx))
 		})
 	default:

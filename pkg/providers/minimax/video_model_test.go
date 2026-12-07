@@ -44,7 +44,7 @@ func newMinimaxTestServer(t *testing.T, taskID string, statusResponses []string)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v2/video_generation", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck
+		_ = json.NewDecoder(r.Body).Decode(&body)
 		bodies = append(bodies, body)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprintf(w, `{"task_id": %q}`, taskID)

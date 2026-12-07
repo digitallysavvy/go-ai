@@ -746,7 +746,7 @@ func (a *Agent) ExecuteWithMessages(ctx context.Context, messages []types.Messag
 		// TotalUsage to the real cross-step/server-overridden total, unlike
 		// pkg/ai's own GenerateTextResult construction where the two are
 		// always equal.
-		Usage:    result.TotalUsage, //nolint:staticcheck
+		Usage:    result.TotalUsage, //nolint:staticcheck // populating deprecated compatibility field
 		Warnings: result.Warnings,
 	}, nil
 }
@@ -769,8 +769,8 @@ func streamResultToGenerateResult(r *ai.StreamTextResult) *ai.GenerateTextResult
 		// FinalStep.Reasoning/FinalStep.ReasoningText, set here for callers
 		// still reading the old top-level fields (mirrors generate.go's own
 		// GenerateTextResult population).
-		Reasoning:          finalStep.Reasoning,     //nolint:staticcheck
-		ReasoningText:      finalStep.ReasoningText, //nolint:staticcheck
+		Reasoning:          finalStep.Reasoning,     //nolint:staticcheck // populating deprecated compatibility field
+		ReasoningText:      finalStep.ReasoningText, //nolint:staticcheck // populating deprecated compatibility field
 		ToolCalls:          r.ToolCalls(),
 		StaticToolCalls:    r.StaticToolCalls(),
 		DynamicToolCalls:   r.DynamicToolCalls(),
@@ -789,7 +789,7 @@ func streamResultToGenerateResult(r *ai.StreamTextResult) *ai.GenerateTextResult
 		// also-deprecated r.TotalUsage(), its pure alias) is used as the
 		// source value here.
 		Usage:            finalStep.Usage,
-		TotalUsage:       r.Usage(), //nolint:staticcheck
+		TotalUsage:       r.Usage(), //nolint:staticcheck // populating deprecated compatibility field
 		Warnings:         r.Warnings(),
 		Sources:          r.Sources(),
 		Files:            r.Files(),

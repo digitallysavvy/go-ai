@@ -210,7 +210,7 @@ data: {"type":"heartbeat","timestamp":1234567891}
 
 				// Write any pre-result SSE events
 				for _, ev := range tt.sseEvents {
-					_, _ = fmt.Fprint(w, ev) //nolint:errcheck
+					_, _ = fmt.Fprint(w, ev)
 					if f, ok := w.(http.Flusher); ok {
 						f.Flush()
 					}
@@ -218,7 +218,7 @@ data: {"type":"heartbeat","timestamp":1234567891}
 
 				// Write the result/error event
 				if tt.resultEvent != "" {
-					_, _ = fmt.Fprintf(w, "data: %s\n\n", tt.resultEvent) //nolint:errcheck
+					_, _ = fmt.Fprintf(w, "data: %s\n\n", tt.resultEvent)
 					if f, ok := w.(http.Flusher); ok {
 						f.Flush()
 					}
@@ -275,7 +275,7 @@ func TestVideoModel_DoGenerate_SSE_ContextCancellation(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 
 		// Send one heartbeat
-		_, _ = fmt.Fprint(w, "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"timestamp\":1234}\n\n") //nolint:errcheck
+		_, _ = fmt.Fprint(w, "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"timestamp\":1234}\n\n")
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}
@@ -330,7 +330,7 @@ func TestVideoModel_DoGenerate_SSE_StreamEndedWithoutCompletion(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
 		// Send only heartbeats then close without result
-		_, _ = fmt.Fprint(w, "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"timestamp\":1234}\n\n") //nolint:errcheck
+		_, _ = fmt.Fprint(w, "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"timestamp\":1234}\n\n")
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}
@@ -362,7 +362,7 @@ func TestVideoModel_DoGenerate_Timeout(t *testing.T) {
 		time.Sleep(2 * time.Second)
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprintf(w, "data: %s\n\n", `{"type":"result","videos":[{"type":"url","url":"https://example.com/video.mp4","mediaType":"video/mp4"}]}`) //nolint:errcheck
+		_, _ = fmt.Fprintf(w, "data: %s\n\n", `{"type":"result","videos":[{"type":"url","url":"https://example.com/video.mp4","mediaType":"video/mp4"}]}`)
 	}))
 	defer server.Close()
 
@@ -404,7 +404,7 @@ func TestVideoModel_DoGenerate_AcceptHeader(t *testing.T) {
 		capturedAccept = r.Header.Get("Accept")
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprintf(w, "data: %s\n\n", `{"type":"result","videos":[{"type":"url","url":"https://example.com/video.mp4","mediaType":"video/mp4"}]}`) //nolint:errcheck
+		_, _ = fmt.Fprintf(w, "data: %s\n\n", `{"type":"result","videos":[{"type":"url","url":"https://example.com/video.mp4","mediaType":"video/mp4"}]}`)
 	}))
 	defer server.Close()
 

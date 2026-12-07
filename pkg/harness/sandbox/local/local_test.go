@@ -87,7 +87,7 @@ func TestPortsAndEndpoints(t *testing.T) {
 	}
 	// Verifies the deprecated GetPortURL still works for callers not yet
 	// migrated to GetPortEndpoint.
-	url, _ := s.GetPortURL(ctx, harness.PortEndpointOptions{Port: 4000}) //nolint:staticcheck
+	url, _ := s.GetPortURL(ctx, harness.PortEndpointOptions{Port: 4000}) //nolint:staticcheck // exercising deprecated GetPortURL
 	if url != "http://127.0.0.1:4000" {
 		t.Fatal(url)
 	}

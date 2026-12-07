@@ -3130,7 +3130,7 @@ func enrichStreamedToolResultForModelOutput(ctx context.Context, result types.To
 		Output:     result.Result,
 		// Result is a deprecated alias of Output, kept for ToModelOutput
 		// implementations still reading it.
-		Result:   result.Result, //nolint:staticcheck
+		Result:   result.Result, //nolint:staticcheck // populating deprecated Result alias
 		ToolCall: &toolCall,
 		Usage:    usage,
 	})

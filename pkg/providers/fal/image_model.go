@@ -127,7 +127,7 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions) map[s
 
 	if opts.Size != "" {
 		var width, height int
-		_, _ = fmt.Sscanf(opts.Size, "%dx%d", &width, &height) //nolint:errcheck
+		_, _ = fmt.Sscanf(opts.Size, "%dx%d", &width, &height)
 		if width > 0 {
 			body["image_size"] = map[string]interface{}{
 				"width":  width,

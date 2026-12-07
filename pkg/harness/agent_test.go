@@ -379,7 +379,7 @@ func TestAgent_SimpleTextTurn(t *testing.T) {
 	// Verifies the harness-constructed GenerateTextResult's TotalUsage
 	// (not Usage, which this package sets to only the final step's usage;
 	// see streamResultToGenerateResult) carries the FinishPart's usage.
-	if got := *result.TotalUsage.TotalTokens; got != 8 { //nolint:staticcheck
+	if got := *result.TotalUsage.TotalTokens; got != 8 { //nolint:staticcheck // asserting deprecated TotalUsage alias
 		t.Fatalf("TotalUsage.TotalTokens = %d, want 8", got)
 	}
 	// Turn should be idle (finished) afterward.
@@ -418,7 +418,7 @@ func TestAgent_TotalUsageOverridesLocalSum(t *testing.T) {
 	// Verifies the harness-constructed GenerateTextResult's TotalUsage
 	// (not Usage, which this package sets to only the final step's usage;
 	// see streamResultToGenerateResult) carries the bridge's override.
-	if got := *result.TotalUsage.TotalTokens; got != 100 { //nolint:staticcheck
+	if got := *result.TotalUsage.TotalTokens; got != 100 { //nolint:staticcheck // asserting deprecated TotalUsage alias
 		t.Fatalf("TotalUsage.TotalTokens = %d, want 100 (overridden, not summed to 4)", got)
 	}
 }

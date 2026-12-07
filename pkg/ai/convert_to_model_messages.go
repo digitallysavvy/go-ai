@@ -431,7 +431,7 @@ func createUIToolModelOutput(ctx context.Context, toolCallID string, input, outp
 			Output:     output,
 			// Result is a deprecated alias of Output, kept for
 			// ToModelOutput implementations still reading it.
-			Result: output, //nolint:staticcheck
+			Result: output, //nolint:staticcheck // populating deprecated Result alias
 		})
 	}
 	if s, ok := output.(string); ok {

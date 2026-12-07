@@ -594,7 +594,7 @@ func (m *LanguageModel) convertResponse(response openAIResponse) *types.Generate
 			result.ToolCalls = make([]types.ToolCall, len(choice.Message.ToolCalls))
 			for i, tc := range choice.Message.ToolCalls {
 				var args map[string]interface{}
-				_ = json.Unmarshal([]byte(tc.Function.Arguments), &args) //nolint:errcheck
+				_ = json.Unmarshal([]byte(tc.Function.Arguments), &args)
 
 				result.ToolCalls[i] = types.ToolCall{
 					ID:        tc.ID,

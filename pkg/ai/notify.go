@@ -77,7 +77,7 @@ func safeInvoke(fn func()) {
 // requested) rather than propagating.
 func safeInvokeBool(fn func() bool) (result bool) {
 	defer func() {
-		if recover() != nil { //nolint:errcheck // intentionally ignore panic value
+		if recover() != nil {
 			result = false
 		}
 	}()
