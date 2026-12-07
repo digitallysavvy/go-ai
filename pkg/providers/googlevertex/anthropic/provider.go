@@ -192,6 +192,9 @@ func (p *GoogleVertexAnthropicProvider) RerankingModel(modelID string) (provider
 
 func (p *GoogleVertexAnthropicProvider) baseURL() (string, error) {
 	if p.options.BaseURL != "" {
+		if err := providerutils.CheckBaseURL(p.options.BaseURL); err != nil {
+			return "", err
+		}
 		return strings.TrimSuffix(p.options.BaseURL, "/"), nil
 	}
 

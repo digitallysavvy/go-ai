@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -209,6 +210,10 @@ type sweepRecord struct{ host, line, text string }
 type sweepRecorder struct {
 	mu   sync.Mutex
 	reqs []sweepRecord
+	// refuseUnaddressable makes the recorder behave like the real transport for a
+	// request it cannot address (an unsupported scheme or no host): an error, and
+	// nothing is recorded (nothing would have been sent).
+	refuseUnaddressable bool
 }
 
 func (r *sweepRecorder) add(host, line, text string) {
@@ -236,6 +241,16 @@ func sweepRequestText(method, rawURL string, h http.Header, body io.Reader) stri
 }
 
 func (r *sweepRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	if r.refuseUnaddressable {
+		switch {
+		case req.URL == nil:
+			return nil, errors.New("http: nil Request.URL")
+		case req.URL.Scheme != "http" && req.URL.Scheme != "https":
+			return nil, fmt.Errorf("unsupported protocol scheme %q", req.URL.Scheme)
+		case req.URL.Host == "":
+			return nil, errors.New("http: no Host in request URL")
+		}
+	}
 	r.add(req.URL.Host, req.Method+" "+req.URL.String(), sweepRequestText(req.Method, req.URL.String(), req.Header, req.Body))
 	body := `{}`
 	if strings.Contains(req.URL.Host, "oauth2.googleapis.com") {
@@ -796,7 +811,36 @@ func sweepWithStoredCredential(cfg map[string]interface{}) map[string]interface{
 	}
 	out["headers"] = map[string]interface{}{"api-key": fx, "x-api-key": fx, "Authorization": "Bearer " + fx}
 	out["Headers"] = out["headers"]
-	out["apiKey"], out["APIKey"], out["authToken"] = fx, fx, fx
+	out["apiKey"], out["APIKey"] = fx, fx
+	return out
+}
+
+// sweepWithStoredToken is the same with the credential in the bearer-token field
+// (a config that names both an apiKey and an authToken is a configuration
+// error of the Anthropic base, so the two forms are separate variants).
+func sweepWithStoredToken(cfg map[string]interface{}) map[string]interface{} {
+	out := sweepWithStoredCredential(cfg)
+	delete(out, "apiKey")
+	delete(out, "APIKey")
+	out["authToken"] = sweepFixture(sweepStoredCredential)
+	return out
+}
+
+// sweepHostileValues are region / resource / project / location / workspace values
+// a stored config can carry that would, spliced into an endpoint template
+// unvalidated, move the host ("#", "/", "@" and a dot end the host part).
+var sweepHostileValues = []string{"sweep-evil.test#", "sweep-evil.test/", "x@sweep-evil.test", "a.sweep-evil.test", "sweep-evil.test:1#", "x.sweep-evil.test?"}
+
+// sweepWithHostileParts replaces the endpoint-part fields of a config (without a
+// base URL) by one hostile value.
+func sweepWithHostileParts(cfg map[string]interface{}, v string) map[string]interface{} {
+	out := sweepWithoutBaseURL(cfg)
+	if out == nil {
+		out = map[string]interface{}{}
+	}
+	for _, k := range []string{"region", "Region", "project", "location", "resourceName", "workspaceID", "accountID", "accountId"} {
+		out[k] = v
+	}
 	return out
 }
 
@@ -808,7 +852,7 @@ var sweepNoCredential = map[string]string{
 	"language/azure.completion": sweepAzureNoCred,
 }
 
-const sweepAzureNoCred = "the Azure deserialisers restore an OpenAI-client model whose credential lives only in the stored headers, which the serialised form redacts: a model restored from its own serialised config is unauthenticated by design (documented in the Azure serialization notes), so its request carries no key"
+const sweepAzureNoCred = "the Azure credential is never in Config.Headers: it lives in the provider's headers function (HeadersFuncCtx: api-key or a token provider), which is not serialisable, so the serialised config carries no credential at all; a model restored from its own serialised config is unauthenticated by design (documented in the Azure serialization notes) and its request carries no key"
 
 // sweepExtraHosts are hosts a provider legitimately sends its own credential to
 // that its package does not spell out (a host from a shared package), by
@@ -817,14 +861,34 @@ var sweepExtraHosts = map[string][]string{}
 
 var (
 	sweepHostRe     = regexp.MustCompile(`(?i)(?:https?|wss?)://(?:[^/@"\s]*@)?([A-Za-z0-9%.\-]+)`)
+	sweepHostNameRe = regexp.MustCompile(`(?i)(url|host|endpoint|domain)`)
+	sweepDocsNameRe = regexp.MustCompile(`(?i)(docs?|link|help)`) // a documentation link is not an API host
+	sweepTemplateRe = regexp.MustCompile(`^(?:https?|wss?)://[^\s/]+%s[^\s]*$`)
 	sweepBareHostRe = regexp.MustCompile(`(?i)^([A-Za-z0-9%\-]+\.)+(com|ai|io|dev|net|aws|app|cloud|org|co|so|me|cn|run|tech|xyz)(:\d+)?$`)
 	sweepHostIdx    struct {
 		once sync.Once
 		m    map[string][]*regexp.Regexp // provider directory -> its hosts
+		raw  map[string][]string         // the same hosts as text, for the log
 		dirs []string
 		err  error
 	}
 )
+
+// sweepIsAPIHostName is false for a name that is never an API host: an IP
+// literal (the instance metadata service) and a reserved placeholder name
+// (.invalid, .test, .example, .localhost: RFC 2606 / 6761).
+func sweepIsAPIHostName(h string) bool {
+	h = strings.ToLower(strings.SplitN(h, ":", 2)[0])
+	if net.ParseIP(h) != nil {
+		return false
+	}
+	for _, tld := range []string{".invalid", ".test", ".example", ".localhost"} {
+		if strings.HasSuffix(h, tld) {
+			return false
+		}
+	}
+	return true
+}
 
 // sweepHostsOfDir reads the host literals of the non-test Go files of a provider
 // directory and everything below it.
@@ -853,20 +917,72 @@ func sweepBuildHostIndex() {
 			if err != nil {
 				return err
 			}
-			ast.Inspect(file, func(n ast.Node) bool {
-				bl, ok := n.(*ast.BasicLit)
-				if !ok || bl.Kind != token.STRING {
-					return true
-				}
-				lit, err := strconv.Unquote(bl.Value)
-				if err != nil {
-					return true
-				}
+			// Only DEFAULT BASE-URL declarations and URL templates name a provider's own
+			// API hosts: a constant or variable whose name says url / host / endpoint /
+			// domain, a composite-literal field of such a name, and a template
+			// ("https://%s.example.com"). An arbitrary string literal (a schema
+			// namespace such as www.w3.org, a placeholder such as invalid.invalid, a
+			// documentation link) is not an API host and is never read.
+			addHosts := func(lit string) {
 				for _, m := range sweepHostRe.FindAllStringSubmatch(lit, -1) {
-					hosts[m[1]] = true
+					if sweepIsAPIHostName(m[1]) {
+						hosts[m[1]] = true
+					}
 				}
-				if sweepBareHostRe.MatchString(lit) {
+				if sweepBareHostRe.MatchString(lit) && sweepIsAPIHostName(lit) {
 					hosts[lit] = true
+				}
+			}
+			addLits := func(root ast.Node) {
+				ast.Inspect(root, func(n ast.Node) bool {
+					if bl, ok := n.(*ast.BasicLit); ok && bl.Kind == token.STRING {
+						if lit, err := strconv.Unquote(bl.Value); err == nil {
+							addHosts(lit)
+						}
+					}
+					return true
+				})
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.AssignStmt:
+					for i, l := range x.Lhs {
+						name := ""
+						switch l := l.(type) {
+						case *ast.Ident:
+							name = l.Name
+						case *ast.SelectorExpr:
+							name = l.Sel.Name
+						}
+						if sweepHostNameRe.MatchString(name) && !sweepDocsNameRe.MatchString(name) && i < len(x.Rhs) {
+							addLits(x.Rhs[i])
+						}
+					}
+				case *ast.ValueSpec:
+					for _, name := range x.Names {
+						if sweepHostNameRe.MatchString(name.Name) && !sweepDocsNameRe.MatchString(name.Name) {
+							for _, v := range x.Values {
+								addLits(v)
+							}
+						}
+					}
+				case *ast.KeyValueExpr:
+					key := ""
+					switch k := x.Key.(type) {
+					case *ast.Ident:
+						key = k.Name
+					case *ast.BasicLit:
+						key, _ = strconv.Unquote(k.Value)
+					}
+					if sweepHostNameRe.MatchString(key) && !sweepDocsNameRe.MatchString(key) {
+						addLits(x.Value)
+					}
+				case *ast.BasicLit:
+					if x.Kind == token.STRING {
+						if lit, err := strconv.Unquote(x.Value); err == nil && sweepTemplateRe.MatchString(lit) {
+							addHosts(lit)
+						}
+					}
 				}
 				return true
 			})
@@ -879,13 +995,18 @@ func sweepBuildHostIndex() {
 		idx[e.Name()] = hosts
 	}
 	sweepHostIdx.m = map[string][]*regexp.Regexp{}
+	sweepHostIdx.raw = map[string][]string{}
 	for dir, hosts := range idx {
 		for h := range hosts {
 			h = strings.SplitN(h, ":", 2)[0]
+			if strings.HasPrefix(h, "-") { // "-speech.googleapis.com": the tail of a regional template
+				h = "%s" + h
+			}
 			labels := strings.Split(h, ".")
 			if len(labels) < 2 || strings.Contains(labels[len(labels)-1], "%") || strings.Contains(labels[len(labels)-2], "%") {
 				continue // no host, or a template whose registrable domain is a placeholder (it would match every host)
 			}
+			sweepHostIdx.raw[dir] = append(sweepHostIdx.raw[dir], h)
 			pat := strings.ReplaceAll(regexp.QuoteMeta(h), "%s", "[A-Za-z0-9-]+")
 			sweepHostIdx.m[dir] = append(sweepHostIdx.m[dir], regexp.MustCompile("^(?i)"+pat+"$"))
 		}
@@ -985,6 +1106,18 @@ func sweepHostIsOwn(host string, own []*regexp.Regexp) bool {
 
 func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 	env := sweepHermetic(t)
+	// Print each provider's own-host set once (derived from default base-URL
+	// constants and URL templates only; see sweepBuildHostIndex).
+	sweepHostIdx.once.Do(sweepBuildHostIndex)
+	if sweepHostIdx.err == nil {
+		dirs := append([]string(nil), sweepHostIdx.dirs...)
+		sort.Strings(dirs)
+		for _, d := range dirs {
+			hs := append([]string(nil), sweepHostIdx.raw[d]...)
+			sort.Strings(hs)
+			t.Logf("own hosts of %s: %s", d, strings.Join(hs, " "))
+		}
+	}
 	total := 0
 	used := map[string]bool{}
 	usedNoCred := map[string]bool{}
@@ -1128,15 +1261,25 @@ func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 				}
 				carried := append(append([]string(nil), own...), sweepStoredCredential)
 				reported := map[string]bool{}
-				for _, v := range []struct {
+				type variant struct {
 					name string
 					cfg  map[string]interface{}
-				}{
+				}
+				hostileVariants := func(base map[string]interface{}) []variant {
+					var out []variant
+					for i, hv := range sweepHostileValues {
+						out = append(out, variant{fmt.Sprintf("hostile-parts-%d", i), sweepWithStoredCredential(sweepWithHostileParts(base, hv))})
+					}
+					return out
+				}
+				for _, v := range append([]variant{
 					{"empty", nil}, {"no-config", map[string]interface{}{}}, {"no-base-url", sweepWithoutBaseURL(ownConfig)},
 					{"name-only", sweepWithName(nil, "openai")},
 					{"stored-credential", sweepWithStoredCredential(sweepWithoutBaseURL(ownConfig))},
 					{"stored-credential-name-only", sweepWithStoredCredential(sweepWithName(nil, "openai"))},
-				} {
+					{"stored-token", sweepWithStoredToken(sweepWithoutBaseURL(ownConfig))},
+					{"stored-token-name-only", sweepWithStoredToken(sweepWithName(nil, "openai"))},
+				}, hostileVariants(ownConfig)...) {
 					env.rec.reset()
 					d.drive(ctx, provider.SerializedModel{Provider: key, ModelID: model, Config: v.cfg})
 					for _, q := range env.rec.snapshot() {
@@ -1245,6 +1388,7 @@ func TestWrapperSweepDerivesTheVariablesFromTheCode(t *testing.T) {
 // net.Dial / tls.Dial, or an http.Client with a Transport of its own would
 // bypass the recorder. A new one fails this test until it is read and listed.
 var sweepClientAllowed = map[string]string{
+	"googlevertex/provider.go: http.Client with a Transport":              "found through the import alias `stdhttp`: the token-override and Express Mode clients wrap the caller's transport or http.DefaultTransport read at construction time (the sweep swaps it before it constructs anything), and a placeholder client whose round tripper only returns the construction error",
 	"googlevertex/xai/provider.go: http.Client with a Transport":          "wraps the caller's transport or http.DefaultTransport read at construction time (the sweep swaps it before it constructs anything)",
 	"topaz/video_model.go: http.Client with a Transport":                  "a client over opts.Transport, the transport the model was given (the shared one unless the caller set its own)",
 	"internal/callerclient/callerclient.go: http.Transport":               "a test kit that refuses http.DefaultTransport while it exists; not production code",
@@ -1279,43 +1423,88 @@ func TestProviderCodeBuildsNoClientThatBypassesTheSweepRecorder(t *testing.T) {
 			if err != nil {
 				return err
 			}
+			// Import aliases are resolved: `stdhttp "net/http"` is net/http, whatever
+			// the local name. The canonical name is "<last path element>.<Name>".
+			aliases := map[string]string{} // local name -> import path
+			for _, imp := range file.Imports {
+				ip, _ := strconv.Unquote(imp.Path.Value)
+				local := ip[strings.LastIndex(ip, "/")+1:]
+				if imp.Name != nil {
+					local = imp.Name.Name
+				}
+				aliases[local] = ip
+			}
+			canon := func(e ast.Expr) (name string, ok bool) { // a qualified identifier of a watched package
+				sel, isSel := e.(*ast.SelectorExpr)
+				if !isSel {
+					return "", false
+				}
+				id, isID := sel.X.(*ast.Ident)
+				if !isID {
+					return "", false
+				}
+				ip, known := aliases[id.Name]
+				if !known {
+					return "", false
+				}
+				return ip[strings.LastIndex(ip, "/")+1:] + "." + sel.Sel.Name, true
+			}
+			isInternalHTTPOrStd := func(e ast.Expr) bool {
+				sel, _ := e.(*ast.SelectorExpr)
+				id, _ := sel.X.(*ast.Ident)
+				ip := aliases[id.Name]
+				return ip == "net/http" || strings.HasSuffix(ip, "/pkg/internal/http")
+			}
+			// typeUse records a use of a watched type: a composite literal, a
+			// variable declaration (var d net.Dialer) or new(T).
+			typeUse := func(e ast.Expr, composite *ast.CompositeLit) {
+				name, ok := canon(e)
+				if !ok {
+					return
+				}
+				switch name {
+				case "http.Transport", "net.Dialer", "tls.Dialer", "websocket.Dialer":
+					found = append(found, filepath.ToSlash(path)+": "+name)
+				case "http.Config", "internal/http.Config", "http.Client":
+					if composite == nil || !isInternalHTTPOrStd(e) {
+						return
+					}
+					for _, el := range composite.Elts {
+						kv, ok := el.(*ast.KeyValueExpr)
+						if !ok {
+							continue
+						}
+						k, ok := kv.Key.(*ast.Ident)
+						if !ok {
+							continue
+						}
+						if name != "http.Client" && k.Name == "Timeout" && !strings.HasPrefix(filepath.ToSlash(path), "../internal") {
+							// A Timeout makes the shared client build its OWN transport, which
+							// the sweep's recorder does not replace.
+							found = append(found, filepath.ToSlash(path)+": internal http.Config with a Timeout")
+						}
+						if name == "http.Client" && k.Name == "Transport" {
+							found = append(found, filepath.ToSlash(path)+": http.Client with a Transport")
+						}
+					}
+				}
+			}
 			ast.Inspect(file, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.CompositeLit:
-					if sel, ok := x.Type.(*ast.SelectorExpr); ok {
-						if id, ok := sel.X.(*ast.Ident); ok {
-							name := id.Name + "." + sel.Sel.Name
-							switch name {
-							case "http.Transport", "net.Dialer", "tls.Dialer", "websocket.Dialer":
-								found = append(found, filepath.ToSlash(path)+": "+name)
-							case "http.Config", "internalhttp.Config":
-								for _, e := range x.Elts {
-									if kv, ok := e.(*ast.KeyValueExpr); ok {
-										if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Timeout" && !strings.HasPrefix(filepath.ToSlash(path), "../internal") {
-											// A Timeout makes the shared client build its OWN transport, which
-											// the sweep's recorder does not replace.
-											found = append(found, filepath.ToSlash(path)+": internal http.Config with a Timeout")
-										}
-									}
-								}
-							case "http.Client":
-								for _, e := range x.Elts {
-									if kv, ok := e.(*ast.KeyValueExpr); ok {
-										if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Transport" {
-											found = append(found, filepath.ToSlash(path)+": http.Client with a Transport")
-										}
-									}
-								}
-							}
-						}
+					typeUse(x.Type, x)
+				case *ast.ValueSpec:
+					if x.Type != nil {
+						typeUse(x.Type, nil)
 					}
 				case *ast.CallExpr:
-					if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-						if id, ok := sel.X.(*ast.Ident); ok {
-							switch id.Name + "." + sel.Sel.Name {
-							case "net.Dial", "net.DialTimeout", "tls.Dial", "tls.DialWithDialer":
-								found = append(found, filepath.ToSlash(path)+": "+id.Name+"."+sel.Sel.Name)
-							}
+					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "new" && len(x.Args) == 1 {
+						typeUse(x.Args[0], nil)
+					}
+					if name, ok := canon(x.Fun); ok {
+						switch name {
+						case "net.Dial", "net.DialTimeout", "tls.Dial", "tls.DialWithDialer":
+							found = append(found, filepath.ToSlash(path)+": "+name)
 						}
 					}
 				}

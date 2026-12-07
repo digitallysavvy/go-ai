@@ -267,15 +267,18 @@ func New(cfg Config) *Provider {
 		if cfg.BaseURL != "" {
 			var err error
 			if baseURL, err = NormalizeBaseURL(cfg.BaseURL); err != nil {
-				panic(err)
+				configErr = err
+				baseURL = ""
 			}
 		}
 	} else {
 		var err error
 		if baseURL, err = NormalizeBaseURL(cfg.BaseURL); err != nil {
-			panic(err)
-		}
-		if baseURL == "" {
+			// User input never panics: every request fails with this error
+			// (an InvalidArgumentError on baseURL) before anything is sent.
+			configErr = err
+			baseURL = ""
+		} else if baseURL == "" {
 			baseURL = DefaultBaseURL
 		}
 	}
@@ -287,10 +290,14 @@ func New(cfg Config) *Provider {
 
 	// Create HTTP client with default headers
 	if (cfg.APIKey != "" || cfg.APIKeyFunc != nil) && (cfg.AuthToken != "" || cfg.AuthTokenFunc != nil) {
-		panic(providererrors.NewArgumentError("apiKey/authToken", "Both apiKey and authToken were provided. Please use only one authentication method.", nil))
+		if configErr == nil {
+			configErr = providererrors.NewArgumentError("apiKey/authToken", "Both apiKey and authToken were provided. Please use only one authentication method.", nil)
+		}
 	}
 	if cfg.AuthToken != "" && cfg.AuthTokenFunc != nil {
-		panic(providererrors.NewArgumentError("authToken/authTokenFunc", "Both authToken and authTokenFunc were provided. Please use only one.", nil))
+		if configErr == nil {
+			configErr = providererrors.NewArgumentError("authToken/authTokenFunc", "Both authToken and authTokenFunc were provided. Please use only one.", nil)
+		}
 	}
 	headers := authHeadersFor(cfg)
 	if !cfg.OmitAPIVersionHeader {

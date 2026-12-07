@@ -63,6 +63,11 @@ type Provider struct {
 }
 
 func New(cfg Config) (*Provider, error) {
+	// A base URL that names no host ("/", "https://") must not fall back to the
+	// regional endpoint, and a malformed one must not reach the sub-provider.
+	if err := providerutils.CheckBaseURL(cfg.BaseURL); err != nil {
+		return nil, err
+	}
 	region := firstNonEmpty(cfg.Region, os.Getenv("AWS_REGION"))
 	if cfg.BaseURL == "" && region == "" {
 		// TS getRegion: loadSetting's LoadSettingError.

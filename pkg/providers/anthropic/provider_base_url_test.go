@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providerserrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -152,21 +154,33 @@ func TestNewRejectsWhitespaceOnlyBaseURL(t *testing.T) {
 	}
 }
 
-// TestNewPanicsOnWhitespaceOnlyBaseURL verifies New() panics with the
-// validation error rather than silently accepting a whitespace-only BaseURL
-// (HANDOFF.md gotcha: "New panics on a whitespace-only base URL").
-func TestNewPanicsOnWhitespaceOnlyBaseURL(t *testing.T) {
-	defer func() {
-		r := recover()
-		if r == nil {
-			t.Fatal("expected New() to panic on a whitespace-only BaseURL")
+// TestNewDoesNotPanicOnWhitespaceOnlyBaseURL: user input never panics. New
+// records the validation error and every request fails with it before anything
+// is sent (the mechanism of the openai and deepseek providers).
+func TestNewDoesNotPanicOnWhitespaceOnlyBaseURL(t *testing.T) {
+	for _, base := range []string{"   ", "127.0.0.1:8080/v1", "https://api example.com/v1", "http://[fe80::1%en0]:8080/v1", "localhost:11434", "https://", "/"} {
+		var sent bool
+		p := New(Config{APIKey: "test-key", BaseURL: base, HTTPClient: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			sent = true
+			return jsonOKResponse(), nil
+		})}})
+		m, err := p.LanguageModel("claude-3-haiku-20240307")
+		if err != nil {
+			t.Fatal(err)
 		}
-		err, ok := r.(error)
-		if !ok || err.Error() != "baseURL must be a non-empty string." {
-			t.Errorf("recovered = %v, want the ValidateBaseURL error", r)
+		_, err = m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
+		var iae *providerserrors.InvalidArgumentError
+		if !errors.As(err, &iae) || iae.Field != "baseURL" || sent {
+			t.Errorf("base URL %q: err = %v (request sent: %v), want an InvalidArgumentError on baseURL before anything is sent", base, err, sent)
 		}
-	}()
-	New(Config{APIKey: "test-key", BaseURL: "   "})
+	}
+	// ANTHROPIC_BASE_URL is user input too.
+	t.Setenv("ANTHROPIC_BASE_URL", "127.0.0.1:8080/v1")
+	p := New(Config{APIKey: "test-key"})
+	m, _ := p.LanguageModel("claude-3-haiku-20240307")
+	if _, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}}); !providerserrors.IsInvalidArgumentError(err) {
+		t.Errorf("ANTHROPIC_BASE_URL: err = %v, want an InvalidArgumentError", err)
+	}
 }
 
 // TestNewAllowsEmptyBaseURL verifies the Go zero value ("") is treated as

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -110,15 +111,14 @@ func TestBaseConstructorsRejectABaseURLWithoutAHost(t *testing.T) {
 			})
 			t.Run("anthropic/"+name, func(t *testing.T) {
 				env.rec.reset()
-				defer func() {
-					if r := recover(); r == nil {
-						t.Errorf("anthropic.New accepted the base URL")
-					}
-					if n := env.rec.count(); n != 0 {
-						t.Errorf("%d requests sent", n)
-					}
-				}()
-				anthropic.New(anthropic.Config{APIKey: "k", BaseURL: base, NoAPIKey: marker})
+				m, _ := anthropic.New(anthropic.Config{APIKey: "k", BaseURL: base, NoAPIKey: marker}).LanguageModel("claude-sonnet-4-5")
+				_, err := m.DoGenerate(ctx, opts)
+				if !providererrors.IsInvalidArgumentError(err) {
+					t.Errorf("err = %v, want an InvalidArgumentError", err)
+				}
+				if n := env.rec.count(); n != 0 {
+					t.Errorf("%d requests sent", n)
+				}
 			})
 		}
 	}
@@ -132,8 +132,169 @@ func TestBaseConstructorsRejectABaseURLWithoutAHost(t *testing.T) {
 // vendor's host through a path that makes no request first. A use outside this
 // list fails: read it, then either route it through the resolved base or add it
 // here with the reason.
+type defaultHostUse struct{ file, fn string }
+
+// defaultHostUses lists every place of the parsed files that names the vendor's
+// default host, as (file, label): the label is the function ("New", "Provider.New"
+// for a method: a method named New is NOT the constructor), "<decl>" for a
+// constant that is itself one of the idents (the declaration of the default),
+// "<const-other>" for any other constant that uses the default (an alias or a
+// second constant with the host), "<var>" for a package-level variable
+// initialised from the default (a copy that every later read can use). A string
+// built by concatenating literals is folded first, so "https://api." +
+// "openai.com" is seen. Test files are not read.
+func defaultHostUses(files map[string]*ast.File, idents, literals []string) map[defaultHostUse]bool {
+	isIdent := func(name string) bool {
+		for _, id := range idents {
+			if id == name {
+				return true
+			}
+		}
+		return false
+	}
+	hasLiteral := func(v string) bool {
+		for _, l := range literals {
+			if strings.Contains(v, l) {
+				return true
+			}
+		}
+		return false
+	}
+	var fold func(e ast.Expr) (string, bool)
+	fold = func(e ast.Expr) (string, bool) {
+		switch x := e.(type) {
+		case *ast.BasicLit:
+			if x.Kind == token.STRING {
+				if v, err := strconv.Unquote(x.Value); err == nil {
+					return v, true
+				}
+			}
+		case *ast.ParenExpr:
+			return fold(x.X)
+		case *ast.BinaryExpr:
+			if x.Op == token.ADD {
+				l, ok1 := fold(x.X)
+				r, ok2 := fold(x.Y)
+				return l + r, ok1 && ok2
+			}
+		}
+		return "", false
+	}
+	out := map[defaultHostUse]bool{}
+	for path, file := range files {
+		base := filepath.Base(path)
+		inspect := func(label string, root ast.Node) {
+			ast.Inspect(root, func(n ast.Node) bool {
+				hit := false
+				switch x := n.(type) {
+				case *ast.Ident:
+					hit = isIdent(x.Name)
+				case *ast.BasicLit:
+					hit = x.Kind == token.STRING && hasLiteral(x.Value)
+				case *ast.BinaryExpr:
+					if v, ok := fold(x); ok && hasLiteral(v) {
+						hit = true
+					}
+				}
+				if hit {
+					out[defaultHostUse{base, label}] = true
+				}
+				return true
+			})
+		}
+		for _, decl := range file.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				label := d.Name.Name
+				if d.Recv != nil && len(d.Recv.List) == 1 {
+					t := d.Recv.List[0].Type
+					if st, ok := t.(*ast.StarExpr); ok {
+						t = st.X
+					}
+					if id, ok := t.(*ast.Ident); ok {
+						label = id.Name + "." + label
+					}
+				}
+				inspect(label, d)
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					vs, ok := spec.(*ast.ValueSpec)
+					label := "<decl>"
+					if ok {
+						switch d.Tok {
+						case token.CONST:
+							for _, name := range vs.Names {
+								if !isIdent(name.Name) {
+									label = "<const-other>"
+								}
+							}
+						case token.VAR:
+							label = "<var>"
+						}
+					}
+					inspect(label, spec)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func parseSources(t *testing.T, srcs map[string]string) map[string]*ast.File {
+	t.Helper()
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
+	for name, src := range srcs {
+		f, err := parser.ParseFile(fset, name, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = f
+	}
+	return files
+}
+
+// Plants for the check: each one must add a use that is not allowed.
+func TestDefaultHostUsesSeesTheSpellings(t *testing.T) {
+	idents, lits := []string{"DefaultBaseURL"}, []string{"api.openai.com"}
+	base := "package p\nconst DefaultBaseURL = \"https://api.openai.com/v1\"\nfunc New() {}\n"
+	cases := map[string]struct {
+		src  string
+		want defaultHostUse
+	}{
+		"concatenated literal":      {"package p\nfunc Other() string { return \"https://api.\" + \"openai.com/v1\" }\n", defaultHostUse{"provider.go", "Other"}},
+		"var from the constant":     {"package p\nvar fallback = DefaultBaseURL\n", defaultHostUse{"provider.go", "<var>"}},
+		"var from a host literal":   {"package p\nvar fallback = \"https://api.openai.com/v1\"\n", defaultHostUse{"provider.go", "<var>"}},
+		"constant alias":            {"package p\nconst alias = DefaultBaseURL\n", defaultHostUse{"provider.go", "<const-other>"}},
+		"method named New":          {"package p\ntype Provider struct{}\nfunc (p *Provider) New() string { return DefaultBaseURL }\n", defaultHostUse{"provider.go", "Provider.New"}},
+		"second function":           {"package p\nfunc Other() string { return DefaultBaseURL }\n", defaultHostUse{"provider.go", "Other"}},
+		"literal in another file":   {"package p\nfunc Other() string { return \"https://api.openai.com\" }\n", defaultHostUse{"other.go", "Other"}},
+		"parenthesised concatenate": {"package p\nfunc Other() string { return (\"api.\" + \"openai\") + \".com\" }\n", defaultHostUse{"provider.go", "Other"}},
+	}
+	for name, c := range cases {
+		file := "provider.go"
+		if c.want.file == "other.go" {
+			file = "other.go"
+		}
+		srcs := map[string]string{"provider.go": base}
+		srcs[file] = c.src
+		if file == "provider.go" {
+			srcs[file] = base + strings.TrimPrefix(c.src, "package p\n")
+		}
+		got := defaultHostUses(parseSources(t, srcs), idents, lits)
+		if !got[c.want] {
+			t.Errorf("%s: use %v not found in %v", name, c.want, got)
+		}
+	}
+	// The allowed shapes stay allowed.
+	got := defaultHostUses(parseSources(t, map[string]string{"provider.go": base + "func Foo() { _ = DefaultBaseURL }\n"}), idents, lits)
+	if !got[defaultHostUse{"provider.go", "<decl>"}] || len(got) != 2 {
+		t.Errorf("the declaration of the constant must be <decl>: %v", got)
+	}
+}
+
 func TestBaseProvidersUseTheirDefaultHostInOnePlace(t *testing.T) {
-	type use struct{ file, fn string }
+	type use = defaultHostUse
 	cases := []struct {
 		dir      string
 		idents   []string
@@ -141,9 +302,9 @@ func TestBaseProvidersUseTheirDefaultHostInOnePlace(t *testing.T) {
 		allowed  map[use]string
 	}{
 		{"openai", []string{"DefaultBaseURL"}, []string{"api.openai.com"}, map[use]string{
-			{"provider.go", "<decl>"}:      "the constant",
-			{"provider.go", "New"}:         "the constructor: the one fallback",
-			{"model_catalog.go", "<decl>"}: "the model catalogue maintainer tool's own endpoint constant (not tied to a Config)",
+			{"provider.go", "<decl>"}:             "the constant",
+			{"provider.go", "New"}:                "the constructor: the one fallback",
+			{"model_catalog.go", "<const-other>"}: "the model catalogue maintainer tool's own endpoint constant (not tied to a Config)",
 		}},
 		{"anthropic", []string{"DefaultBaseURL", "anthropicAPIURL"}, []string{"api.anthropic.com"}, map[use]string{
 			{"provider.go", "<decl>"}:           "the constants",
@@ -171,38 +332,10 @@ func TestBaseProvidersUseTheirDefaultHostInOnePlace(t *testing.T) {
 			}
 			files[filepath.Join(c.dir, e.Name())] = f
 		}
-		seen := map[use]bool{}
-		{
-			for path, file := range files {
-				for _, decl := range file.Decls {
-					fn := "<decl>"
-					if fd, ok := decl.(*ast.FuncDecl); ok {
-						fn = fd.Name.Name
-					}
-					ast.Inspect(decl, func(n ast.Node) bool {
-						hit := false
-						switch x := n.(type) {
-						case *ast.Ident:
-							for _, id := range c.idents {
-								hit = hit || x.Name == id
-							}
-						case *ast.BasicLit:
-							if x.Kind == token.STRING {
-								for _, l := range c.literals {
-									hit = hit || strings.Contains(x.Value, l)
-								}
-							}
-						}
-						if hit {
-							u := use{filepath.Base(path), fn}
-							if _, ok := c.allowed[u]; !ok {
-								t.Errorf("%s/%s: %s uses the vendor's default host outside the constructor: use the provider's resolved base URL", c.dir, u.file, u.fn)
-							}
-							seen[u] = true
-						}
-						return true
-					})
-				}
+		seen := defaultHostUses(files, c.idents, c.literals)
+		for u := range seen {
+			if _, ok := c.allowed[u]; !ok {
+				t.Errorf("%s/%s: %s uses the vendor's default host outside the constructor (or as a second constant, a variable, a concatenation): use the provider's resolved base URL", c.dir, u.file, u.fn)
 			}
 		}
 		for u := range c.allowed {

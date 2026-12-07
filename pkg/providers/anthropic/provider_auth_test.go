@@ -46,15 +46,22 @@ func TestProviderAuthTokenAndEnvKey(t *testing.T) {
 	if h := authHeaderOf(t, Config{UserAgentName: "minimax"}); h.Get("X-Api-Key") != "" {
 		t.Fatalf("wrapper leaked key: %v", h)
 	}
-	defer func() {
-		var ia *providererrors.InvalidArgumentError
-		if r := recover(); r == nil {
-			t.Fatal("expected panic")
-		} else if err, _ := r.(error); !errors.As(err, &ia) {
-			t.Fatalf("panic = %v", r)
-		}
-	}()
-	New(Config{APIKey: "a", AuthToken: "b"})
+	// User input never panics: the conflict fails every request with an
+	// InvalidArgumentError (the TS constructor throws it).
+	var sent bool
+	p := New(Config{APIKey: "a", AuthToken: "b", HTTPClient: &http.Client{Transport: authRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		sent = true
+		return nil, errors.New("stop")
+	})}})
+	m, err := p.LanguageModel("claude-sonnet-4-5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.DoGenerate(t.Context(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
+	var ia *providererrors.InvalidArgumentError
+	if !errors.As(err, &ia) || sent {
+		t.Fatalf("err = %v (request sent: %v), want an InvalidArgumentError before anything is sent", err, sent)
+	}
 }
 
 type authRoundTripFunc func(*http.Request) (*http.Response, error)

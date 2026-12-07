@@ -103,8 +103,12 @@ func New(cfg Config) *Provider {
 	}
 
 	// TS withoutTrailingSlash: exactly one trailing slash is removed.
+	// User input never panics and never falls back silently: an invalid video or
+	// image base URL fails every request of that client before anything is sent.
+	videoURLErr := providerutils.CheckBaseURL(cfg.VideoBaseURL)
+	imageURLErr := providerutils.CheckBaseURL(cfg.ImageBaseURL)
 	videoBaseURL := strings.TrimSuffix(cfg.VideoBaseURL, "/")
-	if videoBaseURL == "" {
+	if videoBaseURL == "" || videoURLErr != nil {
 		videoBaseURL = DefaultVideoBaseURL
 	}
 
@@ -136,14 +140,15 @@ func New(cfg Config) *Provider {
 	// No static headers: resolveVideoHeaders builds the Authorization header
 	// fresh on every video request instead.
 	videoClient := internalhttp.NewClient(internalhttp.Config{
-		HTTPClient: cfg.HTTPClient,
-		BaseURL:    videoBaseURL,
+		HTTPClient:  cfg.HTTPClient,
+		BaseURL:     videoBaseURL,
+		HeadersFunc: failingHeaders(videoURLErr),
 	})
 	imageBaseURL := strings.TrimSuffix(cfg.ImageBaseURL, "/")
-	if imageBaseURL == "" {
+	if imageBaseURL == "" || imageURLErr != nil {
 		imageBaseURL = DefaultImageBaseURL
 	}
-	imageClient := internalhttp.NewClient(internalhttp.Config{HTTPClient: cfg.HTTPClient, BaseURL: imageBaseURL})
+	imageClient := internalhttp.NewClient(internalhttp.Config{HTTPClient: cfg.HTTPClient, BaseURL: imageBaseURL, HeadersFunc: failingHeaders(imageURLErr)})
 
 	return &Provider{
 		config:            cfg,
@@ -154,6 +159,15 @@ func New(cfg Config) *Provider {
 		imageClient:       imageClient,
 		imageBaseURL:      imageBaseURL,
 	}
+}
+
+// failingHeaders is the headers function that fails every request with err
+// (nil for no error).
+func failingHeaders(err error) func() (map[string]string, error) {
+	if err == nil {
+		return nil
+	}
+	return func() (map[string]string, error) { return nil, err }
 }
 
 // resolveVideoHeaders builds the headers for a MiniMax video API request,

@@ -119,9 +119,12 @@ type Config struct {
 
 // New creates a new Open Responses provider with the given configuration
 func New(cfg Config) *Provider {
-	// Validate base URL
+	// User input never panics: a missing base URL (and an invalid extension
+	// list, below) fails every request with an InvalidArgumentError before
+	// anything is sent.
+	var configErr error
 	if cfg.BaseURL == "" {
-		panic("openresponses: baseURL is required")
+		configErr = providererrors.NewArgumentError("baseURL", "openresponses: baseURL is required", nil)
 	}
 
 	// Set default provider name
@@ -186,6 +189,17 @@ func New(cfg Config) *Provider {
 		}
 	}
 
+	registry, err := NewExtensionRegistry(cfg.Extensions)
+	if err != nil {
+		registry, _ = NewExtensionRegistry(nil) // an empty registry; the requests fail below
+		if configErr == nil {
+			configErr = providererrors.NewArgumentError("extensions", "openresponses: "+err.Error(), err)
+		}
+	}
+	if configErr != nil {
+		headersFunc, headersFuncCtx = nil, func(context.Context) (map[string]string, error) { return nil, configErr }
+	}
+
 	// Create HTTP client
 	client := http.NewClient(http.Config{
 		HTTPClient:     cfg.HTTPClient,
@@ -194,11 +208,6 @@ func New(cfg Config) *Provider {
 		HeadersFunc:    headersFunc,
 		HeadersFuncCtx: headersFuncCtx,
 	})
-
-	registry, err := NewExtensionRegistry(cfg.Extensions)
-	if err != nil {
-		panic("openresponses: " + err.Error())
-	}
 
 	return &Provider{
 		config:            cfg,
