@@ -111,11 +111,12 @@ func (g *gen) value(depth int, visible bool, anc []gAnc) any {
 		return gVR{X: g.value(depth-1, false, nil)}
 	case 8: // regions the encoder never reads, and one it does
 		return gIgn{
-			Hidden: g.value(depth-1, false, nil),
-			hid:    g.value(depth-1, false, nil),
-			gConf1: gConf1{Dup: g.value(depth-1, false, nil)},
-			gConf2: gConf2{Dup: g.value(depth-1, false, nil)},
-			K:      g.value(depth-1, visible, cont()),
+			Hidden:  g.value(depth-1, false, nil),
+			hid:     g.value(depth-1, false, nil),
+			vHidden: g.value(depth-1, false, nil),
+			gConf1:  gConf1{Dup: g.value(depth-1, false, nil)},
+			gConf2:  gConf2{Dup: g.value(depth-1, false, nil)},
+			K:       g.value(depth-1, visible, cont()),
 		}
 	case 9:
 		return &gN{A: g.value(depth-1, visible, cont()), B: []any{g.value(depth-1, visible, cont())}, C: map[string]any{"c": g.value(depth-1, visible, cont())}}

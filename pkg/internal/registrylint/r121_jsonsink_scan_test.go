@@ -64,8 +64,6 @@ type r121Ref struct {
 	CalleeFrom, CalleeTo, RecvFrom, RecvTo, Lparen int
 }
 
-func (r r121Ref) key() string { return r.Symbol + "\t" + r.Callee }
-
 type r121Pkg struct {
 	ImportPath string
 	Dir        string
