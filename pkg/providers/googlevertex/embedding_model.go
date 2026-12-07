@@ -76,19 +76,7 @@ type VertexEmbeddingProviderOptions struct {
 
 // DoEmbed performs embedding for a single text input.
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
-	result, err := m.DoEmbedMany(ctx, []string{input}, opts)
-	if err != nil {
-		return nil, err
-	}
-	resp := types.EmbeddingResponse{}
-	if len(result.Responses) > 0 {
-		resp = result.Responses[0]
-	}
-	return &types.EmbeddingResult{
-		Embedding: result.Embeddings[0],
-		Usage:     result.Usage,
-		Response:  resp,
-	}, nil
+	return providerutils.EmbedSingle(ctx, m, input, opts)
 }
 
 // DoEmbedMany performs embedding for multiple text inputs in a single batch call.
