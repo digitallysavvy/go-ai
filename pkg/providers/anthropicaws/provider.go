@@ -104,19 +104,21 @@ func New(cfg Config) (*Provider, error) {
 	if cfg.APIKeyFunc == nil {
 		apiKey = providerutils.APIKeyOrEnv(cfg.APIKey, "ANTHROPIC_AWS_API_KEY")
 	}
-	httpClient := cloneHTTPClient(cfg.HTTPClient)
-	transport := &sigV4Transport{
-		base:               baseRoundTripper(cfg.HTTPClient),
-		region:             region,
-		apiKey:             apiKey,
-		apiKeyFunc:         cfg.APIKeyFunc,
-		accessKeyID:        cfg.AccessKeyID,
-		secretAccessKey:    cfg.SecretAccessKey,
-		sessionToken:       cfg.SessionToken,
-		credentialProvider: cfg.CredentialProvider,
-		baseURL:            baseURL,
-	}
-	httpClient.Transport = transport
+	var transport *sigV4Transport
+	httpClient := internalhttp.WrapTransport(cfg.HTTPClient, func(base http.RoundTripper) http.RoundTripper {
+		transport = &sigV4Transport{
+			base:               base,
+			region:             region,
+			apiKey:             apiKey,
+			apiKeyFunc:         cfg.APIKeyFunc,
+			accessKeyID:        cfg.AccessKeyID,
+			secretAccessKey:    cfg.SecretAccessKey,
+			sessionToken:       cfg.SessionToken,
+			credentialProvider: cfg.CredentialProvider,
+			baseURL:            baseURL,
+		}
+		return transport
+	})
 
 	inner := anthropic.New(anthropic.Config{
 		Name:          "anthropic-aws.messages",
@@ -324,16 +326,10 @@ func signAWSRequest(req *http.Request, payload []byte, region string, creds Cred
 	_ = bedrock.NewAWSSignerForService(creds.AccessKeyID, creds.SecretAccessKey, creds.SessionToken, region, serviceName).SignRequest(req, payload)
 }
 
-func baseRoundTripper(client *http.Client) http.RoundTripper {
-	if client != nil && client.Transport != nil {
-		return client.Transport
-	}
-	return http.DefaultTransport
-}
-
 func cloneHTTPClient(client *http.Client) *http.Client {
 	if client == nil {
-		return &http.Client{}
+		clone := *internalhttp.DefaultHTTPClient
+		return &clone
 	}
 	clone := *client
 	return &clone

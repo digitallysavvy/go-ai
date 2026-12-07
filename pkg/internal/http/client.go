@@ -188,6 +188,28 @@ func (c *Client) HTTPClient() *http.Client {
 	return c.client
 }
 
+// WrapTransport returns a shallow copy of base whose Transport is replaced by
+// wrap(underlying). When base is nil, DefaultHTTPClient is cloned so the
+// returned client inherits DefaultHTTPClient's ResponseHeaderTimeout and
+// connection-pool settings rather than a bare &http.Client{}. When base is
+// non-nil, its Timeout, CheckRedirect, and Jar are preserved without mutating
+// base. When the resulting Transport is nil, DefaultHTTPClient.Transport is
+// passed to wrap.
+func WrapTransport(base *http.Client, wrap func(http.RoundTripper) http.RoundTripper) *http.Client {
+	var clone http.Client
+	if base != nil {
+		clone = *base
+	} else {
+		clone = *DefaultHTTPClient
+	}
+	underlying := clone.Transport
+	if underlying == nil {
+		underlying = DefaultHTTPClient.Transport
+	}
+	clone.Transport = wrap(underlying)
+	return &clone
+}
+
 // Request represents an HTTP request
 type Request struct {
 	Method  string

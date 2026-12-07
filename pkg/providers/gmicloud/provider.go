@@ -157,18 +157,9 @@ func (p *Provider) Client() *internalhttp.Client {
 // cerebras.withCerebrasTransform pattern for provider-specific body
 // rewrites).
 func withGmicloudIncludeUsage(client *stdhttp.Client) *stdhttp.Client {
-	if client == nil {
-		client = &stdhttp.Client{}
-	} else {
-		clone := *client
-		client = &clone
-	}
-	base := client.Transport
-	if base == nil {
-		base = stdhttp.DefaultTransport
-	}
-	client.Transport = gmicloudIncludeUsageTransport{base: base}
-	return client
+	return internalhttp.WrapTransport(client, func(base stdhttp.RoundTripper) stdhttp.RoundTripper {
+		return gmicloudIncludeUsageTransport{base: base}
+	})
 }
 
 type gmicloudIncludeUsageTransport struct {

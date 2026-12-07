@@ -132,29 +132,21 @@ func (t *gatewayAuthTransport) roundTrip(req *http.Request) (*http.Response, err
 }
 
 func newGatewayHTTPClient(baseClient *http.Client, resolver gatewayAuthResolver) *http.Client {
-	var httpClient *http.Client
-	if baseClient != nil {
-		clone := *baseClient
-		httpClient = &clone
-	} else {
-		httpClient = &http.Client{}
-	}
-	baseTransport := http.RoundTripper(http.DefaultTransport)
 	custom := false
-	if httpClient.Transport != nil {
-		baseTransport = httpClient.Transport
-		_, std := baseTransport.(*http.Transport)
+	if baseClient != nil && baseClient.Transport != nil {
+		_, std := baseClient.Transport.(*http.Transport)
 		custom = !std
 	}
-	if transport, ok := baseTransport.(*http.Transport); ok {
-		baseTransport = transport.Clone()
-	}
-	httpClient.Transport = &gatewayAuthTransport{
-		base:     baseTransport,
-		resolver: resolver,
-		custom:   custom,
-	}
-	return httpClient
+	return internalhttp.WrapTransport(baseClient, func(base http.RoundTripper) http.RoundTripper {
+		if transport, ok := base.(*http.Transport); ok {
+			base = transport.Clone()
+		}
+		return &gatewayAuthTransport{
+			base:     base,
+			resolver: resolver,
+			custom:   custom,
+		}
+	})
 }
 
 func gatewayRequestID(ctx context.Context) string {
