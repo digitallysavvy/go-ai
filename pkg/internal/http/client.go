@@ -18,6 +18,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -374,6 +375,12 @@ func (e *HTTPStatusError) HTTPResponseHeader() http.Header {
 // on another goroutine.
 func (c *Client) requestDefaults(ctx context.Context) (string, map[string]string, error) {
 	baseURL, headers := c.snapshot()
+	// A base URL that names no host fails every request before anything is
+	// sent (a form like "https://" + "api/x" would address host "api" with the
+	// provider's credential). One rule: urlnorm.CheckBaseURLHost.
+	if p := urlnorm.CheckBaseURLHost(baseURL); p != nil {
+		return "", nil, providererrors.NewArgumentError("baseURL", p.Message, p.Cause)
+	}
 	if err := c.overlayRequestHeaders(ctx, headers); err != nil {
 		// TS resolves the config headers (a key or token function) before
 		// the request and throws its error as is: a FetchRejection, so a
