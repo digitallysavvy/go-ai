@@ -12,7 +12,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 )
 
-// This example demonstrates how to use the OnStepEnd callback to implement
+// This example demonstrates how to use the OnStepEndEvent callback to implement
 // custom monitoring logic — tracking token usage, sending alerts, and logging
 // step-level metrics.
 //
@@ -71,7 +71,8 @@ func main() {
 			expensiveTool,
 		},
 		StopWhen: []ai.StopCondition{ai.IsStepCount(10)},
-		OnStepEnd: func(step types.StepResult) {
+		OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
+			step := e.StepResult()
 			// Track cumulative token usage
 			stepTokens := step.Usage.GetTotalTokens()
 			totalTokensUsed += stepTokens

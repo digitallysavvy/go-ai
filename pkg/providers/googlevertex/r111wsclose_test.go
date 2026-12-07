@@ -1,0 +1,24 @@
+package googlevertex
+
+import (
+	"context"
+	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/websocket/wstest"
+)
+
+// A peer that stops reading (blocked audio write) or never speaks must not
+// hold Close, a ctx abort or Next of the Live stream (round 111).
+func TestR111wscloseVertexTranscription(t *testing.T) {
+	rate := 16000
+	open := func(ctx context.Context, base string, src wstest.Source) (wstest.Stream, error) {
+		r, err := newLiveTestModel(t, base).DoStream(ctx, &provider.TranscriptionStreamOptions{Audio: src.Audio, InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate}})
+		if err != nil {
+			return wstest.Stream{}, err
+		}
+		return wstest.Stream{Next: func() error { _, err := r.Stream.Next(); return err }, Close: r.Stream.Close}, nil
+	}
+	wstest.Blocked(t, open, `{"setupComplete":{}}`)
+	wstest.SilentPeer(t, open, `{"setupComplete":{}}`)
+}

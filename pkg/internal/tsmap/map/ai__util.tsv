@@ -1,0 +1,287 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+c46321c61d10	packages/ai/src/util/array-output-stream.test.ts	createArrayOutputStreamParser > parses nested values and escaped strings in chunks of %i characters	covered	pkg/ai/r91_stream_test.go:TestR91streamArrayStreamParserChunks	oldmap:named	
+0c946b779706	packages/ai/src/util/array-output-stream.test.ts	createArrayOutputStreamParser > withholds the last element until a new element starts or the object closes	covered	pkg/ai/r92_gen_test.go:TestR92genObjectArrayStreamParser	oldmap:named	
+a06bf21f45a9	packages/ai/src/util/array-output-stream.test.ts	createArrayOutputStreamParser > falls back for unsupported or malformed JSON: %s	missing			
+4560f078b0d2	packages/ai/src/util/array-output-stream.test.ts	createArrayOutputStreamParser > preserves transformed elements and skips invalid elements when requested	missing			
+cd7696c9e1e3	packages/ai/src/util/array-output-stream.test.ts	createArrayOutputStreamParser > falls back on schema errors for legacy array output	covered	pkg/ai/r92_gen_test.go:TestR92genObjectArrayStreamParser	oldmap:named	
+2244cbeb6270	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should read all chunks from a non-empty stream using async iteration	missing			
+66ca4adc5891	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should handle an empty stream gracefully	missing			
+b2fb6e006a28	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should maintain ReadableStream functionality	missing			
+8de72a077de7	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should cancel stream on early exit from for-await loop	missing			
+058713fe7cac	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should cancel stream when exception thrown inside for-await loop	missing			
+5429e527b875	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should not cancel stream when exception thrown inside for-await loop	missing			
+4ecb0a3671a1	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should not allow iterating twice after breaking	missing			
+e5efb720d01f	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should propagate errors from source stream to async iterable	missing			
+6a8031428d2a	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should stop async iterable when stream is cancelled	missing			
+3d95c2072318	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should not collect any chunks when iterating on already cancelled stream	missing			
+345f23758357	packages/ai/src/util/async-iterable-stream.test.ts	createAsyncIterableStream() > should not throw when return is called after the stream completed	missing			
+957e0db492ac	packages/ai/src/util/async-iterable-stream.test.ts	%s read error cleanup > should release the reader and preserve the source error	missing			
+9e8d36058dc7	packages/ai/src/util/async-iterable-stream.test.ts	%s read error cleanup > should release the reader when the source error is undefined	missing			
+4125c0f5aa1c	packages/ai/src/util/async-iterable-stream.test.ts	%s read error cleanup > should preserve the source error for concurrent reads and release the reader once	missing			
+d3b7e75c93b0	packages/ai/src/util/canonical-hash.test.ts	canonicalJSON > is independent of key insertion order	missing			
+9c169509521c	packages/ai/src/util/canonical-hash.test.ts	canonicalJSON > sorts keys recursively	missing			
+806536cf00cc	packages/ai/src/util/canonical-hash.test.ts	canonicalJSON > serializes primitives and null/undefined	missing			
+fc261cae838a	packages/ai/src/util/canonical-hash.test.ts	canonicalJSON > preserves undefined array element positions	missing			
+f4e7e66f1d60	packages/ai/src/util/canonical-hash.test.ts	hashCanonical > produces a stable base64url digest	missing			
+ea0eb7124c76	packages/ai/src/util/canonical-hash.test.ts	hashCanonical > is independent of key order	missing			
+5d391851f26f	packages/ai/src/util/canonical-hash.test.ts	hashCanonical > changes when the value changes	missing			
+a681c44615f6	packages/ai/src/util/canonical-hash.test.ts	hashCanonical > distinguishes empty arrays from arrays containing undefined	missing			
+b4c2b1729086	packages/ai/src/util/cosine-similarity.test.ts	should calculate cosine similarity correctly	missing			
+c9bccb6b5db0	packages/ai/src/util/cosine-similarity.test.ts	should calculate negative cosine similarity correctly	missing			
+330f525fdbf5	packages/ai/src/util/cosine-similarity.test.ts	should throw an error when vectors have different lengths	missing			
+ac8a938fb9eb	packages/ai/src/util/cosine-similarity.test.ts	should give 0 when one of the vectors is a zero vector	missing			
+72fe7db8bb52	packages/ai/src/util/cosine-similarity.test.ts	should handle vectors with very small magnitudes	missing			
+2055cbf1bef3	packages/ai/src/util/create-id-map.test.ts	createIdMap > should create a null-prototype map	missing			
+5c4e386718a0	packages/ai/src/util/create-id-map.test.ts	createIdMap > should store object prototype property names as own keys	missing			
+058ff2a08d83	packages/ai/src/util/create-id-map.test.ts	createIdMap > should prevent prototype pollution from missing __proto__ lookups	missing			
+b8750abed859	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > read full streams after they are added > should return no stream when immediately closed	missing			
+0e135dbafcaf	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > read full streams after they are added > should return all values from a single inner stream	missing			
+d157768d3429	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > read full streams after they are added > should return all values from 2 inner streams	missing			
+e2bcc180d53c	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > read full streams after they are added > should return all values from 3 inner streams	missing			
+e618bbda2e99	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > read full streams after they are added > should handle empty inner streams	missing			
+e953be860b22	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > read full streams after they are added > should handle reading a single value before it is added	missing			
+23fb873a56ac	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > read from partial stream and with interruptions > should return all values from 2 inner streams	missing			
+453dee2398cd	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > error handling > should handle errors from inner streams	missing			
+7b646d841946	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > error handling > should call the inner stream error callback	missing			
+f19051d69e5f	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > cancellation & closing > should cancel all inner streams when cancelled	missing			
+dec6c60f33e7	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > cancellation & closing > should call the inner stream cancellation callbacks	missing			
+21193f766c25	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > cancellation & closing > should discard streams added after cancellation and allow closing	missing			
+9507a236d123	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > cancellation & closing > should throw an error when adding a stream after closing	missing			
+f1afd5949cab	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > terminate > should immediately close the stream and cancel all inner streams	missing			
+b5dd3de453d1	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > terminate > should throw an error when adding a stream after terminating	missing			
+1c349fa696b2	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > should throw InvalidArgumentError for a malformed data URL	missing			
+240f5a44b6f3	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > should throw InvalidArgumentError when the data URL cannot be decoded	missing			
+a974e7647caa	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > decodes a base64 text data URL	missing			
+f0fa333d1bf0	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > decodes UTF-8 %s	missing			
+dfaaf6154df3	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > decodes text using a non-UTF-8 declared charset	missing			
+eeaef09a623c	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > calls atob without a global receiver	missing			
+9b0671799e2a	packages/ai/src/util/download/create-download.test.ts	forwards the fetch transport, abort signal, and download size limit	covered	pkg/ai/r92_gen_test.go:TestR92genCreateDownloadForwardsTransportContextAndLimit	oldmap:named	
+96dca48e3c53	packages/ai/src/util/download/create-download.test.ts	acts as an experimental_download function when called with a batch	missing			
+22b18e440fb5	packages/ai/src/util/download/download-function.test.ts	createDefaultDownloadFunction > should pass the abort signal to downloads	missing			
+b3fde4beb314	packages/ai/src/util/download/download.test.ts	download SSRF protection > should reject private IPv4 addresses	missing			
+21de72a4db1d	packages/ai/src/util/download/download.test.ts	download SSRF protection > should reject localhost	missing			
+93f61fe4d3df	packages/ai/src/util/download/download.test.ts	download SSRF redirect protection > uses the current download mock after mocks are reset	missing			
+01cfa361304f	packages/ai/src/util/download/download.test.ts	download SSRF redirect protection > should reject a redirect to a private IP without requesting it	missing			
+baed01652dee	packages/ai/src/util/download/download.test.ts	download SSRF redirect protection > should reject a redirect to localhost without requesting it	missing			
+2448563662e9	packages/ai/src/util/download/download.test.ts	download SSRF redirect protection > should let the browser follow redirects natively on an opaque redirect	missing			
+2966ef12bf21	packages/ai/src/util/download/download.test.ts	download SSRF redirect protection > should fail closed on an opaque redirect outside the browser	missing			
+d2b33f71a7e9	packages/ai/src/util/download/download.test.ts	download SSRF redirect protection > should follow redirects to safe URLs	missing			
+d9aba6ee73b4	packages/ai/src/util/download/download.test.ts	download > should download data successfully and match expected bytes	missing			
+0d51c797db61	packages/ai/src/util/download/download.test.ts	download > should allow inline data URLs	missing			
+1fd87e8fcaa6	packages/ai/src/util/download/download.test.ts	download > should throw DownloadError when response is not ok	missing			
+a75137c72dd3	packages/ai/src/util/download/download.test.ts	download > should throw DownloadError when fetch throws an error	missing			
+34a63c7428fa	packages/ai/src/util/download/download.test.ts	download > should cancel the body on non-ok response (prevents socket leak)	missing			
+d0169f064043	packages/ai/src/util/download/download.test.ts	download > should cancel the body when Content-Length exceeds limit (prevents socket leak)	missing			
+21194dea52a4	packages/ai/src/util/download/download.test.ts	download > should abort when response exceeds default size limit	missing			
+83bd3b8bea82	packages/ai/src/util/download/download.test.ts	download > should pass abortSignal to fetch	missing			
+8bf4786885f2	packages/ai/src/util/fix-json.test.ts	should handle empty input	missing			
+4a6eccc2c6ed	packages/ai/src/util/fix-json.test.ts	literals > should handle incomplete null	missing			
+e996162216f2	packages/ai/src/util/fix-json.test.ts	literals > should handle incomplete true	missing			
+91be081c0e98	packages/ai/src/util/fix-json.test.ts	literals > should handle incomplete false	missing			
+76a42d8c629d	packages/ai/src/util/fix-json.test.ts	number > should handle incomplete numbers	missing			
+662128d128d8	packages/ai/src/util/fix-json.test.ts	number > should handle numbers with dot	missing			
+26fd99999aad	packages/ai/src/util/fix-json.test.ts	number > should handle negative numbers	missing			
+d877cec36843	packages/ai/src/util/fix-json.test.ts	number > should handle incomplete negative numbers	missing			
+ae82ff2b0e9e	packages/ai/src/util/fix-json.test.ts	number > should handle e-notation numbers	missing			
+17a9b16b166c	packages/ai/src/util/fix-json.test.ts	number > should handle uppercase e-notation numbers	missing			
+183dc2bc05a5	packages/ai/src/util/fix-json.test.ts	number > should handle incomplete numbers #2	missing			
+4d10997e3436	packages/ai/src/util/fix-json.test.ts	string > should handle incomplete strings	missing			
+dc1e98010726	packages/ai/src/util/fix-json.test.ts	string > should handle escape sequences	missing			
+7400958f6948	packages/ai/src/util/fix-json.test.ts	string > should handle incomplete escape sequences	missing			
+dce6928d2ee1	packages/ai/src/util/fix-json.test.ts	string > should handle incomplete unicode escape sequences	missing			
+71d4a9dab297	packages/ai/src/util/fix-json.test.ts	string > should handle unicode characters	missing			
+2e616e26ec55	packages/ai/src/util/fix-json.test.ts	array > should handle incomplete array	missing			
+7c8bb682b9cd	packages/ai/src/util/fix-json.test.ts	array > should handle closing bracket after number in array	missing			
+ff72f2f0ea43	packages/ai/src/util/fix-json.test.ts	array > should handle closing bracket after string in array	missing			
+ea9641209b9c	packages/ai/src/util/fix-json.test.ts	array > should handle closing bracket after literal in array	missing			
+1e2e924b7aa7	packages/ai/src/util/fix-json.test.ts	array > should handle closing bracket after array in array	missing			
+35af8bd38fb7	packages/ai/src/util/fix-json.test.ts	array > should handle closing bracket after object in array	missing			
+ba35d35d6ca3	packages/ai/src/util/fix-json.test.ts	array > should handle trailing comma	missing			
+525efb92afe9	packages/ai/src/util/fix-json.test.ts	array > should handle closing array	missing			
+c588bc05ad96	packages/ai/src/util/fix-json.test.ts	array > should handle incomplete negative number as first element	missing			
+753d2df02dfd	packages/ai/src/util/fix-json.test.ts	object > should handle keys without values	missing			
+c98c410ff2a0	packages/ai/src/util/fix-json.test.ts	object > should handle closing brace after number in object	missing			
+a1fa826e6629	packages/ai/src/util/fix-json.test.ts	object > should handle closing brace after string in object	missing			
+088ccd6bc7ba	packages/ai/src/util/fix-json.test.ts	object > should handle closing brace after literal in object	missing			
+ce865ecbf7ee	packages/ai/src/util/fix-json.test.ts	object > should handle closing brace after array in object	missing			
+3b690b436aff	packages/ai/src/util/fix-json.test.ts	object > should handle closing brace after object in object	missing			
+4fc475de448d	packages/ai/src/util/fix-json.test.ts	object > should handle partial keys (first key)	missing			
+50c30ac4b5ce	packages/ai/src/util/fix-json.test.ts	object > should handle partial keys (second key)	missing			
+bf735e862490	packages/ai/src/util/fix-json.test.ts	object > should handle partial keys with colon (second key)	missing			
+0cd2d31d6166	packages/ai/src/util/fix-json.test.ts	object > should handle trailing whitespace	missing			
+a8b7681a0a4c	packages/ai/src/util/fix-json.test.ts	object > should handle closing after empty object	missing			
+9e2a906898b2	packages/ai/src/util/fix-json.test.ts	nesting > should handle nested arrays with numbers	missing			
+b73e2e853346	packages/ai/src/util/fix-json.test.ts	nesting > should handle nested arrays with literals	missing			
+1448ad47f3f3	packages/ai/src/util/fix-json.test.ts	nesting > should handle nested objects	missing			
+9122ba77b68d	packages/ai/src/util/fix-json.test.ts	nesting > should handle nested objects with numbers	missing			
+001bbcc7e4ea	packages/ai/src/util/fix-json.test.ts	nesting > should handle nested objects with literals	missing			
+fe1e9c4b2026	packages/ai/src/util/fix-json.test.ts	nesting > should handle arrays within objects	missing			
+b09597c6efc1	packages/ai/src/util/fix-json.test.ts	nesting > should handle objects within arrays	missing			
+aea16cd32056	packages/ai/src/util/fix-json.test.ts	nesting > should handle nested arrays and objects	missing			
+3a566c4e2348	packages/ai/src/util/fix-json.test.ts	nesting > should handle deeply nested objects	missing			
+9ed84e8054a8	packages/ai/src/util/fix-json.test.ts	nesting > should handle potential nested arrays or objects	missing			
+c37020987305	packages/ai/src/util/fix-json.test.ts	regression > should handle complex nesting 1	missing			
+dfd7544958b4	packages/ai/src/util/fix-json.test.ts	regression > should handle empty objects inside nested objects and arrays	missing			
+28f529d64600	packages/ai/src/util/get-own.test.ts	getOwn > returns own properties	missing			
+4536bbd666ad	packages/ai/src/util/get-own.test.ts	getOwn > returns undefined for absent keys	missing			
+6a9fab6d0989	packages/ai/src/util/get-own.test.ts	getOwn > returns undefined for inherited object properties rather than a prototype value	missing			
+003ebef5ef83	packages/ai/src/util/get-own.test.ts	getOwn > still returns an own property that shadows an inherited name	missing			
+f072b5fede00	packages/ai/src/util/get-own.test.ts	getOwn > returns undefined for null/undefined objects	missing			
+ae21e9a0b48a	packages/ai/src/util/get-potential-start-index.test.ts	getPotentialStartIndex > should return null when searchedText is empty	missing			
+20cfccb1bbc3	packages/ai/src/util/get-potential-start-index.test.ts	getPotentialStartIndex > should return null when searchedText is not in text	missing			
+0c2b4f87204c	packages/ai/src/util/get-potential-start-index.test.ts	getPotentialStartIndex > should return index when searchedText is in text	missing			
+e3c5830d8316	packages/ai/src/util/get-potential-start-index.test.ts	getPotentialStartIndex > should return index when searchedText might start in text	missing			
+bc97aa3195a5	packages/ai/src/util/get-potential-start-index.test.ts	getPotentialStartIndex > should return index when searchedText might start in text #2	missing			
+c2cb8146df4c	packages/ai/src/util/get-potential-start-index.test.ts	getPotentialStartIndex > should return index when searchedText might start in text #3	missing			
+7c387d01f3dc	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return true for an abort error	missing			
+ee177120c92b	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return true for a timeout error	missing			
+b242373dbc33	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return true for an abort error wrapped as the cause	missing			
+ee417fb6302c	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return true for a timeout error wrapped as the cause	missing			
+da4cde145399	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return true for an abort error nested 4 causes deep	missing			
+8e785e4d79c6	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return false for an abort error nested beyond the depth limit	missing			
+6eb8243b3d0d	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return false for a regular error	missing			
+eeabcd6609b6	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return false for a regular error with a non-error cause	missing			
+b7cd92b46a16	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return false for a cause cycle	missing			
+b7dc3b75bfb1	packages/ai/src/util/is-caused-by-abort.test.ts	isCausedByAbort > should return false for null and undefined	missing			
+406489264239	packages/ai/src/util/is-deep-equal-data.test.ts	should check if two primitives are equal	missing			
+ee84b6b45a8b	packages/ai/src/util/is-deep-equal-data.test.ts	should return false for different types	missing			
+480f79f3e2dd	packages/ai/src/util/is-deep-equal-data.test.ts	should return false for null values compared with objects	missing			
+a4b16fd0b1a3	packages/ai/src/util/is-deep-equal-data.test.ts	should identify two equal objects	missing			
+b726edbb4efa	packages/ai/src/util/is-deep-equal-data.test.ts	should identify two objects with different values	missing			
+b5998248bdcc	packages/ai/src/util/is-deep-equal-data.test.ts	should identify two objects with different number of keys	missing			
+701b8fe77267	packages/ai/src/util/is-deep-equal-data.test.ts	should handle nested objects	missing			
+85b07e308915	packages/ai/src/util/is-deep-equal-data.test.ts	should detect inequality in nested objects	missing			
+01e78752ab45	packages/ai/src/util/is-deep-equal-data.test.ts	should compare arrays correctly	missing			
+db1dc8dd143c	packages/ai/src/util/is-deep-equal-data.test.ts	should return false for null comparison with object	missing			
+12cfb3a30454	packages/ai/src/util/is-deep-equal-data.test.ts	should distinguish between array and object with same enumerable properties	missing			
+b322db5d235b	packages/ai/src/util/is-deep-equal-data.test.ts	should return false when comparing objects with different prototypes	missing			
+b345c7d250ff	packages/ai/src/util/is-deep-equal-data.test.ts	should handle date object comparisons correctly	missing			
+65b2d2e6ce51	packages/ai/src/util/is-deep-equal-data.test.ts	should handle function comparisons	missing			
+7728b369c1ea	packages/ai/src/util/is-node-runtime.test.ts	isNodeRuntime > detects Node.js	missing			
+56088615f0b0	packages/ai/src/util/is-node-runtime.test.ts	isNodeRuntime > returns false for a non-Node process global: %j	missing			
+21e65ff87c55	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should return a signal that is initially not aborted	missing			
+f460001f53f1	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should abort when the first signal aborts	missing			
+0140cae7ec8c	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should abort when the second signal aborts	missing			
+18e4f30f40c2	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should preserve the abort reason from the triggering signal	missing			
+5f95d9674d1e	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should preserve string abort reason	missing			
+ea2bae0cf185	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should handle already-aborted signals	missing			
+fa78759f9c96	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should use the first already-aborted signal reason when multiple are aborted	missing			
+f36187e538cc	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should return undefined when no signals provided	missing			
+123af161fd80	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should return undefined when only null/undefined signals provided	missing			
+f49e3d9dd651	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should create a timeout signal from numeric input	missing			
+5887f76425d0	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should preserve the first abort reason when mixing signals and timeouts	missing			
+347dde677c05	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should filter out null and undefined signals	missing			
+4b819d459cf4	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should return the signal directly when only one valid signal provided	missing			
+231f5807e23c	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should use the first aborting signal reason when multiple abort simultaneously	missing			
+a9701ef845a2	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should return the original signal when only one signal provided	missing			
+c76e5def3ce0	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should accept a signal when the global AbortSignal is not a constructor	missing			
+18df96baaff9	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals > should work with many signals	missing			
+8cd235384ce8	packages/ai/src/util/merge-callbacks.test.ts	mergeCallbacks > should invoke callbacks in parallel, wait for them to settle, and continue after errors	missing			
+3eda710d4509	packages/ai/src/util/merge-callbacks.test.ts	mergeCallbacks > should ignore rejected callbacks	missing			
+6af54015d3ab	packages/ai/src/util/merge-callbacks.test.ts	mergeCallbacks > should ignore undefined callbacks	missing			
+a9ad00d16a9e	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should merge two flat objects	missing			
+0d098e1b6ced	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should deeply merge nested objects	missing			
+5fb8f4a02482	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should replace arrays instead of merging them	missing			
+cb4d184f195f	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle null and undefined values	missing			
+ae58f65bcdcf	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle complex nested structures	missing			
+de6254d31da8	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle Date objects	missing			
+822b93ba6122	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle RegExp objects	missing			
+0306b40765b8	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle empty objects	missing			
+047449c883a1	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle undefined inputs	missing			
+7a3168c22bd6	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should not pollute Object.prototype via __proto__	missing			
+4d8f1ce5a8ca	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should ignore __proto__, constructor, and prototype keys	missing			
+1fa7cc470a09	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should ignore dangerous keys nested in mergeable objects	missing			
+f06aeb1c2a8b	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > valid JSON values > should accept %s	missing			
+5fc4d32fe8ed	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > valid JSON values > should return arrays and objects without copying them	missing			
+ad3e9cbc1c67	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > valid JSON values > should accept a value that is referenced more than once	missing			
+4bbf8e147679	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > valid JSON values > should accept deeply nested arrays	missing			
+0232e9c571c5	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > valid JSON values > should read each object property once	missing			
+f8e9bb491759	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > valid JSON values > should accept undefined object properties	missing			
+84fa8be8897a	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > valid JSON values > should accept objects without a prototype	missing			
+7f69ae931336	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > valid JSON values > should accept objects with a constructor property	missing			
+dbac4dc775fe	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > valid JSON values > should accept objects with non-enumerable properties	missing			
+cbcf646bcce4	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > __proto__ keys > should remove an own __proto__ key	missing			
+6ff59da15fa7	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > __proto__ keys > should not validate the value of a removed __proto__ key	missing			
+117911aec3d6	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > __proto__ keys > should not change the input	missing			
+561e99e31398	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > __proto__ keys > should only copy the arrays and objects that contain the key	missing			
+55fa771739e5	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > invalid JSON values > should reject %s	missing			
+0a94014e87ea	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > invalid JSON values > should reject array holes	missing			
+652237d8bccc	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > invalid JSON values > should return the path to the first invalid value	missing			
+acf884045010	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > invalid JSON values > should reject an object that contains itself	missing			
+632519365a42	packages/ai/src/util/normalize-json-value.test.ts	normalizeJsonValue > invalid JSON values > should reject an array that contains itself	missing			
+9e8c9ca3d0b2	packages/ai/src/util/notify.test.ts	notify > callback invocation > should call a single callback with the event	missing			
+698784cdaf3e	packages/ai/src/util/notify.test.ts	notify > callback invocation > should call all callbacks when given an array	missing			
+5a58b869b9af	packages/ai/src/util/notify.test.ts	notify > callback invocation > should handle undefined callbacks	missing			
+6bf84e248617	packages/ai/src/util/notify.test.ts	notify > callback invocation > should handle omitted callbacks	missing			
+b179d2b5f91e	packages/ai/src/util/notify.test.ts	notify > async support > should await async callbacks before continuing	missing			
+a80136bf0c3d	packages/ai/src/util/notify.test.ts	notify > async support > should run async callbacks in parallel and await all of them	missing			
+fd0c7ea7f941	packages/ai/src/util/notify.test.ts	notify > error handling > should catch errors in a single callback without breaking	missing			
+fa021fdf6a95	packages/ai/src/util/notify.test.ts	notify > error handling > should catch errors in array callbacks and continue to next	missing			
+b8916a7c3f3a	packages/ai/src/util/notify.test.ts	notify > error handling > should catch async rejection without breaking	missing			
+6ac5cdb9af80	packages/ai/src/util/notify.test.ts	notify > type safety > should preserve event type through to callback	missing			
+e1286f7c0526	packages/ai/src/util/notify.test.ts	notify > type safety > should work with complex nested event types	missing			
+2c8f3c156570	packages/ai/src/util/notify.test.ts	notify > multiple sequential notifications > should handle repeated calls with the same callback	missing			
+a5ef86be707c	packages/ai/src/util/parse-partial-json.test.ts	parsePartialJson > should handle nullish input	missing			
+7ab932dcbc4b	packages/ai/src/util/parse-partial-json.test.ts	parsePartialJson > should parse valid JSON	missing			
+e886cc325df9	packages/ai/src/util/parse-partial-json.test.ts	parsePartialJson > should repair and parse partial JSON	missing			
+883c55352254	packages/ai/src/util/parse-partial-json.test.ts	parsePartialJson > should handle invalid JSON that cannot be repaired	missing			
+6cadf7b55a5f	packages/ai/src/util/prepare-headers.test.ts	prepareHeaders > should set Content-Type header if not present	missing			
+56e2f99927ba	packages/ai/src/util/prepare-headers.test.ts	prepareHeaders > should not overwrite existing Content-Type header	missing			
+9b83682a2500	packages/ai/src/util/prepare-headers.test.ts	prepareHeaders > should handle undefined init	missing			
+22b2b1a843fa	packages/ai/src/util/prepare-headers.test.ts	prepareHeaders > should handle init headers as Headers object	missing			
+2f4a83dc6c74	packages/ai/src/util/prepare-headers.test.ts	prepareHeaders > should handle Response object headers	missing			
+168159254db8	packages/ai/src/util/prepare-retries.test.ts	should set default values correctly when no input is provided	missing			
+e8c17e288872	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > should use rate limit header delay when present and reasonable	missing			
+c6e4248a1a07	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > should parse retry-after header in seconds	missing			
+06b2aceef216	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > should use exponential backoff when rate limit delay is too long	missing			
+726a3d703f3c	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > should fall back to exponential backoff when no rate limit headers	missing			
+a66f2e7ad195	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > should handle invalid rate limit header values	missing			
+9e63543a13d4	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with mocked provider responses > should handle Anthropic 429 response with retry-after-ms header	missing			
+807d10fdcd9e	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with mocked provider responses > should handle OpenAI 429 response with retry-after header	missing			
+efba5b183b84	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with mocked provider responses > should handle multiple retries with exponential backoff progression	missing			
+746ea0577356	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with mocked provider responses > should prefer retry-after-ms over retry-after when both present	missing			
+a5667402f8eb	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with mocked provider responses > should handle retry-after header with HTTP date format	missing			
+3cf68e0d290d	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with mocked provider responses > should fall back to exponential backoff when rate limit delay is negative	missing			
+388e96049d71	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with Gateway errors > should retry on GatewayInternalServerError	missing			
+6b4d2c6be817	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with Gateway errors > should retry on GatewayRateLimitError	missing			
+1589a81715f5	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with Gateway errors > should not retry on non-retryable GatewayAuthenticationError	missing			
+91202ecb967f	packages/ai/src/util/retry-with-exponential-backoff.test.ts	retryWithExponentialBackoffRespectingRetryHeaders > with Gateway errors > should use retry-after headers from APICallError cause	missing			
+77045b9ae3da	packages/ai/src/util/serial-job-executor.test.ts	SerialJobExecutor > should execute a single job successfully	missing			
+a3a2bb17dbe2	packages/ai/src/util/serial-job-executor.test.ts	SerialJobExecutor > should execute multiple jobs in serial order	missing			
+2679a587d26d	packages/ai/src/util/serial-job-executor.test.ts	SerialJobExecutor > should handle job errors correctly	missing			
+abb063de7f51	packages/ai/src/util/serial-job-executor.test.ts	SerialJobExecutor > should execute jobs one at a time	missing			
+5870011c04bc	packages/ai/src/util/serial-job-executor.test.ts	SerialJobExecutor > should handle mixed success and failure jobs	missing			
+33db811183b2	packages/ai/src/util/serial-job-executor.test.ts	SerialJobExecutor > should handle concurrent calls to run()	missing			
+57731da50fb5	packages/ai/src/util/serial-job-executor.test.ts	SerialJobExecutor > should wait until jobs queued by a running job have finished	missing			
+0cc2f1b9e8a9	packages/ai/src/util/set-abort-timeout.test.ts	setAbortTimeout > should not abort the controller before the timeout elapses	missing			
+257cf85db7cc	packages/ai/src/util/set-abort-timeout.test.ts	setAbortTimeout > should abort the controller when the timeout elapses	missing			
+065b5e9b4870	packages/ai/src/util/set-abort-timeout.test.ts	setAbortTimeout > should abort with a TimeoutError DOMException	missing			
+e99eeed86238	packages/ai/src/util/set-abort-timeout.test.ts	setAbortTimeout > should include the label and duration in the abort reason message	missing			
+9664c9ba0b4d	packages/ai/src/util/set-abort-timeout.test.ts	setAbortTimeout > should return a timeout id that can be cleared to cancel the abort	missing			
+f5d888cfa16f	packages/ai/src/util/set-abort-timeout.test.ts	setAbortTimeout > should return undefined when abortController is undefined	missing			
+85e7f9694293	packages/ai/src/util/set-abort-timeout.test.ts	setAbortTimeout > should return undefined when timeoutMs is undefined	missing			
+5684061df8e5	packages/ai/src/util/set-own.test.ts	setOwn > writes and replaces an enumerable own property named %s	missing			
+d34c611ed37a	packages/ai/src/util/simulate-readable-stream.test.ts	simulateReadableStream > should create a readable stream with provided values	missing			
+1b0a4ab3c51d	packages/ai/src/util/simulate-readable-stream.test.ts	simulateReadableStream > should respect the chunkDelayInMs setting	missing			
+2ff20d8936b3	packages/ai/src/util/simulate-readable-stream.test.ts	simulateReadableStream > should handle empty values array	missing			
+7bed2713c17d	packages/ai/src/util/simulate-readable-stream.test.ts	simulateReadableStream > should handle different types of values	missing			
+553084b75c00	packages/ai/src/util/simulate-readable-stream.test.ts	simulateReadableStream > should skip all delays when both delay settings are null	missing			
+c50f5f91e782	packages/ai/src/util/simulate-readable-stream.test.ts	simulateReadableStream > should apply chunk delays but skip initial delay when initialDelayInMs is null	missing			
+cb10b476198b	packages/ai/src/util/simulate-readable-stream.test.ts	simulateReadableStream > should apply initial delay but skip chunk delays when chunkDelayInMs is null	missing			
+18263cf0677a	packages/ai/src/util/split-array.test.ts	should split an array into chunks of the specified size	missing			
+61277bea5d00	packages/ai/src/util/split-array.test.ts	should return an empty array when the input array is empty	missing			
+13cc29a37f52	packages/ai/src/util/split-array.test.ts	should return the original array when the chunk size is greater than the array length	missing			
+0e0ac0bf8442	packages/ai/src/util/split-array.test.ts	should return the original array when the chunk size is equal to the array length	missing			
+2f36994fd413	packages/ai/src/util/split-array.test.ts	should handle chunk size of 1 correctly	missing			
+2add070de222	packages/ai/src/util/split-array.test.ts	should throw InvalidArgumentError for chunk size %s	missing			
+3c70316c8a55	packages/ai/src/util/split-array.test.ts	should handle non-integer chunk size by flooring the size	missing			
+e83a9bab064b	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > should write data to ServerResponse	missing			
+a54c6811b5b7	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > should reject when reading the stream fails	missing			
+4f0aa3daea9d	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > client disconnect handling > should cancel the stream when the client disconnects before the stream ends	missing			
+0f40f2361f3d	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > client disconnect handling > should cancel the stream when the response is already destroyed	missing			
+087683b783eb	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > client disconnect handling > should not cancel the stream when close fires after the response finished	missing			
+c461651d38f5	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > backpressure handling > should respect backpressure and wait for drain event	missing			
+05f08efd33fa	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > backpressure handling > should stop waiting for drain when the client disconnects	missing			
+525b304c6851	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > should set headers correctly when statusText is undefined	missing			
+0bf0f65e8f10	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > should set headers correctly when statusText is provided	missing			
+ed0a5e6e649d	packages/ai/src/util/write-to-server-response.test.ts	writeToServerResponse > should set headers correctly when statusText is not set and status is not set	missing			

@@ -107,7 +107,7 @@ func (s *realtimeWhisperTestServer) waitForReceived(t *testing.T, want string, t
 // DoTranscribe rejects gpt-realtime-whisper for non-streaming.
 func TestAzureTranscriptionOpenAI_DoStream_RejectsNonRealtimeModel(t *testing.T) {
 	p := mustNewProvider(t, Config{APIKey: "k", ResourceName: "r"})
-	model, err := p.TranscriptionModel("whisper-1")
+	model, err := p.TranscriptionModel("gpt-4o-transcribe-diarize")
 	if err != nil {
 		t.Fatalf("TranscriptionModel: %v", err)
 	}

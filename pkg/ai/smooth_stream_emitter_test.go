@@ -66,8 +66,18 @@ func TestSmoothStream_EmitsIncrementallyViaEmitter(t *testing.T) {
 func TestStreamText_SmoothStreamDeliversChunksIncrementally(t *testing.T) {
 	t.Parallel()
 
-	delayMs := 30
-	transform, err := SmoothStream(SmoothStreamOptions{DelayInMs: &delayMs})
+	// The delay hook records into the same log as OnChunk, so the order of the
+	// two shows incremental delivery without measuring time: a batched
+	// transform would log all the delays before the first chunk.
+	var mu sync.Mutex
+	var log []string
+	transform, err := SmoothStream(SmoothStreamOptions{
+		internalDelay: func(context.Context, *int) {
+			mu.Lock()
+			log = append(log, "delay")
+			mu.Unlock()
+		},
+	})
 	if err != nil {
 		t.Fatalf("SmoothStream() error = %v", err)
 	}
@@ -82,8 +92,7 @@ func TestStreamText_SmoothStreamDeliversChunksIncrementally(t *testing.T) {
 		},
 	}
 
-	var mu sync.Mutex
-	var times []time.Time
+	ended := make(chan struct{})
 	_, err = StreamText(context.Background(), StreamTextOptions{
 		Model:                 model,
 		Prompt:                "hi",
@@ -93,35 +102,24 @@ func TestStreamText_SmoothStreamDeliversChunksIncrementally(t *testing.T) {
 				return
 			}
 			mu.Lock()
-			times = append(times, time.Now())
+			log = append(log, "chunk")
 			mu.Unlock()
 		},
-		OnEnd: func(*StreamTextResult) {},
+		OnEnd: func(*StreamTextResult) { close(ended) },
 	})
 	if err != nil {
 		t.Fatalf("StreamText() error = %v", err)
 	}
-
-	// Give the background processStream goroutine time to finish (OnEnd
-	// fires synchronously from it, but sleep defensively for the timing
-	// assertion below rather than relying on that alone).
-	time.Sleep(500 * time.Millisecond)
+	select {
+	case <-ended:
+	case <-time.After(30 * time.Second): // hang net
+		t.Fatal("the run did not end")
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(times) != 4 {
-		t.Fatalf("expected 4 text chunks, got %d", len(times))
-	}
-	// Consecutive chunks must be spaced apart by a meaningful fraction of the
-	// configured delay — proving they were delivered incrementally rather
-	// than all at once (which would show ~0ms gaps) after a single combined
-	// wait.
-	const minGap = 10 * time.Millisecond
-	for i := 1; i < len(times); i++ {
-		gap := times[i].Sub(times[i-1])
-		if gap < minGap {
-			t.Errorf("gap between chunk %d and %d = %v, want >= %v (chunks arrived in a batch, not incrementally)", i-1, i, gap, minGap)
-		}
+	if got, want := strings.Join(log, " "), strings.Repeat("chunk delay ", 4); got+" " != want {
+		t.Fatalf("order = %q, want each chunk delivered before the next delay (%q)", got, want)
 	}
 }
 

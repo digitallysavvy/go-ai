@@ -38,7 +38,9 @@ agent, err := workflow.NewWorkflowAgent(workflow.WorkflowAgent{
 Tools can be supplied as either a `[]types.Tool` or a TypeScript-style keyed `ToolSet`
 using `map[string]types.Tool`; missing tool names are filled from the map key.
 `MaxSteps` is intentionally not part of `WorkflowAgent`; use `StopWhen` with
-`ai.IsStepCount(n)`.
+`ai.IsStepCount(n)`. When `StopWhen` is empty, `Generate` stops after 20 steps but
+`Stream` runs until the model stops calling tools (the same defaults as the TypeScript
+`WorkflowAgent`); set `StopWhen` on the agent or the call to bound a stream.
 
 ## Generate
 
@@ -58,6 +60,103 @@ _ = result.Output
 
 When `Output` is an `ai.Output` specification, `GenerateWithOptions` forwards its
 response format to the model and parses the final text into `WorkflowResult.Output`.
+Without one, `WorkflowResult.Output` is the final text (TS `Output.text()`), set
+for a `stop` finish or a non-`tool-calls` finish with text.
+
+### Tool call concurrency
+
+`ToolCallConcurrency` (on `WorkflowAgent`, `WorkflowGenerateOptions` and `WorkflowStreamOptions`)
+bounds how many tool calls run at once, both within a model step and when a run resumes after a tool
+approval. The per-call value overrides the agent's. Leave it `nil` to run them all concurrently, or set it to `1` to run them one at a time in model order, for
+example when the tools have side effects that must not overlap. A value below 1 returns an
+`InvalidArgumentError`. Results and stream events always follow model order, whatever order the calls
+finish in, and queued calls are not started once the context is cancelled. Tool execution callbacks can
+run concurrently, so guard shared state with a mutex.
+
+```go
+one := 1
+agent, err := workflow.NewWorkflowAgent(workflow.WorkflowAgent{
+  Model:               model,
+  Tools:               tools,
+  ToolCallConcurrency: &one,
+})
+```
+
+### Per-call options
+
+Both `WorkflowGenerateOptions` and `WorkflowStreamOptions` accept `ToolChoice`, `ActiveTools`, `Output` and
+`PrepareStep`, which override the agent's values for that call (a per-call `PrepareStep` replaces the
+agent's, as in TypeScript). `ToolSet` entries (and `ResolveSerializableTools` results) reach the model sorted by name, so the tool list is stable between runs.
+
+The agent's `PrepareCall` runs once per call, before the first step and before any `PrepareStep`; what it
+changes (messages, instructions, settings) applies to every step. `PrepareStep` runs before every step.
+What `PrepareStep` returns carries over to the following steps, as in TypeScript: the next step's hook
+starts from the previous step's model, instructions, messages, tool choice, active tools, runtime and
+tools contexts and generation settings, so an override stays in effect until a later step changes it
+(the sandbox is the only per-step value). The generation settings include `Headers` and `MaxRetries`,
+in `Stream` as in `Generate`. Model calls carry the `ai-sdk-agent/workflow` user-agent suffix until a
+`PrepareStep` returns different `Headers`: as in TypeScript, the hook's headers then replace the call's, suffix
+included. A `PrepareStep` `ActiveTools` narrows the call's active tools (the agent's or
+the call's `ActiveTools`, after `PrepareCall`); it cannot enable a tool outside them, as in TypeScript.
+
+Both option structs also accept the generation settings `Temperature`, `MaxTokens`, `TopP`, `TopK`,
+`FrequencyPenalty`, `PresencePenalty`, `StopSequences`, `Seed`, `Headers`, `Reasoning` and `ProviderOptions`.
+A value set on the call replaces the agent's (`Headers` and `ProviderOptions` replace as a whole).
+
+`OnAbort` receives the steps completed before the abort (generate and stream). `OnError` and `OnAbort` fire for failures that happen while a stream is being consumed (provider error chunks,
+cancellation), not only before it starts. A timeout (the agent's `Timeout`, or a context deadline) counts as an
+abort like a cancellation: `OnAbort` fires and `OnError` does not. In `Stream`, `OnEnd` fires for every run that was not
+aborted, as in TypeScript: after a failure (a model call or `PrepareStep` hook that fails) it follows `OnError`
+and carries the steps completed so far. When the run failed that way, its `Messages` are the input messages only
+(after `PrepareCall` and the approval resume, without the instructions), as TypeScript falls back to the prompt
+messages. A run that ended on an error in the model stream itself keeps the full conversation.
+`Generate` fires `OnEnd` only when the run succeeds. A run whose context is already cancelled fires `OnStart`, then
+`OnAbort`.
+
+In `Stream`, the `OnEnd` `Usage` and `TotalUsage`, the result's `Usage()` and the telemetry end usage are the TS
+stream-mode total: input and output tokens summed over the steps (a missing count is 0) and `TotalTokens` their sum.
+The counts are set even when no step reported usage. `Generate` adds the steps' usage as `GenerateText` does.
+
+### Conversation messages in tool steps
+
+By default a tool's execution options carry the conversation (`Messages`), as in `GenerateText`. When a tool's
+arguments are stored as a durable step input, that copies the whole conversation into every tool step. Set
+`IncludeMessagesInToolExecution` to `false` (a `*bool`) on the agent, or on `WorkflowGenerateOptions` /
+`WorkflowStreamOptions` for one call, and tools receive an empty `Messages` instead. Tool callbacks and approval
+policies keep the conversation. A per-call value wins over the agent's in both directions. The setting also applies
+to tools that a `PrepareCall` or `PrepareStep` hook returns and to approved tools resumed from history
+(TS `includeMessagesInToolExecution`).
+
+```go
+off := false
+agent, err := workflow.NewWorkflowAgent(workflow.WorkflowAgent{
+    Model:                          model,
+    Tools:                          tools,
+    IncludeMessagesInToolExecution: &off,
+})
+```
+
+### Continuing the conversation
+
+`WorkflowResult.ResponseMessages` holds the messages the run added: first the tool message with the results of any
+approvals the run resumed, then each step's assistant and tool messages. Append them to the input messages for the next turn.
+
+On a stream, `WorkflowStreamResult.ResponseMessages()` returns the same messages, and `WorkflowStreamResult.Messages()` returns the whole conversation after the run (TS `messages`): the prompt the loop started from (instructions, the history with the tool message of resumed approvals, or the prompt as a user message), then every step's assistant and tool messages. Both wait for the stream to finish. `FinishReason()` is the last step's finish reason, or `other` when the run recorded none.
+
+### Telemetry and runtime context
+
+Workflow telemetry events carry only the runtime context keys you opt in to with
+`Telemetry.IncludeRuntimeContext`. With no entries, events carry an empty runtime context.
+
+`Generate` and `Stream` each open one `ai.workflowAgent.stream` root span (the TS operation ID for both), and
+the agent's step, model-call and tool-call spans nest under it. The root opens after the approved tools from
+the message history have run, so its messages are the cleaned history and those resumed tool calls get no
+tool span, as in TS. The `Stream` root ends when the run ends: with the end event (last step's text and finish reason,
+the stream-mode usage) for a completed run, with the error and then the end event for a failed run (no end event
+when no step completed), and with an abort event for a cancelled run. If you open a telemetry root yourself (with
+`telemetry.FireOnStart` and a `CallID`) and then run a `ToolLoopAgent` directly, pass the root's call ID with
+`agent.WithTelemetryCallID(ctx, callID)` so the agent loop reports under that root instead of opening a
+second one.
 
 ## Stream
 
@@ -74,28 +173,15 @@ if err != nil {
 }
 ```
 
-`ExperimentalTransform` applies an ordered list of `ai.StreamTransformFunc` to raw model stream chunks before they reach `OnChunk` or the returned stream, letting you rewrite or drop chunks (e.g. smoothing text, or replacing an oversized provider tool result):
+`WorkflowStreamOptions` has no `ExperimentalTransform`: as in TypeScript, a transform cannot run across durable workflow step boundaries. Transform the returned stream instead, or call `ai.StreamText` directly.
 
-```go
-redactLargeResults := func(ctx context.Context, chunk provider.StreamChunk) []provider.StreamChunk {
-  if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil {
-    if s, ok := chunk.ToolResult.Result.(string); ok && len(s) > 2048 {
-      replaced := *chunk.ToolResult
-      replaced.Result = map[string]interface{}{"reason": "too_large_for_stream"}
-      chunk.ToolResult = &replaced
-    }
-  }
-  return []provider.StreamChunk{chunk}
-}
+### Output and provider tool calls
 
-streamResult, err := agent.StreamWithOptions(ctx, workflow.WorkflowStreamOptions{
-  Prompt:                "Walk me through this fix",
-  ExperimentalTransform: []ai.StreamTransformFunc{redactLargeResults},
-})
-if err != nil {
-  return err
-}
-```
+Like TS stream mode, the stream result parses `Output` (the call's or the agent's) from the last step's text only when that text is non-empty, whatever the finish reason, and leaves `Output()` nil when neither sets an `Output` (core `StreamText` would return the text); a step with no text (for example a tool-calls finish) leaves `Output()` nil and `OutputErr()` nil. A parse failure also surfaces from `Err()`.
+
+A step that finishes with any reason other than `stop` or `tool-calls` (`length`, `content-filter`, `error`, `interrupted`, `other`) is the last one, as in TS: its local tool calls are not executed and the loop does not ask the model again, even in `Stream` where no step limit applies.
+
+When a provider-executed tool call gets no result from the provider, WorkflowAgent logs a warning, answers the call with an empty text result and continues the loop (deferred-result tools are left pending). `ai.GenerateText` and `ai.StreamText` stop the loop instead.
 
 ## Chat Transport
 
@@ -147,6 +233,41 @@ chunks, errs = transport.ReconnectToStream(ctx, ai.ChatTransportReconnectToStrea
 })
 ```
 
+The POST body is `{"messages": ...}` plus the fields of `ChatTransportSendMessagesRequest.Body`, as in
+TypeScript; `ChatID`, `MessageID` and `Trigger` reach the server only through `PrepareSendMessagesRequest`.
+
+`MaxConsecutiveErrors` (default 3) bounds reconnect attempts. A reconnect response that ends without
+any UI message chunks (an empty body, keep-alive comments only, or a bare `[DONE]`) counts as an
+error, so an endpoint that keeps answering `200 OK` with nothing cannot loop forever. A response that
+delivers chunks resets the count and the next request resumes from the new cursor.
+
+## Model-call parts to UI chunks
+
+A durable run writes `workflow.ModelCallStreamPart` values (an alias of `provider.StreamChunk`; use
+`workflow.ChunkTypeResetStep` for a retried step). `workflow.ToUIMessageChunk` converts one part, and
+`workflow.CreateModelCallToUIChunkTransform` wraps a whole part stream with `start`/`start-step` and
+`finish-step`/`finish`:
+
+```go
+tr, err := workflow.CreateModelCallToUIChunkTransform(workflow.ModelCallToUIChunkTransformOptions{
+  UIStartIndex: 4, // UI chunks the client already received
+})
+chunks := tr.Pipe(ctx, parts)
+```
+
+To resume, replay the source parts from index 0 and set `UIStartIndex` to the number of UI chunks the
+client already has: raw parts and UI chunks are not one to one, so never use a UI index as the source
+start. `workflow.NormalizeUIMessageStreamParts(ctx, chunks)` repairs text and reasoning part framing
+(missing starts, replayed chunks, `reset-step`).
+
+The `OnEnd` event of a `WorkflowAgent` also carries `Messages`, the final conversation: the
+instructions as a system message, the input messages after `PrepareCall` and after resolved tool
+approvals were replaced by their tool results, then every step's response messages. When a
+`PrepareStep` changed the instructions or messages, the conversation starts from the last step's
+prompt instead, followed by that step's response messages.
+To continue the conversation from it, drop the leading system message (or set
+`AllowSystemInMessages`), since `Messages` rejects system messages by default.
+
 ## Serializable Schemas And Tools
 
 Use `workflow.MarshalSchema` and `workflow.UnmarshalSchema` for JSON Schema round trips.
@@ -154,14 +275,72 @@ Use `workflow.SerializeToolSet` to strip function fields from tool definitions b
 crossing a workflow boundary, then `workflow.ResolveSerializableTools` to restore
 non-executable tool descriptors in the resumed step.
 Use `workflow.ValidateSerializableToolInput` to validate reconstructed tool inputs
-against the serialized JSON Schema before executing an attached Go function.
+against the serialized JSON Schema before executing an attached Go function. It
+fills schema defaults, then validates the JSON form of the defaulted input (what
+encoding/json makes of it) with Ajv's keyword semantics and error wording; pass it
+the value you would send over the wire. Its error text after
+`workflow: invalid input for <tool>: ` is Ajv's, one issue per violation joined by
+`, ` (v0.5.2 printed the first violation only, in its own wording).
+
+Validation treats `format` as an annotation (it is not enforced), accepts annotation and union
+`type` keywords, and enforces `dependentRequired` for schemas whose `$schema` declares JSON Schema 2019-09 or 2020-12. A failure
+lists every problem with the details a model needs to retry, for example
+`data/action must be one of "click", "type", "scroll"` or
+`data/edits/0 has unexpected property "path"`. When a tool's `Parameters` is a `schema.Schema` with
+its own validator, `SerializeToolSet` sets `HasOwnValidator` and `ValidateSerializableToolInput`
+returns the input unchanged, leaving validation to the original schema.
 
 ## Provider Serialization
 
 `providerutils.SerializeModel` returns a JSON-safe map containing `provider`, `modelId`,
-and `config`. Provider auth fields and function-valued fields are omitted. Use
+and `config`. Function-valued fields are omitted, and `provider.SerializableConfig`
+filters credentials at every depth. Use
 `providerutils.DeserializeModel(providerID, modelID, config)` after importing the target
 provider package so its deserializer is registered.
+
+### What `SerializableConfig` drops
+
+The rules fall in three classes (the same text is the header
+comment of `pkg/provider/serialization.go`).
+
+**Guaranteed** (never serialized, at every depth):
+
+| Rule | Examples |
+|---|---|
+| A value under a credential-named struct field, JSON tag, map key, header name or query parameter name | `APIKey`, `token`, `password`, `clientSecret`, `Authorization`, `X-Api-Key`, `Cookie`, `X-Functions-Key`, `?key=`, `?sig=`. A field whose Go name and JSON name both start with `auth` and differ is judged by its JSON name, like a map key (a field `Auth` tagged `authMode` is kept, as the map key `authMode` is) |
+| A value under a name whose last word names a credential, split at case changes and separators | `sessionID`, `connectionString`, `dsn`, `databaseURL`, `webhookURL`, `pat`, `salt`, `pin`, `privKey`, `serviceAccountJSON`. Counts, limits and file names stay: `maxTokens`, `tokenCount`, `sortKey`, `apiKeyEnvVar`, `sharedCredentialsFile` |
+| A string that is a known secret shape, from this closed list | a JWT (`eyJ` and two more dot-separated base64url segments); an AWS access key id (`AKIA`, `ASIA`, `AGPA`, `AIDA`, `AROA`, `ANPA`, `ANVA` or `APKA` and 16 upper-case letters or digits); `sk-` and 20 or more token characters (OpenAI, Anthropic `sk-ant-`); `sk_`, `rk_` or `pk_`, then `live_` or `test_`, and 10 or more letters or digits (Stripe); `ghp_`, `gho_`, `ghu_`, `ghs_` or `ghr_` and 30 or more, or `github_pat_` and 30 or more (GitHub); `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-` or `xoxs-` and 10 or more (Slack); `AIza` and 35 (Google API key); `glpat-` and 20 or more (GitLab); `hf_` and 30 or more (Hugging Face); a PEM block (`-----BEGIN `); an auth scheme plus its token (`Bearer <token>`, `Basic <base64>`, Negotiate, NTLM; a token is a word of six or more token characters that is not a plain word, or any run of 20 or more letters; Digest with `response=` / `username=`; AWS4 with `Credential=` / `Signature=`). The auth scheme shapes are matched on the whole string; a PEM block is found anywhere in longer text, and the JWT, AWS key id and key-prefix shapes are found inside longer text when they follow a character that is not a letter, digit, `_` or `-`. Keys of other providers (for example `gsk_`, `fw_`, `vck_`, `r8_`, `xai-`, `pplx-`) are not recognised by shape, because several collide with model IDs, and are dropped by the field / header / key name rule (the row above), which is where built-in configs hold them |
+| User info or a credential query, path or fragment parameter in any URL, whole-string or embedded | `https://user:pass@host` (any length), a URL inside prose or a `User-Agent`, a URL nested in another (`?to=https://u:p@b`) or joined without a space, a scheme-relative reference (`//u:p@host`, `//u@host`), a relative reference (`/v1?key=...`). The user info and the parameter are stripped in place; the string is dropped when such a URL does not parse |
+
+**Best effort** (defense in depth, no guarantee): a header line or `NAME=value`
+assignment of a credential name inside a longer free-text string under a neutral name
+(under `Authorization`, `Proxy-Authorization`, `X-Api-Key`, `Api-Key`, `X-Goog-Api-Key`,
+`Cookie`, `Set-Cookie` any one- or two-word value, so `Authorization: Token abc` with any
+scheme, and the whole line, so a Digest line with `response=` after a comma; under other
+credential names one token, a quoted value or a scheme plus a token); the value of a
+`{name, value}` pair with a credential name; a bare `user:password@host` without a scheme
+or `//` (password of three or more characters).
+
+**Loss** (an ordinary value dropped): a best-effort rule yields to ordinary text, so
+`"Basic plan"`, `"auth: none"`, `"Password: at least 8 characters"`,
+`"X-Cache-Key: user profile"`, `"temperature=0.2, auth_mode=x"`, `"10:30@home"`, `a:b@c`
+and prose or a `User-Agent` holding a URL and an e-mail address are kept. Where a
+guaranteed rule and an ordinary value conflict the guarantee wins, and these losses are
+accepted: a whole string that is a scheme word plus one token-like word
+(`"Basic internationalization"`); any value under a name that matches a credential
+pattern (`X-Cache-Key`, `Refresh-Token`) in a header map or as a field name. A flagged
+string element of a list, or string member of a nested map, drops only itself; a
+container that is not plain data (a function, a cycle, too deep) is dropped whole.
+
+A bool or a number under a credential-looking name (`NoAPIKey`, `budget_tokens`, a numeric
+field named `Password`) is a setting and is kept. The names the field / header rule matches first
+(`APIKey` / `apiKey`, `AccessToken`, `AuthToken`, `SessionToken` (Go or camel case), `AWSAccessKeyID`,
+any name containing `secret`, `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`,
+`Api-Key`, `X-Goog-Api-Key`, `X-<name>-Key`, a hyphenated `-token` or `-api-key` name) drop their value
+whatever its type.
+
+It is not a general secret scanner for free text: a secret under a harmless name with a
+harmless shape travels.
 
 `providerutils.SerializeModel`/`DeserializeModel` are convenience wrappers around
 `provider.SerializeModel(provider.LanguageModel) (provider.SerializedModel, error)` and
@@ -176,7 +355,7 @@ provider.SerializeVideoModel / DeserializeVideoModel / RegisterVideoModelDeseria
 provider.SerializeSpeechModel / DeserializeSpeechModel / RegisterSpeechModelDeserializer
 provider.SerializeTranscriptionModel / DeserializeTranscriptionModel / RegisterTranscriptionModelDeserializer
 provider.SerializeEmbeddingModel / DeserializeEmbeddingModel / RegisterEmbeddingModelDeserializer
-provider.SerializeEvaluationModel / DeserializeEvaluationModel / RegisterEvaluationModelDeserializer
+provider.SerializeDecisionModel / DeserializeDecisionModel / RegisterDecisionModelDeserializer
 ```
 
 None of this is wired into the workflow runtime automatically — there is no

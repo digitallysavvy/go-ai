@@ -7,7 +7,10 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/net/idna"
+
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // ValidateDownloadURL rejects URL forms that can bypass SSRF protections.
@@ -29,11 +32,11 @@ func ValidateDownloadURL(raw string) error {
 	if err := validateURLPort(parsed); err != nil {
 		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", raw), err)
 	}
-	host := strings.ToLower(strings.TrimRight(parsed.Hostname(), "."))
+	host := NormalizeHostname(parsed.Hostname())
 	if host == "" {
 		return providererrors.NewDownloadError(raw, 0, "", "URL must have a hostname", nil)
 	}
-	if host == "localhost" || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") {
+	if host == "localhost" || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".internal") {
 		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("URL with hostname %s is not allowed", host), nil)
 	}
 	if strings.HasPrefix(parsed.Host, "[") && strings.Contains(parsed.Host, "]") {
@@ -52,6 +55,12 @@ func ValidateDownloadURL(raw string) error {
 	}
 	return nil
 }
+
+// NormalizeEscapedURLHost percent-decodes the host of an absolute URL the way
+// the WHATWG URL parser does (net/url rejects such hosts), so that
+// "http://%6c%6f%63%61%6c%68%6f%73%74/" is seen as "http://localhost/". It
+// returns an error when the decoded host holds a forbidden host code point.
+func NormalizeEscapedURLHost(raw string) (string, error) { return normalizeEscapedURLHost(raw) }
 
 func normalizeEscapedURLHost(raw string) (string, error) {
 	schemeEnd := strings.Index(raw, "://")
@@ -153,17 +162,20 @@ func parseWHATWGIPv4Host(host string) (net.IP, string, bool, bool) {
 	if len(parts) > 1 && parts[len(parts)-1] == "" {
 		parts = parts[:len(parts)-1]
 	}
-	if len(parts) == 0 || len(parts) > 4 {
-		return nil, "", false, numericLikeHost(host)
+	// WHATWG "ends in a number": only such hosts go through the IPv4 parser,
+	// and for them every parse failure makes the URL invalid ("foo.1",
+	// "1.2.3.4.5" and "09.1" throw in TS new URL).
+	if strings.Contains(host, ":") || len(parts) == 0 || !endsInIPv4Number(parts[len(parts)-1]) { // IPv6 literals are not IPv4 hosts
+		return nil, "", false, false
+	}
+	if len(parts) > 4 {
+		return nil, "", false, true
 	}
 	numbers := make([]uint64, len(parts))
 	for i, part := range parts {
 		n, ok := parseWHATWGIPv4Number(part)
 		if !ok {
-			if numericLikeHost(host) {
-				return nil, "", false, true
-			}
-			return nil, "", false, false
+			return nil, "", false, true
 		}
 		numbers[i] = n
 	}
@@ -204,21 +216,11 @@ func parseWHATWGIPv4Number(part string) (uint64, bool) {
 	return n, err == nil
 }
 
-func numericLikeHost(host string) bool {
-	if host == "" {
-		return false
-	}
-	for _, part := range strings.Split(host, ".") {
-		if !numericLikeIPv4Part(part) {
-			return false
-		}
-	}
-	return true
-}
-
-func numericLikeIPv4Part(part string) bool {
+// endsInIPv4Number is the WHATWG "ends in a number" test on the last host
+// label: all ASCII digits, or "0x"/"0X" followed by hex digits only.
+func endsInIPv4Number(part string) bool {
 	if part == "" {
-		return true
+		return false
 	}
 	if len(part) >= 2 && part[0] == '0' && (part[1] == 'x' || part[1] == 'X') {
 		for _, r := range part[2:] {
@@ -234,6 +236,26 @@ func numericLikeIPv4Part(part string) bool {
 		}
 	}
 	return true
+}
+
+// CanonicalIPHost returns the WHATWG serialization of an IP host: IPv4 in
+// any form the URL parser accepts ("127.1", "0x7f.0.0.1", "2130706433")
+// becomes dotted decimal, and a bracketed IPv6 literal is compressed and
+// lowercased. ok is false for a domain name; invalid is true for a host that
+// ends in a number but is not a valid IPv4 address, which TS new URL rejects.
+func CanonicalIPHost(host string) (canonical string, ok bool, invalid bool) {
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		ip := net.ParseIP(host[1 : len(host)-1])
+		if ip == nil || strings.Contains(host, "%") {
+			return "", false, true
+		}
+		return canonicalIPv6Hostname(ip), true, false
+	}
+	_, display, isIPv4, invalid := parseWHATWGIPv4Host(host)
+	if invalid {
+		return "", false, true
+	}
+	return display, isIPv4, false
 }
 
 // IsBlockedIP reports whether ip is in a private, loopback, link-local,
@@ -302,36 +324,78 @@ func isBlockedIP(ip net.IP) bool {
 		ip.IsMulticast()
 }
 
+// hasEmbeddedBlockedIPv4 reports whether an IPv6 address that carries an IPv4
+// address (a transition or translation form) carries a blocked one. Such an
+// address reaches the embedded IPv4 host through a gateway or a relay, so it
+// is judged by that address (round 117 ruling): a private, loopback,
+// link-local or otherwise reserved embedded address is blocked, a public one
+// passes.
 func hasEmbeddedBlockedIPv4(ip net.IP) bool {
-	if len(ip) != net.IPv6len {
-		return false
-	}
-	embedded := net.IPv4(ip[12], ip[13], ip[14], ip[15])
-	allZeroPrefix := true
-	for i := 0; i < 12; i++ {
-		if ip[i] != 0 {
-			allZeroPrefix = false
-			break
-		}
-	}
-	if allZeroPrefix && isBlockedIP(embedded) {
-		return true
-	}
-	if zeroBytes(ip[0:10]) && ip[10] == 0xff && ip[11] == 0xff && isBlockedIP(embedded) {
-		return true
-	}
-	if zeroBytes(ip[0:8]) && ip[8] == 0xff && ip[9] == 0xff && ip[10] == 0 && ip[11] == 0 && isBlockedIP(embedded) {
-		return true
-	}
-	if ip[0] == 0 && ip[1] == 0x64 && ip[2] == 0xff && ip[3] == 0x9b {
-		if zeroBytes(ip[4:12]) && isBlockedIP(embedded) {
-			return true
-		}
-		if ip[4] == 0 && ip[5] == 1 && isBlockedIP(embedded) {
+	for _, e := range embeddedIPv4s(ip) {
+		if isBlockedIP(e) {
 			return true
 		}
 	}
 	return false
+}
+
+// embeddedIPv4s lists the IPv4 addresses a 16-byte IPv6 address carries, for
+// every form that has one:
+//
+//	::/96                  IPv4-compatible (RFC 4291, deprecated), bytes 12..15
+//	::ffff:0:0/96          IPv4-mapped, bytes 12..15
+//	::ffff:0:0:0/96        SIIT translated (RFC 2765), bytes 12..15
+//	64:ff9b::/96           NAT64 well-known prefix (RFC 6052), bytes 12..15
+//	64:ff9b:1::/48         NAT64 local-use prefix (RFC 8215): all four RFC 6052 readings
+//	                       (/48 bytes 6,7,9,10; /56 bytes 7,9,10,11; /64 bytes 9..12; /96 bytes 12..15)
+//	2002::/16              6to4 (RFC 3056), bytes 2..5
+//	2001::/32              Teredo (RFC 4380): the server, bytes 4..7, and the
+//	                       client, bytes 12..15 inverted
+//	::0:5efe:a.b.c.d, ::200:5efe:a.b.c.d  ISATAP (RFC 5214) under any prefix, bytes 12..15
+func embeddedIPv4s(ip net.IP) []net.IP {
+	b := ip.To16()
+	if len(b) != net.IPv6len {
+		return nil
+	}
+	var out []net.IP
+	add := func(a, c, d, e byte) { out = append(out, net.IPv4(a, c, d, e)) }
+	tail := func() { add(b[12], b[13], b[14], b[15]) }
+	if zeroBytes(b[0:12]) {
+		tail()
+	}
+	if zeroBytes(b[0:10]) && b[10] == 0xff && b[11] == 0xff {
+		tail()
+	}
+	if zeroBytes(b[0:8]) && b[8] == 0xff && b[9] == 0xff && b[10] == 0 && b[11] == 0 {
+		tail()
+	}
+	if b[0] == 0 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b {
+		if zeroBytes(b[4:12]) {
+			tail()
+		}
+		if b[4] == 0 && b[5] == 1 {
+			// Local-use prefix (RFC 8215): the network picks the RFC 6052
+			// sub-prefix length (/48, /56, /64 or /96) and the address
+			// alone does not say which. Round 118 ruling: every reading is
+			// judged, one blocked reading blocks the address (the same
+			// conservative rule as Teredo and ISATAP).
+			add(b[6], b[7], b[9], b[10])   // /48: bits 48..63, u octet, bits 72..87
+			add(b[7], b[9], b[10], b[11])  // /56: bits 56..63, u octet, bits 72..95
+			add(b[9], b[10], b[11], b[12]) // /64: u octet, bits 72..103
+			tail()                         // /96
+		}
+	}
+	if b[0] == 0x20 && b[1] == 0x02 {
+		add(b[2], b[3], b[4], b[5])
+	}
+	if b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0 {
+		add(b[4], b[5], b[6], b[7])
+		add(^b[12], ^b[13], ^b[14], ^b[15])
+	}
+	if (b[8] == 0 || b[8] == 0x02) && b[9] == 0 && b[10] == 0x5e && b[11] == 0xfe {
+		tail()
+	}
+	return out
 }
 
 func zeroBytes(data []byte) bool {
@@ -346,7 +410,7 @@ func zeroBytes(data []byte) bool {
 func canonicalIPv6Hostname(ip net.IP) string {
 	v6 := ip.To16()
 	if v6 == nil {
-		return "[" + strings.ToLower(ip.String()) + "]"
+		return "[" + providerutils.JSToLower(ip.String()) + "]"
 	}
 	groups := make([]uint16, 8)
 	for i := 0; i < 8; i++ {
@@ -383,4 +447,17 @@ func canonicalIPv6Hostname(ip net.IP) string {
 	}
 	b.WriteByte(']')
 	return b.String()
+}
+
+// NormalizeHostname lowercases host, maps it through IDNA (UTS #46, as the
+// WHATWG URL parser and net/http do before dialing) and strips trailing dots,
+// so that fullwidth letters, ideographic full stops and trailing dots cannot
+// slip past string-based hostname blocklists. Hosts that fail IDNA mapping
+// are returned lowercased; net/http rejects them at dial time.
+func NormalizeHostname(host string) string {
+	host = providerutils.JSToLower(host)
+	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+		host = ascii
+	}
+	return strings.TrimRight(providerutils.JSToLower(host), ".")
 }

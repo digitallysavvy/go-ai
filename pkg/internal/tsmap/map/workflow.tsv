@@ -1,0 +1,585 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+8a456ca7485c	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > retains body redaction after the model-step return is serialized	missing			
+d6342b8fcec7	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > rejects an expired deadline without dispatching the model	missing			
+5624ac637fc9	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > lets the workflow runtime run the step again after a lost execution	missing			
+e74ed35cc7ae	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > uses SDK retries for retryable failures	missing			
+77ba87e40bd3	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > checks the absolute deadline again before retry dispatch	missing			
+1a32b711a9de	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > parses repaired inputs inside the step and returns callback replay data	missing			
+3b8ea2835779	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > honors a custom pass-through decision for $name URLs	missing			
+89a143ec9fe7	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > keeps URL attachments in repair callback messages after model prompt conversion	missing			
+033264aa2e1a	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > enforces tool choice %s	missing			
+f342fe9b5ae4	packages/workflow/src/do-generate-step.test.ts	doGenerateStep > rejects tool calls with tool choice none without repairing them	missing			
+f6d9cc8616a1	packages/workflow/src/do-stream-step.test.ts	doStreamStep > resets the current UI step before streaming model output	missing			
+474b66733dff	packages/workflow/src/do-stream-step.test.ts	doStreamStep > uses model URL support when invoking a custom downloader	missing			
+b469ea1afbbb	packages/workflow/src/do-stream-step.test.ts	doStreamStep > preserves reasoning text and provider metadata as one content part	missing			
+1a736682df88	packages/workflow/src/do-stream-step.test.ts	doStreamStep > preserves measured model call performance	missing			
+2d15a6aa4553	packages/workflow/src/do-stream-step.test.ts	doStreamStep > preserves provider metadata on provider-executed tool results	missing			
+c6c28691fc04	packages/workflow/src/do-stream-step.test.ts	doStreamStep > $setting makes $expectedAttempts model attempt(s)	missing			
+ecc4e4cc00ec	packages/workflow/src/do-stream-step.test.ts	doStreamStep > retries rate-limit errors	missing			
+574b9201aacd	packages/workflow/src/do-stream-step.test.ts	doStreamStep > does not retry non-retryable status %i errors	missing			
+441fbbf7d89c	packages/workflow/src/do-stream-step.test.ts	doStreamStep > respects retry-after response headers	missing			
+dd6e6f6aff00	packages/workflow/src/do-stream-step.test.ts	doStreamStep > lets the workflow runtime run the step again after a lost execution	missing			
+be5d41bd9633	packages/workflow/src/do-stream-step.test.ts	doStreamStep > reports a failed model call as fatal so the workflow runtime does not retry it	missing			
+c755a804a3e7	packages/workflow/src/do-stream-step.test.ts	doStreamStep > wraps a thrown value that is not an error object in a fatal error	missing			
+7c4c858d7f95	packages/workflow/src/do-stream-step.test.ts	doStreamStep > tags every written part with the id of the execution and returns it	missing			
+54a76451e311	packages/workflow/src/do-stream-step.test.ts	doStreamStep > uses a different id for every execution	missing			
+b64c97de0a45	packages/workflow/src/do-stream-step.test.ts	doStreamStep > announces the execution before the model responds	missing			
+e5b339299035	packages/workflow/src/do-stream-step.test.ts	doStreamStep > writes the parts held by the workflow before it announces the execution	missing			
+506c7122f16d	packages/workflow/src/do-stream-step.test.ts	doStreamStep > writes the parts held by the workflow when the call ends before it streams	missing			
+ea8cc51f262d	packages/workflow/src/do-stream-step.test.ts	doStreamStep > releases the writable when the model call fails	missing			
+a3f64905a415	packages/workflow/src/do-stream-step.test.ts	doStreamStep > does not return an execution id without a writable	missing			
+dd351ca4eb19	packages/workflow/src/do-stream-step.test.ts	doStreamStep > does not call the model after the absolute deadline has elapsed	missing			
+ce93be3ac940	packages/workflow/src/do-stream-step.test.ts	doStreamStep > returns an aborted result when the deadline aborts the model call	missing			
+3a0e5425f469	packages/workflow/src/do-stream-step.test.ts	doStreamStep > returns model stream errors as terminal step data	missing			
+f55c2798ad2b	packages/workflow/src/do-stream-step.test.ts	doStreamStep > returns a no-output error when an incomplete stream contains $name	missing			
+169511e25325	packages/workflow/src/do-stream-step.test.ts	doStreamStep > retains partial output when the model stream ends without a finish part	missing			
+eb156d2e5cf1	packages/workflow/src/do-stream-step.test.ts	doStreamStep > records tool input lifecycle events for callbacks outside the step	missing			
+deca5d30a92e	packages/workflow/src/do-stream-step.test.ts	doStreamStep > withholds tool calls with tool choice none	missing			
+4469d19d3ad0	packages/workflow/src/do-stream-step.test.ts	doStreamStep > does not retain input deltas for tools without delta callbacks	missing			
+37c5625b3aba	packages/workflow/src/do-stream-step.test.ts	doStreamStep > defers tool-call and tool-error chunks of self-validating tools	missing			
+2d01de377de9	packages/workflow/src/generate-video.integration.test.ts	suspends on a webhook and returns provider video URLs	missing			
+546f68c6ea6a	packages/workflow/src/generate-video.test.ts	experimental_generateVideo > waits for the webhook and returns provider video data unchanged	missing			
+19b1dc053e2d	packages/workflow/src/generate-video.test.ts	experimental_generateVideo > throws when the provider reports an error	missing			
+0910117e86f0	packages/workflow/src/generate-video.test.ts	experimental_generateVideo > preserves a caller-provided idempotency key	missing			
+8fee01766e7c	packages/workflow/src/generate-video.test.ts	experimental_generateVideo > throws when the video is pending after the webhook notification	missing			
+e37c3f441a36	packages/workflow/src/generate-video.test.ts	experimental_generateVideo > rejects provider models without native webhook support	missing			
+b88aa75f9a3c	packages/workflow/src/language-model-prompt-to-model-messages.test.ts	languageModelPromptToModelMessages > should restore providerExecuted on tool approval responses	missing			
+bed946f71dcb	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > replays tool input callbacks in order before advancing the agent step	missing			
+a44155eacc13	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > validates and normalizes tool input with the original schema	missing			
+6f6730b4ba5d	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > marks tool input rejected by the original schema as invalid	missing			
+330306e1179f	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > repairs tool input rejected by the original schema	missing			
+b4e7e3aaf86f	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > calls repairToolCall with step-safe tools for original-schema failures	missing			
+3474ee2a4064	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > does not repair a tool call a second time after the model step repaired it	missing			
+ff76d302ff55	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > does not make rejected tool input available to lifecycle callbacks	missing			
+06080740fece	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > validates and normalizes tool context before input callbacks	missing			
+584532d4411f	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > rejects invalid tool context before input callbacks run	missing			
+2dea27356680	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > accepts persisted model-step results without callback replay data	missing			
+cb4b560a9340	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > reports measured stream performance in step results and callbacks	missing			
+e120cb932405	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > generation settings > merges defined prepareStep overrides	missing			
+11d52e99af1f	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > generation settings > passes the absolute timeout deadline across the step boundary	missing			
+646a4fefdadc	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > generation settings > returns an aborted result without reporting an error	missing			
+8d52088f0774	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > activeTools > passes no tools to the model when prepareStep returns an empty list	missing			
+a11d2ac32e11	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > tool set passed to model steps > follows the active tools and tools context of each step	covered	pkg/workflow/r113sleeps_test.go:TestR113sleepsToolSetFollowsActiveToolsAndToolsContextOfEachStep	oldmap:named	
+9d789af74f0a	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > telemetry > filters runtime context before passing it to the model step (include=%s)	missing			
+9f5342780dd6	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > telemetry > uses runtime context updated by prepareStep for model-step telemetry	missing			
+5950e39a9a59	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > telemetry > should expose provider metadata on model-call end	missing			
+830436bd66a6	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > telemetry > records the model-call start when the model step fails	missing			
+b623f5a97277	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > telemetry > durable contexts > runs the model step again with a durable context that the first step returned	missing			
+0853364f8a6f	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > telemetry > durable contexts > sends the start event to the first model step only when %s	missing			
+a6f37901ef3a	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > telemetry > durable contexts > marks the run when its first model step fails	missing			
+92d92800e7a5	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > telemetry > durable contexts > accepts a model step result without contexts	missing			
+94ff9f4c36ce	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > conversation prompt > passes initial instructions and messages to prepareStep	missing			
+561398ac3f85	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > conversation prompt > preserves assistant text alongside tool calls for the next step	missing			
+2f71fb785167	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > conversation prompt > interleaves provider-executed results while keeping client results in a tool message	missing			
+6d4054c81efe	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > conversation prompt > preserves generated files in the assistant message history	missing			
+d1b7e7c17c71	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > conversation prompt > preserves sources in step results without adding them to message history	missing			
+ad1603cac1a9	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > conversation prompt > preserves file and text order in a subsequent tool-call turn	missing			
+d748a2f12935	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > conversation prompt > omits empty text from file-bearing tool-call message history	missing			
+d2aec4edc614	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > providerMetadata to providerOptions mapping > preserves text provider metadata in assistant continuation messages	missing			
+bef2b9fe2dad	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > providerMetadata to providerOptions mapping > replays reasoning and provider metadata with tool calls in emission order	missing			
+b0786aa1121b	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > providerMetadata to providerOptions mapping > should preserve providerMetadata as providerOptions in tool-call messages	missing			
+763c35ed298f	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > providerMetadata to providerOptions mapping > should not add providerOptions when providerMetadata is undefined	missing			
+018609fad3bc	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > providerMetadata to providerOptions mapping > should preserve providerMetadata for multiple parallel tool calls	missing			
+4a8fb9fd3805	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > providerMetadata to providerOptions mapping > should handle mixed tool calls with and without providerMetadata	missing			
+d9f67bea187c	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > providerMetadata to providerOptions mapping > preserves OpenAI itemId in tool-call provider metadata	missing			
+18948b295113	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > providerMetadata to providerOptions mapping > preserves all OpenAI tool-call provider metadata fields	missing			
+c1e1fb86a04a	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > providerMetadata to providerOptions mapping > preserves mixed provider metadata on tool calls	missing			
+74ea165c1b84	packages/workflow/src/model-call-iterator.test.ts	modelCallIterator > runtimeContext and toolsContext > applies current contexts to the reconstructed step and yield value	missing			
+4563c621b6ad	packages/workflow/src/model-call-payload.integration.test.ts	durable model-call payload > retains compact results and failure presence across suspension and a second step boundary	missing			
+05b69504a19d	packages/workflow/src/model-call-telemetry.test.ts	live model-step tracing > %s: preserves provider context without duplicating model spans	covered	pkg/workflow/r100integ_test.go:TestR100integModelStepTracingPreservesProviderContext	oldmap:named	
+bc48c1e087d4	packages/workflow/src/model-call-telemetry.test.ts	durable context capture in the first model step > returns no contexts when the workflow did not ask for a capture	missing			
+b2f857bd5d63	packages/workflow/src/model-call-telemetry.test.ts	durable context capture in the first model step > returns an empty list when no integration is registered	missing			
+1f9683fb6c26	packages/workflow/src/model-call-telemetry.test.ts	durable context capture in the first model step > returns a durable context without calling the model	missing			
+7466ace8e2b7	packages/workflow/src/model-call-telemetry.test.ts	durable context capture in the first model step > calls the model in the capturing step when no context is durable	missing			
+085900bbba09	packages/workflow/src/model-call-telemetry.test.ts	durable context capture in the first model step > keeps live model tracing when an integration fails to capture	missing			
+ca99d9c64335	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > returns the passed signal unchanged when no timeout is set	missing			
+ebbeda4ee8ae	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > returns no signal when neither a signal nor a timeout is set	missing			
+8bc2aac5170b	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > aborts the returned signal with a step timeout error	missing			
+e1db5f84ce73	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > fires the first-chunk timeout when no output chunk arrives	missing			
+7c10bdcecc99	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > cancels the first-chunk timeout on the first output chunk	missing			
+a4424146ed2c	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > starts the chunk timer on the first output chunk and again on each further chunk	missing			
+94a92e7ca3a8	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > clears the output timeouts and keeps the step timer	missing			
+0bf4ed5a5ac9	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > leaves no timer after clear()	missing			
+9ab1f618dd4c	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > starts no timer when the signal is already aborted	missing			
+08323d5659d1	packages/workflow/src/model-call-timeouts.test.ts	createModelCallTimeouts > aborts the returned signal with the reason of the passed signal	missing			
+a2996f2262dc	packages/workflow/src/model-call-timeouts.test.ts	readUntilAborted > yields all parts of a finite stream in order	missing			
+2a5bca8847f5	packages/workflow/src/model-call-timeouts.test.ts	readUntilAborted > ends when the signal aborts while a read is pending	missing			
+0c71d6a62981	packages/workflow/src/model-call-timeouts.test.ts	readUntilAborted > ends at once for an already aborted signal	missing			
+ba9550b82f11	packages/workflow/src/model-call-timeouts.test.ts	readUntilAborted > cancels the source stream when the consumer stops early	missing			
+04ecbc40309c	packages/workflow/src/model-call-timeouts.test.ts	readUntilAborted > rethrows an error of the stream	missing			
+010349025063	packages/workflow/src/serializable-schema.test.ts	serializeToolSet > serializes function tools with description and inputSchema	missing			
+313e92391056	packages/workflow/src/serializable-schema.test.ts	serializeToolSet > records when a tool input schema has its own validator	missing			
+3a00a410414c	packages/workflow/src/serializable-schema.test.ts	serializeToolSet > preserves provider tool type, id, and args	missing			
+a36865ed53ce	packages/workflow/src/serializable-schema.test.ts	serializeToolSet > resolves descriptions from tool context and sandbox	missing			
+c6a441a73909	packages/workflow/src/serializable-schema.test.ts	resolveSerializableTools > round-trips function tool input examples and provider options	missing			
+707e27e16401	packages/workflow/src/serializable-schema.test.ts	resolveSerializableTools > round-trips current function and dynamic tool fields	missing			
+19a2805e2844	packages/workflow/src/serializable-schema.test.ts	resolveSerializableTools > reconstructs function tools with Ajv validation	missing			
+82d7e25f15fc	packages/workflow/src/serializable-schema.test.ts	resolveSerializableTools > defers validation to the original schema when it has its own validator	missing			
+93bba6d981f5	packages/workflow/src/serializable-schema.test.ts	resolveSerializableTools > reports actionable details for every validation error	missing			
+8d73aa42cf4c	packages/workflow/src/serializable-schema.test.ts	resolveSerializableTools > accepts tool schemas with formats, annotations, unions, and JSON Schema 2020-12 without warnings	missing			
+48e8c2de234e	packages/workflow/src/serializable-schema.test.ts	resolveSerializableTools > reconstructs provider tools preserving type, id, and args	missing			
+fa97410426f6	packages/workflow/src/serializable-schema.test.ts	resolveSerializableTools > round-trips provider tool display metadata and deferred result support	missing			
+1142b7c5a987	packages/workflow/src/serializable-schema.test.ts	serializeToolSet input schema reuse > converts an input schema to JSON Schema once across calls	not-applicable	documented-difference Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.	na-case	
+3643af3e2e2d	packages/workflow/src/serializable-schema.test.ts	serializeToolSet input schema reuse > returns the same definitions as a first serialization for Zod schemas	missing			
+dbe12df64aa1	packages/workflow/src/serializable-schema.test.ts	serializeToolSet input schema reuse > shares the JSON Schema between tool sets that use the same input schema	not-applicable	documented-difference Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.	na-case	
+ba26118e27d2	packages/workflow/src/serializable-schema.test.ts	serializeToolSet input schema reuse > converts a replaced input schema	missing			
+bd8338c5c666	packages/workflow/src/serializable-schema.test.ts	serializeToolSet input schema reuse > reads all other tool fields again on every call	missing			
+e11df4d4b7c5	packages/workflow/src/serializable-schema.test.ts	serializeToolSet input schema reuse > does not keep a schema whose conversion fails	missing			
+5a351a2ef927	packages/workflow/src/serializable-schema.test.ts	serializeToolSet input schema reuse > serializes tools without an input schema	missing			
+331107a55b20	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > holds parts until they are taken	missing			
+5516cb9ae656	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > writes the held parts in order when flushed	missing			
+aaa2602fc42e	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > writes nothing when nothing is held	missing			
+a6e14b7d24f9	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > closes the stream after the held parts when asked to	missing			
+f4841a927dee	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > closes the stream when nothing is held	missing			
+dbe5ce3daaac	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > names the committed execution on the first part it writes	missing			
+dca6acc0c398	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > writes a commit of its own when no part is held	missing			
+0a44731bc212	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > ignores a commit without an execution	missing			
+67682bbac4f6	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > gives every part a write id that no other part has	missing			
+6b716884cc8d	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > holds and writes nothing without a writable	missing			
+44684c6747c6	packages/workflow/src/stream-outbox.test.ts	writeStreamParts > releases the writable when a write fails	missing			
+035613235280	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > preserves the existing output when options are omitted	missing			
+378c7e903203	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > resumes in UI chunk index space	missing			
+c40b29fe5e79	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > reconstructs the canonical $name stream at every cursor	missing			
+f4e1f6cb6099	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > omits the full stream when the UI cursor is past the end	missing			
+ffec9bc4e272	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > rejects invalid UI start index %s	missing			
+0afdb1c3ec25	packages/workflow/src/to-ui-message-chunk.test.ts	workflow UI stream reset-step > converts reset-step model-call parts to UI message chunks	missing			
+d15eed7d841e	packages/workflow/src/to-ui-message-chunk.test.ts	workflow UI stream reset-step > starts a new normalization frame after reset-step	missing			
+2fd5e7360e90	packages/workflow/src/to-ui-message-chunk.test.ts	workflow signed tool approvals > preserves the approval signature in the UI message chunk	missing			
+9d54ae82be78	packages/workflow/src/to-ui-message-chunk.test.ts	workflow signed tool approvals > preserves transformed tool input through the UI stream	missing			
+69d72e153f35	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > forwards a single execution without its ids	missing			
+6acb113d16e0	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > shows the second execution after the first one stopped part-way	missing			
+544b3ace4b03	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > shows the latest announced execution while two write at once	missing			
+214d242c389f	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > shows the committed execution when it is not the latest one	missing			
+133dda982817	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > reads the committed execution from any part the workflow writes	missing			
+044185114418	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > ignores a repeated commit of an earlier model call	missing			
+b309a2cf0a6d	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > keeps the shown execution when the workflow commits it	missing			
+a2e08ef15400	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > drops parts that a superseded execution writes after the commit	missing			
+4dc5e6a29fb5	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > forwards parts without an execution id in place	missing			
+5f9b8a0c356f	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > forwards every execution of a stream that does not identify them	missing			
+047cca700186	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > adopts the execution in progress when reading starts part-way	missing			
+39443b9cc99d	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > keeps separate model calls apart	missing			
+a89c022a41e8	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > forwards a part once when the step that wrote it ran again	missing			
+7945c30772cf	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > does not show the error of an execution the workflow did not continue with	missing			
+be4dde6dd0cf	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > shows the error of the execution the workflow continued with	missing			
+a06613ca1a34	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > removes the write and execution ids from step boundaries	missing			
+b1a79795ed4e	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > forwards parts with different write ids	missing			
+74d0c50d7635	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > resumes at a UI chunk index when executions overlapped	missing			
+9e16e0462cc7	packages/workflow/src/workflow-agent-abort-reason.test.ts	WorkflowAgent abort reasons > reports a generate() abort with a custom reason as an abort	missing			
+d5a9608f4920	packages/workflow/src/workflow-agent-abort-reason.test.ts	WorkflowAgent abort reasons > agrees with ToolLoopAgent for a generate() abort with a custom reason	missing			
+60af3ccf9b4c	packages/workflow/src/workflow-agent-abort-reason.test.ts	WorkflowAgent abort reasons > reports a generate() abort without a reason as an abort	missing			
+b083cd6106be	packages/workflow/src/workflow-agent-abort-reason.test.ts	WorkflowAgent abort reasons > reports a model error without an abort as a failure	missing			
+143ff9d1e926	packages/workflow/src/workflow-agent-abort-reason.test.ts	WorkflowAgent abort reasons > agrees with ToolLoopAgent for a stream() abort with a custom reason	covered	pkg/workflow/port_carry-wf_test.go:TestPortcarrywfStreamAbortWithCustomReasonIsAnAbort	oldmap:named	
+f307943a038a	packages/workflow/src/workflow-agent-abort-reason.test.ts	WorkflowAgent abort reasons > resolves a stream() abort with a custom reason like an abort without a reason	covered	pkg/workflow/port_carry-wf_test.go:TestPortcarrywfStreamAbortWithCustomReasonIsAnAbort	oldmap:named	
+99f2b2596220	packages/workflow/src/workflow-agent-approval.integration.test.ts	durable generate approvals > round trips signed approval data without a writable (%s)	missing			
+35fedded503d	packages/workflow/src/workflow-agent-approval.integration.test.ts	durable generate approvals > resumes a hook tool while retaining completed model and tool steps	missing			
+4367f34d889d	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > issues signed data and resumes without a writable (approved: %s)	missing			
+796cdd7abaf1	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > resumes only the first of repeated approval responses (approved: %s)	missing			
+f79da85d8b7f	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > resumes approved tools with transformed input without transforming twice	missing			
+fc12bd615fda	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > resumes approved tools when transformed input serializes like raw input	missing			
+547f865e7aa9	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > preserves normalized approval input through the writable UI stream	missing			
+934a5a68f83a	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > rejects tampered approval input before executing the tool	missing			
+ff11a5d009c3	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > does not execute an approved tool after its %s changes	missing			
+5a9aa650922a	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > retains deferred provider results and local tool errors	missing			
+c72be50a77ad	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > retains executable siblings and unresolved client tools with approval data	missing			
+756cc262a6b3	packages/workflow/src/workflow-agent-approval.test.ts	%s transport-independent approvals > forwards provider approval responses without local execution (%s)	missing			
+d57cc5a443dd	packages/workflow/src/workflow-agent-async-generator-tools.test.ts	WorkflowAgent async generator tools > uses the last yielded value as the tool result	covered	pkg/workflow/port_carry-wf_test.go:TestPortcarrywfGeneratorToolsUseTheLastYieldedValue	oldmap:named	
+1523854701f0	packages/workflow/src/workflow-agent-async-generator-tools.test.ts	WorkflowAgent async generator tools > matches ToolLoopAgent for a generator that throws after yielding	missing			
+ee157426ec46	packages/workflow/src/workflow-agent-async-generator-tools.test.ts	WorkflowAgent async generator tools > matches ToolLoopAgent in stream() for a generator that throws after yielding	missing			
+be1c9f8c5453	packages/workflow/src/workflow-agent-async-generator-tools.test.ts	WorkflowAgent async generator tools > matches ToolLoopAgent for a generator that yields nothing	missing			
+3da630e2bc44	packages/workflow/src/workflow-agent-async-generator-tools.test.ts	WorkflowAgent async generator tools > matches ToolLoopAgent in stream() for a generator that yields nothing	missing			
+662fe475387b	packages/workflow/src/workflow-agent-async-generator-tools.test.ts	WorkflowAgent async generator tools > keeps the result of an async function tool	missing			
+57f9ecc7e0b5	packages/workflow/src/workflow-agent-async-generator-tools.test.ts	WorkflowAgent async generator tools > keeps the result of a synchronous function tool	missing			
+6a631694a97f	packages/workflow/src/workflow-agent-async-generator-tools.test.ts	WorkflowAgent async generator tools > reports the last yielded value to onToolExecutionEnd	missing			
+090e01618cbb	packages/workflow/src/workflow-agent-async-generator-tools.test.ts	WorkflowAgent async generator tools > writes one tool result chunk with the last yielded value to the writable	missing			
+23cb1778d85f	packages/workflow/src/workflow-agent-boundaries.integration.test.ts	generate runtime boundaries > expires before model dispatch	missing			
+0b770d7c42e6	packages/workflow/src/workflow-agent-boundaries.integration.test.ts	generate runtime boundaries > retries the SDK call within one Workflow step attempt	missing			
+dd41e82aa347	packages/workflow/src/workflow-agent-boundaries.integration.test.ts	generate runtime boundaries > does not dispatch a retry beyond the absolute deadline	missing			
+2944f0517147	packages/workflow/src/workflow-agent-boundaries.integration.test.ts	generate runtime boundaries > does not retry provider aborts at either retry layer	missing			
+ecb05c5a0ab3	packages/workflow/src/workflow-agent-boundaries.integration.test.ts	generate runtime boundaries > keeps a hook suspended past the model deadline and blocks model dispatch after resume	missing			
+f657b448b5be	packages/workflow/src/workflow-agent-boundaries.integration.test.ts	generate runtime boundaries > supports cancelling the workflow run while a tool waits on a hook	missing			
+52ab2a34f862	packages/workflow/src/workflow-agent-boundaries.integration.test.ts	generate runtime boundaries > returns selected rich result fields after suspension (include: %s)	missing			
+64237dc00538	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should use prepareCall	missing			
+ecd452b02986	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should pass reasoning to streamText	missing			
+06404b50d8fe	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should allow prepareStep to override reasoning	missing			
+1ec759366fa8	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should pass abortSignal to streamText	missing			
+6ba83422dbf8	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should pass timeout to streamText	missing			
+2e04cc24f667	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should abort before calling the model when the timeout is already elapsed	missing			
+bdfc5e294390	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should pass string instructions	missing			
+c48f32eddf96	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should pass system message instructions	missing			
+d078d30e1ccd	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should pass array of system message instructions	missing			
+437913135e9a	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should expose finishReason and totalUsage on the stream result	missing			
+5441c7d9a6f1	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should retain partial assistant content when the output length limit is reached	missing			
+80182ae5a4ce	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should keep provider-executed tool results paired when the output length limit is reached	missing			
+e34eb4361fb9	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should preserve $description tool errors alongside provider results on length completion	missing			
+55a8dca5216b	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stream > should retain assistant content when the stream ends with %s	missing			
+b9bdeea284c5	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > experimental_onStart > stream > should call experimental_onStart from constructor	missing			
+f8027b0acafe	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > experimental_onStart > stream > should call experimental_onStart from stream method	missing			
+e9c57c15cf33	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > experimental_onStart > stream > should call both constructor and method experimental_onStart in correct order	missing			
+63cd290f18d5	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > experimental_onStart > stream > should pass correct event information	missing			
+7cf5eaebe443	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > stable start callbacks > uses stable callbacks in preference to experimental aliases in each option scope	missing			
+8c44e268b992	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > experimental_onStepStart > stream > should call experimental_onStepStart from constructor	missing			
+545d57dbc33e	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > experimental_onStepStart > stream > should call experimental_onStepStart from stream method	missing			
+c4f431df0474	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > experimental_onStepStart > stream > should call both constructor and method experimental_onStepStart in correct order	missing			
+1c3028b41845	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > experimental_onStepStart > stream > should pass correct event information	missing			
+263221ba9da3	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onStepEnd > stream > should call onStepEnd from constructor and stream method in correct order	missing			
+2ea917b07bec	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onStepEnd > stream > should prefer onStepEnd over deprecated onStepFinish	missing			
+33fc5d194702	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > completed step tool results > discovers and executes deferred tools	missing			
+e9049b7f53e2	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > completed step tool results > exposes static tool results to step consumers	missing			
+1d3c4460e39f	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > completed step tool results > makes tool outputs available to stop conditions	missing			
+5bd8a2e6e025	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > completed step tool results > classifies dynamic tool results on the completed step	missing			
+a9fb2ff2b3aa	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > completed step tool results > exposes local tool failures as errors without successful results	missing			
+b281d3db4c2f	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > completed step tool results > exposes provider tool failures as errors without successful results	missing			
+0e75da573c2c	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > completed step tool results > preserves terminal provider tool results in stream order	missing			
+f473d22f51b8	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > completed step tool results > replays deferred provider results emitted in a later response	missing			
+f1df088196c7	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > completed step tool results > preserves provider result order and response messages when a client tool pauses the loop	missing			
+c65b3964546f	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onStepFinish > stream > should call onStepFinish from constructor	missing			
+b4e0da789cf0	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onStepFinish > stream > should call onStepFinish from stream method	missing			
+08f4e733708c	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onStepFinish > stream > should call both constructor and method onStepFinish in correct order	missing			
+f71385203b59	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onStepFinish > stream > should pass stepResult to onStepFinish callback	missing			
+10f296ab3a4c	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onToolExecutionStart > stream > should call onToolExecutionStart from constructor	missing			
+3ef387064b87	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onToolExecutionStart > stream > should call onToolExecutionStart from stream method	missing			
+efdb96ab014c	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onToolExecutionStart > stream > should call both constructor and method in correct order	missing			
+75478feea3f4	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onToolExecutionStart > stream > should pass correct event information	missing			
+8a2ff7e75904	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onToolExecutionEnd > stream > should call onToolExecutionEnd from constructor	missing			
+e0650980505c	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onToolExecutionEnd > stream > should call onToolExecutionEnd from stream method	missing			
+b1e755316638	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onToolExecutionEnd > stream > should call both constructor and method in correct order	missing			
+4ee6722fb4d9	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onToolExecutionEnd > stream > should pass correct event information on success	missing			
+034597341a74	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onEnd > stream > should call onFinish from constructor	missing			
+f2b3ce20ec48	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onEnd > stream > should call onFinish from stream method	missing			
+f19d1f4f663c	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onEnd > stream > should call both constructor and method in correct order	missing			
+3b09406a9694	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > onEnd > stream > should pass correct event information	missing			
+d27297bfbd94	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > telemetry integrations > stream > should call per-call integration listeners for all lifecycle events	missing			
+3c49c1134c62	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > telemetry integrations > stream > should include only configured runtime and tools context fields	missing			
+f9f0e70bcee4	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > telemetry integrations > stream > should call globally registered integration listeners	missing			
+f3fbd07ddd0a	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > telemetry integrations > stream > should call integration listeners alongside agent callbacks	missing			
+0089b0c32738	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > telemetry integrations > stream > should not break streaming when an integration listener throws	missing			
+0886a207218e	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > tool approval > stream > should pause agent when tool has needsApproval: true	missing			
+65ff5c38b9d9	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > tool approval > stream > should support needsApproval as a function	missing			
+9aa424407938	packages/workflow/src/workflow-agent-compat.test.ts	WorkflowAgent (ToolLoopAgent compat) > tool approval > stream > should emit telemetry when an approved tool resumes	missing			
+704e6571dc6e	packages/workflow/src/workflow-agent-concurrency.test.ts	WorkflowAgent.${mode} toolCallConcurrency > ${path}: limits execution to %s and preserves result order	missing			
+bb00a341e23c	packages/workflow/src/workflow-agent-concurrency.test.ts	WorkflowAgent.${mode} toolCallConcurrency > resolves constructor < prepareCall < call: %j	missing			
+1051f5bf250e	packages/workflow/src/workflow-agent-concurrency.test.ts	WorkflowAgent.${mode} toolCallConcurrency > rejects invalid concurrency %s before executing approved tools or calling the model	missing			
+26c2a9062ab8	packages/workflow/src/workflow-agent-concurrency.test.ts	WorkflowAgent.${mode} toolCallConcurrency > continues queued calls after a tool error	missing			
+2a6f637136c9	packages/workflow/src/workflow-agent-concurrency.test.ts	WorkflowAgent.${mode} toolCallConcurrency > does not start queued calls after abort	missing			
+01409b08c2a7	packages/workflow/src/workflow-agent-concurrency.test.ts	WorkflowAgent.stream abort while tool calls are being written > rejects with the abort and finishes the stream	covered	pkg/workflow/r114revwf_test.go:TestR114revwfFullStreamAndAgentCallbacks	oldmap:named	
+3d1f7110d081	packages/workflow/src/workflow-agent-content-retention.test.ts	WorkflowAgent.stream content retention > retains model files and sources in results, callbacks, and message history	missing			
+84f0a8e4224b	packages/workflow/src/workflow-agent-content-retention.test.ts	WorkflowAgent.stream content retention > retains custom parts in step results and subsequent model requests	missing			
+26eca5d4a7c2	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > uses equivalent model responses while distinguishing final-step and all-step tools	missing			
+56b819a04500	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > aggregates stream usage like core, keeping token details	covered	pkg/workflow/port_carry-wf_test.go:TestPortcarrywfStreamTotalUsageKeepsTokenDetails	oldmap:named	
+8c960cf9fcc9	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > keeps unknown stream usage counts undefined like core	missing			
+9d644d481718	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > returns unresolved client tool calls in both contracts	missing			
+e694bf84b68d	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > passes the same conversation scope to tool execution as core	missing			
+37b111907be9	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > distinguishes the core 20-step default from the unbounded Workflow stream default	missing			
+93752155e59f	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > applies prepareStep setting overrides to one step only, like core	missing			
+9cb695c9f766	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > uses a prepareStep model override for one step only, like core	missing			
+0f7140cc7487	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > applies stream settings after prepareCall and constructor defaults	missing			
+2eeb1f096ca4	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream and core generate contracts > composes constructor and call callbacks around model and tool execution	missing			
+dfffb89a1db8	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent error and abort callbacks > calls a constructor onError callback like ToolLoopAgent, before the call callback	covered	pkg/workflow/port_carry-wf_test.go:TestPortcarrywfConstructorOnErrorRunsBeforeCallOnError	oldmap:named	
+9df27a4da960	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent error and abort callbacks > keeps the model error when onError throws, like ToolLoopAgent	missing			
+83d70050c5b7	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent error and abort callbacks > calls constructor and call onAbort callbacks and ignores errors they throw	covered	pkg/workflow/port_carry-wf_test.go:TestPortcarrywfOnAbortConstructorThenCallPanicIgnored	oldmap:named	
+132f840e9e53	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream completion contract > forwards raw chunks when requested: %s	missing			
+5ec78a176a3c	packages/workflow/src/workflow-agent-contract.test.ts	WorkflowAgent stream completion contract > paused=${paused}, sendFinish=${sendFinish}, preventClose=${preventClose}	missing			
+f441e89deef7	packages/workflow/src/workflow-agent-default-step-limit.integration.test.ts	stops generate() at the default step limit inside a workflow	missing			
+d1fddae41a5d	packages/workflow/src/workflow-agent-default-step-limit.test.ts	default step limit warning > warns once when both agents stop at the default limit	missing			
+532ad83123e8	packages/workflow/src/workflow-agent-default-step-limit.test.ts	default step limit warning > does not warn when the model finishes naturally on step 20	missing			
+a08e99e86913	packages/workflow/src/workflow-agent-default-step-limit.test.ts	default step limit warning > does not warn when step 20 has only a provider-executed tool call	missing			
+003d0fe221c4	packages/workflow/src/workflow-agent-default-step-limit.test.ts	default step limit warning > does not warn for an explicit default limit in the constructor	missing			
+724c41f903f2	packages/workflow/src/workflow-agent-default-step-limit.test.ts	default step limit warning > does not warn for an explicit default limit on the call	missing			
+5642468d4da2	packages/workflow/src/workflow-agent-default-step-limit.test.ts	default step limit warning > does not warn when prepareCall provides a stop condition	missing			
+b9edb3bb29f3	packages/workflow/src/workflow-agent-default-step-limit.test.ts	default step limit warning > warns when prepareCall returns the default stop condition it received	missing			
+ad052e6ab73b	packages/workflow/src/workflow-agent-default-step-limit.test.ts	default step limit warning > does not warn when stream sets an explicit limit	missing			
+e90fc2c0c8b2	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > generates through durable model and tool steps (repair: %s)	missing			
+694479622789	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > preserves undefined generation failures across the durable step boundary	missing			
+00a2c208f1fa	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > basic text response	missing			
+9038f040808d	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > tags the stream parts of a model step and names the execution it continued with	missing			
+4efaff8f0b3c	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > retries model calls within one durable step attempt	missing			
+b3b5a37e05e5	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > calls the model once and rejects with its error when the model call fails	missing			
+79341f16f3a0	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > surfaces stream error data without retrying the model step	missing			
+91b32e3cb6bb	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > single tool call	missing			
+638f628f40a1	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > writes to the stream from the steps that run anyway	missing			
+c1edf710fb3f	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > multiple sequential tool calls	missing			
+dde6b5dfda97	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > tool steps receive the conversation unless it is excluded ($mode, agent=$agentSetting, call=$callSetting)	missing			
+e870570e7d28	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > core > tool error recovery	missing			
+fdad7eea08a2	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > tool input schema serialization > tools with zod input schemas work across step boundaries	missing			
+9f3f91bbf91c	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > repairToolCall > callback survives serialization and repairs malformed tool input	missing			
+ba17decbaf08	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > onStepFinish > fires constructor + stream callbacks in order with step data	missing			
+f173f519aa1c	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > onFinish > fires constructor + stream callbacks in order with event data	missing			
+1e6859271c97	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > instructions > string instructions are passed to the model	missing			
+4df742293c32	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > timeout > completes within timeout without leaving a pending sleep	missing			
+0f02c3df2253	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > experimental_onStart > calls constructor and stream callbacks	missing			
+6a0f5b457960	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > experimental_onStepStart > calls constructor and stream callbacks	missing			
+56fafe51106a	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > onToolExecutionStart > calls constructor and stream callbacks	missing			
+31607b4b4cab	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > onToolExecutionEnd > calls constructor and stream callbacks with the result	missing			
+6e274eecdc83	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > prepareCall (GAP) > completes but prepareCall is not applied (GAP)	missing			
+dc9ff9da8852	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > tool approval > pauses before executing a tool that needs approval	missing			
+0cff83aebb1f	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > tool approval > signs an approval and verifies it in a later workflow run	missing			
+2ddbb9a997ee	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > runtimeContext + toolsContext > flows through prepareStep, tool execute, and onFinish	missing			
+f4020fd4e9e6	packages/workflow/src/workflow-agent-e2e.integration.test.ts	WorkflowAgent integration > experimental_sandbox > flows through to tool execute	missing			
+17ad770c3517	packages/workflow/src/workflow-agent-empty-text-metadata.test.ts	WorkflowAgent empty terminal text with provider metadata > generate: keeps empty text with provider metadata in responseMessages	covered	pkg/workflow/r100carry-b_test.go:TestR100carrybGenerateKeepsEmptyTextWithMetadata	oldmap:named	
+068ab4b42ed2	packages/workflow/src/workflow-agent-empty-text-metadata.test.ts	WorkflowAgent empty terminal text with provider metadata > generate: omits empty text without provider metadata	covered	pkg/workflow/r100carry-b_test.go:TestR100carrybGenerateOmitsEmptyTextWithoutMetadata	oldmap:named	
+2306f95c9ac5	packages/workflow/src/workflow-agent-empty-text-metadata.test.ts	WorkflowAgent empty terminal text with provider metadata > generate: keeps empty text in the same message as reasoning, in order	covered	pkg/workflow/r100carry-b_test.go:TestR100carrybGenerateKeepsEmptyTextWithReasoningInOrder	oldmap:named	
+478f8361e095	packages/workflow/src/workflow-agent-empty-text-metadata.test.ts	WorkflowAgent empty terminal text with provider metadata > stream: keeps empty text with provider metadata on %s	covered	pkg/workflow/r100carry-b_test.go:TestR100carrybStreamKeepsEmptyTextWithMetadata	oldmap:named	
+b6b7d187d033	packages/workflow/src/workflow-agent-empty-text-metadata.test.ts	WorkflowAgent empty terminal text with provider metadata > stream: omits empty text without provider metadata	covered	pkg/workflow/r100carry-b_test.go:TestR100carrybStreamOmitsEmptyTextWithoutMetadata	oldmap:named	
+52a0f9ca5f6b	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > matches core multi-step results using only doGenerate	missing			
+6e3035526273	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > preserves ordered files, sources, reasoning and provider-executed results	missing			
+3e946fddc8ea	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > shares option precedence and tool lifecycle context without stream deltas	missing			
+81d9a359a3a9	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > downloads URL-backed files that the generate model does not support	missing			
+119d61107f0f	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > preserves URL-backed files supported by the generate model without fetching	missing			
+e806b27a7a91	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > honors a custom pass-through decision for unsupported URLs	missing			
+7768bb4063bf	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > preserves generated history when prepareStep replaces the conversation	missing			
+73b0191ec2bb	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > defaults to 20 steps and honors an explicit limit	missing			
+ddd1951f3c70	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > returns client tools and invokes step-end before end without parsing tool-call output	missing			
+479208988ca5	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > matches core output and response messages for finish reason %s	missing			
+d0a94dce2a25	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > parses empty stop output and runs onEnd before parsing	missing			
+cc4849d497e5	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > runs onEnd before an output parse failure	missing			
+9b5d24a83709	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > rejects model failure %s without firing onEnd	missing			
+71f54a571a97	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > preserves unknown usage counts and token details	missing			
+c9203231ec03	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > retains metadata with opt-in bodies and omits them by default	missing			
+6cc7ee5a2082	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > uses per-call output overrides	missing			
+8154b71833d2	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > retains invalid calls and tool errors, then continues	missing			
+b97e155fc7d5	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > rejects an already-aborted invocation before model dispatch	missing			
+dcf76c61eabe	packages/workflow/src/workflow-agent-generate.test.ts	WorkflowAgent.generate > preserves an already-aborted constructor signal reason	missing			
+3d90354a5cdc	packages/workflow/src/workflow-agent-prepare-step.test.ts	WorkflowAgent prepareStep results > instructions > applies string instructions returned at step 0, like ToolLoopAgent	covered	pkg/workflow/port2_carry_test.go:TestPort2carryPrepareStepInstructions	oldmap:named	
+aa92e31b75be	packages/workflow/src/workflow-agent-prepare-step.test.ts	WorkflowAgent prepareStep results > instructions > applies system message instructions with providerOptions returned at step 0, like ToolLoopAgent	covered	pkg/workflow/port2_carry_test.go:TestPort2carryPrepareStepInstructions	oldmap:named	
+2f67a9c305c2	packages/workflow/src/workflow-agent-prepare-step.test.ts	WorkflowAgent prepareStep results > instructions > applies array instructions returned at step 0, like ToolLoopAgent	covered	pkg/workflow/port2_carry_test.go:TestPort2carryPrepareStepInstructions	oldmap:named	
+1b65155fff6d	packages/workflow/src/workflow-agent-prepare-step.test.ts	WorkflowAgent prepareStep results > instructions > replaces initial instructions that are an array of messages, like ToolLoopAgent	covered	pkg/workflow/port2_carry_test.go:TestPort2carryPrepareStepInstructions	oldmap:named	
+4d8675875c8d	packages/workflow/src/workflow-agent-prepare-step.test.ts	WorkflowAgent prepareStep results > instructions > applies system returned at step 0, like ToolLoopAgent	covered	pkg/workflow/port2_carry_test.go:TestPort2carryPrepareStepInstructions	oldmap:named	
+274e8eb84430	packages/workflow/src/workflow-agent-prepare-step.test.ts	WorkflowAgent prepareStep results > instructions > passes the instructions in effect to prepareStep like ToolLoopAgent	covered	pkg/workflow/port2_carry_test.go:TestPort2carryPrepareStepSeesInstructionsInEffect	oldmap:named	
+de7e6d540a5e	packages/workflow/src/workflow-agent-prepare-step.test.ts	WorkflowAgent prepareStep results > providerOptions > merges providerOptions returned at step 0, like ToolLoopAgent	covered	pkg/workflow/port2_carry_test.go:TestPort2carryPrepareStepMergesProviderOptions	oldmap:named	
+abcccbaa1246	packages/workflow/src/workflow-agent-prepare-step.test.ts	WorkflowAgent prepareStep results > headers > merges headers returned at step 0 over the call headers	missing			
+0380a0137dc7	packages/workflow/src/workflow-agent-prepare-step.test.ts	WorkflowAgent prepareStep results > headers > keeps the agent user-agent when prepareStep returns a user-agent	covered	pkg/workflow/port2_carry_test.go:TestPort2carryPrepareStepUserAgentKeepsAgentSuffix	oldmap:named	
+d5e104411f22	packages/workflow/src/workflow-agent-refine-tool-input.test.ts	experimental_refineToolInput > refines the tool input in generate() like ToolLoopAgent	missing			
+b4aac16892b9	packages/workflow/src/workflow-agent-refine-tool-input.test.ts	experimental_refineToolInput > refines the tool input in stream() like ToolLoopAgent	missing			
+5f602a01d316	packages/workflow/src/workflow-agent-refine-tool-input.test.ts	experimental_refineToolInput > keeps tools without a refinement entry unchanged	missing			
+dba7560a1393	packages/workflow/src/workflow-agent-refine-tool-input.test.ts	experimental_refineToolInput > lets a per-call refinement override the constructor refinement	missing			
+0c11b94e4a8d	packages/workflow/src/workflow-agent-refine-tool-input.test.ts	experimental_refineToolInput > refines the input of a tool without a runtime validator in %s() like ToolLoopAgent	missing			
+35a8f34b609d	packages/workflow/src/workflow-agent-refine-tool-input.test.ts	experimental_refineToolInput > does not run a tool without a runtime validator when its refinement throws	missing			
+35599f234999	packages/workflow/src/workflow-agent-refine-tool-input.test.ts	experimental_refineToolInput > runs an approved tool call with the refined input when %s() resumes	missing			
+d4b760af4b5b	packages/workflow/src/workflow-agent-refine-tool-input.test.ts	experimental_refineToolInput > runs an approved call of a tool without a runtime validator when %s() resumes and the refinement is not idempotent	missing			
+d0677130067c	packages/workflow/src/workflow-agent-refine-tool-input.test.ts	experimental_refineToolInput > supports async refinement functions	missing			
+c130bebc9e66	packages/workflow/src/workflow-agent-response-format.test.ts	WorkflowAgent.stream structured output > forwards the response format and parses the structured result	missing			
+def3e70d60fc	packages/workflow/src/workflow-agent-stream-error.test.ts	WorkflowAgent.stream error parts > forwards the error part and resolves with its original value	covered	pkg/workflow/r100carryb6_stream_error_test.go:TestR100carryb6StreamForwardsTheErrorPart	oldmap:named	
+92138d845ee8	packages/workflow/src/workflow-agent-stream-error.test.ts	WorkflowAgent.stream error parts > preserves a falsy error value	missing			
+2c13ca697fff	packages/workflow/src/workflow-agent-stream-error.test.ts	WorkflowAgent.stream error parts > preserves the presence of an undefined error value	covered	pkg/workflow/r101wfb_test.go:TestR101wfbStreamErrorPartWithoutErrorStillFails	oldmap:named	
+a0934ac1e861	packages/workflow/src/workflow-agent-stream-error.test.ts	WorkflowAgent.stream error parts > calls onError once for a model stream error part	covered	pkg/workflow/r100integ_test.go:TestR100integStreamErrorPartCallsOnErrorOnce	oldmap:named	
+402651b8fa34	packages/workflow/src/workflow-agent-stream-error.test.ts	WorkflowAgent.stream error parts > reports an incomplete stream without output as a no-output error	covered	pkg/workflow/r100carryb6_stream_error_test.go:TestR100carryb6IncompleteStreamIsANoOutputError	oldmap:named	
+d704cc6dc20b	packages/workflow/src/workflow-agent-stream-invalid-tool-calls.test.ts	WorkflowAgent stream step results match ToolLoopAgent > keeps the tool call for ${scenario.name}	missing			
+d8eda1d1ba4c	packages/workflow/src/workflow-agent-stream-invalid-tool-calls.test.ts	WorkflowAgent stream chunks > writes the same chunks for ${scenario.name}	missing			
+ef3a1d2d6da4	packages/workflow/src/workflow-agent-stream-step-model.test.ts	WorkflowAgent stream step model > reports the model that produced each step like ToolLoopAgent and generate	covered	pkg/workflow/port_carry-wf_test.go:TestPortcarrywfStepsReportTheConfiguredModel	oldmap:named	
+03e3613f02de	packages/workflow/src/workflow-agent-stream-step-model.test.ts	WorkflowAgent stream step model > reports the configured model when the response carries a different model ID	covered	pkg/workflow/port_carry-wf_test.go:TestPortcarrywfStepsReportTheConfiguredModel	oldmap:named	
+642af74ce589	packages/workflow/src/workflow-agent-stream-step-model.test.ts	WorkflowAgent stream step model > derives the model from the response metadata for stream results without model information	missing			
+254870d0f036	packages/workflow/src/workflow-agent-telemetry-contexts.integration.test.ts	WorkflowAgent durable telemetry contexts > runs no telemetry step when no integration is registered	missing			
+b532b3490734	packages/workflow/src/workflow-agent-telemetry-contexts.integration.test.ts	WorkflowAgent durable telemetry contexts > calls the model in the capturing step when no integration has a durable context	missing			
+93c2916d808a	packages/workflow/src/workflow-agent-telemetry-contexts.integration.test.ts	WorkflowAgent durable telemetry contexts > uses the durable context captured in the first model step for every model call and the report	missing			
+65ce0b7bd975	packages/workflow/src/workflow-agent-telemetry-contexts.integration.test.ts	WorkflowAgent durable telemetry contexts > %s: captures in the report when the run ends before its first model step	missing			
+58939aa3d024	packages/workflow/src/workflow-agent-telemetry.integration.test.ts	WorkflowAgent telemetry with global integrations > %s: ends every step span when stopping on a client-side tool	covered	pkg/workflow/r92_carry_test.go:TestR92carryWorkflowClientToolStopSpanTree	oldmap:named	
+33919c45e3b8	packages/workflow/src/workflow-agent-telemetry.integration.test.ts	WorkflowAgent telemetry with global integrations > %s: redacts provider tools after the durable model-step boundary	missing			
+42c2e2e06ba1	packages/workflow/src/workflow-agent-telemetry.integration.test.ts	WorkflowAgent telemetry with global integrations > stream: dispatches model call telemetry from the model step	missing			
+18964698aee2	packages/workflow/src/workflow-agent-telemetry.integration.test.ts	WorkflowAgent telemetry with global integrations > generate: dispatches model call telemetry from the model step	missing			
+95b8746f2014	packages/workflow/src/workflow-agent-telemetry.integration.test.ts	WorkflowAgent telemetry with global integrations > %s: includes only opted-in runtime context in model-step telemetry	missing			
+5e2a678c2123	packages/workflow/src/workflow-agent-telemetry.integration.test.ts	WorkflowAgent telemetry with global integrations > reports a multi-step run as one span tree like streamText	missing			
+c86c1819702b	packages/workflow/src/workflow-agent-telemetry.test.ts	WorkflowAgent run telemetry > restores normalized step results, generated files, and aggregate end fields	missing			
+441b2ddb092f	packages/workflow/src/workflow-agent-telemetry.test.ts	WorkflowAgent run telemetry > closes incomplete runs and reports explicit errors	missing			
+826f17257775	packages/workflow/src/workflow-agent-telemetry.test.ts	WorkflowAgent run telemetry > continues reporting to other integrations after one fails	missing			
+94a612eee461	packages/workflow/src/workflow-agent-telemetry.test.ts	WorkflowAgent run telemetry > contexts of a run that ended before its first model step > captures them in the report	missing			
+2d6a8824d889	packages/workflow/src/workflow-agent-telemetry.test.ts	WorkflowAgent run telemetry > contexts of a run that ended before its first model step > uses the contexts of a model step instead of capturing again	missing			
+d563c5891325	packages/workflow/src/workflow-agent-telemetry.test.ts	WorkflowAgent run telemetry > contexts of a run that ended before its first model step > does not capture for a run whose model steps ran without contexts	missing			
+bb14d7c195d6	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > stream() with chunkMs aborts both agents when the model goes quiet after output	missing			
+d8cae81de502	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > stream() with firstChunkMs aborts both agents when only non-output parts arrive	missing			
+2bdfde309abe	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > stream() with stepMs aborts both agents during the model call	missing			
+01490c73485b	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > stream() with totalMs behaves like a numeric timeout	missing			
+0b0dbaa50bf1	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > does not reset the chunk timer for empty text deltas	missing			
+1783deae8041	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > resets the chunk timer for text deltas	missing			
+06b89b34ad62	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > resets the chunk timer for reasoning deltas	missing			
+8a06c32b922a	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > resets the chunk timer for tool input deltas	missing			
+979aa9155a70	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > starts the step timer again for every model call	missing			
+d16595c1b9c8	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > applies the first-chunk timeout to every model call	missing			
+9d70be7bc5c1	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > ends when the provider ignores the abort signal	missing			
+2e8b571d4077	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > rejects generate() with a step timeout in both agents	missing			
+6621e1b7ce26	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > rejects generate() with a total timeout in both agents	missing			
+d558af74edc5	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > ignores firstChunkMs and chunkMs in generate()	missing			
+936a276753f3	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > ends stream() quickly when an external signal aborts before a long step timeout	missing			
+0e854bbe7256	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > counts SDK retries inside the step timeout	missing			
+3adc8be032d2	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > timeout validation > ${mode}() rejects %s before the model call	missing			
+8aeff5a5541b	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > timeout validation > treats %s as a deadline that has passed	missing			
+ec22523a6101	packages/workflow/src/workflow-agent-timeout-contract.test.ts	WorkflowAgent timeout configuration > timeout validation > accepts a fractional total timeout in stream()	missing			
+a2a31977882d	packages/workflow/src/workflow-agent-timeout.integration.test.ts	WorkflowAgent timeout configuration in the Workflow runtime > ends a stream on a chunk timeout and reports an abort	missing			
+e2c2462489f1	packages/workflow/src/workflow-agent-timeout.integration.test.ts	WorkflowAgent timeout configuration in the Workflow runtime > completes two model calls with per-call timeouts	missing			
+f054c80a263f	packages/workflow/src/workflow-agent-timeout.integration.test.ts	WorkflowAgent timeout configuration in the Workflow runtime > rejects generate with a step timeout	missing			
+b4a5ae207ae3	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > returns no settings for an undefined timeout	covered	pkg/workflow/port_carry-wf_timeout_test.go:TestPortcarrywfValidateTimeoutAcceptsTheTimerBounds	oldmap:named	
+ec9497b1c7a7	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > maps a number to the total timeout	missing			
+77b7e377f54b	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > maps the object form to the individual timeouts	missing			
+c381323dad59	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > accepts the timer bounds	missing			
+dab8b346a1cd	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > rounds a fractional total timeout up	missing			
+28404aa6e66a	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > treats a negative total timeout as a deadline that has passed	missing			
+24460afa63d8	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > rejects %s as the total timeout	missing			
+a08f7aac15d4	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > rejects %s	missing			
+225a39d47431	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent toolApproval configuration > requests approval for a tool without needsApproval using %s	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalConfigRequestsApproval	oldmap:named	
+2e04763181ff	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent toolApproval configuration > runs an approved call and continues like ToolLoopAgent	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalConfigApprovedCallContinues	oldmap:named	
+3526d70b944a	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent toolApproval configuration > does not run a denied call	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalConfigDeniedCallNotRun	oldmap:named	
+f7f8a5e6f985	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent toolApproval configuration > applies the configuration over needsApproval: true	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalConfigOverridesNeedsApprovalTrue	oldmap:named	
+cabdcd3a9039	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent toolApproval configuration > keeps needsApproval for tools without a configuration entry	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalConfigKeepsNeedsApprovalWithoutEntry	oldmap:named	
+f68c9aa3e530	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent toolApproval configuration > lets a per-call configuration override the constructor value	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalConfigPerCallOverridesConstructor	oldmap:named	
+0c06f908bc80	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent toolApproval configuration > signs configuration approval requests and rejects tampered responses	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalConfigSignsRequestsAndRejectsTampered	oldmap:named	
+8eea5c52886b	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent automatic approval decisions > continues after a call denied by %s like ToolLoopAgent	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalAutomaticDenialContinues	oldmap:named	
+b9ce8a439d84	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent automatic approval decisions > runs a call approved by the configuration without pausing	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalConfigApprovedRunsWithoutPausing	oldmap:named	
+7cd81452b8ed	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent automatic approval decisions > denies, asks, and runs calls in one step like ToolLoopAgent	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalDeniesAsksAndRunsInOneStep	oldmap:named	
+f783993cc340	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent approval policies after prepareStep runtimeContext updates > denies a call when prepareStep revokes the permission	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalPrepareStepRevokesDenied	oldmap:named	
+4d75850bb4b2	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent approval policies after prepareStep runtimeContext updates > requires approval when prepareStep revokes the permission	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalPrepareStepRevokesUserApproval	oldmap:named	
+c26c173c9f04	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent approval history > does not authorize action from a %s sibling	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalHistoryDoesNotAuthorizeFromSibling	oldmap:named	
+c49716104672	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent approval history > uses prepared pre-response history for %s, preserving execution context	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalUsesPreparedPreResponseHistory	oldmap:named	
+01e49c18afef	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	%s workflow agent approval history across steps > offers a call and result that completed in an earlier step	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryApprovalHistoryAcrossSteps	oldmap:named	
+9d4bd99f4e15	packages/workflow/src/workflow-agent-tool-approval-config.test.ts	stream workflow agent automatic approval decisions > writes a denied tool output and no approval request for a denied call	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryStreamDeniedCallWritesDeniedOutputNoRequest	oldmap:named	
+0296556d11f1	packages/workflow/src/workflow-agent-tool-input-hooks.test.ts	WorkflowAgent tool input callbacks in stream() > calls onInputAvailable when the tool call arrives without streamed input	missing			
+cce4acd7d644	packages/workflow/src/workflow-agent-tool-input-hooks.test.ts	WorkflowAgent tool input callbacks in stream() > calls every tool input callback once when the input is streamed	missing			
+45c7bea13a5a	packages/workflow/src/workflow-agent-tool-input-hooks.test.ts	WorkflowAgent tool input callbacks in stream() > calls onInputAvailable for each of several tool calls without streamed input	missing			
+4b9b21afd239	packages/workflow/src/workflow-agent-tool-input-hooks.test.ts	WorkflowAgent tool input callbacks in stream() > skips onInputAvailable when the input does not match the schema	missing			
+eeba9e5e0593	packages/workflow/src/workflow-agent-tool-input-hooks.test.ts	WorkflowAgent tool input callbacks in stream() > skips onInputAvailable for a tool call to an unknown tool	missing			
+0dcecb4d9e8a	packages/workflow/src/workflow-agent-tool-input-hooks.test.ts	WorkflowAgent tool input callbacks in stream() > calls onInputAvailable for a provider-executed tool call	missing			
+67910afb0e36	packages/workflow/src/workflow-agent-tool-metadata-approval.test.ts	%s toolApproval policies receive the server-defined tool fields > does not run a protected dynamic tool that the policy marks as %s	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryMetadataPolicyBlocksProtectedDynamicTool	oldmap:named	
+14b809a78da8	packages/workflow/src/workflow-agent-tool-metadata-approval.test.ts	%s toolApproval policies receive the server-defined tool fields > passes the server-defined fields and the refined input to the policy	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryMetadataPolicySeesRefinedInput	oldmap:named	
+4651cb79667f	packages/workflow/src/workflow-agent-tool-metadata-approval.test.ts	%s toolApproval policies receive the server-defined tool fields > passes the server-defined fields for a static tool without a runtime validator	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryMetadataPolicySeesStaticToolFields	oldmap:named	
+2bb750bf3754	packages/workflow/src/workflow-agent-tool-metadata-approval.test.ts	resumed approvals receive the server-defined tool fields > runs an approved dynamic call that the policy still requires approval for	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryMetadataResumedApprovalRunsDynamicCall	oldmap:named	
+ef2baa48d1dd	packages/workflow/src/workflow-agent-tool-metadata-approval.test.ts	resumed approvals receive the server-defined tool fields > does not run an approved call that the policy reports as not needing approval	covered	pkg/workflow/port2_carry_approval_test.go:TestPort2carryMetadataResumedApprovalNotNeededIsRefused	oldmap:named	
+bfaf365a7112	packages/workflow/src/workflow-agent-tool-order.test.ts	WorkflowAgent toolOrder > sends tools in the constructor toolOrder like ToolLoopAgent	missing			
+39c1cd1aed2a	packages/workflow/src/workflow-agent-tool-order.test.ts	WorkflowAgent toolOrder > keeps the order of the tools object when no toolOrder is set	missing			
+9407e505e3f0	packages/workflow/src/workflow-agent-tool-order.test.ts	WorkflowAgent toolOrder > lets the toolOrder of a call override the constructor value	missing			
+7b63f7aec851	packages/workflow/src/workflow-agent-tool-order.test.ts	WorkflowAgent toolOrder > applies a toolOrder returned from prepareCall	missing			
+5a3f346fef1c	packages/workflow/src/workflow-agent-tool-order.test.ts	WorkflowAgent toolOrder > applies a toolOrder returned from prepareStep to that step only	covered	pkg/workflow/port_carry_test.go:TestPortcarryWorkflowPrepareStepToolOrder	oldmap:named	
+83a58d313790	packages/workflow/src/workflow-agent-tool-order.test.ts	WorkflowAgent toolOrder > combines toolOrder with activeTools	missing			
+91ea13595660	packages/workflow/src/workflow-agent-warnings.test.ts	WorkflowAgent provider warnings > logs the warning of a model call once, like ToolLoopAgent	missing			
+0163c87db8bb	packages/workflow/src/workflow-agent-warnings.test.ts	WorkflowAgent provider warnings > logs the warning of every model call in a two-step run	missing			
+5c9f29683d09	packages/workflow/src/workflow-agent-warnings.test.ts	WorkflowAgent provider warnings > logs nothing when AI_SDK_LOG_WARNINGS is false	missing			
+d8ab37b62464	packages/workflow/src/workflow-agent-warnings.test.ts	WorkflowAgent provider warnings > passes the same warnings, provider, and model to a custom logger	missing			
+f3ba1c29a5ae	packages/workflow/src/workflow-agent-warnings.test.ts	WorkflowAgent provider warnings > logs nothing when the model returns no warnings	covered	pkg/workflow/port_carry-wf_test.go:TestPortcarrywfLogsProviderWarningsOfEveryModelCall	oldmap:named	
+50ff76b28cf1	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > id property > should expose id when provided in constructor	missing			
+3786075a2bc0	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > id property > should be undefined when not provided	missing			
+97a68947936d	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > user-agent > should tag the user-agent with the agent identifier	missing			
+a0ab071122cc	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > user-agent > should preserve a caller-provided user-agent	missing			
+7d36d9a2240c	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prepareCall > applies maxRetries to generation settings	missing			
+63760c483582	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prepareCall > aborts before starting when prepareCall returns an aborted signal	missing			
+0d3329473e71	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prepareCall > applies stopWhen, activeTools, and experimental_download	missing			
+8d458bf70359	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prepareCall > passes URL-backed image and file parts to model steps without downloading them	missing			
+41679865e850	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should pass the effective abort signal to locally executed tools	missing			
+b3d2df3ad7dc	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should pass an aborting timeout signal to locally executed tools	missing			
+659d834f6424	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should convert FatalError to tool error result	missing			
+6b9aa8b6c9c5	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should convert non-FatalError to tool error result	missing			
+378c385537e8	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should successfully execute tools that return normally	missing			
+d890f9239638	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should use toModelOutput for local tool results while preserving raw output	missing			
+79f426d294cb	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should skip local execution for provider-executed tools	missing			
+4b02474564cb	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should defer missing results for provider tools that support them	missing			
+96c8973776ba	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should use toModelOutput for provider-executed tool results while preserving raw output	missing			
+014bb2f34540	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should handle mixed provider-executed and local tools	missing			
+4537211bdbde	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should handle provider-executed tool errors with isError flag	missing			
+31869bfd1355	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should warn and return empty result when provider-executed tool result is missing	missing			
+e032481bd21f	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution error handling > should keep invalid tool calls on the error path without executing them	missing			
+3ca66fe234ee	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > experimental_sandbox > should pass the stream-level sandbox to tool execution	missing			
+764dc8551e54	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > experimental_sandbox > should pass the constructor-level sandbox to tool execution	missing			
+2dd17bd09049	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > experimental_sandbox > should let the stream-level sandbox override the constructor-level sandbox	missing			
+dcf759655c1a	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > experimental_sandbox > should pass undefined when no sandbox is configured	missing			
+b874b75bb631	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > client-side tools (tools without execute) > should stop the loop and return unresolved toolCalls for tools without execute	missing			
+2dcd79c17387	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > client-side tools (tools without execute) > should handle mixed executable and client-side tools in the same step	missing			
+29742ee0ae3e	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > client-side tools (tools without execute) > should stream executable tool results when a sibling needs approval	missing			
+08096ad6a006	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > client-side tools (tools without execute) > should sign approval requests without writing the secret to the durable stream	missing			
+3544ad953507	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > client-side tools (tools without execute) > should call onFinish when stopping for client-side tools	missing			
+f8c049c23220	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > client-side tools (tools without execute) > should have empty toolCalls when all tools complete normally	missing			
+d6050f1289b8	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prepareStep callback > should pass prepareStep callback to modelCallIterator	missing			
+bc050754f088	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prepareStep callback > should pass stream instructions and initial messages to prepareStep	missing			
+4b502e0a988a	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prepareStep callback > should allow prepareStep to modify messages	missing			
+c5ef1dac51dc	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prepareStep callback > should allow prepareStep to change model dynamically	missing			
+fedac7efbfd4	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prepareStep callback > should provide step information to prepareStep callback	missing			
+d4d282a217b8	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution with messages > should pass conversation messages to tool execute function	missing			
+eda5f149208d	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution with messages > should pass messages to multiple tools in parallel execution	missing			
+1c311b8dfd27	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution with messages > should pass updated messages on subsequent tool call rounds	missing			
+d9a87f5e1320	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution with messages > includeMessagesInToolExecution > passes the conversation by default	covered	pkg/workflow/r112harnport_test.go:TestR112harnportIncludeMessagesInToolExecution	oldmap:named	
+e4081dd5ecfa	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution with messages > includeMessagesInToolExecution > passes no messages to tools when disabled on the agent	covered	pkg/workflow/r112harnport_test.go:TestR112harnportIncludeMessagesInToolExecution	oldmap:named	
+202a8ae9b4d5	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution with messages > includeMessagesInToolExecution > passes no messages to tools when disabled for a call	covered	pkg/workflow/r112harnport_test.go:TestR112harnportIncludeMessagesInToolExecution	oldmap:named	
+b559b8a084fb	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool execution with messages > includeMessagesInToolExecution > lets a call override the agent setting	covered	pkg/workflow/r112harnport_test.go:TestR112harnportIncludeMessagesInToolExecution	oldmap:named	
+2f0002e7588e	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > generation settings > should pass generation settings from constructor to modelCallIterator	missing			
+e03123fd8299	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > generation settings > should allow stream options to override constructor generation settings	missing			
+86538708d468	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > toolChoice > should pass toolChoice from constructor to modelCallIterator	missing			
+59469e676371	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > toolChoice > should allow stream options to override constructor toolChoice	missing			
+53aa2877d2db	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > activeTools > should filter tools when activeTools is specified	missing			
+cacd65e8d7b9	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > activeTools > should pass no tools when %s activeTools is empty	missing			
+ed897da62b1f	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > constructor-level defaults for stream-only parameters > should use constructor stopWhen when not specified in stream()	missing			
+44b55ec66199	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > constructor-level defaults for stream-only parameters > should allow stream options to override constructor stopWhen	missing			
+43a0567d72a1	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > constructor-level defaults for stream-only parameters > should use constructor activeTools when not specified in stream()	missing			
+d3be077283a2	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > constructor-level defaults for stream-only parameters > should use constructor repairToolCall when not specified in stream()	missing			
+cc9dd824ce25	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > callbacks > should keep onError handling at the WorkflowAgent boundary	missing			
+23da90c974f7	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > callbacks > should convert tool execution error to error-text result instead of failing stream	missing			
+d6003bc2a4c6	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > callbacks > should call onFinish with steps and messages when streaming completes	missing			
+f826c51322ef	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > callbacks > should call onAbort when abort signal is already aborted	missing			
+614eed1ec81e	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > callbacks > should handle an aborted model step without calling error or end callbacks	missing			
+4708711a6764	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > callbacks > should classify timeout errors as aborts	missing			
+4e5cbbadcd01	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > callbacks > should pass stepNumber to onToolExecutionStart and use discriminated union in onToolExecutionEnd	missing			
+c21fa0685fd8	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > callbacks > should pass success: false in onToolExecutionEnd when tool errors	missing			
+9ea243bd6836	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > callbacks > should pass steps to onStepStart callback	missing			
+564904ddff26	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > runtimeContext and toolsContext > should pass per-tool toolsContext entry as the tool execute context	missing			
+0935e060db62	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > runtimeContext and toolsContext > should pass undefined context when no toolsContext entry exists	missing			
+d7822bb5c30e	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > runtimeContext and toolsContext > should validate %s per-tool context against contextSchema	missing			
+56f056fc99c7	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > runtimeContext and toolsContext > should pass runtimeContext to onFinish	missing			
+87f968f109cf	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > stream result > should return messages and steps in result	missing			
+995b11e64f1d	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prompt parameter > should accept a string prompt instead of messages	missing			
+11a5b5c8b8a5	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > prompt parameter > should accept an array of messages as prompt	missing			
+7246d168fbb6	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > allowSystemInMessages > should reject system messages in messages by default	missing			
+6ebd0f73463e	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > allowSystemInMessages > should reject system messages in prompt by default	missing			
+1be5d9ecc78f	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > allowSystemInMessages > should allow system messages when allowSystemInMessages is true	missing			
+9bfdc9a0703e	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool call repair > should pass repairToolCall through to modelCallIterator	missing			
+dd6f15e539b0	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > includeRawChunks > should pass includeRawChunks to modelCallIterator	missing			
+41a694fc6f5e	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > telemetry > should pass telemetry settings from constructor to modelCallIterator	missing			
+b0b8f8f930e0	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > telemetry > should allow stream options to override constructor telemetry	missing			
+c69412390319	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should execute approved tools with conversation context and lifecycle callbacks	missing			
+c6845344dcde	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should execute a tool when the replayed approval signature is valid	missing			
+f136c88a5645	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should reject a replay with $name	missing			
+93ffb5aa6f5c	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should continue with a model-visible error when approved input does not match the schema	missing			
+805c9246229d	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should not execute an approved tool when it does not declare needsApproval	missing			
+ae9284e8e28d	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should validate each approval independently (one forged, one valid)	missing			
+8e722f32ffb6	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should use toModelOutput for approved tool results while preserving raw stream output	missing			
+5fa628d03e7b	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should create denial results for denied tools and continue	missing			
+fbf85bd7b1e9	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should reuse an existing denial result while streaming the denial event	missing			
+30216bcfe7d7	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should pass through messages without approval responses unchanged	missing			
+ffe24af1fac3	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should forward an approved provider-executed approval to the provider	missing			
+5ef74b90686f	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should forward a denied provider-executed approval to the provider	missing			
+1c9586e89522	packages/workflow/src/workflow-agent.test.ts	WorkflowAgent > tool approval resumption > should execute local approvals while forwarding provider-executed ones	missing			
+bee92e602c1a	packages/workflow/src/workflow-chat-transport.stream-repair.test.ts	WorkflowChatTransport UI message stream repair (issue #2422) > consumes a raw interleaved text stream as one completed part	missing			
+0fd5f263419c	packages/workflow/src/workflow-chat-transport.stream-repair.test.ts	WorkflowChatTransport UI message stream repair (issue #2422) > preserves an interleaved text part through workflow normalization	missing			
+9d68a74d9a1f	packages/workflow/src/workflow-chat-transport.stream-repair.test.ts	WorkflowChatTransport UI message stream repair (issue #2422) > drops a re-delivered (reconnect/replay) duplicate tail without erroring	missing			
+a2d9768a997c	packages/workflow/src/workflow-chat-transport.stream-repair.test.ts	WorkflowChatTransport UI message stream repair (issue #2422) > passes a well-formed multi-step stream through unchanged	covered	pkg/workflow/workflow_chat_transport_ts_test.go:TestTSChatTransportStreamRepair	oldmap:named	
+c2f64c988a4c	packages/workflow/src/workflow-chat-transport.stream-repair.test.ts	WorkflowChatTransport UI message stream repair (issue #2422) > consumes a raw interleaved reasoning stream as one completed part	missing			
+d94d9ef53083	packages/workflow/src/workflow-chat-transport.stream-repair.test.ts	WorkflowChatTransport UI message stream repair (issue #2422) > preserves an interleaved reasoning part through workflow normalization	missing			
+5e74b1d9e438	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > constructor > should use default fetch when not provided	missing			
+0209e59626a7	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > constructor > should use custom fetch when provided	missing			
+8c8699ae8429	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > constructor > should accept and store callback functions	missing			
+4b7b75540bdc	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > constructor > should use default maxConsecutiveErrors of 3	missing			
+8344ee37ae85	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > constructor > should accept custom maxConsecutiveErrors	missing			
+dc9c89388ddb	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > prepareSendMessagesRequest > should use custom API endpoint when provided	missing			
+7b15c9dcfe25	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > error handling > should handle response errors	missing			
+2ae4a217147f	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > prepareReconnectToStreamRequest > should use custom reconnect endpoint	missing			
+827956355b9d	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > abort signal propagation > should pass abortSignal to reconnect fetch calls	missing			
+dbb3af92695c	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > abort signal propagation > should reuse abortSignal for reconnect fetch after sendMessages interruption	missing			
+c77dca3b8fed	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > transformed WorkflowAgent stream resumption > reconstructs an interrupted tool stream in UI chunk index space	missing			
+f87720210cfe	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > positive initialStartIndex > should adjust chunkIndex so retries resume from the correct position	missing			
+dd1ca9c6f8f7	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > negative initialStartIndex > should resolve absolute chunkIndex from x-workflow-stream-tail-index header	missing			
+b3090c6df1ff	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > negative initialStartIndex > should fall back to startIndex=0 when header is missing	missing			
+e809d3227838	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > negative initialStartIndex > should fall back to startIndex=0 when header value is not a number	missing			
+06f51fce1b8b	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > orphan UI chunk filter on negative startIndex resume > drops orphan reasoning-delta / reasoning-end when no prior reasoning-start	missing			
+646b1ed79b3c	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > orphan UI chunk filter on negative startIndex resume > drops orphan text-delta and text-end without a prior text-start	missing			
+49beaf099bff	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > orphan UI chunk filter on negative startIndex resume > drops orphan tool-input-delta / tool-output-available without a prior tool-input-start	missing			
+12172af9f76c	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > orphan UI chunk filter on negative startIndex resume > passes through chunks whose *-start was emitted in the resumed window	missing			
+fd53b3dc1225	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > orphan UI chunk filter on negative startIndex resume > forgets started parts after a reset-step chunk	missing			
+6ca71d6d4fff	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > orphan UI chunk filter on negative startIndex resume > recovers a tool call via a bare tool-input-available (no tool-input-start in the window)	missing			
+457558820996	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > orphan UI chunk filter on negative startIndex resume > does not activate on positive initialStartIndex (explicit caller choice)	missing			
+5f25a8462c24	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > orphan UI chunk filter on negative startIndex resume > does not activate the filter when startIndex is 0 (the default)	missing			
+8f4b4e6f8fc5	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > empty reconnect streams > stops at the consecutive error limit (%s)	missing			
+1dd373363047	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > empty reconnect streams > counts SSE without UI chunks as an empty reconnect (%s)	missing			
+5f6bb912f72b	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > empty reconnect streams > applies the limit when reconnecting after an interrupted POST	missing			
+aa42092ca18d	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > empty reconnect streams > counts filtered orphan chunks as progress when resuming from a negative index	missing			
+99f788bcc666	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > empty reconnect streams > resets consecutive errors after receiving chunks and resumes at the updated cursor	missing			
+4607680a4cc6	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > reconnection error formatting > should format object errors with JSON instead of [object Object]	missing			
+0cbc2ce8a2b7	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > callbacks > should call onChatSendMessage callback	missing			
+dc260bfd011b	packages/workflow/src/workflow-chat-transport.test.ts	WorkflowChatTransport > callbacks > should call onChatEnd callback when stream ends	missing			
+987962b0204d	packages/workflow/src/workflow-execution-result.test.ts	stream interpretation of execution outcomes > returns data for a %s outcome without an exception	missing			
+7f410d244a2e	packages/workflow/src/workflow-execution-result.test.ts	stream interpretation of execution outcomes > preserves a model stream failure as an own error property: %s	missing			
+a3588c400b95	packages/workflow/src/workflow-execution-result.test.ts	stream interpretation of execution outcomes > rejects an execution failure even when its value is undefined: %s	missing			
+47e2490e436b	packages/workflow/src/workflow-execution-result.test.ts	stream interpretation of execution outcomes > preserves a thrown abort separately from an abort returned as data	missing			
+368acf7b3958	packages/workflow/src/workflow-smoke.integration.test.ts	calculateWorkflow > should compute the correct result	missing			

@@ -1,0 +1,20 @@
+#key	code	reason
+10506ffa395a	js-runtime	JS method receiver of a class-instance provider: Go method values carry their receiver.
+1142b7c5a987	documented-difference	Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.
+1c7953d18214	ts-only-api	TS deprecated export alias: Go has no experimental name.
+39f26ec74599	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
+4bcff5dcd2d0	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
+5b21d1ca3ff4	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
+62ac2369b6f9	ts-only-api	TS deprecated export alias: Go has no experimental name.
+7b667735c1d5	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
+91f8b54a69a9	documented-difference	TS exports a Deepgram model catalog; Go has none (known-differences: features that are TypeScript-only).
+a49b755344e0	js-runtime	JS method receiver of a class-instance provider: Go method values carry their receiver.
+abbda4c91247	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
+cd3900210986	documented-difference	TS exports a Deepgram model catalog; Go has none (known-differences: features that are TypeScript-only).
+d5291d1fbf7b	ts-only-api	TS V2 model compatibility warning: Go has no V2 model adapter.
+d90d00b35621	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
+dbe12df64aa1	documented-difference	Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.
+dfe9900a52ba	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
+e57198608817	js-runtime	JSON payloads with __proto__ keys: Go JSON has no prototype keys to reject.
+ea6dc579b881	ts-only-api	TS V2 model compatibility warning: Go has no V2 model adapter.
+fa6801799c10	js-runtime	JS method receiver of a class-instance provider: Go method values carry their receiver.

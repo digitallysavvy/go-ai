@@ -20,7 +20,7 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error)
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | Model | provider.RerankingModel | Yes | Reranking model to use |
-| Documents | interface{} | Yes | Documents to rerank ([]string, []map[string]interface{}, or []interface{}) |
+| Documents | `interface{}` | Yes | Documents to rerank ([]string, `[]map[string]interface{}`, or `[]interface{}`) |
 | Query | string | Yes | Query to rerank documents against |
 | TopN | *int | No | Number of top documents to return (nil returns all) |
 | OnFinish | func(*RerankResult) | No | Called when reranking finishes |
@@ -31,11 +31,11 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error)
 
 | Field | Type | Description |
 |-------|------|-------------|
-| OriginalDocuments | interface{} | Original documents in original order |
+| OriginalDocuments | `interface{}` | Original documents in original order |
 | Ranking | []RerankItem | Indices and scores in relevance order |
-| RerankedDocuments | interface{} | Documents sorted by relevance |
+| RerankedDocuments | `interface{}` | Documents sorted by relevance |
 | Response | types.RerankResponse | Response metadata |
-| ProviderMetadata | interface{} | Provider-specific metadata |
+| ProviderMetadata | `interface{}` | Provider-specific metadata |
 
 ### RerankItem
 
@@ -43,7 +43,7 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error)
 |-------|------|-------------|
 | OriginalIndex | int | Index in original document list |
 | Score | float64 | Relevance score (higher is more relevant) |
-| Document | interface{} | The actual document |
+| Document | `interface{}` | The actual document |
 
 ## Examples
 
@@ -267,10 +267,6 @@ if err != nil {
     switch {
     case strings.Contains(err.Error(), "model is required"):
         log.Println("Missing required model parameter")
-    case strings.Contains(err.Error(), "documents are required"):
-        log.Println("Missing required documents")
-    case strings.Contains(err.Error(), "query is required"):
-        log.Println("Missing required query")
     case strings.Contains(err.Error(), "must be []string"):
         log.Println("Invalid document type")
     case strings.Contains(err.Error(), "reranking failed"):

@@ -1,13 +1,16 @@
 package http
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"io"
-	"mime/multipart"
-	"net/textproto"
 	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // MultipartStreamPart is one part of a streaming multipart/form-data upload
@@ -37,6 +40,12 @@ type MultipartStreamPart struct {
 	// multipart body without buffering the whole file in memory. Only used
 	// when IsFile is true.
 	Content io.Reader
+
+	// FormData writes the file part's header as TS FormData does (a Blob
+	// appended to a FormData and sent with postFormDataToApi), not as TS
+	// postMultipartStreamToApi does: see providerutils.FormDataFilePartHeader.
+	// Callers set it for an inline file TS sends as FormData.
+	FormData bool
 }
 
 // NewMultipartStreamBody builds a streaming multipart/form-data request body
@@ -57,65 +66,150 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 	}
 
 	pr, pw := io.Pipe()
-	mw := multipart.NewWriter(pw)
-	if err := mw.SetBoundary(boundary); err != nil {
-		return nil, "", err
-	}
+	body := &multipartBody{pr: pr, parts: parts}
+	body.ctx, body.cancel = context.WithCancel(context.Background())
 
-	go func() {
-		var writeErr error
-		for _, part := range parts {
-			if !part.IsFile {
-				if writeErr = mw.WriteField(part.Name, part.Value); writeErr != nil {
-					break
-				}
-				continue
-			}
-
-			mediaType := part.MediaType
-			if mediaType == "" {
-				mediaType = "application/octet-stream"
-			}
-			var fw io.Writer
-			fw, writeErr = createFormFilePart(mw, part.Name, part.Filename, mediaType)
-			if writeErr != nil {
-				break
-			}
-			if part.Content != nil {
-				if _, writeErr = io.Copy(fw, part.Content); writeErr != nil {
-					break
-				}
-			}
-		}
-		if writeErr == nil {
-			writeErr = mw.Close()
+	// A file part's Content is the caller's io.Reader (and io.Closer): its
+	// Read runs on this goroutine. A panic or runtime.Goexit there ends the
+	// body with that fault as the read error (the request fails with it), and the
+	// pipe closes in done, after the fault is known.
+	//
+	// A Read error is the caller's error value, and net/http formats and
+	// inspects the errors of a request body on its own goroutines (a fault of
+	// its Error method would end the process, a blocking one would hang the
+	// upload): the pipe gets an SDK error that carries the text read through
+	// guard.ErrorText instead, bounded by the body's lifetime and transportReadBound.
+	var writeErr error
+	var readFailure contentReadFailure
+	guard.Go("multipart body writer", func() {
+		writeErr = writeMultipartParts(pw, boundary, parts, &readFailure)
+	}, func(f *guard.Fault) {
+		if f != nil {
+			writeErr = f
+		} else if writeErr != nil && readFailure.set {
+			// the pipe is never held hostage by caller code: the text read ends
+			// at the body's Close or at transportReadBound, whichever is first
+			// (net/http closes the body only after its write loop, which waits
+			// for this pipe, returns)
+			rctx, cancel := context.WithTimeout(body.ctx, transportReadBound)
+			writeErr = &multipartReadError{cause: readFailure.err, text: guard.ErrorText(rctx, "multipart content read error", readFailure.err, multipartReadFallbackText)}
+			cancel()
 		}
 		// pw.CloseWithError(nil) is equivalent to pw.Close(): io.Pipe reports a
 		// nil error as io.EOF to the reader side.
+		if writeErr == nil {
+			body.completed.Store(true)
+		}
 		_ = pw.CloseWithError(writeErr)
-	}()
+		if writeErr != nil {
+			// TS dispose(): release every source part after a failed write
+			body.releaseContents()
+		}
+	})
 
-	return pr, mw.FormDataContentType(), nil
+	return body, "multipart/form-data; boundary=" + boundary, nil
 }
 
-// createFormFilePart is like multipart.Writer.CreateFormFile, but accepts an
-// explicit media type instead of hardcoding "application/octet-stream".
-func createFormFilePart(w *multipart.Writer, fieldName, filename, mediaType string) (io.Writer, error) {
-	h := make(textproto.MIMEHeader)
-	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`,
-		multipartHeaderValue(fieldName), multipartHeaderValue(filename)))
-	h.Set("Content-Type", stripCRLF(mediaType))
-	return w.CreatePart(h)
+// multipartBody is the read side of the pipe. Close tears the upload down the
+// way TS createMultipartBody.dispose does: the pipe is closed and every
+// closable file Content is released (a blocked Read is interrupted).
+type multipartBody struct {
+	ctx       context.Context // ends when the body is closed
+	cancel    context.CancelFunc
+	pr        *io.PipeReader
+	parts     []MultipartStreamPart
+	once      sync.Once
+	completed atomic.Bool // every part was fully written
+}
+
+func (b *multipartBody) Read(p []byte) (int, error) { return b.pr.Read(p) }
+
+func (b *multipartBody) Close() error {
+	b.cancel()
+	err := b.pr.Close()
+	b.releaseContents()
+	return err
+}
+
+func (b *multipartBody) releaseContents() {
+	b.once.Do(func() {
+		if b.completed.Load() {
+			return
+		}
+		for _, part := range b.parts {
+			if !part.IsFile || part.Content == nil {
+				continue
+			}
+			if c, ok := part.Content.(io.Closer); ok {
+				// the caller's Close: also reached from the HTTP transport's own
+				// goroutine (Body.Close), so a panic or runtime.Goexit of it is
+				// survived here, per part (the others still close)
+				_ = guard.CallIsolated(context.Background(), "multipart part Close", func() { _ = c.Close() }, nil)
+			}
+		}
+	})
 }
 
 // multipartHeaderValue mirrors TS escapeMultipartHeaderValue: CR/LF are
 // dropped (no header smuggling) and backslash and quote are escaped.
 func multipartHeaderValue(value string) string {
-	return escapeMultipartQuotes(stripCRLF(value))
+	value = strings.NewReplacer("\r", "", "\n", "").Replace(value)
+	return escapeMultipartQuotes(value)
 }
 
-func stripCRLF(value string) string {
-	return strings.NewReplacer("\r", "", "\n", "").Replace(value)
+func writeMultipartParts(w io.Writer, boundary string, parts []MultipartStreamPart, readFailure *contentReadFailure) error {
+	for _, part := range parts {
+		disposition := "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + multipartHeaderValue(part.Name) + "\""
+		if !part.IsFile {
+			if _, err := io.WriteString(w, disposition+"\r\n\r\n"+part.Value+"\r\n"); err != nil {
+				return err
+			}
+			continue
+		}
+
+		if part.FormData {
+			h := providerutils.FormDataFilePartHeader(part.Name, part.Filename, part.MediaType)
+			header := "--" + boundary + "\r\nContent-Disposition: " + h.Get("Content-Disposition") + "\r\nContent-Type: " + h.Get("Content-Type") + "\r\n\r\n"
+			if _, err := io.WriteString(w, header); err != nil {
+				return err
+			}
+			if part.Content != nil {
+				if _, err := io.Copy(w, &trackedReader{r: part.Content, failure: readFailure}); err != nil {
+					return err
+				}
+			}
+			if _, err := io.WriteString(w, "\r\n"); err != nil {
+				return err
+			}
+			continue
+		}
+
+		// A filename parameter is always emitted (TS defaults it to "blob"):
+		// without it multipart parsers treat the part as a scalar field.
+		filename := part.Filename
+		if filename == "" {
+			filename = "blob"
+		}
+		mediaType := part.MediaType
+		if mediaType == "" {
+			mediaType = "application/octet-stream"
+		}
+		mediaType = strings.NewReplacer("\r", "", "\n", "").Replace(mediaType)
+		header := disposition + "; filename=\"" + multipartHeaderValue(filename) + "\"\r\nContent-Type: " + mediaType + "\r\n\r\n"
+		if _, err := io.WriteString(w, header); err != nil {
+			return err
+		}
+		if part.Content != nil {
+			if _, err := io.Copy(w, &trackedReader{r: part.Content, failure: readFailure}); err != nil {
+				return err
+			}
+		}
+		if _, err := io.WriteString(w, "\r\n"); err != nil {
+			return err
+		}
+	}
+	_, err := io.WriteString(w, "--"+boundary+"--\r\n")
+	return err
 }
 
 func escapeMultipartQuotes(s string) string {
@@ -133,3 +227,43 @@ func randomMultipartBoundary() (string, error) {
 	}
 	return "ai-sdk-multipart-" + hex.EncodeToString(buf), nil
 }
+
+// contentReadFailure records the error a file part's Content returned from
+// Read. It is written and read on the body's writer goroutine only.
+type contentReadFailure struct {
+	err error
+	set bool
+}
+
+// trackedReader remembers the first Read error that is not io.EOF.
+type trackedReader struct {
+	r       io.Reader
+	failure *contentReadFailure
+}
+
+func (t *trackedReader) Read(p []byte) (int, error) {
+	n, err := t.r.Read(p)
+	if err != nil && err != io.EOF && !t.failure.set {
+		t.failure.err, t.failure.set = err, true
+	}
+	return n, err
+}
+
+// multipartReadFallbackText is the text of a Content read error whose Error
+// method faulted or did not return in time.
+const multipartReadFallbackText = "the file content could not be read"
+
+// multipartReadError is the SDK error a failed Content read leaves in the
+// pipe: the text of the caller's error, read once, without the error itself
+// (no method of the caller's value runs on net/http's goroutines).
+//
+// The caller's error is kept in cause and is NOT reachable through Unwrap, Is
+// or As (net/http walks the chain on its own goroutines): transportErrorFor
+// adds it to the chain of the error it returns to the caller, who runs its
+// methods on its own goroutine.
+type multipartReadError struct {
+	text  string
+	cause error
+}
+
+func (e *multipartReadError) Error() string { return e.text }

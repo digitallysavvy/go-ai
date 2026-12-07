@@ -132,6 +132,58 @@ func main() {
 }
 ```
 
+### Stream retries {#stream-retries}
+
+`StreamTextOptions.StreamRetries` sets how many times `StreamText` calls the
+model again after a provider error part arrives mid-stream, and
+`OnErrorRetry` can ask for one retry when the budget is used up. Each stream
+retry waits before the model is called again. The wait is an exponential
+backoff that starts at 2 seconds (2 s, 4 s, 8 s, ...; automatic retries and
+one callback-directed retry count together). If the failed call's error or
+response carries a `retry-after-ms` or `retry-after` header (seconds or an
+HTTP date) with a reasonable delay, that delay is used instead: it must not be
+negative, and it must be under 60 seconds or under the backoff delay. The
+wait is cut short when the request context is cancelled, a timeout passes, a
+steering interrupt arrives (the step is made again at once) or the result is
+closed; the model is not called again after a cancel, a timeout or `Close`.
+`Timeout.PerStep` also covers the wait, so size it for the backoff.
+
+### Code you supply that panics or ends its goroutine
+
+The SDK runs code you supply (tools, callbacks, models, streams, transports,
+credential functions, approval functions) on goroutines it starts. In the
+places the migration guide lists, it survives two faults of that code: a panic, with any value, and a call to
+`runtime.Goexit`, which is what `t.FailNow` and `t.Fatal` do in a test. The
+process does not end and the call does not hang. The fault is reported
+through the error path of the call that owns the code: the error a function
+returns, the error of a stream or its error channel, an `OnError` callback, a
+log line, or an error section in the terminal UI. The text names the code and
+the fault (`<what> panicked: <value>`, or `<what> ended its goroutine
+(runtime.Goexit) without returning`). An approval function that panics
+denies the tool call. One that ends its goroutine denies it as well, except
+in code mode, where the tool call fails and the tool does not run, and in the
+agent `ToolApprover`, which runs on the goroutine that called `Execute`. Code of yours that the SDK calls on
+your own goroutine, such as a method you call directly, still panics on your
+goroutine as in any Go program. The guarantee does not cover a
+`context.Context` implementation of yours whose own `Done`, `Err` or `Value`
+method panics: the standard library calls those methods on goroutines it
+starts (in `context.WithCancel` and `context.AfterFunc`), where the SDK cannot
+recover the panic. The
+[migration guide](../08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#caller-code-panics-and-goexit-become-errors)
+lists those places and where each fault goes.
+
+### Values that contain themselves
+
+An error or warning text built from a value of yours (a recovered panic value,
+a tool result, a provider option) never overflows the stack, even when the
+value contains itself: such a value is printed as `[circular <type>]`, and a
+value nested more than 10,000 levels as `[<type> nested more than 10000 levels
+deep]`. Ordinary values print as `fmt` prints them. For example, a harness host
+tool that panics with a map holding itself fails the tool call with the text
+`tool "boom" panicked: [circular map[string]interface {}]` instead of ending
+the process. A `MarshalJSON` of yours that panics inside a value the
+SDK encodes is an error, not a crash.
+
 ## Handling Context Cancellation
 
 Go uses `context.Context` for cancellation and timeouts. When a context is canceled, operations return a context error:
@@ -233,11 +285,12 @@ if err != nil {
 
 ### Rate Limit Error
 
-Represents a rate limit error from a provider:
+A provider's HTTP 429 response is a `*ProviderError` with `StatusCode` 429, as in the TypeScript SDK (`APICallError`). `IsRateLimitError` reports it, and the suggested wait is in the `retry-after` response header. The `RateLimitError` type is deprecated: no provider returns it.
 
 ```go
 import (
     "errors"
+    "strconv"
     "time"
 
     providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -248,13 +301,13 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
     Prompt: "Generate text",
 })
 if err != nil {
-    var rateLimitErr *providererrors.RateLimitError
-    if errors.As(err, &rateLimitErr) {
-        fmt.Printf("Rate limit exceeded for %s\n", rateLimitErr.Provider)
+    var providerErr *providererrors.ProviderError
+    if providererrors.IsRateLimitError(err) && errors.As(err, &providerErr) {
+        fmt.Printf("Rate limit exceeded for %s\n", providerErr.Provider)
 
-        if rateLimitErr.RetryAfterSeconds != nil {
-            fmt.Printf("Retry after %d seconds\n", *rateLimitErr.RetryAfterSeconds)
-            time.Sleep(time.Duration(*rateLimitErr.RetryAfterSeconds) * time.Second)
+        if seconds, convErr := strconv.Atoi(providerErr.ResponseHeader("retry-after")); convErr == nil {
+            fmt.Printf("Retry after %d seconds\n", seconds)
+            time.Sleep(time.Duration(seconds) * time.Second)
             // Retry the request...
         }
         return
@@ -396,6 +449,7 @@ import (
     "fmt"
     "log"
     "os"
+    "strconv"
     "time"
 
     "github.com/digitallysavvy/go-ai/pkg/ai"
@@ -432,13 +486,14 @@ func generateWithRetry(ctx context.Context, model provider.LanguageModel, prompt
         lastErr = err
 
         // Handle different error types
-        var rateLimitErr *providererrors.RateLimitError
-        if errors.As(err, &rateLimitErr) {
+        var providerErr *providererrors.ProviderError
+        if providererrors.IsRateLimitError(err) {
             // Rate limit - respect retry-after if provided
-            if rateLimitErr.RetryAfterSeconds != nil {
-                fmt.Printf("Rate limited, waiting %d seconds...\n", *rateLimitErr.RetryAfterSeconds)
+            errors.As(err, &providerErr)
+            if seconds, convErr := strconv.Atoi(providerErr.ResponseHeader("retry-after")); convErr == nil {
+                fmt.Printf("Rate limited, waiting %d seconds...\n", seconds)
                 select {
-                case <-time.After(time.Duration(*rateLimitErr.RetryAfterSeconds) * time.Second):
+                case <-time.After(time.Duration(seconds) * time.Second):
                     continue
                 case <-ctx.Done():
                     return nil, ctx.Err()
@@ -447,7 +502,6 @@ func generateWithRetry(ctx context.Context, model provider.LanguageModel, prompt
             continue
         }
 
-        var providerErr *providererrors.ProviderError
         if errors.As(err, &providerErr) {
             // Check if error is retryable (5xx errors)
             if providerErr.StatusCode >= 500 && providerErr.StatusCode < 600 {
@@ -523,8 +577,7 @@ if err != nil {
 Use `errors.As()` and `errors.Is()` to check for specific errors:
 
 ```go
-var rateLimitErr *providererrors.RateLimitError
-if errors.As(err, &rateLimitErr) {
+if providererrors.IsRateLimitError(err) {
     // Handle rate limit specifically
 }
 ```

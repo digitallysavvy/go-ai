@@ -3,28 +3,29 @@ package quiverai
 import (
 	"fmt"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 // QuiverAIViewBox mirrors the TS SDK's attributes.viewBox object.
 type QuiverAIViewBox struct {
-	MinX   float64
-	MinY   float64
-	Width  float64
-	Height float64
+	MinX   float64 `json:"minX"`
+	MinY   float64 `json:"minY"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
 }
 
 // QuiverAIAttributes mirrors the TS SDK's providerOptions.quiverai.attributes
 // object (SVG root attributes requested for generation or vectorization).
 type QuiverAIAttributes struct {
-	ViewBox *QuiverAIViewBox
+	ViewBox *QuiverAIViewBox `json:"viewBox,omitempty"`
 }
 
 // QuiverAIReferenceImageOption mirrors one entry of
 // providerOptions.quiverai.referenceImages: either {url} or {base64}.
 type QuiverAIReferenceImageOption struct {
-	URL    string
-	Base64 string
+	URL    string `json:"url,omitempty"`
+	Base64 string `json:"base64,omitempty"`
 }
 
 // QuiverAIImageModelOptions mirrors the TS SDK's
@@ -32,62 +33,67 @@ type QuiverAIReferenceImageOption struct {
 type QuiverAIImageModelOptions struct {
 	// Operation to perform. One of: "generate" (default), "vectorize",
 	// "animate", "edit".
-	Operation string
+	Operation string `json:"operation,omitempty"`
 
 	// Instructions holds extra style guidance for prompt-based generation.
-	Instructions string
+	Instructions string `json:"instructions,omitempty"`
 
 	// ReasoningEffort applied to generation, vectorization, editing, or
 	// animation. One of: "low", "medium", "high", "xhigh".
-	ReasoningEffort string
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
 
 	// ReferenceImages holds optional reference images for SVG editing
 	// (at most 4).
-	ReferenceImages []QuiverAIReferenceImageOption
+	ReferenceImages []QuiverAIReferenceImageOption `json:"referenceImages,omitempty"`
 
 	// MaxReviewSteps is the maximum number of edit review/redo steps (0-5).
-	MaxReviewSteps *int
+	MaxReviewSteps *int `json:"maxReviewSteps,omitempty"`
 
 	// Attributes holds SVG root attributes requested for generation or
 	// vectorization.
-	Attributes *QuiverAIAttributes
+	Attributes *QuiverAIAttributes `json:"attributes,omitempty"`
 
 	// Temperature is the sampling temperature (0-2).
-	Temperature *float64
+	Temperature *float64 `json:"temperature,omitempty"`
 
 	// TopP is nucleus sampling top-p (0-1).
-	TopP *float64
+	TopP *float64 `json:"topP,omitempty"`
 
 	// PresencePenalty is the presence penalty (-2 to 2).
-	PresencePenalty *float64
+	PresencePenalty *float64 `json:"presencePenalty,omitempty"`
+
+	// presencePenaltyNull records an explicit JSON null: the TS schema is
+	// .nullable().optional(), so null is sent as `presence_penalty: null` and
+	// still counts as set (`!== undefined`) for animate's unsupported check.
+	presencePenaltyNull bool
 
 	// MaxOutputTokens is the maximum number of output tokens
 	// (1-131072; Arrow 2 models are further limited to 65536, enforced
 	// separately in buildRequestBody).
-	MaxOutputTokens *int
+	MaxOutputTokens *int `json:"maxOutputTokens,omitempty"`
 
 	// OrchestratorMaxOutputTokens is the provider orchestrator token budget
 	// for SVG editing (1-65536).
-	OrchestratorMaxOutputTokens *int
+	OrchestratorMaxOutputTokens *int `json:"orchestratorMaxOutputTokens,omitempty"`
 
 	// ShallowMaxOutputTokens is the provider shallow-edit token budget for
 	// SVG editing (1-65536).
-	ShallowMaxOutputTokens *int
+	ShallowMaxOutputTokens *int `json:"shallowMaxOutputTokens,omitempty"`
 
 	// AutoCrop controls whether to auto-crop the input image before
 	// vectorization. Only used when operation is "vectorize".
-	AutoCrop *bool
+	AutoCrop *bool `json:"autoCrop,omitempty"`
 
 	// TargetSize is the target canvas size in pixels for vectorization
 	// (128-4096). Only used when operation is "vectorize".
-	TargetSize *int
+	TargetSize *int `json:"targetSize,omitempty"`
 }
 
 var quiverOperations = map[string]bool{"generate": true, "vectorize": true, "animate": true, "edit": true}
 var quiverReasoningEfforts = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true}
 
 func invalidQuiverArgument(argument, message string) error {
-	return &providererrors.InvalidArgumentError{Field: argument, Message: message}
+	return providererrors.NewArgumentError(argument, message, nil)
 }
 
 // parseQuiverAIImageModelOptions parses+validates
@@ -102,7 +108,7 @@ func parseQuiverAIImageModelOptions(raw map[string]interface{}) (*QuiverAIImageM
 	if v, ok := raw["operation"]; ok && v != nil {
 		s, ok := v.(string)
 		if !ok || !quiverOperations[s] {
-			return nil, invalidQuiverArgument("providerOptions.quiverai.operation", fmt.Sprintf("invalid operation %v", v))
+			return nil, invalidQuiverArgument("providerOptions.quiverai.operation", fmt.Sprintf("invalid operation %s", cycleguard.Sprint(v)))
 		}
 		opts.Operation = s
 	}
@@ -118,7 +124,7 @@ func parseQuiverAIImageModelOptions(raw map[string]interface{}) (*QuiverAIImageM
 	if v, ok := raw["reasoningEffort"]; ok && v != nil {
 		s, ok := v.(string)
 		if !ok || !quiverReasoningEfforts[s] {
-			return nil, invalidQuiverArgument("providerOptions.quiverai.reasoningEffort", fmt.Sprintf("invalid reasoningEffort %v", v))
+			return nil, invalidQuiverArgument("providerOptions.quiverai.reasoningEffort", fmt.Sprintf("invalid reasoningEffort %s", cycleguard.Sprint(v)))
 		}
 		opts.ReasoningEffort = s
 	}
@@ -204,6 +210,9 @@ func parseQuiverAIImageModelOptions(raw map[string]interface{}) (*QuiverAIImageM
 		opts.TopP = &f
 	}
 
+	if v, ok := raw["presencePenalty"]; ok && v == nil {
+		opts.presencePenaltyNull = true
+	}
 	if v, ok := raw["presencePenalty"]; ok && v != nil {
 		f, ok := quiverFloat(v)
 		if !ok || f < -2 || f > 2 {

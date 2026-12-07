@@ -3,7 +3,6 @@ package bridge_test
 import (
 	"context"
 	"net"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // Dial tests against a real WebSocket server (bridgetest.Server), covering
@@ -60,8 +60,8 @@ func TestDialHelloTimeout(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected a timeout error")
 	}
-	if !strings.Contains(err.Error(), "did not send bridge-hello") {
-		t.Fatalf("err = %v, want it to mention \"did not send bridge-hello\"", err)
+	if got, want := err.Error(), "The harness bridge did not send bridge-hello within 100ms."; got != want {
+		t.Fatalf("err = %q, want TS text %q", got, want)
 	}
 }
 
@@ -72,33 +72,22 @@ func TestDialStartupTimeoutCleanup(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{Token: "tok", SkipHello: true})
 	t.Cleanup(srv.Close)
 
-	before := goroutineCountSettled()
+	snap := gosnap.Take()
 
 	for i := 0; i < 20; i++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-		start := time.Now()
 		_, err := bridge.Dial(ctx, srv.Endpoint(), bridge.DialOptions{
 			Name:         "test bridge",
 			WaitForHello: true,
-			HelloTimeout: 5 * time.Second, // long: the ctx timeout must win
+			HelloTimeout: time.Hour, // long: the ctx timeout must win, or the test hangs
 		})
-		elapsed := time.Since(start)
 		cancel()
 		if err == nil {
 			t.Fatal("expected an error when the context is canceled mid-wait")
 		}
-		if elapsed > time.Second {
-			t.Fatalf("Dial took %s to return after context cancellation, want well under 1s", elapsed)
-		}
 	}
 
-	after := goroutineCountSettled()
-	// Generous slack: httptest/ws server internals may retain a couple of
-	// goroutines transiently, but 20 leaked read-loop goroutines (one per
-	// Dial call above) would show up unmistakably.
-	if after > before+10 {
-		t.Fatalf("goroutine count grew from %d to %d after 20 canceled dials — possible leak", before, after)
-	}
+	snap.Settled(t)
 }
 
 // d975097: an already-canceled context must abort immediately without
@@ -138,12 +127,6 @@ func TestDialAbortDuringHelloWait(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("Dial did not return promptly after cancellation")
 	}
-}
-
-func goroutineCountSettled() int {
-	runtime.GC()
-	time.Sleep(20 * time.Millisecond)
-	return runtime.NumGoroutine()
 }
 
 // TestDialDoesNotLeakBridgeTokenOnConnectionFailure is the regression test
@@ -192,5 +175,33 @@ func TestDialDoesNotLeakBridgeTokenOnConnectionFailure(t *testing.T) {
 	}
 	if strings.Contains(dialErr.Error(), secretToken) {
 		t.Fatalf("Dial error leaked the bridge token: %v", dialErr)
+	}
+}
+
+// A server that accepts TCP but never answers the upgrade hits the open
+// timeout with the TS text.
+func TestDialOpenTimeoutText(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { _ = c.Close() })
+		}
+	}()
+	_, err = bridge.Dial(context.Background(), harness.PortEndpoint{URL: "ws://" + ln.Addr().String() + "/"}, bridge.DialOptions{
+		OpenTimeout: 100 * time.Millisecond,
+	})
+	if err == nil {
+		t.Fatal("expected an open timeout error")
+	}
+	if got, want := err.Error(), "The harness bridge WebSocket did not open within 100ms."; got != want {
+		t.Fatalf("err = %q, want TS text %q", got, want)
 	}
 }

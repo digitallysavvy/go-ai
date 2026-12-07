@@ -1,11 +1,11 @@
 ---
 title: Providers
-description: "Complete guide to the 49 AI providers supported by the Go AI SDK, covering provider categories, comparison, selection guidance, and configuration patterns."
+description: "Complete guide to the 55 AI providers supported by the Go AI SDK, covering provider categories, comparison, selection guidance, and configuration patterns."
 ---
 
 # Providers
 
-The Go AI SDK supports 49 AI providers (`pkg/providers/*`), giving you access to the latest language models, embedding models, image generation, video generation, speech synthesis, and transcription services. Five providers — **LMNT**, **Ollama**, **Stability AI**, **Vercel**, and **You.com** — are Go-only additions with no upstream TypeScript AI SDK equivalent.
+The Go AI SDK supports 55 AI providers (`pkg/providers/*`, less the shared `gemini` package and the You.com tool factories, which construct no models), giving you access to the latest language models, embedding models, image generation, video generation, speech synthesis, and transcription services. Four providers — **LMNT**, **Ollama**, **Stability AI** and **Vercel** — are Go-only additions with no upstream TypeScript AI SDK equivalent.
 
 ## Provider Categories
 
@@ -18,7 +18,7 @@ The most popular and widely-used AI providers:
 - [Google](04-google.mdx) - Gemini models
 - [Azure OpenAI](05-azure.mdx) - Enterprise OpenAI deployment
 - [AWS Bedrock](06-bedrock.mdx) - Multi-model AWS platform
-- AWS Bedrock Anthropic (`pkg/providers/anthropicaws`, "anthropic-aws") - Claude on Bedrock, rebuilt on the shared Anthropic language model
+- [Claude Platform on AWS](56-anthropic-aws.mdx) - Anthropic Messages API hosted in AWS (`pkg/providers/anthropicaws`), SigV4 or API key authentication
 
 ### Popular Providers
 
@@ -45,6 +45,7 @@ Platforms for running open-source models:
 - [Z.AI](34-zai.mdx) - OpenAI-compatible chat hosting
 - [MiniMax](35-minimax.mdx) - Chat language models
 - [Moonshot AI](36-moonshot.mdx) - Kimi language models
+- [Tencent Cloud](51-tencent.mdx) - TokenHub (Hunyuan and hosted models, Kling video) and VOD AIGC video
 - [DeepInfra](32-deepinfra.mdx) - Serverless GPU inference
 - [Baseten](30-baseten.mdx) - ML model deployment
 - [Cerebras](31-cerebras.mdx) - Ultra-fast inference
@@ -60,8 +61,10 @@ Providers for specific use cases:
 - [FAL](21-fal.mdx) - Image, video, speech, and transcription
 - [QuiverAI](42-quiverai.mdx) - SVG generation and image vectorization
 - [Prodia](44-prodia.mdx) - Fast FLUX and Stable Diffusion image generation
-- [ByteDance](https://github.com/digitallysavvy/go-ai/tree/main/pkg/providers/bytedance) - Seedance/Seedream video and image (Volcengine Ark)
+- [ByteDance](55-bytedance.mdx) - Seedance/Seedream video and image (BytePlus ModelArk)
 - [Luma](22-luma.mdx) - Async image generation
+- [HeyGen](50-heygen.mdx) - Text, image, and reference-to-video generation with audio
+- [Topaz Labs](49-topaz.mdx) - Image and video enhancement (upscale, denoise, sharpen, restore)
 - Replicate video, xAI video - see their provider pages
 
 ### Speech, Transcription & Audio
@@ -86,7 +89,11 @@ Providers for specific use cases:
 - [Vercel](40-vercel.mdx) - OpenAI-compatible Vercel AI API (**Go-only**)
 - [OpenResponses](48-openresponses.mdx) - Open Responses API protocol (custom tools, QuiverAI's transport)
 - [OpenAI-compatible providers](47-openai-compatible.mdx) - shared request/response conventions
-- [TypeSafe AI](46-typesafeai.mdx) - Evaluation models for `ai.ExperimentalEvaluate`
+- [TypeSafe AI](46-typesafeai.mdx) - Decision models for `ai.ExperimentalDecide`
+- [Liquid](52-liquid.mdx) - Decision models (d1.2, d1.2-ultra) for `ai.ExperimentalDecide`, with image and audio state
+- [Parallel](54-parallel.mdx) - Web-grounded decision models for `ai.ExperimentalDecide`
+- [ScaleDown](53-scaledown.mdx) - Decision models (classify) for `ai.ExperimentalDecide`
+- [SubQ](57-subquadratic.mdx) - Savant chat models (encrypted reasoning) and Snap decision models (`subq-snap-1.2`) for `ai.ExperimentalDecide`, with image state
 - [You.com](youcom-tools.mdx) - Search, research, and contents tools (not a model provider) (**Go-only**)
 
 ## Quick Start
@@ -144,6 +151,8 @@ fmt.Println(result.Text)
 | Black Forest Labs | FLUX.1 Pro | Medium | Excellent | Photorealistic |
 | FAL | FLUX, SD | Very Fast | High | Video support |
 | Prodia | FLUX, SD | Very Fast | High | Image + video |
+| HeyGen | heygen-video-1 | Medium | High | Text/Image/Reference-to-video with audio |
+| Tencent Cloud | Kling (TokenHub), Seedance / Kling / Hailuo / Vidu (VOD) | Medium | High | Text/Image/Reference-to-video, motion control |
 
 ### Speech & Audio
 
@@ -171,7 +180,7 @@ fmt.Println(result.Text)
 
 ### For Specialized Tasks
 
-**Video Generation**: KlingAI, Alibaba Cloud (Wan), FAL
+**Video Generation**: KlingAI, Alibaba Cloud (Wan), FAL, HeyGen
 **Image Generation**: Stability AI, Black Forest Labs, FAL, Prodia, QuiverAI
 **Speech Synthesis**: ElevenLabs
 **Transcription**: Deepgram, AssemblyAI

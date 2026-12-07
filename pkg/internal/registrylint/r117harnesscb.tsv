@@ -1,0 +1,38 @@
+# Round 117 harness callback sweep (r117harnesscb_lint_test.go). Key = file:function:callee of a call through a func-typed field / parameter / local alias or an interface method, reached from a go statement or time.AfterFunc with no recover on the path.
+# Columns: key<TAB>verdict<TAB>reason. Verdicts: safe (the callee is not a caller hook, or a recover covers it). A defect is fixed and its row removed, not listed.
+# Limits: syntactic (no types), same-package calls to depth 4, cross-package callees are matched by field name only.
+pkg/codemode/cpu_budget.go:cpuBudget.fire:meter	safe	meter and onExpire are set by RunCodeMode itself (SDK closures), never by the caller
+pkg/codemode/cpu_budget.go:cpuBudget.fire:onExpire	safe	meter and onExpire are set by RunCodeMode itself (SDK closures), never by the caller
+pkg/harness/bridge/bridgetest/membridge.go:memConn.Send:fail	safe	test support package (bridgetest), not product code; its callbacks are the test's own
+pkg/harness/bridge/bridgetest/membridge.go:memConn.Send:onFrame	safe	test support package (bridgetest), not product code; its callbacks are the test's own
+pkg/harness/bridge/channel.go:Channel.drain:fn	safe	listener and close handlers run under Channel.safe (recover); the `fn` is the listener entry
+pkg/harness/claudecode/session.go:promptControl.failStart:Close	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
+pkg/harness/claudecode/session.go:promptControl.failStart:Send	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
+pkg/harness/sandbox/local/local.go:lit@465:Close	safe	Closes the read ends of the process own os pipes (SDK os.File values from os.Pipe) after the pipe grace; matched by name
+pkg/harness/sandbox/local/local.go:process.wait:Err	safe	ctx.Err() (matched by name)
+# round 117 CR (crprov): pkg/providers, pkg/providerutils, pkg/mcp. Real caller hooks found by the sweep were fixed (mcp: openInboundSSE, sendReply, handleRequest, receiveLoop Transport.Receive, event webhook); the rest are name matches.
+pkg/mcp/stdio_transport.go:lit@340:Write	safe	the SDK own stdin pipe write (matched by name)
+pkg/providers/deepinfra/image_model.go:lit@355:Close	safe	the SDK own body / pipe close (matched by name)
+pkg/providers/deepinfra/image_model.go:writeImageFilePart:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
+pkg/providers/elevenlabs/speech_stream.go:elevenLabsSpeechStream.send:Err	safe	ctx.Err() (matched by name)
+pkg/providers/elevenlabs/speech_stream.go:lit@237:Err	safe	ctx.Err() (matched by name)
+pkg/providers/openai/image_model.go:ImageModel.writeImageFilePart:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
+pkg/providers/openai/image_model.go:writeOpenAIImageMarkup:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
+pkg/providerutils/websocket/wstest/wstest.go:Endless.Next:Err	safe	ctx.Err() (matched by name)
+pkg/providerutils/websocket/wstest/wstest.go:EndlessText.Next:Err	safe	ctx.Err() (matched by name)
+pkg/providerutils/websocket/wstest/wstest.go:Idle.Next:Err	safe	ctx.Err() (matched by name)
+pkg/providerutils/websocket/wstest/wstest.go:IdleText.Next:Err	safe	ctx.Err() (matched by name)
+pkg/harness/opencode/session.go:promptControl.settle:Close	safe	the SDK's own bridge.Channel.Close (matched by name); the caller Conn behind it is closed through Channel.closeConn (guard.CallIsolated, round 120)
+pkg/harness/opencode/turn_fsm.go:turn.fire:Send	safe	the SDK's own bridge.Channel.Send (matched by name); the caller Conn behind it is written through Channel.sendConn (Channel.guard on a guard.Worker, round 120)
+# round 119: a func-typed parameter of the ENCLOSING function called by a goroutine literal (captured) is now seen; the delivery queue (pkg/harness/bridge/delivery.go) runs SDK steps and the adapter-set Before hook on the draining goroutine and the caller Emit only on its own recovered worker (r119harness_delivery_test.go, every fault kind)
+pkg/harness/bridge/delivery.go:Delivery.drain:before	safe	before is set by the SDK adapter itself (the open-block bookkeeping of acp), never by the caller; the caller Emit runs on emitWorker behind a recover that also routes runtime.Goexit
+pkg/harness/bridge/delivery.go:Delivery.drain:fn	safe	fn is a step the SDK adapter queued (release / settle / close Done), never a caller function; the caller Emit runs on emitWorker
+pkg/providerutils/websocket/wstest/wstest.go:lit@309:f	safe	test support package (wstest.Within): f is the calling test's own function, the wait is bounded and the test reports; not product code, no caller hook
+# round 120: Delivery.stopWorkerLocked now calls guard.Worker.Close; this syntactic scan follows a method name to EVERY declaration of that name in the package, so the call is matched to Channel.Close and the Close of the user-message submitter. The Worker's Close runs no SDK or caller function on the path.
+pkg/harness/bridge/channel.go:Channel.finalizeClose:fn	safe	reached only by the NAME Close (guard.Worker.Close of Delivery.stopWorkerLocked, followed to Channel.Close by name); the close handlers there run under c.safe -> Channel.guard -> a guard.Worker
+pkg/harness/bridge/channel.go:Channel.stopKeepAliveLocked:stopKeepAlive	safe	reached only by the NAME Close (guard.Worker.Close matched to Channel.Close); stopKeepAlive is the stop closure wire() builds (sync.Once close(done)), no caller hook
+pkg/harness/bridge/user_message.go:ExperimentalUserMessageSubmitter.Close:unsubscribeReconnect	safe	reached only by the NAME Close (guard.Worker.Close matched to the submitter's Close); the func is the unsubscribe Channel.OnReconnect returned, SDK code
+pkg/harness/bridge/user_message.go:ExperimentalUserMessageSubmitter.Close:unsubscribeResponse	safe	reached only by the NAME Close (guard.Worker.Close matched to the submitter's Close); the func is the unsubscribe Channel.On returned, SDK code
+pkg/harness/claudecode/session.go:promptControl.settle:Close	safe	the SDK's own bridge.ExperimentalUserMessageSubmitter.Close (field userMessages, matched by name), not a caller hook; reached from the turn-start timer (time.AfterFunc) through failStart. Restored by the round-120 integrator: the row was dropped when a sync.Once.Do on the path was taken for a guard.Worker.Do
+pkg/providerutils/websocket/wstest/cancelfaults.go:faultyAudio.Next:Err	safe	ctx.Err() (matched by name)
+pkg/providerutils/websocket/wstest/cancelfaults.go:faultyText.Next:Err	safe	ctx.Err() (matched by name)

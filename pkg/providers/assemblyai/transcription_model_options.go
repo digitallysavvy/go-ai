@@ -135,6 +135,105 @@ type TranscriptionModelOptions struct {
 
 	// WordBoost lists words to boost recognition for. Deprecated.
 	WordBoost []string `json:"wordBoost,omitempty"`
+
+	// Streaming holds the streaming (realtime) session settings. They apply
+	// only to the streaming models (ModelAssemblyAISTT37Realtime and the
+	// other streaming IDs) through DoStream; the options above apply to
+	// pre-recorded transcription only, and a pre-recorded call that sets
+	// Streaming warns.
+	Streaming *StreamingOptions `json:"streaming,omitempty"`
+}
+
+// StreamingOptions are the streaming (realtime) session settings, mirroring
+// the `streaming` object of the TypeScript SDK's
+// assemblyaiTranscriptionModelOptionsSchema. A nil pointer field is absent;
+// the bounds are those of the TS schema and are checked when the options are
+// used, exactly as for the map form.
+// See https://www.assemblyai.com/docs/streaming/api-spec/streaming-websocket
+type StreamingOptions struct {
+	// AgentContext is the voice agent's spoken reply, used as context for the
+	// next user turn. At most 1750 characters.
+	AgentContext *string `json:"agentContext,omitempty"`
+
+	// Domain is the domain-specific model: "medical-v1" or "veterinary-v1".
+	Domain *string `json:"domain,omitempty"`
+
+	// FilterProfanity filters profanity from the transcript.
+	FilterProfanity *bool `json:"filterProfanity,omitempty"`
+
+	// InactivityTimeout is the number of seconds (5-3600) without audio or
+	// messages before AssemblyAI ends the session.
+	InactivityTimeout *int `json:"inactivityTimeout,omitempty"`
+
+	// IncludePartialTurns emits partial transcripts while a turn is in
+	// progress.
+	IncludePartialTurns *bool `json:"includePartialTurns,omitempty"`
+
+	// InterruptionDelay is the number of milliseconds (0-1000) before the
+	// first partial is emitted.
+	InterruptionDelay *int `json:"interruptionDelay,omitempty"`
+
+	// KeytermsPrompt lists words and phrases to improve recognition for, at
+	// most 100. A non-nil empty list is sent as an empty list.
+	KeytermsPrompt []string `json:"keytermsPrompt"`
+
+	// LanguageCodes lists the language codes to steer transcription toward,
+	// for example ["en", "es"]. A non-nil empty list is sent as an empty list.
+	LanguageCodes []string `json:"languageCodes"`
+
+	// LanguageDetection reports the detected language on each turn.
+	LanguageDetection *bool `json:"languageDetection,omitempty"`
+
+	// MaxSpeakers is the maximum number of speaker labels (1-10). Requires
+	// SpeakerLabels.
+	MaxSpeakers *int `json:"maxSpeakers,omitempty"`
+
+	// MaxTurnSilence is the maximum silence in milliseconds (at least 0)
+	// before a turn is forced to end.
+	MaxTurnSilence *int `json:"maxTurnSilence,omitempty"`
+
+	// MinTurnSilence is the silence in milliseconds (at least 0) before a
+	// speculative end-of-turn check.
+	MinTurnSilence *int `json:"minTurnSilence,omitempty"`
+
+	// Mode is the latency and accuracy preset: "balanced", "manual",
+	// "max_accuracy" or "min_latency". "manual" is supported only by
+	// ModelAssemblyAISTT37RealtimeAgent.
+	Mode *string `json:"mode,omitempty"`
+
+	// PreviousContextNTurns is the maximum number of prior turns (0-100)
+	// carried forward as context.
+	PreviousContextNTurns *int `json:"previousContextNTurns,omitempty"`
+
+	// Prompt describes what the audio is about. At most 1750 characters.
+	Prompt *string `json:"prompt,omitempty"`
+
+	// RedactPii redacts PII from final turns.
+	RedactPii *bool `json:"redactPii,omitempty"`
+
+	// RedactPiiPolicies lists the PII policies to redact. Requires RedactPii.
+	// A non-nil empty list is sent as an empty list.
+	RedactPiiPolicies []string `json:"redactPiiPolicies"`
+
+	// RedactPiiSub is the replacement for redacted PII: "entity_name" or
+	// "hash". Requires RedactPii.
+	RedactPiiSub *string `json:"redactPiiSub,omitempty"`
+
+	// SpeakerLabels labels speakers on each turn.
+	SpeakerLabels *bool `json:"speakerLabels,omitempty"`
+
+	// VadThreshold is the confidence threshold (0-1) for classifying audio
+	// frames as silence.
+	VadThreshold *float64 `json:"vadThreshold,omitempty"`
+
+	// VoiceFocus isolates the primary voice: "near-field" for close
+	// microphones, "far-field" for distant ones. Not available on
+	// ModelAssemblyAISTT37Realtime.
+	VoiceFocus *string `json:"voiceFocus,omitempty"`
+
+	// VoiceFocusThreshold is how aggressively Voice Focus suppresses
+	// background audio (0-1). Requires VoiceFocus.
+	VoiceFocusThreshold *float64 `json:"voiceFocusThreshold,omitempty"`
 }
 
 // CustomSpelling customizes how a word or phrase is spelled/formatted.

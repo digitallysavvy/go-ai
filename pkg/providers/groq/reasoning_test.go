@@ -27,6 +27,7 @@ func TestGroqReasoningAllLevels(t *testing.T) {
 		{types.ReasoningMedium, "medium", true},
 		{types.ReasoningHigh, "high", true},
 		{types.ReasoningXHigh, "high", true},
+		{types.ReasoningMax, "high", true},
 		{types.ReasoningDefault, "", false},
 	}
 
@@ -82,7 +83,6 @@ func TestGroqCamelCaseProviderOptionsOverrideReasoning(t *testing.T) {
 		ProviderOptions: map[string]interface{}{
 			"groq": map[string]interface{}{
 				"reasoningEffort": "high",
-				"textVerbosity":   "low",
 				"user":            "user-123",
 			},
 		},
@@ -95,37 +95,27 @@ func TestGroqCamelCaseProviderOptionsOverrideReasoning(t *testing.T) {
 	if body["reasoning_effort"] != "high" {
 		t.Errorf("expected provider reasoningEffort to override reasoning, got %v", body["reasoning_effort"])
 	}
-	if body["verbosity"] != "low" {
-		t.Errorf("expected textVerbosity to serialize as verbosity, got %v", body["verbosity"])
-	}
 	if body["user"] != "user-123" {
 		t.Errorf("expected user option, got %v", body["user"])
 	}
 }
 
-func TestGroqDeprecatedOpenAICompatibleProviderOptionsWarning(t *testing.T) {
+// Groq reads providerOptions.groq only (TS parseProviderOptions provider
+// 'groq'): the openai-compatible namespaces are not read and not warned about.
+func TestGroqOpenAICompatibleNamespaceIsNotRead(t *testing.T) {
 	prov := makeTestGroqProvider()
 	model := NewLanguageModel(prov, "deepseek-r1-distill-llama-70b")
 
 	opts := &provider.GenerateOptions{
 		ProviderOptions: map[string]interface{}{
-			"openai-compatible": map[string]interface{}{
-				"reasoning-effort": "medium",
-			},
+			"openai-compatible": map[string]interface{}{"reasoningEffort": "medium"},
 		},
 	}
 	body, warnings := model.buildRequestBodyWithWarnings(opts, false)
-
-	if body["reasoning_effort"] != "medium" {
-		t.Errorf("expected deprecated reasoning-effort to be accepted, got %v", body["reasoning_effort"])
+	if v, ok := body["reasoning_effort"]; ok {
+		t.Errorf("openai-compatible namespace was read, got %v", v)
 	}
-	if len(warnings) != 2 {
-		t.Fatalf("expected two deprecation warnings, got %#v", warnings)
-	}
-	if warnings[0].Type != "deprecated" || warnings[0].Feature != "providerOptions key 'openai-compatible'" {
-		t.Fatalf("unexpected warning: %#v", warnings[0])
-	}
-	if warnings[1].Type != "deprecated" || warnings[1].Feature != "provider option key 'reasoning-effort'" {
-		t.Fatalf("unexpected option warning: %#v", warnings[1])
+	if len(warnings) != 0 {
+		t.Fatalf("expected no warnings, got %#v", warnings)
 	}
 }

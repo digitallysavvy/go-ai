@@ -5,13 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"net/http"
+
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"net/url"
 	"path"
 	"strings"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 // maxPolicyResponseBytes caps the OPA REST API response body this client
@@ -64,26 +69,45 @@ func (c *httpPolicyClient) Evaluate(ctx context.Context, policyPath string, inpu
 	for key, value := range c.headers {
 		req.Header.Set(key, value)
 	}
-	resp, err := c.client.Do(req)
+	resp, err := internalhttp.WithFetchRedirects(c.client).Do(req)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := fileutil.ReadResponseWithSizeLimit(resp, c.evaluateURL(policyPath), maxPolicyResponseBytes)
+	var body []byte
+	// The read of the caller's body is guarded too: a Read that panics must not
+	// skip the Close below (the old defer closed the body while it unwound).
+	readFault := guard.Call("policy evaluation", func() {
+		body, err = fileutil.ReadResponseWithSizeLimit(resp, c.evaluateURL(policyPath), maxPolicyResponseBytes)
+	})
+	// The body belongs to the caller's http.Client: its Close is the caller's
+	// code, a guarded call after the read, not a defer that would unwind with the
+	// fault of the evaluation goroutine. A panic of it is the evaluation's fault
+	// (a denial), as it was when it escaped the deferred call.
+	closeFault := guard.Call("policy evaluation", func() { _ = resp.Body.Close() })
+	if readFault != nil {
+		return nil, readFault
+	}
+	if closeFault != nil {
+		return nil, closeFault
+	}
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("OPA HTTP status %d: %s", resp.StatusCode, string(body))
+		// A typed API error (status, headers, body); the text is unchanged.
+		return nil, providererrors.NewProviderError("opa", 0, "", fmt.Sprintf("OPA HTTP status %d: %s", resp.StatusCode, string(body)), internalhttp.StatusErrorFromRaw(resp, body))
 	}
+	// A member that appears twice takes its last value (encoding/json, as
+	// JSON.parse in TS); OPA itself never emits duplicate members.
 	var decoded any
-	if err := json.Unmarshal(body, &decoded); err != nil {
+	if err := json.Unmarshal([]byte(textdecode.UTF8(body)), &decoded); err != nil {
 		return nil, err
 	}
 	if record, ok := decoded.(map[string]any); ok {
-		if result, ok := record["result"]; ok {
-			return result, nil
-		}
+		// OPA answers an undefined decision (no rule matched) with `{}`: the
+		// TS client returns the response's `result` field, undefined here,
+		// which normalizes to not-applicable rather than a denial.
+		return record["result"], nil
 	}
 	return decoded, nil
 }

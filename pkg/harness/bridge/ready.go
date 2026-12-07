@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -99,15 +101,18 @@ func WaitForBridgeReady(ctx context.Context, opts WaitForBridgeReadyOptions) (Re
 		err  error
 	}
 	stdoutEvents := make(chan stdoutEvent)
-	go func() {
-		send := func(ev stdoutEvent) bool {
-			select {
-			case stdoutEvents <- ev:
-				return true
-			case <-done:
-				return false
-			}
+	send := func(ev stdoutEvent) bool {
+		select {
+		case stdoutEvents <- ev:
+			return true
+		case <-done:
+			return false
 		}
+	}
+	// opts.Proc is the caller's process: a Stdout or Read that panics or ends
+	// this goroutine is a read error of the wait, never the end of the process or
+	// a wait for good (round 118). done delivers that error (round 120).
+	guard.Go("the bridge process stdout", func() {
 		r := opts.Proc.Stdout()
 		if r == nil {
 			send(stdoutEvent{eof: true})
@@ -141,7 +146,11 @@ func WaitForBridgeReady(ctx context.Context, opts WaitForBridgeReadyOptions) (Re
 				return
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			send(stdoutEvent{err: faultErr("the bridge process stdout", f)})
+		}
+	})
 
 	metaCtx, cancelMeta := context.WithCancel(ctx)
 	defer cancelMeta()
@@ -170,9 +179,17 @@ func WaitForBridgeReady(ctx context.Context, opts WaitForBridgeReadyOptions) (Re
 
 		if !metaPending && !time.Now().Before(nextMetaRead) {
 			metaPending = true
-			go func() {
-				metaResults <- readBridgeMetaReady(metaCtx, opts.Sandbox, opts.BridgeStateDir, opts.BridgeType)
-			}()
+			// opts.Sandbox is the caller's: a fault of its file reads is "no port
+			// yet", like a failed read (round 118). done sends the answer.
+			port := 0
+			guard.Go("the sandbox metadata read", func() {
+				port = readBridgeMetaReady(metaCtx, opts.Sandbox, opts.BridgeStateDir, opts.BridgeType)
+			}, func(f *guard.Fault) {
+				if f != nil {
+					port = 0
+				}
+				metaResults <- port
+			})
 		}
 		wait := remaining
 		if metaPending {
@@ -220,28 +237,59 @@ func isEOF(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrClosedPipe) || errors.Is(err, os.ErrClosed)
 }
 
-type bridgeMeta struct {
-	Type  *string  `json:"type"`
-	Port  *float64 `json:"port"`
-	State *string  `json:"state"`
-	PID   *float64 `json:"pid"`
+// BridgeMeta is the content of bridge-meta.json (TS bridgeMetaSchema: every
+// key optional, a present key must have its type, `null` is not a value).
+type BridgeMeta struct {
+	Type  *string
+	Port  *float64
+	State *string
+	PID   *float64
+}
+
+// ReadBridgeMeta reads bridge-meta.json. It returns nil when the file is
+// missing, unreadable, malformed, or written by a bridge of another type.
+// Mirrors TS `readBridgeMeta` (d84bf245a0).
+func ReadBridgeMeta(ctx context.Context, sandbox providerutils.SandboxSession, bridgeStateDir, bridgeType string) *BridgeMeta {
+	if sandbox == nil {
+		return nil
+	}
+	raw, err := sandbox.ReadTextFile(ctx, providerutils.SandboxReadTextFileOptions{Path: BridgeMetaPath(bridgeStateDir)})
+	if err != nil || raw == nil {
+		return nil
+	}
+	var fields struct {
+		Type  json.RawMessage `json:"type"`
+		Port  json.RawMessage `json:"port"`
+		State json.RawMessage `json:"state"`
+		PID   json.RawMessage `json:"pid"`
+	}
+	if securejson.Unmarshal([]byte(*raw), &fields) != nil {
+		return nil
+	}
+	var meta BridgeMeta
+	for _, f := range []struct {
+		raw json.RawMessage
+		dst any
+	}{{fields.Type, &meta.Type}, {fields.Port, &meta.Port}, {fields.State, &meta.State}, {fields.PID, &meta.PID}} {
+		if f.raw == nil {
+			continue
+		}
+		// zod: an optional key may be absent but not null or mistyped.
+		if string(f.raw) == "null" || json.Unmarshal(f.raw, f.dst) != nil {
+			return nil
+		}
+	}
+	if meta.Type == nil || *meta.Type != bridgeType {
+		return nil
+	}
+	return &meta
 }
 
 // readBridgeMetaReady returns the port from bridge-meta.json when it is in
 // state "waiting" for bridgeType, else 0.
 func readBridgeMetaReady(ctx context.Context, sandbox providerutils.SandboxSession, bridgeStateDir, bridgeType string) int {
-	if sandbox == nil {
-		return 0
-	}
-	raw, err := sandbox.ReadTextFile(ctx, providerutils.SandboxReadTextFileOptions{Path: BridgeMetaPath(bridgeStateDir)})
-	if err != nil || raw == nil {
-		return 0
-	}
-	var meta bridgeMeta
-	if json.Unmarshal([]byte(*raw), &meta) != nil {
-		return 0
-	}
-	if meta.Type == nil || *meta.Type != bridgeType {
+	meta := ReadBridgeMeta(ctx, sandbox, bridgeStateDir, bridgeType)
+	if meta == nil {
 		return 0
 	}
 	if meta.State == nil || *meta.State != "waiting" {

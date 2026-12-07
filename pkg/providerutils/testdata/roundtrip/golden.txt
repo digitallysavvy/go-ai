@@ -1,0 +1,5 @@
+== pkg/providerutils.OrderedMap
+json: {"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: one-way (marshal-only (sig M): the keys are written in insertion order from unexported state, which the default decoder does not rebuild)
+unknown: dropped
+keycase: exact

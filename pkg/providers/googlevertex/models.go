@@ -15,6 +15,8 @@ const (
 	EmbeddingModelTextEmbeddingGeckoMultilingual    = "textembedding-gecko-multilingual"
 	EmbeddingModelTextEmbeddingGeckoMultilingual001 = "textembedding-gecko-multilingual@001"
 	EmbeddingModelTextMultilingualEmbedding002      = "text-multilingual-embedding-002"
+	EmbeddingModelTextEmbedding004                  = "text-embedding-004"
+	EmbeddingModelTextEmbedding005                  = "text-embedding-005"
 )
 
 // Gemini TTS speech model ID constants for Google Vertex AI.
@@ -36,6 +38,7 @@ const (
 // distinguished from Gemini-based transcription in
 // Provider.TranscriptionModel(); see WG-G5 (deferred).
 const (
+	TranscriptionModelChirp2    = "chirp_2"
 	TranscriptionModelChirp3    = "chirp_3"
 	TranscriptionModelTelephony = "telephony"
 )
@@ -85,11 +88,16 @@ const (
 	ModelGemini31FlashImagePreview = "gemini-3.1-flash-image-preview" // image model (#12883)
 
 	// Gemini 3.5-3.8 series
-	ModelGemini35Flash     = "gemini-3.5-flash"
-	ModelGemini35FlashLite = "gemini-3.5-flash-lite"
-	ModelGemini36Flash     = "gemini-3.6-flash"
-	ModelGemini37Flash     = "gemini-3.7-flash"
-	ModelGemini38Flash     = "gemini-3.8-flash"
+	ModelGemini35Flash      = "gemini-3.5-flash"
+	ModelGemini35FlashLite  = "gemini-3.5-flash-lite"
+	ModelGemini36Flash      = "gemini-3.6-flash"
+	ModelGemini37Flash      = "gemini-3.7-flash"
+	ModelGemini38Flash      = "gemini-3.8-flash"
+	ModelGemini4Argon       = "gemini-4-argon"         // long decode (TS #23261)
+	ModelGemini4Carbon      = "gemini-4-carbon"        // same capabilities as Argon (TS c160b74576)
+	ModelGemini4Hydrogen    = "gemini-4-hydrogen"      // xhigh thinking, no minimal level (TS 4e43721f73)
+	ModelGemini4Neon        = "gemini-4-neon"          // same capabilities as Hydrogen (TS 875de7bb27)
+	ModelGeminiNanoBanana21 = "gemini-nano-banana-2.1" // language + image model (TS #22164)
 
 	// Preview models
 	ModelGemini20FlashLitePreview0205 = "gemini-2.0-flash-lite-preview-02-05"

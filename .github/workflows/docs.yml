@@ -2,7 +2,8 @@ name: Deploy Docs
 
 on:
   push:
-    branches: [main]
+    # ci/** scratch branches run the checks only; they never deploy.
+    branches: [main, 'ci/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -15,13 +16,14 @@ permissions:
 # Only one deploy at a time; don't cancel in-progress deploys.
 # PR builds get their own concurrency group so they don't queue behind (or cancel) a deploy.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || 'pages' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || startsWith(github.ref, 'refs/heads/ci/') && format('pages-ci-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/ci/') }}
 
 jobs:
   snippets:
     name: Compile docs snippets
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -51,6 +53,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -65,6 +68,11 @@ jobs:
 
       - name: Validate docs links
         run: go run docs/scripts/validate-links.go -docs=docs/
+
+      - name: Check MDX safety
+        run: |
+          go run docs/scripts/mdx-safety.go -docs=docs/
+          go test docs/scripts/mdx-safety.go docs/scripts/mdx_safety_test.go
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -84,11 +92,11 @@ jobs:
       # Only needed when we're actually going to deploy (push to main / manual dispatch).
       # Skipped for pull_request builds so forked PRs don't need Pages API access.
       - name: Setup Pages
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/ci/')
         uses: actions/configure-pages@v6
 
       - name: Upload artifact
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/ci/')
         uses: actions/upload-pages-artifact@v5
         with:
           path: website/build
@@ -96,6 +104,7 @@ jobs:
   reference:
     name: Reference check
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -115,11 +124,12 @@ jobs:
 
   deploy:
     name: Deploy
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/ci/')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: build
     steps:
       - name: Deploy to GitHub Pages

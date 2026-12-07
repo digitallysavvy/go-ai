@@ -1,0 +1,276 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+1fc1fa1128f2	packages/otel/src/finish-reason-status.test.ts	$name finish reason status > reports a %s setup failure to telemetry once	missing			
+c548b0598893	packages/otel/src/finish-reason-status.test.ts	$name finish reason status > %s > sets span status from the final %s finish reason	missing			
+fc87f0525a56	packages/otel/src/finish-reason-status.test.ts	$name finish reason status > sets generateText span status from the final %s finish reason	missing			
+9b889eacb1e8	packages/otel/src/finish-reason-status.test.ts	$name finish reason status > waits for streamText completion and uses the final %s finish reason	missing			
+727aecafac63	packages/otel/src/gen-ai-format-messages.test.ts	mapProviderName > should map known providers to well-known values	missing			
+d5be4fffd352	packages/otel/src/gen-ai-format-messages.test.ts	mapProviderName > should map google vertex provider strings	missing			
+d0efc714cd49	packages/otel/src/gen-ai-format-messages.test.ts	mapProviderName > should map bare google prefix to gcp.gemini	missing			
+7df90ee14b34	packages/otel/src/gen-ai-format-messages.test.ts	mapProviderName > should map bedrock provider	missing			
+7cd62c1a2c5a	packages/otel/src/gen-ai-format-messages.test.ts	mapProviderName > should map azure providers	missing			
+01407cfe20f8	packages/otel/src/gen-ai-format-messages.test.ts	mapProviderName > should return the original string for unknown providers	missing			
+c35c6b0cd737	packages/otel/src/gen-ai-format-messages.test.ts	mapOperationName > should map generateText/streamText to invoke_agent	missing			
+5336976300f2	packages/otel/src/gen-ai-format-messages.test.ts	mapOperationName > should map generateObject/streamObject to invoke_agent	missing			
+736f9acec588	packages/otel/src/gen-ai-format-messages.test.ts	mapOperationName > should map embed/embedMany to embeddings	missing			
+006cf1a2aa21	packages/otel/src/gen-ai-format-messages.test.ts	mapOperationName > should map rerank to rerank	missing			
+cb0f7d4bcf31	packages/otel/src/gen-ai-format-messages.test.ts	mapOperationName > should return the original string for unknown operations	missing			
+dc6c770f65a6	packages/otel/src/gen-ai-format-messages.test.ts	formatSystemInstructions > should format a system string into SemConv system instructions	missing			
+21c87aea882d	packages/otel/src/gen-ai-format-messages.test.ts	extractSystemFromPrompt > should extract system message from prompt	missing			
+0e5c810d4fd1	packages/otel/src/gen-ai-format-messages.test.ts	extractSystemFromPrompt > should return undefined when no system message	missing			
+d8d76e97fd83	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert user text messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+f3a9b77bfe97	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should preserve system messages in prompt order	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+43b201d4cb28	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert assistant messages with tool calls	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+9f1c33d472e2	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert tool result messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+1b8b7fabf9dd	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert file parts to blob parts	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+9b784952e40d	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert URL file parts to uri parts	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatInputMessages	title	
+e20fd5add73c	packages/otel/src/gen-ai-format-messages.test.ts	formatInputMessages > should convert reasoning parts	missing			
+fbe9a341248a	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format text-only output	missing			
+28fd8d819c64	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with reasoning	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	title	
+4e52c151ef6a	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with tool calls	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	title	
+8ccb67856942	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with tool results	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	title	
+f3173bbc00d7	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should format output with files	missing			
+dc1b8cc725ba	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should combine reasoning, text, tool calls, and files	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages	title	
+a85e7f96bbc4	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputMessages > should map finish reasons correctly	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatOutputMessages/should map finish reasons correctly	title	
+50bd42fb8453	packages/otel/src/gen-ai-format-messages.test.ts	formatObjectOutputMessages > should format object output as text content	missing			
+13ddd5b5345b	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should convert a prompt string to a user message	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
+3bfaf271e984	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should convert ModelMessage array from prompt	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
+50eab496c972	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should preserve system messages in message order	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
+0e30763ef4f2	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should convert tool messages	missing			
+6db0dbfc83b6	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should combine prompt and messages	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
+dc96798df720	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should return empty array when both prompt and messages are undefined	covered	pkg/telemetry/r89_carry_test.go:TestR89carryFormatModelMessages	title	
+b3b16f343a92	packages/otel/src/gen-ai-format-messages.test.ts	formatModelMessages > should format all assistant content parts in order	missing			
+af2d75806c17	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputContent > should preserve the order and boundaries of content parts	missing			
+8a9605c2f424	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputContent > should format all content part types	missing			
+06e90b3c4d26	packages/otel/src/gen-ai-format-messages.test.ts	formatOutputContent > should skip empty text parts without provider metadata	missing			
+106926b08da1	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStart > creates a root span	missing			
+efcb3c7e55b1	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStart > sets model attributes on the root span	missing			
+40247a43070b	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStart > sets prompt as input attribute	missing			
+4a43d095b1b1	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStart > sets operation name attributes	missing			
+5111d02a4f81	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStart > uses a tracer configured for the call id	missing			
+175437802bbf	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepStart > creates a step span as child of root span	missing			
+cdb7671239aa	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepStart > uses ai.streamText.doStream for streamText operations	missing			
+f4fcf0c85b54	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepStart > sets gen_ai attributes on step span	missing			
+b740699ae3a8	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepStart > does not create step span without prior onStart	missing			
+3cfc80aa6a28	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepStart > does not create step span for unknown callId	missing			
+d4883aeadba5	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepStart > includes prompt messages when provided	missing			
+a47a144cbe2f	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepStart > includes tool choice and tools when provided	missing			
+bf6fc4d843df	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > executeLanguageModelCall > runs the model call inside the active step span context	missing			
+b2dfb859e8db	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionStart > creates a tool span as child of step span	missing			
+ef615d7f7877	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionStart > sets tool call attributes	missing			
+bd23f418f8cc	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionStart > sets tool call args as output attribute	missing			
+324f8e8485c7	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionStart > does not create tool span without prior step span	missing			
+d6f9abe96fbe	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionStart > creates multiple tool spans for concurrent tool calls	missing			
+ddb1b23541ee	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionEnd > ends the tool span on success	missing			
+3fac10058e5a	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionEnd > sets result attribute on successful tool call	missing			
+b5cf85a06e70	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionEnd > records error on failed tool call	missing			
+2a4b48166aaa	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionEnd > does nothing for unknown tool call id	missing			
+9eadcf8d706a	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onToolExecutionEnd > removes tool span from state after finishing	missing			
+4e67301f214c	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > ends the step span	missing			
+75310f1398b6	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > sets response attributes on step span	missing			
+cf5cb16733c2	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > sets gen_ai response attributes	missing			
+9cbbd02cad00	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > omits malformed gen_ai finish reason arrays	missing			
+793388c72232	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > includes text in output attributes	missing			
+9a5b48dd0e29	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > includes reasoning when present	missing			
+f028a4e8b199	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > includes tool calls when present	missing			
+2623e022fd6d	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > includes files when present	missing			
+8d1372183583	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > does not include files when empty	missing			
+96dd1f7d73f5	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > does nothing without prior step span	missing			
+4893a10dfd02	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepFinish > allows a new step span after finishing a step	missing			
+836240abcaca	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onEnd > ends the root span	missing			
+9af6734177bd	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onEnd > sets aggregated usage attributes on root span	missing			
+75c75d6a9fd0	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onEnd > sets finish reason on root span	missing			
+b22c3692040a	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onEnd > includes files in root span when present	missing			
+04a49d8ec51e	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onEnd > cleans up call state after finishing	missing			
+7d3641a44f73	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onEnd > does nothing without prior onStart	missing			
+aceff4680176	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onStepError > records error on the step span and keeps the root span open	missing			
+db8663095015	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onError > records error on root span and ends it	missing			
+cf63e7a33e89	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onError > records error on step span and ends it when active	missing			
+975221925176	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onError > handles non-Error objects	missing			
+4b1e434395d4	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onError > does nothing without callId	missing			
+3785893a7e72	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onError > does nothing for unknown callId	missing			
+2001e15bfeb4	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onError > cleans up call state after error	missing			
+3a5bef7cd6b4	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > onAbort > closes streamText spans when AbortController aborts the stream	missing			
+1d7557abe109	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > telemetry disabled / recordInputs / recordOutputs > does not record input attributes when recordInputs is false	missing			
+9d05e62e6549	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > telemetry disabled / recordInputs / recordOutputs > does not record output attributes when recordOutputs is false	missing			
+d018f185128b	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > telemetry disabled / recordInputs / recordOutputs > records non-input/output attributes even when recordInputs is false	missing			
+395b5c5b5aa8	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > telemetry disabled / recordInputs / recordOutputs > does not record tool call args when recordOutputs is false	missing			
+22a79b12a5ec	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > telemetry disabled / recordInputs / recordOutputs > does not record tool call result when recordOutputs is false	missing			
+c9151e813adf	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > full lifecycle > creates correct span hierarchy for generateText with tool call	missing			
+81c70c5c1751	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > full lifecycle > creates correct span hierarchy for multi-step generation	missing			
+71a4a6bf9384	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > full lifecycle > handles concurrent calls with different callIds	missing			
+7057ab99c83e	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > full lifecycle > creates correct span hierarchy for streamText	missing			
+035a2bd8c510	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > functionId in telemetry > includes functionId in operation name	missing			
+cfdd9a451e2f	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry > context in telemetry > includes context as telemetry attributes	missing			
+7b8476f71bc2	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateText > should record telemetry data when isEnabled is not explicitly set	missing			
+362520078338	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateText > should record telemetry data when enabled	missing			
+eaf0bb29e038	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateText > should record successful tool call	missing			
+e9387ebdfdf5	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateText > should include configured runtime context on tool call spans	missing			
+5316d903f0d5	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateText > should record error on tool call	missing			
+c3ee9667e121	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateText > should not record telemetry inputs / outputs when disabled	missing			
+0a95e56c4301	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateText > should record reasoning in telemetry when present	missing			
+8c71188a4a55	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateText > should record total usage across steps in root span	missing			
+952ef4b30f50	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateText > should execute subagent generateText inside executeToolCall context	missing			
+8a069549d115	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText > should record telemetry data when isEnabled is not explicitly set	missing			
+bd1b129e4d9a	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText > should record telemetry data when enabled	missing			
+c0d05cf619b7	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText > should record successful tool call	missing			
+5e1d67860bdc	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText > should record error on tool call	missing			
+b073345d6233	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText > should not record telemetry inputs / outputs when disabled	missing			
+3822b0b6df7c	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText > should record reasoning in telemetry when present	missing			
+bb10cb92b5c2	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText > should execute subagent streamText inside executeToolCall context	missing			
+c8af940f4abc	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with rerank > should record telemetry data when isEnabled is not explicitly set	missing			
+04d0e8c985c8	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with rerank > should record telemetry data when enabled (single call path)	missing			
+79f1c4331fbe	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with rerank > should not record telemetry inputs / outputs when disabled	missing			
+fd38f90b5cdd	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with decide > honors %s subclass hooks with and without super calls	missing			
+98fdbd6245f2	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with decide > serializes decision image bytes with recordInputs=%s	missing			
+0a43ad4eadbc	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with decide > records decision inputs, outputs, and usage through the %s API	missing			
+e845596a3c5e	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with embed > should omit usage attributes when the provider does not return usage	missing			
+827103d7e634	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with embed > should record telemetry data when enabled	missing			
+63406a1593b1	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with embed > should not record telemetry inputs / outputs when disabled	missing			
+95d84bf2c8f1	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with embedMany > should record telemetry data when isEnabled is not explicitly set	missing			
+6bc071248fb1	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with embedMany > should record telemetry data when enabled (multiple calls path)	missing			
+873aa25f3ef1	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with embedMany > should record telemetry data when enabled (single call path)	missing			
+3212626ec7ae	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with embedMany > should not record telemetry inputs / outputs when disabled	missing			
+c83c875ef991	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with embedMany > should correctly track telemetry spans for parallel doEmbed calls	missing			
+56eb83122221	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateObject > should record telemetry data when isEnabled is not explicitly set	missing			
+ffbad77dca7b	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateObject > should record telemetry data when enabled	missing			
+2a9704d5ba83	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with generateObject > should not record telemetry inputs / outputs when disabled	missing			
+e2c5cf8b40c8	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamObject > should record telemetry data when isEnabled is not explicitly set	missing			
+8c87d784ad68	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamObject > should record telemetry data when enabled	missing			
+8b3a6c9993ac	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamObject > should not record telemetry inputs / outputs when disabled	missing			
+215f1d25ffe2	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamObject > should pass correct callId to onError when doStream throws	missing			
+592807defdbf	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText stopWhen (2 steps) > should record telemetry data for each step	missing			
+b38c9bfd1eb1	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText stopWhen (2 steps with transformed tool results) > should record telemetry data for each step	missing			
+27faee795e4a	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry integration with streamText transform > telemetry should record transformed data when enabled	missing			
+4e7e7de9e7f3	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry speech and transcription operations > honors speech input and output privacy controls	missing			
+4fd362a0e776	packages/otel/src/legacy-open-telemetry.test.ts	LegacyOpenTelemetry speech and transcription operations > records streaming transcription errors on the operation span	missing			
+bd4a1dd121ea	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > provider endpoint attributes > records the endpoint reported by a %s call without URL secrets	missing			
+d89947278416	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > provider endpoint attributes > does not guess an endpoint from a provider name	missing			
+4a51e58441a6	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > inference duration metrics > exports seconds and model attributes with a meter registered after initialization	missing			
+6beb497a140f	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > inference duration metrics > records the full streamed response duration once	missing			
+0d6fcb83279b	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStart (generateText) > creates root span with correct attributes	missing			
+c5b14d5d70e8	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStart (generateText) > sets system_instructions when instructions are provided	missing			
+82ffdb527a7a	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStart (generateText) > preserves functionId as gen_ai.agent.name	missing			
+19216bb90212	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > agentSpanName > %s > uses $expectedName with agentSpanName=$agentSpanName and functionId=$functionId	missing			
+2a43e0320ee3	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepStart > creates agent_step and chat spans with correct attributes	missing			
+3b9e6724c21c	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepStart > sets gen_ai.input.messages when messages are provided	missing			
+ac68ba22fbe9	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepStart > sets gen_ai.system_instructions when instructions are provided	missing			
+961f62d12d2a	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepStart > sets gen_ai.tool.definitions when tools provided	missing			
+fd0363117856	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > executeLanguageModelCall > runs the model call inside the active chat span context	missing			
+927cb8710acf	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > sets response attributes and token usage on the chat span	missing			
+604a2aa47ef7	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > updates provider attribution when the response provider differs	missing			
+b6e462b3b8de	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > omits malformed finish reason arrays on the chat span	missing			
+bc8eaf84d576	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > sets GenAI client performance attributes on the chat span	missing			
+796a29b569b6	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > formats output messages in SemConv format	missing			
+1de9cccc404e	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > includes tool calls in output messages	missing			
+42d24e1b9980	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > records provider-executed tool results and observed definitions	missing			
+e7738f5a20d2	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > records only the final provider-executed tool result	missing			
+5f8611bcc46c	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > records provider-executed tool errors on the observed span	missing			
+ae0a6fde91b5	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > keeps deferred provider tool calls visible before their result arrives	missing			
+41583b1c72d0	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepFinish > sets cache token attributes when available	missing			
+d32d9b755f17	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onToolExecutionStart / onToolExecutionEnd > creates an execute_tool span with correct attributes	missing			
+15dfc79e8db9	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onToolExecutionStart / onToolExecutionEnd > uses extension type for provider-executed tools	missing			
+b825f260f7ae	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onToolExecutionStart / onToolExecutionEnd > parents chat and execute_tool spans under the same step span	missing			
+e5e3e795a114	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onToolExecutionStart / onToolExecutionEnd > parents execute_tool under the root span before a step starts	missing			
+e07abca30cd4	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onToolExecutionStart / onToolExecutionEnd > sets gen_ai.tool.call.result on success	missing			
+817a5c6b8391	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onToolExecutionStart / onToolExecutionEnd > sets GenAI execute_tool duration on the tool span	missing			
+669db2bb07bf	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onToolExecutionStart / onToolExecutionEnd > records error on tool failure	missing			
+401b3e58fc44	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onEnd (generateText) > sets total usage and output on root span	missing			
+56c5220ac101	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onEnd (generateText) > formats output messages on root span	missing			
+b8114912139a	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStart (generateObject) > creates a root span with output.type json	missing			
+30f6ba376396	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStart (embed) > creates an embeddings operation span	missing			
+3eacef1aa8ec	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStart (rerank) > creates a rerank span	missing			
+30763c0700bf	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > speech and transcription (recordInputs=$recordInputs, recordOutputs=$recordOutputs) > records speech input %j and output metadata	missing			
+3b1ba5639e15	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > speech and transcription (recordInputs=$recordInputs, recordOutputs=$recordOutputs) > records transcription audio metadata and transcript %j	missing			
+20c96628c2ad	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > speech and transcription (recordInputs=$recordInputs, recordOutputs=$recordOutputs) > records streaming transcript %j through isolated callbacks	missing			
+3f6ba6ca89a4	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > enrichSpan > adds custom attributes to created spans	missing			
+d93b09659514	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > enrichSpan > ignores enrichment callback errors	missing			
+a528b4e06b8c	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > supplemental attributes > exports flat runtime context attribute keys	missing			
+61bf174863fd	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > supplemental attributes > exports nested runtime context attributes	missing			
+56cf7e12466c	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > supplemental attributes > emits supplemental AI SDK attributes on existing spans when enabled	missing			
+0fd9182f3c7b	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > supplemental attributes > only emits explicitly enabled supplemental attributes	missing			
+aeffb7573b91	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > supplemental attributes > does not emit disabled supplemental attributes	missing			
+02e36214f7dc	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onStepError > records error on step and chat spans and keeps the root span open for onEnd	missing			
+30a2c0486ecc	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > onError > records error on root, step, and chat spans	missing			
+d24cd5ee2f63	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > generateText integration > records system instructions on the chat span	missing			
+18e0556ffe93	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > generateText integration > preserves allowed system messages in chat history order	missing			
+2266c0cbdbe5	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > generateText integration > records output message parts in the order they were produced	missing			
+8d5214c16c75	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > generateText integration > records step output parts the same way as the next step input	missing			
+64aa2b48875b	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > embed integration > reports usage only on the provider request span	missing			
+d7f3e098824e	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > embed integration > reports batched usage only on provider request spans	missing			
+6ffb9a57c83f	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > embed integration > omits usage attributes when the provider does not return usage	missing			
+8ede75365ea9	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > object generation integrations > records generateObject instructions on the chat span	missing			
+d110996cffbc	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > object generation integrations > records streamObject instructions on the chat span	missing			
+5388895c63ee	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > abort > closes streamText spans when AbortController aborts the stream	missing			
+bb3f3ea358c7	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > steering interrupt > ends the span of the model call that an interrupt cancels in %s	missing			
+c3e38ed3072f	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > stream errors > records failed stream attempts when streamRetries is %i	missing			
+4db4c0df7f1f	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > stream errors > records and exports streamText spans when the provider stream errors	missing			
+e2ffd7f5f307	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > full lifecycle > creates correct span hierarchy for multi-step tool loop	missing			
+aa242d315cfa	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > full lifecycle > full trace snapshot for single-step generateText	missing			
+c161d2f81bff	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > full lifecycle > full trace snapshot for multi-step tool loop	missing			
+33d161fff7ef	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > full lifecycle > does not use ai.* attribute prefix anywhere	missing			
+20fbf0d45605	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > durable telemetry > uses event timestamps for span start and end times	missing			
+e078fa037830	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > durable telemetry > preserves the parent trace and sampler trace state	missing			
+72ce1de36628	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > durable telemetry > preserves filtered context and headers on live model spans	missing			
+f90b10ef603b	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > durable telemetry > reuses the captured sampling decision for model and tool spans	missing			
+d597e33813b5	packages/otel/src/open-telemetry.test.ts	OpenTelemetry > durable telemetry > closes failed durable attempts and a failed retry	missing			
+e4d21a95f18b	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with decide > honors %s subclass hooks with and without super calls	missing			
+d44b69e0316b	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with decide > serializes decision image bytes with recordInputs=%s	missing			
+23474ab23281	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with decide > creates decision spans through the %s API	missing			
+bc327dd84aa5	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with decide > ends both spans with error status when decision fails	missing			
+69bc84bcbe8d	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with extract > creates extraction spans	missing			
+99d9484cb1f5	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with extract > omits extraction content unless experimental_extraction is enabled	missing			
+a77cc50c12db	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with extract > hides extraction inputs when recordInputs is false	missing			
+4eb5f21748e4	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with extract > keeps file urls and provider metadata out of extraction spans	missing			
+67532cce5231	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with extract > keeps the url of a failed download out of extraction spans	missing			
+fe1654b296ae	packages/otel/src/open-telemetry.test.ts	OpenTelemetry integration with extract > ends both spans with error status when $name	missing			
+76ce4e486142	packages/otel/src/record-span.test.ts	recordSpan > should execute the function and return its result	missing			
+a6f757af4249	packages/otel/src/record-span.test.ts	recordSpan > should end span when endWhenDone is true (default)	missing			
+780784d31934	packages/otel/src/record-span.test.ts	recordSpan > should not end span when endWhenDone is false	missing			
+baa70d491ab5	packages/otel/src/record-span.test.ts	recordSpan > should record error and end span on exception	missing			
+4f280d48ef6f	packages/otel/src/record-span.test.ts	recordSpan > should support async attributes	missing			
+9ccf7fecb4d5	packages/otel/src/record-span.test.ts	recordErrorOnSpan > should record exception for Error instances	missing			
+94cf4d351b21	packages/otel/src/record-span.test.ts	recordErrorOnSpan > should set error status for non-Error exceptions	missing			
+cb45a72ee12d	packages/otel/src/record-span.test.ts	recordErrorOnSpan > should record the HTTP status code from an API call error	missing			
+39fe762d3c13	packages/otel/src/record-span.test.ts	recordErrorOnSpan > should record the HTTP status code from the last retry error	missing			
+ecda21994175	packages/otel/src/redact-tool-definition.test.ts	redactToolDefinition > preserves definitions without domain secrets: %j	missing			
+850ecb1eaedc	packages/otel/src/redact-tool-definition.test.ts	redactToolDefinition > redacts shell environment domain secrets without mutating provider arguments	missing			
+db738dbbb70f	packages/otel/src/redact-tool-definition.test.ts	redactToolDefinition > redacts MCP authorization and all header values without mutating provider arguments	missing			
+a6c87b86ea74	packages/otel/src/redact-tool-definition.test.ts	redactToolDefinition > preserves MCP definitions without credentials	missing			
+f9fcb3969089	packages/otel/src/redact-tool-definition.test.ts	redactToolDefinition > redacts Google MCP server header values without mutating provider arguments	missing			
+d52490752928	packages/otel/src/redact-tool-definition.test.ts	redactToolDefinition > preserves Google MCP definitions without credentials	missing			
+600f0a37f6c1	packages/otel/src/redact-tool-definition.test.ts	redactToolDefinition > preserves unrelated tool definitions	missing			
+0cee0b6afb6f	packages/otel/src/redact-tool-definition.test.ts	redactToolDefinition > redacts multiple credentials without mutating provider arguments	missing			
+033909919d86	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributeValue > returns scalar values unchanged	missing			
+358421f38cd5	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributeValue > drops non-finite scalar numbers	missing			
+35c9ed2aa945	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributeValue > returns homogeneous primitive arrays unchanged	missing			
+4de6fef0e41e	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributeValue > drops numeric arrays containing non-finite values	missing			
+c7de048c2171	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributeValue > drops invalid entries from an otherwise homogeneous array	missing			
+4a4e44ee76c3	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributeValue > drops arrays with mixed primitive types	missing			
+00ad9b3c0eb6	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributeValue > drops arrays without any primitive entries	missing			
+3b4970af7e6e	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributeValue > drops empty arrays	missing			
+9d360d6bd4d2	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributes > returns an empty object when attributes are undefined	missing			
+9caab860135e	packages/otel/src/sanitize-attribute-value.test.ts	sanitizeAttributes > keeps valid entries and drops ones that sanitize away	missing			
+f564b086535f	packages/otel/src/select-attributes.test.ts	drops invalid array attribute entries	missing			
+bde7f8f4acc3	packages/otel/src/select-attributes.test.ts	drops non-finite direct and resolver-produced numeric attributes	missing			
+f6ef4b8a396e	packages/otel/src/select-attributes.test.ts	drops array attributes that serialize to empty OTLP AnyValues	missing			
+0d8496a5a117	packages/otel/src/select-telemetry-attributes.test.ts	should return an empty object when telemetry is disabled	missing			
+0aea901fb7cd	packages/otel/src/select-telemetry-attributes.test.ts	should return attributes even when telemetry enablement is undefined	missing			
+56331312b8e5	packages/otel/src/select-telemetry-attributes.test.ts	should return attributes with simple values	missing			
+9a3e08744153	packages/otel/src/select-telemetry-attributes.test.ts	should handle input functions when recordInputs is true	missing			
+a0314c09fb64	packages/otel/src/select-telemetry-attributes.test.ts	should not include input functions when recordInputs is false	missing			
+4e576119498d	packages/otel/src/select-telemetry-attributes.test.ts	should handle output functions when recordOutputs is true	missing			
+01215ff455e1	packages/otel/src/select-telemetry-attributes.test.ts	should not include output functions when recordOutputs is false	missing			
+f2bcea02d2e4	packages/otel/src/select-telemetry-attributes.test.ts	should ignore undefined values	missing			
+aaf0711711e5	packages/otel/src/select-telemetry-attributes.test.ts	should ignore input and output functions that return undefined	missing			
+c9f957aa7766	packages/otel/src/select-telemetry-attributes.test.ts	should handle mixed attribute types correctly	missing			
+25ad0035fef5	packages/otel/src/server-attributes.test.ts	getServerAttributes > records only host and port from %s	missing			
+82f9e76f8290	packages/otel/src/server-attributes.test.ts	getServerAttributes > omits unknown or non-HTTP endpoints (%s)	missing			
+89cdc83a21b7	packages/otel/src/stringify-for-telemetry.test.ts	stringifyForTelemetry > should stringify a prompt with text parts	missing			
+050b8002169f	packages/otel/src/stringify-for-telemetry.test.ts	stringifyForTelemetry > should convert Uint8Array images to base64 strings	missing			
+8651ad045696	packages/otel/src/stringify-for-telemetry.test.ts	stringifyForTelemetry > should preserve the file name and provider options	missing			
+a3d4e7027aa3	packages/otel/src/stringify-for-telemetry.test.ts	stringifyForTelemetry > should keep URL images as is	missing			
+0f4056797673	packages/otel/src/stringify-for-telemetry.test.ts	stringifyForTelemetry > should handle a mixed prompt with various content types	missing			
+057d2aa2ac67	packages/otel/src/stringify-for-telemetry.test.ts	stringifyDecisionStateForTelemetry > serializes public and normalized image data: %j	missing			
+ff2a884e0c38	packages/otel/src/stringify-for-telemetry.test.ts	stringifyDecisionStateForTelemetry > preserves shorthand state and empty parts	missing			
+594a9a82ada7	packages/otel/src/stringify-for-telemetry.test.ts	stringifyDecisionStateForTelemetry > serializes file URLs, references, and inline text	missing			
+7781e99e36e3	packages/otel/src/tool-credential-redaction.test.ts	%s tool credentials > redacts unannotated provider definitions in %s without changing model arguments	missing			

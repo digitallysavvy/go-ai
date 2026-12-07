@@ -1,0 +1,26 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+c2a984c8d256	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should send args to doStream	missing			
+77b04ce6bfe1	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should stream translation parts and resolve final metadata	missing			
+e4636fdf407c	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should pass raw chunks through when includeRawChunks is enabled	missing			
+e04cd05a95a8	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should reject final promises when no translation is returned	missing			
+1ef97471fc6b	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should keep already-resolved promises resolved when the stream errors later	missing			
+6fc2154ca1e4	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should cancel the audio stream when doStream rejects	missing			
+155314546f35	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should not interfere with a model-owned audio stream when the model stream errors mid-pipe	missing			
+769f3a117920	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should cancel the model stream when fullStream is cancelled early	missing			
+678295792e35	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should abort a still-pending doStream when fullStream is cancelled	missing			
+68c2db73ec60	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should resolve the result promises without consuming fullStream	missing			
+9010e2f367c4	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should reject the result promises without consuming fullStream when no translation is produced	missing			
+7f996dc479e6	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > when the provider reports an error part > should attach the provider error as the cause when the stream ends without a translation	covered	pkg/ai/r112grad_test.go:TestR112GradTranslation_ErrorCause	oldmap:named	
+1edacd756a93	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > when the provider reports an error part > should attach the provider error as the cause when the stream finishes without output	covered	pkg/ai/r112grad_test.go:TestR112GradTranslation_ErrorCause	oldmap:named	
+992efa34e239	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > when the provider reports an error part > should resolve the translation when the stream recovers after the error part	missing			
+d6d31dcca98f	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should not set a cause when the stream ends without a translation or provider error	missing			
+c4b0c0922ae0	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should reject fullStream access after a result promise claimed the stream	missing			
+b82442e73aec	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should support iterating fullStream before awaiting promises	missing			
+de4fc886ea88	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should resolve a result promise while fullStream is actively consumed	missing			
+967c1637b2c6	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should reject a second fullStream access	missing			
+092688bb3321	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should succeed with an empty translationText for an audio-only stream	missing			
+54902b296f1f	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should resolve sourceText to an empty string when only output text was produced	missing			
+17ff6143da7b	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should pass error parts through on fullStream	missing			
+268d071f1483	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should error the stream when the external abort signal fires mid-stream	missing			
+6730417a1dff	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should throw when a string model cannot be resolved	missing			
+727bbb8761b5	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should log a deprecation warning and delegate to streamSpeechTranslation	missing			

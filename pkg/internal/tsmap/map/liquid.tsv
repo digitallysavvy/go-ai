@@ -1,0 +1,18 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+04bfd24e0326	packages/liquid/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing			
+e4f5c6a84bdb	packages/liquid/src/liquid-decision-model.test.ts	sends one native request with configured headers	covered-by-fixture	tswire:liquid.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+f796cdfc4524	packages/liquid/src/liquid-decision-model.test.ts	maps answers and preserves confidence, legends, usage, cost and response metadata	covered-by-fixture	tswire:liquid.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+35368870a849	packages/liquid/src/liquid-decision-model.test.ts	sends a Box question with its image and maps the box	covered-by-fixture	tswire:liquid.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+b1d7f71de442	packages/liquid/src/liquid-decision-model.test.ts	returns a refusal when the Box object is not found	covered-by-fixture	tswire:liquid.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+3059557a015e	packages/liquid/src/liquid-decision-model.test.ts	sends images and audio as ordered top-level data URLs and joins the remaining state	covered-by-fixture	tswire:liquid.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+a2c8c23235d3	packages/liquid/src/liquid-decision-model.test.ts	sends %s	covered-by-fixture	tswire:liquid.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+b8a4b8ad294d	packages/liquid/src/liquid-decision-model.test.ts	request limits > rejects %s before HTTP	missing			
+10bc0b510dc0	packages/liquid/src/liquid-decision-model.test.ts	request limits > sends Boolean criteria and null Choice descriptions	covered-by-fixture	tswire:liquid.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+00d06130437e	packages/liquid/src/liquid-decision-model.test.ts	warns about unsupported settings without adding fields to the request	covered-by-fixture	tswire:liquid.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+479283f98240	packages/liquid/src/liquid-decision-model.test.ts	rejects missing and unexpected answers	error-not-compared		error-not-compared	
+40e880405dc3	packages/liquid/src/liquid-decision-model.test.ts	rejects malformed native responses	error-not-compared		error-not-compared	
+e89edc6157c2	packages/liquid/src/liquid-decision-model.test.ts	preserves Liquid error messages and codes	error-not-compared		error-not-compared	
+f52a3fcec090	packages/liquid/src/liquid-decision-model.test.ts	restores the endpoint and authentication across workflow serialization	missing			
+af874482d2a9	packages/liquid/src/liquid-provider.test.ts	createLiquid > rejects unsupported model types	missing			
+937d421d9bc5	packages/liquid/src/liquid-provider.test.ts	createLiquid > uses explicit or environment keys and the default endpoint (explicit=%s)	covered-by-fixture	tswire:liquid.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+113638e7883c	packages/liquid/src/liquid-provider.test.ts	createLiquid > loads credentials lazily and reports a missing key	missing			

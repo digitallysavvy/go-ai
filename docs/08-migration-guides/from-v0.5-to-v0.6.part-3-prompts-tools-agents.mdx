@@ -1,0 +1,2408 @@
+---
+title: "Migrating from v0.5.x to v0.6.0, part 3: prompts, tools and agents"
+description: "Part 3 of 7 of the Go AI SDK v0.5.x to v0.6.0 migration guide: prompt and validation, tool, agent and approval entries."
+---
+
+# Migrating from v0.5.x to v0.6.0, part 3: prompts, tools and agents
+
+This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-to-v0.6.mdx). The entry page explains how to use the guide and has the checklist for coding agents.
+
+## Prompts and validation {#prompts-and-validation}
+
+### Prompt validation matches TS {#prompt-validation}
+
+- **What changed:** `GenerateText`, `StreamText`, `GenerateObject`,
+  `StreamObject`, batch text requests and the agent calls return
+  `*errors.InvalidPromptError` when neither or both of `Prompt` and
+  `Messages` are set, or when `Messages` is an empty non-nil slice, as TS
+  `standardizePrompt`. v0.5 sent an empty prompt, or ignored `Prompt` when
+  `Messages` was set. `WorkflowAgent` `Generate` / `Stream` (and the
+  `WithOptions` forms) return the same `*InvalidPromptError`; v0.5 returned
+  plain errors ("workflow: either prompt or messages is required",
+  "workflow: use either prompt or messages, not both"). As TS, a
+  `WorkflowAgent` call without a prompt or messages is checked after
+  `PrepareCall`, so a `PrepareCall` hook may supply the messages.
+  System-role messages in `Messages` without `AllowSystemInMessages` (agent
+  or call) are rejected there too, with `*InvalidPromptError` ("System
+  messages are not allowed in the prompt or messages fields. Use the
+  instructions option instead."). `StreamWithOptions` / `Stream` return the
+  error directly, before any callback or telemetry. In v0.5, `Generate`
+  returned it as `step 1 failed: ...` after `OnStart`, and `Stream` returned
+  it from `ReadAll`/`Err`. The checks run in TS order: missing prompt,
+  invalid instructions, empty messages, system messages.
+- **Am I affected?** Calls that set both `Prompt:` and `Messages:`, neither,
+  or `Messages: []types.Message{}`; matches on the `workflow: either prompt or
+  messages` error text; `types.RoleSystem` messages in
+  `WorkflowGenerateOptions.Messages` / `WorkflowStreamOptions.Messages`.
+- **What to do:** pass exactly one of them.
+- **Kind:** silent behavior change
+
+### GenerateObject and StreamObject reject system messages in Messages {#object-system-messages}
+
+- **What changed:** as TS `allowSystemInMessages` (default false),
+  `GenerateObject` and `StreamObject` reject system-role messages in
+  `Messages` unless `AllowSystemMessages` (alias `AllowSystemInMessages`) is
+  set. `GenerateText` already did. The error is
+  `*prompt.UnsupportedSystemMessageError` with the TS text "System messages
+  are not allowed in the prompt or messages fields. Use the instructions
+  option instead."
+- **Am I affected?** `types.RoleSystem` messages in
+  `GenerateObjectOptions.Messages` or `StreamObjectOptions.Messages`.
+- **What to do:** put the system prompt in `Instructions` (or `System`), or
+  set `AllowSystemMessages: true` for trusted messages.
+- **Kind:** silent behavior change
+
+### Invalid instructions are an InvalidPromptError {#invalid-instructions}
+
+- **What changed:** as in TS, `InstructionMessages` that are not all system
+  messages fail `GenerateText`, `StreamText`, the legacy `ToolLoopAgent` loop
+  and batch text requests with `*providererrors.InvalidPromptError`
+  ("Invalid prompt: instructions must be a string, SystemModelMessage, or
+  array of SystemModelMessage"). In v0.5 the error was an
+  `*InvalidArgumentError` ("Invalid argument for parameter instructions:
+  ..."). It is now the `Cause`, so `errors.As` on either type matches. The
+  checks run in TS order: a missing prompt first, then invalid instructions,
+  then empty messages. A `WorkflowAgent` `Instructions` value of an
+  unsupported type (not a string, `types.Message`, `[]types.Message` or
+  `[]string`) is the same `*InvalidPromptError`, from `NewWorkflowAgent` and
+  from the calls; only the effective value is checked (the call's
+  `Instructions`, else its `System`, else the agent's), and not one that a
+  `PrepareCall` hook replaces, as TS validates `options.instructions ??
+  options.system ?? this.instructions` after prepareCall;
+  v0.5 returned "workflow: unsupported instructions type T".
+- **Am I affected?** Code that compares this error's text, including
+  `workflow: unsupported instructions type`.
+- **What to do:** compare error types, not text:
+
+  ```go
+  var promptErr *providererrors.InvalidPromptError
+  if errors.As(err, &promptErr) {
+  	// invalid prompt or instructions
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### Tool calls without results fail the prompt {#missing-tool-results}
+
+- **What changed:** a prompt with assistant tool calls that have no tool
+  result fails with `*types.MissingToolResultsError`, as TS
+  (provider-executed calls are exempt). A tool result that answers no tool
+  call fails with "Tool call `<id>` not found."
+- **Am I affected?** Conversation histories you trim or rebuild that can drop
+  tool results.
+- **What to do:** keep every tool call's result in `Messages`, or remove the
+  call too.
+- **Kind:** silent behavior change
+
+### The JSON Schema validator enforces more keywords {#json-schema-validator}
+
+- **What changed:** the JSON Schema validator enforces `if` / `then` /
+  `else`, `contains`, `dependencies` and `dependentSchemas`. Input that
+  passed because they were ignored now fails.
+- **Am I affected?** Tool or output schemas that use these keywords.
+- **What to do:** fix the schema or the producer of the input.
+- **Kind:** silent behavior change
+
+### Struct-tag schemas validate the decoded value {#struct-schema-validates-decoded-value}
+
+- **What changed:** in v0.5 (v0.5.2 included) a struct-tag schema
+  (`schema.NewSimpleStructSchema`, `schema.NewStructSchema`) ran its
+  validation on the decoded JSON map, which always failed with
+  `validator: (nil map[string]interface {})`. So `ObjectOutput`,
+  `ElementOutput` and `ArrayOutput` with a struct schema (including the
+  getting-started `EmailSummary` example) and `GenerateObject` with one
+  always returned `NoObjectGeneratedError`, and a code-mode tool with a
+  struct `Parameters` always failed input validation. v0.6 decodes the value
+  into the struct type and validates that, as TS validates the parsed value
+  with the schema: valid output parses, and the struct's `validate:` tags
+  are enforced (a value that does not decode into the type fails).
+- **Am I affected?** Code that uses a struct-tag schema with those helpers
+  and worked around the failure.
+- **What to do:** no action unless you relied on the failure; check that
+  the struct's `validate:` tags accept the output you expect.
+- **Kind:** silent behavior change
+
+### Struct-tag schemas send their fields to the model {#struct-schema-json-schema}
+
+- **What changed:** v0.5 `StructValidator.JSONSchema()` (behind
+  `schema.NewStructSchema` and `schema.NewSimpleStructSchema`) returned
+  `{"type":"object"}`, so a struct-tag tool or object output told the model
+  nothing about its fields. v0.6 generates the struct's JSON Schema by
+  reflection, in the shape TS sends for the matching zod object
+  (`zodSchema(z.object(...))`, `asSchema(...).jsonSchema`): `$schema`
+  draft-07, `properties` in field order under their `json` names, `required`
+  for the fields with `validate:"required"` (or `jsonschema:"required"`),
+  `additionalProperties: false`, pointers as `anyOf` with `{"type":"null"}`,
+  the `validate` `min`/`max`/`len`/`gt`/`gte`/`lt`/`lte`/`oneof` rules as
+  keywords and `jsonschema:"description=..."` as descriptions (see
+  [StructValidator](../07-reference/schema/json-schema.mdx#structvalidator)).
+  Integers carry the range zod `.int()` gives them (-9007199254740991 to
+  9007199254740991 for `int`, `int64`, `uint`, `uint64` and `uintptr`, from 0
+  when unsigned; the size range for 8 to 32 bit kinds); of `gte` and `gt`
+  (and of `lte` and `lt`) only the tighter bound is written, as zod does; a
+  description is written where zod `.describe()` on the whole field puts it
+  (first on an optional field). **`Validate` rejects an
+  integer outside that range:** a struct-schema tool input, object output or
+  `Validate` call with, for example, `{"id": 9007199254740993}` for an
+  `int64` field was accepted in v0.5.2 and now fails validation (zod
+  `.int()` rejects it; JSON numbers past 2^53 are not exact in TS).
+  Struct schemas reach tool `Parameters` and `ResponseFormat.Schema` (object
+  output, and the array wrapper of `ArrayOutput` and `GenerateObject` /
+  `StreamObject` array mode) as an `*schema.OrderedSchema`, so the
+  properties keep the field order on the wire. Workflow `SerializeToolSet`
+  keeps a struct schema's field order in the serialized `inputSchema` and in
+  the tools `ResolveSerializableTools` rebuilds, and a bare `schema.Validator`
+  as `Parameters` is serialized with `hasOwnValidator: true` (unless it is a
+  `*schema.JSONSchemaValidator`); an `ai.SchemaFor[T]()`
+  schema is one of them. `Validate` also checks a decoded value against the schema, so the
+  two agree: `null` for a non-pointer field and a missing
+  `jsonschema:"required"` field fail; unknown keys are still ignored, as
+  zod strips them.
+- **Am I affected?** `schema.NewSimpleStructSchema` / `schema.NewStructSchema`
+  as a tool `Parameters`, an `ObjectOutput` or a `GenerateObject` schema;
+  code that reads `StructValidator.JSONSchema()`; custom providers or
+  middleware that type-assert `ResponseFormat.Schema` or resolved tool
+  `Parameters` to `map[string]interface{}`; OpenAI `strict` structured
+  outputs, which need every property required; struct fields of type `int`,
+  `int64`, `uint`, `uint64` or `uintptr` that receive values beyond
+  ±9007199254740991.
+- **What to do:** No action unless you read the schema as a map or use strict
+  outputs: read a schema value with `schema.ParametersMap(v)` instead of a
+  type assertion, and mark each field the model must send
+  `validate:"required"` (`jsonschema:"required"` on a pointer that may be
+  `null`). For integer values past 2^53, use a `string` field (or
+  `json.Number` with `,string`) instead of an integer kind.
+- **Kind:** wire/protocol change
+
+### URL file parts are WHATWG-normalized {#url-file-part-normalized}
+
+- **What changed:** v0.5 sent a file part's URL string to the provider as given and
+  rejected `file:`, `javascript:`, `vbscript:` and hostless URLs with Go-only
+  errors. v0.6 does what TS does: core prompt conversion parses every URL file
+  part as `new URL(url)` does and sends its serialization (`url.toString()`).
+  The scheme and host are lowercased, a default port is dropped, dot segments
+  are resolved, spaces and non-ASCII characters in the path, query and
+  fragment are percent-encoded, IDNA hosts become punycode, and `\` becomes
+  `/` for http(s)/ws(s)/ftp/file. Download planning, `SupportedURLs` matching
+  and `DownloadRequest.URL` use that form. A URL that does not parse fails
+  with `*prompt.InvalidURLError` (`Invalid URL`, the TS `TypeError` text); UI
+  file and reasoning-file parts are checked with the same parser in
+  `ConvertToModelMessages` (`Invalid URL: <url>` becomes `Invalid URL`, and
+  net/url-only acceptances such as `http://x:65536/` now fail). Any other
+  scheme is accepted, and is forwarded only when the model's `SupportedURLs`
+  match it: the default downloader still fetches only http, https and data
+  URLs and still refuses private, loopback and link-local hosts, so a
+  `file:///etc/passwd` part is never read or fetched. New, additive:
+  `types.FileData.OriginalURL` (JSON `originalUrl`) holds your string when
+  serialization changed it, for `FileContent.URL`, `ImageContent.URL`,
+  `FileContentBlock.URL` and legacy `file-url`/`image-url` tool-result blocks,
+  as TS keeps `originalUrl` for a string URL; Google and Vertex send it for
+  `gs:` URLs (TS `originalUrl ?? url.toString()`). A legacy `file-url` block
+  without a media type infers it from the URL path, not the host.
+- **Am I affected?** `FileContent{URL:`, `ImageContent{URL:`, `FileContentBlock{URL:`,
+  `FileData{Type: types.FileDataTypeURL`; middleware, mocks or
+  `ExperimentalDownload` functions that compare `FileData.URL` /
+  `DownloadRequest.URL` with the string you passed; code matching
+  `remote file URL must` or `Invalid URL: `; prompts relying on `file:` /
+  `javascript:` URLs being rejected before the model call.
+- **What to do:** No action unless you compare the URL with your input. To read your
+  original string:
+  ```go
+  url := part.FileData.URL
+  if part.FileData.OriginalURL != "" {
+  	url = part.FileData.OriginalURL
+  }
+  ```
+  To match a bad URL, use `errors.As` with `*prompt.InvalidURLError`
+  (`pkg/providerutils/prompt`).
+- **Kind:** wire/protocol change
+
+### Reasoning-file data URLs take their media type {#reasoning-file-data-url-media-type}
+
+- **What changed:** v0.5 kept a `ReasoningFileContent`'s declared `MediaType` when its
+  `FileData` was a `data:` URL. v0.6 uses the data URL's media type, as TS
+  `mediaType ?? part.mediaType` does (file parts already did). An unsupported
+  reasoning-file variant now fails with the TS text `Unsupported
+  reasoning-file data type: <type>` (was `reasoning-file data type "<type>" is
+  not supported; ...`); the error type `*prompt.ReasoningFileConstraintError`
+  is unchanged.
+- **Am I affected?** `types.ReasoningFileContent{FileData: types.FileData{Type:
+  types.FileDataTypeURL, URL: "data:...`; code matching `allowed types are`.
+- **What to do:** No action unless you match the old text; use `errors.As` with
+  `*prompt.ReasoningFileConstraintError`.
+- **Kind:** silent behavior change
+
+### Image parts log the TS deprecation warning {#image-part-deprecation-warning}
+
+- **What changed:** v0.6 logs TS's `deprecated` warning for every `types.ImageContent`
+  part of a user message (default logger line: `[AISDK_DEP_IMAGE_CONTENT_PART]
+  AI SDK Warning: Deprecated: ""image" content part". The "image" content part
+  type is deprecated. Use a "file" part with mediaType: 'image' (or a more
+  specific image/* subtype) instead.`), through the warning logger
+  (`SetLogWarnings`, `DisableLogWarnings`, `AI_SDK_LOG_WARNINGS=false`), once
+  per user message on every step's prompt conversion, without provider or
+  model, as TS `convertToLanguageModelPrompt` does: GenerateText and
+  StreamText (every step), GenerateObject and StreamObject, the batch API and
+  the agent legacy loop. The default logger writes each code once per process
+  to stderr. GenerateText and StreamText log
+  the warnings of each step's own messages: an `ImageContent` part in a
+  message added by `PrepareStep` or a steering message is logged on the steps
+  that send it, and a prompt message `PrepareStep` removes is not.
+- **Am I affected?** `types.ImageContent{` in prompts; custom `SetLogWarnings`
+  functions; tests that capture stderr.
+- **What to do:** No action, or switch to `types.FileContent{MediaType: "image/png",
+  Data: ...}`; `ai.DisableLogWarnings()` silences it.
+- **Kind:** silent behavior change
+
+### Decide passes empty provider options as an empty map {#decide-empty-provider-options}
+
+- **What changed:** when `DecideOptions.ProviderOptions` is nil,
+  `ExperimentalDecide` (and the deprecated `ExperimentalEvaluate`) passes an
+  empty map to the decision model and the start and end events, as TS
+  defaults `providerOptions = {}`. The AI Gateway decision model therefore
+  sends `"providerOptions":{}` in its `/decision-model` request body, where
+  v0.5 sent no key. `ExperimentalExtract` behaves the same way.
+- **Am I affected?** Proxies or tests that match Gateway decision request
+  bodies, and `OnStart` / `OnEnd` code that checks
+  `ProviderOptions == nil`.
+- **What to do:** check `len(event.ProviderOptions) == 0` instead of `nil`.
+- **Kind:** wire/protocol change
+
+### Decide rejects non-finite numbers and cycles first {#decide-serializable-json}
+
+- **What changed:** `ExperimentalDecide` reports a NaN/±Inf or a cyclic map/slice in the state's JSON content as `InvalidArgumentError` `state`: "JSON content must not contain non-finite numbers, cycles, or array holes", and in a question's instructions or criteria as `questions.<id>`: "instructions and criteria must not contain non-finite numbers, cycles, or array holes" (TS `b6b9dcaec7`). v0.5 used the older texts and crashed (stack overflow) on a cyclic value. Other input checks keep their v0.5 texts (see the known difference "Input checks TS removed in ai@7.0.155").
+- **Am I affected?** Code matching the strings "must be a string, JSON object, or array of text, file, or json parts", "instructions must be a JSON-compatible string, object, or array" or "criteria descriptions must be JSON-compatible" for NaN/Inf input.
+- **What to do:** Match `*providererrors.InvalidArgumentError` with `errors.As` instead of the message.
+- **Kind:** error text only
+
+### Base64 string file data gets its detected image media type {#file-data-string-media-type}
+
+- **What changed:** v0.5 detected the image media type of inline file data only from bytes (`FileData.Data`). v0.6 also sniffs a base64 string (`FileData{Type: FileDataTypeData, DataString: ...}`) in user file parts and tool-result file content, as TS `convertPartToLanguageModelPart` does with `detectMediaType`: a PNG/JPEG/... payload declared as `"image"` (or with another subtype) is sent with its detected type, and a `DataString` whose prefix is not base64 fails the call.
+- **Am I affected?** `types.FileData{` with `DataString:` in `types.FileContent` or `types.FileContentBlock` parts, especially with `MediaType: "image"`.
+- **What to do:** No action unless you relied on the declared media type being sent unchanged or pass a `DataString` that is not base64 (decode or fix it first).
+- **Kind:** wire/protocol change
+
+### Legacy tool-result content types are logged and shaped like TS {#legacy-tool-result-content-deprecation}
+
+- **What changed:** v0.5 decoded the legacy TS tool-result content types (`file-data`, `file-url`, `file-id`, `file-reference`, `image-data`, `image-url`, `image-file-id`, `image-file-reference`) into `types.FileContentBlock` silently, keeping every `filename` and item `mediaType`. v0.6 logs the TS `deprecated` warning for each one on every prompt conversion that sends it (codes `AISDK_DEP_TOOL_RESULT_*`, once per code with the default logger) and shapes them as TS `mapToolResultOutput`: only `file-data` keeps `filename`; `file-id` / `file-reference` are `application` and `image-url` / `image-file-id` / `image-file-reference` are `image` whatever `mediaType` the item has; a `file-url` with `"mediaType": ""` keeps `""`.
+- **Am I affected?** JSON tool-result outputs with `"type": "file-data"`, `"file-url"`, `"file-id"`, `"file-reference"`, `"image-data"`, `"image-url"`, `"image-file-id"` or `"image-file-reference"` decoded into `types.ToolResultOutput`; `SetLogWarnings` consumers.
+- **What to do:** Use `"type": "file"` content with `data: {type: "data" | "url" | "reference", ...}` and a `mediaType`, or no action if the log line is acceptable.
+- **Kind:** wire/protocol change
+
+### GetTextFromDataURL follows TS getTextFromDataUrl {#data-url-text-ts}
+
+- **What changed:** `ai.GetTextFromDataURL` returned the decoded bytes as a Go string when the data URL declares no charset; TS returns `atob`'s binary string, so each byte is one character (UTF-8 text reads as Latin-1, `w6k=` gives `"Ã©"`). A declared charset is decoded with TS `new TextDecoder(charset)` semantics (WHATWG labels; an unknown or replacement label is `Error decoding data URL`), and the charset is matched with JS `\s` and a JS `/i` that does not fold `s` to U+017F.
+- **Am I affected?** Callers of `GetTextFromDataURL` with non-ASCII text in a data URL without `charset=`.
+- **What to do:** No action unless you rely on UTF-8 decoding: add `;charset=utf-8` to the data URL.
+- **Kind:** silent behavior change
+
+### Empty text parts with metadata stay in response messages {#empty-text-provider-metadata}
+
+- **What changed:** `Response.Messages` / `ResponseMessages` dropped every empty text part. v0.6 keeps an empty text part whose `ProviderMetadata` is set (anything but absent or JSON `null`), with the metadata as `ProviderOptions`, as TS `toResponseMessages` (fd7e8a75d7), so a Google `thoughtSignature` on an empty text part is sent back on the next turn. Anthropic and Bedrock drop such foreign empty text parts again, Bedrock only when their provider options carry no `amazonBedrock` / `bedrock` entry.
+- **Am I affected?** Code that inspects or persists response messages and assumes no `types.TextContent{Text: ""}`.
+- **What to do:** No action unless you filter text parts by content.
+- **Kind:** silent behavior change
+
+### Empty text parts are removed from the prompt {#prompt-empty-text-parts}
+
+- **What changed:** v0.5 sent empty text parts to the provider. v0.6 removes every `types.TextContent` with `Text == ""` from user messages, and those without `ProviderOptions` from assistant messages, before each model call, as TS `convertToLanguageModelPrompt`. A message can end up with no parts, as in TS.
+- **Am I affected?** Prompts with `TextContent{Text: ""}` parts.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Validated downloads reject HTTPS to HTTP redirects {#download-https-downgrade}
+
+- **What changed:** Validated downloads (prompt files, image / video results, `PollJSON`) followed a redirect from https to http. v0.6 fails with `DownloadError` "Redirect from HTTPS to HTTP was blocked" before the http target is requested, trusted-origin hops included (TS f608c056a2).
+- **Am I affected?** Download URLs whose redirect chain goes from https to http.
+- **What to do:** Keep the chain on HTTPS, or start on HTTP.
+- **Kind:** silent behavior change
+
+### Data URLs without a ;base64 marker are accepted {#data-url-without-base64-marker}
+
+- **What changed:** v0.5 rejected a file or image data URL without `;base64` (`data:text/plain,aGk=`), and one whose media type `mime.ParseMediaType` refused, with `InvalidInlineDataURLError`. v0.6 parses it like TS `splitDataUrl`: the text after the first comma is base64 data, and the media type is the header segment as given.
+- **Am I affected?** `FileContent.URL` / `ImageContent.URL` / `FileData{Type: "url"}` / `promptutils.ParseDataURL` values with a data URL lacking `;base64`, or code that expects `InvalidInlineDataURLError` for them.
+- **What to do:** No action unless you rely on that error.
+- **Kind:** silent behavior change
+
+### ExperimentalDownload is called on every prompt conversion {#download-called-with-empty-plan}
+
+- **What changed:** v0.5 called a custom `ExperimentalDownload` only when the prompt had URLs to plan. v0.6 calls it on every prompt conversion (each step, GenerateObject / StreamObject, batch requests), with an empty `requests` slice when there is nothing to download, as TS `downloadAssets` does.
+- **Am I affected?** Custom `ExperimentalDownload` functions that index `requests[0]` or count their calls.
+- **What to do:** Handle an empty slice by returning an empty (or nil) result.
+- **Kind:** silent behavior change
+
+### File media types are passed on as given {#file-media-type-unvalidated}
+
+- **What changed:** v0.5 rejected a file part whose media type `mime.ParseMediaType` refused (for example `text/` or `a/b;;c=d`). v0.6 passes the media type to the provider as given, as TS convertToLanguageModelPrompt does.
+- **Am I affected?** Code that relies on an error for a malformed `FileContent.MediaType` / `FileData.MediaType`.
+- **What to do:** No action unless you rely on that error.
+- **Kind:** silent behavior change
+
+### A data URL in the data file variant reports the TS text {#data-variant-data-url-text}
+
+- **What changed:** `FileData{Type: FileDataTypeData, DataString: "data:..."}` failed with a base64 decode error. It now fails with `*promptutils.InvalidInlineDataURLError` whose cause is the TS text "Data URLs are not valid inline data. Pass them as \{ type: "url", url \} instead.".
+- **Am I affected?** Code that matches that error's text.
+- **What to do:** Use `FileDataTypeURL` for data URLs.
+- **Kind:** error text only
+
+### Legacy image-data and file-data tool results keep their media type {#legacy-tool-result-media-type}
+
+- **What changed:** A legacy `image-data` / `file-data` tool-result block had its media type sniffed from the bytes. v0.6 keeps the declared type (new `FileContentBlock.LegacyContentType()`), and a URL media type uses the whole pathname when it has no dot, as TS convert-to-language-model-prompt.ts.
+- **Am I affected?** Tool results decoded from `image-data` / `file-data` JSON with a wrong `mediaType`.
+- **What to do:** Send the correct `mediaType`.
+- **Kind:** wire/protocol change
+
+### A nil provider option override replaces the base value {#provider-options-null-override}
+
+- **What changed:** Merging `PrepareStep` provider options onto the call's options, and a tool message's options onto its last part, skipped a nil (JSON null) override and kept the base value. v0.6 sets the key to nil, as TS merge-objects.ts skips only undefined.
+- **Am I affected?** `PrepareStep` results or tool messages whose `ProviderOptions` maps hold nil values.
+- **What to do:** Leave the key out to keep the base value.
+- **Kind:** silent behavior change
+
+### Downloads refuse a zoned IPv6 address and an unreadable DNS answer {#download-url-validator-zoned-ipv6-dns}
+
+- **What changed:** `ai` downloads check the URL before the request and after each redirect. v0.5.x skipped a host it could not read: a zoned IPv6 literal such as `[::1%lo0]` and a DNS answer that held no IP address. v0.6 refuses both with an SSRF error (`URL host "<host>" is not a valid IPv6 address`; an empty DNS answer is refused too). TS `new URL` rejects a zoned literal as an invalid URL, and TS `validateDownloadUrl` checks literals only (DNS is the transport's job).
+- **Am I affected?** Code that downloads a URL whose host is a zoned IPv6 literal, or whose name resolves to no address.
+- **What to do:** Use a URL with a plain host. A custom `Transport` still needs its own check against DNS rebinding.
+- **Kind:** silent behavior change
+
+### Downloads judge an IPv6 address that embeds an IPv4 address by that IPv4 address {#download-url-embedded-ipv4}
+
+- **What changed:** the URL check, each redirect hop, each DNS answer and the dial guard of `ai` downloads (`NewSafeDialContext`) now read the IPv4 address that some IPv6 forms carry, and block the address when the embedded one is private, loopback, link-local or reserved. v0.5.x did this only for IPv4-compatible, IPv4-mapped and the `64:ff9b::/96` forms. The forms judged now: IPv4-compatible (`::/96`), IPv4-mapped (`::ffff:0:0/96`), SIIT (`::ffff:0:0:0/96`), NAT64 (`64:ff9b::/96` by its single /96 reading; the local-use prefix `64:ff9b:1::/48` by every RFC 6052 reading that fits in it, the /48, /56, /64 and /96 readings, because the address does not say which sub-prefix length the network uses), 6to4 (`2002::/16`), Teredo (`2001::/32`, the server and the client) and ISATAP (`...:0:5efe:a.b.c.d` and `...:200:5efe:a.b.c.d`). A public embedded address (`2002:0808:0808::1`, `64:ff9b::808:808`) passes. v0.5.x blocked every genuine `64:ff9b:1::/48` address, because it read the all-zero tail as `0.0.0.0`, and let 6to4, Teredo and ISATAP addresses through. One blocked reading blocks a `64:ff9b:1::/48` address (the rule Teredo and ISATAP use), so a public IPv4 address whose other reading is blocked is refused too: `64:ff9b:1::808:808` is refused because its /48 reading is `0.0.0.0`, and `64:ff9b:1:800:7f:0:100:0` because its /64 reading is `127.0.0.1`.
+- **Am I affected?** Downloads from a URL whose host is, or resolves to, one of these addresses with a private embedded address.
+- **What to do:** Use the public address of the host directly (the IPv4 literal or the hostname, not the local-use NAT64 form). See [known differences](./known-differences.mdx#download-url-zoned-ipv6).
+- **Kind:** silent behavior change
+
+## Tools {#tools}
+
+### Tools in a step run concurrently {#tools-concurrent}
+
+- **What changed:** the tool calls of one step run concurrently by default,
+  as TS `Promise.all`, in `GenerateText`, `StreamText`, `ToolLoopAgent`
+  (including the legacy `Execute` / `GenerateAgent` loop), approval resumes
+  and `WorkflowAgent`. v0.5 ran them one after another. Results stay in call
+  order.
+- **Am I affected?** Tool `Execute` functions or tool callbacks that share
+  state without locking, or that depend on running in order.
+- **What to do:** guard shared state with a mutex, or run tools one at a
+  time:
+
+  ```go
+  one := 1
+  opts := ai.GenerateTextOptions{ToolCallConcurrency: &one} // v0.5 behavior
+  _ = opts
+  ```
+
+- **Kind:** silent behavior change
+
+### An unset ToolChoice reaches the model as auto {#tool-choice-auto}
+
+- **What changed:** as TS `prepareToolChoice`, `GenerateText`, `StreamText`
+  and `ExperimentalStartBatch` pass the model `ToolChoice{Type: "auto"}` when
+  neither the call nor `PrepareStep` sets one. Requests with tools now carry
+  the provider's explicit auto choice (`"tool_choice": "auto"` for OpenAI and
+  OpenAI-compatible servers, `{"type": "auto"}` for Anthropic,
+  `toolChoice.auto` for Bedrock, mode `AUTO` for Google). The Gateway always
+  sends `toolChoice`, and the OpenAI completion and Prodia models warn that
+  `toolChoice` is unsupported. Events still report the choice as given. Z.AI
+  no longer sends `tool_choice` without tools.
+- **Am I affected?** An OpenAI-compatible server that rejects an explicit
+  auto choice (for example vLLM started without
+  `--enable-auto-tool-choice`), or request matchers that expect no
+  `tool_choice`.
+- **What to do:** enable auto tool choice on the server, or wrap the model
+  with a middleware that restores the v0.5 request:
+
+  ```go
+  clearToolChoice := &middleware.LanguageModelMiddleware{
+  	TransformParams: func(_ context.Context, _ string, params *provider.GenerateOptions, _ provider.LanguageModel) (*provider.GenerateOptions, error) {
+  		p := *params
+  		p.ToolChoice = types.ToolChoice{} // send no tool_choice, as v0.5
+  		return &p, nil
+  	},
+  }
+  model = middleware.WrapLanguageModel(model, []*middleware.LanguageModelMiddleware{clearToolChoice}, nil, nil)
+  ```
+
+- **Kind:** wire/protocol change
+
+### ToolChoice none is enforced {#tool-choice-none}
+
+- **What changed:** a tool call under tool choice `none` now fails
+  `GenerateText`, `StreamText` and the agents with
+  `*ai.ToolChoiceViolationError` ("Model response contained a tool call even
+  though tool choice was none."), as TS. v0.5 ran the tool. Any tool-choice
+  violation (none, required or a specific tool) ends the step with finish
+  reason `error`.
+- **Am I affected?** `ToolChoice: types.ToolChoice{Type: "none"}` with models
+  that call tools anyway.
+- **What to do:** handle the error:
+
+  ```go
+  if ai.IsToolChoiceViolationError(err) {
+  	// the model called a tool under tool choice none
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### A StreamText tool choice violation ends with finish {#tool-choice-violation-finish}
+
+- **What changed:** the `ToolChoiceViolationError` is an `error` chunk after
+  the model output (`OnError` once, as before). The run then ends with a
+  `finish` chunk (finish reason `error`), `OnFinish` and `OnEnd`, as TS.
+  `Err()` still returns the violation. v0.5 ended the run without `finish`,
+  `OnFinish` or `OnEnd`.
+- **Am I affected?** Code that treats a missing `OnEnd` as a failure.
+- **What to do:** check `Err()` instead.
+- **Kind:** silent behavior change
+
+### A provider-executed tool call is never run locally {#provider-executed-not-local}
+
+- **What changed:** in `GenerateText`, `StreamText` and the legacy
+  `ToolLoopAgent` loop, a call the provider marks `ProviderExecuted` no
+  longer runs a local tool of the same name, as TS runs only calls without
+  `providerExecuted`. v0.5 ran the local tool too and added a second result.
+- **Am I affected?** A local tool with the same name as a provider tool (web
+  search, code execution).
+- **What to do:** give the local tool a name the provider's tools do not
+  use.
+- **Kind:** silent behavior change
+
+### Provider tool results stay in the assistant message {#provider-tool-results-assistant}
+
+- **What changed:** as in TS, every tool result or tool error a provider
+  returns now has `ProviderExecuted` set, in `GenerateText`, `StreamText` and
+  the legacy `ToolLoopAgent` loop. The step's `Response.Messages` keep it in
+  the assistant message next to its call. v0.5 put a result whose provider
+  left the flag unset (OpenAI Responses `web_search_call`,
+  `image_generation_call` and `program_output`, xAI Responses hosted tools in
+  `GenerateText`, a deferred result with no call in the step) in a separate
+  `tool` message, which the next turn sent back as a function output. Results
+  of your own tools are unchanged.
+- **Am I affected?** Code that looks for provider tool results in `RoleTool`
+  messages, or reads `ProviderExecuted == false` on them.
+- **What to do:** read them from the assistant message:
+
+  ```go
+  for _, part := range result.FinalStep.Response.Messages[0].Content {
+  	if r, ok := part.(types.ToolResultContent); ok && r.ProviderExecuted {
+  		_ = r.Result
+  	}
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### ToolResults holds no bookkeeping entries {#tool-results-bookkeeping}
+
+- **What changed:** `ToolResults` no longer holds entries for calls awaiting
+  approval, auto-denied calls or provider-executed calls without a result.
+- **Am I affected?** Code that finds pending approvals or denials in
+  `ToolResults`.
+- **What to do:** read the approval parts (`ToolApprovalRequestContent`,
+  `ToolApprovalResponseContent`) in `Content`.
+- **Kind:** silent behavior change
+
+### Provider tool calls are validated against the tool's Parameters {#provider-tool-input-validation}
+
+- **What changed:** `GenerateText`, `StreamText` and the agents validate the
+  input of a provider tool call (a tool with `ProviderExecuted: true` or
+  `Type: "provider"`) against the tool's `Parameters`, as TS `parseToolCall`
+  checks every tool's `inputSchema`. An invalid provider-executed call is
+  marked `Invalid` and `Dynamic`; it gets no client tool error, and the
+  provider's own result is kept. v0.5 never validated provider tools. Provider
+  tools without `Parameters` are not validated. The Parameters of four
+  constructors now are the TS input schemas: `xai.MCPServer` and
+  `xai.FileSearch` (`{}`; their config, including the MCP authorization
+  token, was in `Parameters` as defaults and stays in the tool args),
+  `groq.BrowserSearchTool` and the mistral web search tools (no
+  `additionalProperties: false`), and the Anthropic regex tool search (no
+  `maxLength` on `pattern`). The AI Gateway Browserbase
+  search tool enforces TS's `query` length (1-200) and integer `num_results`
+  (1-25), Browserbase fetch requires a URI `url`, and the Exa/Perplexity
+  union inputs use `anyOf`. The Anthropic code execution tools (2025-08-25,
+  2026-01-20) accept `file_text: null` and the Anthropic memory tool accepts
+  non-integer `view_range` / `insert_line` numbers, as TS does. The Google
+  code execution and OpenAI code interpreter tools now carry their TS input
+  schemas. The google tools are now `ProviderExecuted` and
+  carry TS's input schemas (`{}` objects; code execution `{language, code}`),
+  and the OpenAI local shell, shell, apply patch, computer and programmatic
+  tool calling tools, file search and image generation (`{}`), and the xai
+  web search, X search, code execution, view image, view X video and image
+  generation tools now carry their TS input schemas, so their calls are
+  validated like other provider tool calls.
+- **Am I affected?** Provider tools you define yourself with
+  `ProviderExecuted: true` or `Type: "provider"` whose `Parameters` do not
+  describe the call input; code that reads `Parameters` of `xai.MCPServer(`
+  or `xai.FileSearch(` (read `ProviderOptions` for the config);
+  `tools.NewBrowserbaseSearch(` and `tools.NewBrowserbaseFetch(` calls with
+  out-of-range input; provider-executed `google.CodeExecutionTool()` or
+  `openaiTool.CodeInterpreter(` calls whose input lacks `code` / `language`
+  or `containerId`; `responses.NewLocalShellTool()`, `NewShellTool(`,
+  `NewApplyPatchTool()`, `NewComputerTool()` calls whose input does not match
+  TS's shape.
+- **What to do:** no action unless your provider tool's `Parameters` are not
+  its input schema. Give it the input schema, or none:
+
+  ```go
+  var webSearch = types.Tool{
+  	Name:             "web_search",
+  	Type:             types.ToolTypeProviderDefined,
+  	ProviderExecuted: true,
+  	// The input the model sends, not the provider's configuration.
+  	Parameters: map[string]interface{}{
+  		"type":       "object",
+  		"properties": map[string]interface{}{"query": map[string]interface{}{"type": "string"}},
+  	},
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### Tools with an OrderedSchema or a bare JSONSchemaValidator are validated {#tool-input-ordered-schema-validation}
+
+- **What changed:** a tool call is now validated (and its schema defaults
+  applied) when the tool's `Parameters` is an `*schema.OrderedSchema` or a
+  bare `*schema.JSONSchemaValidator`, as it already was for a map or a
+  `*schema.SimpleJSONSchema`. A call that breaks the schema is `Invalid` and
+  `Dynamic` with an `InvalidToolInputError`, does not run, and the model gets
+  the error (or `RepairToolCall` runs). `ToolCallRepairOptions.InputSchema`
+  returns the schema of a bare `JSONSchemaValidator` instead of
+  `{"type":"object"}`. TS `parseToolCall` validates every tool's input schema.
+- **Am I affected?** Tools built with `schema.NewOrderedSchema(...)` or
+  `schema.NewJSONSchema(...)` as `Parameters` whose model calls do not always
+  match that schema.
+- **What to do:** no action unless such a tool relied on receiving input its
+  schema rejects; loosen the schema or repair the call in `RepairToolCall`.
+- **Kind:** silent behavior change
+
+### Tool input is validated with every input schema {#tool-input-every-schema-validated}
+
+- **What changed:** v0.5 (v0.5.2 included) validated a tool call's input
+  only when the tool's `Parameters` was a JSON-schema map or a
+  `*schema.JSONSchemaValidator`. A struct-tag schema
+  (`schema.NewSimpleStructSchema`, `schema.NewStructSchema`) or your own
+  `schema.Schema` / `schema.Validator` was skipped when the call was
+  parsed, so input that broke it reached `Execute`. v0.6 validates with
+  every input schema, as TS `parseToolCall` validates with the tool's
+  `inputSchema`. A struct-tag schema decodes the input into the struct and
+  now enforces its `validate:` tags on tool input; a value that does not
+  decode, such as a string for an `int` field, fails. A custom validator's
+  `Validate` runs. A failing call becomes an invalid tool call
+  (`*ai.InvalidToolInputError`): dynamic, answered with a tool error and
+  passed to `RepairToolCall`. Approval revalidation
+  (`ValidateApprovedToolApprovals`) and `ValidateUIMessages` use the same
+  validator, so they reject the same input. A nil schema or a typed nil
+  pointer (`(*schema.SimpleStructSchema)(nil)`) is no schema; v0.5 panicked
+  in `Validator()` there.
+- **Am I affected?** Tools with `Parameters: schema.NewSimpleStructSchema(...)`,
+  `schema.NewStructSchema(...)`, or a value of your own `schema.Schema` /
+  `schema.Validator` type, used with `GenerateText`, `StreamText`,
+  `ParseToolCall`, `ToolLoopAgent`, `ValidateApprovedToolApprovals` or
+  `ValidateUIMessages`; struct fields with `validate:` tags.
+- **What to do:** no action unless you relied on `Execute` receiving input
+  that the struct's `validate:` tags or your validator reject. In that
+  case, relax the tags or validator, or set `Tool.ValidateInput`.
+- **Kind:** silent behavior change
+
+### Provider tool output schemas match TS {#provider-tool-output-schemas}
+
+- **What changed:** the `OutputSchema` of the AI Gateway tools
+  (`pkg/providers/gateway/tools`) is now TS's zod JSON schema: nullable fields
+  are `anyOf [T, {"type":"null"}]` (v0.5 used `"nullable": true`, which the
+  validator ignores, so null fields failed), unions are `anyOf` (was
+  `oneOf`), and TS's `required` lists are present. `groq.BrowserSearchTool`
+  no longer sets `additionalProperties: false`. `xai.MCPServer`,
+  `xai.FileSearch`, the mistral web search tools and the Anthropic regex tool
+  search now have TS's output schemas (v0.5 had none). `ai.ValidateUIMessages`
+  checks tool outputs against these, as TS `validateUIMessages` does. This also adds them for the Anthropic web search, web
+  fetch, code execution, BM25 tool search and advisor tools, every google
+  tool (`GoogleSearchTool`, `EnterpriseWebSearchTool`, `GoogleMapsTool`,
+  `UrlContextTool`, `FileSearchTool`, `CodeExecutionTool`,
+  `VertexRagStoreTool`), every OpenAI tool constructor (the custom tool has
+  none in TS) and every xai tool, so every built-in provider tool now carries
+  TS's output schema.
+- **Am I affected?** `ValidateUIMessages` with these tools in `Tools`; code
+  that reads `OutputSchema` of these tools (`["oneOf"]`, `"nullable"`,
+  `[]string` required lists, which are now `[]interface{}`).
+- **What to do:** no action unless you read `OutputSchema`. Read `anyOf` and
+  decoded JSON types:
+
+  ```go
+  func outputVariants(tool types.Tool) []interface{} {
+  	// v0.5: tool.OutputSchema.(map[string]interface{})["oneOf"]
+  	variants, _ := tool.OutputSchema.(map[string]interface{})["anyOf"].([]interface{})
+  	return variants
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### Provider error results are tool errors {#provider-tool-error-results}
+
+- **What changed:** a provider tool result that reports an error (`IsError`
+  true, for example an Anthropic `web_search_tool_result_error`) is now a
+  `types.ToolErrorContent` part in `Content` (`Error` holds the provider's
+  error value) and is replayed in the response messages as an `error-json`
+  output, as TS `convertLanguageModelContent` maps `isError` results to
+  `tool-error` parts. v0.5 kept a `ToolResultContent` with `IsError` and a
+  `json` output, which the Anthropic converter could not send back as an
+  error block. `GenerateText` and the legacy `ToolLoopAgent` changed.
+  `StreamText` did this only for results that also set `Error`; a streamed
+  provider result with only `IsError` set is now a tool error too (UI
+  `tool-output-error`, not in `ToolResults`).
+- **Am I affected?** Code that looks for `types.ToolResultContent` with
+  `IsError` in `Content` or in the response messages, or for
+  `ToolResult.IsError` on streamed `ChunkTypeToolResult` parts.
+- **What to do:** read the tool-error part:
+
+  ```go
+  func providerErrors(content []types.ContentPart) []interface{} {
+  	var out []interface{}
+  	for _, part := range content {
+  		// v0.5: types.ToolResultContent with IsError set
+  		if te, ok := part.(types.ToolErrorContent); ok && te.ProviderExecuted {
+  			out = append(out, te.Error)
+  		}
+  	}
+  	return out
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### Streamed provider tool results carry the tool's metadata {#stream-provider-result-tool-metadata}
+
+- **What changed:** a provider-executed tool result streamed by `StreamText`
+  now carries its call's `ToolMetadata` (from `types.Tool.Metadata`): in
+  `ToolResults()`, the step's `types.ToolResultContent` and the UI
+  `tool-output-available` chunk's `toolMetadata`, as TS does and as
+  `GenerateText` already did. v0.5 left it empty.
+- **Am I affected?** Code that reads `ToolMetadata` on streamed provider tool
+  results, or UI clients that expect no `toolMetadata` on them.
+- **What to do:** no action unless you depend on the empty field.
+- **Kind:** silent behavior change
+
+### Response messages replay tool errors and outputs like TS {#response-tool-error-replay}
+
+- **What changed:** in `ResponseMessages`, a local tool error's `error-text`
+  value is always a string, as TS `getErrorMessage`: `ErrorText` when set,
+  else the string itself, `"unknown error"` for nil, `"Error: msg"` for an
+  `error`, JSON text for anything else (v0.5 passed the raw `Error` value
+  through). A provider-executed tool error's `error-json` value is the JSON
+  round trip of `Error`. An approval
+  request's `InputSchemaInput` is omitted when it equals the call input (TS
+  `isDeepEqualData`). A tool output containing NaN or ±Inf replays with
+  `null` in those positions (v0.5 replayed `null` for the whole output).
+- **Am I affected?** Code that builds `types.ToolErrorContent` with a nil or
+  non-string `Error` and reads the replayed `Output.Value`; code that reads
+  `InputSchemaInput` from response messages; tool outputs with NaN/Inf
+  floats.
+- **What to do:** no action unless you read `Output.Value` of a replayed
+  error as a non-string.
+- **Kind:** silent behavior change
+
+### ToolResults holds only successful calls {#tool-results-exclude-failures}
+
+- **What changed:** `ToolResults`, `StaticToolResults` and
+  `DynamicToolResults` of `GenerateTextResult`, `StreamTextResult`,
+  `types.StepResult`, the step-end and end events, `AgentResult` and
+  `NewStreamTextResultFromParts` results no longer hold failed calls (a tool
+  execution error, an invalid or unknown tool call, a provider error result).
+  A failed call is only a `types.ToolErrorContent` part in the step's
+  `Content`; the model still gets it as an `error-text` / `error-json` tool
+  result. TS `toolResults` holds only `tool-result` content parts. Telemetry step-end events
+  (`TelemetryStepEndEvent.ToolResults`) still include the failures, since
+  that event has no content. A step whose only call was invalid or unknown has
+  `len(step.ToolResults) == 0`. In v0.5.3 it held one entry for that call.
+- **Am I affected?** Code that loops over `ToolResults` and checks
+  `r.Error != nil`, that expects one entry per tool call, or that counts
+  `ToolResults` per step to decide whether a tool ran.
+- **What to do:** read the failures from the content. The typed error is in
+  `OnToolExecutionEnd`'s `ToolOutput.Error`:
+
+  ```go
+  func toolFailures(result *ai.GenerateTextResult) []string {
+  	var failures []string
+  	// v0.5:
+  	// for _, r := range result.ToolResults {
+  	// 	if r.Error != nil {
+  	// 		failures = append(failures, r.ToolName+": "+r.Error.Error())
+  	// 	}
+  	// }
+  	for _, part := range result.Content {
+  		if te, ok := part.(types.ToolErrorContent); ok {
+  			failures = append(failures, fmt.Sprintf("%s: %v", te.ToolName, te.Error))
+  		}
+  	}
+  	return failures
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### Tool approval and tool-context errors fail the call {#tool-errors-fail-call}
+
+- **What changed:** a tool context that fails the tool's `ContextSchema`, an
+  approval function whose context fails it, an unknown approval status and an
+  unsupported `ToolApproval` value now end `GenerateText` with an error (and
+  error `StreamText`'s stream and the agents' runs), as in TS. v0.5 turned
+  them into tool-error results the model saw. `GenerateText` also resolves
+  every call's approval before running any tool. A tool's own `Execute` error
+  is still a tool error.
+- **Am I affected?** Tools with `ContextSchema:`, calls with `ToolApproval:`.
+- **What to do:** fix the tool context or approval configuration, or handle
+  the error:
+
+  ```go
+  // v0.5: the call succeeded; result.ToolResults[0].Error held the error
+  // v0.6: the call fails with it
+  var validationErr *providererrors.ValidationError
+  _ = errors.As(err, &validationErr) // validationErr.Context.Field == "tool context"
+  ```
+
+- **Kind:** silent behavior change
+
+### The agent loop fails on a top-level static ToolApproval {#agent-static-tool-approval-error}
+
+- **What changed:** `agent.ToolLoopAgent` (`Generate`, `GenerateAgent` and `Stream`) read a top-level static `ToolApproval` in v0.5.3 (`"approved"`, `"denied"`, `"user-approval"`, a `types.ToolApprovalStatus`, a `types.ToolApprovalResult` or a non-nil pointer to one) and applied it to every call. v0.6 resolves approvals with the same code as `GenerateText` and `StreamText`, which fail on such a value: the run ends with `unsupported ToolApproval option of type <T>: use a GenericToolApprovalFunc or a map of tool name to approval value` when the model makes a tool call. A per-tool map entry or a function is still read. This does not change `policy.Shadow` and `policy.WrapMCPTools`, which read a top-level static value (see [Shadow and WrapMCPTools read a top-level value the same way](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#shadow-top-level-values)).
+- **Am I affected?** Agents built with `ToolApproval: "denied"` (or another static value) at the top level.
+- **What to do:** Use a per-tool map or a function:
+
+  ```go
+  // v0.5: ToolApproval: "denied"
+  ToolApproval: map[string]interface{}{"deploy": "denied"},
+  ```
+
+- **Kind:** silent behavior change
+
+### PrepareStep ActiveTools and ProviderOptions are applied {#preparestep-active-tools}
+
+- **What changed:** a `PrepareStep` `ActiveTools` is honored, and
+  `ToolLoopAgent` passes the full tool set so `PrepareStep` can widen it.
+  `PrepareStep` `ProviderOptions` are deep-merged onto the call's options.
+- **Am I affected?** `PrepareStep` functions that return `ActiveTools` or
+  `ProviderOptions` that had no effect in v0.5.
+- **What to do:** return only the tools and options the step needs.
+- **Kind:** silent behavior change
+
+### Some provider tools are client-executed {#client-executed-provider-tools}
+
+- **What changed:** OpenAI Responses computer, local shell, shell and
+  apply-patch tools, and Anthropic computer, text editor and memory tools, are
+  client-executed, as TS. Your tool's `Execute` runs them.
+- **Am I affected?** Code that uses these tools and expects the provider to
+  run them.
+- **What to do:** give each one an `Execute` that performs the action.
+- **Kind:** silent behavior change
+
+### Tool output NaN and Infinity become null in typed containers {#tool-output-non-finite-typed}
+
+- **What changed:** a tool output whose typed map, slice or array
+  (`map[string]float64`, `[]float32`, `[2]float64`, a pointer to one, a named
+  float slice) held NaN or ±Inf became a `null` model output. v0.6 keeps the
+  value with those numbers as `null`, as TS
+  `JSON.parse(JSON.stringify(output))` does. A struct field
+  holding NaN still makes the whole output `null` (see the known difference
+  "Tool output structs holding NaN").
+- **Am I affected?** Tools returning float containers that can hold NaN or
+  Inf.
+- **What to do:** no action.
+- **Kind:** silent behavior change
+
+### A tool that returns an error value is a tool result {#tool-error-value-result}
+
+- **What changed:** v0.5 treated a tool whose `Execute` returns a Go `error`
+  as its result value (`return err, nil`) as a failed call in step content:
+  the step got a `types.ToolErrorContent` part and the model got
+  `error-text` ("Error: boom"), yet the call still counted in `ToolResults`.
+  v0.6 matches TS, where an execute that returns an Error object is a tool
+  result: the step content is a `types.ToolResultContent` whose `Result` is
+  the error and whose `Output` is its JSON value (`{}` for `errors.New`),
+  and that JSON value is what the model gets (TS `createToolModelOutput`).
+  `providerutils.ConvertToResponseMessages` also replays an error-valued
+  `ToolResult.Result` or `ToolResultContent.Result` as JSON and keeps a set
+  `ModelOutput`. Only the second return value (`ToolResult.Error`) makes a
+  tool error.
+- **Am I affected?** Tools whose `Execute` returns `(someErr, nil)`, and
+  callers that put an `error` in `types.ToolResult.Result` /
+  `types.ToolResultContent.Result` and pass it to
+  `ConvertToResponseMessages`.
+- **What to do:** return the failure as the error:
+
+  ```go
+  // Before (v0.5 showed the model "Error: boom")
+  func lookupBefore(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
+  	return errors.New("boom"), nil
+  }
+
+  // After
+  func lookupAfter(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
+  	return nil, errors.New("boom")
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### Invalid tool call errors carry no provider metadata {#invalid-tool-call-no-provider-metadata}
+
+- **What changed:** v0.5 copied an invalid tool call's `ProviderMetadata`
+  (unknown tool, invalid input, failed repair) onto the tool error it
+  synthesized: the step's `ToolErrorContent.ProviderMetadata` had it, and
+  the tool-result part of the next request carried it as `providerOptions`.
+  v0.6 leaves it off, as TS generateText and streamText do. The tool call
+  part itself keeps its metadata.
+- **Am I affected?** Code that reads `ToolErrorContent.ProviderMetadata` or
+  `ToolResult.ProviderMetadata` of an invalid call (`ToolCall.Invalid`), or
+  that depends on provider options on the tool message that answers it.
+- **What to do:** no action unless you read that metadata; read it from the
+  tool call part (`ToolCallContent.ProviderMetadata`).
+- **Kind:** wire/protocol change
+
+### GenerateText invalid tool call errors carry no tool metadata {#generate-invalid-tool-error-no-tool-metadata}
+
+- **What changed:** v0.5 `GenerateText`'s tool-error for an invalid tool call
+  carried the tool's metadata (`ToolErrorContent.ToolMetadata`, UI
+  `tool-output-error` `toolMetadata`). v0.6 leaves it off, as TS
+  `generateText` builds that error with only the call ID, tool name, input
+  and error; `StreamText` keeps it, as TS `streamText`. The invalid
+  tool-call part keeps it in both.
+- **Am I affected?** `types.Tool.Metadata` read from
+  `ToolErrorContent.ToolMetadata` of `GenerateText` (or
+  `ToolLoopAgent.Generate`) step content, or from the UI chunk built from it.
+- **What to do:** read the metadata from the invalid `ToolCallContent` part
+  instead.
+- **Kind:** wire/protocol change
+
+### StreamText invalid tool call errors carry the tool's title {#stream-invalid-tool-error-title}
+
+- **What changed:** v0.5 `StreamText`'s tool-error content part for an
+  invalid tool call (unknown tool, input that fails the schema, a failed
+  repair) had an empty `Title`. v0.6 sets it to the tool's title, as TS
+  `streamLanguageModelCall` (`title: toolCall.title`). `GenerateText` and
+  executed tool failures still have no title. The SDK marks these results
+  with the new internal field `types.ToolResult.InvalidToolCall`
+  (`json:"-"`).
+- **Am I affected?** Code reading `types.ToolErrorContent.Title` (or the
+  `title` key of a `tool-error` part) from `StreamText` /
+  `ToolLoopAgent.Stream` step content.
+- **What to do:** no action unless you treat a non-empty `Title` on a
+  tool-error as an executed tool's error; check the matching
+  `ToolCallContent.Invalid` instead.
+- **Kind:** silent behavior change
+
+### An invalid tool call's error follows the call in the stream {#stream-invalid-tool-error-position}
+
+- **What changed:** `StreamText` emits the tool error of an invalid client
+  tool call (unknown tool, input that fails validation) right after its
+  tool-call part, before the model's later parts, as TS
+  `streamLanguageModelCall` does. v0.5 emitted it after the model stream
+  ended, together with the executed tool results, so a later tool call or
+  text came first. The step content follows the same order. With an
+  enforced `ToolChoice` (a specific tool or required) that the step
+  violates, the invalid call now gets its tool error before the violation
+  error part; v0.5 emitted none. Tool choice none still withholds both. A
+  `WorkflowAgent` step that is blocked or ends with a stream error streams
+  the tool error but adds no tool message for it (TS model-call-iterator).
+- **Am I affected?** Code that depends on the position of
+  `ChunkTypeToolResult` parts with an `Error` for `Invalid` tool calls in
+  `FullStream`/`NewStream`, `OnChunk` or the UI message stream
+  (`tool-output-error`), or on the order of `ToolErrorContent` in
+  `StepResult.Content`; code that expects no tool error after a
+  `ToolChoiceViolationError`.
+- **What to do:** no action unless you relied on that order; match parts by
+  `ToolCallID`.
+- **Kind:** silent behavior change
+
+### ToolCallRepairError messages show the cause as TS does {#tool-call-repair-error-message}
+
+- **What changed:** v0.5 `ToolCallRepairError.Error()` was
+  `Error repairing tool call: <message>`. v0.6 is
+  `Error repairing tool call: Error: <message>`: the cause's TS `toString()`
+  (an SDK error cause shows its `AI_` name), as TS
+  `getErrorMessage(cause)`. The tool-error text the model sees for a call
+  whose repair failed changes the same way.
+- **Am I affected?** Code comparing `ToolCallRepairError` messages or the
+  `ErrorText` of an invalid call whose `RepairToolCall` returned an error.
+- **What to do:** match with `errors.As` and read `Cause` instead of the
+  text:
+
+  ```go
+  // Before
+  if strings.HasPrefix(err.Error(), "Error repairing tool call: boom") { /* ... */ }
+
+  // After
+  var repairErr *ai.ToolCallRepairError
+  if errors.As(err, &repairErr) && repairErr.Cause != nil && repairErr.Cause.Error() == "boom" { /* ... */ }
+  ```
+- **Kind:** error text only
+
+### InvalidToolInputError shows its cause as TS does {#invalid-tool-input-error-cause}
+
+- **What changed:** v0.5 `InvalidToolInputError.Error()` was
+  `Invalid input for tool <name>: <cause.Error()>`, with the raw validator or
+  JSON parser message for a tool's `Parameters` schema. v0.6 shows the cause
+  as TS `getErrorMessage` (its `toString()`): a `Parameters` schema failure
+  is `AI_TypeValidationError: Type validation failed: Value: <input
+  JSON>.\nError message: Error: <validator message>`, input that is not JSON
+  is `AI_JSONParseError: JSON parsing failed: Text: <input>.\nError message:
+  <parser message>`, and other causes (the approved-input mismatch, refiner
+  errors) get an `Error: ` prefix (`Invalid input for tool deleteFile:
+  Error: Approved tool input does not match the validated schema output.`).
+  A `nil` cause is `unknown error`, as before. The cause is now a
+  `*providererrors.TypeValidationError` or `*providererrors.JSONParseError`
+  (the validator error or `*json.SyntaxError` stays reachable with
+  `errors.As`). The tool-error text the model sees changes the same way.
+  Tools with `ValidateInput` already had the TS text.
+- **Am I affected?** Code comparing `InvalidToolInputError` messages, the
+  `Error` / `ErrorText` of an invalid call's `ToolCallContent` or
+  `ToolErrorContent`, or `InvalidToolApproval.Error.Error()`; code that
+  type-asserts `InvalidToolInputError.Cause` to a validator error or
+  `*json.SyntaxError`.
+- **What to do:** match with `errors.As` instead of the text:
+
+  ```go
+  // Before
+  if strings.Contains(err.Error(), "Invalid input for tool weather: $.city") { /* ... */ }
+
+  // After
+  var invalid *ai.InvalidToolInputError
+  var typeErr *providererrors.TypeValidationError
+  if errors.As(err, &invalid) && invalid.ToolName == "weather" && errors.As(invalid.Cause, &typeErr) { /* ... */ }
+  ```
+- **Kind:** error text only
+
+### GenerateText resolves a deferred provider call from any tool-result or tool-error part {#deferred-result-any-result-part}
+
+- **What changed:** v0.5 `GenerateText` kept a deferred provider call
+  (`SupportsDeferredResults`) pending, and called the model again, unless the
+  same response held a `types.ToolResultContent` value for it; a
+  `types.ToolErrorContent` part or a pointer part did not count. v0.6 counts
+  every tool-result and tool-error part (value or pointer) of the model
+  response, as TS `pendingDeferredToolCalls` deletes the ID of every model
+  tool-result, and as `ToolLoopAgent.GenerateAgent` already did.
+- **Am I affected?** Custom `provider.LanguageModel` implementations that
+  return `ToolErrorContent`, `*ToolErrorContent` or `*ToolResultContent` in
+  `GenerateResult.Content` for a provider-executed tool with
+  `SupportsDeferredResults: true`.
+- **What to do:** no action unless you relied on the extra model call.
+- **Kind:** silent behavior change
+
+### RepairToolCall InputSchema of a tool without Parameters is the TS empty object schema {#repair-input-schema-empty-object}
+
+- **What changed:** v0.5 `ToolCallRepairOptions.InputSchema(name)` returned
+  `{"type":"object"}` for a tool without `Parameters`. v0.6 returns TS
+  `asSchema(undefined).jsonSchema`:
+  `{"type":"object","properties":{},"additionalProperties":false}`, which an
+  unknown tool already got.
+- **Am I affected?** `RepairToolCall` functions that call `InputSchema` for
+  tools without `Parameters` and inspect or forward the schema.
+- **What to do:** no action unless you compare the schema.
+- **Kind:** silent behavior change
+
+### A tool without Parameters is sent the TS empty object schema {#tool-without-parameters-schema}
+
+- **What changed:** v0.5 handed providers a nil `Parameters` for a function tool
+  without a schema (most converters then sent `{"type":"object",
+  "properties":{}}`, some `null`). v0.6 sends, through `GenerateText`,
+  `StreamText`, the batch API and `ToolLoopAgent`, TS's `asSchema(undefined)`
+  schema, `{"type":"object","properties":{},"additionalProperties":false}`,
+  for a function or dynamic tool whose `Parameters` is nil, a typed nil or a
+  zero schema value; the OpenAI Responses, Moonshot and Open Responses models
+  send it for such a tool on direct `DoGenerate` / `DoStream` calls too.
+  Provider tools are unchanged.
+- **Am I affected?** `types.Tool{` without `Parameters:`; tests asserting the request
+  body of a no-argument tool.
+- **What to do:** No action unless you assert the old schema on the wire.
+- **Kind:** wire/protocol change
+
+### Schema-valued tool Parameters reach every converter as JSON Schema {#schema-value-tool-parameters}
+
+- **What changed:** calling `DoGenerate` / `DoStream` directly with a tool whose
+  `Parameters` is a `schema.Schema` (`schema.NewSimpleJSONSchema`,
+  `schema.NewSimpleStructSchema`) failed on moonshot (`must be a JSON Schema
+  object with type "object"`), sent no `parameters` on openresponses and
+  skipped OpenAI's JSON Schema normalization on the Responses API. A bare
+  `schema.Validator` (`schema.NewJSONSchema(m)`) was treated as no schema by
+  those converters through `ai.GenerateText` too. v0.6 uses the schema's JSON
+  Schema everywhere, as TS does with `asSchema(tool.inputSchema).jsonSchema`.
+- **Am I affected?** `types.Tool{Parameters: schema.NewSimple...}` passed straight to a
+  `moonshot`, `openresponses` or `openai` Responses model;
+  `Parameters: schema.NewJSONSchema(` with any of them.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### An invalid tool call's tool error reads as TS getErrorMessage {#invalid-tool-call-error-text}
+
+- **What changed:** TS builds the tool-error of an invalid tool call (unknown tool, invalid input) with `error: getErrorMessage(toolCall.error)` (generate-text.ts 1498, stream-language-model-call.ts 750), the string `AI_NoSuchToolError: Model tried to call unavailable tool ...`. v0.5 gave the typed error, whose `Error()` had no name prefix, so a UI `OnError` returning `err.Error()` wrote `Model tried to call ...` in `tool-output-error`. v0.6: the error's `Error()` is the TS text, `errors.As` still finds `*ai.NoSuchToolError` / `*ai.InvalidToolInputError`, and `ToolErrorContent.Error` holds the prefixed text. The model sees the same text as before. An invalid call whose input does not parse keeps its input text (TS parse-tool-call.ts 116-117): an unknown tool's call with no input reports `input: ""` in `tool-input-error` (v0.5: `{}`).
+- **Am I affected?** UI `OnError` / `ToolResult.Error.Error()` / `ToolErrorContent.Error` comparisons for unknown tools or invalid tool input; `tool-input-error` `input` of a call with empty arguments.
+- **What to do:** Use `errors.As(err, &noSuchTool)` instead of matching the message.
+- **Kind:** error text only
+
+### Web fetch: an invalid redirect Location is a tool result {#web-fetch-invalid-redirect}
+
+- **What changed:** A redirect whose `Location` cannot be parsed returned an `Invalid URL` error that failed the tool call; it is now the result `{type: "error", errorCode: "network_error", message: "The server returned an invalid redirect location."}` (TS `dffe4053c1`).
+- **Am I affected?** Code that matches the `Invalid URL` error from the web fetch tool (`toolwebfetch`).
+- **What to do:** No action unless you relied on the error; read `ErrorOutput.ErrorCode == "network_error"` instead.
+- **Kind:** silent behavior change
+
+### Invalid tool calls take Title and ToolMetadata from the tool {#invalid-tool-call-title-metadata}
+
+- **What changed:** v0.5 kept a `Title` / `ToolMetadata` the provider put on a tool call that failed to parse or named an unknown tool. v0.6 sets both from the tool only (none for an unknown tool), as TS `parseToolCall` (`title: tool?.title`).
+- **Am I affected?** Custom providers that set `types.ToolCall.Title` or `ToolMetadata` on model tool calls and read them back from invalid calls (`ToolCall.Invalid`, the tool-error result).
+- **What to do:** No action unless you rely on that; put them on the `types.Tool` (`Title`, `Metadata`).
+- **Kind:** silent behavior change
+
+### Sandbox text encodings are Node Buffer encodings {#sandbox-text-node-encodings}
+
+- **What changed:** `ReadTextFile` / `WriteTextFile` `Encoding` on `ai.ShellSandbox` and the local and Vercel harness sandboxes took WHATWG labels; TS sandbox sessions use `Buffer.from(bytes).toString(encoding)` / `Buffer.from(content, encoding)`. v0.6 takes the Node set and aliases, case-insensitive: `utf8` / `utf-8` (invalid bytes read as U+FFFD), `utf16le` / `ucs2`, `latin1` / `binary` (bytes 0x80-0x9F are U+0080-U+009F, not windows-1252), `ascii` (high bit cleared), `hex`, `base64`, `base64url`; any other name (`iso-8859-1`, `windows-1252`, ...) fails with `Unknown encoding: <name>`.
+- **Am I affected?** `SandboxReadTextFileOptions.Encoding` / `SandboxWriteTextFileOptions.Encoding` set to a WHATWG label other than UTF-8.
+- **What to do:** Use the Node name: `latin1` for ISO-8859-1 text; decode other legacy encodings from `ReadBinaryFile` yourself.
+- **Kind:** silent behavior change
+
+### Executed tool results have no title {#executed-tool-result-title}
+
+- **What changed:** v0.5 copied the tool call's `Title` onto the `types.ToolResult` of a locally executed tool (and of a tool-not-found error). v0.6 leaves it empty, as TS `execute-tool-call.ts` builds a client tool's tool-result / tool-error without a title. Tool calls and preliminary results keep it.
+- **Am I affected?** You read `ToolResult.Title` from `OnToolCallFinish` / `OnToolExecutionEnd` (`e.ToolOutput.Title`), `StepResult.ToolResults` or a StreamText `ChunkTypeToolResult` part.
+- **What to do:** Read the call's title:
+
+  ```go
+  // before: title := e.ToolOutput.Title
+  title := e.ToolCall.Title
+  _ = title
+  ```
+- **Kind:** silent behavior change
+
+### A provider tool error without a value keeps its error undefined {#provider-tool-error-no-value}
+
+- **What changed:** A provider tool result with `IsError` and no value became a tool-error with error `""` (GenerateText) or `"tool error"` (StreamText). v0.6 keeps the error undefined like TS: `ToolErrorContent.Error` is nil, the response message replays `error-json` `null`, and the UI `tool-output-error` chunk has no `errorText`.
+- **Am I affected?** You read `ToolErrorContent.Error` of provider-executed tools, replay such messages, or read `errorText` from UI chunks.
+- **What to do:** No action unless you compare that error to `""` / `"tool error"`; check for nil.
+- **Kind:** wire/protocol change
+
+### Model tool calls take title and metadata from the tool {#model-tool-call-tool-metadata}
+
+- **What changed:** A `ToolMetadata` (or `Title`) a custom provider set on a model `types.ToolCall` was kept when the tool had no `Metadata`, and on provider-executed dynamic calls. v0.6 uses the tool's `Metadata` / `Title` only, and none for provider-executed dynamic calls (TS `doParseToolCall` / `parseProviderExecutedDynamicToolCall`).
+- **Am I affected?** A custom `provider.LanguageModel` that sets `ToolCall.ToolMetadata` / `Title`, read in `ToolExecutionOptions.ToolMetadata`, step tool calls or results.
+- **What to do:** Put the metadata on the tool:
+
+  ```go
+  tool := types.Tool{Name: "lookup", Metadata: map[string]interface{}{"trace": "tool"}}
+  _ = tool
+  ```
+- **Kind:** silent behavior change
+
+### Anthropic provider tools drop undeclared input keys {#provider-tool-input-strip-undeclared}
+
+- **What changed:** The parsed input of the Anthropic provider tools whose TS input schema is a flat zod `z.object` (bash, text editor, computer, code execution 20250522, tool search, web fetch, web search, advisor) now drops keys the schema does not declare, as zod's default strip does. The tool call's `Arguments`, `execute` input and replayed messages carry the stripped input. Other provider tools and user tools keep every key.
+- **Am I affected?** Code that reads extra keys from the input of those Anthropic tools (`ToolCall.Arguments`, the `execute` input).
+- **What to do:** No action unless you rely on keys the tool schema does not declare.
+- **Kind:** silent behavior change
+
+### toolwebfetch and toolbash count UTF-16 code units {#utf16-lengths}
+
+- **What changed:** `toolwebfetch` offsets, lengths and the URL limit, and `toolbash` truncation, counted bytes or runes. v0.6 counts UTF-16 code units, as TS.
+- **Am I affected?** `toolwebfetch` offsets / lengths and `toolbash` truncation on non-ASCII text.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### MCP, Vercel, Topaz, DeepInfra, OpenCode, Codex and Prodia details follow TS {#mcp-vercel-topaz-deepinfra-opencode-codex-prodia}
+
+- **What changed:** Small TS alignments: MCP OAuth register / exchange / refresh take a developer-configured `TrustedOrigin` (new `RegisterOAuthClientWithOptions`); MCP Apps `csp.baseUriDomains`; MCP JSON-RPC key order and no `params` on cursor-less list calls; uncapped `tools/call` retry backoff; a closed client reports "closed client" before the capability error; cross-origin MCP and Vercel redirects drop `Proxy-Authorization` and `Cookie`; Vercel git / tarball sources, runtime + image rejected before any request and the stdin `bytesWritten` schema; Topaz video `InvalidResponseDataError`; DeepInfra image error `Data`; OpenCode GitLab null body is "invalid JSON"; Codex sends an empty `ChatGPT-Account-ID`; Prodia keeps large whole numbers as `int64`; typed provider-option literals read in quiverai / deepinfra / voyage / minimax / parallel.
+- **Am I affected?** Code that matches these texts or wire details.
+- **What to do:** No action unless you match them.
+- **Kind:** wire/protocol change
+
+### Anthropic advisor tool input is strict {#advisor-input-strict}
+
+- **What changed:** An `anthropic.advisor_20260301` call with input keys had them stripped to `{}`. v0.6 makes such a call invalid (`InvalidToolInputError`), as TS `z.object({}).strict()`.
+- **Am I affected?** Advisor tool calls whose input is not `{}`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### An unset tool-caller entry leaves the tool unaffected {#tool-callers-unset-entry}
+
+- **What changed:** `ResolveToolCallerConfiguration` kept a nil callers entry as an empty list, hiding that tool from the model, and returned nil for an empty non-nil tool set. v0.6 skips nil entries and reports an unknown tool for an empty tool set, as TS tool-caller-configuration.ts; a provider caller's `PrepareProviderOptions` gets a typed callee `ProviderOptions` as its JSON object.
+- **Am I affected?** `ExperimentalToolCallers` with nil entries, or with an empty `Tools` slice.
+- **What to do:** Use an empty non-nil slice to hide a tool.
+- **Kind:** silent behavior change
+
+### MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS {#mcp-minimax-topaz-vercel-sandbox-deepinfra}
+
+- **What changed:** Small TS alignments: MCP experimental events `Subscribe` sends `params: {}` on the first catalog page; input_required retries keep the TS key order; an already-aborted modern MCP request rejects with the abort reason; a failed reply to a server request is reported to `OnError`; MiniMax video null usage members stay null in `providerMetadata.minimax.usage`; Topaz video reports a missing API key before the input-video checks, sends non-integer or non-numeric resolution parts as JS `Number` does (fraction kept, NaN as null), and Topaz `InvalidResponseDataError` data is the schema-parsed response (undeclared keys stripped); Vercel Sandbox rejects runtime + image before resolving credentials; a DeepInfra image call without an API key returns `LoadAPIKeyError`, not a wrapped `ProviderError`.
+- **Am I affected?** Code that matches these texts, errors or wire details.
+- **What to do:** No action unless you match them.
+- **Kind:** wire/protocol change
+
+### Struct schemas are closed {#schemafor-closed-objects}
+
+- **What changed:** `ai.SchemaFor[T]()`, and so `ObjectOutput[T]`, `ArrayOutput[T]` elements and typed tools, now close every object generated from a struct, at the root, nested, in array items, in `anyOf` branches and in `definitions`. TS closes every object of a Zod schema the same way (`addAdditionalPropertiesToJsonSchema`). A `map[string]T` keeps its value schema, whose own struct objects are closed, and `map[string]any` stays open. The model is now told not to send other keys. Validation is as in TS (zod strips unknown keys): a reply with an extra key is still accepted and the key is ignored (dropped before the value is decoded into `T`). The value a `SchemaFor` schema validates has no undeclared keys on every parse path, as zod's parse returns it. In v0.5 these paths returned the model's object as parsed, undeclared keys included: `GenerateObject` / `StreamObject` objects and array elements (final and partial) with `Schema: ai.SchemaFor[T]()`; the typed `ObjectOutput` / `ArrayOutput` partial output; the parsed input of a plain `types.Tool{Parameters: ai.SchemaFor[T]()}` call (`ToolCall.Arguments`; typed tools from `ai.NewTool` already did this). A key that differs from a declared one only in case (`NAME` for `name`) is dropped too, so it no longer overwrites the declared field. `json.Marshal(ai.SchemaFor[T]())` writes the closed schema the model is sent (providers that copy `tool.Parameters` into the request, such as xAI Responses, the realtime clients and Perplexity, send it), and `workflow.SerializeToolSet` writes `hasOwnValidator: true` for a `SchemaFor` tool, as TS does for a Zod schema.
+- **Am I affected?** `SchemaFor`, `ObjectOutput[T]` or `ArrayOutput[T]`, or code that compares the generated schema byte for byte; code that reads an undeclared key out of a map result (`result.Object.(map[string]interface{})["extra"]`) or out of `ToolCall.Arguments` with a `SchemaFor` schema.
+- **What to do:** No action unless you compare the generated schema or read undeclared keys: declare the field in `T`, or use a hand-written schema (`schema.NewSimpleJSONSchema`), which keeps unknown keys.
+- **Kind:** wire/protocol change
+
+### SchemaFor describes the type as encoding/json reads it {#schemafor-encoding-json}
+
+- **What changed:** `SchemaFor` described several Go kinds wrongly, and recursive types overflowed the stack. v0.6 describes the type the way `encoding/json` reads and writes it. Each item is a wire change; the ones marked SB can also change what validates (silent behavior change):
+  1. Embedded struct fields appear as top-level properties. v0.5 emitted one property named after the embedded type. SB.
+  2. `time.Time` is `{"type":"string","format":"date-time"}`. v0.5 described an object, so an RFC 3339 string failed validation. SB.
+  3. Pointer fields are optional and nullable (own entry, [Pointer fields](#schemafor-pointer-fields)). SB.
+  4. Pointer elements of slices and maps, and nested pointers, are nullable.
+  5. `omitzero` fields are optional.
+  6. Go arrays `[N]T` are arrays with `items` and `maxItems`. v0.5 emitted `{"type":"object"}`.
+  7. Map values are typed: `map[string]string` is `additionalProperties: {"type":"string"}`, `map[string]any` stays `true`, and integer keys add a `propertyNames` pattern. SB: a wrong value type is rejected.
+  8. `any`, `json.RawMessage` and types with `MarshalJSON` are `{}` (any JSON value), not `{"type":"object"}`. SB: they accept any JSON.
+  9. `encoding.TextMarshaler` types (`netip.Addr`, UUID types) are strings.
+  10. Unsigned integers have `minimum: 0`, and `int8`/`int16`/`int32` and `uint8`/`uint16`/`uint32` have their range. SB: out-of-range numbers are rejected.
+  11. `validate` rules and descriptions reach the schema (own entry, [Validate rules](#schemafor-validate-tags)). SB.
+  12. `validate:"required"` and `jsonschema:"required"` force a field to be required (same entry).
+  13. A recursive type becomes a `definitions` entry with a `$ref` to `#/definitions/__schemaN`. v0.5 crashed.
+  14. `chan`, `func` and `complex` fields are no longer properties. v0.5 described them as objects.
+  15. An invalid `json` tag name falls back to the Go field name, an ambiguous embedded name is dropped, and the exported fields of an unexported embedded struct are promoted, all as `encoding/json` does. SB.
+  16. `json:",string"` numeric and bool fields are strings.
+  17. Every struct object is closed in the schema the model is sent (own entry, [Closed objects](#schemafor-closed-objects)).
+  18. `ai.NewTool` and `ai.NewStreamingTool` (new in v0.6.0) use `SchemaFor[In]()` (own entry, [Typed tools](#typed-tools-schemafor)).
+  19. `json.Number` fields are `{"type":"number"}`. v0.5 described a string, so a marshalled value failed validation. SB.
+  20. A map whose key type `encoding/json` cannot carry (`map[float64]T`, `map[bool]T`) is left out of the schema like a `chan` field. v0.5 described an open object.
+  21. A named slice, array or map type that contains itself (`type Tree []Tree`, `type Doc map[string]Doc`) is a `definitions` entry with a `$ref`. v0.5 overflowed the stack (a crash).
+  22. A typed tool whose input type decodes itself (own `UnmarshalJSON`) is sent `{"type":"object"}`; `SchemaFor` itself keeps `{}` for it. A typed tool whose `execute` returns a nil pointer has a nil result. Both are new API (no v0.5 caller sees them).
+
+  The rule for required fields is one: required unless `omitempty`, `omitzero`, a pointer, or promoted through an embedded pointer. v0.5 already made `omitempty` fields optional. `SchemaFor` keeps a `time.Duration` as an integer (nanoseconds) and `[]byte` as a string. Known limits are listed under [SchemaFor](../03-ai-sdk-core/10-generating-structured-data.mdx#schemafor-helper).
+- **Am I affected?** Code that compares a `SchemaFor` schema to a stored or golden value, tools or outputs whose structs use embedded structs, `time.Time`, arrays, maps, `any`, unsigned integers, `omitzero` or recursion, and models that returned values the old schema rejected or accepted wrongly.
+- **What to do:** update golden schemas. If you need the old shape for one type, pass your own schema with `ObjectOutputOptions.Schema`, `ArrayOutputOptions.ElementSchema` or `ai.WithToolSchema`.
+- **Kind:** wire/protocol change
+
+### Pointer fields are optional and nullable {#schemafor-pointer-fields}
+
+- **What changed:** v0.5 listed pointer fields in `required` and gave them a non-null type. `encoding/json` writes a nil pointer as `null`, so a value the SDK marshalled itself failed its own schema. v0.6 leaves a pointer field out of `required` and describes it as `anyOf` its type or `null`. A model may now omit the field or send `null`.
+- **Am I affected?** Struct types with `*T` fields passed to `SchemaFor`, `ObjectOutput[T]`, `ArrayOutput[T]` or `ai.NewTool`, where your code assumes the field is always present.
+- **What to do:** check for nil before you dereference, or keep the field required:
+
+  ```go
+  type Profile struct {
+  	Name string  `json:"name"`
+  	Bio  *string `json:"bio" validate:"required"` // required again, still nullable
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### Validate rules and descriptions reach the schema {#schemafor-validate-tags}
+
+- **What changed:** `SchemaFor` ignored `validate` and description tags. v0.6 reuses the tags the `schema` package already reads: `validate:"oneof=a b 'c d'"` is an enum; `description:"..."`, `jsonschema:"description=..."` and `jsonschema_description` set the description; `validate` rules `min`, `max`, `len`, `gt`, `gte`, `lt` and `lte` become `minLength` / `maxLength`, `minimum` / `maximum`, `minItems` / `maxItems` or `minProperties` / `maxProperties` by the field's kind. `validate:"required"` and `jsonschema:"required"` force a field to be required, also a pointer or an `omitempty` field. The model is sent these constraints and a reply that breaks one fails validation.
+- **Am I affected?** Struct types that carry `validate` or description tags and are used with `SchemaFor`, `ObjectOutput[T]`, `ArrayOutput[T]` or `ai.NewTool`.
+- **What to do:** check that each tag states what you want enforced. Remove a tag, or pass your own schema, to drop a constraint.
+- **Kind:** silent behavior change
+
+### Typed tools use SchemaFor {#typed-tools-schemafor}
+
+- **What changed:** `ai.NewTool`, `ai.MustNewTool`, `ai.NewStreamingTool` and `ai.MustNewStreamingTool` are new in v0.6.0, so no v0.5 code is affected. Their input schema is `ai.SchemaFor[In]()`, with the rules of the entries above: closed objects, and a field is required unless it has `omitempty` or `omitzero` or is a pointer. OpenAI strict function schemas need every property in `required`, and neither the Go provider nor TS rewrites schemas, so a typed tool with optional fields that is marked `Strict` is closed but OpenAI does not accept it. A Zod schema with `.optional()` behaves the same way in TS.
+- **Am I affected?** Typed tools that set `Strict: types.BoolPtr(true)` and have `omitempty`, `omitzero` or pointer fields.
+- **What to do:** make every field required, or send your own schema with `ai.WithToolSchema`:
+
+  ```go
+  tool := ai.MustNewTool("lookup", "Look up a record",
+  	func(ctx context.Context, in struct{ ID string `json:"id"` }, _ types.ToolExecutionOptions) (string, error) {
+  		return in.ID, nil
+  	})
+  tool.Strict = types.BoolPtr(true) // every field is required, so OpenAI accepts it
+  ```
+
+- **Kind:** wire/protocol change
+
+### A tool result or ordered schema with too many shared values is not normalised {#tool-result-shared-values-too-large}
+
+- **What changed:** the SDK turns a tool result into JSON (`ai.GenerateText`, `agent.Agent`, response messages) and writes tool schemas with ordered properties. A value that holds one container under many paths has a JSON text of exponential size, and v0.5.x ran `encoding/json` over it until memory or time ran out. v0.6 counts the values first. When the JSON form would exceed 4,194,304 units (2^22) through shared containers, the tool result normalisation gives up the same way it does for a value that contains itself (the result is treated as not encodable), and an ordered schema (`jsonorder.Hinted.MarshalJSON`) returns `jsonstr.ErrSharedValueTooLarge` (`value is too large: its JSON form repeats shared containers`). Callers of an ordered schema already treat a marshal error as "no order" or return it. The output for every plain value is unchanged. TS has no such values: a value decoded from JSON never shares containers.
+- **Am I affected?** Tools that return a value built in Go from shared sub-values, such as a result that is a graph with heavy sharing.
+- **What to do:** Return a tree, or a smaller value.
+- **Kind:** silent behavior change
+
+### Typed provider options that cannot be encoded fail the call {#routed-tool-typed-options-unencodable}
+
+- **What changed:** three places read a typed provider option (a struct or a map type other than `map[string]interface{}`) through its JSON form: the options of a provider-routed tool (`ResolveToolCallerConfiguration` and the tools a `PrepareStep` result brings), and `DefaultSettingsMiddleware`. v0.5.x read an option it could not encode (a complex number or a failing `MarshalJSON`) as no options, so the tool was sent without them, or the default settings left the member out. v0.6 fails the call before any request with an `ArgumentError`: `providerOptions cannot be encoded as JSON: <cause>`. An option that is too large (its JSON form repeats shared values past the limit) fails with `providerOptions.<name> is too large: its JSON form repeats shared values.` and one that contains itself with `providerOptions.<name> must not contain a reference cycle.`; for a routed tool the name is `tools.<tool name>`. A func or chan member is still left out. Typed options that encode, plain maps and nil are unchanged.
+  A provider-routed tool whose whole `ProviderOptions` value is a func or chan was read as no options and now fails the call the same way. A func or chan member inside an object is still left out.
+- **Am I affected?** Code that passes typed provider options with a member that cannot be encoded, or a shared graph, to a provider-routed tool, a `PrepareStep` result or `DefaultSettingsMiddleware`.
+- **What to do:** Remove the member that cannot be encoded, or pass a tree.
+- **Kind:** silent behavior change
+
+## Agents and approvals {#agents-and-approvals}
+
+### A panicking ToolLoopAgent callback does not skip the other one {#agent-callback-panic-isolation}
+
+- **What changed:** `ToolLoopAgent.Generate` and `Stream` run a settings-level
+  callback (`AgentConfig.OnStart`, `OnStepStartEvent`, `OnToolExecutionStart`,
+  `OnToolExecutionEnd`, `OnStepEndEvent`, `OnEndEvent`, `ErrorHandler`,
+  `AbortHandler`) and the matching per-call callback each under its own
+  recover. In v0.5 a panic in the settings-level callback skipped the per-call
+  one. A panicking `AgentConfig.ErrorHandler` no longer crashes `Generate`,
+  which returns the generation error instead. TS `mergeCallbacks` awaits
+  `Promise.allSettled`, and `notify` ignores a throwing `onError`
+  (tool-loop-agent.test.ts "should rethrow the generate error when onError
+  throws").
+- **Am I affected?** Code that relies on a panic in an `AgentConfig` callback
+  to stop the per-call callback, or on `ErrorHandler` panics propagating out
+  of `Generate`.
+- **What to do:** no action unless you panic in callbacks to signal failure.
+  Record the failure instead and check it after the call.
+- **Kind:** silent behavior change
+
+### Kept approval responses reach the model without providerExecuted {#approval-response-prompt-shape}
+
+- **What changed:** a tool approval response for a provider-executed call,
+  which `GenerateText`, `StreamText` and the agents keep in the model prompt,
+  now reaches the model as TS's LanguageModelV4 `tool-approval-response`
+  part: `ApprovalID`, `Approved` and `Reason` only. v0.5 passed the response
+  with `ProviderExecuted: true` and the caller's `ToolCallID` / `ToolCall`
+  (TS convert-to-language-model-prompt.ts maps the kept part to
+  `{approvalId, approved, reason}`). The SDK's providers
+  read only the approval ID and decision, so their requests are unchanged.
+- **Am I affected?** A custom `provider.LanguageModel` that reads
+  `ProviderExecuted`, `ToolCallID` or `ToolCall` of a
+  `types.ToolApprovalResponseContent` in `opts.Prompt.Messages`.
+- **What to do:** look the call up by `ApprovalID` from the assistant
+  message's `types.ToolApprovalRequestContent`.
+- **Kind:** silent behavior change
+
+### Tool-approval requests carry the pre-schema input {#approval-input-schema-input-raw}
+
+- **What changed:** v0.5 put no `inputSchemaInput` on a tool-approval
+  request unless `ExperimentalRefineToolInput` changed the input, and then
+  used the post-schema input. v0.6 sets it to the input the schema received
+  (the JSON-parsed model input, before defaults, `Tool.ValidateInput` or the
+  refiner) whenever that differs from the call's final input, as TS
+  `parseToolCall` stores `parseResult.rawValue` as the approval's
+  `inputSchemaInput`. This holds for `GenerateText`, `StreamText`,
+  `ToolLoopAgent.Generate` / `Stream`, the legacy loop
+  (`ToolLoopAgent.GenerateAgent` / `Execute` / `ExecuteWithMessages`) and
+  `WorkflowAgent.Generate`.
+- **Am I affected?** Tools with `ToolApproval` / `NeedsApproval` whose
+  `Parameters` declare `default` values, or that set `ValidateInput` or
+  `ExperimentalRefineToolInput`; code reading
+  `ToolApprovalRequestContent.InputSchemaInput`, the UI
+  `tool-approval-request` chunk's `inputSchemaInput`, or a `UIMessage` tool
+  part's `approval.inputSchemaInput`.
+- **What to do:** no action unless you compare `InputSchemaInput` with the
+  call input: it is now the pre-schema input (for a default-filling schema,
+  the input without the defaults).
+- **Kind:** wire/protocol change
+
+### Approval revalidation runs for tools without Parameters {#approval-revalidation-without-parameters}
+
+- **What changed:** v0.5 `ValidateApprovedToolApprovals` (and approval
+  resumption) skipped tools without `Parameters`. v0.6 still revalidates
+  them: `ExperimentalRefineToolInput` runs on the approved input, and an
+  approval whose refined input differs from it is invalid ("Approved tool
+  input does not match the validated schema output."). TS revalidates every
+  executable tool.
+- **Am I affected?** `ExperimentalRefineToolInput` entries for a tool with
+  `Execute` and nil `Parameters`, resumed through
+  `ValidateApprovedToolApprovals`, `ResumeToolApprovals`, or `GenerateText`
+  / `StreamText` / `ToolLoopAgent` approval resumption.
+- **What to do:** no action unless such a refiner is not idempotent; make it
+  return the approved input unchanged.
+- **Kind:** silent behavior change
+
+### Approved calls of struct-schema tools are revalidated as they were parsed {#approval-struct-schema-revalidation}
+
+- **What changed:** v0.5 (v0.5.2 included) revalidated an approved tool
+  call, and `ValidateUIMessages` validated a tool part's input, with a
+  struct-tag schema's validator, which always failed on the decoded input
+  map: an approved call of a tool whose `Parameters` is
+  `schema.NewSimpleStructSchema(...)` became an invalid approval (a tool
+  error, never executed) and `ValidateUIMessages` rejected the message. v0.6
+  revalidates with the validator the call was parsed with, as TS
+  revalidates with the schema the call was parsed with, so a struct-tag
+  schema validates the approved input as it validates the parsed call (see
+  [every input schema](#tool-input-every-schema-validated)): a valid
+  approved call executes, and one that breaks the struct's `validate:` tags
+  is an invalid approval.
+- **Am I affected?** Tools with `Parameters: schema.NewSimpleStructSchema(...)`
+  (or another `schema.Schema` whose validator is a `*schema.StructValidator`)
+  together with `ToolApproval`, `ValidateUIMessages` or
+  `ValidateApprovedToolApprovals`.
+- **What to do:** no action unless you relied on those approvals failing.
+- **Kind:** silent behavior change
+
+### Legacy ToolLoopAgent
+
+These entries apply to the `Execute`, `ExecuteWithMessages` and
+`GenerateAgent` loop of `pkg/agent`.
+
+#### Legacy ToolLoopAgent approval IDs are generated {#legacy-approval-ids}
+
+- **What changed:** the loop names each approval request, and the response of
+  an automatic approval or denial, with the run's ID generator
+  (`InternalOptions.GenerateID`, by default `aitxt-` plus 24 characters), as
+  TS `generateId()`, and signs that ID. v0.5 used the tool call ID, which
+  some providers repeat across steps. A step response without an ID also
+  takes its ID from `InternalOptions.GenerateID`. Approvals persisted by v0.5
+  still resume. `WorkflowAgent` keeps `approval-` plus the call ID.
+- **Am I affected?** Code that answers an approval with the tool call ID.
+- **What to do:** answer with the request's `ApprovalID`:
+
+  ```go
+  response := types.ToolApprovalResponseContent{ApprovalID: request.ApprovalID, Approved: true}
+  _ = response // not request.ToolCallID
+  ```
+
+- **Kind:** silent behavior change
+
+#### Legacy ToolLoopAgent tool results list provider results {#legacy-tool-results-provider}
+
+- **What changed:** as `GenerateText` and TS `step.toolResults`,
+  `StepResult.ToolResults` (with `StaticToolResults` /
+  `DynamicToolResults`) and `AgentResult.ToolResults`, which
+  `WorkflowAgent.Generate` returns too, hold the provider-executed results the
+  model returned, before the local ones. A provider-executed call no longer
+  adds a `null` result to the step.
+- **Am I affected?** Code that treats every entry as a local execution.
+- **What to do:** skip provider results:
+
+  ```go
+  for _, r := range result.ToolResults {
+  	if r.ProviderExecuted {
+  		continue // the provider's own result (web search, code execution, ...)
+  	}
+  	_ = r.Result
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+#### Legacy ToolLoopAgent tool messages carry the output's JSON value {#legacy-tool-output-json-value}
+
+- **What changed:** the `json` output of a tool result in the legacy loop's
+  messages (`StepResult.ResponseMessages`, the next step's prompt) is now the
+  tool output's JSON value (a struct becomes a map, a `json.Marshaler` its
+  decoded value), as TS `createToolModelOutput` (`toJSONValue`) and as
+  `GenerateText` already did. v0.5 put the Go value itself there.
+- **Am I affected?** Code that type-asserts `ToolResultOutput.Value` of tool
+  messages from `AgentResult.Steps[i].ResponseMessages` or
+  `WorkflowResult.Steps` to a Go type returned by a tool.
+- **What to do:** no action unless you read that value as your Go type; read
+  `types.ToolResult.Result` instead:
+
+  ```go
+  func toolOutputs(step types.StepResult) []interface{} {
+  	var out []interface{}
+  	for _, r := range step.ToolResults {
+  		out = append(out, r.Result) // the Go value the tool returned
+  	}
+  	return out
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+#### Legacy ToolLoopAgent request messages leave out the instructions {#legacy-request-messages}
+
+- **What changed:** with `Include.RequestMessages`, a step's
+  `Request.Messages` is the step's messages as TS `generateText` records
+  them: no instruction messages, before prompt conversion.
+  `WorkflowAgent.Generate` steps record the model prompt with its system
+  message first, as TS WorkflowAgent.
+- **Am I affected?** Code that reads the instructions from
+  `Request.Messages[0]`.
+- **What to do:** read the instructions from your own configuration.
+- **Kind:** silent behavior change
+
+#### The legacy ToolLoopAgent rejects a negative MaxRetries {#legacy-negative-maxretries}
+
+- **What changed:** a negative `MaxRetries` (on the agent or from
+  `PrepareCall`) fails the run with `*errors.InvalidArgumentError`
+  ("maxRetries must be >= 0") before the model call, as TS `prepareRetries`.
+  v0.5 silently made no retries.
+- **Am I affected?** A negative `MaxRetries` on `AgentConfig` or a
+  `PrepareCall` result.
+- **What to do:** use 0 to disable retries.
+- **Kind:** silent behavior change
+
+#### A legacy ToolLoopAgent step timeout is context.DeadlineExceeded {#legacy-step-timeout-deadline}
+
+- **What changed:** the per-step deadline (`Timeout.PerStep`, or a
+  `PrepareCall` `Timeout` override, which now applies as in TS) reaches the
+  model call as a deadline. A timed-out step fails with an error wrapping
+  `context.DeadlineExceeded`. v0.5 surfaced `context.Canceled`.
+- **Am I affected?** `errors.Is(err, context.Canceled)` used to detect a step
+  timeout.
+- **What to do:**
+
+  ```go
+  // v0.5
+  if errors.Is(err, context.Canceled) { /* step timed out */ }
+  // v0.6
+  if errors.Is(err, context.DeadlineExceeded) { /* step timed out */ }
+  ```
+
+- **Kind:** silent behavior change
+
+#### The legacy ToolLoopAgent step timeout covers tool execution {#legacy-step-timeout-tools}
+
+- **What changed:** in v0.5 the per-step deadline (`Timeout.PerStep`) ended
+  when the model call returned, so a tool could keep running past it. As in
+  TS, the step timeout now also bounds the step's tools. A tool that used to
+  finish after the step deadline is cancelled (its ctx is done), and the run
+  ends with `context.DeadlineExceeded` before the next step, even if the tool
+  ignored the cancellation.
+- **Am I affected?** `Timeout.PerStep` on the legacy agent with tools that
+  can run longer than the step.
+- **What to do:** size `Timeout.PerStep` for the model call plus its tools, or
+  use `Timeout.Total` or a timeout inside the tool.
+- **Kind:** silent behavior change
+
+#### An empty ActiveTools leaves no tools active in the legacy loop {#legacy-empty-active-tools}
+
+- **What changed:** an empty, non-nil `ActiveTools` leaves no tools active,
+  as TS `filterActiveTools` and `GenerateText`. v0.5 ignored it and sent every
+  tool. A tool call against the empty set is a `NoSuchToolError` that
+  `RepairToolCall` can repair.
+- **Am I affected?** `ActiveTools: []string{}` on the legacy agent, or a
+  filter that can return an empty slice.
+- **What to do:** use nil to keep all tools.
+- **Kind:** silent behavior change
+
+#### The legacy ToolLoopAgent follows the PrepareCall tools, tool callers and output {#legacy-preparecall-tools-output}
+
+- **What changed:** `GenerateAgent`, `Execute` and `ExecuteWithMessages` (and
+  `WorkflowAgent.Generate`, which runs this loop) resolve tool search and
+  `ExperimentalToolCallers` from the tools and tool callers that the first
+  `PrepareCall` returns, and parse `AgentResult.Output` with the `Output` it
+  returns. Its `ToolCallConcurrency` is validated before the run starts: an
+  invalid value fails before `OnStart`, even when the model calls no tool,
+  and an invalid configured value that `PrepareCall` replaces is no error.
+  The output's `ParseCompleteOutput` gets the last step's usage. In v0.5 the
+  loop used the configured tools, tool callers and output (a `ToolSearch`
+  added by `PrepareCall` failed with "toolSearch must be bound by an AI SDK
+  generation.") and passed the total usage. TS `ToolLoopAgent` passes the
+  `prepareCall` result to `generateText`, which parses with
+  `lastStep.usage`.
+- **Am I affected?** `PrepareCall:` functions that set `Tools`,
+  `ExperimentalToolCallers`, `ToolCallConcurrency` or `Output`, and
+  `ParseCompleteOutput` implementations that read `opts.Usage`.
+- **What to do:** no action unless your `PrepareCall` changes those fields
+  and relied on the configured ones winning, or your output reads the usage.
+  For the total usage, read `AgentResult.Usage`.
+- **Kind:** silent behavior change
+
+#### Legacy ToolLoopAgent steps carry the call ID {#legacy-step-call-id}
+
+- **What changed:** each `types.StepResult` of the legacy loop now has
+  `CallID` set to the run's call ID (the `CallID` of its `OnStartEvent` and
+  `OnFinishEvent`), as TS step results' `callId` and as `GenerateText` steps
+  already did. v0.5 left it empty. `WorkflowAgent.Generate` steps carry the
+  workflow run's call ID.
+- **Am I affected?** Code that reads `StepResult.CallID` from
+  `AgentResult.Steps`, `WorkflowResult.Steps` or the step lists of
+  `OnStepStartEvent` / `OnFinishEvent`, or compares step results with
+  `reflect.DeepEqual` against values without a `CallID`.
+- **What to do:** no action unless you relied on an empty `CallID`.
+
+- **Kind:** silent behavior change
+
+#### The agent loop leaves provider-executed calls of unknown tools to the provider {#agent-provider-dynamic-unknown-tool}
+
+- **What changed:** the legacy `ToolLoopAgent` loop (`Execute`,
+  `GenerateAgent`, hence `WorkflowAgent.Generate`) no longer answers a
+  provider-executed (dynamic) tool call whose tool is not in `Tools` with a
+  `tool not found: <name>` error result, and no longer calls `OnToolError`
+  for it. As in TS (`parseToolCall` keeps the call; only client calls run
+  locally), it is the provider's call: the loop records a pending
+  provider-executed result, as for a registered provider tool.
+- **Am I affected?** `OnToolError` callbacks or tool results that matched
+  `tool not found:` for provider-executed (`ProviderExecuted: true`) calls.
+- **What to do:** no action unless you relied on that error.
+
+- **Kind:** silent behavior change
+
+#### The legacy loop stops waiting for a deferred provider tool on its error result {#agent-deferred-provider-error-result}
+
+- **What changed:** v0.5 `ToolLoopAgent.GenerateAgent` / `Execute` /
+  `ExecuteWithMessages` (and `WorkflowAgent.Generate`) kept a deferred
+  provider tool call pending when its result was an error, and kept calling
+  the model until the step limit. v0.6 ends the wait on any provider result,
+  as TS `pendingDeferredToolCalls` reads the raw model response, where an
+  error result is a tool-result too.
+- **Am I affected?** Provider tools with `SupportsDeferredResults` (for
+  example Anthropic code execution) whose results report `IsError`.
+- **What to do:** no action.
+- **Kind:** silent behavior change
+
+#### The legacy loop's invalid tool call errors carry no tool metadata {#agent-invalid-tool-error-no-tool-metadata}
+
+- **What changed:** v0.5 `ToolLoopAgent.GenerateAgent`/`Execute`/
+  `ExecuteWithMessages` gave the tool-error for an invalid tool call the
+  tool's metadata. v0.6 leaves it off, as TS `ToolLoopAgent.generate`
+  (which is `generateText`); the error is dynamic. The invalid tool-call part
+  keeps the metadata.
+- **Am I affected?** `types.Tool.Metadata` read from
+  `ToolErrorContent.ToolMetadata` (or `ToolResult.ToolMetadata` of an invalid
+  call) in legacy agent step content or results.
+- **What to do:** read the metadata from the invalid `ToolCallContent` part
+  instead.
+- **Kind:** silent behavior change
+
+#### AI Gateway authentication errors are wrapped {#gateway-auth-error}
+
+- **What changed:** `GenerateAgent`, `Execute` and `ExecuteWithMessages`
+  return an unauthenticated AI Gateway error with the TS message that says how
+  to authenticate, as `GenerateText`, `StreamText`, `GenerateObject`,
+  `StreamObject` and the batch cancel/list calls do (TS `wrapGatewayError`).
+  A telemetry integration's `OnStepError` now gets the wrapped error too, from
+  `GenerateText`, `StreamText` and the legacy loop (TS notifies
+  `onStepError` with `wrapGatewayError(error)`); its `OnError` keeps the
+  original error.
+- **Am I affected?** Code that matches the gateway error text, including in a
+  `TelemetryIntegration.OnStepError` implementation.
+- **What to do:** match with `errors.As` on
+  `*gatewayerrors.GatewayAuthenticationError`.
+- **Kind:** error text only
+
+### WorkflowAgent
+
+#### WorkflowAgent approval IDs are approval-toolCallId {#workflow-approval-ids}
+
+- **What changed:** as in TS, `Generate` and `Stream` name the approval of
+  tool call `X` `approval-X` and sign that ID. v0.5 used the call ID in
+  `Generate` and a random ID in `Stream`. Approvals persisted by v0.5 still
+  resume, since the response is matched against the stored request's ID.
+- **Am I affected?** Code that answers an approval with the tool call ID, or
+  builds the ID itself.
+- **What to do:** answer with the request's `ApprovalID`, as in the
+  [legacy example](#legacy-approval-ids).
+- **Kind:** silent behavior change
+
+#### Resumed approval results carry their model output {#workflow-resumed-output}
+
+- **What changed:** the tool message holding resumed approvals' results (the
+  first of `ResponseMessages`, and the next model call's prompt) has
+  `ToolResultContent.Output` set (text for a string, else JSON, or the tool's
+  `ToModelOutput`) and no `Input`, as TS WorkflowAgent's `modelResult`. It
+  held the raw `Result` and the input.
+- **Am I affected?** Code that reads `.Result` or `.Input` from those parts.
+- **What to do:** read `Output`:
+
+  ```go
+  if part, ok := resumed.ResponseMessages[0].Content[0].(types.ToolResultContent); ok && part.Output != nil {
+  	_ = part.Output.Value // v0.5: part.Result
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+#### WorkflowAgent PrepareStep overrides carry over to later steps {#workflow-preparestep-carryover}
+
+- **What changed:** as TS's model-call iterator, the next step's hook gets the
+  previous step's model, instructions, tool choice, active tools, runtime and
+  tools contexts and generation settings, and a hook that returns them
+  unchanged keeps them. v0.5 reset them every step in `Generate` and kept
+  only the model and instructions in `Stream`. Also: in `Stream`, a
+  `PrepareStep` `Headers` or `MaxRetries` now reaches the model call, and a
+  negative `MaxRetries` fails the step. A `PrepareStep` `ActiveTools` narrows
+  the call's active tools in `Generate`. A `PrepareStep` that returns
+  different `Headers` replaces the call's, dropping the
+  `ai-sdk-agent/workflow` user-agent suffix.
+- **Am I affected?** `PrepareStep` hooks that change a value for one step
+  only.
+- **What to do:** set the value back on later steps:
+
+  ```go
+  hook := func(_ context.Context, o workflow.LanguageModelCallOptions) (workflow.LanguageModelCallOptions, error) {
+  	if o.StepNumber == 0 {
+  		t := 0.2
+  		o.Temperature = &t
+  	} else {
+  		o.Temperature = nil // v0.6: undo the step-0 override explicitly
+  	}
+  	return o, nil
+  }
+  _ = hook
+  ```
+
+- **Kind:** silent behavior change
+
+#### A failed WorkflowAgent Stream run fires OnEnd {#workflow-stream-failed-onend}
+
+- **What changed:** a failed (not aborted) `Stream` run fires `OnEnd` after
+  `OnError`, with the steps completed so far, as TS stream mode. When the run
+  failed by a thrown error (a model call that failed to open, a failed
+  `PrepareStep`), its `Messages` are the input messages only. A run whose
+  context is already cancelled fires `OnStart` before `OnAbort`. The `OnEnd`
+  messages follow a `PrepareStep` messages or instructions override.
+- **Am I affected?** `OnEnd:` on `WorkflowAgent.Stream` treated as success.
+- **What to do:** check for a failure in `OnError` (or the stream's error)
+  before you treat `OnEnd` as success.
+- **Kind:** silent behavior change
+
+#### WorkflowAgent Stream usage sums the steps like core {#workflow-stream-usage}
+
+- **What changed:** in `WorkflowAgent.Stream` / `StreamWithOptions`, the
+  `OnEnd` `Usage` and `TotalUsage`, the result's `Usage()` / `TotalUsage()`
+  and the telemetry end usage add the step usages the way core does (TS
+  `addLanguageModelUsage`, 1876747927): each count is the sum over the steps
+  that reported it and stays nil when no step did (a run with no steps
+  reports all-nil usage), `TotalTokens` is the sum of the step totals, and
+  token details are kept. A provider's own total is not replaced by input +
+  output. A transformed `finish` part does not change the total. `Generate`
+  is unchanged.
+- **Am I affected?** `OnEnd:` on `WorkflowAgent.Stream` or `.Usage()` on a
+  `WorkflowStreamResult` that reads the counts or `TotalTokens`.
+- **What to do:** no action; keep the nil checks.
+- **Kind:** silent behavior change
+
+#### The WorkflowAgent Stream root span ends with the run {#workflow-stream-root-span-end}
+
+- **What changed:** the `ai.workflowAgent.stream` root of a `Stream` run ends
+  when the run ends, as TS reports its root `onEnd`: for a completed run with
+  the last step's text, finish reason and the stream-mode usage; for a failed
+  run with the error and then the end event (only when a step completed); for
+  a run cancelled mid-stream with an abort. v0.5 ended the root, with no
+  usage, as soon as the stream opened, so later failures never reached it.
+  Every root event of a `Stream` run (start, end, error, abort, and the
+  resumed approval tool events) now carries the run's `CallID`, as TS
+  `callId`, so each registered integration ends its own root span; v0.5 sent
+  an empty `CallID`, and with two integrations the first one's root span
+  never ended.
+- **Am I affected?** Telemetry integrations or dashboards that read the
+  `Stream` root span's duration, status or usage, or that count
+  `OnEnd`/`OnError` events per call; custom integrations that key on an empty
+  `TelemetryStartEvent.CallID` for `ai.workflowAgent.stream`.
+- **What to do:** no action unless you relied on the root ending at stream
+  start.
+- **Kind:** wire/protocol change
+
+#### WorkflowAgent.Stream has no default step limit {#workflow-stream-no-step-limit}
+
+- **What changed:** `NewWorkflowAgent` sets `IsStepCount(20)` only for
+  `Generate`. `Stream` is unbounded unless `StopWhen` is set, as TS defaults
+  only generate to 20 steps. v0.5 applied the 20-step default to both.
+- **Am I affected?** `WorkflowAgent.Stream` without `StopWhen` on the agent
+  or the call.
+- **What to do:** set `StopWhen`:
+
+  ```go
+  opts := workflow.WorkflowStreamOptions{StopWhen: []ai.StopCondition{ai.IsStepCount(20)}}
+  _ = opts
+  ```
+
+- **Kind:** silent behavior change
+
+#### The WorkflowAgent root span is ai.workflowAgent.stream for Generate too {#workflow-root-span}
+
+- **What changed:** TS uses that operation ID for both methods. v0.5 named the
+  generate root `ai.workflowAgent.generate`. The root now opens after the
+  approved tools from the message history ran, so those resumed tool calls get
+  no tool span, and an error before that point reports no telemetry.
+- **Am I affected?** Queries or dashboards that match
+  `ai.workflowAgent.generate`.
+- **What to do:** match `ai.workflowAgent.stream`.
+- **Kind:** wire/protocol change
+
+#### WorkflowAgent answers a provider tool call that got no result {#workflow-missing-provider-result}
+
+- **What changed:** when a provider-executed tool call gets no result in the
+  model's response, `WorkflowAgent` adds an empty text tool result
+  (`Output.Type == "text"`, empty value) after the call in the step's
+  assistant message and logs a warning, as TS `resolveProviderToolResult`.
+  In v0.5 the call kept a pending result with no output. The run still ends
+  after that step unless the step also had client tool calls or a
+  deferred-result tool is pending (TS `modelCallIterator`), in `Generate`
+  and `Stream`.
+- **Am I affected?** `WorkflowResult.ResponseMessages`,
+  `Steps[i].Response.Messages` or `ToolResults` read after a
+  provider-executed call (`ProviderExecuted: true`) the provider did not
+  answer; the "did not receive a result from the stream" warning.
+- **What to do:** no action unless you treated a provider tool result with
+  no output as "not answered".
+
+- **Kind:** silent behavior change
+
+#### WorkflowRunMultiplexer ends on a finish chunk {#workflow-multiplexer-finish}
+
+- **What changed:** `WorkflowRunMultiplexer` no longer treats an SSE event
+  named `done` as the end of a run. It ends on a `{"type":"finish"}` chunk, as
+  TS `WorkflowChatTransport`. It returns a failed POST's error before it calls
+  `OnChatSendMessage`, which now sees only successful sends.
+- **Am I affected?** Servers that end a run with a `done` event and no
+  `finish` chunk, or `OnChatSendMessage` callbacks that expect failed sends.
+- **What to do:** end each run with a `finish` chunk; handle failed sends from
+  the returned error.
+- **Kind:** wire/protocol change
+
+#### WorkflowRunMultiplexer readers get every event, in order {#workflow-multiplexer-live-reader-every-event}
+
+- **What changed:** a live reader of `WorkflowRunMultiplexer` (`Resume` and the `ServeHTTP` GET with `?runId=`) that was slower than the run missed events without a message: its watcher buffer held 16 events, then it got `[DONE]`. The reader now reads every event from the recorded history in order, and the watcher only wakes it. Recording an event still never blocks the run. A `startIndex` larger than the number of events recorded so far used to deliver the live tail from the current end, so a reconnecting client got events with an index below the one it asked for. It now gets the events with an index at or above `startIndex` as they are recorded, and never one below. A start index inside the history, a negative one (counted from the end), a non-number and an absent one behave as before.
+- **Am I affected?** SSE clients of the multiplexer, in particular clients that reconnect with a start index after a server restart.
+- **What to do:** No action. A client that wants the last `k` events passes `-k`.
+- **Kind:** wire/protocol change
+
+#### WorkflowAgent resumed-tool telemetry carries the tool context {#workflow-resumed-tool-telemetry-context}
+
+- **What changed:** the telemetry tool start and end events of a tool that
+  `WorkflowAgent` runs after an approval carry `ToolContext`: the tool's
+  `ToolsContext` entry filtered by `Telemetry.IncludeToolsContext` (an empty
+  map when nothing is included). v0.5 sent nil. TS telemetry dispatcher
+  `filterToolContext`.
+- **Am I affected?** Telemetry integrations that read
+  `TelemetryToolCallStartEvent.ToolContext` /
+  `TelemetryToolCallFinishEvent.ToolContext` and treat nil as "WorkflowAgent
+  resume".
+- **What to do:** no action.
+- **Kind:** silent behavior change
+
+#### WorkflowAgent `PrepareCall` sees the agent's generation settings {#workflow-preparecall-agent-settings}
+
+- **What changed:** v0.5 handed `PrepareCall` the call's `MaxRetries` when
+  the call set one; v0.6 hands it the agent's generation settings
+  (`Temperature`, `MaxTokens`, `TopP`, `TopK`, penalties, `StopSequences`,
+  `Seed`, `MaxRetries`, `Reasoning`, `Headers`, `ProviderOptions`), as TS
+  prepareInvocation does (`{...this.generationSettings}`). Settings given on
+  the call still win over the hook's result for the model call.
+- **Am I affected?** `WorkflowAgent.PrepareCall` hooks that read
+  `LanguageModelCallOptions.MaxRetries` (or the other settings) while also
+  passing them per call in `WorkflowGenerateOptions` / `WorkflowStreamOptions`.
+- **What to do:** no action unless the hook relied on seeing the per-call
+  value; read it from your own call options.
+- **Kind:** silent behavior change
+
+#### Resolved provider tools are provider-executed only when marked {#workflow-resolve-provider-executed}
+
+- **What changed:** v0.5 `ResolveSerializableTools` made every
+  `type: "provider"` def provider-executed; v0.6 does so only when the def
+  has `isProviderExecuted` / `providerExecuted`, and keeps
+  `SupportsDeferredResults` only for those, as TS `serializable-schema.ts`
+  resolve does. A client-executed provider tool (for example Anthropic bash,
+  computer, text editor or memory) keeps running its `Execute` after a
+  workflow round trip.
+- **Am I affected?** `SerializableToolDef` values with `Type: "provider"` and
+  no `IsProviderExecuted`, including v0.5 defs serialized from tools whose
+  `ProviderOptions` carried `"type": "provider"`.
+- **What to do:** set `IsProviderExecuted: true` on defs of provider-executed
+  tools you build by hand (`SerializeToolSet` already does).
+- **Kind:** silent behavior change
+
+#### WorkflowAgent Stream leaves reasoning files out of the conversation {#workflow-stream-reasoning-files}
+
+- **What changed:** in `WorkflowAgent.Stream` / `StreamWithOptions`, a step's
+  reasoning-file parts are no longer in the step's `Response.Messages`, the
+  next step's prompt or the `OnEnd` event's `Messages`; the step's `Content`
+  and `ReasoningFiles()` keep them. TS WorkflowAgent's stream mode builds the
+  assistant message without them (model-call-iterator.ts:
+  `case 'reasoning-file': if (mode !== 'generate') break;`). v0.5 sent them
+  to the model again. `Generate` keeps them, as TS's generate mode does.
+- **Am I affected?** `WorkflowAgent` stream runs with models that emit
+  reasoning files (`ChunkTypeReasoningFile`), and code that reads them from
+  step `Response.Messages` or `OnEnd` `Messages`.
+- **What to do:** read reasoning files from `StepResult.ReasoningFiles()`.
+- **Kind:** silent behavior change
+
+#### SerializeToolSet resolves DescriptionFunc {#workflow-serialize-description-func}
+
+- **What changed:** v0.5 `workflow.SerializeToolSet` wrote a tool's static
+  `Description` and ignored `DescriptionFunc`; v0.6 calls `DescriptionFunc`
+  (with no tools context and no sandbox) and writes its result, as TS
+  `serializeToolSet` resolves a function description. The new
+  `SerializeToolSetWithOptions(ctx, tools, SerializeToolSetOptions{ToolsContext, ExperimentalSandbox})`
+  passes the tool's context entry and the sandbox.
+- **Am I affected?** Tools with a `DescriptionFunc` passed to
+  `SerializeToolSet`.
+- **What to do:** no action unless the function needs its context; then call
+  `SerializeToolSetWithOptions`.
+- **Kind:** silent behavior change
+
+#### Resolved dynamic tools carry no title, metadata or strict {#workflow-resolve-dynamic-tools}
+
+- **What changed:** v0.5 `ResolveSerializableTools` resolved a
+  `Type: "dynamic"` def as a plain tool with its `Title` and `Strict`; v0.6
+  resolves it as a dynamic tool (`Type: "dynamic"`) with only its
+  description, input examples, provider options and schema, as TS
+  `resolveSerializableTools` builds `dynamicTool({...})`. Function tools keep
+  title, metadata and strict.
+- **Am I affected?** `SerializableToolDef` values with `Type: "dynamic"` that
+  set `Title`, `Metadata` or `Strict`.
+- **What to do:** no action unless you relied on those fields; set them on
+  the resolved tool yourself.
+- **Kind:** silent behavior change
+
+#### WorkflowAgent stream opens one telemetry root {#workflow-stream-single-telemetry-root}
+
+- **What changed:** v0.5 `WorkflowAgent.Stream` / `StreamWithOptions`
+  opened the `ai.workflowAgent.stream` root and then a second root,
+  `ai.streamText`, for the delegated stream, so integrations received two
+  `OnStart`/`OnFinish` (and two `OnError`/`OnAbort`) per run and the
+  OpenTelemetry step spans nested under the inner root. v0.6 opens only the
+  workflow root and reports the steps, model calls and tools under its call
+  ID, as TS `WorkflowAgent.stream` does. `LegacyOpenTelemetry` names the
+  step spans after the root operation, as TS `state.operationId`:
+  `ai.generateText.doGenerate` under the workflow root (v0.5:
+  `ai.streamText.doStream` under the inner root), without the
+  `ai.response.msToFirstChunk` stream timing.
+- **Am I affected?** Telemetry integrations or span queries that read the
+  `ai.streamText` root of a WorkflowAgent stream run, count `OnStart` /
+  `OnFinish` events per run, or match `ai.streamText.doStream` step spans of
+  a WorkflowAgent stream run.
+- **What to do:** read the `ai.workflowAgent.stream` root and its
+  `ai.generateText.doGenerate` step spans instead.
+- **Kind:** silent behavior change
+
+#### WorkflowAgent hook fields left nil keep their value {#workflow-prepare-hook-nil-fields}
+
+- **What changed:** v0.5: a `PrepareCall` / `PrepareStep` hook that returned
+  a field as nil cleared it in generate mode (temperature, topP, topK,
+  maxTokens, penalties, stop sequences, seed, headers, reasoning, provider
+  options), and both modes dropped nil headers; in stream mode a
+  `PrepareStep` returning `ActiveTools: []string{}` still sent every tool.
+  v0.6: a nil field keeps its current value and an empty non-nil
+  `ActiveTools` sends no tools, as TS prepareCall / prepareStep apply only
+  defined keys (`mergePrepareStepGenerationSettings`) and filter by
+  `activeTools: []`. `Tools`, `ExperimentalSandbox`,
+  `CallOptions` and `CustomData` follow the same rule: a hook that returns
+  them as nil keeps the current tools, sandbox, call options and custom data
+  (TS prepareCall / prepareStep have no `tools` key; prepareStep applies
+  `experimental_sandbox ?? sandbox`). Return an empty, non-nil `Tools` slice
+  to send no tools.
+- **Am I affected?** `WorkflowAgent.PrepareCall`, `WorkflowAgent.PrepareStep`,
+  `WorkflowStreamOptions.PrepareStep`, `WorkflowGenerateOptions.PrepareStep`
+  hooks that set a `LanguageModelCallOptions` field to nil to clear it
+  (including `Tools`, `ExperimentalSandbox`, `CallOptions`, `CustomData`), or
+  return `ActiveTools: []string{}`.
+- **What to do:** no action unless a hook clears a setting with nil. To drop
+  a setting now, give it an explicit value (for example
+  `o.Temperature = &zero`); to send no tools, set
+  `o.ActiveTools = []string{}`.
+- **Kind:** silent behavior change
+
+#### Workflow input validation ends a $ref loop that consumes nothing {#workflow-ref-loop-no-error}
+
+- **What changed:** `workflow.ValidateSerializableToolInput` (and workflow tool input validation) answered a schema whose `$ref` loops back to itself without consuming input (for example `allOf` with two `$ref`s to the same definition) with the error `$ref: circular reference "#/definitions/<name>" without consuming input`. v0.6 treats a repeated (schema, value) pair as a loop that adds no constraint and validates the rest, so such a schema accepts any value its other keywords accept, for every kind of value: maps, slices, structs, arrays, NaN, funcs (earlier v0.6 builds hung for a NaN, a func or a struct holding a map).
+- **Am I affected?** Workflow tool schemas with `$ref` cycles through `allOf` / `anyOf` / `oneOf`; code that matches the "circular reference" error text.
+- **What to do:** No action unless you relied on the error; remove the loop from the schema.
+- **Kind:** silent behavior change
+
+#### `ValidateSerializableToolInput` validates the JSON form of the input {#workflow-serializable-input-json-form}
+
+- **What changed:** `workflow.ValidateSerializableToolInput` now validates what `encoding/json` makes of the (defaulted) input, with the semantics of the TS SDK's Ajv validator: the same check the validator that `ResolveSerializableTools` installs already made. `[]byte`, `time.Time`, `json.RawMessage`, a `json.Marshaler` and a map with non-string keys are checked as their JSON (a string, the held JSON, the marshaler output, an object); a nil map or slice is `null`; a struct field with `omitempty` holding its zero value is absent; a value `encoding/json` cannot encode (a func, a chan, `unsafe.Pointer`, a complex number, NaN or an infinity, a map whose key type is not a string, integer or `TextMarshaler`, an invalid `json.Number` or `RawMessage`, a `MarshalJSON` / `MarshalText` that returns an error or invalid JSON) is the issue `<path> must be JSON-encodable (encoding <T> failed)` and the input is never accepted, whatever the schema, also with no schema at all (NaN and infinities cannot be sent, so they are an issue; v0.5.2 checked them as numbers); a string or map key that is not valid UTF-8 is validated as the string `encoding/json` sends (each bad byte is U+FFFD; two keys that become one keep the value of the key that sorts last); numbers in `enum`, `const` and `uniqueItems` compare as JSON numbers (`json.Number("1e3")` equals 1000, and two integers past 2^53 are equal when they round to the same double; v0.5.2 used `reflect.DeepEqual`); a `MarshalJSON` / `MarshalText` that panics is the issue `<path> must be JSON-encodable (encoding <T> panicked)` (v0.5.2 crashed in `enum` / `const` / `uniqueItems`), and on the `ResolveSerializableTools` path the tool's `ValidateInput` returns `tool "<name>": input is not serializable: ... panicked at input.<path>`. Also as Ajv: `format` is an annotation (v0.5.2 checked email, uuid, uri, date-time and ipv4 / ipv6); `if` / `then` / `else`, `dependencies`, `contains` and boolean `false` subschemas are enforced; with `$schema` 2020-12 `dependentRequired`, `dependentSchemas`, `unevaluatedProperties` and `unevaluatedItems` too; `integer` is `Number.isInteger` (1e300 is an integer); a `properties` map given as `map[string]map[string]any` is used (v0.5.2 ignored it); a local `$ref` that does not resolve is the issue `can't resolve reference #/$defs/missing from id #`. **Limits.** Validation fails closed with `data is too deeply nested or too complex to validate` when one value receives more than 20,000 subschema applications in a row (a `$ref` graph that doubles at every level, which v0.5.2 never finished), or the whole call takes more than `20000 + 200 x (values in the input)`. A `$ref` graph that doubles through a property at every level (two subschemas each applying the next level to the same property) is validated in time linear in the input, because a `$ref` applied again to the same value at the same path reuses the earlier result; when such a value fails, every route reports its issue (as Ajv does), and once those issues pass the per-call limit the call fails closed the same way. Data nested more than 10,000 levels (counting what a `MarshalJSON` method produces, from where it sits) is `data must not be nested more than 10000 levels deep`, with every schema, a nil schema included. The issue text is at most 1 MiB: past that it ends with `and <n> more issues`. The error text after `workflow: invalid input for <tool>: ` is Ajv's, one issue per violation joined by `, ` (v0.5.2 printed the first violation only, in its own wording).
+- **Am I affected?** Direct callers of `workflow.ValidateSerializableToolInput`; workflow tool schemas that rely on `format`; inputs holding `[]byte`, `time.Time`, marshalers, nil maps or `omitempty` fields; code that matches its error text.
+- **What to do:** Pass the value you would send over the wire. If you relied on `format` being enforced, check it in your tool's `Execute`.
+- **Kind:** silent behavior change
+
+#### Workflow schema serialization: panicking marshalers and json:"-" fields {#workflow-marshal-schema-errors}
+
+- **What changed:** `workflow.MarshalSchema` and `workflow.SerializeToolSet` crashed on a schema whose `MarshalJSON` / `MarshalText` panics (v0.5.2 too); they now return `schema is not serializable: MarshalJSON or MarshalText panicked at schema.<path>`. Their reference-cycle check follows what `encoding/json` writes, so a schema holding a struct with a `json:"-"` parent pointer, or a type whose `MarshalJSON` hides a self pointer, serializes as in v0.5.2 instead of failing with "encountered a cycle".
+- **Am I affected?** Workflow tool schemas built from Go types with custom marshalers.
+- **What to do:** No action; handle the returned error.
+- **Kind:** silent behavior change
+
+#### ConvertToModelMessages fails on a UI tool input that cannot be encoded {#convert-ui-tool-input-unencodable}
+
+- **What changed:** a UI tool part whose `Input` cannot be encoded as JSON (a func or chan value, or a slice or struct that contains itself) became a tool call with an empty input, and the request was sent. v0.6 returns a `*ai.MessageConversionError` from `ConvertToModelMessages` (and from the calls that convert UI messages for you), and no request is sent. Inputs that encode are unchanged.
+- **Am I affected?** UI messages built in Go whose tool input holds a func, a chan or a self-reference.
+- **What to do:** Keep tool inputs to JSON values, and handle the error:
+
+```go
+// v0.5: msgs held a tool call with an empty input. v0.6: err is set.
+msgs, err := ai.ConvertToModelMessages(ctx, uiMessages)
+var convErr *ai.MessageConversionError
+if errors.As(err, &convErr) {
+	return fmt.Errorf("tool input cannot be sent: %w", err)
+}
+_ = msgs
+```
+- **Kind:** silent behavior change
+
+#### Rebuilt workflow tools validate their input like TS {#workflow-resolved-tool-input-errors}
+
+- **What changed:** v0.5: core validated a tool from
+  `ResolveSerializableTools` against its `Parameters` map with core's
+  validator: it filled schema defaults first (so `Execute` got them) and
+  worded failures like `$.city: required: property is missing`. v0.6: the
+  tool carries `ValidateInput` (new `types.Tool` field) set to the Ajv-worded
+  validator TS `resolveSerializableTools` attaches, so the tool error reads
+  like TS (`data is missing required property "city", data has unexpected
+  property "town"`, wrapped as `InvalidToolInputError` with a
+  `TypeValidationError` cause). Like TS Ajv (no `useDefaults`), it fills no
+  defaults: a missing required property with a schema default fails, and
+  `Execute` gets the input as the model sent it. Provider tools and defs
+  with `HasOwnValidator` are not validated there (TS `jsonSchema()` without
+  a validator). `Parameters` stays the map, and the exported
+  `ValidateSerializableToolInput` still fills defaults and keeps the
+  `workflow: invalid input for ...` prefix, but it validates the JSON form of the defaulted input
+  (what encoding/json makes of it) with Ajv's keyword semantics and error
+  wording: its error text after `workflow: invalid input for <tool>: ` is
+  Ajv's, one issue per violation joined by `, ` (v0.5.2 printed the first
+  violation only, in its own wording); see
+  `#workflow-serializable-input-json-form`. A definition with `Type: "provider"` and no `ID` (rebuilt
+  as a function tool) also passes `ValidateInput` unvalidated, as TS skips
+  validation for every provider definition. Schema `pattern` and `patternProperties` keys are matched with JavaScript u-mode semantics like Ajv: `\s` / `\S` include the Unicode spaces and `\v`, `.` does not match `\r`, U+2028 or U+2029, and `\uXXXX` / `\u{...}` escapes are code points.
+- **Am I affected?** Callers of `ResolveSerializableTools` that match tool
+  error text, rely on schema defaults reaching `Execute`, or rely on core
+  rejecting input for `HasOwnValidator` or provider defs.
+- **What to do:** no action unless one of those applies. Match the Ajv text
+  or use `errors.As` with `*ai.InvalidToolInputError`; apply defaults in the
+  tool, or call `workflow.ValidateSerializableToolInput` yourself in
+  `Execute`.
+- **Kind:** silent behavior change
+
+#### WorkflowAgent client tool results carry no provider metadata {#workflow-client-tool-result-metadata}
+
+- **What changed:** v0.5 `WorkflowAgent` (both modes) copied a client tool
+  call's provider metadata onto its result: the step `Content` tool-result /
+  tool-error `ProviderMetadata`, `ToolResults[i].ProviderMetadata` and the
+  next prompt's tool-result `ProviderOptions`. v0.6 leaves them empty for
+  client (not provider-executed) tools, as TS WorkflowAgent `executeTool`
+  builds results without `providerOptions`. The tool call keeps its
+  metadata, and `GenerateText` / `StreamText` still copy it, as TS core.
+- **Am I affected?** Code that reads those fields on results of a
+  `WorkflowAgent` run.
+- **What to do:** no action unless you read them; read the tool call's
+  `ProviderMetadata` instead.
+- **Kind:** silent behavior change
+
+#### WorkflowAgent stream runs tool input callbacks after the model step {#workflow-stream-tool-input-callbacks}
+
+- **What changed:** under `WorkflowAgent.Stream` / `StreamWithOptions`,
+  `Tool.OnInputStart`, `OnInputDelta` and `OnInputAvailable` fire after the
+  step's model stream ended, in arrival order, before approvals and tool
+  execution, and only for calls whose stream had a `tool-input-start`
+  (`OnInputAvailable` is skipped for an invalid call), as TS WorkflowAgent
+  replays its recorded tool input lifecycle
+  (`invokeToolInputLifecycleCallbacks`). v0.5 fired them while the stream was
+  read. The UI and full-stream chunks keep their timing, and plain
+  `StreamText` is unchanged. The callbacks' `Messages` are
+  the step's model prompt with the system message first (TS
+  `stepInputMessages`); v0.5 gave the step's input messages without the
+  system message (see
+  [WorkflowAgent tool input callbacks](#workflow-input-callbacks-conversation-prompt)).
+- **Am I affected?** Tool input callbacks under `WorkflowAgent.Stream` that
+  rely on running mid-stream, or on `OnInputAvailable` for calls streamed
+  without a `tool-input-start`.
+- **What to do:** no action unless a callback relied on that timing.
+- **Kind:** silent behavior change
+
+#### WorkflowAgent tools see the conversation prompt {#workflow-tool-messages-conversation-prompt}
+
+- **What changed:** under `WorkflowAgent` (both modes),
+  `ToolExecutionOptions.Messages` and the approval function's messages are
+  the step's model prompt (the instructions as a system message first) plus
+  the step's assistant message, and `OnToolExecutionStart` /
+  `OnToolExecutionEnd` `Messages` are that prompt without the assistant
+  message, as TS WorkflowAgent `executeToolWithCallbacks(iterMessages)` /
+  `getToolCallbackMessages`. v0.5 passed the step's input messages
+  (`[user]`), as `GenerateText` / `StreamText` still do.
+- **Am I affected?** WorkflowAgent tools or approval functions that index
+  into `Messages` (for example `Messages[0]` as the user message), and
+  tool execution callbacks that count messages.
+- **What to do:** no action unless you index into `Messages`; find messages
+  by role instead.
+- **Kind:** silent behavior change
+
+#### WorkflowAgent tool input callbacks get the conversation prompt {#workflow-input-callbacks-conversation-prompt}
+
+- **What changed:** v0.5 `WorkflowAgent` (both modes) passed the step
+  messages (no system message) to `Tool.OnInputStart`, `OnInputDelta` and
+  `OnInputAvailable`. v0.6 passes the step's conversation prompt, system
+  message first, as the tool start event gets, as TS WorkflowAgent
+  `invokeToolInputLifecycleCallbacks({messages: stepInputMessages})`.
+  `GenerateText`, `StreamText` and `ToolLoopAgent` are unchanged.
+- **Am I affected?** `types.Tool.OnInputStart`, `OnInputDelta`,
+  `OnInputAvailable` reading `Messages` under `WorkflowAgent.Generate` or
+  `WorkflowAgent.Stream` with instructions.
+- **What to do:** no action unless you index into `Messages`; skip a leading
+  `RoleSystem` message.
+- **Kind:** silent behavior change
+
+#### WorkflowAgent empty provider results carry no provider metadata {#workflow-empty-provider-result-metadata}
+
+- **What changed:** when a provider-executed tool call gets no result from
+  the stream, `WorkflowAgent` answers it with an empty text result (as TS
+  does). v0.5 copied the call's provider metadata onto that result, so the
+  step content, the stream's tool-result part and the tool message sent
+  back to the model carried it as `providerOptions`. v0.6 sends it without
+  metadata, as TS `resolveProviderToolResult`.
+- **Am I affected?** `WorkflowAgent` runs with provider-executed tools
+  (`types.Tool.ProviderExecuted`) whose results can be missing, if you read
+  `ProviderMetadata` on those results or depend on it in the next request.
+- **What to do:** no action unless you relied on the copied metadata.
+- **Kind:** silent behavior change
+
+### Approval continuations use the server tool's metadata {#approval-continuation-server-tool-metadata}
+
+- **What changed:** v0.5 validated an approved tool call from message history with the `ToolMetadata`, `Dynamic` and `Title` the history carried. v0.6 replaces them with the current server tool's `Metadata`, `Type == "dynamic"` and `Title` before signature verification, input refinement and the `ToolApproval` policy (TS `857ca45151`): history can no longer add, remove or forge them. A tool that no longer exists gets none.
+- **Am I affected?** `ToolApproval` policies or `RefineToolInput` functions that read `ToolCall.ToolMetadata`, `ToolCall.Dynamic` or `ToolCall.Title` on a resumed approval; `ValidateApprovedToolApprovals` callers that set those fields on `CollectedToolApproval.ToolCall`.
+- **What to do:** No action unless you relied on history-supplied metadata. Put the metadata on the tool (`types.Tool{Metadata: ..., Title: ..., Type: types.ToolTypeDynamic}`).
+- **Kind:** silent behavior change
+
+### An empty approval reason is kept {#empty-approval-reason}
+
+- **What changed:** v0.5 treated an empty `Reason` on `types.ToolApprovalResponseContent` and on an execution-denied `types.ToolResultOutput` as absent, so providers sent their default denial text (`Tool call execution denied.`). v0.6 keeps an empty reason that was given, as TS `reason ?? default`: JSON `"reason": ""` decodes with the new `ReasonSet`, a policy `Reason` pointing to `""` sets it, a UI approval with `reason: ""` keeps it, and every provider converter (OpenAI chat and Responses, the OpenAI-compatible family, Anthropic, Bedrock, Google and Interactions, Perplexity, DeepSeek, xAI, Open Responses, Gateway) sends `""`. JSON encoding writes `"reason": ""` for such a reason; telemetry omits an absent reason (`{"denied":true}`) and keeps a given empty one.
+- **Am I affected?** Approval responses or UI messages with `"reason": ""`; `ToolApproval` functions returning `Reason` pointing to `""`; code comparing the marshaled JSON of these parts or the telemetry `response` of denied tools.
+- **What to do:** No action unless you want the default text for an empty reason: send no reason (omit the key, or `Reason: nil` in the policy result).
+- **Kind:** wire/protocol change
+
+### ExperimentalDecide checks the model's specification version {#decide-model-version}
+
+- **What changed:** A decision model whose `SpecificationVersion()` is not `"v4"` now fails with `*ai.UnsupportedModelVersionError` before any call (TS `resolveDecisionModel`). Built-in decision models report `v4`.
+- **Am I affected?** A custom `provider.DecisionModel` / `EvaluationModel` that returns another version.
+- **What to do:** Return `"v4"` from `SpecificationVersion()`.
+- **Kind:** silent behavior change
+
+### ToolLoopAgent checks the prompt after the call options and PrepareCall {#agent-prompt-after-prepare-call}
+
+- **What changed:** v0.5 `ToolLoopAgent.Generate` / `Stream` rejected a call without a prompt before validating `CallOptions` or running `PrepareCall`. v0.6 follows TS: call options first, then `PrepareCall`, then the prompt of the prepared call. A `PrepareCall` that sets `Messages` makes a prompt-less call valid, and invalid call options are reported before a missing prompt. The error types are unchanged (`*InvalidPromptError` with the `*ValidationError` cause).
+- **Am I affected?** Calls to `Generate` / `Stream` with no prompt that expect the prompt error although a `PrepareCall` supplies messages, or tests of the error order with invalid `CallOptions`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### The agent loop lists invalid tool call errors first {#agent-invalid-tool-errors-first}
+
+- **What changed:** As in GenerateText ([details](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx#generate-text-invalid-tool-errors-first)), `GenerateAgent`, `Execute`, `ExecuteWithMessages` and WorkflowAgent `Generate` now list invalid-call tool errors before the executed tool results in `StepResult.Content` (TS generateText and TS WorkflowAgent's generate mode).
+- **Am I affected?** Code that reads tool parts of `AgentResult.Steps[i].Content` by position.
+- **What to do:** Match parts by `ToolCallID`.
+- **Kind:** silent behavior change
+
+### The agent loop keeps the user-approval reason {#agent-user-approval-reason}
+
+- **What changed:** The `ToolLoopAgent` result loop (`GenerateAgent`, `Execute`, `ExecuteWithMessages`, WorkflowAgent `Generate`) dropped the reason of a `ToolApprovalResult{Status: ToolApprovalStatusUserApproval, Reason: ...}`. v0.6 puts it on `types.ToolApprovalRequestContent.Reason` in the step content and the assistant response message, as TS does.
+- **Am I affected?** Code that reads `ToolApprovalRequestContent.Reason` from `AgentResult.Steps[i].Content` or response messages and expects it empty.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### The agent loop parses JSON output from the provider's structured output text {#agent-structured-output-text}
+
+- **What changed:** `GenerateAgent` / `Execute` parsed `AgentConfig.Output` from the final step's text. v0.6 parses a JSON output from the last model response's `StructuredOutputText` when the provider sets it (OpenAI Responses final answer), as TS generateText and `ai.GenerateText` do; `AgentResult.Text` is unchanged. WorkflowAgent `Generate` still parses the step text, as TS WorkflowAgent does.
+- **Am I affected?** `AgentConfig.Output` / `AgentGenerateOptions.Output` with an object, array, choice or JSON output and a provider that reports `GenerateResult.StructuredOutputText`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### WorkflowAgent approval resume error text {#workflow-approval-error-text}
+
+- **What changed:** A failing approved tool was answered with `err.Error()`. v0.6 sends `"Error: <message>"`, a failed revalidation the named error (`"AI_InvalidToolInputError: ..."`) and a missing or forged signature `"AI_InvalidToolApprovalSignatureError: Tool approval signature verification failed ..."`, in the model prompt and the streamed tool output, as TS `getErrorMessage(error)` (error.toString()). `InvalidToolApprovalSignatureError` gains `ErrorName()`.
+- **Am I affected?** Code matching the error-text tool result or `tool-output-available` output of a resumed approval in `workflow.WorkflowAgent`.
+- **What to do:** No action unless you match that text; match the suffix.
+- **Kind:** error text only
+
+### WorkflowAgent resumes approvals of tools whose approval is a function literal {#workflow-resume-literal-approval}
+
+- **What changed:** when a `workflow.WorkflowAgent` run resumes with an approved tool call, it checks that the tool declares an approval setting (`Tool.ToolApproval` or `Tool.NeedsApproval`). A setting given as an unnamed function literal (`func(ctx context.Context, input map[string]interface{}) bool { ... }`, or the form with `types.ToolNeedsApprovalOptions`) did not count, so the approved call was answered with `Tool "<name>" does not require approval` and never ran. v0.6 treats such a literal like the named function types, as `GenerateText` does; a legacy approval literal also receives the callback messages.
+- **Am I affected?** `WorkflowAgent` tools whose `NeedsApproval` or `ToolApproval` is a function literal not converted to a named type, and code that matched the `does not require approval` result for them.
+- **What to do:** No action. Approved resumes of these tools now run the tool.
+- **Kind:** silent behavior change
+
+### WorkflowAgent returns step errors without the step prefix {#workflow-agent-errors-unwrapped}
+
+- **What changed:** A `WorkflowAgent` run returned its model, approval or abort error wrapped as `step N failed: <error>`. v0.6 returns the error itself, as TS workflow-agent.ts; `Execute` and `GenerateAgent` of the legacy agent keep the prefix.
+- **Am I affected?** String matching on `step ` / `failed:` in `WorkflowAgent` errors.
+- **What to do:** Use `errors.As` / `errors.Is` on the returned error.
+- **Kind:** error text only
+
+### LangSmithDeploymentTransport follows the TS LangGraph client {#langsmith-transport-ts-client}
+
+- **What changed:** `LangSmithDeploymentTransport` sent no `x-api-key` without `APIKey`, failed on an empty URL, trimmed every trailing slash, never retried, truncated HTTP error bodies and ignored `__interrupt__: null`. v0.6 matches langgraph-sdk 1.14.0: `x-api-key` from `LANGGRAPH_API_KEY` / `LANGSMITH_API_KEY` / `LANGCHAIN_API_KEY` (trimmed, one quote pair removed), an empty URL is `http://localhost:8123`, one trailing slash is trimmed, a connection failure is retried up to 4 times and then is a `*LangGraphConnectionError`, non-2xx is a `*LangGraphHTTPError` (`HTTP <status>: <body>`), a non-event-stream response fails, and `__interrupt__: null` is a `*GraphInterruptError`. Also: the request goes to the URL's WHATWG serialization (`new URL(url + '/runs/stream')`: host lowercased, dot segments resolved, path percent-encoded), and a URL that does not parse (for example one without a scheme) fails with `Invalid URL` before any request instead of a `*LangGraphConnectionError`. Also: the run stream body matches RemoteGraph. `config.recursion_limit` is 25, messages carry no `type` key (the type travels as `role`), and keys follow TS order. A configured `Accept` header is sent as given. A 204 or 205 response fails with `Expected response body from stream endpoint`.
+- **Am I affected?** `LangSmithDeploymentTransportOptions`, `HTTP <code>:` matching, those environment variables set in the process.
+- **What to do:** Set `APIKey` explicitly if the environment variables hold other keys; match the new error types with `errors.As`.
+- **Kind:** wire/protocol change
+
+### Struct-literal WorkflowAgent stream has no 20-step default {#workflow-literal-stream-steps}
+
+- **What changed:** A `WorkflowAgent` built as a struct literal with no `StopWhen` stopped `Stream` after 20 steps. v0.6 streams without a step limit, as TS workflow-agent.ts; generate keeps the 20-step default.
+- **Am I affected?** Struct-literal `WorkflowAgent` values without `StopWhen` used with `Stream`.
+- **What to do:** Set `StopWhen` if you relied on the limit.
+- **Kind:** silent behavior change
+
+### WorkflowAgent stream skips OnStepEnd for a paused step {#workflow-stream-paused-step-end}
+
+- **What changed:** In `StreamWithOptions`, `OnStepEnd` / `OnStepFinish` ran for the step that stops the run on a client-side tool (no `Execute`) or a tool approval. v0.6 skips it there in stream mode, as TS workflow-agent.ts; generate mode still calls it, and telemetry still records the step end. Only a step that really pauses is skipped (TS paused tool calls): a user-approval request, a provider-executed approval request, or a valid call to a tool without `Execute` that was not denied. A step whose approvals were decided automatically (approved or denied), a denied tool without `Execute` and an invalid tool call keep `OnStepEnd`, since the run continues.
+- **Am I affected?** WorkflowAgent stream callers counting `OnStepEnd` calls or reading the paused step from it.
+- **What to do:** Read the paused step from the stream result's `Steps()` or from `OnEnd`.
+- **Kind:** silent behavior change
+
+### WorkflowAgent OnAbort gets full step results {#workflow-onabort-full-steps}
+
+- **What changed:** When a `WorkflowAgent` run was cancelled after one or more steps finished, `OnAbort` (and the abort telemetry) received those steps without content, sources, provider metadata, request, response, performance data, steering messages or contexts. v0.6 passes the full `types.StepResult` of each finished step, as TS `onAbort({steps})` receives the finished `StepResult`s.
+- **Am I affected?** `OnAbort` callbacks of a `workflow.WorkflowAgent` that read the steps.
+- **What to do:** No action; the fields are now filled.
+- **Kind:** silent behavior change
+
+
+### Approval requests of automatically denied tool calls are not signed {#automatic-denial-unsigned}
+
+- **What changed:** With `ExperimentalToolApprovalSecret`, an approval request
+  for a tool call that the approval policy denied automatically (status
+  `denied`) carries no `Signature`. An approved response to such a request
+  fails with `InvalidToolApprovalSignatureError` ("missing signature"), so a
+  client cannot turn an automatic denial into an execution. Requests for
+  `user-approval` and `approved` calls are signed as before. TS 63593a7f6a
+  (security).
+- **Am I affected?** Clients that replay approval requests of automatically
+  denied calls, or tests that expect every approval request to be signed.
+- **What to do:** No action. Signatures issued earlier stay valid until you
+  rotate the secret.
+- **Kind:** wire/protocol change
+
+
+### Approval replays ignore in-place edits by validators {#approval-replay-in-place-edits}
+
+- **What changed:** When a signed approval is replayed, the tool input is
+  revalidated on a snapshot: a `ValidateInput` or
+  `ExperimentalRefineToolInput` function that edits its input map in place no
+  longer changes what was approved, and such a replay is reported as an
+  invalid approval ("Approved tool input does not match the validated schema
+  output."). TS 3c09e0011c (security).
+- **Am I affected?** Validators or refiners that mutate the input map instead
+  of returning a new one.
+- **What to do:** Return the refined input from `ExperimentalRefineToolInput`
+  instead of editing the map you receive.
+- **Kind:** silent behavior change
+
+
+### WorkflowAgent PrepareStep overrides apply to one step {#workflow-preparestep-one-step}
+
+- **What changed:** In `WorkflowAgent`, the model, tool choice, active tools,
+  generation settings and headers a `PrepareStep` returns apply to that step
+  only, as in core; headers it returns merge over the call's headers. Tool
+  `Execute`, approval functions and tool callbacks get the core conversation:
+  they no longer see the system message or the assistant message of the
+  current step. `WorkflowAgent` also takes `ToolApproval` and `ToolOrder`, and
+  server tool fields survive a resume. TS ec23d2d15c, f6809e38ef, 2559173ea7,
+  b9f6c82f0e, 7655f47e91, b3588dc10b, c591e12cfe.
+- **Am I affected?** `WorkflowAgent` `PrepareStep` functions that return an
+  override once and expect it to stick, or tools that read the system message
+  from `ToolExecutionOptions.Messages`.
+- **What to do:** Return the override from every `PrepareStep` call that
+  needs it.
+- **Kind:** silent behavior change
+
+
+### WorkflowAgent timeouts are validated before the first model call {#workflow-timeout-validation}
+
+- **What changed:** A negative `PerStep`, `FirstChunk` or `PerChunk` timeout,
+  or any value above 2147483647 ms, returns an `InvalidArgumentError` before
+  the first model call; a `Total` of zero or less ends the run as timed out
+  (`TimeoutError`) before any model call. TS f1de9cb61f.
+- **Am I affected?** `WorkflowAgent` callers that pass out-of-range timeouts.
+- **What to do:** Pass timeouts between 0 and 2147483647 ms.
+- **Kind:** silent behavior change
+
+
+### WorkflowAgent port details {#workflow-port1-details}
+
+- **What changed:** `WorkflowAgent.Generate` with the default step limit logs
+  the "default stopWhen condition" warning when the limit stops the loop
+  (TS f43ee39373). An approved tool call resumed with
+  `ExperimentalRefineToolInput` runs with the refined input; it was rejected
+  as not matching (TS 9307549d51). `Tool.OnInputAvailable` fires for a tool
+  call the provider sends without streaming its input (TS 453d8804a7).
+- **Am I affected?** Code that counts warnings, or relied on the rejection of
+  refined approved calls.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### WorkflowAgent PrepareStep instructions and approval resumes follow streamText {#workflow-preparestep-instructions}
+
+- **What changed:** three `WorkflowAgent` fixes (TS
+  workflow-agent-prepare-step and tool-approval tests). Instruction messages
+  a `PrepareStep` returns now apply to every later streamed step (the
+  persisted `System` text was kept beside them and the messages were dropped
+  on the next step). In `Generate`, a `PrepareStep`'s `ProviderOptions` merge
+  into the call's provider options instead of replacing them, as `Stream`
+  and TS `mergeObjects` do. The stream result's `ResponseMessages()` starts
+  with the tool message of resumed approvals, as `Generate` does.
+- **Am I affected?** `WorkflowAgent` with a `PrepareStep` that returns
+  `InstructionMessages` or `ProviderOptions`, or code reading
+  `ResponseMessages()` of a resumed stream.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### WorkflowAgent approval-resume callbacks and finish reason {#workflowagent-approval-resume-callbacks-finish}
+
+- **What changed:** a resumed approved tool's `Execute`,
+  `OnToolExecutionStart` and `OnToolExecutionEnd` get the conversation
+  without system messages, as TS `getToolCallbackMessages`; v0.5 passed the
+  raw conversation. `WorkflowStreamResult.FinishReason()` is `other` when
+  the run recorded no finish reason (a model stream cut before its finish
+  chunk), TS `lastStep?.finishReason ?? 'other'`. New
+  `WorkflowStreamResult.Messages()` returns the whole conversation.
+- **Am I affected?** Workflow tools or callbacks that read system messages
+  on an approval resume, or code that checks `FinishReason() == ""`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### An aborted WorkflowAgent UI stream ends with finish-step and finish {#workflow-abort-ui-finish}
+
+- **What changed:** when a `WorkflowAgent` stream is cancelled after its
+  first step started, its UI message stream (`ai.ToUIMessageStream` over
+  `res.Stream()`, `res.ToUIMessageStream`, `ai.CreateUIMessageStream`,
+  `ai.CreateUIMessageStreamResponse[WithInit]`,
+  `ai.PipeUIMessageStreamToResponse[WithInit]`,
+  `res.ToUIMessageStreamResponse` and `res.PipeUIMessageStreamToResponse`)
+  now ends with a `finish-step` part and a `finish` part without a finish
+  reason, as TS `closeOutput` writes after its step transform; v0.5 ended
+  it with an `abort` part. Details:
+  - Open text, reasoning and tool-input parts are not closed (TS does not
+    close them).
+  - A run cancelled between steps, or before its first chunk, ends with an
+    empty step (`start-step`, `finish-step`, `finish` after the earlier
+    `finish-step`).
+  - `SendFinish` set to false in the UI stream options leaves the `finish`
+    part out, as TS `sendFinish: false` does; `SendStart` false drops
+    `start` as for every run.
+  - The UI stream's `OnEnd` runs once with the `finish` as its end (outcome
+    completed, empty finish reason); its `OnError` is not called. The
+    agent's `OnAbort` runs once; its `OnError` and `OnEnd` do not.
+  - The full stream (`res.Stream()` read directly, `Chunks()`) still ends
+    with the `abort` chunk, and `res.Err()` returns the cancellation cause.
+    Cancelled before the first step, the call returns the cause with no
+    stream, as TS `stream()` rejects.
+  - Plain `ai.StreamText` UI streams still end with `abort`, as TS
+    `streamText` does.
+
+  UI parts, v0.5: `..., text-delta, {"type":"abort"}`. v0.6:
+  `..., text-delta, {"type":"finish-step"}, {"type":"finish"}`.
+- **Am I affected?** UI clients or handlers that treat an `abort` part as
+  the sign that a `WorkflowAgent` run was cancelled, or that read
+  `finishReason` from its last `finish` part.
+- **What to do:** ask the stream result, not the last UI part:
+
+  ```go
+  // v0.5: for c := range uiChunks { if c["type"] == "abort" { aborted = true } }
+  // v0.6: the UI stream ends with finish-step and finish either way.
+  for range uiChunks {
+  }
+  if err := res.Err(); err != nil && errors.Is(err, context.Cause(ctx)) {
+  	aborted = true
+  }
+  ```
+
+- **Kind:** wire/protocol change
+
+### A panicking approval or policy function denies the tool call {#approval-function-panic-denies}
+
+- **What changed:** when a function you supply to decide a tool approval
+  panics, the SDK recovers and treats the call as denied, with the panic
+  value in the reason. This covers `ToolApproval` in every form (the
+  call-level function, a per-tool entry, a tool's own approval or
+  `NeedsApproval` function, also through `WorkflowAgent`), the functions
+  wrapped by `policy.Shadow` and `policy.WrapMCPTools` (a panic denies and
+  does not take the fallback), a `PolicyClient.Evaluate` behind
+  `policy.OPAPolicy` / `NewOPAPolicy` (denied, reason `policy evaluation
+  panicked: ...`) and `OPACapabilityMiddleware` (no tool is offered to the
+  model), code mode `OnApprovalRequired` and needs-approval
+  functions (a `*codemode.ToolApprovalDeniedError`) and the agent
+  `ToolApprover`. v0.5 let the panic through: `GenerateText` re-panicked
+  and `StreamText` crashed the process. In `policy.Shadow` audit mode the
+  decision event reports the denial and the tool keeps its effective
+  approval, as for any other denial.
+
+  A `ToolApproval` or `NeedsApproval` function, a function wrapped by
+  `policy.Shadow` or `policy.WrapMCPTools`, or a `PolicyClient.Evaluate`
+  that ends its goroutine with `runtime.Goexit` (`t.FailNow` in a test) is a
+  denial on every route, as a panic is (reason: `tool "deploy": approval
+  function ended its goroutine without returning`). v0.5 let `GenerateText`
+  lose the caller's goroutine and `StreamText` fail the whole stream. In code
+  mode a `runtime.Goexit` in the approval callback or needs-approval function
+  fails the tool call (`host tool ended its goroutine (runtime.Goexit)`) and
+  the tool does not run. The agent `ToolApprover` runs on the goroutine that
+  called `Execute`, so a `runtime.Goexit` in it ends that goroutine, as in any
+  Go program.
+
+  The SDK runs a function you supply for `ToolApproval` or `NeedsApproval`
+  on a goroutine it starts for that call (one per call of the function, none
+  for a static status such as `true` or `"approved"`), and waits for the
+  function or for the context of the call. Code in the function that depends
+  on goroutine identity (a goroutine-local lock owner,
+  `runtime.LockOSThread`) must not. A context that ends first ends the call
+  with the cause of that context, the tool does not run, and whatever the
+  function answers later is ignored.
+
+  ```text
+  v0.5: panic: boom   (GenerateText re-panics; StreamText ends the process)
+  v0.6: tool call denied, reason: tool "deploy": approval function panicked: boom
+        (agent ToolApprover: tool "deploy": ToolApprover panicked: boom)
+  ```
+
+- **Am I affected?** Code that relied on a panic in an approval or policy
+  function stopping the run, or that recovered it around `GenerateText`.
+- **What to do:** no action for most callers. Return an error or a denial
+  yourself if you need a specific reason; read the denial reason to detect
+  a panic or a `Goexit`. Do not rely on the goroutine an approval function
+  runs on.
+- **Kind:** silent behavior change
+
+### A tool does not run when the call's context ended while the approval function answered {#approval-answer-after-context-done}
+
+- **What changed:** when a function you supply to decide a tool approval
+  (`ToolApproval` in every form, a tool's own approval or `NeedsApproval`
+  function, the agent `ToolApprover`, the code mode approval callback or
+  needs-approval function) returns after a context of the call has ended, the
+  tool does not run, whatever the function answered (approved, denied, needs
+  approval or not). A context of the call is the one you passed to
+  `StreamText`, `GenerateText`, `ToolLoopAgent.Execute*` or the code mode run,
+  and every context the SDK derived from it (the telemetry root, the total and
+  step timeouts). The call ends with `context.Cause` of the context that is
+  done (code mode: the aborted error), the same error a context that ends
+  during the wait gives. v0.5 read only the innermost derived context again, so
+  a function that waited on your own context and answered "approved" the moment
+  it ended could still get one tool run, because Go closes a parent's `Done`
+  channel before it cancels the contexts derived from it. A panic of the
+  function stays a denial, and a `runtime.Goexit` keeps the outcome described
+  in the entry above. A call that has no function to ask (a static
+  status) is unchanged: its tool runs with the context it was given, as in TS.
+  The agent `ToolApprover` that has no context keeps its denial for a deny or
+  a panic; only an approving answer after a done context becomes the context
+  error. A context above the one you passed in, which the SDK never saw (a
+  parent of your own request context), is not checked.
+- **Am I affected?** Approval functions that wait on a context and approve
+  when it ends, and code that counted such a tool run.
+- **What to do:** nothing; check the context error the call returns.
+- **Kind:** silent behavior change
+
+### A deprecated per-call tool callback is ignored when a stable one is set {#agent-deprecated-per-call-tool-callbacks}
+
+- **What changed:** on `ToolLoopAgent` calls, `AgentGenerateOptions.OnToolCallStart` / `OnToolCallFinish` (deprecated) no longer fire when `OnToolExecutionStart` / `OnToolExecutionEnd` (or its deprecated settings alias) is set on the agent settings or the call; v0.5 fired both, the settings callback first. TS reads `onToolExecutionStart ?? experimental_onToolCallStart`. With no stable callback at either level the deprecated per-call callback still runs.
+- **Am I affected?** a deprecated per-call callback together with a stable one at the other level.
+- **What to do:** move the per-call callback to `OnToolExecutionStart` / `OnToolExecutionEnd`.
+- **Kind:** silent behavior change
+
+### Messages and content parts decode from JSON {#message-json-decode}
+
+- **What changed:** `json.Unmarshal` into `types.Message`, `harness.HistoryMessage`, `harness.Prompt{Message: ...}`, `types.ToolCallContent` and `types.ImageContentBlock` failed (the content parts are interfaces). They now decode what `json.Marshal` writes, and a message's `content` may also be a plain string. `json.Unmarshal` of a `types.ToolApprovalResponseContent` now fills `ToolCall`, `ToolCallID` (from `toolCall.toolCallId`) and `ProviderExecutedSet` (for an explicit `providerExecuted: false`); they were left empty. Encoded output is unchanged.
+- **Am I affected?** Code that stores messages, harness history or approval responses as JSON and reads them back, or that worked around the decode error.
+- **What to do:** No action; drop your own decode workaround if you had one.
+- **Kind:** silent behavior change
+
+### Tool approval requests keep their tool call across a JSON round trip {#tool-approval-request-json-round-trip}
+
+- **What changed:** `json.Unmarshal` of a `ToolApprovalRequestContent` reads the TS `toolCall` object (`toolCallId`, `toolName`, `title`, `input`, `providerExecuted`, `providerMetadata`, ...) that `json.Marshal` writes; v0.5 decoded it with the `types.ToolCall` field tags, so the tool call ID and input were lost (persisted workflow state, for example). The legacy `id` / `arguments` keys still decode.
+- **Am I affected?** code that stores approval requests as JSON and relied on the decoded tool call being empty.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### An empty or whitespace approval secret is an error {#approval-secret-empty-or-blank}
+
+- **What changed:** this is a security fix. In v0.5.0 to v0.5.3 an `ExperimentalToolApprovalSecret` that was set but empty (`[]byte{}`) signed and verified approvals with a zero-length HMAC key, which anyone can compute, and a whitespace-only secret was used as a key as it was. TS rejects a zero-length key. v0.6 refuses both: `ai.SignToolApproval` and `ai.VerifyToolApprovalSignature` return the error `tool approval secret must not be empty or whitespace only`, an approval request carries no signature, and resuming an approval fails with an `InvalidToolApprovalSignatureError` (reason `missing signature`). A nil secret and an empty one still turn signing off. A whitespace-only secret also fails the call at its start, before any model request: `GenerateText`, `StreamText`, `ToolLoopAgent.Generate`, `GenerateAgent` and `Stream`, and `WorkflowAgent.Generate` and `Stream` return `ExperimentalToolApprovalSecret: tool approval secret must not be empty or whitespace only`, whether the secret is set on the agent, per call or by a `PrepareCall` or `PrepareStep` override. Signatures made under a valid secret are byte-identical to v0.5.3.
+- **Am I affected?** Code that sets `ExperimentalToolApprovalSecret` from configuration that can be unset or blank (an empty environment variable read into a non-nil slice), or to a whitespace string. A whitespace-only secret fails the call at once; an empty one no longer signs.
+- **What to do:** Pass a secret of at least 32 random bytes, or nil to turn signing off. Check the secret when your service starts. See the [security advisory](../security/ADVISORY-Approval-Signature-Empty-Secret.md).
+- **Kind:** silent behavior change
+
+### An agent with ToolApprovalRequired and no ToolApprover denies the call (security) {#agent-tool-approval-required-needs-approver}
+
+- **What changed:** this is a security fix. In v0.5.0 to v0.5.3 `agent.AgentConfig{ToolApprovalRequired: true}` asked the approver only when `ToolApprover` was set, so without one every tool ran. v0.6 denies the call with the reason `tool "<name>": ToolApprovalRequired is set but ToolApprover is nil`. A tool whose own approval rules decide the call is not affected. A `ToolApprover` that panics denies the call.
+
+  ```text
+  AgentConfig{ToolApprovalRequired: true}   // no ToolApprover
+  v0.5.x: the tool runs
+  v0.6:   the tool is denied
+  ```
+- **Am I affected?** Agents with `ToolApprovalRequired: true` and no `ToolApprover`. Calls that ran are now denied.
+- **What to do:** Set `ToolApprover`, or set `ToolApprovalRequired: false` if you want every tool to run. See the [security advisory](../security/ADVISORY-Agent-Tool-Approval-Required-Without-Approver.md).
+- **Kind:** silent behavior change
+
+### A nil, typed nil or empty per-call override keeps the agent value {#per-call-override-unset-keeps-agent-value}
+
+- **What changed:** a per-call value that is unset no longer replaces the value of the agent or workflow agent. Unset means nil, a nil map, a nil pointer or slice held in an interface, and an empty `ExperimentalToolApprovalSecret`. It applies to `ToolApproval`, `ExperimentalSandbox`, `RuntimeContext` and `ExperimentalToolApprovalSecret` in `agent.Agent`, `workflow.WorkflowAgent` (generate and stream) and the `PrepareCall` and `PrepareStep` results. A typed nil `Model`, `RuntimeContext` or `ExperimentalSandbox` in a `PrepareStep` result keeps the step's own value too (a nil model used to replace it and panic in the step), and so does the runtime context of the tool approval. TS keeps the agent value for `undefined` with `??`. v0.5.x replaced it: a nil-map `ToolApproval` cleared the agent's approval rules, a typed nil sandbox replaced the agent's sandbox and an empty secret turned approval signing into signing with an empty key.
+
+  To clear the approval rules for one call on purpose, pass an empty non-nil value (`map[string]interface{}{}`). A nil map no longer clears them.
+- **Am I affected?** Calls that pass a nil map or a typed nil as `ToolApproval`, `ExperimentalSandbox` or `RuntimeContext` to override the agent, usually by accident.
+- **What to do:** Pass the value you want, or an empty non-nil map to clear approval rules for the call.
+- **Kind:** silent behavior change

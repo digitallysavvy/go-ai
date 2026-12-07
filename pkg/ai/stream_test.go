@@ -626,7 +626,7 @@ func TestStreamText_OnChunkCallback(t *testing.T) {
 
 	var mu sync.Mutex
 	chunkCallbackCount := 0
-	_, err := StreamText(context.Background(), StreamTextOptions{
+	res, err := StreamText(context.Background(), StreamTextOptions{
 		Model:  model,
 		Prompt: "Hello",
 		OnChunk: func(chunk provider.StreamChunk) {
@@ -640,8 +640,10 @@ func TestStreamText_OnChunkCallback(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Wait for stream processing
-	time.Sleep(100 * time.Millisecond)
+	// Reading the stream to its end is the synchronization point.
+	if _, err := res.ReadAll(); err != nil {
+		t.Fatalf("ReadAll: %v", err)
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -785,6 +787,7 @@ func TestStreamText_OnFinishCallback(t *testing.T) {
 	finishCalled := false
 	var capturedResult *StreamTextResult
 
+	finished := make(chan struct{})
 	_, err := StreamText(context.Background(), StreamTextOptions{
 		Model:  model,
 		Prompt: "Hello",
@@ -793,6 +796,7 @@ func TestStreamText_OnFinishCallback(t *testing.T) {
 			defer mu.Unlock()
 			finishCalled = true
 			capturedResult = result
+			close(finished)
 		},
 	})
 
@@ -800,8 +804,11 @@ func TestStreamText_OnFinishCallback(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Wait for stream processing
-	time.Sleep(100 * time.Millisecond)
+	select {
+	case <-finished:
+	case <-time.After(30 * time.Second): // hang net
+		t.Fatal("OnFinish was not called")
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -1220,8 +1227,16 @@ func TestStreamTextResult_StatusLifecycle(t *testing.T) {
 		mu.Unlock()
 	}
 
+	// The stream goroutine waits on gate until the Submitted assertion is made,
+	// so it cannot set Streaming first (DoStream runs inside that goroutine).
+	gate := make(chan struct{})
+	var openGate sync.Once
+	release := func() { openGate.Do(func() { close(gate) }) }
+	defer release()
+
 	model := &testutil.MockLanguageModel{
 		DoStreamFunc: func(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+			<-gate
 			return testutil.NewMockTextStream([]provider.StreamChunk{
 				{Type: provider.ChunkTypeText, Text: "hello"},
 				{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop},
@@ -1245,6 +1260,7 @@ func TestStreamTextResult_StatusLifecycle(t *testing.T) {
 	if result.Status() != StreamStatusSubmitted {
 		t.Errorf("expected Submitted immediately after StreamText, got %q", result.Status())
 	}
+	release()
 
 	// Wait for the goroutine to finish (poll rather than a fixed sleep,
 	// which flakes under -race with parallel package load).
@@ -1494,8 +1510,10 @@ func max(a, b int) int {
 	return b
 }
 
-// TestStreamTextToolExecutionOrderPreserved verifies that multiple tool call chunks
-// are executed in the order they were received from the stream.
+// TestStreamTextToolExecutionOrderPreserved verifies that with sequential
+// execution (ToolCallConcurrency 1) multiple tool call chunks are executed in
+// the order they were received from the stream. The default runs a step's
+// calls concurrently (TS #22135), so start order is not deterministic there.
 func TestStreamTextToolExecutionOrderPreserved(t *testing.T) {
 	t.Parallel()
 
@@ -1530,11 +1548,13 @@ func TestStreamTextToolExecutionOrderPreserved(t *testing.T) {
 
 	done := make(chan struct{})
 	maxSteps := 1
+	sequential := 1
 	_, err := StreamText(context.Background(), StreamTextOptions{
-		Model:    model,
-		Prompt:   "Run all tools",
-		Tools:    tools,
-		MaxSteps: &maxSteps,
+		Model:               model,
+		Prompt:              "Run all tools",
+		Tools:               tools,
+		MaxSteps:            &maxSteps,
+		ToolCallConcurrency: &sequential,
 		OnFinish: func(r *StreamTextResult) {
 			close(done)
 		},
@@ -1723,8 +1743,10 @@ func TestStreamText_ToolApprovalDeniedSkipsExecution(t *testing.T) {
 	done := make(chan struct{})
 	maxSteps := 1
 	var toolResults []types.ToolResult
+	var content []types.ContentPart
 	_, err := StreamText(context.Background(), StreamTextOptions{
 		Model:    model,
+		Prompt:   "hi",
 		Tools:    []types.Tool{tool},
 		MaxSteps: &maxSteps,
 		ToolApproval: map[string]types.ToolApprovalValue{
@@ -1732,6 +1754,7 @@ func TestStreamText_ToolApprovalDeniedSkipsExecution(t *testing.T) {
 		},
 		OnFinish: func(r *StreamTextResult) {
 			toolResults = r.ToolResults()
+			content = r.Content()
 			close(done)
 		},
 	})
@@ -1740,25 +1763,22 @@ func TestStreamText_ToolApprovalDeniedSkipsExecution(t *testing.T) {
 	}
 	<-done
 
-	if len(toolResults) != 1 {
-		t.Fatalf("expected 1 denied tool result, got %d", len(toolResults))
+	// TS toolResults holds tool-result parts only. An auto-denied call is a
+	// tool-approval-request + tool-approval-response pair in the content (the
+	// response carries no synthesized reason: TS leaves it undefined and each
+	// provider converter applies its own default denial text, audit row
+	// 58a2ad7 / G6).
+	if len(toolResults) != 0 {
+		t.Fatalf("expected no tool results, got %#v", toolResults)
 	}
-	if toolResults[0].ApprovalStatus != types.ToolApprovalStatusDenied {
-		t.Fatalf("expected denied approval status, got %s", toolResults[0].ApprovalStatus)
+	var resp *types.ToolApprovalResponseContent
+	for _, part := range content {
+		if r, ok := part.(types.ToolApprovalResponseContent); ok {
+			resp = &r
+		}
 	}
-	// No reason was supplied, so Go must leave it unset here (matching TS,
-	// which leaves `reason` undefined) rather than synthesize a default;
-	// each provider converter applies its own default denial text when it
-	// serializes the tool result (audit row 58a2ad7 / G6).
-	if toolResults[0].ApprovalReason != nil {
-		t.Fatalf("expected no synthesized denial reason, got %#v", *toolResults[0].ApprovalReason)
-	}
-	output, ok := toolResults[0].Result.(types.ToolResultOutput)
-	if !ok {
-		t.Fatalf("expected ToolResultOutput, got %T", toolResults[0].Result)
-	}
-	if output.Type != types.ToolResultOutputExecutionDenied || output.Reason != "" {
-		t.Fatalf("unexpected denied output: %#v", output)
+	if resp == nil || resp.Approved || resp.Reason != "" {
+		t.Fatalf("expected a denied approval response without reason, got %#v", resp)
 	}
 }
 
@@ -1790,6 +1810,7 @@ func TestStreamText_ToolApprovalEmitsTSApprovalChunks(t *testing.T) {
 	var chunks []provider.StreamChunk
 	_, err := StreamText(context.Background(), StreamTextOptions{
 		Model:                          model,
+		Prompt:                         "hi",
 		Tools:                          []types.Tool{tool},
 		MaxSteps:                       &maxSteps,
 		ExperimentalToolApprovalSecret: []byte{},
@@ -1823,12 +1844,9 @@ func TestStreamText_ToolApprovalEmitsTSApprovalChunks(t *testing.T) {
 	if approval.ApprovalID == "" || approval.ApprovalID == "call_1" {
 		t.Fatalf("approval id = %q, want generated id distinct from tool call id", approval.ApprovalID)
 	}
-	if approval.Signature == "" {
-		t.Fatal("expected signed approval request chunk")
-	}
-	valid, err := VerifyToolApprovalSignature([]byte{}, approval.Signature, approval.ApprovalID, approval.ToolCallID, approval.ToolCall.ToolName, approval.ToolCall.Arguments)
-	if err != nil || !valid {
-		t.Fatalf("signature valid = %v, err = %v", valid, err)
+	// Round 116: an empty secret never signs (see the generateText test).
+	if approval.Signature != "" {
+		t.Fatal("an empty secret must not sign the approval request chunk")
 	}
 }
 
@@ -2087,8 +2105,12 @@ func TestStreamText_UsesStepTextForContinuedPrompt(t *testing.T) {
 		t.Fatal("timed out waiting for stream completion")
 	}
 
-	if result.Text() != "firstseconddone" {
-		t.Fatalf("unexpected accumulated text: %q", result.Text())
+	// TS StreamTextResult.text is the final step's text.
+	if result.Text() != "done" {
+		t.Fatalf("unexpected final text: %q", result.Text())
+	}
+	if all, err := result.ReadAll(); err != nil || all != "firstseconddone" {
+		t.Fatalf("ReadAll (every step's text) = %q, %v", all, err)
 	}
 	var assistantTexts []string
 	for _, msg := range thirdPrompt {
@@ -2824,11 +2846,13 @@ func TestStreamTextAllowsIncompleteStreamWithPartialOutput(t *testing.T) {
 	}
 }
 
-// TestStreamText_PublishesEmptyStringPartialOutput ports TS's "stream null
-// and empty-string JSON partial outputs" case (audit row 84f5d1b / WG4): a
-// genuine first empty-string partial must be published, not suppressed by
-// comparing against the "nothing published yet" sentinel.
-func TestStreamText_PublishesEmptyStringPartialOutput(t *testing.T) {
+// TestStreamText_EmptyDeltaPublishesNoPartialOutput: TS streamText drops an
+// empty text delta without provider metadata before its output transform
+// (stream-text.ts 3145), so a stream whose only text is an empty delta
+// publishes no partial (recorded: TS partialOutputStream yields nothing, round
+// 85). The genuine empty-string partial of a JSON `""` text is covered by
+// TestR73StreamJSONOutputNullAndEmptyString.
+func TestStreamText_EmptyDeltaPublishesNoPartialOutput(t *testing.T) {
 	model := &testutil.MockLanguageModel{
 		DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
 			return testutil.NewMockTextStream([]provider.StreamChunk{
@@ -2850,13 +2874,8 @@ func TestStreamText_PublishesEmptyStringPartialOutput(t *testing.T) {
 		t.Fatalf("ReadAll() error = %v", err)
 	}
 
-	partial := result.PartialOutput()
-	s, ok := partial.(string)
-	if !ok {
-		t.Fatalf("PartialOutput() = %#v (%T), want the published empty string, not the unpublished zero value", partial, partial)
-	}
-	if s != "" {
-		t.Fatalf("PartialOutput() = %q, want empty string", s)
+	if partial := result.PartialOutput(); partial != nil {
+		t.Fatalf("PartialOutput() = %#v, want nil (TS publishes no partial)", partial)
 	}
 }
 
@@ -3548,6 +3567,7 @@ func TestStreamText_ToolApprovalPauseKeepsModelFinishReasonInUIStream(t *testing
 	}
 
 	result, err := StreamText(context.Background(), StreamTextOptions{
+		Prompt:   "hi",
 		Model:    model,
 		Tools:    []types.Tool{tool},
 		StopWhen: []StopCondition{IsStepCount(5)},

@@ -13,10 +13,11 @@ package llamaindex
 
 import (
 	"context"
-	"strings"
-	"unicode"
+	"errors"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // EngineResponse is the minimal Go analog of a LlamaIndex chat-engine
@@ -68,10 +69,11 @@ func ToUIMessageStream(ctx context.Context, stream <-chan EngineResponse, callba
 	out := make(chan ai.UIMessageChunk)
 	errs := make(chan error, 1)
 
-	go func() {
-		defer close(out)
-		defer close(errs)
-
+	// A caller callback that panics or ends the goroutine (runtime.Goexit) must
+	// not end the process or the stream silently: like a callback that throws in
+	// TS, it errors the stream. The channels close in done, after the fault is
+	// recorded.
+	guard.Go("llamaindex stream callback", func() {
 		if callbacks != nil && callbacks.OnStart != nil {
 			if err := callbacks.OnStart(); err != nil {
 				errs <- err
@@ -145,16 +147,28 @@ func ToUIMessageStream(ctx context.Context, stream <-chan EngineResponse, callba
 				}
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			text := "llamaindex: a stream callback panicked: " + f.Text
+			if f.Kind == guard.Goexit {
+				text = "llamaindex: a stream callback ended its goroutine (runtime.Goexit)"
+			}
+			select {
+			case errs <- errors.New(text):
+			default:
+			}
+		}
+		close(errs)
+		close(out)
+	})
 
 	return out, errs
 }
 
-// trimStart mirrors JavaScript's String.prototype.trimStart: it strips
-// leading Unicode whitespace only, matching `text.trimStart()` in the
-// TypeScript adapter.
+// trimStart mirrors JavaScript's String.prototype.trimStart, matching
+// `text.trimStart()` in the TypeScript adapter.
 func trimStart(text string) string {
-	return strings.TrimLeftFunc(text, unicode.IsSpace)
+	return providerutils.JSTrimStart(text)
 }
 
 func sendChunk(ctx context.Context, out chan<- ai.UIMessageChunk, chunk ai.UIMessageChunk) bool {

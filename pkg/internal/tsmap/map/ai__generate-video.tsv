@@ -1,0 +1,85 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+92ecf650e159	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > returns upload confirmations without downloading or synthesizing files	missing			
+b47a1bf75836	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > counts uploads alongside downloadable videos across calls	missing			
+747b6531002f	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > accepts uploaded outcomes through the asynchronous start/status flow	missing			
+e96901b7d2c5	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should send args to doGenerate	missing			
+feb23eba6030	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should return warnings	missing			
+c50085a691da	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should call logWarnings with the correct warnings	missing			
+79916553e1aa	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should not call logWarnings when no warnings are present	missing			
+0a1fc8856065	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > base64 video data > should return generated videos with correct mime types	missing			
+39e75ccdd442	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > base64 video data > should return the first video	missing			
+5d623e9e5efc	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > binary video data > should return generated videos	missing			
+644b6459a043	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > URL video data > should fetch and return videos from URLs	missing			
+be2bf07d11b8	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > URL video data > should throw DownloadError when fetch fails	missing			
+28bd0ee8be03	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > URL video data > should detect mediaType via signature when provider and download return application/octet-stream	missing			
+a68ec05b00bb	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > when several calls are required > should generate videos	missing			
+c35e4ef730b0	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > when several calls are required > should aggregate warnings	missing			
+42818b7867a4	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > when several calls are required > should generate with maxVideosPerCall = %s	missing			
+dfd6a709f366	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > error handling > should throw NoVideoGeneratedError when no videos are returned	missing			
+7e6f4910ddde	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > error handling > should include response headers in error when no videos generated	missing			
+b4387b169c34	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should return response metadata	missing			
+60169206ac16	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > should return provider metadata	missing			
+c636f3cfe78a	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > provider metadata merging > merges metadata for provider %s as an own property	missing			
+809477d4cf88	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > provider metadata merging > should merge provider metadata from multiple calls	missing			
+c69a7e0bb17d	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > provider metadata merging > should handle gateway provider metadata	missing			
+ed6115eccc25	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > provider metadata merging > should handle undefined providerMetadata	missing			
+a5eed0a47103	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > provider metadata merging > should preserve per-call providerMetadata in responses array	missing			
+5e946a8afdcc	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > prompt normalization > should handle string prompt	missing			
+5854c0268fea	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > prompt normalization > should handle object prompt with text and image	missing			
+a8377497ac5a	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > prompt normalization > should handle URL image in prompt	missing			
+3b3171370534	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > prompt normalization > should handle data URL image in prompt	missing			
+576783b1a690	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > prompt normalization > should handle Uint8Array image in prompt	missing			
+4ac25b452012	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > prompt normalization > should detect image mediaType from raw base64 string via signature detection	missing			
+63a270cd0ed9	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > prompt normalization > should detect image mediaType from Uint8Array via signature detection	missing			
+0a58bd0c658f	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should use doStart/doStatus when poll is provided and model supports it	missing			
+30187f9069b0	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should use doStart/doStatus when model only has doStart/doStatus (no doGenerate)	missing			
+aa99e3f7109f	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should retry doStatus without restarting the operation	missing			
+497f41c2e88e	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should send one stable idempotency key across doStart retries	missing			
+c2cd173771d4	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should mint a distinct idempotency key per generateVideo call	missing			
+9c8574b2494e	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should preserve a caller-supplied idempotency key instead of minting one	missing			
+b1a16df28f10	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should honor a caller-supplied idempotency key regardless of header casing	missing			
+93f3b52c54aa	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should fall back to doGenerate when poll is provided but model lacks doStart/doStatus	missing			
+d23274384b94	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should throw error when model lacks both doGenerate and doStart/doStatus	missing			
+9cd59d045098	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should use custom intervalMs for polling	missing			
+c5c2d0dd301e	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should use a custom delay for polling	missing			
+fccd28f6a7e8	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should throw timeout error when polling exceeds timeoutMs	missing			
+0ef77e542137	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should abort an in-flight status request when polling times out	missing			
+f503a604b054	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should reject a completed status result returned after the polling timeout	missing			
+328ebfe1f405	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should merge warnings from doStart and doStatus	missing			
+75f771e18133	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should merge warnings and metadata from pending status results	missing			
+cabd027a387f	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should use webhook flow when webhook is provided	missing			
+5a53a77f9a86	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > webhook receiver rejection > should observe rejection $timing while preserving start precedence (startFails: $startFails)	missing			
+57902b0026a2	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > webhook receiver rejection > should observe late webhook rejection after start fails	missing			
+eab65a34d6a4	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should assimilate a then-only webhook receiver once before start completes	missing			
+c69e74db37d2	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should use a custom delay for the webhook timeout	missing			
+53e4e791bd4a	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should support a custom webhook delay without AbortController	missing			
+9c9e0b579ea3	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should use webhook over poll when both are provided	missing			
+f86d5d1dec2b	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should timeout when webhook notification is not received	missing			
+90a0670dc58d	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should abort while waiting for webhook notification	missing			
+39df687493be	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should fall back to polling when model has no handleWebhookOption	missing			
+13a09ac4ccba	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should handle n > maxVideosPerCall with doStart/doStatus	missing			
+28af9e11fcd1	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should return provider metadata from doStart/doStatus flow	missing			
+2dd660ec99d7	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should pass headers and abortSignal to doStatus	missing			
+f09fb282c28c	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > frameImages > should normalize and pass frameImages through to the model	missing			
+750fa17be108	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > frameImages > should copy a first_frame entry into the image field when no image is provided	missing			
+5808eb552513	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > frameImages > should prefer the first_frame over prompt.image and warn when both are provided	missing			
+d5918cdb4a46	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > frameImages > should pass only last_frame in frameImages without setting image	missing			
+48c66a7ac748	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > frameImages > should keep the prompt image when frameImages only has a last_frame and prompt image is provided	missing			
+95f02c3018d3	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > inputReferences > should normalize and pass inputReferences through to the model	missing			
+01a5668b31bb	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > inputReferences > should detect video media type from binary inputReferences without object form	missing			
+77bda8a59081	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > inputReferences > should carry mediaType from the object form for URL references	missing			
+4ddfd0aa1056	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > inputReferences > should pass inputReferences as undefined when not provided	missing			
+367cdc6afd25	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > inputReferences > should ignore inputReferences when frameImages is provided	missing			
+29668e211d94	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should call doStart with a fully populated spec call-options object	missing			
+ca6a603e984c	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should forward webhookUrl to doStart	missing			
+1514a2eedeed	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should keep a caller-supplied idempotency key	missing			
+c91548916658	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should reuse one idempotency key across start retries	missing			
+3a5b72fed61a	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should surface provider metadata (job id, signing secret) from the start response	missing			
+306d03201c80	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should combine input-normalization warnings with start warnings	missing			
+70c1ac582683	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should throw when n is not a positive integer	missing			
+d3e8ba0dc655	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should throw when n exceeds the known per-call limit	missing			
+e6a6e2eed6a1	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should invoke a functional maxVideosPerCall	missing			
+3f64657493ff	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should throw when the model does not implement doStart	missing			
+e581289c5cd5	packages/ai/src/generate-video/start-video.test.ts	experimental_getVideoStatus > should call doStatus with the operation	missing			
+4869959149d4	packages/ai/src/generate-video/start-video.test.ts	experimental_getVideoStatus > should return the completed payload with videos	missing			
+af92c8d09b43	packages/ai/src/generate-video/start-video.test.ts	experimental_getVideoStatus > should throw when the model does not implement doStatus	missing			

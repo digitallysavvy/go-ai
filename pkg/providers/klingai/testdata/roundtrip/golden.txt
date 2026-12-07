@@ -1,0 +1,6 @@
+== pkg/providers/klingai.ProviderOptions
+json: {"cameraControl":{"type":"sample type","config":{"horizontal":1.5,"vertical":1.5,"pan":1.5,"tilt":1.5,"roll":1.5,"zoom":1.5}},"cfgScale":1.5,"characterOrientation":"sample characterorientation","dynamicMasks":[{"mask":"sample mask","trajectories":[{"x":1.5,"y":1.5},{"x":1.5,"y":1.5}]},{"mask":"sample mask","trajectories":[{"x":1.5,"y":1.5},{"x":1.5,"y":1.5}]}],"elementList":[{"element_id":1.5},{"element_id":1.5}],"imageTail":"sample imagetail","keepOriginalSound":"sample keeporiginalsound","key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"mode":"sample mode","multiPrompt":[{"index":1.5,"prompt":"sample prompt","duration":"sample duration"},{"index":1.5,"prompt":"sample prompt","duration":"sample duration"}],"multiShot":true,"negativePrompt":"sample negativeprompt","pollIntervalMs":7,"pollTimeoutMs":7,"shotType":"sample shottype","sound":"sample sound","staticMask":"sample staticmask","videoUrl":"sample videourl","voiceList":[{"voice_id":"sample voiceid"},{"voice_id":"sample voiceid"}],"watermarkEnabled":true}
+goequal: one-way (marshal-only (sig M): the Additional members are spread into the object and the default decoder reads them as unknown members)
+unmarked: MultiShot,WatermarkEnabled
+unknown: dropped
+keycase: exact

@@ -1,0 +1,242 @@
+{
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "json_schema": {
+      "name": "out",
+      "schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "json_schema"
+    }
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_completion_tokens": 64,
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stop": [
+     "END"
+    ],
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "tools": [
+     {
+      "function": {
+       "description": "d",
+       "name": "lookup",
+       "parameters": {
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    }
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "json_schema": {
+      "name": "out",
+      "schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "json_schema"
+    },
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    }
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_completion_tokens": 64,
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stop": [
+     "END"
+    ],
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    },
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "d",
+       "name": "lookup",
+       "parameters": {
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ]
+}

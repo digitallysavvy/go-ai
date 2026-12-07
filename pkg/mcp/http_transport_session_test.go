@@ -66,10 +66,11 @@ func (c *sessionSSEClient) lastRequest() *http.Request {
 // TestHTTPTransportCapturesAndEchoesSessionID mirrors TS HTTPTransport's
 // mcp-session-id capture/echo (hash 241a8c5): a session id returned on one
 // response is sent as a request header on the next request.
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should notify when the server changes the session id
 func TestHTTPTransportCapturesAndEchoesSessionID(t *testing.T) {
 	sse := &sessionSSEClient{issueSessionID: "session-abc"}
 	var changedTo []string
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:               "http://localhost:9999/mcp",
 		SSEClient:         sse,
 		OnSessionIDChange: func(id string) { changedTo = append(changedTo, id) },
@@ -105,7 +106,7 @@ func TestHTTPTransportCapturesAndEchoesSessionID(t *testing.T) {
 func TestHTTPTransportExpiresSessionIDOn404(t *testing.T) {
 	sse := &sessionSSEClient{notFoundOnSessionID: "session-abc"}
 	var expired []string
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:              "http://localhost:9999/mcp",
 		SSEClient:        sse,
 		InitialSessionID: "session-abc",
@@ -129,9 +130,10 @@ func TestHTTPTransportExpiresSessionIDOn404(t *testing.T) {
 // TestHTTPTransportTerminatesSessionOnClose mirrors TS HTTPTransport's
 // terminateSessionOnClose default (hash 241a8c5): Close sends a DELETE
 // carrying the session id.
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should DELETE to terminate session on close when session exists
 func TestHTTPTransportTerminatesSessionOnClose(t *testing.T) {
 	sse := &sessionSSEClient{}
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:              "http://localhost:9999/mcp",
 		SSEClient:        sse,
 		InitialSessionID: "session-abc",
@@ -153,10 +155,11 @@ func TestHTTPTransportTerminatesSessionOnClose(t *testing.T) {
 
 // TestHTTPTransportSkipsTerminateSessionOnCloseWhenDisabled verifies
 // TerminateSessionOnClose=false suppresses the DELETE.
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should not DELETE to terminate session on close when disabled
 func TestHTTPTransportSkipsTerminateSessionOnCloseWhenDisabled(t *testing.T) {
 	sse := &sessionSSEClient{}
 	disabled := false
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:                     "http://localhost:9999/mcp",
 		SSEClient:               sse,
 		InitialSessionID:        "session-abc",
@@ -178,7 +181,7 @@ func TestHTTPTransportSkipsTerminateSessionOnCloseWhenDisabled(t *testing.T) {
 // DELETE when no session was ever established.
 func TestHTTPTransportNoSessionCloseIsNoop(t *testing.T) {
 	sse := &sessionSSEClient{}
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:       "http://localhost:9999/mcp",
 		SSEClient: sse,
 	})
@@ -202,7 +205,7 @@ func TestHTTPTransportNoSessionCloseIsNoop(t *testing.T) {
 // request does carry it.
 func TestHTTPTransportOmitsSessionIDOnInitializeRequest(t *testing.T) {
 	sse := &sessionSSEClient{}
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:              "http://localhost:9999/mcp",
 		SSEClient:        sse,
 		InitialSessionID: "saved-session",
@@ -235,7 +238,7 @@ func TestHTTPTransportOmitsSessionIDOnInitializeRequest(t *testing.T) {
 // `!this.isModernProtocol() && includeSessionId && this.sessionId`.
 func TestHTTPTransportModernProtocolOmitsSessionIDHeader(t *testing.T) {
 	sse := &sessionSSEClient{}
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:              "http://localhost:9999/mcp",
 		SSEClient:        sse,
 		InitialSessionID: "saved-session",
@@ -259,7 +262,7 @@ func TestHTTPTransportModernProtocolOmitsSessionIDHeader(t *testing.T) {
 func TestHTTPTransportModernProtocolIgnoresResponseSessionIDHeader(t *testing.T) {
 	sse := &sessionSSEClient{issueSessionID: "session-abc"}
 	var changed []string
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:               "http://localhost:9999/mcp",
 		SSEClient:         sse,
 		OnSessionIDChange: func(id string) { changed = append(changed, id) },
@@ -287,7 +290,7 @@ func TestHTTPTransportModernProtocolIgnoresResponseSessionIDHeader(t *testing.T)
 func TestHTTPTransportModernProtocolSkips404SessionHandling(t *testing.T) {
 	sse := &errorSSEClient{status: http.StatusNotFound, body: "Not Found"}
 	var expired []string
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:              "http://localhost:9999/mcp",
 		SSEClient:        sse,
 		InitialSessionID: "session-abc",
@@ -321,7 +324,7 @@ func TestHTTPTransportModernProtocolSkips404SessionHandling(t *testing.T) {
 // close()'s `!this.isModernProtocol() && this.sessionId && ...`.
 func TestHTTPTransportModernProtocolSkipsDeleteOnClose(t *testing.T) {
 	sse := &sessionSSEClient{}
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:              "http://localhost:9999/mcp",
 		SSEClient:        sse,
 		InitialSessionID: "session-abc",
@@ -336,5 +339,35 @@ func TestHTTPTransportModernProtocolSkipsDeleteOnClose(t *testing.T) {
 	defer sse.mu.Unlock()
 	if len(sse.deleteRequests) != 0 {
 		t.Fatalf("DELETE requests = %d, want 0 for the modern protocol era", len(sse.deleteRequests))
+	}
+}
+
+// TS builds the session DELETE with commonHeaders: the configured headers and
+// the bearer token go with it, or an authenticating server refuses to end the
+// session.
+func TestHTTPTransportSessionDeleteCarriesHeadersAndBearer(t *testing.T) {
+	sse := &sessionSSEClient{}
+	provider := newFakeOAuthProvider()
+	provider.tokens = &OAuthTokens{AccessToken: "tok-1"}
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
+		URL:              "http://localhost:9999/mcp",
+		SSEClient:        sse,
+		InitialSessionID: "session-abc",
+		Config:           TransportConfig{Headers: map[string]string{"x-api-key": "k1"}},
+		AuthProvider:     provider,
+	})
+	transport.connected = true
+
+	if err := transport.Close(); err != nil {
+		t.Fatalf("Close error: %v", err)
+	}
+	sse.mu.Lock()
+	defer sse.mu.Unlock()
+	if len(sse.deleteRequests) != 1 {
+		t.Fatalf("DELETE requests = %d, want 1", len(sse.deleteRequests))
+	}
+	h := sse.deleteRequests[0].Header
+	if h.Get("x-api-key") != "k1" || h.Get("Authorization") != "Bearer tok-1" || h.Get("mcp-session-id") != "session-abc" {
+		t.Fatalf("DELETE headers = %v", h)
 	}
 }

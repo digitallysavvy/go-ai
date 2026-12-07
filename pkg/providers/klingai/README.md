@@ -495,13 +495,13 @@ type ProviderOptions struct {
 }
 
 type MultiShotPrompt struct {
-	Index    int
+	Index    float64
 	Prompt   string
 	Duration string // seconds as string, e.g. "5"
 }
 
 type ElementRef struct {
-	ElementID int
+	ElementID float64
 }
 
 type VoiceRef struct {

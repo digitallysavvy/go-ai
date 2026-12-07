@@ -1,0 +1,6 @@
+== pkg/providers/openai/tool.CodeInterpreterNetworkPolicy
+json: {"type":"allowlist","allowedDomains":["sample alloweddomains[0]","sample alloweddomains[1]"],"domainSecrets":[{"domain":"sample domain","name":"sample name","value":"sample value"},{"domain":"sample domain","name":"sample name","value":"sample value"}]}
+goequal: normalised fields AllowedDomains,DomainSecrets
+unmarked: Type
+unknown: dropped
+keycase: insensitive

@@ -45,7 +45,7 @@ export CEREBRAS_API_KEY=...
 | `gpt-oss-120b` | `cerebras.ModelGPTOSS120B` | General-purpose, high throughput |
 | `gemma-4-31b` | `cerebras.ModelGemma4_31B` | Fast, cost-effective |
 
-> **Removed this cycle:** `llama3.1-8b`, `qwen-3-235b-a22b-instruct-2507`,
+> **Removed:** `llama3.1-8b`, `qwen-3-235b-a22b-instruct-2507`,
 > `qwen-3-235b-a22b-thinking-2507`, `zai-glm-4.6`, and `zai-glm-4.7` were
 > retired from Cerebras and no longer have Go constants. Cerebras accepts
 > any model ID string, so passing a retired ID compiles but fails against
@@ -308,3 +308,7 @@ for the mechanism.
 - [API Reference: GenerateText](../07-reference/ai/generate-text.mdx)
 - [Cerebras Documentation](https://cerebras.ai/inference)
 - [Groq Provider](09-groq.mdx) - Alternative fast inference
+
+## November 8 2026 catch-up
+
+- **Queue threshold.** `providerOptions.cerebras.queueThreshold` (an integer from 50 to 20000) is sent as the `queue_threshold` header; `providerMetadata.cerebras.serviceTier` reports the applied tier.

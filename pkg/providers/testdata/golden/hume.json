@@ -1,0 +1,25 @@
+{
+ "speech/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v0/tts/file",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "format": {
+     "type": "mp3"
+    },
+    "utterances": [
+     {
+      "text": "hello",
+      "voice": {
+       "id": "v",
+       "provider": "HUME_AI"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

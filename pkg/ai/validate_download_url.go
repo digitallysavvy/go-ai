@@ -43,16 +43,17 @@ func validateDownloadURL(rawURL string) error {
 	// Strip trailing dots so a fully-qualified name like "localhost." (which
 	// resolves identically to "localhost") cannot bypass the hostname
 	// blocklist below (TS validateDownloadUrl).
-	host := strings.TrimRight(strings.ToLower(u.Hostname()), ".")
+	host := fileutil.NormalizeHostname(u.Hostname())
 	if host == "" {
 		return providererrors.NewSSRFError(rawURL, "URL must have a hostname", nil)
 	}
 
-	// Block localhost and .local/.localhost domain names before DNS resolution.
-	if host == "localhost" || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") {
+	// Block localhost and .local/.localhost/.internal domain names before DNS resolution.
+	if host == "localhost" || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".internal") {
 		return providererrors.NewSSRFError(
 			rawURL,
-			fmt.Sprintf("URL with hostname %q is not allowed", host),
+			// TS: `URL with hostname ${hostname} is not allowed` (no quotes).
+			fmt.Sprintf("URL with hostname %s is not allowed", host),
 			nil,
 		)
 	}
@@ -60,6 +61,13 @@ func validateDownloadURL(rawURL string) error {
 	// If host is already an IP, validate it directly.
 	if ip := net.ParseIP(host); ip != nil {
 		return validateIP(rawURL, ip)
+	}
+	// A host with a colon is an IPv6 literal the parser could not read (a
+	// zone such as "::1%lo0"): the resolver would hand it back unchanged and
+	// the answer check below could not read it either, so refuse it here
+	// (round 116: an unreadable address must deny, never be skipped).
+	if strings.Contains(host, ":") {
+		return providererrors.NewSSRFError(rawURL, fmt.Sprintf("URL host %q is not a valid IPv6 address", host), nil)
 	}
 	if ip, ok, err := parseWHATWGIPv4Host(host); ok {
 		if err != nil {
@@ -79,10 +87,16 @@ func validateDownloadURL(rawURL string) error {
 			err,
 		)
 	}
+	if len(addrs) == 0 {
+		// No answer is nothing to check, not a pass (round 116).
+		return providererrors.NewSSRFError(rawURL, fmt.Sprintf("hostname %q resolved to no address", host), nil)
+	}
 	for _, addr := range addrs {
 		ip := net.ParseIP(addr)
 		if ip == nil {
-			continue
+			// An answer that is not an IP (a zoned literal) cannot be
+			// checked: refuse instead of skipping it.
+			return providererrors.NewSSRFError(rawURL, fmt.Sprintf("hostname %q resolved to an unreadable address %q", host, addr), nil)
 		}
 		if err := validateIP(rawURL, ip); err != nil {
 			return err

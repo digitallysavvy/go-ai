@@ -1,7 +1,9 @@
 package bedrock
 
 import (
+	"encoding/json"
 	"fmt"
+	"reflect"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
@@ -11,23 +13,52 @@ import (
 // amazon-bedrock-image-model-options.ts's zod schema.
 type ImageModelOptions struct {
 	// Quality: "standard" or "premium".
-	Quality string
+	Quality string `json:"quality,omitempty"`
 	// NegativeText describes what to avoid in the generated image.
-	NegativeText string
+	NegativeText string `json:"negativeText,omitempty"`
 	// CfgScale controls how closely generation follows the prompt.
-	CfgScale    float64
-	CfgScaleSet bool
+	CfgScale    float64 `json:"cfgScale,omitempty"`
+	CfgScaleSet bool    `json:"-"`
 	// Style is one of the Amazon Nova style presets.
-	Style string
+	Style string `json:"style,omitempty"`
 	// TaskType selects the Titan/Nova image task.
-	TaskType string
+	TaskType string `json:"taskType,omitempty"`
 	// MaskPrompt is a natural-language description of the mask region.
-	MaskPrompt string
+	MaskPrompt string `json:"maskPrompt,omitempty"`
+	// MaskPromptSet reports a present maskPrompt (TS `!= null`), even if empty.
+	MaskPromptSet bool `json:"-"`
 	// OutPaintingMode: "DEFAULT" or "PRECISE".
-	OutPaintingMode string
+	OutPaintingMode string `json:"outPaintingMode,omitempty"`
 	// SimilarityStrength controls how closely a variation matches the source.
-	SimilarityStrength    float64
-	SimilarityStrengthSet bool
+	SimilarityStrength    float64 `json:"similarityStrength,omitempty"`
+	SimilarityStrengthSet bool    `json:"-"`
+}
+
+// MarshalJSON writes the options under their TS keys (a typed value put into
+// providerOptions is read through its JSON form). A number or maskPrompt marked
+// as set is written even when it is zero or empty, as the map form sends it.
+func (o ImageModelOptions) MarshalJSON() ([]byte, error) {
+	type wire struct {
+		Quality            string   `json:"quality,omitempty"`
+		NegativeText       string   `json:"negativeText,omitempty"`
+		CfgScale           *float64 `json:"cfgScale,omitempty"`
+		Style              string   `json:"style,omitempty"`
+		TaskType           string   `json:"taskType,omitempty"`
+		MaskPrompt         *string  `json:"maskPrompt,omitempty"`
+		OutPaintingMode    string   `json:"outPaintingMode,omitempty"`
+		SimilarityStrength *float64 `json:"similarityStrength,omitempty"`
+	}
+	w := wire{Quality: o.Quality, NegativeText: o.NegativeText, Style: o.Style, TaskType: o.TaskType, OutPaintingMode: o.OutPaintingMode}
+	if o.CfgScaleSet || o.CfgScale != 0 {
+		w.CfgScale = &o.CfgScale
+	}
+	if o.MaskPromptSet || o.MaskPrompt != "" {
+		w.MaskPrompt = &o.MaskPrompt
+	}
+	if o.SimilarityStrengthSet || o.SimilarityStrength != 0 {
+		w.SimilarityStrength = &o.SimilarityStrength
+	}
+	return json.Marshal(w)
 }
 
 var bedrockImageStyles = map[string]bool{
@@ -85,6 +116,10 @@ func parseBedrockImageOptions(providerOptions map[string]interface{}) (*ImageMod
 		MaskPrompt:      stringOption(raw["maskPrompt"]),
 		OutPaintingMode: stringOption(raw["outPaintingMode"]),
 	}
+	if v, ok := raw["maskPrompt"].(string); ok {
+		out.MaskPrompt = v
+		out.MaskPromptSet = true
+	}
 	if v, ok := numberOption(raw["cfgScale"]); ok {
 		if f, ok := toFloat64(v); ok {
 			out.CfgScale = f
@@ -109,12 +144,13 @@ func toFloat64(value interface{}) (float64, bool) {
 		return v, true
 	case float32:
 		return float64(v), true
-	case int:
-		return float64(v), true
-	case int32:
-		return float64(v), true
-	case int64:
-		return float64(v), true
+	case int, int8, int16, int32, int64:
+		return float64(reflect.ValueOf(v).Int()), true
+	case uint, uint8, uint16, uint32, uint64:
+		return float64(reflect.ValueOf(v).Uint()), true
+	case json.Number:
+		f, err := v.Float64()
+		return f, err == nil
 	default:
 		return 0, false
 	}

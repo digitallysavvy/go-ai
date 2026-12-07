@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "codemode.sampleFromSchemaInner",
+ "kinds": {
+  "ordinary-object": {
+   "out": "\"string\""
+  },
+  "ordinary-schema": {
+   "out": "{\"item\":{\"id\":1},\"kind\":\"a\",\"name\":\"x\",\"tags\":[\"string\"]}"
+  }
+ }
+}

@@ -1,14 +1,13 @@
 package hume
 
-import "encoding/json"
-
 // SpeechModelOptions contains Hume-specific speech provider options,
 // mirroring the TypeScript SDK's humeSpeechModelOptionsSchema.
 // See https://dev.hume.ai/reference/text-to-speech-tts/synthesize-file
 type SpeechModelOptions struct {
 	// Context is either a reference to a previous generation (GenerationID
-	// set) or a list of utterances to synthesize (Utterances set). When both
-	// are empty, Context is treated as absent.
+	// set) or a list of utterances to synthesize (Utterances set). Like the
+	// map form {"context": {}}, a Context with neither is an
+	// InvalidArgumentError; a nil Context is absent.
 	Context *Context `json:"context,omitempty"`
 }
 
@@ -59,32 +58,4 @@ type UtteranceVoice struct {
 
 	// Provider of the voice: "HUME_AI" or "CUSTOM_VOICE".
 	Provider string `json:"provider,omitempty"`
-}
-
-// extractSpeechModelOptions decodes providerOptions["hume"] into
-// SpeechModelOptions, accepting either a native struct/pointer value or a
-// generic map[string]interface{} by round-tripping through JSON.
-func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechModelOptions {
-	if providerOptions == nil {
-		return nil
-	}
-	raw, ok := providerOptions["hume"]
-	if !ok || raw == nil {
-		return nil
-	}
-	if opts, ok := raw.(SpeechModelOptions); ok {
-		return &opts
-	}
-	if opts, ok := raw.(*SpeechModelOptions); ok {
-		return opts
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return nil
-	}
-	var opts SpeechModelOptions
-	if err := json.Unmarshal(b, &opts); err != nil {
-		return nil
-	}
-	return &opts
 }

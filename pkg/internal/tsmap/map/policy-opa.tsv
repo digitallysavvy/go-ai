@@ -1,0 +1,113 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+c91c4dd3bc72	packages/policy-opa/examples/git-in-bash/parse-git-invocation.test.ts	parseGitInvocation > parses a clean single git invocation	missing			
+2f344ce5e296	packages/policy-opa/examples/git-in-bash/parse-git-invocation.test.ts	parseGitInvocation > returns null for a bare git with no subcommand	missing			
+e2a3f514a2cc	packages/policy-opa/examples/git-in-bash/parse-git-invocation.test.ts	parseGitInvocation > returns null for a non-git program	missing			
+61a7bad578e4	packages/policy-opa/examples/git-in-bash/parse-git-invocation.test.ts	parseGitInvocation > fails closed on compound and obfuscated commands	missing			
+ba2411462f24	packages/policy-opa/examples/git-in-bash/parse-git-invocation.test.ts	bashCommandToInput > maps a clean git command to a git action	missing			
+6c5e2c8ce717	packages/policy-opa/examples/git-in-bash/parse-git-invocation.test.ts	bashCommandToInput > maps anything unparseable to a bash action (policy denies by default)	missing			
+3d1d3fbfde0a	packages/policy-opa/src/opa/http-policy-client.test.ts	httpPolicyClient > throws a clear install-as-peer-dep error when @open-policy-agent/opa is absent	missing			
+f2ccbeb19949	packages/policy-opa/src/opa/http-policy-client.test.ts	httpPolicyClient > attaches the underlying import error as `cause` (ES2018-safe)	missing			
+4f12236557f3	packages/policy-opa/src/opa/http-policy-client.test.ts	httpPolicyClient > only attempts the import lazily (constructor does not throw)	missing			
+b817508ef3f1	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > explicit decision form > maps "allow" to approved	missing			
+40cb6910d9e1	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > explicit decision form > carries reason through on allow	missing			
+de98343af631	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > explicit decision form > maps "deny" to denied with reason	missing			
+d683a1b14c71	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > explicit decision form > maps "requires-approval" to user-approval	missing			
+0fa7c805e9be	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > explicit decision form > carries reason through on requires-approval	missing			
+8dfd44989a3a	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > explicit decision form > maps "not-applicable" to not-applicable	missing			
+eb50570d0633	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > legacy boolean form > maps { allow: true } to approved	missing			
+2438f48032b8	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > legacy boolean form > maps { allow: false, reason } to denied with reason	missing			
+098e2d334a08	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > legacy boolean form > maps { allow: true, reason } to approved with reason	missing			
+7d61cf526f49	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > fallthrough > treats null as not-applicable	missing			
+c7559757fbaf	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > fallthrough > treats undefined as not-applicable	missing			
+673b06395345	packages/policy-opa/src/opa/normalize-opa-decision.test.ts	normalizeOpaDecision > fallthrough > denies %s	missing			
+f6572324f038	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > filters tools to the OPA allowlist when given a string[]	missing			
+65fbec3e2a78	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > keeps a provider tool whose dotted id is allowlisted	missing			
+eea8193022a5	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > keeps a provider tool whose bare name is allowlisted (not just the id)	missing			
+ffd7cc2dc35b	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > accepts the { tools: [...] } object form	missing			
+2999ed469086	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > drops every tool when the result is malformed (fail closed)	missing			
+b6274c8639c6	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > drops every tool when the OPA client throws (fail closed)	missing			
+b08acce112c5	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > passes params through unchanged when no tools are present	missing			
+7f57d41f0730	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > preserves object identity when nothing was dropped	missing			
+70f228a6f138	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > honors a custom toInput transformer	missing			
+03b7bf1608ff	packages/policy-opa/src/opa/opa-capability-middleware.test.ts	opaCapabilityMiddleware > returns empty tools array when allowlist matches nothing	missing			
+73814d20f697	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with generateText > executes the tool when the policy says allow	missing			
+d2c458e1958e	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with generateText > skips execution and surfaces the deny reason when the policy says deny	missing			
+b6d62d3a9ce7	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with generateText > skips execution when the policy returns an unrecognized decision	missing			
+2fae70e88685	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with generateText > routes a dispatcher call through the same Rego rule via toInput	missing			
+c7fcb2841026	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with generateText > fails closed when the backend errors: generation completes, tool is denied	missing			
+3c52bd3bf61e	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with several tool calls in one response (%s) > enforces a running total across the tool calls of one response	missing			
+c1c9cb48b624	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with several tool calls in one response (%s) > enforces a running total when tool call IDs repeat in every response	missing			
+0490b10f5a0f	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with several tool calls in one response (%s) > enforces a running total when a tool call reuses the ID of an approved tool call	missing			
+f27583da456b	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with several tool calls in one response (%s) > keeps the tool calls of separate runs apart when prepareStep returns the same messages array	missing			
+1277c84bed61	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with several tool calls in one response (%s) > enforces a running total across successive responses	missing			
+c9eacf2c4947	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with several tool calls in one response (%s) > asks for user approval for a later tool call of one response	missing			
+a629e2710531	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with several tool calls in one response (%s) > runs the tool calls of one response that a user approved	missing			
+60c9ca353ddc	packages/policy-opa/src/opa/opa-policy.integration.test.ts	opaPolicy end-to-end with several tool calls in one response (%s) > does not let a tool call that has not run satisfy a prerequisite	missing			
+3da206e7149c	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy > returns a generic ToolApprovalConfiguration that normalizes an allow decision	missing			
+c68d05506932	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy > forwards a deny reason from the Rego output	missing			
+33ffcdd8ce27	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy > maps requires-approval and forwards its reason	missing			
+7bacbc175c9f	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy > passes the default OPA input shape	missing			
+3d840b42e82b	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy > honors a custom toInput transformer	missing			
+795d5a4ca5af	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy > fails closed (denies) when the client throws, without rejecting	missing			
+08ee5fdc4ca3	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy > serializes a non-Error throw into the deny reason	missing			
+5ae3f3b47148	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > evaluates a later tool call again with the earlier tool calls appended	missing			
+679f97edb27d	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > denies a tool call that exceeds a limit together with earlier tool calls	missing			
+ba62122e8815	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > appends an execution-denied result for earlier tool calls that were denied	missing			
+0d2b038ee661	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > does not approve a tool call because of an earlier tool call that has not run	missing			
+378e101b59e7	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > requires user approval when only the evaluation with earlier tool calls asks for it	missing			
+d8cbc00acf7b	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > denies when the evaluation with earlier tool calls fails	missing			
+2c5ee4164111	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > evaluates tool calls of different responses independently	missing			
+70a232dcaac5	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > counts an earlier tool call whose ID a completed tool call already used	missing			
+30005bc8341b	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > counts earlier tool calls when a response repeats a completed response	missing			
+ca4b801fbed5	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > counts an earlier tool call whose ID an unanswered tool call already used	missing			
+b1acd07eeb81	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > counts an earlier tool call whose ID an approved tool call without a result already used	missing			
+7c54e7a6d8af	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > evaluates once when the tool call is one of the tool calls in the messages	covered	pkg/policy/port_carry_test.go:TestPortcarryOPAEvaluatesOnceForToolCallInMessages	oldmap:named	
+0a00f51042fc	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > passes the earlier tool calls to a custom toInput	missing			
+c77b4fdb9396	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > evaluates once when a custom toInput does not depend on the messages	missing			
+8d7aa3681edb	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > evaluates in call order when the decisions are requested at the same time	missing			
+a50fd7f9bf50	packages/policy-opa/src/opa/opa-policy.test.ts	opaPolicy with several tool calls in one response > keeps evaluating later tool calls after an evaluation rejected	missing			
+a1d7dfd1cc12	packages/policy-opa/src/opa/opa-policy.test.ts	optionalOpaPolicy > returns undefined when no client is supplied	missing			
+e8b5b7291c0b	packages/policy-opa/src/opa/opa-policy.test.ts	optionalOpaPolicy > delegates to opaPolicy when a client is supplied	missing			
+221bb6ae0ed9	packages/policy-opa/src/opa/wasm-policy-client.evaluate.test.ts	wasmPolicyClient.evaluate > returns the first entry result on a normal response	missing			
+cee0764e70be	packages/policy-opa/src/opa/wasm-policy-client.evaluate.test.ts	wasmPolicyClient.evaluate > throws when the policy produced no result (empty array) so callers fail closed	missing			
+c9314b798248	packages/policy-opa/src/opa/wasm-policy-client.evaluate.test.ts	wasmPolicyClient.evaluate > preserves a legitimately falsy result rather than swallowing it	missing			
+176351ff758d	packages/policy-opa/src/opa/wasm-policy-client.evaluate.test.ts	wasmPolicyClient.evaluate > throws (not a TypeError) when a misbehaving bundle returns a non-array	missing			
+1bb8101d92f6	packages/policy-opa/src/opa/wasm-policy-client.test.ts	wasmPolicyClient > throws a clear install-as-peer-dep error when @open-policy-agent/opa-wasm is absent	missing			
+399beacd1bb1	packages/policy-opa/src/opa/wasm-policy-client.test.ts	wasmPolicyClient > attaches the underlying import error as `cause` (ES2018-safe)	missing			
+25f2b76abc67	packages/policy-opa/src/shadow.test.ts	shadow > reports the policy decision but acts as approved by default	missing			
+5416ec9a5aa3	packages/policy-opa/src/shadow.test.ts	shadow > enforces the real decision when enforce: true	missing			
+94701ddd35d4	packages/policy-opa/src/shadow.test.ts	shadow > reports approve decisions too (full audit trail)	missing			
+aa92a5db3fb1	packages/policy-opa/src/shadow.test.ts	shadow > normalizes string statuses to the narrow object form	missing			
+d3ea5f5d1019	packages/policy-opa/src/shadow.test.ts	shadow > handles per-tool-map approvals and looks up the right entry	missing			
+b2a6e6c1864f	packages/policy-opa/src/shadow.test.ts	shadow > treats per-tool-map tool names that match inherited object properties as unconfigured	missing			
+8cf163e43035	packages/policy-opa/src/shadow.test.ts	shadow > swallows errors thrown from onDecision so enforcement is unaffected	missing			
+3214853bac84	packages/policy-opa/src/shadow.test.ts	shadow > works with no onDecision callback (silent shadow)	missing			
+895a9863455d	packages/policy-opa/src/shadow.test.ts	shadow > does not block on a slow onDecision callback	missing			
+7118f106cd99	packages/policy-opa/src/shadow.test.ts	shadow > records timestamps as ISO 8601	missing			
+8aa1d5b0b6a6	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > function-form approval > passes the original decision through when the approval matches	missing			
+7d135778e38d	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > function-form approval > falls back to user-approval when the approval returns not-applicable	missing			
+9ed505ff0233	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > function-form approval > honors the configured default for the fallback case	missing			
+5db8dfff18f3	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > function-form approval > treats a string "not-applicable" status as fallback-eligible	missing			
+4b06ef6321cd	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > function-form approval > treats undefined as fallback-eligible	missing			
+1584cd70f6f3	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > function-form approval > returns the same tools object reference	missing			
+e8d3a25db377	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > preserves explicit per-tool entries	missing			
+6323107cb750	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > fills in missing tools with the default	missing			
+1d292aa60eef	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > default is user-approval when not specified	missing			
+36b4808588c7	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > honors "denied" as a default for hard allowlist mode	missing			
+fda93518847c	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > tool names that match inherited object properties > applies the "denied" fallback to unlisted inherited-property names	missing			
+c898d6731b0f	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > tool names that match inherited object properties > applies the "user-approval" fallback to unlisted inherited-property names	missing			
+4991466acd8e	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > per-tool approval functions > forces a not-applicable result through the fallback	missing			
+a9eeaae1f00d	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > per-tool approval functions > forces an undefined result through the configured default	missing			
+e3cd7488f0b8	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > per-tool approval functions > passes a decision through unchanged when the function has an opinion	missing			
+27b679adc0f5	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools > per-tool-map approval > per-tool approval functions > forwards input and options to the wrapped function	missing			
+0bdc8899f4d9	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > denies a not-applicable call in hard allowlist mode when the evaluation with the sibling asks for approval	covered	pkg/policy/port_carry_test.go:TestPortcarryWrapMCPToolsAppliesFallbackToEveryOPAEvaluation	oldmap:named	
+d3b37ec3bd18	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > keeps the user-approval default fallback	missing			
+cc0dc6b22c47	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > keeps the approved fallback	missing			
+449b4a2fba2a	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > applies the fallback to a call without sibling calls	covered	pkg/policy/port_carry_test.go:TestPortcarryWrapMCPToolsAppliesFallbackToEveryOPAEvaluation	oldmap:named	
+57ff20b21d41	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > re-evaluation from messages > denies a re-evaluation the policy does not match in hard allowlist mode	missing			
+d636f9474be4	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > re-evaluation from messages > keeps a user-approval request of a re-evaluation that matches	missing			
+4dec4c5a17a4	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > does not add a reason to the bare approved fallback	missing			
+5682b723c382	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > denies when the evaluation with the sibling is the not-applicable one	covered	pkg/policy/port_carry_test.go:TestPortcarryWrapMCPToolsAppliesFallbackToEveryOPAEvaluation	oldmap:named	
+4e9c1d9c5397	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > applies the fallback per evaluation through optionalOpaPolicy	missing			
+0893aa6aa83d	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > reports the policy decision to shadow telemetry when a fallback applies	missing			
+09744a034802	packages/policy-opa/src/wrap-mcp-tools.test.ts	wrapMcpTools with an opaPolicy approval > applies the fallback per evaluation when the policy is in shadow mode	missing			

@@ -1,0 +1,5 @@
+== pkg/harness/harnessutil.PromptContent
+json: [{"type":"text","text":"sample text"},{"type":"image","data":"sample data","mediaType":"sample mediatype"}]
+goequal: yes
+unknown: n/a (not an object)
+keycase: n/a

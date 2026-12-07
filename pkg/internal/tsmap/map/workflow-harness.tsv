@@ -1,0 +1,30 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+8f3dcdbbad4e	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > persists parsed and schema-validated HarnessAgent output	missing			
+f8bf1723cbab	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > fails the workflow for $name	missing			
+21c9deda90fd	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > does not read output when the agent has no output capability	missing			
+a4ea53239db2	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > forwards a caller-owned sandbox session for %s runs	missing			
+fe6405ebf00b	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > finishes a text-only HarnessAgent turn without reading output	missing			
+7b3b03a827bd	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > surfaces detach failures instead of returning stale resume state	missing			
+6c3cc8b63172	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > does not read output while the turn is unfinished	missing			
+e1b8b7b87e51	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > does not read output while a host tool result is pending	missing			
+ab5a0c435c9a	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > detaches the session and preserves the output error before closing the stream	missing			
+0c1ce5059820	packages/workflow-harness/src/run-harness-agent-output.test.ts	runHarnessAgentStep output > destroys the session when output validation fails with destroyOnFinish	missing			
+fdf3860c8008	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > first turn finishes: streams chunks, writes one terminal finish, keeps the session warm	missing			
+03d59eed1b3d	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > destroyOnFinish destroys the sandbox and drops resume state	missing			
+8b711590ab71	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > stream startup failures detach the session and return fresh resume state	missing			
+71d1b80b187b	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > provider errors detach the session and return fresh resume state	missing			
+828ba10b281e	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > failed runs still destroy the session when destroyOnFinish is enabled	missing			
+c425d26e45c0	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > failed runs surface detach failures instead of returning stale resume state	missing			
+4476ec0d6189	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > tool approval pause suspends the turn and closes the response stream	missing			
+e18ebf6cc2f3	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > new user turn resumes the warm session and sends the prompt (multi-turn)	missing			
+548e8e6a5e17	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > completes the time slice: suspends at the budget and carries the cursor forward	missing			
+5f8c31b40fd4	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > finishes normally when the turn completes before the time-slice deadline while the stream remains open	missing			
+5b80e0de3803	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > mid-turn slice continues (no new prompt) and can finish	missing			
+714da03880ac	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > continued slice reopens active parts and preserves aggregate token usage	missing			
+fac603511825	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > continued slice emits a pending tool input only once across the time-slice boundary	missing			
+87e967a3210f	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > continued slice reconstructs a partial tool input without creating a duplicate UI part	missing			
+4659475cb617	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > tool input errors clear partial input state	missing			
+66f2dd112b45	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentTimeSlice > approval response messages resume through stream messages	missing			
+f2e0ef58ea60	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentStep > returns ready_for_next_step when a semantic step ends before the turn	missing			
+0bc3e35d014f	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentStep > continues a semantic step and finishes the completed turn	missing			
+4f8276f263c6	packages/workflow-harness/src/run-harness-agent-slice.test.ts	runHarnessAgentSlice > supports sliceTimeoutSeconds and maps ready_for_next_step to timed_out	missing			

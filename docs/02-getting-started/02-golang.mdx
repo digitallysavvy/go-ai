@@ -387,12 +387,12 @@ defer cancel()
 
 result, err := ai.GenerateText(ctx, options)
 if err != nil {
-    var rateLimitErr *providererrors.RateLimitError
     var providerErr *providererrors.ProviderError
     switch {
-    case errors.As(err, &rateLimitErr):
-        log.Printf("Rate limited: %v", rateLimitErr)
-        // Wait and retry, respecting rateLimitErr.RetryAfterSeconds if set
+    case providererrors.IsRateLimitError(err):
+        log.Printf("Rate limited: %v", err)
+        // Wait and retry, respecting the retry-after response header if set
+        // (errors.As to *ProviderError, then providerErr.ResponseHeader("retry-after"))
     case errors.As(err, &providerErr):
         log.Printf("Provider error (%d): %v", providerErr.StatusCode, providerErr)
         // Retry on 5xx, fail fast on 4xx

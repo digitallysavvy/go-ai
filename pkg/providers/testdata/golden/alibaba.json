@@ -1,0 +1,305 @@
+{
+ "embedding/embed/plain": [
+  {
+   "method": "POST",
+   "path": "/services/embeddings/text-embedding/text-embedding",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "texts": [
+      "hello"
+     ]
+    },
+    "model": "m",
+    "parameters": {}
+   }
+  }
+ ],
+ "embedding/embedMany/plain": [
+  {
+   "method": "POST",
+   "path": "/services/embeddings/text-embedding/text-embedding",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "texts": [
+      "hello",
+      "world"
+     ]
+    },
+    "model": "m",
+    "parameters": {}
+   }
+  }
+ ],
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "JSON schema:\n{\"properties\":{\"a\":{\"type\":\"string\"}},\"type\":\"object\"}\nYou MUST answer with a JSON object that matches the JSON schema above.",
+      "role": "system"
+     },
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "type": "json_object"
+    }
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 64,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "seed": 7,
+    "stop": [
+     "END"
+    ],
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "tools": [
+     {
+      "function": {
+       "description": "d",
+       "name": "lookup",
+       "parameters": {
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    }
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "JSON schema:\n{\"properties\":{\"a\":{\"type\":\"string\"}},\"type\":\"object\"}\nYou MUST answer with a JSON object that matches the JSON schema above.",
+      "role": "system"
+     },
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "type": "json_object"
+    },
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    }
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 64,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "seed": 7,
+    "stop": [
+     "END"
+    ],
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    },
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "d",
+       "name": "lookup",
+       "parameters": {
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ]
+}

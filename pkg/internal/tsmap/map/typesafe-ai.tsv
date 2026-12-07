@@ -1,0 +1,57 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+1ec8ece59753	packages/typesafe-ai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing			
+095ace0fcc94	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	sends all three question types and structured rubrics in one request	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+9c305ccf9739	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	preserves native scores, probabilities, confidence metadata, and usage	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+6ecb9dfef50a	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	passes custom fetch, headers, base URL, and future model IDs	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+a5d708ae5a90	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	loads TYPESAFE_AI_API_KEY lazily from the environment	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+3e199dfd3680	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	reports unsupported provider options without passing them through	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+cb8813f80937	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	sends the model ID or alias unchanged: %s	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+943bc2282f62	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	long context > enables the header only when longContext is true: %s	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+6fb30e6e37fd	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	long context > combines long context with image support and warns only for unknown options	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+9ec2c1475421	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	long context > rejects invalid longContext values: %j	missing			
+b9fc7972d2b7	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	rejects provider limits before HTTP for $type	missing			
+a3dd85d60ab3	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	rejects undefined score levels before HTTP: $criteria	missing			
+cd36681cc76c	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	HTTP errors > preserves status and retryability for %s	error-not-compared		error-not-compared	
+73906bf2a6c2	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	HTTP errors > handles provider error envelopes %s	error-not-compared		error-not-compared	
+1284c6028122	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	HTTP errors > surfaces a bare error_type code, observed in production as max_tokens_exceeded	error-not-compared		error-not-compared	
+7868e52d638b	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	HTTP errors > prefers a prose field over the error_type code	error-not-compared		error-not-compared	
+a622cb4722ca	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	HTTP errors > still falls back when the body carries no recognised field	error-not-compared		error-not-compared	
+6dbf535d9253	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	HTTP errors > rejects malformed successful responses	error-not-compared		error-not-compared	
+dd8285024409	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	accepts null optional metadata without inventing usage	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+c530848d36e0	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	accepts a nullish score legend: %j	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+5ce25ed7673f	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	preserves structured score legends in provider metadata and the raw response	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+489729ddf531	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	forwards cancellation to fetch	missing			
+097e38b8ace0	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	serializes and restores a model for workflow boundaries	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+a9e187de734d	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	restores authentication from the environment when no headers are serialized	missing			
+5be732a7b002	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	maps text and JSON parts to native text state	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+e23a248ba621	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > uses an explicit reference in assets, state, instructions, and criteria: %s	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+7c3ba0f6f5c5	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > rejects invalid references before HTTP: %j	missing			
+6a20c04cbe23	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > keeps JSON state as an object when it already contains the reference	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+d1734ca8d133	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > leaves text state unchanged when it already contains the reference	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+9cabdc7ea476	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > finds references in nested JSON string values but not in object keys	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+c95aa23f05cb	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > sends a question-only image without touching state when insertReference is false	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+b90abfee8139	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > inserts a reference already in state when insertReference is true	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+7467d51285e7	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > inserts only the references that are not already placed	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+79ad2e1aa917	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > rejects insertReference: false without an explicit reference before HTTP	missing			
+30d1e9b8cc97	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > rejects duplicate image references before HTTP	missing			
+0b277dc73114	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > maps mixed text, JSON, and multiple images to referenced assets	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+701c41a82249	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > omits assets and the image header for text-only input	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+8d0dc342e504	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > uses fresh references for each request	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+9dd0cd7b8b56	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > rejects unsupported or unrecognized media before HTTP: %s	missing			
+965b885b8a43	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	image input > rejects unsupported file data before HTTP: $type	missing			
+b1a9594e8c0d	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	preserves a single JSON state part as native JSON: %j	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+323ce19ebd5a	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	serializes a primitive JSON state part as text: %j	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+7ce191c6e40b	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	preserves a single JSON string state without adding quotes	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+e3df26a43c11	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	supports %i non-null score levels	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+394007c6deb1	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	forwards null boolean criteria	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+81246bf61a48	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	forwards optional box instructions: %j	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+c4b71aeff14d	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	sends box questions and enables the images header (image: %s)	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+b59e603d32c6	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	warns about unsupported maxOutputTokens without sending it	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+f49db19e79fd	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	warns about unsupported reasoning without sending it: %s	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+7a484626c65d	packages/typesafe-ai/src/typesafe-ai-provider.test.ts	TypeSafe provider > provides the experimental decision capability	missing			
+24fc005d4c94	packages/typesafe-ai/src/typesafe-ai-provider.test.ts	TypeSafe provider > retains the deprecated factory alias	missing			
+c10e17c52639	packages/typesafe-ai/src/typesafe-ai-provider.test.ts	TypeSafe provider > rejects unsupported %s factories	missing			
+291106d82a6d	packages/typesafe-ai/src/typesafe-ai-provider.test.ts	TypeSafe provider > uses the default base URL when TYPESAFE_AI_BASE_URL is not set	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+0b9e6b900076	packages/typesafe-ai/src/typesafe-ai-provider.test.ts	TypeSafe provider > uses TYPESAFE_AI_BASE_URL without a trailing slash	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+33f5efb90530	packages/typesafe-ai/src/typesafe-ai-provider.test.ts	TypeSafe provider > prefers the baseURL option over TYPESAFE_AI_BASE_URL	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+ced7d8b5cf84	packages/typesafe-ai/src/typesafe-ai-provider.test.ts	TypeSafe provider > configures the default provider from TYPESAFE_AI_BASE_URL at import time	missing			

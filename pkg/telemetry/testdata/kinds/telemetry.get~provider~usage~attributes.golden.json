@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "telemetry.getProviderUsageAttributes",
+ "kinds": {
+  "ordinary-object": {
+   "out": "[{\"Key\":\"ai.usage.count\",\"Value\":{\"Type\":\"INT64\",\"Value\":3}},{\"Key\":\"ai.usage.ratio\",\"Value\":{\"Type\":\"FLOAT64\",\"Value\":0.5}}]"
+  },
+  "ordinary-schema": {
+   "out": "null"
+  }
+ }
+}

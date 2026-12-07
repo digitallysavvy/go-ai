@@ -1,6 +1,9 @@
 package mcp
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // MCPClientError represents an error from the MCP client.
 //
@@ -15,19 +18,23 @@ type MCPClientError struct {
 	StatusCode   int
 	URL          string
 	ResponseBody string
+
+	// Cause is the underlying error (TS `cause`), for example the context
+	// error behind "Request was aborted". It is reachable with errors.Is and
+	// errors.As.
+	Cause error
 }
 
+// Error returns the bare message, like the TS MCPClientError: for a JSON-RPC
+// error that is the server's own error text, without a code prefix. Use Code
+// and Data for the structured fields.
 func (e *MCPClientError) Error() string {
-	if e.Code == 0 && e.StatusCode != 0 {
-		return e.Message
-	}
-	if e.Code == 0 {
-		return e.Message
-	}
-	if e.Data != nil {
-		return fmt.Sprintf("MCP error %d: %s (data: %v)", e.Code, e.Message, e.Data)
-	}
-	return fmt.Sprintf("MCP error %d: %s", e.Code, e.Message)
+	return e.Message
+}
+
+// Unwrap returns Cause.
+func (e *MCPClientError) Unwrap() error {
+	return e.Cause
 }
 
 // MCPClientErrorOption configures optional fields on MCPClientError.
@@ -120,10 +127,28 @@ func NewTransportError(message string, cause error) *TransportError {
 // TimeoutError represents a timeout error
 type TimeoutError struct {
 	Operation string
+	// TimeoutMS is the elapsed limit. When set, the message is the TS one,
+	// "Request timed out after <n>ms".
+	TimeoutMS int
 }
 
 func (e *TimeoutError) Error() string {
+	if e.TimeoutMS > 0 {
+		return fmt.Sprintf("Request timed out after %dms", e.TimeoutMS)
+	}
 	return fmt.Sprintf("timeout: %s", e.Operation)
+}
+
+// newRequestTimeoutError is TS's `new MCPClientError({message: "Request timed
+// out after <n>ms"})`: an *MCPClientError with the TS text whose cause is the
+// *TimeoutError Go callers have always received (errors.As keeps finding it).
+func newRequestTimeoutError(operation string, timeout time.Duration) *MCPClientError {
+	ms := int(timeout / time.Millisecond)
+	te := &TimeoutError{Operation: operation, TimeoutMS: ms}
+	// Not a context deadline: TS treats a request timeout as an ordinary
+	// error, so errors.Is(err, context.DeadlineExceeded) is false (the
+	// workflow and agent loops classify deadlines as aborts).
+	return &MCPClientError{Message: fmt.Sprintf("Request timed out after %dms", ms), Cause: te}
 }
 
 // NewTimeoutError creates a new timeout error

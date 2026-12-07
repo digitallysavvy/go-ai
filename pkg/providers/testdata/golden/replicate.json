@@ -1,0 +1,200 @@
+{
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/models/m/predictions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "num_outputs": 1,
+     "prompt": "a cat",
+     "size": "512x512"
+    }
+   }
+  }
+ ],
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/predictions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "prompt": "hello"
+    },
+    "version": "m"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/predictions/id-1",
+   "headers": {
+    "content-type": "application/json"
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/predictions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "prompt": "hello"
+    },
+    "version": "m"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/predictions/id-1",
+   "headers": {
+    "content-type": "application/json"
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/predictions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "max_tokens": 64,
+     "prompt": "hello",
+     "temperature": 0.5,
+     "top_p": 0.9
+    },
+    "version": "m"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/predictions/id-1",
+   "headers": {
+    "content-type": "application/json"
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/predictions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "prompt": "hello"
+    },
+    "version": "m"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/predictions/id-1",
+   "headers": {
+    "content-type": "application/json"
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/predictions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "prompt": "hello"
+    },
+    "version": "m"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/predictions/id-1",
+   "headers": {
+    "content-type": "application/json"
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/predictions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "prompt": "hello"
+    },
+    "version": "m"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/predictions/id-1",
+   "headers": {
+    "content-type": "application/json"
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/predictions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "max_tokens": 64,
+     "prompt": "hello",
+     "temperature": 0.5,
+     "top_p": 0.9
+    },
+    "version": "m"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/predictions/id-1",
+   "headers": {
+    "content-type": "application/json"
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/predictions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": {
+     "prompt": "hello"
+    },
+    "version": "m"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/predictions/id-1",
+   "headers": {
+    "content-type": "application/json"
+   }
+  }
+ ]
+}

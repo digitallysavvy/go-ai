@@ -2,13 +2,17 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 const maxOAuthDiscoveryRedirects = 10
@@ -16,7 +20,7 @@ const maxOAuthDiscoveryRedirects = 10
 // isOAuthLoopbackHost allows loopback HTTP(S) for local MCP OAuth (RFC 8252
 // §7.3, RFC 6761 §6.3), matching TS isOAuthLoopbackHost.
 func isOAuthLoopbackHost(hostname string) bool {
-	normalized := strings.TrimRight(strings.ToLower(hostname), ".")
+	normalized := strings.TrimRight(providerutils.JSToLower(hostname), ".")
 	return normalized == "localhost" ||
 		strings.HasSuffix(normalized, ".localhost") ||
 		normalized == "127.0.0.1" ||
@@ -51,8 +55,19 @@ func assertSafeOAuthEndpoint(endpoint string, allowLoopback bool) error {
 			return nil
 		}
 	}
+	// TS names the endpoint by its URL href (new URL(...)): a bare origin
+	// reads with its trailing slash.
+	shown := endpoint
+	if href, herr := urlnorm.Href(endpoint); herr == nil {
+		shown = href
+	}
+	// The download guard also accepts data: URLs; an OAuth endpoint is only ever
+	// requested over http(s), whatever client the caller configured.
+	if u, err := url.Parse(endpoint); err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
+		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", shown), Cause: NewMCPClientError(0, "OAuth endpoint URL must use http or https", nil)}
+	}
 	if err := fileutil.ValidateDownloadURL(endpoint); err != nil {
-		return fmt.Errorf("OAuth endpoint URL is not allowed: %s: %w", endpoint, err)
+		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", shown), Cause: err}
 	}
 	return nil
 }
@@ -69,7 +84,32 @@ func assertSafeOAuthEndpoint(endpoint string, allowLoopback bool) error {
 //   - When no HTTP client is configured, untrusted hops are dialed through the
 //     DNS-pinning fileutil.SafeTransport. A caller-supplied client is
 //     responsible for equivalent connect-time validation (TS: injected fetch).
+//
+// A transport failure (a fetch TypeError in TS) is retried once without the
+// MCP-Protocol-Version header (the CORS-preflight workaround of TS
+// fetchWithCorsRetry); a second failure returns a nil response and nil error,
+// which the callers treat as "not found". Validation errors and context
+// cancellation are returned as they are.
 func oauthMetadataGET(ctx context.Context, client *http.Client, endpoint, protocolVersion, trustedOrigin string) (*http.Response, error) {
+	resp, err := oauthMetadataGETOnce(ctx, client, endpoint, protocolVersion, trustedOrigin)
+	var failure *oauthFetchFailure
+	if !errors.As(err, &failure) {
+		return resp, err
+	}
+	if protocolVersion != "" {
+		return oauthMetadataGET(ctx, client, endpoint, "", trustedOrigin)
+	}
+	return nil, nil
+}
+
+// oauthFetchFailure marks a transport-level failure of an OAuth metadata
+// request (TS: fetch rejecting with a TypeError).
+type oauthFetchFailure struct{ err error }
+
+func (e *oauthFetchFailure) Error() string { return e.err.Error() }
+func (e *oauthFetchFailure) Unwrap() error { return e.err }
+
+func oauthMetadataGETOnce(ctx context.Context, client *http.Client, endpoint, protocolVersion, trustedOrigin string) (*http.Response, error) {
 	var headers http.Header
 	if protocolVersion != "" {
 		headers = http.Header{}
@@ -77,6 +117,11 @@ func oauthMetadataGET(ctx context.Context, client *http.Client, endpoint, protoc
 	}
 	current := endpoint
 	for redirects := 0; redirects <= maxOAuthDiscoveryRedirects; redirects++ {
+		// Only http(s) is ever requested: the download guard below also accepts
+		// data: URLs (a redirect hop must not reach a caller's custom scheme handler).
+		if cu, perr := url.Parse(current); perr != nil || (!strings.EqualFold(cu.Scheme, "http") && !strings.EqualFold(cu.Scheme, "https")) {
+			return nil, providererrors.NewDownloadError(current, 0, "", "OAuth metadata URL must use http or https", perr)
+		}
 		trusted := trustedOrigin != "" && fileutil.IsSameOrigin(current, trustedOrigin)
 		if !trusted {
 			if err := fileutil.ValidateDownloadURL(current); err != nil {
@@ -93,10 +138,32 @@ func oauthMetadataGET(ctx context.Context, client *http.Client, endpoint, protoc
 		}
 		resp, err := noRedirectClient(client, trusted).Do(req)
 		if err != nil {
+			var downloadErr *providererrors.DownloadError
+			if ctx.Err() != nil || errors.As(err, &downloadErr) {
+				return nil, err
+			}
+			// TS fetchWithCorsRetry retries only a TypeError (a failed
+			// fetch); any other rejection is rethrown. The SDK's
+			// classification (pkg/internal/http) of that other rejection is a
+			// pre-network error a RoundTripper marked with RejectFetch: it is
+			// returned as it is, with its cause, and starts no fallback.
+			if cause, ok := internalhttp.FetchRejectionCause(err); ok {
+				return nil, cause
+			}
+			// Only a genuine connection-level failure (DNS, refused or
+			// reset connection, TLS) starts the fallback. An error a
+			// caller's client or RoundTripper made up, the client's own
+			// Timeout and any other failure reach the caller.
+			if internalhttp.IsConnectionFailure(err) {
+				return nil, &oauthFetchFailure{err: err}
+			}
 			return nil, err
 		}
 
-		location := resp.Header.Get("Location")
+		// TS fetchWithValidatedRedirects reads response.headers.get('location')
+		// from a redirect: 'manual' hop: repeated lines joined with ", ", each
+		// byte one character (raw UTF-8 reads as Latin-1 before new URL).
+		location := providerutils.FetchHeaderText(resp.Header, "Location")
 		if !isFetchRedirectStatus(resp.StatusCode) || location == "" {
 			return resp, nil
 		}
@@ -111,6 +178,11 @@ func oauthMetadataGET(ctx context.Context, client *http.Client, endpoint, protoc
 			return nil, err
 		}
 		nextURL := next.String()
+		// TS f608c056a2 (fetch-with-validated-redirects.ts 199-207): never
+		// follow a downgrade, not even to a trusted origin.
+		if base.Scheme == "https" && next.Scheme == "http" {
+			return nil, providererrors.NewDownloadError(endpoint, 0, "", "Redirect from HTTPS to HTTP was blocked", nil)
+		}
 		if !fileutil.IsSameOrigin(nextURL, current) {
 			headers = nil
 		}

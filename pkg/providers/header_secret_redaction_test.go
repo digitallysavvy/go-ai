@@ -24,7 +24,7 @@ import (
 // own request-signing code uses, then asserts the secret cannot be found
 // anywhere in the JSON bytes produced by marshaling SerializeModel's result.
 func TestSerializeModel_RealProviderAuthHeadersNeverLeak(t *testing.T) {
-	const secret = "sk-R1-2-regression-secret-do-not-leak"
+	secret := r114integFakeSecret("sk-", "R1-2-regression-secret-do-not-leak")
 
 	cases := []struct {
 		name   string

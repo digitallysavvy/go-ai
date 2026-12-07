@@ -1,0 +1,28 @@
+{
+ "speech/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/speech",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "encoding": "mp3",
+    "model_id": "m",
+    "stream": false,
+    "text": "hello",
+    "voice_id": "v"
+   }
+  }
+ ],
+ "transcription/transcribe/plain": [
+  {
+   "method": "POST",
+   "path": "/upload",
+   "headers": {
+    "content-type": "application/octet-stream"
+   },
+   "body": "RIFF....WAVEfmt "
+  }
+ ]
+}

@@ -227,7 +227,8 @@ func main() {
 			fmt.Printf("\n>>> Step %d starting...\n", stepNum)
 		},
 
-		OnStepEnd: func(step types.StepResult) {
+		OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
+			step := e.StepResult()
 			fmt.Printf(">>> Step %d finished (reason: %s)\n", step.StepNumber, step.FinishReason)
 		},
 	})

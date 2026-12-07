@@ -2,12 +2,20 @@ package anthropic
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 func init() {
+	// "anthropic" is the pre-TS-parity Provider() value; keep it so models
+	// serialized by earlier versions still deserialize.
 	provider.RegisterModelDeserializer("anthropic", deserializeModel)
+	provider.RegisterModelDeserializer("anthropic.messages", deserializeModel)
+	// Provider.ExtractionModel wraps a messages model (TS ExtractionLanguageModel
+	// [WORKFLOW_SERIALIZE]).
+	provider.RegisterExtractionModelDeserializer("anthropic.extraction", providerutils.DeserializeExtractionLanguageModel)
 }
 
 func (m *LanguageModel) Serialize() provider.SerializedModel {
@@ -31,7 +39,7 @@ func deserializeModel(serialized provider.SerializedModel) (provider.LanguageMod
 	var opts *ModelOptions
 	if raw, ok := serialized.Config["modelOptions"]; ok {
 		opts = &ModelOptions{}
-		data, _ := json.Marshal(raw)
+		data, _ := jsonstr.StdMarshalRecovering(raw)
 		_ = json.Unmarshal(data, opts)
 	}
 	return New(cfg).LanguageModelWithOptions(serialized.ModelID, opts)

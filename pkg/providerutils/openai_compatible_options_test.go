@@ -32,6 +32,10 @@ func TestToOpenAICompatibleCamelCase(t *testing.T) {
 		"openai-compatible": "openaiCompatible",
 		"reasoning_effort":  "reasoningEffort",
 		"alreadyCamel":      "alreadyCamel",
+		"my-provider-2":     "myProvider-2",
+		"a--b":              "a-B",
+		"trailing-":         "trailing-",
+		"x_-y":              "x_Y",
 	}
 	for input, want := range tests {
 		if got := ToOpenAICompatibleCamelCase(input); got != want {
@@ -41,15 +45,15 @@ func TestToOpenAICompatibleCamelCase(t *testing.T) {
 }
 
 func TestOpenAICompatibleCommonOptionWarnings(t *testing.T) {
+	// The v0.5 spellings are no longer read, so nothing is deprecated (TS has
+	// no such warning).
 	warnings := OpenAICompatibleCommonOptionWarnings(map[string]interface{}{
 		"reasoning-effort": "high",
+		"text_verbosity":   "low",
+		"text-verbosity":   "low",
 		"textVerbosity":    "low",
 	})
-
-	if len(warnings) != 1 {
-		t.Fatalf("warnings len = %d, want 1", len(warnings))
-	}
-	if warnings[0].Type != "deprecated" || warnings[0].Feature != "provider option key 'reasoning-effort'" {
-		t.Fatalf("unexpected warning: %#v", warnings[0])
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %#v, want none", warnings)
 	}
 }

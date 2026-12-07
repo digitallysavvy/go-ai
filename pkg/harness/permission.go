@@ -1,6 +1,11 @@
 package harness
 
-import "github.com/digitallysavvy/go-ai/pkg/ai"
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/digitallysavvy/go-ai/pkg/ai"
+)
 
 // DefaultPermissionMode is the baseline permission mode when unset. Mirrors
 // TS `DEFAULT_PERMISSION_MODE`.
@@ -13,6 +18,19 @@ func ResolvePermissionMode(permissionMode PermissionMode) PermissionMode {
 		return DefaultPermissionMode
 	}
 	return permissionMode
+}
+
+// ValidatePermissionMode is the constructor-side check every adapter's
+// DoStart runs on StartOptions.PermissionMode (round 117 harness): the empty
+// string is the default (allow-all, as TS), a defined mode passes, anything
+// else (wrong case, a typo, padding) is an error with the same text as
+// NewAgent's, never a mode that is read as a different one downstream.
+// harnessID names the adapter in the message.
+func ValidatePermissionMode(harnessID string, permissionMode PermissionMode) error {
+	if permissionMode == "" || permissionMode.Valid() {
+		return nil
+	}
+	return NewHarnessError(fmt.Sprintf("%s: invalid permissionMode %q; use 'allow-reads', 'allow-edits' or 'allow-all'.", harnessID, string(permissionMode)), nil)
 }
 
 // PermissionModeNeedsBuiltinSupport reports whether permissionMode requires
@@ -60,6 +78,8 @@ func ResolveCustomToolApproval(toolName string, toolApproval ToolApprovalConfigu
 	case ai.ToolApprovalStatusUserApproval:
 		return CustomToolApprovalDecision{Type: CustomToolApprovalRequest}
 	default:
-		return CustomToolApprovalDecision{Type: CustomToolApprovalAllow}
+		// TS types the status; a Go string can be a typo ("deny", "Denied").
+		// An unknown status fails closed, as pkg/ai's resolveToolApproval does.
+		return CustomToolApprovalDecision{Type: CustomToolApprovalDeny, Reason: "unknown tool approval status " + strconv.Quote(string(status))}
 	}
 }

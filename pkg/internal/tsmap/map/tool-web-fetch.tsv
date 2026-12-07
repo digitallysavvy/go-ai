@@ -1,0 +1,41 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+62ac2369b6f9	packages/tool-web-fetch/src/index.test.ts	exports > keeps experimental_createWebFetchTool as a deprecated alias of createWebFetchTool	not-applicable	ts-only-api TS deprecated export alias: Go has no experimental name.	na-case	
+f0ade111b6aa	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > options > rejects combining allowed and blocked domains	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestOptions#run	cite	
+eb0182dfa704	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > options > rejects invalid domain %j	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestOptions#run	cite	
+8726c4a5a6f0	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > options > rejects invalid option %j	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestOptions#run	cite	
+0a6603deed56	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > options > describes the configured behavior	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestOptions/describes the configured behavior	cite	
+490e01ca9a38	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > converts HTML to markdown with the main content	missing			
+cc0925eb95b5	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > sends GET requests preferring markdown with an identifying user agent	missing			
+8579e64ae23d	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > passes defuddle options to the content extractor	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestContentSelector	cite	
+c12793ad72f8	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > extracts HTML without an <html> element	missing			
+83a1c3dca14b	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > returns empty content for pages that require JavaScript	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestPagesThatRequireJavaScriptHaveEmptyContent	cite	
+8cc94341e284	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > normalizes whitespace in linear time	missing			
+917f832b42fc	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > falls back to plain text for deeply nested HTML	missing			
+cbf283987e5d	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > returns text formats as is	missing			
+311c02dacde7	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > decodes the charset from the Content-Type header	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestDecodesTheCharset/Content-Type header	cite	
+651402f75462	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > decodes the charset from a meta tag in HTML	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestDecodesTheCharset/meta tag	cite	
+f99a03bc7037	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > sniffs HTML when the content type is missing	missing			
+8e223405f598	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > fetching > rejects unsupported content type %s	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestRejectsUnsupportedContentTypes#run	cite	
+32e205a499dd	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > truncation > truncates long content and continues at an offset from the cache	missing			
+2cf917f0ffde	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > truncation > refetches at offset 0	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestRefetchesAtOffsetZero	cite	
+4df7084d4587	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > truncation > does not split surrogate pairs	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestOffsetsCountCharactersAndNeverSplitThem	cite	
+6ccde13fb177	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > truncation > returns empty content past the end	missing			
+87fdde6d6202	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > URL validation > rejects %s	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestURLValidation#run	cite	
+2d1b8a2f0ff1	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > URL validation > allows only configured domains and their subdomains	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestDomainFilters/allowed	cite	
+93a8cadefbae	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > URL validation > blocks configured domains and their subdomains	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestDomainFilters/blocked	cite	
+34b3e9594d90	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > URL validation > requires the URL to appear in a user message when configured	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestRequireURLInUserMessage	cite	
+29626d1057dd	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > URL validation > matches whole URLs in user messages, not substrings	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestUserMessageURLsMatchWholeURLsNotSubstrings	cite	
+7c58691bacbe	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > URL validation > does not authorize a rejected URL through its own error result	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestRejectedURLIsNotAuthorizedThroughItsOwnErrorResult	cite	
+3fad826ee40d	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > URL validation > does not repeat the requested URL in error messages	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestErrorMessagesDoNotRepeatTheRequestedURL	cite	
+230195b9d0da	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > redirects > follows redirects and reports the final URL	missing			
+3fae8d24a4e1	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > redirects > applies the domain filter to redirects	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestRedirects/applies the domain filter	cite	
+1b758af38b4f	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > redirects > blocks redirects to private addresses	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestRedirects/blocks redirects to private addresses	title	
+3ed85991d7c0	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > redirects > limits the number of redirects	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestRedirects/limits the number of redirects	title	
+95a39cd69e68	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > redirects > returns an error for an invalid redirect location	missing			
+043331bf073c	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > errors > returns HTTP errors	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestHTTPErrors/returns HTTP errors	cite	
+20566906e3ef	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > errors > reports bot protection challenges	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestHTTPErrors/reports bot protection challenges	cite	
+267749a872fd	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > errors > returns network errors	covered	pkg/toolwebfetch/web_fetch_tool_test.go:TestNetworkErrors	cite	
+6d3d68d6fdbf	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > errors > limits the response size	missing			
+c1c6016856c6	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > errors > times out slow requests	missing			
+b805891bcc55	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > errors > propagates caller cancellation	missing			
+97720df16549	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > executes as a function tool in the standard AI SDK loop	covered	pkg/toolwebfetch/ts_web_fetch_loop_test.go:TestTSExecutesAsAFunctionToolInTheStandardLoop	cite	

@@ -29,7 +29,7 @@ Represents a tool call made by the model.
 |-------|------|-------------|
 | ID | string | Unique identifier for this tool call |
 | ToolName | string | Name of the tool to call |
-| Arguments | map[string]interface{} | Arguments to pass to the tool |
+| Arguments | `map[string]interface{}` | Arguments to pass to the tool |
 
 ## ToolResult
 
@@ -51,7 +51,7 @@ Result of executing a tool.
 |-------|------|-------------|
 | ToolCallID | string | ID of the tool call this result corresponds to |
 | ToolName | string | Name of the tool that was executed |
-| Result | interface{} | Result of the tool execution |
+| Result | `interface{}` | Result of the tool execution |
 | Error | error | Error if execution failed |
 | ProviderExecuted | bool | Whether provider executed this tool |
 
@@ -122,9 +122,9 @@ Options passed to tool execution.
 | Field | Type | Description |
 |-------|------|-------------|
 | ToolCallID | string | Unique ID of this tool call |
-| UserContext | interface{} | User-defined context |
+| UserContext | `interface{}` | User-defined context |
 | Usage | *Usage | Current token usage |
-| Metadata | map[string]interface{} | Additional metadata |
+| Metadata | `map[string]interface{}` | Additional metadata |
 
 ## Examples
 

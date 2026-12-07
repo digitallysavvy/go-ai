@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // ToolCallRepairFunc is a function that attempts to repair a malformed tool call
@@ -40,7 +41,7 @@ func DefaultToolCallRepair(ctx context.Context, toolCall types.ToolCall, err err
 	var args map[string]interface{}
 
 	// Try parsing as regular JSON first
-	jsonBytes, jsonErr := json.Marshal(toolCall.Arguments)
+	jsonBytes, jsonErr := jsonstr.StdMarshalRecovering(toolCall.Arguments)
 	if jsonErr != nil {
 		return nil, fmt.Errorf("failed to marshal arguments: %w", jsonErr)
 	}

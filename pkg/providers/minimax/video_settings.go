@@ -33,20 +33,7 @@ var minimaxVideoResolutions = map[string]bool{
 	"2K":   true,
 }
 
-// minimaxResolutionSetting describes a model's supported resolution tiers
-// and default (TS modelResolutionSettings).
-type minimaxResolutionSetting struct {
-	supported []string
-	def       string
-}
-
-var minimaxModelResolutionSettings = map[string]minimaxResolutionSetting{
-	ModelH3:    {supported: []string{"768P", "2K"}, def: minimaxDefaultResolution},
-	ModelH3Max: {supported: []string{"480P", "768P"}, def: "768P"},
-}
-
 const (
-	minimaxDefaultResolution   = "2K"
 	minimaxDefaultAspectRatio  = "16:9"
 	minimaxDefaultPollInterval = 10000  // ms
 	minimaxDefaultPollTimeout  = 600000 // ms

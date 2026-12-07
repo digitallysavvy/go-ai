@@ -1,7 +1,6 @@
 package bridge
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -62,89 +62,17 @@ func (t *LineTail) Lines() []string {
 	return append([]string(nil), t.lines...)
 }
 
-// FormatBridgeError renders an error value for logs. Go errors render as
-// their message; serialized bridge errors (a *harness.DiagnosticError, or a
-// JSON object with a string `message`) render as `stack`, else
-// `name: message`; anything else is JSON-stringified. Mirrors TS
-// `formatBridgeError` (39c8276).
-func FormatBridgeError(value any) string {
-	switch v := value.(type) {
-	case nil:
-		return "null"
-	case string:
-		return v
-	case *harness.DiagnosticError:
-		if v != nil {
-			return formatSerialized(v.Name, v.Message, v.Stack)
-		}
-	case harness.DiagnosticError:
-		return formatSerialized(v.Name, v.Message, v.Stack)
-	case error:
-		return v.Error()
-	case map[string]any:
-		if msg, ok := v["message"].(string); ok {
-			name, _ := v["name"].(string)
-			stack, _ := v["stack"].(string)
-			return formatSerialized(name, msg, stack)
-		}
-	case json.RawMessage:
-		var decoded any
-		if json.Unmarshal(v, &decoded) == nil {
-			return FormatBridgeError(decoded)
-		}
-		return string(v)
-	}
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return fmt.Sprint(value)
-	}
-	return string(raw)
-}
-
-func formatSerialized(name, message, stack string) string {
-	if stack != "" {
-		return stack
-	}
-	if name != "" {
-		return name + ": " + message
-	}
-	return message
-}
+// FormatBridgeError renders an error value for logs. Mirrors TS
+// `formatBridgeError`; see harness.FormatBridgeError.
+func FormatBridgeError(value any) string { return harness.FormatBridgeError(value) }
 
 // LogBridgeErrorOptions is the input of LogBridgeError.
-type LogBridgeErrorOptions struct {
-	HarnessID string
-	SessionID string
-	Context   string
-	Error     any
-	// Write receives each formatted line (newline-terminated). Defaults to
-	// os.Stderr.
-	Write func(line string)
-}
+type LogBridgeErrorOptions = harness.LogBridgeErrorOptions
 
 // LogBridgeError writes an error, one prefixed line per non-blank line:
 // `[harness:<id>:error session=<sid>] <context>: <error>`. Mirrors TS
-// `logBridgeError`.
-func LogBridgeError(opts LogBridgeErrorOptions) {
-	write := opts.Write
-	if write == nil {
-		write = writeToStderr
-	}
-	prefix := "[harness:" + opts.HarnessID + ":error"
-	if opts.SessionID != "" {
-		prefix += " session=" + opts.SessionID
-	}
-	prefix += "]"
-	message := FormatBridgeError(opts.Error)
-	if opts.Context != "" {
-		message = opts.Context + ": " + message
-	}
-	for _, line := range strings.Split(message, "\n") {
-		if strings.TrimSpace(line) != "" {
-			write(prefix + " " + line + "\n")
-		}
-	}
-}
+// `logBridgeError`; see harness.LogBridgeError.
+func LogBridgeError(opts LogBridgeErrorOptions) { harness.LogBridgeError(opts) }
 
 // CreateBridgeErrorHandler returns a Channel OnBridgeError handler that logs
 // bridge `error` frames to stderr. Mirrors TS `createBridgeErrorHandler`.
@@ -153,6 +81,16 @@ func CreateBridgeErrorHandler(harnessID, sessionID string) func(*harness.ErrorPa
 		var value any
 		if part != nil {
 			value = part.Error
+			// A wire object without a string `message` is JSON.stringify'd by
+			// formatBridgeError; keep the wire key order.
+			switch m := value.(type) {
+			case map[string]any:
+				if _, hasMessage := m["message"].(string); !hasMessage {
+					value = part.Message()
+				}
+			case []any:
+				value = part.Message()
+			}
 		}
 		LogBridgeError(LogBridgeErrorOptions{
 			HarnessID: harnessID,
@@ -219,10 +157,18 @@ func processExitCode(proc providerutils.SandboxProcess, grace time.Duration) (in
 		err  error
 	}
 	ch := make(chan result, 1)
-	go func() {
-		r, err := proc.Wait()
-		ch <- result{r.ExitCode, err}
-	}()
+	var r result
+	// proc is the caller's: a Wait that panics or ends the goroutine is "no exit
+	// code" (round 118). done sends the result, after the body ended.
+	guard.Go("process Wait", func() {
+		res, err := proc.Wait()
+		r = result{res.ExitCode, err}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			r = result{0, errors.New("process Wait failed")}
+		}
+		ch <- r
+	})
 	select {
 	case r := <-ch:
 		if r.err != nil {
@@ -260,8 +206,16 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 	if write == nil {
 		write = writeToStderr
 	}
-	go func() {
-		defer close(done)
+	// The sink is the caller's function and runs on this goroutine: a panic or a
+	// Goexit must neither end the process nor stop the reading (the bridge would
+	// block on a full pipe), so every call of it goes through a Worker of its own
+	// (one goroutine for all lines, not one per line). done closes the Worker and
+	// the channel.
+	var sink *guard.Worker
+	prefix := "[harness:" + source + ":" + opts.StreamName + "] "
+	// r is the caller's reader: a Read that panics or ends the goroutine stops
+	// the forwarding and says so on stderr (round 118: it ended the process).
+	guard.Go("the process stream reader", func() {
 		if r == nil {
 			return
 		}
@@ -278,13 +232,28 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 			}
 			for _, line := range lines {
 				opts.Tail.Push(line)
-				write("[harness:" + source + ":" + opts.StreamName + "] " + line + "\n")
+				if sink == nil {
+					sink = guard.NewWorker("the output sink", nil)
+				}
+				// Not silent: a fault of the sink goes to stderr, where the line
+				// itself would have gone by default.
+				if f := sink.Do(func() { write(prefix + line + "\n") }); f != nil {
+					gerr := faultErr("the output sink", f)
+					callSafe(func() { writeToStderr(prefix + gerr.Error() + "\n") })
+				}
 			}
 			if err != nil {
 				return
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		defer close(done)
+		sink.Close()
+		if f != nil {
+			fault := faultErr("the process stream reader", f)
+			callSafe(func() { writeToStderr(prefix + fault.Error() + "\n") })
+		}
+	})
 	return done
 }
 
@@ -293,12 +262,19 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 // Mirrors TS `drainBridgeProcessStream`.
 func DrainBridgeProcessStream(r io.Reader) <-chan struct{} {
 	done := make(chan struct{})
-	go func() {
-		defer close(done)
+	// r is the caller's reader: a Read that panics or ends the goroutine stops
+	// the drain and says so on stderr (it ended the process before round 120).
+	guard.Go("the process stream drain", func() {
 		if r != nil {
 			_, _ = io.Copy(io.Discard, r)
 		}
-	}()
+	}, func(f *guard.Fault) {
+		defer close(done)
+		if f != nil {
+			fault := faultErr("the process stream drain", f)
+			callSafe(func() { writeToStderr("[harness:bridge:drain] " + fault.Error() + "\n") })
+		}
+	})
 	return done
 }
 
@@ -318,14 +294,14 @@ func (d *lineDecoder) push(chunk string) []string {
 		}
 		raw := d.buffer[:nl]
 		d.buffer = d.buffer[nl+1:]
-		if line := strings.TrimSpace(strings.TrimSuffix(raw, "\r")); line != "" {
+		if line := providerutils.JSTrim(strings.TrimSuffix(raw, "\r")); line != "" {
 			lines = append(lines, line)
 		}
 	}
 }
 
 func (d *lineDecoder) flush() []string {
-	line := strings.TrimSpace(strings.TrimSuffix(d.buffer, "\r"))
+	line := providerutils.JSTrim(strings.TrimSuffix(d.buffer, "\r"))
 	d.buffer = ""
 	if line == "" {
 		return nil

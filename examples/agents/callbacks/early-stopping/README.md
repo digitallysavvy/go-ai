@@ -1,6 +1,6 @@
 # Early Stopping / Monitoring Example
 
-This example demonstrates how to use the `OnStepFinish` callback for monitoring agent execution and implementing budget controls.
+This example demonstrates how to use the `OnStepEndEvent` callback for monitoring agent execution and implementing budget controls.
 
 ## What It Does
 
@@ -53,7 +53,7 @@ Finish reason: stop
 
 ## Implementation Note
 
-The current Go implementation of `OnStepFinish` doesn't return an error to stop execution. This example demonstrates the monitoring pattern. For actual early stopping, you can:
+The current Go implementation of `OnStepEndEvent` doesn't return an error to stop execution. This example demonstrates the monitoring pattern. For actual early stopping, you can:
 
 1. Use the `MaxSteps` configuration
 2. Implement custom timeout logic with context
@@ -69,5 +69,5 @@ The current Go implementation of `OnStepFinish` doesn't return an error to stop 
 
 ## See Also
 
-- [Basic OnStepFinish Example](../onstepfinish/) - Basic callback usage
+- [Basic OnStepEndEvent Example](../onstepfinish/) - Basic callback usage
 - [Agent Configuration](../../../../docs/03-agents/02-building-agents.mdx)

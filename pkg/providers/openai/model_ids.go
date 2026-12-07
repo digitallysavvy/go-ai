@@ -112,7 +112,12 @@ const (
 	ModelGPT6Sol   = "gpt-6-sol"
 
 	// GPT-6.1 series
-	ModelGPT61Sol = "gpt-6.1-sol"
+	ModelGPT61Sol   = "gpt-6.1-sol"
+	ModelGPT61Terra = "gpt-6.1-terra"
+
+	// GPT-6.2 series (TS ed981f8be6)
+	ModelGPT62Astra = "gpt-6.2-astra"
+	ModelGPT62Sol   = "gpt-6.2-sol"
 )
 
 // Completion model ID constants for the legacy OpenAI Completions API.
@@ -136,6 +141,10 @@ const (
 	ModelGPTImage25Flare_2026_09_08    = "gpt-image-2.5-flare-2026-09-08"
 	ModelGPTImage25Sunburst            = "gpt-image-2.5-sunburst"
 	ModelGPTImage25Sunburst_2026_09_08 = "gpt-image-2.5-sunburst-2026-09-08"
+
+	// GPT Image 2.6 series (TS 6549344e0a)
+	ModelGPTImage26Flare    = "gpt-image-2.6-flare"
+	ModelGPTImage26Sunburst = "gpt-image-2.6-sunburst"
 )
 
 // Embedding model ID constants for OpenAI embedding models.
@@ -164,6 +173,10 @@ const (
 	ModelGPT4oMiniTranscribe            = "gpt-4o-mini-transcribe"
 	ModelGPT4oMiniTranscribe_2025_03_20 = "gpt-4o-mini-transcribe-2025-03-20"
 	ModelGPT4oMiniTranscribe_2025_12_15 = "gpt-4o-mini-transcribe-2025-12-15"
+	// TS OpenAITranscriptionModelId (openai-transcription-model-options.ts:8-18).
+	ModelGPTLiveTranscribe  = "gpt-live-transcribe"
+	ModelGPTRealtimeWhisper = "gpt-realtime-whisper"
+	ModelGPTTranscribe      = "gpt-transcribe"
 )
 
 // Realtime model ID constants for OpenAI realtime models.
@@ -173,4 +186,32 @@ const (
 	ModelGPT4oRealtimePreview_2024_12_17     = "gpt-4o-realtime-preview-2024-12-17"
 	ModelGPT4oMiniRealtimePreview            = "gpt-4o-mini-realtime-preview"
 	ModelGPT4oMiniRealtimePreview_2024_12_17 = "gpt-4o-mini-realtime-preview-2024-12-17"
+
+	// TS openai-model-catalog.ts realtimeModelEntries (3435be9d27): the
+	// turn-based Realtime API model and the continuous Live API model.
+	ModelGPTRealtime = "gpt-realtime"
+	ModelGPTLive1    = "gpt-live-1"
 )
+
+// Speech translation model ID constants (TS openaiSpeechTranslationModelEntries).
+const (
+	ModelGPTRealtimeTranslate = "gpt-realtime-translate"
+)
+
+// DiscontinuedModelIDs lists model IDs the OpenAI API no longer serves
+// (requests fail with a model-not-found error; TS openaiDiscontinuedModelIds,
+// 2c7a5a018c). They stay listed in the catalog so existing model IDs keep
+// working in code, but their capabilities can no longer be verified against
+// the API.
+var DiscontinuedModelIDs = []string{
+	"gpt-5.3-chat-latest",
+	"gpt-5.2-chat-latest",
+	"gpt-5.1-codex-mini",
+	"gpt-5.1-codex",
+	"gpt-5.1-chat-latest",
+	"gpt-5-codex",
+	"gpt-5-chat-latest",
+	"gpt-image-1",
+	"dall-e-3",
+	"dall-e-2",
+}

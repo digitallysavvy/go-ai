@@ -2,6 +2,7 @@ package streaming
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -18,6 +19,8 @@ func TestSSEParserNextAndErr(t *testing.T) {
 		"",
 		"event: done",
 		"data: [DONE]",
+		"",
+		"",
 	}, "\n")
 
 	p := NewSSEParser(strings.NewReader(input))
@@ -110,7 +113,7 @@ func TestSSEWriterAndHelpers(t *testing.T) {
 // tool-call-arguments or reasoning delta, etc.) abort the whole stream with
 // bufio.ErrTooLong instead of delivering the event, even though TS's
 // eventsource-parser has no such limit. NewSSEParser now raises the
-// scanner's buffer to sseScannerMaxLineSize (32 MiB) so this parses cleanly.
+// scanner's buffer to the maximum event size so this parses cleanly.
 func TestSSEParserHandlesLongDataLine(t *testing.T) {
 	big := strings.Repeat("a", 80*1024)
 	stream := "data: " + big + "\n\n"
@@ -125,21 +128,21 @@ func TestSSEParserHandlesLongDataLine(t *testing.T) {
 	}
 }
 
-// TestSSEParserFailsClearlyOverMaxLineSize checks the other side of the
-// bound: memory must stay capped, so a line past sseScannerMaxLineSize still
-// fails, but with a clear, identifiable error rather than a bare
-// "token too long".
-func TestSSEParserFailsClearlyOverMaxLineSize(t *testing.T) {
-	huge := strings.Repeat("a", sseScannerMaxLineSize+1024)
+// TestSSEParserFailsClearlyOverMaxEventSize checks the other side of the
+// bound: memory must stay capped, so an event past DefaultMaxEventSize still
+// fails, with the max-buffer-size error rather than a bare "token too long".
+func TestSSEParserFailsClearlyOverMaxEventSize(t *testing.T) {
+	huge := strings.Repeat("a", DefaultMaxEventSize+1024)
 	stream := "data: " + huge + "\n\n"
 
 	parser := NewSSEParser(strings.NewReader(stream))
 	_, err := parser.Next()
 	if err == nil {
-		t.Fatal("Next() error = nil, want an error for a line over the bounded maximum")
+		t.Fatal("Next() error = nil, want an error for an event over the maximum")
 	}
-	if !strings.Contains(err.Error(), "exceeds") {
-		t.Fatalf("Next() error = %q, want a clear message about exceeding the line limit", err.Error())
+	var pe *SSEParseError
+	if !errors.As(err, &pe) {
+		t.Fatalf("Next() error = %v, want *SSEParseError", err)
 	}
 }
 
@@ -147,8 +150,15 @@ func TestIsStreamDone(t *testing.T) {
 	if !IsStreamDone(&SSEEvent{Data: "[DONE]"}) {
 		t.Fatal("expected [DONE] to be recognized")
 	}
-	if !IsStreamDone(&SSEEvent{Event: "done"}) {
-		t.Fatal("expected done event to be recognized")
+	// TS ignores SSE event names: only the [DONE] data is the sentinel.
+	if IsStreamDone(&SSEEvent{Event: "done"}) {
+		t.Fatal("an event named done with no [DONE] data must not end the stream")
+	}
+	if IsStreamDone(&SSEEvent{Event: "done", Data: `{"choices":[]}`}) {
+		t.Fatal("an event named done carrying JSON must not end the stream")
+	}
+	if !IsStreamDone(&SSEEvent{Event: "done", Data: "[DONE]"}) {
+		t.Fatal("expected [DONE] data under any event name to be recognized")
 	}
 	if IsStreamDone(&SSEEvent{Event: "message", Data: "hello"}) {
 		t.Fatal("did not expect regular event to be done")

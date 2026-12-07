@@ -1,6 +1,11 @@
 package topaz
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+)
 
 // Containers Topaz accepts for the input video.
 var topazSourceContainers = map[string]bool{
@@ -206,23 +211,32 @@ var topazNonFilterOptionKeys = map[string]bool{
 // parseVideoModelOptions extracts VideoModelOptions from the generic
 // ProviderOptions["topaz"] map produced by SDK callers. A missing or
 // malformed entry returns nil.
-func parseVideoModelOptions(providerOptions map[string]interface{}) *VideoModelOptions {
+func parseVideoModelOptionsErr(providerOptions map[string]interface{}) (*VideoModelOptions, error) {
 	if providerOptions == nil {
-		return nil
+		return nil, nil
 	}
 	raw, ok := providerOptions["topaz"]
-	if !ok || raw == nil {
-		return nil
+	if !ok || raw == nil || topazOptionIsNil(raw) {
+		return nil, nil
 	}
-	data, err := json.Marshal(raw)
+	data, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
-		return nil
+		// A value JSON cannot hold (a cycle, a channel, a function, NaN) must
+		// not drop the whole options object: the call fails before any request.
+		return nil, providererrors.NewArgumentError("providerOptions.topaz", "invalid topaz provider options: "+err.Error(), err)
 	}
 	var opts VideoModelOptions
-	if err := json.Unmarshal(data, &opts); err != nil {
-		return nil
+	if err := unmarshalExactKeys(data, &opts); err != nil {
+		return nil, nil
 	}
-	return &opts
+	return &opts, nil
+}
+
+// parseVideoModelOptions is parseVideoModelOptionsErr without the error: a value that cannot be encoded
+// reads as absent.
+func parseVideoModelOptions(providerOptions map[string]interface{}) *VideoModelOptions {
+	opts, _ := parseVideoModelOptionsErr(providerOptions)
+	return opts
 }
 
 // buildFilter builds the filters[] entry for the model, mirroring TS

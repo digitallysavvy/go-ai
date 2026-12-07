@@ -1,0 +1,8 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+c2005cc20c63	packages/ai/src/text-stream/create-text-stream-response.test.ts	createTextStreamResponse > should create a Response with correct headers and encoded stream	missing			
+074a8a8ca8d4	packages/ai/src/text-stream/create-text-stream-response.test.ts	createTextStreamResponse > can respond with a stream created by toTextStream	missing			
+faa1689cc204	packages/ai/src/text-stream/pipe-text-stream-to-response.test.ts	pipeTextStreamToResponse > should write to ServerResponse with correct headers and encoded stream	missing			
+222386cbb8cd	packages/ai/src/text-stream/pipe-text-stream-to-response.test.ts	pipeTextStreamToResponse > should preserve multiple Set-Cookie headers with $name	missing			
+935e5818e563	packages/ai/src/text-stream/pipe-text-stream-to-response.test.ts	pipeTextStreamToResponse > can pipe a stream created by toTextStream	missing			
+e14f2c345d0d	packages/ai/src/text-stream/pipe-text-stream-to-response.test.ts	pipeTextStreamToResponse > should reject when reading the stream fails	missing			
+2503db136d30	packages/ai/src/text-stream/to-text-stream.test.ts	toTextStream > keeps only text deltas	missing			

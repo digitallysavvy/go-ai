@@ -1,0 +1,10 @@
+== pkg/providers/xai.xaiBatchTextUsageWire
+json: {"prompt_tokens":7,"completion_tokens":7,"total_tokens":7,"cost_in_usd_ticks":7,"prompt_tokens_details":{"cached_tokens":7,"reasoning_tokens":7},"completion_tokens_details":{"cached_tokens":7,"reasoning_tokens":7}}
+goequal: normalised fields Raw
+unknown: dropped
+keycase: exact
+== pkg/providers/xai.xaiWarnings
+json: [{"code":"sample code","message":"sample message"},{"code":"sample code","message":"sample message"}]
+goequal: yes
+unknown: n/a (not an object)
+keycase: n/a

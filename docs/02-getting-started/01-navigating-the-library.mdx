@@ -14,7 +14,7 @@ The Go AI SDK is organized into several key packages:
 ### Core Packages
 
 - **`pkg/ai`** - Main package with high-level functions (`GenerateText`, `StreamText`, `GenerateObject`, `Embed`, `GenerateImage`, `GenerateSpeech`, `Transcribe`, `Rerank`, etc.)
-- **`pkg/providers`** - All 49 provider implementations (OpenAI, Anthropic, Google, etc.)
+- **`pkg/providers`** - All 55 provider implementations (OpenAI, Anthropic, Google, etc.)
 - **`pkg/agent`** - Agent framework for building autonomous workflows (`ToolLoopAgent`)
 - **`pkg/middleware`** - Middleware for wrapping models with default settings, instructions, JSON/reasoning extraction, and simulated streaming
 - **`pkg/testutil`** - Testing utilities and mock providers
@@ -272,10 +272,10 @@ import providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 
 result, err := ai.GenerateText(ctx, options)
 if err != nil {
-    var rateLimitErr *providererrors.RateLimitError
     switch {
-    case errors.As(err, &rateLimitErr):
-        // Wait and retry, respecting rateLimitErr.RetryAfterSeconds if set
+    case providererrors.IsRateLimitError(err):
+        // Wait and retry, respecting the retry-after response header if set
+        // (errors.As to *ProviderError, then ResponseHeader("retry-after"))
     default:
         return err
     }

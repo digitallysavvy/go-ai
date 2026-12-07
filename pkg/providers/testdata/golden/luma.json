@@ -1,0 +1,15 @@
+{
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/dream-machine/v1/generations/image",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "model": "m",
+    "prompt": "a cat"
+   }
+  }
+ ]
+}

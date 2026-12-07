@@ -127,11 +127,16 @@ type OnStepFinishEvent struct {
     CallID       string
     StepNumber   int // 0-indexed
     Text         string
+    Content      []types.ContentPart // the step's content parts in order
     ToolCalls    []types.ToolCall
     ToolResults  []types.ToolResult
     FinishReason types.FinishReason
     Usage        types.Usage
+    Performance  types.StepPerformance
     Warnings     []types.Warning
+    // ExperimentalSteeringMessages are the steering user messages sent
+    // with this step (experimental).
+    ExperimentalSteeringMessages []types.Message
     // ... Reasoning, Sources, Files, ProviderMetadata, Request, Response, etc.
 }
 ```
@@ -140,10 +145,13 @@ type OnStepFinishEvent struct {
 |-------|-------------|
 | StepNumber | 0-indexed step counter |
 | Text | LLM text output for this step |
+| Content | The step's content parts in order (text, reasoning, tool calls, results and errors, approvals, sources, files) |
 | ToolCalls | Tool calls made during this step |
 | ToolResults | Results from tool executions in this step |
 | FinishReason | Why the LLM stopped (e.g., `ToolCalls`, `Stop`) |
 | Usage | Token usage for this step |
+| Performance | The step's performance metrics |
+| ExperimentalSteeringMessages | Steering user messages sent with this step (experimental) |
 
 ---
 
@@ -170,7 +178,7 @@ type OnFinishEvent struct {
 |-------|-------------|
 | Text | Final generated text |
 | ToolResults | Tool results from the final step |
-| FinishReason | Final finish reason |
+| FinishReason | The final step's finish reason (TS `finalStep.finishReason`); `StreamTextResult.FinishReason()` is the call-level reason, `other` when no finish part was recorded |
 | Steps | All steps taken during generation |
 | TotalUsage | Aggregated token usage across all steps |
 
@@ -240,46 +248,91 @@ These events wrap each provider call inside a step.
 | `Content` | `[]types.ContentPart` | Content are the (parsed) content parts produced by the model call. |
 | `ResponseID` | `string` | ResponseID is the provider-returned response id. |
 | `ProviderMetadata` | `map[string]interface{}` | ProviderMetadata is optional provider-specific metadata. |
+| `Request` | `*LanguageModelCallRequest` | Request is the request the provider reports for this call, nil when it reports no HTTP(S) URL. Mirrors TS LanguageModelCallEndEvent.request. |
 | `Performance` | `LanguageModelCallPerformance` | Performance contains performance metrics for the model call. |
 
 {/* /gen:fields */}
 
-## Evaluate events
+## Decide events
 
-`ai.ExperimentalEvaluate` emits `ai.EvaluateOnStartEvent` and `ai.EvaluateOnEndEvent`.
+`ai.ExperimentalDecide` emits `ai.DecideOnStartEvent` and `ai.DecideOnEndEvent`.
 
-### EvaluateOnStartEvent
+### DecideOnStartEvent
 
-{/* gen:fields ai.EvaluateOnStartEvent */}
+{/* gen:fields ai.DecideOnStartEvent */}
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `CallID` | `string` | CallID is a unique identifier for this evaluate call. |
-| `OperationID` | `string` | OperationID is the canonical operation name ("ai.evaluate"). |
+| `CallID` | `string` | CallID is a unique identifier for this decide call. |
+| `OperationID` | `string` | OperationID is the canonical operation name ("ai.decide"). |
 | `RuntimeContext` | `interface{}` | RuntimeContext is the user-defined runtime context passed via options. |
 | `Provider` | `string` |  |
 | `ModelID` | `string` |  |
 | `State` | `interface{}` |  |
-| `Questions` | `map[string]provider.EvaluationQuestion` |  |
+| `Questions` | `map[string]provider.DecisionQuestion` |  |
+| `MaxOutputTokens` | `*int` | MaxOutputTokens is the maximum number of output tokens requested. |
+| `Reasoning` | `*types.ReasoningLevel` | Reasoning is the reasoning effort requested. |
 | `MaxRetries` | `int` |  |
 | `Headers` | `map[string]string` |  |
 | `ProviderOptions` | `map[string]interface{}` |  |
 
 {/* /gen:fields */}
 
-### EvaluateOnEndEvent
+### DecideOnEndEvent
 
-{/* gen:fields ai.EvaluateOnEndEvent */}
+{/* gen:fields ai.DecideOnEndEvent */}
 
 | Field | Type | Description |
 | --- | --- | --- |
-| (embedded) | `EvaluateOnStartEvent` | Embedded. |
-| `Answers` | `map[string]provider.EvaluationAnswer` |  |
-| `Usage` | `EvaluateUsage` |  |
+| (embedded) | `DecideOnStartEvent` | Embedded. |
+| `Answers` | `map[string]provider.DecisionAnswer` |  |
+| `Usage` | `DecideUsage` |  |
 | `Warnings` | `[]types.Warning` |  |
-| `Rounding` | `*provider.EvaluationRounding` |  |
+| `Rounding` | `*provider.DecisionRounding` |  |
 | `ProviderMetadata` | `map[string]interface{}` |  |
-| `Response` | `EvaluateResponse` |  |
+| `Response` | `DecideResponse` |  |
+
+{/* /gen:fields */}
+
+## Extract events
+
+`ai.ExperimentalExtract` emits `ai.ExtractOnStartEvent` and `ai.ExtractOnEndEvent`, with the caller's unredacted state, headers and provider options.
+
+### ExtractOnStartEvent
+
+{/* gen:fields ai.ExtractOnStartEvent */}
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `CallID` | `string` | CallID is a unique identifier for this extract call. |
+| `OperationID` | `string` | OperationID is the canonical operation name ("ai.extract"). |
+| `RuntimeContext` | `interface{}` | RuntimeContext is the user-defined runtime context passed via options. |
+| `Provider` | `string` |  |
+| `ModelID` | `string` |  |
+| `State` | `interface{}` | State is the shared state exactly as the caller passed it. |
+| `Fields` | `map[string]provider.ExtractionField` |  |
+| `ReferenceDate` | `string` | ReferenceDate is the YYYY-MM-DD reference date, or "". |
+| `ReferenceDateSet` | `bool` | ReferenceDateSet is ExtractOptions.ReferenceDateSet. |
+| `MaxOutputTokens` | `*int` |  |
+| `Reasoning` | `*types.ReasoningLevel` |  |
+| `MaxRetries` | `int` |  |
+| `Headers` | `map[string]string` |  |
+| `ProviderOptions` | `map[string]interface{}` |  |
+
+{/* /gen:fields */}
+
+### ExtractOnEndEvent
+
+{/* gen:fields ai.ExtractOnEndEvent */}
+
+| Field | Type | Description |
+| --- | --- | --- |
+| (embedded) | `ExtractOnStartEvent` | Embedded. |
+| `Answers` | `map[string]provider.ExtractionAnswer` |  |
+| `Usage` | `ExtractUsage` |  |
+| `Warnings` | `[]types.Warning` |  |
+| `ProviderMetadata` | `map[string]interface{}` |  |
+| `Response` | `ExtractResponse` |  |
 
 {/* /gen:fields */}
 
@@ -381,6 +434,119 @@ OnStart
     └── OnStepFinish
 OnFinish
 ```
+
+---
+
+## Step performance for custom loops
+
+`GenerateText`, `StreamText` and `ToolLoopAgent` fill `StepResult.Performance` and the `Performance` of the model-call end event. A custom loop around a non-streaming `DoGenerate` call can build the same values:
+
+- `ai.NonStreamingStepPerformance(responseTimeMs, usage)` returns the `StepPerformance` TS `generateText` builds: `ResponseTimeMs`, `StepTimeMs` (equal to the response time until you set it to the whole step), an empty `ToolExecutionMs` map and the two effective tokens-per-second rates. The streaming-only rates stay unset.
+- `ai.NonStreamingModelCallPerformance(responseTimeMs, usage)` returns the `LanguageModelCallPerformance` for the model-call end event.
+
+---
+
+## Telemetry integration events
+
+A custom `telemetry.TelemetryIntegration` receives the step-end and root-end events. As in TS, the step-end event carries the whole step result (`StepResult`: model, content, sources, raw finish reason, reasoning text, the static / dynamic tool call and result splits, warnings, request and response), and the root-end event carries the final step's fields plus `StoppedBy`, `ResponseMessages`, `Steps` and `FinalStep` (`FinalResponse` is TS `response`, since `Response` is the speech response field). The fields respect the `RecordInputs` / `RecordOutputs` settings and credential redaction like the rest of the event.
+
+### TelemetryStepFinishEvent (`OnStepEnd`)
+
+{/* gen:fields telemetry.TelemetryStepFinishEvent */}
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `CallID` | `string` | CallID identifies the logical call this step belongs to (H5). See TelemetryStartEvent.CallID. |
+| `OperationType` | `string` | OperationType is the canonical AI operation name for the call this step belongs to (e.g. "ai.generateText", "ai.generateObject"). Legacy integrations use it to pick the TS-equivalent per-operation step-end attribute shape: generateText/streamText's onStepEnd (text/reasoning/ toolCalls/files + detailed usage) vs generateObject/streamObject's deprecated-but-still-dispatched onObjectStepEnd (ai.response.object + a smaller usage set, legacy-open-telemetry.ts). |
+| `StepNumber` | `int` |  |
+| `FinishReason` | `string` |  |
+| `Usage` | `TelemetryUsage` |  |
+| `Text` | `string` | Text is the generated text for this step. Integrations should check Settings.ShouldRecordOutputs() before recording. |
+| `Reasoning` | `string` | Reasoning is the reasoning/thinking text of this step with the parts joined by "\n" (see JoinReasoning), the legacy ai.response.reasoning value. Integrations should check Settings.ShouldRecordOutputs() before recording. |
+| `ReasoningParts` | `[]types.ReasoningContent` | ReasoningParts are the step's reasoning parts. The legacy integration records ai.response.reasoning whenever there is one, even when every part's text is empty (TS `reasoning.length > 0`). |
+| `ReasoningFiles` | `[]types.ReasoningFileContent` | ReasoningFiles are the step's reasoning file parts. TS counts them in `reasoning.length > 0`, so the legacy integration records ai.response.reasoning (their text is empty) for a step with only reasoning files. |
+| `ToolCalls` | `[]types.ToolCall` | ToolCalls made by the model in this step. Integrations should check Settings.ShouldRecordOutputs() before recording. |
+| `Files` | `[]types.GeneratedFileContent` | Files holds model-generated output files for this step. Integrations should check Settings.ShouldRecordOutputs() before recording. |
+| `ToolResults` | `[]types.ToolResult` | ToolResults are the results of the tool calls of this step, including failed calls, which carry Error. StepResult.ToolResults holds only the successful ones (TS toolResults); the failures are here because this event has no content to carry TS's tool-error parts. Integrations should check Settings.ShouldRecordOutputs() before recording. |
+| `Content` | `[]types.ContentPart` | Content is the step's content parts in the order the model produced them (TS StepResult.content, which the TS step-end event is). Hidden outputs empty it (TS filterTelemetryEvent `content: []`). |
+| `Sources` | `[]types.SourceContent` | Sources are the step's sources (TS StepResult.sources). The bundled OpenTelemetry integrations write no attribute from it (TS reads none); custom integrations see it, and hidden outputs empty it. |
+| `ModelProvider` | `string` | ModelProvider and ModelID are TS `model.provider` / `model.modelId`. |
+| `ModelID` | `string` |  |
+| `RawFinishReason` | `string` | RawFinishReason is TS `rawFinishReason` ("" is undefined). |
+| `ReasoningText` | `string` | ReasoningText is TS `reasoningText` (the reasoning parts' text concatenated; "" is undefined, as TS asReasoningText returns undefined for an empty text). Hidden outputs clear it. |
+| `StaticToolCalls` | `[]types.ToolCall` | StaticToolCalls / DynamicToolCalls / StaticToolResults / DynamicToolResults are TS's static / dynamic splits of toolCalls and toolResults (the successful results only, unlike ToolResults here). |
+| `DynamicToolCalls` | `[]types.ToolCall` |  |
+| `StaticToolResults` | `[]types.ToolResult` |  |
+| `DynamicToolResults` | `[]types.ToolResult` |  |
+| `Warnings` | `[]types.Warning` | Warnings are the step's provider warnings (TS `warnings`). |
+| `Request` | `types.StepRequest` | Request and Response are TS `request` / `response` of the step. |
+| `Response` | `types.StepResponse` |  |
+| `ExperimentalSteeringMessages` | `[]types.Message` | ExperimentalSteeringMessages are TS `experimental_steeringMessages`. Hidden inputs empty them. |
+| `ProviderMetadata` | `map[string]interface{}` | ProviderMetadata holds provider-specific response metadata for this step. |
+| `ResponseID` | `string` | ResponseID is the provider-assigned response identifier for this step. |
+| `ResponseModelID` | `string` | ResponseModelID is the model ID reported in the provider response. |
+| `ResponseTimestamp` | `time.Time` | ResponseTimestamp is when the provider response was received. |
+| `Performance` | `LanguageModelCallPerformance` | Performance carries step timing (TimeToFirstOutputMs, ResponseTimeMs, EffectiveOutputTokensPerSecond), mirroring TS's event.performance. LegacyOpenTelemetry.OnStepEnd uses it for the ai.response.msToFirstChunk/ msToFinish/avgOutputTokensPerSecond attributes and the ai.stream.firstChunk/ai.stream.finish span events (ai.streamText only), and for the ai.stream.msToFirstChunk attribute/event on the generateObject/streamObject onObjectStepEnd shape (TimeToFirstOutputMs only; always nil for non-streaming generateObject, matching TS's `msToFirstChunk: undefined`). |
+| `Settings` | `*Settings` | Settings holds the caller-supplied telemetry configuration. |
+| `RuntimeContext` | `map[string]interface{}` |  |
+| `ToolsContext` | `map[string]interface{}` |  |
+| `AIVersion` | `string` | AIVersion is the version of the Go AI SDK that emitted the event. The Fire\* helpers set it, overwriting any caller value. Mirrors the TS `aiVersion` field the telemetry dispatcher adds to every event (TS #23958). |
+
+{/* /gen:fields */}
+
+### TelemetryFinishEvent (`OnEnd`)
+
+{/* gen:fields telemetry.TelemetryFinishEvent */}
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `CallID` | `string` | CallID identifies the logical call this root span belongs to (H5). See TelemetryStartEvent.CallID. |
+| `OperationType` | `string` | OperationType is the canonical AI operation name (e.g. "ai.generateText", "ai.generateObject", "ai.embed", "ai.embedMany", "ai.rerank"). Legacy integrations dispatch on it to reproduce TS's per-operation OnEnd shape (onGenerateEnd / onObjectOperationEnd / onEmbedOperationEnd / onRerankOperationEnd in legacy-open-telemetry.ts), which differ in which attributes they emit on the root span. |
+| `FinishReason` | `string` |  |
+| `Usage` | `TelemetryUsage` |  |
+| `ModelProvider` | `string` |  |
+| `ModelID` | `string` |  |
+| `Text` | `string` | Text is the full generated text. Integrations should check Settings.ShouldRecordOutputs() before recording this value. |
+| `Reasoning` | `string` | Reasoning is the reasoning/thinking text of the final step with the parts joined by "\n" (see JoinReasoning), emitted as ai.response.reasoning (output-gated) for ai.generateText/ ai.streamText, mirroring TS onGenerateEnd's `event.finalStep.reasoning`. |
+| `ToolCalls` | `[]types.ToolCall` | ToolCalls made in the final step, emitted as ai.response.toolCalls (output-gated) for ai.generateText/ai.streamText only. |
+| `Files` | `[]types.GeneratedFileContent` | Files holds any model-generated output files (e.g. images, audio). Integrations should check Settings.ShouldRecordOutputs() before recording file data. |
+| `Sources` | `[]types.SourceContent` | Sources are the sources of all steps, in order (TS GenerateTextEndEvent.sources). The bundled OpenTelemetry integrations write no attribute from it (TS reads none); custom integrations see it, and hidden outputs empty it (TS filterTelemetryEvent `sources: []`). |
+| `ToolResults` | `[]types.ToolResult` | ToolResults and ReasoningParts feed the GenAI integration's root-span gen_ai.output.messages (TS onGenerateEnd): the tool results of every step and the reasoning parts of the final step. |
+| `ReasoningParts` | `[]types.ReasoningContent` |  |
+| `ReasoningFiles` | `[]types.ReasoningFileContent` | ReasoningFiles are the final step's reasoning file parts (see TelemetryStepFinishEvent.ReasoningFiles). |
+| `Content` | `[]types.ContentPart` | Content is the content generated in all steps, in the order the model produced it (TS GenerateTextEndEvent.content, `steps.flatMap(step => step.content)`). When non-nil the GenAI integration builds the root span's gen_ai.output.messages from it in one ordered pass (TS formatOutputContent, 71410a4755); when nil it falls back to Text, ReasoningParts, ToolCalls, ToolResults and Files. |
+| `StepNumber` | `int` | The fields below complete TS GenerateTextEndEvent for the generate-shaped root end events (generateText, streamText, the agent loop, the workflow agent). Fill them with SetEndFromSteps. StepNumber is the final step's number (TS `stepNumber`). |
+| `RawFinishReason` | `string` | RawFinishReason is the final step's raw finish reason. |
+| `ReasoningText` | `string` | ReasoningText is the final step's reasoning text ("" is undefined). |
+| `StoppedBy` | `string` | StoppedBy is why the tool loop stopped (TS `stoppedBy`: "model", "stop-condition", "tool-without-execute" or "approval"); "" when the run does not report it (the workflow agent's end event has none). |
+| `StaticToolCalls` | `[]types.ToolCall` | StaticToolCalls / DynamicToolCalls / StaticToolResults / DynamicToolResults split ToolCalls / ToolResults of all steps. |
+| `DynamicToolCalls` | `[]types.ToolCall` |  |
+| `StaticToolResults` | `[]types.ToolResult` |  |
+| `DynamicToolResults` | `[]types.ToolResult` |  |
+| `ResponseMessages` | `[]types.Message` | ResponseMessages are the response messages of the call (TS `responseMessages`; the workflow agent's end event has none). |
+| `Request` | `types.StepRequest` | Request is the final step's request metadata (TS `request`). |
+| `FinalResponse` | `types.StepResponse` | FinalResponse is the final step's response metadata (TS `response`; Response holds the speech / transcription response instead). |
+| `Steps` | `[]types.StepResult` | Steps are the results of all steps (TS `steps`) and FinalStep the last one (TS `finalStep`). |
+| `FinalStep` | `*types.StepResult` |  |
+| `Object` | `interface{}` | Object holds the parsed result for ai.generateObject/ai.streamObject, emitted as ai.response.object (output-gated, JSON-encoded) instead of ai.response.text/reasoning/toolCalls/files, mirroring TS's onObjectOperationEnd. |
+| `Embedding` | `interface{}` | Embedding holds the embed/embedMany result: a single []float64 for ai.embed, or a [][]float64 for ai.embedMany, emitted as ai.embedding / ai.embeddings respectively (output-gated, JSON-encoded per value), mirroring TS's onEmbedOperationEnd. Not used by other operations. |
+| `Settings` | `*Settings` |  |
+| `RuntimeContext` | `map[string]interface{}` |  |
+| `ToolsContext` | `map[string]interface{}` |  |
+| `ProviderMetadata` | `map[string]interface{}` | ProviderMetadata holds the final step's provider-specific response metadata, emitted as ai.response.providerMetadata when OpenTelemetryOptions.ProviderMetadata is set (18651f6). |
+| `AudioByteLength` | `*int64` | AudioByteLength is the audio size in bytes: the generated output audio for "ai.generateSpeech" (emitted as ai.response.audio.size), or the input audio for "ai.transcribe" (emitted as ai.request.audio.size). Mirrors TS onAudioOperationEnd's outputAudio/inputAudio distinction. |
+| `AudioMediaType` | `string` | AudioMediaType mirrors AudioByteLength: output media type for "ai.generateSpeech" (ai.response.audio.mediaType / ai.response.audio.media_type), input media type for "ai.transcribe" (ai.request.audio.mediaType / ai.request.audio.media_type). |
+| `AudioFormat` | `string` | AudioFormat is the generated audio format for "ai.generateSpeech" only, emitted as ai.response.audio.format. |
+| `ProviderUsage` | `map[string]interface{}` | ProviderUsage is the provider's raw, JSON-compatible usage object for "ai.generateSpeech"/"ai.transcribe"/"ai.streamTranscribe" (TS GenerateSpeechEndEvent/TranscriptionEndEvent/ StreamTranscriptionEndEvent's `usage` field, added in TS 8c659885c5 / #21427). Flattened into numeric span attributes by getProviderUsageAttributes (provider_usage_attributes.go) and emitted as a raw JSON string on ai.response.usage, mirroring TS's onAudioOperationEnd. |
+| `Warnings` | `[]types.Warning` | Warnings, Response, Segments, Words, Language and DurationInSeconds are the speech / transcription end-event fields (TS GenerateSpeechEndEvent warnings / response; TranscriptionEndEvent and StreamTranscriptionEndEvent warnings / response / segments / words / language / durationInSeconds). Words is for "ai.transcribe" only. Text carries the speech input text or the transcript. |
+| `Response` | `*TelemetryAudioResponse` |  |
+| `Segments` | `[]TelemetryTranscriptTiming` |  |
+| `Words` | `[]TelemetryTranscriptTiming` |  |
+| `Language` | `string` |  |
+| `DurationInSeconds` | `*float64` |  |
+| `AIVersion` | `string` | AIVersion is the version of the Go AI SDK that emitted the event. The Fire\* helpers set it, overwriting any caller value. Mirrors the TS `aiVersion` field the telemetry dispatcher adds to every event (TS #23958). |
+
+{/* /gen:fields */}
 
 ---
 

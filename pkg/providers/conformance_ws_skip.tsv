@@ -1,0 +1,2 @@
+# W5 WebSocket kinds skips: glob<TAB>reason. Glob over provider/kind/method/axis/variant; a trailing * matches everything below.
+# A stale line (matches no cell) fails TestConformanceWS. A known defect: reason starts `known defect:` and cites state/parity/oct_27_2026/reports/cr-th-WS.md.

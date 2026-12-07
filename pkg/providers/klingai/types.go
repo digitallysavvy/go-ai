@@ -1,5 +1,11 @@
 package klingai
 
+import (
+	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+	"reflect"
+)
+
 // VideoMode represents the KlingAI video generation mode
 type VideoMode string
 
@@ -105,8 +111,9 @@ type ProviderOptions struct {
 // MultiShotPrompt contains per-shot details for multi-shot video generation (Kling v3.0+).
 // Up to 6 shots. Shot durations must sum to the total duration.
 type MultiShotPrompt struct {
-	// Index is the shot index (1-based)
-	Index int `json:"index"`
+	// Index is the shot index (1-based). TS declares z.number(), so a
+	// fractional value is valid there and is forwarded as is.
+	Index float64 `json:"index"`
 	// Prompt is the shot-specific prompt (max 512 characters)
 	Prompt string `json:"prompt"`
 	// Duration is the shot duration in seconds (as a string, e.g. "5")
@@ -115,8 +122,9 @@ type MultiShotPrompt struct {
 
 // ElementRef references a video character or multi-image element for element control (Kling v3.0+ I2V).
 type ElementRef struct {
-	// ElementID is the element identifier
-	ElementID int `json:"element_id"`
+	// ElementID is the element identifier (TS z.number(): not required to be
+	// an integer).
+	ElementID float64 `json:"element_id"`
 }
 
 // VoiceRef references a voice for voice control (Kling v3.0+).
@@ -177,11 +185,11 @@ type taskStatusResponse struct {
 	Message   string `json:"message"`
 	RequestID string `json:"request_id,omitempty"`
 	Data      *struct {
-		TaskID        string `json:"task_id"`
-		TaskStatus    string `json:"task_status"`
-		TaskStatusMsg string `json:"task_status_msg,omitempty"`
-		CreatedAt     int64  `json:"created_at,omitempty"`
-		UpdatedAt     int64  `json:"updated_at,omitempty"`
+		TaskID        string  `json:"task_id"`
+		TaskStatus    string  `json:"task_status"`
+		TaskStatusMsg *string `json:"task_status_msg,omitempty"`
+		CreatedAt     int64   `json:"created_at,omitempty"`
+		UpdatedAt     int64   `json:"updated_at,omitempty"`
 		TaskResult    *struct {
 			Videos []struct {
 				ID           string `json:"id,omitempty"`
@@ -191,4 +199,36 @@ type taskStatusResponse struct {
 			} `json:"videos,omitempty"`
 		} `json:"task_result,omitempty"`
 	} `json:"data,omitempty"`
+}
+
+// MarshalJSON writes the TS option keys with Additional spread beside them
+// (the TS schema is a looseObject whose unknown keys pass through to the
+// request), so a typed ProviderOptions put into ProviderOptions["klingai"] is
+// validated and sent like the equivalent map. A key of Additional that names a
+// typed option is ignored: the typed field wins.
+func (o ProviderOptions) MarshalJSON() ([]byte, error) {
+	type plain ProviderOptions
+	b, err := jsonstr.StdMarshalRecovering(plain(o))
+	if err != nil || len(o.Additional) == 0 {
+		return b, err
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(b, &members); err != nil {
+		return nil, err
+	}
+	for k, v := range o.Additional {
+		if handledProviderOptionKeys[k] {
+			continue
+		}
+		// A func or chan member is omitted, as JSON.stringify omits it.
+		if rv := reflect.ValueOf(v); rv.IsValid() && (rv.Kind() == reflect.Func || rv.Kind() == reflect.Chan) {
+			continue
+		}
+		raw, err := jsonstr.StdMarshalRecovering(v)
+		if err != nil {
+			return nil, err
+		}
+		members[k] = raw
+	}
+	return jsonstr.StdMarshalRecovering(members)
 }

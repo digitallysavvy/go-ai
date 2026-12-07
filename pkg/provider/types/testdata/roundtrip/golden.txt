@@ -1,0 +1,136 @@
+== pkg/provider/types.CustomContent
+json: {"type":"custom","kind":"sample kind","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"}}
+goequal: yes
+unmarked: ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.CustomContentBlock
+json: {"type":"custom","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.EmbeddingUsage
+json: {"tokens":1.5,"inputTokens":7,"totalTokens":7}
+goequal: normalised fields Reported
+unmarked: Reported
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.FileContent
+json: {"type":"file","fileData":{"type":"data","data":"YWJj"},"data":"YWJj","mimeType":"sample mimetype","mediaType":"sample mediatype","filename":"sample filename","url":"sample url","reference":"sample reference","text":"sample text","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"}}
+goequal: yes
+unmarked: Data,ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.FileContentBlock
+json: {"type":"file","data":{"type":"data","data":"YWJj"},"mediaType":"image/png","filename":"sample filename","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: normalised fields Data,FileData
+unmarked: Data
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.FileData
+json: {"type":"data","data":"YWJj"}
+goequal: yes
+unmarked: Type,Data,Reference,Stream
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.GeneratedFileContent
+json: {"type":"file","mediaType":"sample mediatype","data":{"type":"url","url":"sample url"},"providerMetadata":{"sample":"value"},"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: normalised fields Data,FileData
+unmarked: Data,ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ImageContent
+json: {"type":"image","image":"YWJj","mimeType":"sample mimetype","url":"sample url","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unmarked: Image
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ImageContentBlock
+json: {"type":"file","data":{"type":"data","data":"YWJj"},"mediaType":"sample mediatype","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: normalised fields Data
+unmarked: Data
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.Message
+json: {"role":"assistant","content":[{"type":"text","text":"hi","providerOptions":{"o":"x"}},{"type":"reasoning","text":"r","signature":"sig"},{"type":"image","image":"aW1n","mimeType":"image/png"},{"type":"file","fileData":{"type":"data","data":"YWJj"},"mediaType":"text/plain","filename":"a.txt"},{"type":"source","sourceType":"url","id":"s1","url":"https://example.com"},{"type":"reasoning-file","data":"eno=","mediaType":"image/png"},{"type":"tool-call","toolCallId":"c1","toolName":"t","input":{"a":"b"}},{"type":"tool-call","toolCallId":"c2","toolName":"t","input":[1,2]},{"type":"custom","kind":"k"},{"type":"tool-result","toolCallId":"c1","toolName":"t","isError":true,"output":{"type":"text","value":"ok"}},{"type":"tool-error","toolCallId":"c1","toolName":"t","error":"boom"},{"type":"tool-approval-request","approvalId":"a1","toolCall":{"type":"tool-call","toolCallId":"c1","toolName":"t","input":{"a":"b"}}},{"type":"tool-approval-response","approvalId":"a1","toolCall":{"type":"tool-call","toolCallId":"c1","toolName":"t","input":{"a":"b"}},"approved":true}],"name":"n","providerOptions":{"p":{"k":"v"}}}
+goequal: normalised fields Content
+unmarked: ToolCalls
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.RawToolResultContentBlock
+json: {"key-a":{"sample":"value"},"key-b":{"sample":"value"},"type":"sample type"}
+goequal: normalised fields Fields
+unmarked: Fields
+unknown: kept
+keycase: exact
+== pkg/provider/types.ReasoningContent
+json: {"type":"reasoning","text":"sample text","signature":"sample signature","redacted_data":"sample redacteddata","encrypted_content":"sample encryptedcontent","providerMetadata":{"sample":"value"},"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unmarked: ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ReasoningFileContent
+json: {"type":"reasoning-file","data":"sample datastring","mediaType":"sample mediatype","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"}}
+goequal: normalised fields Data,FileData
+unmarked: Data,ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.SourceContent
+json: {"type":"source","sourceType":"sample sourcetype","id":"sample id","url":"sample url","mediaType":"sample mediatype","title":"sample title","filename":"sample filename","providerMetadata":{"sample":"value"}}
+goequal: yes
+unmarked: ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.SpeechResult
+json: {"audio":"YWJj","warnings":[{"type":"sample type","feature":"sample feature","setting":"sample setting","details":"sample details","message":"sample message"},{"type":"sample type","feature":"sample feature","setting":"sample setting","details":"sample details","message":"sample message"}],"usage":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"request":{"body":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"url":"sample url"},"response":{"id":"sample id","timestamp":"2024-01-02T03:04:05Z","modelId":"sample modelid","headers":{"key-a":"sample a","key-b":"sample b"},"body":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: normalised fields Warnings
+unmarked: Audio
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.TextContent
+json: {"type":"text","text":"sample text","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"},"citations":[{"source":{"type":"source","sourceType":"sample sourcetype","id":"sample id","url":"sample url","mediaType":"sample mediatype","title":"sample title","filename":"sample filename","providerMetadata":{"sample":"value"}},"startIndex":7,"endIndex":7,"citedText":"sample citedtext"},{"source":{"type":"source","sourceType":"sample sourcetype","id":"sample id","url":"sample url","mediaType":"sample mediatype","title":"sample title","filename":"sample filename","providerMetadata":{"sample":"value"}},"startIndex":7,"endIndex":7,"citedText":"sample citedtext"}]}
+goequal: yes
+unmarked: ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.TextContentBlock
+json: {"type":"text","text":"sample text","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ToolApprovalRequestContent
+json: {"type":"tool-approval-request","approvalId":"sample approvalid","toolCall":{"type":"tool-call","toolCallId":"sample id","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"invalid":true,"thoughtSignature":"sample thoughtsignature"},"reason":"sample reason","signature":"sample signature","isAutomatic":true,"inputSchemaInput":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: normalised fields InputSchemaInputSet,ReasonSet,ToolCall,ToolCallID
+unmarked: IsAutomatic,ReasonSet,InputSchemaInputSet
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ToolApprovalResponseContent
+json: {"type":"tool-approval-response","approvalId":"sample approvalid","toolCall":{"type":"tool-call","toolCallId":"sample id","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"invalid":true,"thoughtSignature":"sample thoughtsignature"},"approved":true,"reason":"sample reason","providerExecuted":true}
+goequal: normalised fields ProviderExecutedSet,ReasonSet,ToolCall,ToolCallID
+unmarked: Approved,ProviderExecuted,ProviderExecutedSet,ReasonSet
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ToolCallContent
+json: {"type":"tool-call","toolCallId":"sample toolcallid","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"invalid":true,"error":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"thoughtSignature":"sample thoughtsignature"}
+goequal: normalised fields Input
+unmarked: ProviderExecuted,ProviderMetadata,Dynamic,Invalid
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ToolErrorContent
+json: {"type":"tool-error","toolCallId":"sample toolcallid","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"error":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"errorText":"sample errortext","providerExecuted":true,"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true}
+goequal: yes
+unmarked: ProviderExecuted,ProviderMetadata,Dynamic,Err
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ToolResultContent
+json: {"type":"tool-result","toolCallId":"sample toolcallid","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"result":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"error":"sample error","isError":true,"output":{"type":"text","value":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"reason":"sample reason","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},"providerExecuted":true,"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"preliminary":true}
+goequal: normalised fields Output
+unmarked: IsError,ProviderExecuted,ProviderMetadata,Dynamic,Preliminary
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ToolResultOutput
+json: {"type":"content","value":[{"type":"text","text":"t","providerOptions":{"o":"x"}},{"type":"file","data":{"type":"data","data":"YWJj"},"mediaType":"image/png","filename":"f.bin","providerOptions":{"o":"y"}},{"type":"file","data":{"type":"url","url":""},"mediaType":"image/png","filename":"f.bin","providerOptions":{"o":"y"}},{"type":"file","data":{"type":"reference","reference":{"openai":"file_1"}},"mediaType":"image/png","filename":"f.bin","providerOptions":{"o":"y"}},{"type":"file","data":{"type":"text","text":""},"mediaType":"image/png","filename":"f.bin","providerOptions":{"o":"y"}},{"type":"custom","providerOptions":{"openai":{"k":"v"}}},{"n":1,"type":"x-unknown"}],"reason":"sample reason","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unmarked: Type,Value,ReasonSet
+unknown: dropped
+keycase: insensitive

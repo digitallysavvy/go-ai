@@ -2,12 +2,18 @@ package codemode
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"reflect"
 	"regexp"
 	"strconv"
+	"strings"
+	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // replayRecord is one completed host tool call's recorded (tool name,
@@ -27,11 +33,91 @@ import (
 // absent from the ledger executes for real (or applies resume semantics;
 // see resumePendings/resumeResolutions in toolBridge) regardless of
 // whether it is less than the highest recorded index.
+//
+// SettledOrder is the call's place in settlement order (TS run's
+// settledOrder): a resumed run delivers replayed outcomes in that order, so
+// a script whose later calls depend on which call settled first replays the
+// same way. Status is "rejected" for a call that failed (TS run records
+// rejected calls too and replays the rejection instead of running the tool
+// again), with the rejection's message in ErrorMessage. DateNowMs is the
+// host time (Unix ms) the call settled at; delivering the outcome resets the
+// guest clock to it (TS run's dateNowMs). Records written before these
+// fields existed have none of them and replay as fulfilled, in the order
+// they are started, without touching the guest clock.
 type replayRecord struct {
-	ToolName   string `json:"toolName"`
-	InputJSON  string `json:"inputJson"`
-	OutputJSON string `json:"outputJson"`
+	ToolName     string `json:"toolName"`
+	InputJSON    string `json:"inputJson"`
+	OutputJSON   string `json:"outputJson"`
+	Status       string `json:"status,omitempty"`
+	ErrorMessage string `json:"errorMessage,omitempty"`
+	SettledOrder int    `json:"settledOrder,omitempty"`
+	DateNowMs    int64  `json:"dateNowMs,omitempty"`
 }
+
+// runDeterminism is TS run's determinism state: the guest clock's start time
+// (Unix ms) and the Math.random seed (32 hex digits). A run records it in
+// its continuation and every resumed run reuses it.
+type runDeterminism struct {
+	DateNowMs  int64  `json:"dateNowMs"`
+	RandomSeed string `json:"randomSeed"`
+}
+
+var randomSeedPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// newRunDeterminism is a fresh run's determinism (TS run: Date.now() and 16
+// random bytes as hex).
+func newRunDeterminism() runDeterminism {
+	seed := make([]byte, 16)
+	_, _ = rand.Read(seed)
+	return runDeterminism{DateNowMs: time.Now().UnixMilli(), RandomSeed: hex.EncodeToString(seed)}
+}
+
+// replayToken is Continuation.Token: the replay ledger and the run's
+// determinism. Tokens written before the determinism was recorded are the
+// bare ledger map, which decodeReplayToken still reads.
+type replayToken struct {
+	Ledger      map[string]replayRecord `json:"ledger"`
+	Determinism *runDeterminism         `json:"determinism"`
+}
+
+func encodeReplayToken(records map[int]replayRecord, determinism runDeterminism) (string, error) {
+	wire := make(map[string]replayRecord, len(records))
+	for idx, rec := range records {
+		wire[strconv.Itoa(idx)] = rec
+	}
+	data, err := json.Marshal(replayToken{Ledger: wire, Determinism: &determinism})
+	if err != nil {
+		return "", NewProtocolError("Failed to encode the code mode replay ledger.", nil)
+	}
+	return string(data), nil
+}
+
+// decodeReplayToken reads Continuation.Token. determinism is nil for a token
+// that did not record it.
+func decodeReplayToken(token string) (map[int]replayRecord, *runDeterminism, error) {
+	undecodable := NewProtocolError("Code mode continuation token could not be decoded by this implementation.", nil)
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(token), &probe); err != nil {
+		return nil, nil, undecodable
+	}
+	if _, ok := probe["ledger"]; !ok {
+		records, err := decodeReplayLedger(token)
+		return records, nil, err
+	}
+	var wire replayToken
+	if err := json.Unmarshal([]byte(token), &wire); err != nil || wire.Determinism == nil ||
+		wire.Determinism.DateNowMs < 0 || !randomSeedPattern.MatchString(wire.Determinism.RandomSeed) {
+		return nil, nil, undecodable
+	}
+	records, err := ledgerFromWire(wire.Ledger)
+	if err != nil {
+		return nil, nil, err
+	}
+	return records, wire.Determinism, nil
+}
+
+// replayStatusRejected marks a replayRecord for a call that failed.
+const replayStatusRejected = "rejected"
 
 func encodeReplayLedger(records map[int]replayRecord) (string, error) {
 	wire := make(map[string]replayRecord, len(records))
@@ -45,11 +131,17 @@ func encodeReplayLedger(records map[int]replayRecord) (string, error) {
 	return string(data), nil
 }
 
+// encodeReplayLedger and decodeReplayLedger read and write the bare ledger
+// map tokens were before the determinism was recorded.
 func decodeReplayLedger(token string) (map[int]replayRecord, error) {
 	var wire map[string]replayRecord
 	if err := json.Unmarshal([]byte(token), &wire); err != nil {
 		return nil, NewProtocolError("Code mode continuation token could not be decoded by this implementation.", nil)
 	}
+	return ledgerFromWire(wire)
+}
+
+func ledgerFromWire(wire map[string]replayRecord) (map[int]replayRecord, error) {
 	records := make(map[int]replayRecord, len(wire))
 	for key, rec := range wire {
 		idx, err := strconv.Atoi(key)
@@ -111,13 +203,31 @@ func resolveSecurityArg(security []ContinuationSecurityOptions) ContinuationSecu
 // to one) and it passes assertInterruptMatchesLedger + continuation
 // verification.
 func asInterrupt(value interface{}, security ContinuationSecurityOptions) (*Interrupt, bool) {
+	// A map is converted through its JSON text, which is 2^k bytes for a value
+	// that shares one container by many paths; one whose "type" is not the
+	// interrupt type is rejected below whatever else it holds, so it is not
+	// converted.
+	if m, isMap := value.(map[string]interface{}); isMap {
+		// encoding/json matches the key without regard to case, so any
+		// spelling of "type" holding the interrupt type keeps the value.
+		typed := false
+		for k, e := range m {
+			if strings.EqualFold(k, "type") && mayEncodeAsInterruptType(e) {
+				typed = true
+				break
+			}
+		}
+		if !typed {
+			return nil, false
+		}
+	}
 	interrupt, ok := toInterrupt(value)
 	if !ok {
 		return nil, false
 	}
 	if interrupt.Type != InterruptTypeValue || interrupt.InterruptID == "" ||
 		interrupt.ToolCallID == "" || interrupt.ToolName == "" ||
-		interrupt.OuterToolCallID == "" || interrupt.Payload.Kind() == "" {
+		interrupt.Payload.Kind() == "" {
 		return nil, false
 	}
 	if verifyContinuation(interrupt.Continuation, security) != nil {
@@ -127,6 +237,23 @@ func asInterrupt(value interface{}, security ContinuationSecurityOptions) (*Inte
 		return nil, false
 	}
 	return interrupt, true
+}
+
+// mayEncodeAsInterruptType reports whether e, the value of a "type" key, can
+// encode (encoding/json) as the interrupt type string: a plain string equal to
+// it, or any value whose JSON form this does not tell from its Go type (a
+// named string type, a pointer, a json.RawMessage, a type with MarshalJSON). A
+// plain number, bool, nil, map or slice cannot.
+func mayEncodeAsInterruptType(e interface{}) bool {
+	switch v := e.(type) {
+	case string:
+		return v == InterruptTypeValue
+	case nil, bool, float64, float32, int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64, json.Number,
+		map[string]interface{}, []interface{}:
+		return false
+	}
+	return true
 }
 
 // toInterrupt converts value to an *Interrupt without validating it,
@@ -143,7 +270,7 @@ func toInterrupt(value interface{}) (*Interrupt, bool) {
 	case Interrupt:
 		return &v, true
 	case map[string]interface{}:
-		data, err := json.Marshal(v)
+		data, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return nil, false
 		}
@@ -186,8 +313,8 @@ func jsonEqual(a, b interface{}) bool {
 	if reflect.DeepEqual(a, b) {
 		return true
 	}
-	aj, aerr := json.Marshal(a)
-	bj, berr := json.Marshal(b)
+	aj, aerr := jsonstr.StdMarshalRecovering(a)
+	bj, berr := jsonstr.StdMarshalRecovering(b)
 	if aerr != nil || berr != nil {
 		return false
 	}
@@ -243,26 +370,25 @@ func ContinueCodeModeInterrupt(ctx context.Context, interrupt Interrupt, resolut
 // shapes RunCodeMode's return value and typical tool-result batches take.
 // Returns nil if none is found. Mirrors TypeScript's
 // experimental_getCodeModeInterrupt.
+//
+// A Go generate result carries its tool results as structs, so a value
+// (or pointer) with exported ToolResults / Content slice fields is read
+// too, and a tool result's output is its Output (a *ToolResultOutput, the
+// TS output) or, failing that, its Result (types.ToolResult /
+// ToolResultContent.Result, JSON key "result"), the Go field the TS output
+// maps to.
 func GetCodeModeInterrupt(result interface{}, security ...ContinuationSecurityOptions) *Interrupt {
 	sec := resolveSecurityArg(security)
 	if interrupt := readInterruptValue(result, sec); interrupt != nil {
 		return interrupt
 	}
-	record, ok := result.(map[string]interface{})
-	if !ok {
-		return nil
-	}
 	for _, key := range []string{"toolResults", "content"} {
-		parts, ok := record[key].([]interface{})
+		parts, ok := interruptResultParts(result, key)
 		if !ok {
 			continue
 		}
 		for _, part := range parts {
-			partRecord, ok := part.(map[string]interface{})
-			if !ok {
-				continue
-			}
-			if interrupt := readInterruptValue(partRecord["output"], sec); interrupt != nil {
+			if interrupt := readToolResultPartInterrupt(part, sec); interrupt != nil {
 				return interrupt
 			}
 		}
@@ -270,7 +396,97 @@ func GetCodeModeInterrupt(result interface{}, security ...ContinuationSecurityOp
 	return nil
 }
 
+// interruptResultParts returns result's toolResults / content entries: the
+// map key's array, or the exported ToolResults / Content slice field of a
+// struct (or pointer to one).
+func interruptResultParts(result interface{}, key string) ([]interface{}, bool) {
+	if record, ok := result.(map[string]interface{}); ok {
+		return sliceElements(record[key])
+	}
+	rv := reflect.ValueOf(result)
+	for n := 0; rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface); n++ {
+		// A chain longer than maxPointerChain (type P *P) is not a result.
+		if rv.IsNil() || n >= maxPointerChain {
+			return nil, false
+		}
+		rv = rv.Elem()
+	}
+	if !rv.IsValid() || rv.Kind() != reflect.Struct {
+		return nil, false
+	}
+	field := "ToolResults"
+	if key == "content" {
+		field = "Content"
+	}
+	f := rv.FieldByName(field)
+	if !f.IsValid() || !f.CanInterface() {
+		return nil, false
+	}
+	return sliceElements(f.Interface())
+}
+
+// sliceElements returns the elements of any slice or array value.
+func sliceElements(v interface{}) ([]interface{}, bool) {
+	if parts, ok := v.([]interface{}); ok {
+		return parts, true
+	}
+	rv := reflect.ValueOf(v)
+	if !rv.IsValid() || (rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array) {
+		return nil, false
+	}
+	parts := make([]interface{}, rv.Len())
+	for i := range parts {
+		parts[i] = rv.Index(i).Interface()
+	}
+	return parts, true
+}
+
+// readToolResultPartInterrupt reads the interrupt from one tool result
+// entry's output (TS part.output).
+func readToolResultPartInterrupt(part interface{}, sec ContinuationSecurityOptions) *Interrupt {
+	switch p := part.(type) {
+	case map[string]interface{}:
+		if interrupt := readInterruptValue(p["output"], sec); interrupt != nil {
+			return interrupt
+		}
+		return readInterruptValue(p["result"], sec)
+	case types.ToolResult:
+		return readInterruptValue(p.Result, sec)
+	case *types.ToolResult:
+		if p == nil {
+			return nil
+		}
+		return readInterruptValue(p.Result, sec)
+	case types.ToolResultContent:
+		return readToolResultContentInterrupt(&p, sec)
+	case *types.ToolResultContent:
+		if p == nil {
+			return nil
+		}
+		return readToolResultContentInterrupt(p, sec)
+	}
+	return nil
+}
+
+func readToolResultContentInterrupt(p *types.ToolResultContent, sec ContinuationSecurityOptions) *Interrupt {
+	if p.Output != nil {
+		if interrupt := readInterruptValue(map[string]interface{}{"type": string(p.Output.Type), "value": p.Output.Value}, sec); interrupt != nil {
+			return interrupt
+		}
+	}
+	return readInterruptValue(p.Result, sec)
+}
+
+// readInterruptValue reads an interrupt from value or from the `value` of a
+// {type: "json" | "text", value} wrapper, however deeply wrapped. The result
+// is a caller's tool output, so a wrapper that contains itself (or is nested
+// past cycleguard.MaxDepth) holds no interrupt: it reads nil instead of
+// recursing until the stack overflows.
 func readInterruptValue(value interface{}, security ContinuationSecurityOptions) *Interrupt {
+	return readInterruptValuePath(value, security, cycleguard.New())
+}
+
+func readInterruptValuePath(value interface{}, security ContinuationSecurityOptions, path *cycleguard.Path) *Interrupt {
 	if interrupt, ok := asInterrupt(value, security); ok {
 		return interrupt
 	}
@@ -286,7 +502,12 @@ func readInterruptValue(value interface{}, security ContinuationSecurityOptions)
 	if !present {
 		return nil
 	}
-	return readInterruptValue(inner, security)
+	ref, err := path.Enter(record)
+	if err != nil {
+		return nil
+	}
+	defer path.Leave(ref)
+	return readInterruptValuePath(inner, security, path)
 }
 
 // UnwrapCodeModeResult classifies result as completed or interrupted via
@@ -298,3 +519,7 @@ func UnwrapCodeModeResult(result interface{}, security ...ContinuationSecurityOp
 	}
 	return UnwrappedResult{Status: "completed", Output: result}
 }
+
+// maxPointerChain bounds a loop that dereferences a caller value: a pointer
+// chain longer than this (type P *P) is not followed.
+const maxPointerChain = 1000

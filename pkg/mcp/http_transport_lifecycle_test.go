@@ -5,11 +5,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // This file ports the HTTP transport lifecycle parity behaviors from TS
@@ -136,7 +137,7 @@ func (c postSSEStreamClient) Do(req *http.Request) (*http.Response, error) {
 // the reader must exit without reporting an error, and Close() itself must
 // not return until that reader's goroutine has actually exited (no leak).
 func TestHTTPTransportCloseCancelsPOSTResponseSSEReader(t *testing.T) {
-	baseline := runtime.NumGoroutine()
+	baseline := gosnap.Take()
 	var mu sync.Mutex
 	var captured []error
 	transport := NewHTTPTransport(HTTPTransportConfig{
@@ -172,7 +173,7 @@ func TestHTTPTransportCloseCancelsPOSTResponseSSEReader(t *testing.T) {
 		t.Fatal("timed out waiting for Close to return (it must wait for the SSE reader goroutine)")
 	}
 
-	// Close() already waited for postSSEWG, so the reader goroutine is gone
+	// Close() already waited for its background goroutines, so the reader goroutine is gone
 	// by construction; this additionally guards against any other lingering
 	// goroutine from this test (e.g. the inbound SSE lifecycle) leaking.
 	eventuallyNoExtraGoroutines(t, baseline, 2*time.Second)

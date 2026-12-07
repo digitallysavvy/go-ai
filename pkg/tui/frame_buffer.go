@@ -54,15 +54,22 @@ func (b *TerminalFrameBuffer) Present(frame string) {
 	} else {
 		update = diffFrameLines(b.previous, next)
 	}
-	b.previous = next
-	b.externalWrite = false
 	if update == "" {
+		b.previous = next
+		b.externalWrite = false
 		return
 	}
 	if b.useSynchronizedUpdates {
 		update = synchronizedStart + update + synchronizedEnd
 	}
-	_, _ = io.WriteString(b.writer, update)
+	// previous is what is on screen: until the write has succeeded nothing is
+	// known, so a failed (or panicking) write leaves it unset and the next
+	// frame is a full repaint instead of a diff against a frame never drawn.
+	b.previous = nil
+	if _, err := io.WriteString(b.writer, update); err == nil {
+		b.previous = next
+		b.externalWrite = false
+	}
 }
 
 func (b *TerminalFrameBuffer) LastFrame() string {
@@ -102,15 +109,14 @@ func diffFrameLines(previous, next []string) string {
 		lineCount = len(next)
 	}
 	for i := 0; i < lineCount; i++ {
-		line := ""
-		if i < len(next) {
+		// TS compares lines[index] === line where a missing line is
+		// undefined: a frame that is shorter than the previous one clears the
+		// trailing lines even when they were empty strings.
+		line, hasNext := "", i < len(next)
+		if hasNext {
 			line = next[i]
 		}
-		prev := ""
-		if i < len(previous) {
-			prev = previous[i]
-		}
-		if prev == line {
+		if i < len(previous) && hasNext && previous[i] == line {
 			continue
 		}
 		_, _ = fmt.Fprintf(&out, "%s[%d;1H%s%s", escape, i+1, clearLine, line)

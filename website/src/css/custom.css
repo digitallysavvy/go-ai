@@ -212,3 +212,13 @@ table th {
 html {
   scroll-behavior: smooth;
 }
+
+/* Code never uses ligatures: JetBrains Mono would draw `!=` as one glyph. */
+code,
+pre,
+kbd,
+samp,
+.prism-code {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}

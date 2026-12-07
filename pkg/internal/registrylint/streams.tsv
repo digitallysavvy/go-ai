@@ -1,0 +1,88 @@
+# streams (W3b): every type under pkg/ with Close and Next (or a Stream / FullStream / NewStream accessor), own or promoted.
+# W10 builds one Close/Next/cancel contract case per row.
+# Columns: key<TAB>sig<TAB>covered_by[<TAB>note]. covered_by: pkg/dir:TestName[,...] | TestName | uncovered:<plan item> | skip:<reason>.
+# Rows are append-only: a deleted row needs an owner ruling. Fill uncovered rows as the owning plan item lands.
+pkg/ai.BatchResultsStream	-	pkg/ai:TestStreamCloseContract
+pkg/ai.StreamTextResult	-	pkg/ai:TestR103coreCloseCancelsBeforeClosingTheProviderStream,pkg/ai:TestR102telCloseInsideLoopYieldsNoCancelError,pkg/ai:TestR102iterResultCloseInsideLoopIsNotAnError
+pkg/ai.StreamTextSingleConsumerResult	-	pkg/ai:TestR102iterSingleConsumerBreakWithoutCloseReleasesProvider,pkg/ai:TestR102iterSingleConsumerCloseInsideLoopIsNotAnError
+pkg/ai.alreadyConsumedStream	-	pkg/ai:TestStreamCloseContract
+pkg/ai.chunkBufferReader	-	pkg/ai:TestChunkBufferReader_CloseWakesBlockedNext
+pkg/ai.prefixedTextStream	-	pkg/ai:TestR104integPrefixedStreamCloseWhileNextRuns,pkg/ai:TestR105streamPrefixedCloseSkipsPrefixAndDelegates,pkg/ai:TestR105streamPrefixedNoBaseClose
+pkg/ai.simulatedReadableStream	-	pkg/ai:TestStreamCloseContract
+pkg/ai.singleConsumerStream	-	pkg/ai:TestR102iterAllElementsSingleConsumerBreakReleasesProvider,pkg/ai:TestR102iterSingleConsumerCloseInsideLoopIsNotAnError
+pkg/ai.speechAudioStream	-	pkg/ai:TestStreamCloseContract
+pkg/ai.speechFullStream	-	pkg/ai:TestStreamCloseContract
+pkg/ai.stepInterruptedStream	-	pkg/ai:TestStreamCloseContract
+pkg/ai.transcriptionFullStream	-	pkg/ai:TestStreamCloseContract
+pkg/ai.translationFullStream	-	pkg/ai:TestStreamCloseContract
+pkg/harness.chunkChannelStream	-	pkg/harness:TestStreamCloseContract
+pkg/middleware.extractReasoningStream	-	pkg/middleware:TestStreamCloseContract
+pkg/middleware.simulatedStream	-	pkg/middleware:TestR104integCloseWhileNextRuns
+pkg/middleware.streamingExtractJSONWrapper	-	pkg/middleware:TestStreamCloseContract
+pkg/providers/alibaba.alibabaStream	-	pkg/providers/alibaba:TestStreamCloseContract
+pkg/providers/anthropic.anthropicBatchResultsStream	-	pkg/providers/anthropic:TestStreamCloseContract
+pkg/providers/anthropic.anthropicStream	-	pkg/providers/anthropic:TestStreamCloseContract
+pkg/providers/azure.azureMaiTranscriptionStream	-	pkg/providers/azure:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/bedrock.bedrockConverseStream	-	pkg/providers/bedrock:TestR104integCloseWhileNextRuns
+pkg/providers/cartesia.cartesiaTranscriptionStream	-	pkg/providers/cartesia:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/cerebras.cerebrasStream	-	pkg/providers/cerebras:TestStreamCloseContract
+pkg/providers/subquadratic.encryptedReasoningStream	-	pkg/providers/subquadratic:TestR112subqStreamCloseUnblocksNext,pkg/providers/subquadratic:TestR112subqStreamContextCancelUnblocksNext,pkg/providers/subquadratic:TestR112subqEncryptedReasoningStreamDelegates
+pkg/providers/cohere.cohereV2Stream	-	pkg/providers/cohere:TestStreamCloseContract
+pkg/providers/deepgram.deepgramTranscriptionStream	-	pkg/providers/deepgram:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/deepseek.deepseekResponsesStream	-	pkg/providers/deepseek:TestStreamCloseContract
+pkg/providers/deepseek.deepseekStream	-	pkg/providers/deepseek:TestStreamCloseContract
+pkg/providers/elevenlabs.elevenLabsRealtimeTranscriptionStream	-	pkg/providers/elevenlabs:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/elevenlabs.elevenLabsSpeechStream	-	pkg/providers/elevenlabs:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/fireworks.fireworksStream	-	pkg/providers/fireworks:TestStreamCloseContract
+pkg/providers/gateway.gatewayBatchResultsStream	-	pkg/providers/gateway:TestStreamCloseContract
+pkg/providers/gateway.gatewaySpeechStream	-	pkg/providers/gateway:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/gateway.gatewayTextStream	-	pkg/providers/gateway:TestStreamCloseContract
+pkg/providers/gateway.gatewayTranscriptionStream	-	pkg/providers/gateway:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/gemini.stream	-	pkg/providers/gemini:TestStreamCloseContract
+pkg/providers/gmicloud.gmicloudStream	-	pkg/providers/gmicloud:TestStreamCloseContract
+pkg/providers/google.googleBatchFileResultsStream	-	pkg/providers/google:TestStreamCloseContract
+pkg/providers/google.googleBatchInlineResultsStream	-	pkg/providers/google:TestStreamCloseContract
+pkg/providers/google.googleLiveSpeechTranslationStream	-	pkg/providers/google:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/google.googleLiveTranscriptionStream	-	pkg/providers/google:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/google.interactionsStream	-	pkg/providers/google:TestR104integInteractionsCloseStopsReconnect
+pkg/providers/google.sliceTextStream	-	pkg/providers/google:TestStreamCloseContract
+pkg/providers/googlevertex.geminiLiveTranscriptionStream	-	pkg/providers/googlevertex:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/googlevertex/xai.vertexXaiStream	-	pkg/providers/googlevertex/xai:TestStreamCloseContract
+pkg/providers/groq.groqStream	-	pkg/providers/groq:TestStreamCloseContract
+pkg/providers/huggingface.hfStream	-	pkg/providers/huggingface:TestR104integCloseWhileNextRuns,pkg/providers/huggingface:TestR105streamCloseUnblocksBlockedNext
+pkg/providers/minimax.warningsAppendStream	-	pkg/providers/minimax:TestStreamCloseContract
+pkg/providers/mistral.conversationStream	-	pkg/providers/mistral:TestStreamCloseContract
+pkg/providers/mistral.mistralRealtimeTranscriptionStream	-	pkg/providers/mistral:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/mistral.mistralStream	-	pkg/providers/mistral:TestStreamCloseContract
+pkg/providers/moonshot.moonshotStream	-	pkg/providers/moonshot:TestStreamCloseContract
+pkg/providers/ollama.ollamaStream	-	pkg/providers/ollama:TestStreamCloseContract
+pkg/providers/openai.completionStream	-	pkg/providers/openai:TestStreamCloseContract
+pkg/providers/openai.openAIBatchResultsStream	-	pkg/providers/openai:TestStreamCloseContract
+pkg/providers/openai.openAIRealtimeSpeechTranslationStream	-	pkg/providers/openai:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/openai.openAIRealtimeTranscriptionStream	-	pkg/providers/openai:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/openai.openAIStream	-	pkg/providers/openai:TestStreamCloseContract
+pkg/providers/openai.responsesStream	-	pkg/providers/openai:TestStreamCloseContract
+pkg/providers/openresponses.openResponsesStream	-	pkg/providers/openresponses:TestStreamCloseContract
+pkg/providers/perplexity.perplexityAgentStream	-	pkg/providers/perplexity:TestStreamCloseContract
+pkg/providers/prodia.prodiaTextStream	-	pkg/providers/prodia:TestR104integCloseWhileNextRuns
+pkg/providers/quiverai.quiverAIStream	-	pkg/providers/quiverai:TestStreamCloseContract
+pkg/providers/replicate.replicateStream	-	pkg/providers/replicate:TestR104integCloseWhileNextRuns
+pkg/providers/together.togetherStream	-	pkg/providers/together:TestStreamCloseContract
+pkg/providers/xai.xaiBatchResultsStream	-	pkg/providers/xai:TestStreamCloseContract
+pkg/providers/xai.xaiResponsesStream	-	pkg/providers/xai:TestStreamCloseContract
+pkg/providers/xai.xaiTranscriptionStream	-	pkg/providers/xai:TestStreamCloseContract,pkg/providers:TestConformanceWS
+pkg/providers/zai.zaiStream	-	pkg/providers/zai:TestStreamCloseContract
+pkg/providerutils.responseHeadersStream	-	pkg/providerutils:TestStreamCloseContract
+pkg/providerutils/streaming.JSONResponseToolStream	-	pkg/providerutils/streaming:TestStreamCloseContract
+pkg/providerutils/streaming.OpenAICompatStream	-	pkg/providerutils/streaming:TestStreamCloseContract
+pkg/providerutils/streaming.WarningsStream	-	pkg/providerutils/streaming:TestStreamCloseContract
+pkg/providerutils/websocket.Session	-	pkg/providerutils/websocket:TestStreamCloseContract
+pkg/testutil.MockTextStream	-	skip:test double
+pkg/tui.StreamRenderSource	-	pkg/tui:TestStreamRenderSourceCloseWhileNextRace
+pkg/tui.transportTextStream	-	pkg/tui:TestStreamCloseContract
+pkg/workflow.StreamTextIterator	-	pkg/workflow:TestR106coreIteratorCloseVariants
+pkg/workflow.WorkflowStreamResult	-	pkg/workflow:TestStreamCloseContract
+pkg/providers/assemblyai.assemblyAITranscriptionStream	-	pkg/providers/assemblyai:TestStreamCloseContract,pkg/providers:TestConformanceWS	# pkg/providers/assemblyai/transcription_stream.go:336
+pkg/providers/deepgram.deepgramSpeechStream	-	pkg/providers/deepgram:TestR110s3SpeechStreamCloseContract,pkg/providers:TestConformanceWS	# pkg/providers/deepgram/speech_stream.go:284
+pkg/providers/deepgram.fluxTranscriptionStream	-	pkg/providers/deepgram:TestStreamCloseContractFlux,pkg/providers:TestConformanceWS	# pkg/providers/deepgram/flux_transcription_stream.go:281
+pkg/ai.abortAsFinishStream	-	pkg/ai:TestR113sleepsPlainStreamTextUIAbortEndsWithAbort,pkg/workflow:TestR114revwfAbortWireGolden

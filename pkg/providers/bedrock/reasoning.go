@@ -1,105 +1,82 @@
 package bedrock
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
+	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/internal/modelcatalog"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
-// reasoningBudgetPercentages mirrors TS provider-utils
-// DEFAULT_REASONING_BUDGET_PERCENTAGES.
-var reasoningBudgetPercentages = map[types.ReasoningLevel]float64{
-	types.ReasoningMinimal: 0.02,
-	types.ReasoningLow:     0.1,
-	types.ReasoningMedium:  0.3,
-	types.ReasoningHigh:    0.6,
-	types.ReasoningXHigh:   0.9,
+// Effort maps only list the supported levels; the shared helper rounds the
+// other levels to the closest supported one (TS 61a315e333).
+
+// bedrockReasoningEffortMap mirrors TS amazonBedrockReasoningEffortMap
+// (xhigh is added for Anthropic models that support it).
+func bedrockReasoningEffortMap() map[types.ReasoningLevel]string {
+	return map[types.ReasoningLevel]string{
+		types.ReasoningLow:    "low",
+		types.ReasoningMedium: "medium",
+		types.ReasoningHigh:   "high",
+		types.ReasoningMax:    "max",
+	}
 }
 
-// bedrockReasoningEffortMap mirrors TS amazonBedrockReasoningEffortMap.
-var bedrockReasoningEffortMap = map[types.ReasoningLevel]string{
-	types.ReasoningMinimal: "low",
+// novaReasoningEffortMap mirrors TS amazonNovaReasoningEffortMap.
+var novaReasoningEffortMap = map[types.ReasoningLevel]string{
+	types.ReasoningLow:    "low",
+	types.ReasoningMedium: "medium",
+	types.ReasoningHigh:   "high",
+}
+
+// openAIGptOssReasoningEffortMap mirrors TS openAIGptOssReasoningEffortMap.
+var openAIGptOssReasoningEffortMap = map[types.ReasoningLevel]string{
+	types.ReasoningLow:    "low",
+	types.ReasoningMedium: "medium",
+	types.ReasoningHigh:   "high",
+}
+
+// openAIReasoningEffortMap mirrors TS openAIReasoningEffortMap: the efforts
+// of other OpenAI models are not known, so reasoning values are sent as is.
+var openAIReasoningEffortMap = map[types.ReasoningLevel]string{
+	types.ReasoningNone:    "none",
+	types.ReasoningMinimal: "minimal",
 	types.ReasoningLow:     "low",
 	types.ReasoningMedium:  "medium",
 	types.ReasoningHigh:    "high",
-	types.ReasoningXHigh:   "max",
+	types.ReasoningXHigh:   "xhigh",
+	types.ReasoningMax:     "max",
 }
 
-// mapReasoningToProviderBudget ports TS provider-utils
-// mapReasoningToProviderBudget: converts a reasoning level to an absolute
-// token budget by multiplying maxOutputTokens by a percentage, clamped to
-// [minReasoningBudget, maxReasoningBudget]. Returns (0, false) when the level
-// has no percentage mapping (pushing an unsupported warning).
-func mapReasoningToProviderBudget(reasoning types.ReasoningLevel, maxOutputTokens, maxReasoningBudget int, warnings *[]types.Warning) (int, bool) {
-	pct, ok := reasoningBudgetPercentages[reasoning]
-	if !ok {
-		*warnings = append(*warnings, types.Warning{
-			Type:    "unsupported",
-			Feature: "reasoning",
-			Details: fmt.Sprintf("reasoning %q is not supported by this model.", reasoning),
-		})
-		return 0, false
+// reasoningEffortMaps are the efforts accepted by each request field that
+// carries the effort (TS reasoningEffortMaps). The efforts of other OpenAI
+// models are not known, so reasoning values are sent as is.
+func reasoningEffortMaps(field modelcatalog.ReasoningEffortField) map[types.ReasoningLevel]string {
+	switch field {
+	case modelcatalog.EffortReasoningDotEffort:
+		return openAIReasoningEffortMap
+	case modelcatalog.EffortReasoningUnderscoreEffort:
+		return openAIGptOssReasoningEffortMap
+	case modelcatalog.EffortReasoningConfig:
+		return novaReasoningEffortMap
+	default:
+		return bedrockReasoningEffortMap()
 	}
-	const minReasoningBudget = 1024
-	budget := int(float64(maxOutputTokens)*pct + 0.5)
-	if budget < minReasoningBudget {
-		budget = minReasoningBudget
-	}
-	if budget > maxReasoningBudget {
-		budget = maxReasoningBudget
-	}
-	return budget, true
 }
 
-// mapReasoningToProviderEffort ports TS provider-utils
-// mapReasoningToProviderEffort using bedrockReasoningEffortMap.
-func mapReasoningToProviderEffort(reasoning types.ReasoningLevel, warnings *[]types.Warning) (string, bool) {
-	mapped, ok := bedrockReasoningEffortMap[reasoning]
-	if !ok {
-		*warnings = append(*warnings, types.Warning{
-			Type:    "unsupported",
-			Feature: "reasoning",
-			Details: fmt.Sprintf("reasoning %q is not supported by this model.", reasoning),
-		})
-		return "", false
-	}
-	if mapped != string(reasoning) {
-		*warnings = append(*warnings, types.Warning{
-			Type:    "compatibility",
-			Feature: "reasoning",
-			Details: fmt.Sprintf("reasoning %q is not directly supported by this model. mapped to effort %q.", reasoning, mapped),
-		})
-	}
-	return mapped, true
-}
-
-// isCustomReasoning reports whether reasoning is set to a level other than
-// nil or types.ReasoningDefault ("provider-default"), mirroring TS
-// isCustomReasoning.
-func isCustomReasoning(reasoning *types.ReasoningLevel) bool {
-	return reasoning != nil && *reasoning != types.ReasoningDefault
-}
-
-// isNovaReasoningModel reports whether modelID identifies an Amazon Nova
-// model with known portable-reasoning support, mirroring TS
-// isNovaReasoningModel (modelId.includes('amazon.nova-2-lite-v1:0')).
-func isNovaReasoningModel(modelID string) bool {
-	return strings.Contains(modelID, "amazon.nova-2-lite-v1:0")
-}
-
-// resolveBedrockReasoningConfig ports TS
-// resolveAmazonBedrockReasoningConfig: it derives a reasoningConfig from the
-// top-level Reasoning call option and merges any explicit
-// amazonBedrock.reasoningConfig provider option over the derived defaults
-// (explicit provider options win, matching TS spread order). Portable
-// reasoning is only mapped to reasoningConfig for non-Anthropic models with
-// known reasoning support (OpenAI models, Nova 2 Lite); other models emit an
-// "unsupported" warning instead, unless the caller already supplied an
-// explicit amazonBedrock.reasoningConfig provider option.
-func resolveBedrockReasoningConfig(reasoning *types.ReasoningLevel, existing *ReasoningConfig, isAnthropic bool, isOpenAIModel bool, modelID string, warnings *[]types.Warning) *ReasoningConfig {
-	if !isCustomReasoning(reasoning) {
+// resolveBedrockReasoningConfig ports TS resolveAmazonBedrockReasoningConfig:
+// it derives a reasoningConfig from the top-level Reasoning call option while
+// preserving any explicit amazonBedrock.reasoningConfig provider option on a
+// field-by-field basis (an explicit maxReasoningEffort, budgetTokens or type
+// always wins, and a field that is explicitly provided is never mapped, so it
+// produces no mapping warning). Portable reasoning is only mapped to
+// reasoningConfig for non-Anthropic models with known reasoning support
+// (OpenAI models, Nova 2 Lite) or when the caller already supplied an
+// explicit reasoningConfig; other models emit an "unsupported" warning. A
+// disabled provider-option reasoningConfig is preserved without deriving
+// effort or budget. Which field carries the effort, and whether the model
+// reasons at all, is the reasoningEffort cell of the model's matrix row.
+func resolveBedrockReasoningConfig(reasoning *types.ReasoningLevel, existing *ReasoningConfig, isAnthropic bool, modelID string, warnings *[]types.Warning) *ReasoningConfig {
+	if !providerutils.IsCustomReasoning(reasoning) {
 		return existing
 	}
 
@@ -108,83 +85,70 @@ func resolveBedrockReasoningConfig(reasoning *types.ReasoningLevel, existing *Re
 		*result = *existing
 	}
 
-	level := *reasoning
-	hasPortableReasoning := level != types.ReasoningNone
-	hasExplicitReasoningConfig := existing != nil
-	isNovaReasoning := isNovaReasoningModel(modelID)
-	supportsPortableReasoning := isOpenAIModel || isNovaReasoning
-
-	if isAnthropic {
-		caps := anthropic.GetModelCapabilities(modelID)
-		switch {
-		case level == types.ReasoningNone:
-			result.Type = "disabled"
-		case caps.SupportsAdaptiveThinking:
-			effort, ok := mapReasoningToProviderEffort(level, warnings)
-			result.Type = "adaptive"
-			if ok {
-				result.MaxReasoningEffort = effort
-			}
-			if existing != nil {
-				overlayReasoningConfigStruct(result, existing)
-			}
-		default:
-			budget, ok := mapReasoningToProviderBudget(level, caps.MaxOutputTokens, caps.MaxOutputTokens, warnings)
-			if ok {
-				result.Type = "enabled"
-				result.BudgetTokens = &budget
-				if existing != nil {
-					overlayReasoningConfigStruct(result, existing)
-				}
-			}
-		}
-	} else if hasPortableReasoning {
-		if supportsPortableReasoning || hasExplicitReasoningConfig {
-			effort, ok := mapReasoningToProviderEffort(level, warnings)
-			if isNovaReasoning {
-				result.Type = "enabled"
-			}
-			if ok {
-				result.MaxReasoningEffort = effort
-			}
-			if existing != nil {
-				overlayReasoningConfigStruct(result, existing)
-			}
-		} else {
-			*warnings = append(*warnings, types.Warning{
-				Type:    "unsupported",
-				Feature: "reasoning",
-				Details: "Portable reasoning is not supported for this model and will be ignored. If the model supports a provider-specific reasoning configuration, use providerOptions.amazonBedrock.reasoningConfig.",
-			})
-		}
-	}
-
-	// Mirror anthropic-messages-language-model.ts: when the merged type ends
-	// up 'disabled', strip derived effort/budget.
-	if result.Type == "disabled" {
+	// Do not derive effort or budget from portable reasoning when thinking
+	// is explicitly disabled.
+	if existing != nil && existing.Type == "disabled" {
 		result.MaxReasoningEffort = ""
 		result.BudgetTokens = nil
+		return result
+	}
+
+	level := *reasoning
+	modelConfig := modelcatalog.LanguageModel(modelID)
+	// Reasoning in the reasoningConfig field is off unless an effort is sent.
+	isOffWithoutEffort := modelConfig.ReasoningEffort == modelcatalog.EffortReasoningConfig
+	sendsPortableReasoning := modelConfig.ReasoningEffort != modelcatalog.EffortUnknown || existing != nil
+
+	switch {
+	case isAnthropic:
+		caps := anthropic.GetModelCapabilities(modelConfig.AnthropicModelID)
+		switch {
+		case level == types.ReasoningNone:
+			result = &ReasoningConfig{Type: "disabled"}
+		case caps.SupportsAdaptiveThinking:
+			if existing == nil || existing.MaxReasoningEffort == "" {
+				effortMap := bedrockReasoningEffortMap()
+				if caps.SupportsXHighEffort {
+					effortMap[types.ReasoningXHigh] = "xhigh"
+				}
+				effort, _ := providerutils.MapReasoningToProviderEffort(&level, effortMap, nil, warnings)
+				result.MaxReasoningEffort = effort
+			}
+			if result.Type == "" {
+				result.Type = "adaptive"
+			}
+		default:
+			if existing == nil || existing.BudgetTokens == nil {
+				budget := providerutils.MapReasoningToProviderBudget(level, providerutils.ReasoningBudgetOptions{
+					MaxOutputTokens:    caps.MaxOutputTokens,
+					MaxReasoningBudget: caps.MaxOutputTokens,
+				}, warnings)
+				result.BudgetTokens = &budget
+			}
+			if result.Type == "" {
+				result.Type = "enabled"
+			}
+		}
+	case level == types.ReasoningNone && isOffWithoutEffort:
+		// Reasoning is off unless a reasoning effort is sent, so there is
+		// nothing to add.
+	case sendsPortableReasoning:
+		if existing == nil || existing.MaxReasoningEffort == "" {
+			// OpenAI efforts such as "none" are sent as reasoning_effort even
+			// though the reasoningConfig provider option does not accept them.
+			effort, _ := providerutils.MapReasoningToProviderEffort(&level, reasoningEffortMaps(modelConfig.ReasoningEffort), nil, warnings)
+			result.MaxReasoningEffort = effort
+		}
+		if isOffWithoutEffort && result.Type == "" {
+			result.Type = "enabled"
+		}
+	default:
+		*warnings = append(*warnings, types.Warning{
+			Type:    "unsupported",
+			Feature: "reasoning",
+			Details: "Portable reasoning is not supported for this model and will be ignored. If the model supports a provider-specific reasoning configuration, use providerOptions.amazonBedrock.reasoningConfig.",
+		})
 	}
 
 	return result
-}
-
-// overlayReasoningConfigStruct overlays non-zero fields of override onto base
-// (override wins), mirroring the TS spread `{ ...derived, ...existing }`.
-func overlayReasoningConfigStruct(base *ReasoningConfig, override *ReasoningConfig) {
-	if override == nil {
-		return
-	}
-	if override.Type != "" {
-		base.Type = override.Type
-	}
-	if override.BudgetTokens != nil {
-		base.BudgetTokens = override.BudgetTokens
-	}
-	if override.MaxReasoningEffort != "" {
-		base.MaxReasoningEffort = override.MaxReasoningEffort
-	}
-	if override.Display != "" {
-		base.Display = override.Display
-	}
 }

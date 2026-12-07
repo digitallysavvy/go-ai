@@ -1,0 +1,61 @@
+== pkg/harness/acp.Authentication
+json: {"methodId":"sample methodid","meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"clientCapabilities":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.ColdSessionState
+json: {"version":7,"configurationFingerprint":"sample configurationfingerprint","tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}],"builtinTools":[{"toolName":"sample toolname","nativeName":"sample nativename","title":"sample title","toolUseKind":"sample toolusekind","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},{"toolName":"sample toolname","nativeName":"sample nativename","title":"sample title","toolUseKind":"sample toolusekind","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}],"permissionMode":"sample permissionmode","responseFormat":{"type":"text","schema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"name":"sample name","description":"sample description"},"outputSchemaMapping":{"type":"session-prompt-meta","path":["sample path[0]","sample path[1]"]},"permissionModeMapping":{"allow-reads":{"type":"session-mode","modeId":"m"},"allow-edits":{"type":"session-config-option","configId":"c","value":"v"},"allow-all":{"type":"session-config-option","configId":"c","value":"v"}}}
+goequal: normalised fields BuiltinTools,Tools
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.ContentBlock
+json: {"type":"image","data":"sample data","mimeType":"sample mimetype"}
+goequal: normalised fields Data,MimeType,Text
+unmarked: Type
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.InstructionMapping
+json: {"type":"session-meta","path":["sample path[0]","sample path[1]"]}
+goequal: normalised fields Path
+unmarked: Type
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.OutputSchemaMapping
+json: {"type":"session-prompt-meta","path":["sample path[0]","sample path[1]"]}
+goequal: normalised fields Path
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.PermissionModeMapping
+json: {"allow-reads":{"type":"session-mode","modeId":"m"},"allow-edits":{"type":"session-config-option","configId":"c","value":"v"},"allow-all":{"type":"session-config-option","configId":"c","value":"v"}}
+goequal: yes
+unmarked: UnsetAllowReads,UnsetAllowEdits,UnsetAllowAll
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.PermissionModeTarget
+json: {"type":"session-mode","modeId":"m"}
+goequal: yes
+unmarked: Type,Value
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.StartMessage
+json: {"tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}],"model":"sample model","debug":{"enabled":true,"level":"sample level","subsystems":["sample subsystems[0]","sample subsystems[1]"]},"permissionMode":"sample permissionmode","builtinToolFiltering":{"mode":"sample mode","toolNames":["sample toolnames[0]","sample toolnames[1]"]},"responseFormat":{"type":"text","schema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"name":"sample name","description":"sample description"},"startId":"sample startid","prompt":[{"type":"image","data":"sample data","mimeType":"sample mimetype"},{"type":"text","text":"sample text"}],"instructions":"sample instructions","instructionMapping":{"type":"session-meta","path":["sample path[0]","sample path[1]"]},"outputSchemaMapping":{"type":"session-prompt-meta","path":["sample path[0]","sample path[1]"]},"mcpServers":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"builtinTools":[{"toolName":"sample toolname","nativeName":"sample nativename","title":"sample title","toolUseKind":"sample toolusekind","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},{"toolName":"sample toolname","nativeName":"sample nativename","title":"sample title","toolUseKind":"sample toolusekind","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}],"permissionModeMapping":{"allow-reads":{"type":"session-mode","modeId":"m"},"allow-edits":{"type":"session-config-option","configId":"c","value":"v"},"allow-all":{"type":"session-config-option","configId":"c","value":"v"}},"modelMapping":{"type":"text","path":"sample path"},"turnStartConfig":{"version":7,"configurationFingerprint":"sample configurationfingerprint","prompt":[{"type":"image","data":"sample data","mimeType":"sample mimetype"},{"type":"text","text":"sample text"}],"tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}],"builtinTools":[{"toolName":"sample toolname","nativeName":"sample nativename","title":"sample title","toolUseKind":"sample toolusekind","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},{"toolName":"sample toolname","nativeName":"sample nativename","title":"sample title","toolUseKind":"sample toolusekind","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}],"permissionMode":"sample permissionmode","permissionModeMapping":{"allow-reads":{"type":"session-mode","modeId":"m"},"allow-edits":{"type":"session-config-option","configId":"c","value":"v"},"allow-all":{"type":"session-config-option","configId":"c","value":"v"}},"model":"sample model","modelMapping":{"type":"text","path":"sample path"},"debug":{"enabled":true,"level":"sample level","subsystems":["sample subsystems[0]","sample subsystems[1]"]},"responseFormat":{"type":"text","schema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"name":"sample name","description":"sample description"},"outputSchemaMapping":{"type":"session-prompt-meta","path":["sample path[0]","sample path[1]"]}},"recoveryMode":{"type":"text","acpSessionId":"sample acpsessionid","reason":"sample reason"}}
+goequal: normalised fields Prompt,TurnStartConfig
+unmarked: OmitTools
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.TurnStartConfig
+json: {"version":7,"configurationFingerprint":"sample configurationfingerprint","prompt":[{"type":"image","data":"sample data","mimeType":"sample mimetype"},{"type":"text","text":"sample text"}],"tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}],"builtinTools":[{"toolName":"sample toolname","nativeName":"sample nativename","title":"sample title","toolUseKind":"sample toolusekind","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},{"toolName":"sample toolname","nativeName":"sample nativename","title":"sample title","toolUseKind":"sample toolusekind","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}],"permissionMode":"sample permissionmode","permissionModeMapping":{"allow-reads":{"type":"session-mode","modeId":"m"},"allow-edits":{"type":"session-config-option","configId":"c","value":"v"},"allow-all":{"type":"session-config-option","configId":"c","value":"v"}},"model":"sample model","modelMapping":{"type":"text","path":"sample path"},"debug":{"enabled":true,"level":"sample level","subsystems":["sample subsystems[0]","sample subsystems[1]"]},"responseFormat":{"type":"text","schema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"name":"sample name","description":"sample description"},"outputSchemaMapping":{"type":"session-prompt-meta","path":["sample path[0]","sample path[1]"]}}
+goequal: normalised fields BuiltinTools,Tools
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.bridgeConfiguration
+json: {"agent":{"command":"sample command","args":["sample args[0]","sample args[1]"],"home":"sample home"},"authentication":{"methodId":"sample methodid","meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"clientCapabilities":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},"providerAuthentication":{"type":"sample type","env":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},"providerEnvironment":{"key-a":"sample a","key-b":"sample b"},"sessionMeta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"clientCapabilities":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"askUserQuestionsRequestMethod":"sample askuserquestionsrequestmethod","customExtensionMethods":["sample customextensionmethods[0]","sample customextensionmethods[1]"],"hostToolMcpTransport":"sample hosttoolmcptransport","nonTextContentTypes":["sample nontextcontenttypes[0]","sample nontextcontenttypes[1]"],"writeProtectedPaths":["sample writeprotectedpaths[0]","sample writeprotectedpaths[1]"]}
+goequal: normalised fields Agent
+unknown: dropped
+keycase: insensitive
+== pkg/harness/acp.providerAuthenticationCompatibility
+json: {"type":"ai-gateway","mode":"sample mode","env":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"credentialSource":"sample credentialsource","baseUrl":"sample baseurl"}
+goequal: one-way (marshal-only (sig M): authentication-profile digest payload (TS ACPProviderAuthenticationCompatibility), default decoder does not read env / credentialSource)
+unmarked: Type
+unknown: dropped
+keycase: exact

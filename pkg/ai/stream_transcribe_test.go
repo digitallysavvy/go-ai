@@ -137,7 +137,7 @@ func sliceStreamResult(parts ...provider.TranscriptionStreamPart) *provider.Tran
 // "should throw UnsupportedFunctionalityError when doStream is unavailable".
 func TestStreamTranscribe_ThrowsWhenDoStreamUnavailable(t *testing.T) {
 	model := &mockTranscriptionModelNoStream{}
-	_, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	_, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model: model,
 		Audio: newMockChanAudioStream([]byte{1, 2, 3}),
 	})
@@ -174,12 +174,12 @@ func TestStreamTranscribe_StreamsPartsAndResolvesMetadata(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model: model,
 		Audio: newMockChanAudioStream([]byte{1, 2, 3}),
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 
 	stream, err := result.FullStream()
@@ -227,12 +227,12 @@ func TestStreamTranscribe_RejectsWhenNoTranscript(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model: model,
 		Audio: newMockChanAudioStream(),
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	_, err = result.Text()
 	if !IsNoTranscriptGeneratedError(err) {
@@ -250,9 +250,9 @@ func TestStreamTranscribe_CancelsAudioWhenDoStreamRejects(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{Model: model, Audio: audio})
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{Model: model, Audio: audio})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	_, err = result.Text()
 	if err == nil || err.Error() != "authentication failed" {
@@ -281,12 +281,12 @@ func TestStreamTranscribe_AbortsPendingDoStreamOnCancel(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model: model,
 		Audio: newMockChanAudioStream(),
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	stream, err := result.FullStream()
 	if err != nil {
@@ -321,12 +321,12 @@ func TestStreamTranscribe_CancelsModelStreamOnEarlyCancel(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model: model,
 		Audio: newMockChanAudioStream(),
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	stream, err := result.FullStream()
 	if err != nil {
@@ -372,9 +372,9 @@ func TestStreamTranscribe_ResolvesWithoutConsumingFullStream(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{Model: model, Audio: newMockChanAudioStream()})
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{Model: model, Audio: newMockChanAudioStream()})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	text, err := result.Text()
 	if err != nil || text != "Hello" {
@@ -398,9 +398,9 @@ func TestStreamTranscribe_RejectsFullStreamAfterResultPromise(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{Model: model, Audio: newMockChanAudioStream()})
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{Model: model, Audio: newMockChanAudioStream()})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	if _, err := result.Text(); err != nil {
 		t.Fatalf("Text() error = %v", err)
@@ -430,12 +430,12 @@ func TestStreamTranscribe_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model: model,
 		Audio: audio,
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 
 	// Claim fullStream but never call Next(): the pipe goroutine will block
@@ -445,11 +445,9 @@ func TestStreamTranscribe_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 		t.Fatalf("FullStream error = %v", err)
 	}
 
-	// Give the pipe goroutine a chance to reach the blocked send before we
-	// cancel; this is best-effort (the test still passes if the send hasn't
-	// started yet, since cancelling before the send also exercises a
-	// legitimate path).
-	time.Sleep(20 * time.Millisecond)
+	// Close once the pipe is parked on the demand wait, with the part the
+	// provider returned held back (not after a delay).
+	r114waitPipeParked(t, result.demand)
 	if err := stream.Close(); err != nil {
 		t.Fatalf("stream.Close() error = %v", err)
 	}
@@ -464,21 +462,14 @@ func TestStreamTranscribe_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second): // hang net
 		t.Fatal("Text() deadlocked after FullStream was cancelled mid-send")
 	}
 	if textErr == nil {
 		t.Fatalf("Text() = %q, want an error after cancellation", text)
 	}
 
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		if cancelled, _ := audio.wasCancelled(); cancelled {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatal("expected audio stream to be cancelled after mid-send cancellation")
+	r114waitAudioCancelled(t, audio)
 }
 
 // TestStreamTranscribe_ProviderErrorMidStream_RejectsAndCancelsAudio mirrors
@@ -502,12 +493,12 @@ func TestStreamTranscribe_ProviderErrorMidStream_RejectsAndCancelsAudio(t *testi
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model: model,
 		Audio: audio,
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 
 	stream, err := result.FullStream()

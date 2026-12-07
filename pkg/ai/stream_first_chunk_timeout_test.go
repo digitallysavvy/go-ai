@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -88,34 +89,60 @@ func TestStreamText_FirstChunkTimeoutFiresOnNonOutputOnly(t *testing.T) {
 func TestStreamText_FirstChunkTimeoutDisarmsOnFirstOutputChunk(t *testing.T) {
 	t.Parallel()
 
+	// The property under test is "once the first output chunk has been
+	// accepted, FirstChunk never fires". Whether that chunk is accepted before
+	// the 40 ms deadline depends on the scheduler (the deadline is armed when
+	// the step starts; a loaded machine can stall the read loop past it, which
+	// is a correct FirstChunk timeout, not a disarm failure). So an attempt
+	// in which the read loop never accepted "hi" (OnChunk did not see it) is
+	// a lost race and is run again; an attempt that accepted "hi" and then
+	// reports a timeout is the defect.
+	// The first chunk has no delay of its own; the second waits longer than
+	// FirstChunk after the first was delivered.
 	firstChunk := 40 * time.Millisecond
-	model := &testutil.MockLanguageModel{
-		DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
-			return &delayedTextStream{chunks: []delayedChunk{
-				{delay: 5 * time.Millisecond, chunk: provider.StreamChunk{Type: provider.ChunkTypeText, Text: "hi"}},
-				// Slower than firstChunkMs, but FirstChunk no longer applies
-				// once a semantic chunk has arrived and PerChunk isn't set.
-				{delay: 100 * time.Millisecond, chunk: provider.StreamChunk{Type: provider.ChunkTypeText, Text: " there"}},
-				{delay: 0, chunk: provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: "stop"}},
-			}}, nil
-		},
-	}
+	const attempts = 5
+	for attempt := 1; attempt <= attempts; attempt++ {
+		model := &testutil.MockLanguageModel{
+			DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
+				return &delayedTextStream{chunks: []delayedChunk{
+					{delay: 0, chunk: provider.StreamChunk{Type: provider.ChunkTypeText, Text: "hi"}},
+					// Slower than firstChunkMs, but FirstChunk no longer applies
+					// once a semantic chunk has arrived and PerChunk isn't set.
+					{delay: 100 * time.Millisecond, chunk: provider.StreamChunk{Type: provider.ChunkTypeText, Text: " there"}},
+					{delay: 0, chunk: provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: "stop"}},
+				}}, nil
+			},
+		}
 
-	result, err := StreamText(context.Background(), StreamTextOptions{
-		Model:   model,
-		Prompt:  "hi",
-		Timeout: &TimeoutConfig{FirstChunk: &firstChunk},
-	})
-	if err != nil {
-		t.Fatalf("StreamText() error = %v", err)
+		var sawFirst atomic.Bool
+		result, err := StreamText(context.Background(), StreamTextOptions{
+			Model:   model,
+			Prompt:  "hi",
+			Timeout: &TimeoutConfig{FirstChunk: &firstChunk},
+			OnChunk: func(c provider.StreamChunk) {
+				if c.Type == provider.ChunkTypeText && c.Text == "hi" {
+					sawFirst.Store(true)
+				}
+			},
+		})
+		if err != nil {
+			t.Fatalf("StreamText() error = %v", err)
+		}
+		text, err := result.ReadAll()
+		var timeoutErr *TimeoutError
+		if err != nil && !sawFirst.Load() && errors.As(err, &timeoutErr) && timeoutErr.Reason == TimeoutReasonFirstChunk {
+			t.Logf("attempt %d: the first chunk was not accepted within %v (scheduler); retrying", attempt, firstChunk)
+			continue
+		}
+		if err != nil {
+			t.Fatalf("ReadAll() error = %v after the first chunk was accepted (want no timeout once FirstChunk disarmed)", err)
+		}
+		if text != "hi there" {
+			t.Fatalf("text = %q, want %q", text, "hi there")
+		}
+		return
 	}
-	text, err := result.ReadAll()
-	if err != nil {
-		t.Fatalf("ReadAll() error = %v (want no timeout once FirstChunk disarmed)", err)
-	}
-	if text != "hi there" {
-		t.Fatalf("text = %q, want %q", text, "hi there")
-	}
+	t.Fatalf("the first chunk lost the race against a %v FirstChunk deadline in all %d attempts", firstChunk, attempts)
 }
 
 // TestStreamText_PerChunkTimeoutIgnoresNonOutputChunks verifies that

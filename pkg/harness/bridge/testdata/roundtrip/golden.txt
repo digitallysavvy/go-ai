@@ -1,0 +1,12 @@
+== pkg/harness/bridge.Stop
+json: {"data":{"sample":"value"}}
+goequal: normalised fields Data
+unmarked: Data
+unknown: dropped
+keycase: insensitive
+== pkg/harness/bridge.ToolApprovalResponseCommand
+json: {"approvalId":"sample approvalid","approved":true,"reason":"sample reason"}
+goequal: one-way (outbound command (host to bridge process): the decoder is DecodeInbound, which sets ReasonSet for an empty reason; plain json.Unmarshal drops that flag)
+unmarked: Approved,ReasonSet
+unknown: dropped
+keycase: insensitive

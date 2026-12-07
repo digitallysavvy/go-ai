@@ -1,61 +1,35 @@
 package bedrock
 
-import "strings"
+import "github.com/digitallysavvy/go-ai/pkg/providers/bedrock/internal/modelcatalog"
 
 // isAnthropicModelID reports whether modelID (optionally combined with an
 // explicit ModelFamily setting and a reasoning budget) identifies an
 // Anthropic Claude model on Bedrock. Ports TS
-// amazon-bedrock-anthropic-model-support.ts#isAnthropicModel.
+// amazon-bedrock-anthropic-model-support.ts#isAnthropicModel: a listed ID
+// answers from its matrix row, any other ID from the fallback derived from
+// the ID (modelcatalog, TS da02251aa0).
 func isAnthropicModelID(modelID, modelFamily string, reasoningBudgetTokens *int) bool {
-	if modelFamily == "anthropic" {
-		return true
-	}
-	if strings.Contains(modelID, "anthropic") {
-		return true
-	}
-	if strings.Contains(modelID, ":application-inference-profile/") && reasoningBudgetTokens != nil {
-		return true
-	}
-	return false
+	claude := modelcatalog.LanguageModel(modelID).Claude
+	return modelFamily == "anthropic" ||
+		claude == modelcatalog.ClaudeYes ||
+		(claude == modelcatalog.ClaudeUnknown && reasoningBudgetTokens != nil)
 }
 
-// modelsWithoutStrictToolSupport lists Claude model-ID substrings for which
-// Bedrock's copy of the Messages schema rejects `output_config.format` and
-// tool `strict`. Ports TS MODELS_WITHOUT_STRICT_TOOL_SUPPORT.
-var modelsWithoutStrictToolSupport = []string{
-	"claude-opus-4-7",
-	"claude-opus-4-8",
-	"claude-opus-5",
-	"claude-fable-5",
-	"claude-sonnet-5",
-}
-
-// modelsWithoutReliableNativeStructuredOutput extends
-// modelsWithoutStrictToolSupport with models whose native structured output
-// is unreliable even though strict tool support remains available. Ports TS
-// MODELS_WITHOUT_RELIABLE_NATIVE_STRUCTURED_OUTPUT.
-var modelsWithoutReliableNativeStructuredOutput = append(append([]string{}, modelsWithoutStrictToolSupport...),
-	"claude-sonnet-4-6",
-	"claude-haiku-4-5",
-)
-
-func matchesModelList(modelID string, models []string) bool {
-	for _, m := range models {
-		if strings.Contains(modelID, m) {
-			return true
-		}
-	}
-	return false
-}
+// Bedrock validates its own Messages schema. Each Claude row of the matrix
+// declares whether Bedrock accepts strict tools and native structured output
+// for it; non-Claude models, opaque inference profile IDs and legacy Claude
+// IDs are not restricted, and an unlisted Claude ID is looked up by name
+// (TS #22487, da02251aa0).
 
 // bedrockSupportsStrictTools reports whether modelID supports the `strict`
-// tool flag and native `output_config.format` on Bedrock's Converse API.
+// tool flag on Bedrock's Converse API (TS supportsStrictTools).
 func bedrockSupportsStrictTools(modelID string) bool {
-	return !matchesModelList(modelID, modelsWithoutStrictToolSupport)
+	return modelcatalog.LanguageModel(modelID).StrictTools
 }
 
 // bedrockSupportsNativeStructuredOutput reports whether modelID reliably
-// supports native structured output on Bedrock.
+// supports native structured output (output_config.format) on Bedrock (TS
+// supportsNativeStructuredOutput).
 func bedrockSupportsNativeStructuredOutput(modelID string) bool {
-	return !matchesModelList(modelID, modelsWithoutReliableNativeStructuredOutput)
+	return modelcatalog.LanguageModel(modelID).NativeStructuredOutput
 }

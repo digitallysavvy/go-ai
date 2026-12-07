@@ -1,13 +1,15 @@
 ---
 title: Deepgram Provider
-description: "Setup guide for Deepgram speech-to-text in the Go AI SDK, covering the provider.TranscriptionModel interface, timestamps, models, and speech synthesis."
+description: "Setup guide for Deepgram in the Go AI SDK: batch and streaming transcription (Nova and Flux), Aura and Flux speech synthesis, Flux speech streaming, options, and serialization."
 ---
 
 # Deepgram Provider
 
-Deepgram provides speech-to-text transcription models. The current Go provider
-implements the shared `provider.TranscriptionModel` interface and is used
-through `ai.Transcribe`.
+Deepgram provides speech-to-text and text-to-speech models. The Go provider
+implements `provider.TranscriptionModel` (batch through `ai.Transcribe`,
+streaming through `ai.StreamTranscription`) and
+`provider.SpeechModel` (batch through `ai.GenerateSpeech`, streaming through
+`ai.ExperimentalStreamSpeech` for Flux voices).
 
 ## Setup
 
@@ -33,6 +35,12 @@ if err != nil {
     log.Fatal(err)
 }
 ```
+
+`Config.BaseURL` (default `https://api.deepgram.com`) sets the host for both
+the HTTP requests and the WebSocket streams. It has no scheme or host
+restriction, as for every provider: the API key is sent to whatever host it
+names, and an `http://` or `ws://` base URL sends the key unencrypted over the
+network. Point it only at a host you trust, over `https://`.
 
 ## Transcribe Audio
 
@@ -84,21 +92,132 @@ for _, segment := range result.Segments {
 }
 ```
 
-## Models
+## Transcription Models
 
-Common Deepgram model IDs include:
+Common Deepgram transcription model IDs:
 
 | Model ID | Best For |
 |---|---|
-| `nova-2` | General transcription (default when the model ID is empty) |
+| `nova-3` | General transcription (also streaming over `/v1/listen`) |
+| `nova-2` | General transcription |
 | `nova-2-phonecall` | Phone audio |
 | `nova-2-meeting` | Meetings |
 | `enhanced` | General-purpose transcription |
 | `base` | Cost-sensitive use cases |
+| `flux-general-en` | Streaming only: English turn-based recognition (`/v2/listen`) |
+| `flux-general-multi` | Streaming only: multilingual turn-based recognition (`/v2/listen`) |
+
+Every model ID that starts with `flux` is a Flux model. `DoTranscribe` (and so
+`ai.Transcribe`) on a Flux model fails before any request with an
+`UnsupportedFunctionalityError` ("Deepgram `<id>` is a streaming-only model;
+use StreamTranscription instead."); use
+`ai.StreamTranscription`.
+
+`TranscriptionOptions.AudioBase64` is decoded before the upload (standard and
+URL-safe base64, padding optional, ASCII whitespace ignored); a malformed
+string fails before any request. A response with no channels gives an empty
+transcript with the reported duration.
+
+## Transcription Options
+
+Pass options under `ProviderOptions["deepgram"]` as a map or as
+`deepgram.TranscriptionModelOptions`. Besides the existing ones (`language`,
+`detectLanguage`, `smartFormat`, `punctuate`, `paragraphs`, `summarize`,
+`topics`, `intents`, `sentiment`, `detectEntities`, `redact`, `replace`,
+`search`, `keyterm`, `diarize`, `utterances`, `uttSplit`, `fillerWords`):
+
+| Option | Type | Description |
+|---|---|---|
+| `mipOptOut` | `*bool` | Opt out of the Deepgram Model Improvement Program. Sent as `mip_opt_out` on batch requests (after `language`), on Nova streams and on Flux streams; nil or JSON `null` sends nothing |
+| `streaming` | `*deepgram.StreamingOptions` | Streaming-only settings (below); a batch call ignores them with a warning |
+
+### List Options
+
+`redact` takes a string or a list of strings (`[]string{"pci", "ssn"}`). A list
+is sent as repeated query parameters (`redact=pci&redact=ssn`), on batch
+requests and on streams; an empty list sends none. Deepgram rejects the
+comma-joined form with a 400. The other query options (`replace`, `search`,
+`keyterm`) take one string.
+
+`DEEPGRAM_API_KEY` is read automatically when no API key is passed to
+`Config`.
+
+## Streaming Transcription
+
+`ai.StreamTranscription` streams raw audio to Deepgram over a
+WebSocket. Nova models (and every other ID that does not start with `flux`)
+use `/v1/listen`; Flux models use the turn-based `/v2/listen`. Input is
+`audio/pcm`, `audio/pcmu` or `audio/pcma` with a positive integer sample rate.
+The API key is sent as WebSocket subprotocols (`token` or `bearer`, then the
+key) and handshake headers, never in the URL.
+
+```go
+liveModel, err := provider.TranscriptionModel("flux-general-en")
+if err != nil {
+    log.Fatal(err)
+}
+
+rate := 16000
+stream, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
+    Model:            liveModel,
+    Audio:            ai.NewChannelAudioStream(chunks, nil), // chunks: <-chan []byte of 16-bit PCM
+    InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate},
+    ProviderOptions: map[string]interface{}{
+        "deepgram": map[string]interface{}{
+            "streaming": map[string]interface{}{
+                "eotThreshold": 0.8,
+            },
+        },
+    },
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+text, err := stream.Text() // waits for the stream to finish
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(text)
+```
+
+### Flux Streaming Transcription
+
+- **Events.** `Connected` gives `response-metadata`; every turn update
+  (`StartOfTurn`, `Update`, `EagerEndOfTurn`, `TurnResumed`) gives a
+  `transcript-partial`, and `EndOfTurn` a `transcript-final`, each with
+  provider metadata `deepgram` `{event, turnIndex, endOfTurnConfidence,
+  trigger, languages}`. A turn still open when the server closes after
+  `CloseStream` is emitted as final.
+- **Finish.** The turns' text in turn order joined by a space, word segments,
+  the language (`en` for `flux-general-en`, else the first detected one) and
+  the duration computed from the audio sent.
+- **Options sent.** `redact` (a list is repeated), `keyterm`, `mipOptOut`, and
+  under `streaming`: `eotThreshold` (0.5 to 1, `eot_threshold`),
+  `eagerEotThreshold` (0.3 to 0.9, `eager_eot_threshold`), `eotTimeoutMs`
+  (integer 500 to 60000, `eot_timeout_ms`) and `languageHints` (non-empty
+  strings, repeated `language_hint`; `flux-general-multi` only, where a lone
+  `language` acts as one hint). Every other option is not sent and gives an
+  `unsupported` warning; `false` for `punctuate` or `fillerWords` warns that
+  Flux always applies it.
+- **Keepalive.** One sample of silence every 30 s without audio (not counted
+  in the duration); `CloseStream` at the end of the input.
+- **Errors.** A server `Error` event, or a close with a code other than 1000
+  or 1005 (or a close before the input ended), fails the stream.
+
+On Nova (`/v1/listen`) streams the Flux-only `streaming` options
+(`eotThreshold`, `eagerEotThreshold`, `eotTimeoutMs`, `languageHints`) are not
+sent and give an `unsupported` warning ("This option is only supported by
+Deepgram Flux models (/v2/listen).").
 
 ## Speech Synthesis
 
-Deepgram also exposes Aura text-to-speech through `provider.SpeechModel(modelID)`:
+Deepgram text-to-speech goes through `provider.SpeechModel(modelID)`. Aura
+models (`aura`, `aura-2`, or a full ID such as `aura-2-thalia-en`) post to
+`/v1/speak`; Flux models (`flux`, or a full ID such as `flux-haley-en`) post
+to `/v2/speak`. A family ID is composed with the voice and language
+(`flux` + voice `haley` + language `en` = `flux-haley-en`); a voice is required
+for a family ID.
 
 ```go
 speechModel, err := provider.SpeechModel("aura-2-thalia-en")
@@ -112,17 +231,74 @@ result, err := ai.GenerateSpeech(ctx, ai.GenerateSpeechOptions{
 })
 ```
 
-Deepgram does not support reranking — `provider.RerankingModel` returns an
+| Option (`deepgram.SpeechModelOptions`) | Aura | Flux |
+|---|---|---|
+| `encoding` / `container` / `sampleRate` | linear16 rates 8000, 16000, 24000, 32000, 48000 | linear16 rates 8000, 16000, 24000, 32000, 44100, 48000 |
+| `bitRate` (mp3) | 32000, 48000 | 8000, 16000, 24000, 32000, 40000, 48000 |
+| `expressivity` (`*int`, -2 to 2, beta) | ignored with an `unsupported` warning | sent as `expressivity` |
+| `mipOptOut`, `tag` | sent | sent |
+| `callback` | `InvalidArgumentError` (the API would return an acknowledgement, not audio) | same |
+
+Warnings that quote a caller value (voice, language, encoding, container, bit
+rate, model ID) escape control characters (`\n`, `\r`, `\t`, `\uXXXX`), so
+one warning stays on one log line.
+
+### Streaming Speech (Flux)
+
+`(*deepgram.SpeechModel).DoStreamSpeech` implements `provider.SpeechStreamer`
+and is used through `ai.ExperimentalStreamSpeech`. It streams text to the
+`/v2/speak` WebSocket on the `Config.BaseURL` host (`wss://api.deepgram.com` by
+default) and audio back. Only Flux voices stream;
+an Aura model fails with `UnsupportedFunctionalityError` and the text stream
+is released.
+
+```go
+fluxModel, err := provider.SpeechModel("flux-haley-en")
+if err != nil {
+    log.Fatal(err)
+}
+
+result, err := ai.ExperimentalStreamSpeech(ctx, ai.StreamSpeechOptions{
+    Model:      fluxModel,
+    TextStream: ai.NewChannelStringSpeechTextStream(deltas, nil), // deltas: <-chan string
+})
+if err != nil {
+    log.Fatal(err)
+}
+audio, err := result.AudioStream()
+if err != nil {
+    log.Fatal(err)
+}
+defer audio.Close()
+```
+
+- **Output.** `audio/pcm` (8000, 16000, 24000 default, 32000, 44100 or
+  48000 Hz) or `audio/pcmu` / `audio/pcma` (8000 default or 16000 Hz). Other
+  formats fail before the socket opens.
+- **Options sent.** `speed`, `expressivity`, `mipOptOut`, `tag`. `encoding`,
+  `container`, `sampleRate`, `bitRate`, `callbackMethod` and `instructions`
+  give warnings; `callback` is an `InvalidArgumentError`. One voice per
+  stream: a text part that asks for another voice fails the stream.
+- **Protocol.** Text parts become `Speak` messages (empty text is skipped); at
+  the end of the text the stream sends `Flush` (only if text was sent) and
+  `Close` once the turn is complete. An empty `Configure` message keeps an
+  idle session alive every 30 s.
+- **Result.** Audio parts carry the audio format; `Connected` gives response
+  metadata; usage has `inputCharacters` (the billable count, else the
+  characters sent) and the raw totals; provider metadata `deepgram`
+  `{modelName, charCount, requestId}`. A server `Error` or a close before the
+  session metadata fails the stream.
+- **Backpressure.** The stream keeps a queue bounded by 1 MiB. While 1 MiB or
+  more of audio is queued it stops submitting text, and while 1 MiB or more of
+  audio and metadata is queued it stops reading the socket, until the consumer
+  calls `Next` again. The 1 MiB budget counts each queued part as its
+  payload plus 256 bytes, so many tiny frames cannot hold more memory than the
+  budget names (a one-byte frame costs 257). Retained audio is at most the budget plus the audio of
+  text already submitted plus one frame being read. Call `Close` (or cancel
+  the context) to release the socket.
+
+Deepgram does not support reranking: `provider.RerankingModel` returns an
 error.
-
-## Array Query Options
-
-Deepgram provider options that take a list (e.g. `keywords`) are sent as
-comma-joined query values, matching the Deepgram REST API's expected query
-string format.
-
-`DEEPGRAM_API_KEY` is read automatically when no API key is passed to
-`Config`.
 
 ## Workflow Serialization
 
@@ -137,3 +313,29 @@ for the mechanism.
 - [API Reference: Transcribe](../07-reference/ai/transcribe.mdx)
 - [Transcription Guide](../03-ai-sdk-core/36-transcription.mdx)
 - [Deepgram Documentation](https://developers.deepgram.com)
+
+## November 8 2026 catch-up
+
+- **Live transcription.** `TranscriptionModel.DoStream` streams audio to `/v1/listen` over a WebSocket (subprotocol auth, keep-alive, `CloseStream`), with `deepgram.StreamingOptions` under `providerOptions.deepgram.streaming`; it reports partial and final transcripts. `DoTranscribe` warns when the streaming option is set.
+- **Speech callbacks.** `SpeechModelOptions.Callback` fails with `InvalidArgumentError` (the API would return an acknowledgement, not audio); `CallbackMethod` is ignored with a warning.
+
+## November 30 2026 catch-up (ai@7.0.185)
+
+- **Flux.** Streaming transcription over `/v2/listen` (`flux-general-en`,
+  `flux-general-multi`), Flux speech over `/v2/speak` (batch and
+  `DoStreamSpeech`), `SpeechModelOptions.Expressivity`, and the Flux-only
+  `StreamingOptions` fields.
+- **Transcription.** `MipOptOut` is sent; list options are repeated
+  parameters; `AudioBase64` is decoded; an empty `channels` array is an empty
+  result.
+- **Warnings** escape control characters in caller values.
+
+## November 30 2026 review
+
+- **Closing a stream.** `Close`, or cancelling the context, returns promptly
+  even while an audio or text write is blocked on a server that stopped
+  reading: the close frame is sent with a 2 s write deadline. `Err()` is nil
+  after your own clean `Close`.
+- **Provider options** that cannot be encoded as JSON (a `MarshalJSON` that
+  fails or panics, a func, a reference cycle) fail the call before any request
+  or dial.

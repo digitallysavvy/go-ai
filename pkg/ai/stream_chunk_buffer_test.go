@@ -129,8 +129,8 @@ func TestChunkBuffer_BlockedReaderWakesOnPush(t *testing.T) {
 		results[1] = c
 	}()
 
-	// Give both readers a chance to block in cond.Wait() before pushing.
-	time.Sleep(20 * time.Millisecond)
+	// Push only once both readers are blocked in cond.Wait().
+	r113sleepsWaitBlocked(t, "chunkBufferReader).nextUnless", 2)
 	buf.push(provider.StreamChunk{Type: provider.ChunkTypeText, Text: "woken"})
 
 	waitDone := make(chan struct{})
@@ -171,8 +171,8 @@ func TestChunkBufferReader_CloseWakesBlockedNext(t *testing.T) {
 		done <- err
 	}()
 
-	// Give Next() a chance to actually block in cond.Wait() before closing.
-	time.Sleep(50 * time.Millisecond)
+	// Close only once Next() is blocked in cond.Wait().
+	r113sleepsWaitBlocked(t, "chunkBufferReader).nextUnless", 1)
 	if err := reader.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
@@ -208,5 +208,17 @@ func TestChunkBufferReader_CloseDetachesWithoutAffectingOthers(t *testing.T) {
 	c, err := r2.Next()
 	if err != nil || c.Text != "a" {
 		t.Fatalf("r2.Next() = %+v, %v, want {a}, nil", c, err)
+	}
+}
+
+// A closed reader must not hand out chunks pushed after it was closed.
+func TestChunkBufferReader_ClosedReaderIgnoresLaterChunks(t *testing.T) {
+	buf := newChunkBuffer()
+	r := buf.reader()
+	_ = r.Close()
+	buf.push(provider.StreamChunk{Type: provider.ChunkTypeText, Text: "late"})
+	buf.close(nil)
+	if c, err := r.Next(); err != io.EOF {
+		t.Fatalf("Next after Close = %v, %v; want io.EOF", c, err)
 	}
 }

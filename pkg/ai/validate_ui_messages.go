@@ -3,11 +3,18 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+	"math"
+	"reflect"
+	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -91,6 +98,7 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 	if raw == nil {
 		return fail(&providererrors.InvalidArgumentError{
 			Field:   "messages",
+			Value:   opts.Messages,
 			Message: "messages parameter must be provided",
 		})
 	}
@@ -104,7 +112,7 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 
 	warnIfUIMessagesHaveDeprecatedRawInput(messages)
 
-	if opts.MetadataSchema != nil {
+	if !schema.IsNone(opts.MetadataSchema) {
 		for i := range messages {
 			message := &messages[i]
 			// TS's validateTypes performs a zod/standard-schema .parse(),
@@ -112,8 +120,11 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 			// field missing a default must not fail validation, and the
 			// defaulted value (not the raw one) is what the caller
 			// receives. Apply defaults before validating, not after.
-			defaulted := schema.ApplyDefaults(message.Metadata, opts.MetadataSchema)
-			if err := opts.MetadataSchema.Validator().Validate(defaulted); err != nil {
+			defaulted, err := schema.ApplyDefaultsErr(message.Metadata, opts.MetadataSchema)
+			if err == nil {
+				err = opts.MetadataSchema.Validator().Validate(defaulted)
+			}
+			if err != nil {
 				return fail(uiValidationError(message.Metadata, err, fmt.Sprintf("messages[%d].metadata", i), "", message.ID))
 			}
 			message.Metadata = defaulted
@@ -132,14 +143,17 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 				dataName := dataPart.DataName()
 				field := fmt.Sprintf("messages[%d].parts[%d].data", msgIdx, partIdx)
 				dataSchema := opts.DataSchemas[dataName]
-				if dataSchema == nil {
+				if schema.IsNone(dataSchema) {
 					return fail(uiValidationError(dataPart.Data, fmt.Errorf("No data schema found for data part %s", dataName), field, dataName, dataPart.ID)) //nolint:staticcheck // matches TS SDK's exact error text
 				}
 				// Apply defaults before validating (see the metadata
 				// handling above for why): a missing field with a default
 				// must not fail validation.
-				defaultedData := schema.ApplyDefaults(dataPart.Data, dataSchema)
-				if err := dataSchema.Validator().Validate(defaultedData); err != nil {
+				defaultedData, err := schema.ApplyDefaultsErr(dataPart.Data, dataSchema)
+				if err == nil {
+					err = dataSchema.Validator().Validate(defaultedData)
+				}
+				if err != nil {
 					return fail(uiValidationError(dataPart.Data, err, field, dataName, dataPart.ID))
 				}
 				dataPart.Data = defaultedData
@@ -168,7 +182,7 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 				return fail(uiValidationError(toolPart.Input, fmt.Errorf("No tool schema found for tool part %s", toolName), inputField, toolName, toolPart.ToolCallID)) //nolint:staticcheck // matches TS SDK's exact error text
 			}
 
-			hasInputSchemaInput := toolPart.Approval != nil && toolPart.Approval.InputSchemaInput != nil
+			hasInputSchemaInput := toolPart.Approval.hasInputSchemaInput()
 			inputToValidate := toolPart.Input
 			if hasInputSchemaInput {
 				inputToValidate = toolPart.Approval.InputSchemaInput
@@ -176,7 +190,7 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 			convertToDynamic := false
 
 			if toolPart.State != ToolStateInputStreaming &&
-				(toolPart.State != ToolStateOutputError || hasInputSchemaInput || toolPart.Input != nil) {
+				(toolPart.State != ToolStateOutputError || hasInputSchemaInput || toolPart.hasInput()) {
 				inputErr := validateUIToolInput(ctx, tool, toolPart, inputToValidate, hasInputSchemaInput, opts.ExperimentalRefineToolInput[toolName], inputField)
 				if inputErr != nil {
 					// Failed calls and empty terminal inputs must remain
@@ -198,7 +212,11 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 					// not fail validation. Mirrors TS, which does not
 					// reassign toolPart.output with the defaulted value
 					// either (validateTypes's result here is discarded).
-					if err := validator.Validate(applyDefaultsForValidator(toolPart.Output, validator)); err != nil {
+					defaultedOutput, err := applyDefaultsForValidator(toolPart.Output, validator)
+					if err == nil {
+						err = validator.Validate(defaultedOutput)
+					}
+					if err != nil {
 						return fail(uiValidationError(toolPart.Output, err, fmt.Sprintf("messages[%d].parts[%d].output", msgIdx, partIdx), toolName, toolPart.ToolCallID))
 					}
 				}
@@ -216,13 +234,30 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 func validateUIToolInput(ctx context.Context, tool *types.Tool, toolPart *ToolUIPart, value interface{}, hasInputSchemaInput bool, refine ToolInputRefiner, field string) error {
 	toolName := GetStaticToolName(toolPart)
 	parsed := value
-	if validator := toolInputValidator(tool); validator != nil {
+	if tool.ValidateInput != nil {
+		// TS safeValidateTypes runs the jsonSchema validate function: the
+		// tool's validator replaces the schema check, and its error shows as
+		// getErrorMessage(cause) ("Error: <message>").
+		validated, err := tool.ValidateInput(value)
+		if err != nil {
+			return providererrors.NewValidationErrorWithContext(value, providerutils.ToolErrorText(err), err, &providererrors.ValidationContext{
+				Field:      field,
+				EntityName: toolName,
+				EntityID:   toolPart.ToolCallID,
+			})
+		}
+		parsed = validated
+	} else if validator := toolInputValidator(tool); validator != nil {
 		// Apply defaults before validating (see the metadata handling in
 		// SafeValidateUIMessages for why): a missing field with a default
 		// must not fail validation, and the defaulted value is what gets
 		// parsed on.
-		defaulted := applyDefaultsForValidator(value, validator)
-		if err := validator.Validate(defaulted); err != nil {
+		// Audited provider tools strip undeclared keys (TS zod z.object).
+		defaulted, err := applyDefaultsForValidator(stripUndeclaredProviderToolInput(tool, value), validator)
+		if err == nil {
+			err = validator.Validate(defaulted)
+		}
+		if err != nil {
 			return uiValidationError(value, err, field, toolName, toolPart.ToolCallID)
 		}
 		parsed = defaulted
@@ -255,16 +290,13 @@ func validateUIToolInput(ctx context.Context, tool *types.Tool, toolPart *ToolUI
 }
 
 func schemaValidatorFor(s interface{}) schema.Validator {
+	if schema.IsNoneValue(s) {
+		return nil
+	}
 	switch v := s.(type) {
 	case schema.Schema:
-		if v == nil {
-			return nil
-		}
 		return v.Validator()
 	case map[string]interface{}:
-		if v == nil {
-			return nil
-		}
 		return schema.NewSimpleJSONSchema(v).Validator()
 	}
 	return nil
@@ -273,12 +305,14 @@ func schemaValidatorFor(s interface{}) schema.Validator {
 // applyDefaultsForValidator fills any JSON-Schema "default" values missing
 // from value using validator's schema, mirroring the zod/standard-schema
 // .parse() step TS's validateTypes performs (see SafeValidateUIMessages's
-// metadata handling for the full rationale). It never mutates value.
-func applyDefaultsForValidator(value interface{}, validator schema.Validator) interface{} {
+// metadata handling for the full rationale). It never mutates value. A value
+// nested more than 10,000 levels deep (or cyclic) is an error, not a value
+// silently left without its defaults.
+func applyDefaultsForValidator(value interface{}, validator schema.Validator) (interface{}, error) {
 	if validator == nil {
-		return value
+		return value, nil
 	}
-	return schema.ApplyDefaults(value, schema.NewSimpleJSONSchema(validator.JSONSchema()))
+	return schema.ApplyDefaultsErr(value, schema.NewSimpleJSONSchema(validator.JSONSchema()))
 }
 
 func uiValidationError(value interface{}, cause error, field, entityName, entityID string) error {
@@ -298,7 +332,7 @@ func asDynamicToolPart(part *ToolUIPart) *ToolUIPart {
 	dynamic := *part
 	dynamic.ToolName = GetStaticToolName(part)
 	dynamic.Type = "dynamic-tool"
-	return &dynamic
+	return markToolPartAsUnavailable(&dynamic)
 }
 
 // uiMessagesToJSONValue converts the caller-supplied messages into decoded
@@ -315,17 +349,108 @@ func uiMessagesToJSONValue(messages interface{}) (interface{}, error) {
 	case string:
 		data = []byte(v)
 	default:
-		encoded, err := json.Marshal(v)
+		// TS reports a non-finite number in metadata as one issue
+		// (11323f9894). The UIMessage marshalers write such a number as
+		// null (JSON.stringify, ruling 4), so look for it in the Go value
+		// first.
+		if uiValueHasNonFinite(reflect.ValueOf(v), 0, cycleguard.New()) {
+			return nil, providererrors.NewValidationErrorWithContext(nil, uiInvalidJSONValueMessage, nil, &providererrors.ValidationContext{})
+		}
+		if cycleguard.JSONExceeds(v, cycleguard.WorkLimit) {
+			return nil, &providererrors.InvalidArgumentError{Field: "messages", Message: "messages are too large once their shared values are expanded"}
+		}
+		encoded, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
+			// TS reports a non-finite number in metadata as one issue
+			// (11323f9894); a Go value cannot reach JSON with one, so the
+			// whole value fails with that issue.
+			var unsupported *json.UnsupportedValueError
+			if errors.As(err, &unsupported) {
+				return nil, providererrors.NewValidationErrorWithContext(nil, uiInvalidJSONValueMessage, err, &providererrors.ValidationContext{})
+			}
 			return nil, &providererrors.InvalidArgumentError{Field: "messages", Message: err.Error(), Cause: err}
 		}
 		data = encoded
 	}
 	var out interface{}
 	if err := json.Unmarshal(data, &out); err != nil {
+		// A JSON number out of float64 range (1e999) is TS Infinity, an
+		// invalid JSON value.
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) && strings.HasPrefix(typeErr.Value, "number") {
+			return nil, providererrors.NewValidationErrorWithContext(nil, uiInvalidJSONValueMessage, err, &providererrors.ValidationContext{})
+		}
 		return nil, &providererrors.InvalidArgumentError{Field: "messages", Message: err.Error(), Cause: err}
 	}
 	return out, nil
+}
+
+// uiValueHasNonFinite reports whether a NaN or +-Inf float is reachable the
+// way encoding/json reaches values (exported struct fields not tagged "-",
+// map values, slice and array elements, pointer and interface targets). A
+// field tagged "-" is never encoded, so it holds no JSON value. (An
+// unexported embedded struct's fields fail json.Marshal below instead.)
+// A map, slice or pointer that is already on the current path is not walked
+// again (a value that contains itself cannot be JSON: json.Marshal reports it
+// as the same invalid-value issue), so a self-referencing value ends the walk
+// in linear time instead of 2^depth steps. A field the JSON encoding skips is
+// not walked, so a back pointer in such a field is not a cycle here.
+func uiValueHasNonFinite(rv reflect.Value, depth int, path *cycleguard.Path) (found bool) {
+	if depth > 512 || !rv.IsValid() {
+		return false
+	}
+	// done remembers the containers searched without a hit (the answer does
+	// not depend on the path to a container, and a visit deeper than the first
+	// one sees no more): a shared DAG is searched once per container.
+	done := path.Done()
+	if done.CoveredValue(rv, depth) {
+		return false
+	}
+	ref, err := path.EnterValue(rv)
+	if err != nil {
+		return false
+	}
+	defer path.Leave(ref)
+	defer func() {
+		if !found {
+			done.AddValue(rv, depth)
+		}
+	}()
+	switch rv.Kind() {
+	case reflect.Float32, reflect.Float64:
+		f := rv.Float()
+		return math.IsNaN(f) || math.IsInf(f, 0)
+	case reflect.Pointer, reflect.Interface:
+		return !rv.IsNil() && uiValueHasNonFinite(rv.Elem(), depth+1, path)
+	case reflect.Struct:
+		t := rv.Type()
+		for i := 0; i < rv.NumField(); i++ {
+			field := t.Field(i)
+			if field.Tag.Get("json") == "-" {
+				continue
+			}
+			if field.IsExported() && uiValueHasNonFinite(rv.Field(i), depth+1, path) {
+				return true
+			}
+		}
+	case reflect.Map:
+		iter := rv.MapRange()
+		for iter.Next() {
+			if uiValueHasNonFinite(iter.Value(), depth+1, path) {
+				return true
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		if rv.Type().Elem().Kind() == reflect.Uint8 {
+			return false
+		}
+		for i := 0; i < rv.Len(); i++ {
+			if uiValueHasNonFinite(rv.Index(i), depth+1, path) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // decodeValidatedUIMessages decodes structurally valid messages and drops
@@ -341,12 +466,31 @@ func decodeValidatedUIMessages(raw interface{}) ([]UIMessage, error) {
 	}
 	for i := range messages {
 		for _, part := range messages[i].Parts {
+			if steering, ok := asSteeringMessageUIPart(part); ok {
+				// TS steering text parts are {type, text, providerMetadata?}
+				// (validate-ui-messages.ts 144-164): zod strips state and
+				// citations.
+				for _, nested := range steering.Parts {
+					if text, ok := nested.(*TextUIPart); ok {
+						text.State = ""
+						text.Citations = nil
+					}
+				}
+				continue
+			}
 			tool, ok := AsToolUIPart(part)
 			if !ok {
 				continue
 			}
-			if tool.State != ToolStateOutputError {
+			// TS declares rawInput on input-streaming (the partial input a
+			// resumed stream continues from) and output-error parts, and
+			// inputEncoding only on input-streaming parts.
+			if tool.State != ToolStateOutputError && tool.State != ToolStateInputStreaming {
 				tool.RawInput = nil
+				tool.rawInputNull = false
+			}
+			if tool.State != ToolStateInputStreaming {
+				tool.InputEncoding = ""
 			}
 			if tool.State != ToolStateOutputAvailable && tool.State != ToolStateOutputError {
 				tool.ResultProviderMetadata = nil
@@ -409,8 +553,19 @@ func uiMessagesStructureIssue(raw interface{}) *uiSchemaIssue {
 			return &uiSchemaIssue{path: path + ".parts", message: "Invalid input: expected array"}
 		}
 		for j, rawPart := range parts {
+			// TS validates a part only against the schema its type (and,
+			// for tool parts, its state) selects (11323f9894): a missing or
+			// unknown type, or an unknown tool state, is the selector's
+			// issue on that key.
+			if key, msg := uiPartSelectorIssue(rawPart); msg != "" {
+				return &uiSchemaIssue{path: fmt.Sprintf("%s.parts[%d].%s", path, j, key), message: msg}
+			}
 			if msg := uiPartIssue(rawPart); msg != "" {
-				return &uiSchemaIssue{path: fmt.Sprintf("%s.parts[%d]", path, j), message: msg}
+				partPath := fmt.Sprintf("%s.parts[%d]", path, j)
+				if fieldPath, fieldMsg, ok := splitUIPathIssue(msg); ok {
+					return &uiSchemaIssue{path: partPath + "." + fieldPath, message: fieldMsg}
+				}
+				return &uiSchemaIssue{path: partPath, message: msg}
 			}
 		}
 		if role != "assistant" && len(parts) == 0 {
@@ -418,6 +573,46 @@ func uiMessagesStructureIssue(raw interface{}) *uiSchemaIssue {
 		}
 	}
 	return nil
+}
+
+// uiInvalidJSONValueMessage is the TS issue for an invalid JSON value in
+// provider or tool metadata (11323f9894).
+const uiInvalidJSONValueMessage = "Invalid JSON value. Expected null, a string, a finite number, a boolean, an array, or an object."
+
+// uiPartTypeMessage and uiToolStateMessage are the TS selector issue texts
+// (validate-ui-messages.ts, 11323f9894).
+const (
+	uiPartTypeMessage  = `Invalid UI message part type. Expected a known part type (for example "text" or "dynamic-tool") or a type starting with "data-" or "tool-".`
+	uiToolStateMessage = `Invalid discriminator value. Expected 'input-streaming' | 'input-available' | 'approval-requested' | 'approval-responded' | 'output-available' | 'output-error' | 'output-denied'`
+)
+
+// uiPartSelectorIssue reports the key and TS issue text when an object part
+// has no known type, or a tool / dynamic-tool part no known state.
+func uiPartSelectorIssue(raw interface{}) (string, string) {
+	part, ok := raw.(map[string]interface{})
+	if !ok {
+		return "", ""
+	}
+	partType, _ := part["type"].(string)
+	switch partType {
+	case "steering-message":
+		return steeringSelectorIssue(part)
+	case "text", "reasoning", "custom", "source-url", "source-document", "file", "reasoning-file", "step-start":
+		return "", ""
+	}
+	if strings.HasPrefix(partType, "data-") {
+		return "", ""
+	}
+	if partType != "dynamic-tool" && !strings.HasPrefix(partType, "tool-") {
+		return "type", uiPartTypeMessage
+	}
+	state, _ := part["state"].(string)
+	switch ToolUIPartState(state) {
+	case ToolStateInputStreaming, ToolStateInputAvailable, ToolStateApprovalRequested, ToolStateApprovalResponded,
+		ToolStateOutputAvailable, ToolStateOutputError, ToolStateOutputDenied:
+		return "", ""
+	}
+	return "state", uiToolStateMessage
 }
 
 // uiPartIssue returns an empty string when the part matches one of the TS
@@ -451,7 +646,7 @@ func uiPartIssue(raw interface{}) string {
 
 	switch {
 	case partType == "text":
-		return checks(str("text"), optState, optPM("providerMetadata"))
+		return checks(str("text"), func() string { return citationsIssue(part) }, optState, optPM("providerMetadata"))
 	case partType == "reasoning":
 		return checks(optStr("id"), str("text"), optState, optPM("providerMetadata"))
 	case partType == "custom":
@@ -461,34 +656,192 @@ func uiPartIssue(raw interface{}) string {
 	case partType == "source-document":
 		return checks(str("sourceId"), str("mediaType"), str("title"), optStr("filename"), optPM("providerMetadata"))
 	case partType == "file":
-		return checks(str("mediaType"), optStr("filename"), str("url"), func() string {
-			v, exists := part["providerReference"]
-			if !exists {
-				return ""
-			}
-			m, ok := v.(map[string]interface{})
-			if !ok {
-				return "Invalid input: expected record for providerReference"
-			}
-			for key, value := range m {
-				if _, ok := value.(string); !ok {
-					return fmt.Sprintf("Invalid input: expected string for providerReference.%s", key)
-				}
-			}
-			return ""
-		}, optPM("providerMetadata"))
+		return checks(str("mediaType"), optStr("filename"), str("url"), func() string { return providerReferenceIssue(part) }, optPM("providerMetadata"))
 	case partType == "reasoning-file":
 		return checks(str("mediaType"), str("url"), optPM("providerMetadata"))
+	case partType == "steering-message":
+		// TS validate-ui-messages.ts 144-164: an id and text / file parts.
+		return checks(str("id"), func() string { return steeringPartsIssue(part) })
 	case partType == "step-start":
 		return ""
 	case strings.HasPrefix(partType, "data-"):
-		return optionalString(part, "id")
+		// TS `data: z.unknown()` is required under zod 4 (owner ruling
+		// 2026-11-02, pending decision 1 option b): a data part without a
+		// `data` key fails with zod 4.4.3's invalid_type issue
+		// ("expected nonoptional, received undefined"); any value, null
+		// included, satisfies it.
+		return checks(optStr("id"), func() string {
+			if _, exists := part["data"]; !exists {
+				return "Invalid input: expected nonoptional, received undefined for data"
+			}
+			return ""
+		})
 	case partType == "dynamic-tool":
-		return checks(str("toolName"), func() string { return uiToolPartIssue(part) })
+		return checks(str("toolName"), func() string {
+			// TS z.literal(false).optional(): a present null is rejected too.
+			if v, ok := part["dynamic"]; ok && v != false {
+				return "Invalid input: dynamic must be false"
+			}
+			return ""
+		}, func() string { return uiToolPartIssue(part) })
 	case strings.HasPrefix(partType, "tool-"):
 		return uiToolPartIssue(part)
 	}
 	return fmt.Sprintf("Invalid input: unsupported part type %q", partType)
+}
+
+// steeringPartsIssue checks a steering-message part's parts: each a text part
+// (text, optional provider metadata) or a file part (mediaType, optional
+// filename, url, optional provider reference and metadata).
+func steeringPartsIssue(part map[string]interface{}) string {
+	parts, ok := part["parts"].([]interface{})
+	if !ok {
+		return "Invalid input: expected array for parts"
+	}
+	for i, raw := range parts {
+		nested, ok := raw.(map[string]interface{})
+		if !ok {
+			return fmt.Sprintf("Invalid input: expected object for parts[%d]", i)
+		}
+		if issue := steeringNestedPartIssue(nested); issue != "" {
+			if _, _, ok := splitUIPathIssue(issue); ok {
+				return prefixUIPathIssue(fmt.Sprintf("parts[%d]", i), issue)
+			}
+			return fmt.Sprintf("parts[%d]: %s", i, issue)
+		}
+	}
+	return ""
+}
+
+// steeringNestedPartIssue checks one object of a steering-message part's
+// parts against the TS steeringMessagePartSchema (a discriminated union on
+// `type`): an unknown or missing type is the discriminator's issue.
+func steeringNestedPartIssue(nested map[string]interface{}) string {
+	switch nested["type"] {
+	case "text":
+		return firstIssue(requireString(nested, "text"), optionalProviderMetadata(nested, "providerMetadata"))
+	case "file":
+		return firstIssue(requireString(nested, "mediaType"), optionalString(nested, "filename"), requireString(nested, "url"),
+			providerReferenceIssue(nested), optionalProviderMetadata(nested, "providerMetadata"))
+	}
+	return steeringTypeMessage
+}
+
+// steeringTypeMessage is the discriminator issue of a steering-message part's
+// nested part with a missing or unknown type.
+const steeringTypeMessage = "Invalid discriminator value. Expected 'text' | 'file'"
+
+// steeringSelectorIssue reports the first invalid nested part of a
+// steering-message part when its type is the problem: TS ends the issue path
+// at `parts[i].type` (zod's discriminated union selects the schema by the
+// `type` key). Earlier problems (the id, a non-array, an invalid element)
+// are the checks of uiPartIssue.
+func steeringSelectorIssue(part map[string]interface{}) (string, string) {
+	if requireString(part, "id") != "" {
+		return "", ""
+	}
+	parts, ok := part["parts"].([]interface{})
+	if !ok {
+		return "", ""
+	}
+	for i, raw := range parts {
+		nested, ok := raw.(map[string]interface{})
+		if !ok {
+			return "", ""
+		}
+		issue := steeringNestedPartIssue(nested)
+		if issue == steeringTypeMessage {
+			return fmt.Sprintf("parts[%d].type", i), steeringTypeMessage
+		}
+		if issue != "" {
+			return "", ""
+		}
+	}
+	return "", ""
+}
+
+// providerReferenceIssue checks an optional record<string, string>
+// providerReference.
+func providerReferenceIssue(part map[string]interface{}) string {
+	v, exists := part["providerReference"]
+	if !exists {
+		return ""
+	}
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return "Invalid input: expected record for providerReference"
+	}
+	for key, value := range m {
+		if _, ok := value.(string); !ok {
+			return fmt.Sprintf("Invalid input: expected string for providerReference.%s", key)
+		}
+	}
+	return ""
+}
+
+// citationsIssue checks a text part's optional citations against the TS
+// citationSchema: a url or document source and optional non-negative integer
+// offsets and cited text.
+func citationsIssue(part map[string]interface{}) string {
+	raw, exists := part["citations"]
+	if !exists {
+		return ""
+	}
+	citations, ok := raw.([]interface{})
+	if !ok {
+		return "Invalid input: expected array for citations"
+	}
+	for i, rawCitation := range citations {
+		prefix := fmt.Sprintf("citations[%d].", i)
+		citation, ok := rawCitation.(map[string]interface{})
+		if !ok {
+			return fmt.Sprintf("Invalid input: expected object for citations[%d]", i)
+		}
+		source, ok := citation["source"].(map[string]interface{})
+		if !ok {
+			return "Invalid input: expected object for " + prefix + "source"
+		}
+		if source["type"] != "source" {
+			return `Invalid input: expected "source" for ` + prefix + "source.type"
+		}
+		var msg string
+		switch source["sourceType"] {
+		case "url":
+			msg = firstIssue(requireString(source, "id"), requireString(source, "url"), optionalString(source, "title"),
+				optionalProviderMetadata(source, "providerMetadata"))
+		case "document":
+			msg = firstIssue(requireString(source, "id"), requireString(source, "mediaType"), requireString(source, "title"),
+				optionalString(source, "filename"), optionalProviderMetadata(source, "providerMetadata"))
+		default:
+			return `Invalid option: expected one of "url"|"document" for ` + prefix + "source.sourceType"
+		}
+		if msg != "" {
+			if _, _, ok := splitUIPathIssue(msg); ok {
+				return prefixUIPathIssue(fmt.Sprintf("citations[%d].source", i), msg)
+			}
+			return strings.Replace(msg, " for ", " for "+prefix+"source.", 1)
+		}
+		for _, key := range []string{"startIndex", "endIndex"} {
+			if v, exists := citation[key]; exists {
+				if n, ok := v.(float64); !ok || n != float64(int64(n)) || n < 0 {
+					return "Invalid input: expected non-negative integer for " + prefix + key
+				}
+			}
+		}
+		if msg := optionalString(citation, "citedText"); msg != "" {
+			return strings.Replace(msg, " for ", " for "+prefix, 1)
+		}
+	}
+	return ""
+}
+
+func firstIssue(issues ...string) string {
+	for _, issue := range issues {
+		if issue != "" {
+			return issue
+		}
+	}
+	return ""
 }
 
 func uiToolPartIssue(part map[string]interface{}) string {
@@ -529,6 +882,13 @@ func uiToolPartIssue(part map[string]interface{}) string {
 	}
 	switch ToolUIPartState(state) {
 	case ToolStateInputStreaming:
+		if v, exists := part["inputEncoding"]; exists && v != "json" && v != "text" {
+			return "Invalid input: inputEncoding must be json or text"
+		}
+		// TS: rawInput: z.string().optional() in this state only.
+		if msg := optionalString(part, "rawInput"); msg != "" {
+			return msg
+		}
 		return never("output", "errorText", "approval")
 	case ToolStateInputAvailable:
 		if msg := required("input"); msg != "" {
@@ -665,10 +1025,58 @@ func optionalBool(obj map[string]interface{}, key string) string {
 	return ""
 }
 
+// uiPathSep delimits the field path of an issue that TS reports below the
+// part (the path of the zod issue after the part's own path). Issues without
+// it are reported on the part, with the field named in the text.
+const uiPathSep = "\x00"
+
+func uiPathIssue(path, msg string) string { return uiPathSep + path + uiPathSep + msg }
+
+// splitUIPathIssue returns the field path and text of an issue made by
+// uiPathIssue.
+func splitUIPathIssue(issue string) (path, msg string, ok bool) {
+	rest, found := strings.CutPrefix(issue, uiPathSep)
+	if !found {
+		return "", "", false
+	}
+	path, msg, ok = strings.Cut(rest, uiPathSep)
+	return path, msg, ok
+}
+
+// prefixUIPathIssue puts prefix in front of the field path of a path issue.
+func prefixUIPathIssue(prefix, issue string) string {
+	path, msg, ok := splitUIPathIssue(issue)
+	if !ok {
+		return issue
+	}
+	return uiPathIssue(prefix+"."+path, msg)
+}
+
+// uiReceivedType is zod's "received" word for a decoded JSON value.
+func uiReceivedType(v interface{}) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case []interface{}:
+		return "array"
+	case string:
+		return "string"
+	case bool:
+		return "boolean"
+	case float64:
+		return "number"
+	}
+	return "unknown"
+}
+
+func uiExpectedRecordIssue(path string, v interface{}) string {
+	return uiPathIssue(path, "Invalid input: expected record, received "+uiReceivedType(v))
+}
+
 func optionalJSONRecord(obj map[string]interface{}, key string) string {
 	if v, exists := obj[key]; exists {
 		if _, ok := v.(map[string]interface{}); !ok {
-			return fmt.Sprintf("Invalid input: expected record for %s", key)
+			return uiExpectedRecordIssue(key, v)
 		}
 	}
 	return ""
@@ -682,12 +1090,33 @@ func optionalProviderMetadata(obj map[string]interface{}, key string) string {
 	}
 	m, ok := v.(map[string]interface{})
 	if !ok {
-		return fmt.Sprintf("Invalid input: expected record for %s", key)
+		return uiExpectedRecordIssue(key, v)
 	}
-	for provider, value := range m {
-		if _, ok := value.(map[string]interface{}); !ok {
-			return fmt.Sprintf("Invalid input: expected record for %s.%s", key, provider)
+	// Go map order is random; zod reports the first key in input order, which
+	// is unavailable here, so report the smallest key for a stable result.
+	providers := make([]string, 0, len(m))
+	for provider := range m {
+		providers = append(providers, provider)
+	}
+	sort.Strings(providers)
+	for _, provider := range providers {
+		if _, ok := m[provider].(map[string]interface{}); !ok {
+			return uiExpectedRecordIssue(key+"."+provider, m[provider])
 		}
 	}
 	return ""
+}
+
+// markToolPartAsUnavailable records that a dynamic-tool part was normalized
+// from a static tool part, so model-message conversion never falls back to
+// the tool's unfiltered raw output. Mirrors TS markToolPartAsUnavailable.
+func markToolPartAsUnavailable(part *ToolUIPart) *ToolUIPart {
+	f := false
+	part.Dynamic = &f
+	return part
+}
+
+// isToolPartFromUnavailableTool mirrors TS isToolPartFromUnavailableTool.
+func isToolPartFromUnavailableTool(part *ToolUIPart) bool {
+	return part.Type == "dynamic-tool" && part.Dynamic != nil && !*part.Dynamic
 }

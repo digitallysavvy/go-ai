@@ -1,0 +1,81 @@
+# Packages whose race tests run in two jobs of their own instead of inside a
+# shard, because one package alone is longer than a shard job should be
+# (about 6 minutes, of which about 1.5 is setup and compile). Used by
+# shard-packages.sh (which leaves these packages out of the shards) and by
+# test-splits.sh (which the "Test (<go>, <group>)" jobs of ci.yml and the
+# nightly full gate call).
+#
+# Format: <package path after the module path> <group> <regex>
+# A package may have several lines. The regex names top-level tests and must be
+# anchored (^...$) without a "/". Each line is a job group that runs
+# `go test -run '<regex>'` on the package; one more group per package,
+# "<last path element>-rest", runs `go test -skip` with the union of the
+# package's regexes, so the groups together run every top-level test exactly
+# once. `test-splits.sh --check` (shards-prove job) fails if a regex selects no
+# test, if a regex does not select every name it lists, or if two groups
+# select the same test; TestTestSplitsMatchWorkflows (CI scripts job) fails if
+# the workflows' matrices do not list exactly these groups.
+#
+# Round 111 gate (run 46673173040, -race on the CI runner): pkg/codemode took
+# 401 s, 211 s of it TestStripTypeScriptBoundedOnAdversarialInput (one call per
+# size, CPU-time growth check; single-threaded, cannot be parallelized without
+# changing what it measures) and 190 s everything else.
+pkg/codemode codemode-heavy ^TestStripTypeScriptBoundedOnAdversarialInput$
+# pkg/workflow took 348 s in that run (160 s locally under -race); with
+# r111g-wfv merged it is 227 s locally: workflow-budgets 74 s, workflow-
+# differential 86 s (the r111g-wfv differential and allocation tests), the rest
+# about 67 s.
+pkg/workflow workflow-budgets ^(TestR111wfvBudgetsKeepLegitimateInputs|TestR111wfvmemoEquivalence)$
+pkg/workflow workflow-differential ^(TestR111gwfvDifferentialMatrix|TestR111gwfvDifferentialRandom|TestR111gwfvFuzzOpenInputsAreLinear)$
+#
+# Shared-value budget gate (CI run 46976659142, -race with coverage on the
+# runner): pkg/provider took 1467 s in shard 1 (TestR115budgetConfigLaddersDroppedWholeAfterBoundedWork
+# 537 s, TestR113dagSerializableConfigIsBoundedOnASharedLadder 263 s,
+# TestR115budgetConfigLadderAtTheRealLimit 155 s, TestR114revdagSerializableConfigCountsInterfaceHeldLadders
+# 113 s) and pkg/ai 1310 s in shard 3 (TestR115budgetCanonicalLaddersRejectedAfterBoundedWork 380 s,
+# TestR115budgetrevCanonicalByteLaddersRejectedBeforeGigabytes 299 s,
+# TestR115budgetrevCanonicalAdversarialRejected 269 s, TestR115budgetCanonicalModestSharingAccepted 149 s):
+# shards 1 and 3 ran 27.6 and 24.7 minutes. Each ladder test walks up to the
+# 2^22-unit budget, which the race detector and the coverage counters slow
+# down; the groups below keep each job near 10 minutes.
+pkg/provider provider-budget-ladders ^TestR115budgetConfigLaddersDroppedWholeAfterBoundedWork$
+pkg/provider provider-budget-limits ^(TestR113dagSerializableConfigIsBoundedOnASharedLadder|TestR115budgetConfigLadderAtTheRealLimit|TestR114revdagSerializableConfigCountsInterfaceHeldLadders)$
+pkg/ai ai-budget-ladders ^(TestR115budgetCanonicalLaddersRejectedAfterBoundedWork|TestR115budgetCanonicalModestSharingAccepted)$
+pkg/ai ai-budget-adversarial ^(TestR115budgetrevCanonicalByteLaddersRejectedBeforeGigabytes|TestR115budgetrevCanonicalAdversarialRejected)$
+# Round 117 core / core2: three child-process matrices of pkg/ai (callback
+# panic kinds about 1000 cells, callback block / re-enter about 500, model and
+# stream faults about 2000; all t.Parallel, one child test binary per cell or
+# entry). Every R117core test of pkg/ai together took 283 s under -race at
+# load 100 (integrator round 117 phase A2), most of it these three.
+pkg/ai ai-callback-matrices ^(TestR117coreCallbackPanicKinds|TestR117core2CallbackBlockAndReenter|TestR117core2Faults)$
+# Round 116: pkg/harness/harnessutil runs real bash scripts against the fx
+# guarded-write model and its verifier (race run about 40 minutes alone before
+# the crharness sample cut). The guard model and the heaviest verifier tests
+# run in groups of their own, the round-115 matrices in a third (integrator
+# phase A2, local non-race at load 20: guardmodel about 125 s, verifyguard
+# about 200 s, matrices about 160 s, rest about 150 s; whole package 628 s).
+# Round 117: the matrix stratifies the fx/existing/write plan by default
+# (about 750 runs instead of 62, about 4 minutes more at load 30), so it has a
+# group of its own; the other guard-model tests and the two round-117 tests
+# (hard-link ABA about 70 s loaded, role x action coverage about 25 s) are
+# harnessutil-guardmodel-checks.
+pkg/harness/harnessutil harnessutil-guardmodel ^TestR116guardmodelMatrix$
+pkg/harness/harnessutil harnessutil-guardmodel-checks ^(TestR116guardmodelCatchesHistoricalDefects|TestR116guardmodelDecisionAgreesWithTheScript|TestR117harnessDefaultSampleCoversEveryRoleActionCell|TestR117harnessHardLinkABAIsExcusedAtTheUndoStop)$
+pkg/harness/harnessutil harnessutil-verifyguard ^(TestR116verifyguardOrdinaryEditMatrix|TestR116verifyguardEnvironmentOfTheScript|TestR116verifyguardReadOnlyProtectedLocationsExcuseNothing|TestR116verifyguardAdversaryChosenNames|TestR116verifyguardTrapDoesNotChangeSemantics)$
+pkg/harness/harnessutil harnessutil-matrices ^(TestR115guardMatrix|TestR115guardrevMatrix|TestR116revguardSwappedTempNameIsNeverSuccess)$
+# Round 116 crprov: the four budget-model tests of pkg/providerutils (about
+# 70 s together without -race, several times that with it).
+pkg/providerutils providerutils-budgetmodel ^(TestR116budgetmodelCheckOptionCycle|TestR116budgetmodelNormalizeOptionsJSON|TestR116budgetmodelNormalizeOptionsJSONChecked|TestR116budgetmodelStringifyOrderedErr)$
+# Integrator round 116 phase A2: CI run 47196452260 put shard 3 at 25 minutes,
+# most of it pkg/internal/cycleguard under -race (CountJSONBoundedWork 272 s,
+# verifybudgetRepeatedSpread 234 s, LaddersExceeded 186 s, PlainTreeNever 122 s,
+# JSONPositions 86 s, ModestSharing 84 s, budgetbox plain trees 85 s).
+pkg/internal/cycleguard cycleguard-budget-work ^(TestR115budgetCountJSONBoundedWork|TestR116verifybudgetRepeatedSpread)$
+pkg/internal/cycleguard cycleguard-budget-trees ^(TestR115budgetLaddersExceededAfterBoundedWork|TestR115budgetPlainTreeNeverExceeded|TestR115budgetJSONPositionsGenerated|TestR115budgetModestSharingNeverExceeded|TestR116budgetboxPlainTreesOfBoxesNeverRejected)$
+# Integrator round 118 phase A2: CI run 47394500734 (3500e4eb8) put shard 1 at
+# 22.0 minutes, 1055 s of it pkg/telemetry under -race with coverage
+# (TestR116rnCorpusUnchangedAndIdentical 262 s, TestR116crcoreKindLaddersAreBounded
+# 214 s, TestR116v3CorpusUnchanged 85 s; then many 10-45 s redaction tests).
+# The three corpus / ladder tests run in a group of their own, the rest of the
+# package in telemetry-rest; pkg/telemetry leaves the shards.
+pkg/telemetry telemetry-corpus ^(TestR116rnCorpusUnchangedAndIdentical|TestR116crcoreKindLaddersAreBounded|TestR116v3CorpusUnchanged)$

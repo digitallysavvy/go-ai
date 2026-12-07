@@ -40,7 +40,7 @@ func TestSerializableConfigDropsAuthAndHTTPClientButPreservesSerializableHeaders
 		HTTPClient: "client",
 		GenerateID: func() string { return "id" },
 		Tags:       []string{"a", "b"},
-		Nested:     nested{Value: "drop"},
+		Nested:     nested{Value: "keep"},
 		Plain:      map[string]interface{}{"ok": true},
 		BadPlain:   map[string]interface{}{"fn": func() {}},
 	})
@@ -53,6 +53,9 @@ func TestSerializableConfigDropsAuthAndHTTPClientButPreservesSerializableHeaders
 	}
 	if plain, ok := got["Plain"].(map[string]interface{}); !ok || plain["ok"] != true {
 		t.Fatalf("Plain not preserved: %#v", got)
+	}
+	if n, ok := got["Nested"].(map[string]interface{}); !ok || n["Value"] != "keep" {
+		t.Fatalf("Nested struct not preserved: %#v", got)
 	}
 	headers, ok := got["Headers"].(map[string]interface{})
 	if !ok {
@@ -76,7 +79,7 @@ func TestSerializableConfigDropsAuthAndHTTPClientButPreservesSerializableHeaders
 			t.Fatalf("sensitive header %q leaked into serialized config: %v", key, v)
 		}
 	}
-	for _, key := range []string{"APIKey", "HTTPClient", "GenerateID", "Nested", "BadPlain"} {
+	for _, key := range []string{"APIKey", "HTTPClient", "GenerateID", "BadPlain"} {
 		if _, ok := got[key]; ok {
 			t.Fatalf("%s should be removed from serialized config: %#v", key, got)
 		}

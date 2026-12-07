@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // ConnectFunc opens a fresh connection to the bridge and returns once it is
@@ -56,6 +59,9 @@ const (
 	CloseReasonReconnectFailed = "reconnect failed"
 )
 
+// DefaultKeepAlive is the default WebSocket ping interval (TS 20_000 ms).
+const DefaultKeepAlive = 20 * time.Second
+
 // DefaultSelectiveFlushGrace is how long buffered events of a type nobody
 // listens to may hold back later, subscribed events. See ChannelOptions.
 const DefaultSelectiveFlushGrace = 5 * time.Millisecond
@@ -69,6 +75,16 @@ type ChannelOptions struct {
 	Decode func(data []byte) (OutboundMessage, *float64, error)
 	// Reconnect tunes the reconnect budget and backoff.
 	Reconnect ReconnectOptions
+	// KeepAlive is the interval between WebSocket pings (TS `keepAliveMs`).
+	// It keeps idle connections alive and terminates an unresponsive socket
+	// after two unanswered pings so reconnection can begin; inbound bytes also
+	// count as a sign of life, so a large frame still transferring on a slow
+	// link is not cut off (TS 3334b4d34b). TS `keepAliveMs` undefined is zero
+	// here (DefaultKeepAlive); TS 0, a negative number or NaN (TS keeps only a
+	// value greater than 0) is a negative duration here and disables the
+	// heartbeat; a positive N ms is N*time.Millisecond. Connections without
+	// ping support are left unchanged.
+	KeepAlive time.Duration
 	// OnDebug receives connection lifecycle events.
 	OnDebug func(ChannelDebugEvent)
 	// OnDiagnostic receives `sandbox-log` and `debug-event` frames. They are
@@ -224,6 +240,28 @@ type bufferedEvent struct {
 
 type reconnectHandler struct{ fn func() }
 
+// pendingSend is a frame queued while disconnected, with its optional
+// SendOptions.OnSent notification. Mirrors TS `PendingSend`.
+type pendingSend struct {
+	data   []byte
+	onSent func()
+}
+
+// SendOptions tunes one SendWithOptions call. Mirrors the TS
+// `send(message, {onSent, queueIfDisconnected})` options.
+type SendOptions struct {
+	// OnSent runs once the frame has been handed to the socket (not after
+	// the bridge acknowledged it). For a frame flushed after a reconnect it
+	// runs after the OnReconnect handlers of that connection. It never runs
+	// for a frame that was discarded.
+	OnSent func()
+	// QueueIfDisconnected controls what happens to a frame sent while the
+	// channel is disconnected (nil means true): queue it and flush it after
+	// the next reconnect, or discard it when the caller owns reconnect
+	// replay (false).
+	QueueIfDisconnected *bool
+}
+
 type cancelHandle struct{ cancel context.CancelCauseFunc }
 
 // ErrChannelAborted is the abort reason used when the channel tears down an
@@ -261,6 +299,14 @@ type Channel struct {
 	initialDelay time.Duration
 	maxDelay     time.Duration
 	grace        time.Duration
+	keepAlive    time.Duration // <= 0: heartbeat disabled
+	// newTicker makes a connection's heartbeat ticker (nil: time.NewTicker);
+	// tickSettled, when set, runs after each tick has been handled. Tests
+	// only: they drive the heartbeat tick by tick instead of waiting for it.
+	newTicker   func(time.Duration) (<-chan time.Time, func())
+	tickSettled func()
+
+	runners runnerPool // runner goroutines of guard (stopped when the channel ends)
 
 	mu sync.Mutex
 	// listeners
@@ -276,7 +322,7 @@ type Channel struct {
 	selScheduled   bool
 	selTimer       *time.Timer
 	// lifecycle
-	closeHandlers     []func(code int, reason string)
+	closeHandlers     []*closeHandler
 	reconnectHandlers []*reconnectHandler
 	ws                Conn
 	connected         bool
@@ -285,8 +331,9 @@ type Channel struct {
 	terminal          bool
 	pinned            *pinnedCursor
 	lastSeen          float64
-	pendingSends      [][]byte
+	pendingSends      []pendingSend
 	activeConnect     *cancelHandle
+	stopKeepAlive     func() // stops the current connection's heartbeat
 	reconnectAbort    *cancelHandle
 	done              chan struct{}
 
@@ -314,6 +361,7 @@ func NewChannel(opts ChannelOptions) *Channel {
 		lastSeen:       opts.InitialLastSeenEventID,
 		done:           make(chan struct{}),
 	}
+	runtime.SetFinalizer(c, func(c *Channel) { c.runners.stop() })
 	if c.decode == nil {
 		c.decode = DecodeOutbound
 	}
@@ -329,6 +377,12 @@ func NewChannel(opts ChannelOptions) *Channel {
 	if c.grace <= 0 {
 		c.grace = DefaultSelectiveFlushGrace
 	}
+	c.keepAlive = opts.KeepAlive
+	if c.keepAlive == 0 {
+		c.keepAlive = DefaultKeepAlive
+	} else if c.keepAlive < 0 {
+		c.keepAlive = 0
+	}
 	return c
 }
 
@@ -339,6 +393,11 @@ func (c *Channel) LastSeenEventID() float64 {
 	defer c.mu.Unlock()
 	return c.lastSeen
 }
+
+// KeepAlive returns the channel's resolved heartbeat interval (the default
+// filled in; zero or negative means disabled). Test-only, like
+// ReconnectOptions.
+func (c *Channel) KeepAlive() time.Duration { return c.keepAlive }
 
 // ReconnectOptions returns the channel's resolved reconnect budget/backoff
 // (defaults filled in by NewChannel). Test-only: exists so adapter tests can
@@ -367,7 +426,7 @@ func (c *Channel) Open(ctx context.Context, resume bool) error {
 	c.activeConnect = handle
 	c.mu.Unlock()
 
-	conn, err := c.connectOnce(connectCtx)
+	conn, err := c.connectOnce(WithConnectReason(connectCtx, ConnectReasonOpen))
 
 	c.mu.Lock()
 	if c.activeConnect == handle {
@@ -377,6 +436,15 @@ func (c *Channel) Open(ctx context.Context, resume bool) error {
 		c.mu.Unlock()
 		cancel(nil)
 		return err
+	}
+	if c.terminal || c.closing {
+		// Close / Suspend / BeginClose ran between the connect succeeding and
+		// here: it did not see this socket, so close it and fail Open instead
+		// of wiring a reader onto a channel that has already ended.
+		c.mu.Unlock()
+		cancel(nil)
+		c.closeConn(conn)
+		return errors.New("SandboxChannel: closed while opening.") //nolint:staticcheck // matches the TS SDK's error style
 	}
 	c.ws = conn
 	c.connected = true
@@ -457,11 +525,33 @@ func (c *Channel) BeginListenerAttachment() (finish func()) {
 // OnClose registers a handler for the terminal close. Code/reason: 1000
 // "closed" (Close), 1000 "suspended" (Suspend), 1006 "reconnect failed", or
 // the socket's close after BeginClose.
-func (c *Channel) OnClose(handler func(code int, reason string)) {
+func (c *Channel) OnClose(handler func(code int, reason string)) (unsubscribe func()) {
+	h := &closeHandler{fn: handler}
 	c.mu.Lock()
-	c.closeHandlers = append(c.closeHandlers, handler)
+	c.closeHandlers = append(c.closeHandlers, h)
 	c.mu.Unlock()
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for i, v := range c.closeHandlers {
+			if v == h {
+				c.closeHandlers = append(c.closeHandlers[:i:i], c.closeHandlers[i+1:]...)
+				return
+			}
+		}
+	}
 }
+
+// CloseHandlerCount returns how many OnClose handlers are registered.
+// Test-only: lifecycle tests assert that a finished turn removed its handler.
+func (c *Channel) CloseHandlerCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.closeHandlers)
+}
+
+// closeHandler is one OnClose registration (a pointer, so it can be removed).
+type closeHandler struct{ fn func(code int, reason string) }
 
 // OnReconnect registers a handler run after each successful reconnect (after
 // the resume frame and queued sends went out). Returns an unsubscribe func.
@@ -486,6 +576,13 @@ func (c *Channel) OnReconnect(handler func()) (unsubscribe func()) {
 // frame is queued and flushed after the next reconnect. It fails only once
 // the channel is closed.
 func (c *Channel) Send(cmd InboundCommand) error {
+	return c.SendWithOptions(cmd, SendOptions{})
+}
+
+// SendWithOptions is Send with per-frame options: an OnSent notification
+// and whether a frame sent while disconnected is queued (the default) or
+// discarded because the caller replays it after a reconnect.
+func (c *Channel) SendWithOptions(cmd InboundCommand, opts SendOptions) error {
 	c.mu.Lock()
 	terminal := c.terminal
 	c.mu.Unlock()
@@ -496,7 +593,10 @@ func (c *Channel) Send(cmd InboundCommand) error {
 	if err != nil {
 		return err
 	}
-	c.rawSend(data)
+	queue := opts.QueueIfDisconnected == nil || *opts.QueueIfDisconnected
+	if c.rawSendFrame(pendingSend{data: data, onSent: opts.OnSent}, queue) && opts.OnSent != nil {
+		c.safe(opts.OnSent)
+	}
 	return nil
 }
 
@@ -506,6 +606,7 @@ func (c *Channel) Send(cmd InboundCommand) error {
 func (c *Channel) BeginClose() {
 	c.mu.Lock()
 	c.closing = true
+	c.stopKeepAliveLocked()
 	c.mu.Unlock()
 	c.abortActiveConnect()
 }
@@ -518,12 +619,13 @@ func (c *Channel) Close() {
 		return
 	}
 	c.closing = true
+	c.stopKeepAliveLocked()
 	conn := c.ws
 	c.mu.Unlock()
 	c.abortActiveConnect()
 	c.enqueue(func() { c.finalizeClose(1000, CloseReasonClosed) })
 	if conn != nil {
-		_ = conn.Close()
+		c.closeConn(conn)
 	}
 }
 
@@ -552,15 +654,16 @@ func (c *Channel) Suspend() <-chan float64 {
 	}
 	c.suspended = true
 	c.closing = true
+	c.stopKeepAliveLocked()
 	var once sync.Once
-	c.closeHandlers = append(c.closeHandlers, func(int, string) {
+	c.closeHandlers = append(c.closeHandlers, &closeHandler{fn: func(int, string) {
 		once.Do(func() {
 			c.mu.Lock()
 			v := cursor()
 			c.mu.Unlock()
 			result <- v
 		})
-	})
+	}})
 	c.mu.Unlock()
 	c.abortActiveConnect()
 	c.enqueue(func() {
@@ -568,7 +671,14 @@ func (c *Channel) Suspend() <-chan float64 {
 		conn := c.ws
 		c.mu.Unlock()
 		if conn != nil {
-			_ = conn.Close()
+			// The bridge reads the reason to tell a suspend from a drop, so a
+			// --host-disconnect-timeout-ms bridge does not abort the
+			// suspended turn (TS `ws.close(1000, 'suspended')`, a54f0fd8c6).
+			if rc, ok := conn.(reasonCloser); ok {
+				c.closeConnWithReason(rc, 1000, CloseReasonSuspended)
+			} else {
+				c.closeConn(conn)
+			}
 		}
 		c.finalizeClose(1000, CloseReasonSuspended)
 	})
@@ -587,9 +697,33 @@ func (c *Channel) Done() <-chan struct{} { return c.done }
 
 // ─── internals ─────────────────────────────────────────────────────────
 
-// wire starts the reader for conn. c.mu must be held.
+// wire starts the reader for conn and its heartbeat. c.mu must be held.
 func (c *Channel) wire(conn Conn) {
-	go func() {
+	// The reader and the heartbeat both report a drop; only the first counts
+	// (TS onDrop's `dropped` guard), so a heartbeat termination does not start
+	// a second reconnect loop when the closed socket's read then fails.
+	var dropped atomic.Bool
+	done := make(chan struct{})
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { close(done) }) }
+	drop := func(code int, reason string) {
+		if dropped.Swap(true) {
+			return
+		}
+		stop()
+		c.onDrop(conn, code, reason)
+	}
+	c.stopKeepAliveLocked()
+	c.startKeepAlive(conn, done, func() {
+		c.closeConn(conn)
+		drop(1006, "heartbeat timeout")
+	})
+	c.stopKeepAlive = stop
+	// A Receive that panics or ends this goroutine (runtime.Goexit) is a failed
+	// read: the socket is dropped and the fault is reported once (round 118: it
+	// ended the process). The drop of a faulted run is published by done, after
+	// the fault is reported (round 120).
+	guard.Go("Conn.Receive", func() {
 		for {
 			data, err := conn.Receive()
 			if err != nil {
@@ -598,7 +732,7 @@ func (c *Channel) wire(conn Conn) {
 				if errors.As(err, &ce) {
 					code, reason = ce.Code, ce.Reason
 				}
-				c.onDrop(conn, code, reason)
+				drop(code, reason)
 				return
 			}
 			c.mu.Lock()
@@ -609,7 +743,98 @@ func (c *Channel) wire(conn Conn) {
 			}
 			c.enqueue(func() { c.handleIncoming(data) })
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			c.reportFault(faultErr("Conn.Receive", f))
+			drop(1006, "socket error")
+		}
+	})
+}
+
+// stopKeepAliveLocked stops the current heartbeat. c.mu must be held.
+func (c *Channel) stopKeepAliveLocked() {
+	if c.stopKeepAlive != nil {
+		c.stopKeepAlive()
+		c.stopKeepAlive = nil
+	}
+}
+
+// heartbeatConn is a Conn that can send WebSocket pings and report how many
+// bytes it has read from the network (TS `ws.ping()` and the underlying
+// socket's `bytesRead`). A pong is inbound bytes, so counting bytes covers
+// both the pong and a frame still in transit.
+type heartbeatConn interface {
+	Ping() error
+	BytesRead() int64
+}
+
+// startKeepAlive pings conn every c.keepAlive. A peer that stays silent for
+// two unanswered pings, with no inbound bytes either, is reported through
+// onTimeout (TS SandboxChannel.keepalive). Closing done stops the heartbeat.
+func (c *Channel) startKeepAlive(conn Conn, done <-chan struct{}, onTimeout func()) {
+	hb, ok := conn.(heartbeatConn)
+	if !ok || c.keepAlive <= 0 {
+		return
+	}
+	var ticks <-chan time.Time
+	var stopTicker func()
+	if c.newTicker != nil {
+		ticks, stopTicker = c.newTicker(c.keepAlive)
+	} else {
+		ticker := time.NewTicker(c.keepAlive)
+		ticks, stopTicker = ticker.C, ticker.Stop
+	}
+	afterTick := c.tickSettled
+	// A Ping / BytesRead that panics or ends this goroutine ends the heartbeat
+	// like a failed ping: the socket is dropped (round 118). done reports the
+	// fault, then drops (round 120).
+	guard.Go("Conn heartbeat (Ping / BytesRead)", func() {
+		defer stopTicker()
+		unanswered := 0
+		lastBytes := hb.BytesRead()
+		// handle runs one tick and reports whether the heartbeat is over.
+		handle := func() (over bool) {
+			if afterTick != nil {
+				defer afterTick()
+			}
+			if !connIsOpen(conn) {
+				return false
+			}
+			// Pongs queue behind a large frame still transferring on a slow
+			// link, so inbound bytes also count as a sign of life. Ending a
+			// progressing transfer would only make the bridge replay the same
+			// frame (TS 3334b4d34b).
+			if n := hb.BytesRead(); n != lastBytes {
+				lastBytes = n
+				unanswered = 0
+			}
+			if unanswered >= 2 {
+				onTimeout()
+				return true
+			}
+			unanswered++
+			if err := hb.Ping(); err != nil {
+				onTimeout()
+				return true
+			}
+			return false
+		}
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticks:
+			}
+			if handle() {
+				return
+			}
+		}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			c.reportFault(faultErr("Conn heartbeat (Ping / BytesRead)", f))
+			onTimeout()
+		}
+	})
 }
 
 func (c *Channel) onDrop(conn Conn, code int, reason string) {
@@ -621,6 +846,11 @@ func (c *Channel) onDrop(conn Conn, code int, reason string) {
 	c.connected = false
 	closing := c.closing
 	c.mu.Unlock()
+	// A failed read ends this socket for good; release it so a transport that
+	// keeps the descriptor open after a protocol or read error (x/net reports
+	// every close as EOF without closing the TCP connection) cannot leak one
+	// connection per reconnect. Close is idempotent.
+	c.closeConn(conn)
 	if closing {
 		c.enqueue(func() { c.finalizeClose(code, reason) })
 	} else {
@@ -630,6 +860,11 @@ func (c *Channel) onDrop(conn Conn, code int, reason string) {
 
 func (c *Channel) reconnectLoop() {
 	c.mu.Lock()
+	if c.connected && c.ws != nil {
+		// An earlier loop already reconnected after this drop was queued.
+		c.mu.Unlock()
+		return
+	}
 	if c.terminal || c.closing {
 		c.mu.Unlock()
 		return
@@ -669,9 +904,16 @@ func (c *Channel) reconnectLoop() {
 		c.activeConnect = ahandle
 		c.mu.Unlock()
 
-		conn, err := c.connectOnce(actx)
+		conn, err := c.connectOnce(WithConnectReason(actx, ConnectReasonReconnect))
 
 		timer.Stop()
+		if err == nil {
+			// Hold sendMu from the moment the socket is published until the
+			// queue is flushed, so a concurrent Send cannot overtake the
+			// resume or the frames queued while disconnected (TS runs this
+			// synchronously).
+			c.sendMu.Lock()
+		}
 		c.mu.Lock()
 		if c.activeConnect == ahandle {
 			c.activeConnect = nil
@@ -679,8 +921,9 @@ func (c *Channel) reconnectLoop() {
 		if err == nil {
 			if c.terminal || c.closing {
 				c.mu.Unlock()
+				c.sendMu.Unlock()
 				acancel(nil)
-				_ = conn.Close()
+				c.closeConn(conn)
 				return
 			}
 			c.ws = conn
@@ -691,18 +934,49 @@ func (c *Channel) reconnectLoop() {
 			acancel(nil)
 			// Replay everything not yet seen, then flush frames produced while
 			// disconnected.
-			c.rawSend(mustMarshalInbound(ResumeCommand{LastSeenEventID: seed}))
-			c.flushPending()
-			c.mu.Lock()
-			handlers := append([]*reconnectHandler(nil), c.reconnectHandlers...)
-			c.mu.Unlock()
-			for _, h := range handlers {
-				h.fn()
+			var failed Conn
+			if connIsOpen(conn) {
+				if err = c.sendConn(conn, mustMarshalInbound(ResumeCommand{LastSeenEventID: seed})); err != nil {
+					markConnClosed(conn)
+					failed = conn
+				}
 			}
-			c.debug(ChannelDebugEvent{Event: DebugReconnected, Attempt: attempt, LastSeenEventID: c.LastSeenEventID()})
-			return
+			var flushed []func()
+			if failed == nil {
+				failed, flushed = c.flushPendingLocked()
+			}
+			c.sendMu.Unlock()
+			if failed == nil {
+				c.mu.Lock()
+				handlers := append([]*reconnectHandler(nil), c.reconnectHandlers...)
+				c.mu.Unlock()
+				for _, h := range handlers {
+					c.safe(h.fn)
+				}
+				// TS queues each flushed frame's onSent as a microtask, so
+				// they run after the synchronous reconnect handlers.
+				c.runOnSent(flushed)
+				c.debug(ChannelDebugEvent{Event: DebugReconnected, Attempt: attempt, LastSeenEventID: c.LastSeenEventID()})
+				return
+			}
+			c.runOnSent(flushed)
+			// A write failed during the flush: like a TS flush that throws,
+			// this attempt failed. The unsent frames stay queued for the next
+			// connection; the failed socket is retired before it is closed so
+			// its reader does not start a second reconnect loop.
+			c.mu.Lock()
+			if c.ws == failed {
+				c.ws = nil
+				c.connected = false
+			}
+			c.mu.Unlock()
+			c.closeConn(failed)
+			if err == nil {
+				err = errReconnectFlush
+			}
+		} else {
+			c.mu.Unlock()
 		}
-		c.mu.Unlock()
 		acancel(nil)
 		if c.stopping() || rctx.Err() != nil {
 			return
@@ -724,40 +998,55 @@ func (c *Channel) stopping() bool {
 }
 
 // connectOnce runs ConnectFunc bounded by ctx. A connection that arrives
-// after ctx was aborted is closed.
+// after ctx was aborted is closed. Connect is the caller's: it runs isolated
+// (a panic or runtime.Goexit is the error Open returns), and when ctx ends first
+// the call is abandoned and the connection it returns later is closed by the
+// call itself.
 func (c *Channel) connectOnce(ctx context.Context) (Conn, error) {
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
 	}
-	type result struct {
-		conn Conn
-		err  error
+	var mu sync.Mutex
+	var conn Conn
+	var err error
+	finished, abandoned := false, false
+	// A fault of Connect after the open gave up has no waiter: it goes to the
+	// channel's error route (late is called once, on the helper goroutine).
+	f := guard.CallIsolated(ctx, "connect", func() {
+		cn, cerr := c.connect(ctx)
+		mu.Lock()
+		if abandoned {
+			mu.Unlock()
+			if cn != nil {
+				c.closeConn(cn) // arrived after the open gave up
+			}
+			return
+		}
+		conn, err, finished = cn, cerr, true
+		mu.Unlock()
+	}, func(lf *guard.Fault) { c.reportFault(faultErr("connect", lf)) })
+	mu.Lock()
+	if f != nil && !finished {
+		abandoned = true // ctx ended first, or Connect faulted
 	}
-	ch := make(chan result, 1)
-	go func() {
-		conn, err := c.connect(ctx)
-		ch <- result{conn, err}
-	}()
-	select {
-	case r := <-ch:
-		if ctx.Err() != nil {
-			if r.conn != nil {
-				_ = r.conn.Close()
-			}
-			return nil, context.Cause(ctx)
+	cn, cerr, fin := conn, err, finished
+	mu.Unlock()
+	if f != nil && f.Kind != guard.Canceled {
+		return nil, faultErr("connect", f)
+	}
+	if ctx.Err() != nil {
+		if fin && cn != nil {
+			c.closeConn(cn)
 		}
-		if r.err == nil && r.conn == nil {
-			return nil, errors.New("SandboxChannel: connect returned no connection")
-		}
-		return r.conn, r.err
-	case <-ctx.Done():
-		go func() {
-			if r := <-ch; r.conn != nil {
-				_ = r.conn.Close()
-			}
-		}()
 		return nil, context.Cause(ctx)
 	}
+	if f != nil { // canceled by something other than ctx: cannot happen (ctx is the only stop)
+		return nil, faultErr("connect", f)
+	}
+	if cerr == nil && cn == nil {
+		return nil, errors.New("SandboxChannel: connect returned no connection")
+	}
+	return cn, cerr
 }
 
 func (c *Channel) abortActiveConnect() {
@@ -779,50 +1068,126 @@ func (c *Channel) failReconnect(attempts int, cause error) {
 	c.debug(ChannelDebugEvent{Event: DebugReconnectFailed, Attempts: attempts, LastSeenEventID: c.LastSeenEventID(), Cause: cause})
 }
 
+// errReconnectFlush is the reconnect failure cause when a queued frame could
+// not be written to the new socket.
+var errReconnectFlush = errors.New("SandboxChannel: could not flush queued frames after reconnecting")
+
 func (c *Channel) debug(ev ChannelDebugEvent) {
 	if c.onDebug != nil {
-		c.onDebug(ev)
+		c.safe(func() { c.onDebug(ev) })
 	}
 }
 
-// rawSend mirrors TS `rawSend`/`ws.send()`: while disconnected the frame is
-// queued; once connected it is written and a write failure is silently
-// dropped rather than requeued. TS's `ws` library swallows a send on a
-// closing/closed socket when no callback is given (no throw, no retry); the
-// independent 'close'/'error' event still fires and drives the reconnect
-// loop, so a dropped frame does not go unnoticed for long. Go mirrors this:
-// a failed Send is not requeued and does not force-close the socket — the
-// reader goroutine's Receive() error is what detects the drop.
+// rawSend mirrors TS `rawSend` (2c12e256d2): a frame is written only while
+// the channel is connected and the socket is still open; otherwise it is
+// queued and flushed in order after the next reconnect. A socket whose peer
+// already closed it (TS readyState CLOSING/CLOSED before the close event)
+// therefore queues instead of losing the frame. A write that fails marks the
+// socket closed, requeues the frame and closes the socket, so the reader
+// sees the drop and reconnects (TS `ws` destroys a socket whose write
+// failed); the frame goes out again after the resume.
 func (c *Channel) rawSend(data []byte) {
-	c.sendMu.Lock()
-	defer c.sendMu.Unlock()
-	c.mu.Lock()
-	if !c.connected || c.ws == nil {
-		c.pendingSends = append(c.pendingSends, data)
-		c.mu.Unlock()
-		return
-	}
-	conn := c.ws
-	c.mu.Unlock()
-	_ = conn.Send(data)
+	c.rawSendFrame(pendingSend{data: data}, true)
 }
 
-// flushPending mirrors TS `flushPending`: it sends every queued frame without
-// checking for errors or requeueing on failure (see rawSend).
-func (c *Channel) flushPending() {
+// rawSendFrame is rawSend for one frame with its OnSent callback. With
+// queue false (TS `queueIfDisconnected: false`) a frame that cannot be
+// written now is discarded instead of queued. It reports whether the frame
+// was written; the caller then runs its OnSent (queued frames run theirs
+// when they are flushed).
+func (c *Channel) rawSendFrame(frame pendingSend, queue bool) bool {
 	c.sendMu.Lock()
 	defer c.sendMu.Unlock()
-	c.mu.Lock()
-	if !c.connected || c.ws == nil || len(c.pendingSends) == 0 {
-		c.mu.Unlock()
-		return
+	sent, failed := c.rawSendLocked(frame, queue)
+	if failed != nil {
+		c.closeConn(failed)
 	}
-	queued := c.pendingSends
-	c.pendingSends = nil
+	return sent
+}
+
+// rawSendLocked is rawSendFrame with c.sendMu held. It reports whether the
+// frame was written and returns the socket whose write failed (to be closed
+// by the caller), or nil.
+func (c *Channel) rawSendLocked(frame pendingSend, queue bool) (sent bool, failed Conn) {
+	c.mu.Lock()
 	conn := c.ws
+	if !c.connected || conn == nil || !connIsOpen(conn) {
+		if queue {
+			c.pendingSends = append(c.pendingSends, frame)
+		}
+		c.mu.Unlock()
+		return false, nil
+	}
 	c.mu.Unlock()
-	for _, data := range queued {
-		_ = conn.Send(data)
+	if err := c.sendConn(conn, frame.data); err != nil {
+		markConnClosed(conn)
+		if queue {
+			c.mu.Lock()
+			c.pendingSends = append(c.pendingSends, frame)
+			c.mu.Unlock()
+		}
+		return false, conn
+	}
+	return true, nil
+}
+
+// flushPendingLocked mirrors TS `flushPending`: it sends the queued frames
+// one at a time while the socket stays open and removes only the frames it
+// sent, so frames left when the socket stops being open (or a write fails)
+// stay queued, in order. c.sendMu must be held, c.mu must not. It returns
+// the socket whose write failed (to be closed by the caller), or nil, and
+// the OnSent callbacks of the frames it wrote, in order.
+func (c *Channel) flushPendingLocked() (failed Conn, onSent []func()) {
+	for {
+		c.mu.Lock()
+		conn := c.ws
+		if !c.connected || conn == nil || !connIsOpen(conn) || len(c.pendingSends) == 0 {
+			c.mu.Unlock()
+			return nil, onSent
+		}
+		frame := c.pendingSends[0]
+		c.mu.Unlock()
+		if err := c.sendConn(conn, frame.data); err != nil {
+			markConnClosed(conn)
+			return conn, onSent
+		}
+		if frame.onSent != nil {
+			onSent = append(onSent, frame.onSent)
+		}
+		c.mu.Lock()
+		// Only this goroutine (holding sendMu) removes from the front.
+		c.pendingSends = c.pendingSends[1:]
+		if len(c.pendingSends) == 0 {
+			c.pendingSends = nil
+		}
+		c.mu.Unlock()
+	}
+}
+
+func (c *Channel) runOnSent(fns []func()) {
+	for _, fn := range fns {
+		c.safe(fn)
+	}
+}
+
+// openStateConn is implemented by sockets that know whether they are still
+// open (wsConn). A Conn without it counts as open while the channel is
+// connected, as before.
+type openStateConn interface {
+	isOpen() bool
+	markClosed()
+}
+
+func connIsOpen(conn Conn) bool {
+	if o, ok := conn.(openStateConn); ok {
+		return o.isOpen()
+	}
+	return true
+}
+
+func markConnClosed(conn Conn) {
+	if o, ok := conn.(openStateConn); ok {
+		o.markClosed()
 	}
 }
 
@@ -835,7 +1200,27 @@ func (c *Channel) enqueue(work func()) {
 	}
 	c.qRunning = true
 	c.qmu.Unlock()
-	go c.runQueue()
+	guard.Go("the channel queue", c.runQueue, c.queueDone)
+}
+
+// queueDone ends a run of the queue. A normal end already cleared qRunning
+// under the lock (runQueue does it when it finds the queue empty). A fault can
+// only come from the SDK's own bookkeeping (every work item runs under the
+// pool's Worker in c.safe): it is reported, and the queue goes on with a new run
+// when work is waiting, so nothing queued is stranded.
+func (c *Channel) queueDone(f *guard.Fault) {
+	if f == nil {
+		return
+	}
+	c.reportFault(faultErr("the channel queue", f))
+	c.qmu.Lock()
+	if len(c.queue) == 0 {
+		c.qRunning = false
+		c.qmu.Unlock()
+		return
+	}
+	c.qmu.Unlock()
+	guard.Go("the channel queue", c.runQueue, c.queueDone) // qRunning stays true
 }
 
 func (c *Channel) runQueue() {
@@ -850,12 +1235,17 @@ func (c *Channel) runQueue() {
 		c.queue[0] = nil
 		c.queue = c.queue[1:]
 		c.qmu.Unlock()
-		work()
+		c.safe(work)
 	}
 }
 
 func (c *Channel) handleIncoming(data []byte) {
-	msg, seq, err := c.decode(data)
+	var msg OutboundMessage
+	var seq *float64
+	var err error
+	if gerr := c.guard("decoding a frame", func() { msg, seq, err = c.decode(data) }); gerr != nil {
+		err = gerr
+	}
 	if err == nil {
 		ev := Event{Message: msg, ch: c}
 		if seq != nil {
@@ -878,14 +1268,14 @@ func (c *Channel) dispatch(ev Event) {
 	typ := ev.Type()
 	if typ == TypeSandboxLog || typ == TypeDebugEvent {
 		if c.onDiagnostic != nil {
-			c.onDiagnostic(ev.Message)
+			c.safe(func() { c.onDiagnostic(ev.Message) })
 		}
 		return
 	}
 	if typ == harness.PartTypeError && c.onBridgeErr != nil {
 		if f, ok := ev.Message.(StreamPartFrame); ok {
 			if p, ok := f.Part.(*harness.ErrorPart); ok {
-				c.onBridgeErr(p)
+				callSafe(func() { c.onBridgeErr(p) })
 			}
 		}
 	}
@@ -938,7 +1328,7 @@ func (c *Channel) drain(types []string, ordered, selective bool) {
 		c.mu.Unlock()
 		defer c.mu.Lock()
 		for _, l := range ls {
-			l.fn(ev)
+			c.safe(func() { l.fn(ev) })
 		}
 	}
 
@@ -1050,12 +1440,35 @@ func (c *Channel) finalizeClose(code int, reason string) {
 	}
 	c.terminal = true
 	c.connected = false
-	handlers := append([]func(int, string){}, c.closeHandlers...)
+	c.stopKeepAliveLocked()
+	handlers := append([]*closeHandler(nil), c.closeHandlers...)
 	close(c.done)
 	c.mu.Unlock()
 	for _, h := range handlers {
-		h(code, reason)
+		c.safe(func() { h.fn(code, reason) })
 	}
+	c.runners.stop()
+}
+
+// DebugCallbackPanic is the OnDebug event of a recovered callback panic (Cause
+// holds the error), used when no OnBridgeError handler is set.
+const DebugCallbackPanic = "callback-panic"
+
+// safe runs a caller-supplied callback; a panic is reported, not swallowed:
+// as an error part to OnBridgeError, else as a DebugCallbackPanic event to
+// OnDebug. A panic in that reporting callback is the only one dropped.
+func (c *Channel) safe(fn func()) {
+	c.reportFault(c.guard("a callback", fn))
+}
+
+// callSafe runs a caller-supplied callback and drops a panic or Goexit (only
+// for the error callback itself and the process-stream sink path): the channel
+// runs callbacks on its own goroutines (the ordered queue, the reconnect loop,
+// the selective-flush timer), where either would end the process or leave the
+// queue half run.
+func callSafe(fn func()) {
+	// Error route only, never per frame; ctx never ends, nothing to abandon.
+	_ = guard.CallIsolated(context.Background(), "the error callback", fn, nil)
 }
 
 func mustMarshalInbound(cmd InboundCommand) []byte {

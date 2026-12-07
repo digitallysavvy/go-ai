@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "telemetry.redactByokValue",
+ "kinds": {
+  "ordinary-object": {
+   "out": "{\"count\":\"[redacted]\",\"list\":[\"[redacted]\",\"[redacted]\",{\"three\":\"[redacted]\"}],\"name\":\"[redacted]\",\"nested\":{\"a\":{\"b\":[]}},\"node\":{\"Kids\":[\"[redacted]\"],\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"},\"none\":\"[redacted]\",\"ok\":\"[redacted]\",\"ratio\":\"[redacted]\"}"
+  },
+  "ordinary-schema": {
+   "out": "{\"$defs\":{\"item\":{\"properties\":{\"id\":{\"type\":\"[redacted]\"}},\"type\":\"[redacted]\"}},\"properties\":{\"item\":{\"$ref\":\"[redacted]\"},\"kind\":{\"enum\":[\"[redacted]\",\"[redacted]\"]},\"name\":{\"default\":\"[redacted]\",\"type\":\"[redacted]\"},\"tags\":{\"items\":{\"type\":\"[redacted]\"},\"type\":\"[redacted]\",\"uniqueItems\":\"[redacted]\"}},\"required\":[\"[redacted]\"],\"type\":\"[redacted]\"}"
+  }
+ }
+}

@@ -1,0 +1,19 @@
+# Pointer-dereference loops that carry no bound (ptrloops_lint_test.go).
+# Columns: file<TAB>function<TAB>reason it can never receive a caller-provided type or value.
+# A row whose loop is bounded later (or removed) is stale and fails the lint: delete it with a Spec-Change trailer.
+pkg/harness/harnessutil/lifecycle.go	jsonFieldNames	dst is the decode target that json.Unmarshal receives first; encoding/json itself never returns for `type P *P`, so this loop is never reached with such a type (r110 core, section 1.2)
+pkg/harness/harnessutil/lifecycle.go	requiredBridgeKeys	same as jsonFieldNames: dst has already been through json.Unmarshal
+pkg/internal/reflectfill/fill.go	Each	test infrastructure: walks the types of the SDK's own registered structs, never a caller type
+pkg/internal/reflectfill/fill.go	Fields	test infrastructure: walks the types of the SDK's own registered structs, never a caller type
+pkg/mcp/loose.go	jsonFieldNames	t is one of the SDK's own loose struct types (callers are the generated loose decoders); no caller type reaches it
+pkg/mcp/loose.go	presentEmptyRaw	decoded is the SDK's own loose struct passed by decodeTolerant; no caller value reaches it
+pkg/mcp/loose_types.go	decodeTolerant	dst is one of the SDK's own loose struct types; no caller type reaches it
+# Provider / providerutils loops (round 110 provfix2, cr-r110-provfix2 section 1): reached only with SDK types, or exit at
+# the first pointer; tests end on `type P *P` and `*any` holding itself through the public entry points.
+pkg/providers/tencent/exactkeys.go	exactKeysFields	embedded field types of the SDK struct exactKeysFilter walks; walks the Go type of the decode target: every caller decodes into a local SDK option / response struct after json.Marshal of the caller value, so a caller type never reaches it (TestR110provfix2OptionDecodeEndsOnSelfReferencingValues)
+pkg/providers/tencent/exactkeys.go	exactKeysFilter	walks the Go type of the decode target: every caller decodes into a local SDK option / response struct after json.Marshal of the caller value, so a caller type never reaches it (TestR110provfix2OptionDecodeEndsOnSelfReferencingValues)
+pkg/providers/topaz/exactkeys.go	exactKeysFields	embedded field types of the SDK struct exactKeysFilter walks; walks the Go type of the decode target: every caller decodes into a local SDK option / response struct after json.Marshal of the caller value, so a caller type never reaches it (TestR110provfix2OptionDecodeEndsOnSelfReferencingValues)
+pkg/providers/topaz/exactkeys.go	exactKeysFilter	walks the Go type of the decode target: every caller decodes into a local SDK option / response struct after json.Marshal of the caller value, so a caller type never reaches it (TestR110provfix2OptionDecodeEndsOnSelfReferencingValues)
+pkg/providers/xai/exactkeys.go	exactKeysFields	embedded field types of the SDK struct exactKeysFilter walks; walks the Go type of the decode target: every caller decodes into a local SDK option / response struct after json.Marshal of the caller value, so a caller type never reaches it (TestR110provfix2OptionDecodeEndsOnSelfReferencingValues)
+pkg/providers/xai/exactkeys.go	exactKeysFilter	walks the Go type of the decode target: every caller decodes into a local SDK option / response struct after json.Marshal of the caller value, so a caller type never reaches it (TestR110provfix2OptionDecodeEndsOnSelfReferencingValues)
+pkg/providerutils/provider_options_schema.go	isUnsetValue	the `for v.Kind() == reflect.Interface` loop runs at most once: reflect never returns an interface whose Elem is an interface, so a `*any` holding itself exits at the pointer (TestR110provfix2OptionCleaningEndsOnSelfReferencingValues)

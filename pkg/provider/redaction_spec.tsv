@@ -1,0 +1,69 @@
+# SerializableConfig redaction rules as an executable specification (W9).
+# Columns: id, class, matches, outcome. Append-only: removing a row needs Spec-Change(pkg/provider/redaction_spec.tsv).
+# Every id appears as '// redaction-rule: <id>' in serialization.go and has cases in redaction_spec_test.go.
+id	class	matches	outcome
+G1.literal-field	GUARANTEED-1	Go field or JSON name exactly APIKey/apiKey/AuthToken/authToken/AccessToken/accessToken/AWSAccessKeyID/AWSSecretAccessKey/SessionToken/HTTPClient	dropped whatever its type
+G1.header-literal	GUARANTEED-1	header / key Authorization, Proxy-Authorization, X-Api-Key, Api-Key, X-Goog-Api-Key, Cookie, Set-Cookie (any casing)	dropped whatever its type
+G1.header-secret	GUARANTEED-1	key or field name containing secret (any casing, separator, prefix, suffix)	dropped whatever its type
+G1.header-x-key	GUARANTEED-1	X-<name>-Key / x_<name>_key names (not idempotency)	dropped whatever its type
+G1.header-suffix	GUARANTEED-1	name ending -api-key or -token (hyphenated)	dropped whatever its type
+G1.name-exact	GUARANTEED-1	compact name exactly pwd, pass, auth, jwt, sig	string / container value dropped
+G1.name-contains	GUARANTEED-1	compact name containing password, passwd, passphrase, bearer, cookie, privatekey, accesskey, authorization	string / container value dropped
+G1.name-suffix	GUARANTEED-1	compact name ending apikey, token, credential(s), signature, jwt and the plural token forms	string / container value dropped
+G1.name-key-qualified	GUARANTEED-1	compact name ending key and holding subscription, license, encryption, signing, master, shared, client, account, service, appkey, function, host or admin	string / container value dropped
+G1.name-auth-credential	GUARANTEED-1	name starting auth with a credential word left after the neutral auth words (authHeader, authValue, authentication)	string / container value dropped
+G1.header-like	GUARANTEED-1	key ending key inside a container called headers / query / params (any key), or in a string map when qualified (api, access, ...)	value dropped
+G1.header-like-sig	GUARANTEED-1	key ending sig, containing signature, or an auth credential word, in a header or string container	value dropped
+G1.auth-tag	GUARANTEED-1	struct field with Go name and JSON name both starting auth and different: JSON name decides	credential JSON name dropped, neutral JSON name (authMode) kept
+G1.embedded-name	GUARANTEED-1	embedded struct whose type name is a credential name (Token, APIKey, Secret, Credentials, Password)	whole embedded struct dropped
+G1.field-name	GUARANTEED-1	struct field whose Go name or JSON name is a credential name by any G1 rule	field dropped, siblings kept
+G1.map-key-name	GUARANTEED-1	map key that is a credential name by any G1 rule	entry dropped, siblings kept
+G1.endless-pointer	GUARANTEED-1	endless pointer chain under a credential name	dropped
+G2.jwt	GUARANTEED-2	string holding eyJ and two more dot-separated base64url segments	string dropped
+G2.aws-key-id	GUARANTEED-2	AKIA ASIA AGPA AIDA AROA ANPA ANVA APKA plus 16 upper-case letters or digits	string dropped
+G2.sk	GUARANTEED-2	sk- plus 20 or more token characters (OpenAI, sk-ant-)	string dropped
+G2.stripe	GUARANTEED-2	sk_ rk_ pk_ then live_ or test_ plus 10 or more letters or digits	string dropped
+G2.github	GUARANTEED-2	ghp_ gho_ ghu_ ghs_ ghr_ plus 30 or more, or github_pat_ plus 30 or more	string dropped
+G2.slack	GUARANTEED-2	xoxa- xoxb- xoxp- xoxr- xoxs- plus 10 or more	string dropped
+G2.google-api-key	GUARANTEED-2	AIza plus 35 characters	string dropped
+G2.gitlab	GUARANTEED-2	glpat- plus 20 or more	string dropped
+G2.huggingface	GUARANTEED-2	hf_ plus 30 or more	string dropped
+G2.pem	GUARANTEED-2	-----BEGIN anywhere in a string	string dropped
+G2.scheme-token	GUARANTEED-2	Bearer / Basic / Negotiate / NTLM plus one token (six or more token characters not a plain word, or 20 or more letters)	string dropped
+G2.scheme-digest	GUARANTEED-2	Digest with response= or username=	string dropped
+G2.scheme-aws4	GUARANTEED-2	AWS4-HMAC-SHA256 with Credential= or Signature=	string dropped
+G2.json-text	GUARANTEED-2	string holding a JSON object or array that holds a secret shape	string dropped
+G2.map-key-shape	GUARANTEED-2	map key that is itself a secret shape, auth scheme value or URL with user info	entry dropped
+G2.map-value-scheme	GUARANTEED-2	map value that is an auth scheme plus token, under any key	entry dropped
+G3.userinfo	GUARANTEED-3	user info (user, user:pw) of a scheme URL, whole string	user info stripped in place
+G3.embedded-url	GUARANTEED-3	scheme URL inside longer text	user info and credential parameters stripped in place
+G3.nested-url	GUARANTEED-3	URL nested in another or joined to one without a space	each URL cleaned
+G3.scheme-relative	GUARANTEED-3	scheme-relative reference //user:pw@host or //user@host	user info stripped
+G3.relative-query	GUARANTEED-3	relative reference with credential query /v1?key=...	credential parameter stripped
+G3.query-param	GUARANTEED-3	credential-named query parameter of any URL	parameter removed, others kept
+G3.path-param	GUARANTEED-3	credential-named path (;) parameter	parameter removed
+G3.fragment-param	GUARANTEED-3	credential-named fragment parameter	parameter removed
+G3.query-field	GUARANTEED-3	field called *query / *querystring / *queryparams holding a query string	credential parameters removed
+G3.query-secret-value	GUARANTEED-3	query parameter under a neutral name whose value is a secret shape	parameter removed
+G3.unparseable-drop	GUARANTEED-3	URL with user info that does not parse	string dropped
+B1.header-line	BEST-EFFORT	header line Name: value of a credential header name inside longer text	string dropped
+B2.assignment	BEST-EFFORT	NAME=value assignment or label of a credential name inside longer text	string dropped
+B3.pair-value	BEST-EFFORT	{name, value} pair whose name is a credential (bare key only for token-like value)	value member dropped
+B4.scheme-less-userinfo	BEST-EFFORT	bare user:password@host without scheme (password of three or more characters)	string dropped
+B5.json-text-name	BEST-EFFORT	credential-named member of a JSON text held in a string	string dropped
+L1.ordinary-string	LOSS	ordinary string values of built-in fields: base URLs, model IDs, regions, User-Agent and non-credential headers, labels	kept byte-identical
+L5.label-names-yield	LOSS	non-credential names that look like keys (idempotency-key, sortkey in a plain string map, cacheKey)	kept
+L6.free-text-yields	LOSS	free text that a best-effort rule yields to (Basic plan, auth: none, Password: at least 8 characters, X-Cache-Key: user profile, temperature=0.2 auth_mode=x, 10:30@home, a:b@c)	kept
+L7.neutral-auth-words	LOSS	names starting auth that hold a setting (author, authMode, authUrl, authType)	kept
+L8.scheme-word-loss	LOSS	accepted loss: whole string that is a scheme word plus one token-like word (Basic internationalization)	dropped
+L9.accepted-name-loss	LOSS	accepted loss: value under a name matching a credential pattern (X-Cache-Key, Refresh-Token) in a header map or as a field name	dropped
+L10.bytes	LOSS	[]byte, [N]byte, json.RawMessage (raw bytes never travel)	dropped
+L10.opaque-struct	LOSS	standard-library, self-marshaling or field-less struct type (time.Time, url.URL, http.Client, a type with MarshalJSON)	dropped
+L10.func-chan	LOSS	function, channel, unsafe pointer	dropped, nested struct holding one dropped whole
+L10.nan-inf	LOSS	NaN and infinite floats	dropped
+L10.non-string-key	LOSS	map whose key type is not string	dropped
+L10.depth-cycle	LOSS	nesting deeper than 64 or a value that contains itself	dropped
+P1.plain-data	PASS	bool, ints, uints, finite floats, plain strings, nested plain structs / maps / slices	kept byte-identical
+P2.scalar-under-name	PASS	bool or number under a credential-looking name that is not in the any-type list (NoAPIKey, budget_tokens, numeric Password)	kept
+P3.nil-absent	PASS	typed nil map or slice, nil pointer	absent (null inside a list or nested map)
+G1.header-telemetry	GUARANTEED-1	entry (string, list, map or struct; not a bool or number) of a Headers / Header container whose name telemetry.IsCredentialHeader matches (X-Credential-Id, X-Token-Id); a union with the other header rules	dropped

@@ -1,0 +1,68 @@
+# round 117: callback fields only cbcell.LintExtended sees. key = dir.Struct.Field<TAB>sig<TAB>covered_by<TAB>note
+pkg/agent.AgentConfig.ExperimentalOnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentConfig.ExperimentalOnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentConfig.OnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentConfig.OnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentGenerateOptions.ExperimentalOnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentGenerateOptions.ExperimentalOnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentGenerateOptions.OnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentGenerateOptions.OnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentStreamOptions.ExperimentalTransform	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.PrepareCallConfig.OnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.PrepareCallConfig.OnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.GenerateTextOptions.ExperimentalRefineToolInput	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.GenerateTextOptions.StopWhen	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.ParseToolCallOptions.RefineToolInput	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.ResumeToolApprovalsOptions.RefineToolInput	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.StreamTextOptions.ExperimentalRefineToolInput	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.StreamTextOptions.ExperimentalTransform	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.StreamTextOptions.StopWhen	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.ValidateApprovedToolApprovalsOptions.RefineToolInput	extended	pkg/ai:TestR118coreRefineToolInputCells	panic / Goexit cells of the refine callback (round 118 core, a45910961); was uncovered:W16 (CR r117-lifecycle)
+pkg/ai.ValidateUIMessagesOptions.ExperimentalRefineToolInput	extended	pkg/ai:TestR118coreRefineToolInputCells	panic / Goexit cells of the refine callback (round 118 core, a45910961); was uncovered:W16 (CR r117-lifecycle)
+pkg/harness.Callbacks.OnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/harness.Callbacks.OnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/harness/acp.Settings.MintBridgeToken	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/harness/claudecode.Settings.MintBridgeToken	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/harness/codex.Settings.MintBridgeToken	extended	pkg/harness:TestR117crharnessMintBridgeTokenCellsEveryAdapter,pkg/harness:TestR117crharnessMintBridgeTokenIsNeverCalled	the setting is ignored (deprecated): the generated cell proves no call, no goroutine and no bridge for every adapter; the AST test fails when a call appears
+pkg/harness/cursor.Settings.MintBridgeToken	extended	pkg/harness:TestR117crharnessMintBridgeTokenCellsEveryAdapter,pkg/harness:TestR117crharnessMintBridgeTokenIsNeverCalled	the setting is ignored (deprecated): the generated cell proves no call, no goroutine and no bridge for every adapter; the AST test fails when a call appears
+pkg/harness/deepagents.Settings.MintBridgeToken	extended	pkg/harness:TestR117crharnessMintBridgeTokenCellsEveryAdapter,pkg/harness:TestR117crharnessMintBridgeTokenIsNeverCalled	the setting is ignored (deprecated): the generated cell proves no call, no goroutine and no bridge for every adapter; the AST test fails when a call appears
+pkg/harness/fx.Settings.MintBridgeToken	extended	pkg/harness:TestR117crharnessMintBridgeTokenCellsEveryAdapter,pkg/harness:TestR117crharnessMintBridgeTokenIsNeverCalled	the setting is ignored (deprecated): the generated cell proves no call, no goroutine and no bridge for every adapter; the AST test fails when a call appears
+pkg/harness/githubcopilot.Settings.MintBridgeToken	extended	pkg/harness:TestR117crharnessMintBridgeTokenCellsEveryAdapter,pkg/harness:TestR117crharnessMintBridgeTokenIsNeverCalled	the setting is ignored (deprecated): the generated cell proves no call, no goroutine and no bridge for every adapter; the AST test fails when a call appears
+pkg/harness/grokbuild.Settings.MintBridgeToken	extended	pkg/harness:TestR117crharnessMintBridgeTokenCellsEveryAdapter,pkg/harness:TestR117crharnessMintBridgeTokenIsNeverCalled	the setting is ignored (deprecated): the generated cell proves no call, no goroutine and no bridge for every adapter; the AST test fails when a call appears
+pkg/harness/opencode.Settings.MintBridgeToken	extended	pkg/harness:TestR117crharnessMintBridgeTokenCellsEveryAdapter,pkg/harness:TestR117crharnessMintBridgeTokenIsNeverCalled	the setting is ignored (deprecated): the generated cell proves no call, no goroutine and no bridge for every adapter; the AST test fails when a call appears
+pkg/providers/alibaba.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/anthropic.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/anthropic.Config.AuthTokenFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/anthropicaws.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/azure.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/bedrock.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/bedrock/anthropic.Config.BearerTokenFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/bedrock/mantle.ProviderSettings.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/cerebras.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/cohere.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/deepinfra.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/deepseek.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/elevenlabs.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/fireworks.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/gateway.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/gmicloud.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/google.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/googlevertex.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/groq.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/heygen.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/huggingface.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/minimax.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/mistral.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/moonshot.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/openai.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/openresponses.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/perplexity.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/prodia.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/quiverai.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/subquadratic.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/tencent.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/together.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/topaz.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/voyage.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/xai.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/zai.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	

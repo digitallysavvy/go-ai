@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 const (
@@ -813,11 +815,7 @@ func AnyToError(err any) error {
 		return e
 	}
 
-	if str, ok := err.(string); ok {
-		return fmt.Errorf("recovered from panic: %s", str)
-	}
-
-	return fmt.Errorf("recovered from panic: %v", err)
+	return fmt.Errorf("recovered from panic: %s", cycleguard.PanicText(err))
 }
 
 // hashBytes computes a simple hash of the byte slice.

@@ -24,10 +24,14 @@ func (m *LanguageModel) SerializeStrict() (provider.SerializedModel, error) {
 			nil,
 		)
 	}
+	cfg, err := provider.SerializableConfigChecked(m.provider.config)
+	if err != nil {
+		return provider.SerializedModel{}, providererrors.NewSerializationError(err.Error(), err)
+	}
 	return provider.SerializedModel{
 		Provider: m.Provider(),
 		ModelID:  m.ModelID(),
-		Config:   provider.SerializableConfig(m.provider.config),
+		Config:   cfg,
 	}, nil
 }
 

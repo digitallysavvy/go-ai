@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // ReadUIMessagesOptions configures ReadUIMessages.
@@ -32,80 +34,119 @@ func ReadUIMessages(ctx context.Context, opts ReadUIMessagesOptions) (<-chan UIM
 	out := make(chan UIMessage)
 	errCh := make(chan error, 1)
 
-	go func() {
-		defer close(out)
-		defer close(errCh)
-		if ctx == nil {
-			ctx = context.Background()
-		}
-		if opts.Stream == nil {
-			errCh <- errors.New("stream is required")
-			return
-		}
-
-		var original []UIMessageChunk
-		messageID := ""
-		if opts.Message != nil {
-			messageID = opts.Message.ID
-			chunk, err := opts.Message.ToChunk()
-			if err != nil {
-				errCh <- err
+	// The channels close in done, after the fault (a runtime.Goexit in OnError
+	// must not end the stream as if it had finished: the reader gets an
+	// error) is sent; errCh closes before out, as it always did.
+	guard.Go("ui message stream callback", func() {
+		func() {
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			if opts.Stream == nil {
+				errCh <- errors.New("stream is required")
 				return
 			}
-			original = []UIMessageChunk{chunk}
-		}
-		// Only an assistant message is continued; otherwise a new message
-		// with the given ID is started.
-		state := newUIMessageCallbackState(original, messageID)
 
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case chunk, ok := <-opts.Stream:
-				if !ok {
-					return
-				}
-				var processingErr error
-				state.apply(chunk, func(err error) string {
-					if processingErr == nil {
-						processingErr = err
-					}
-					if opts.OnError != nil {
-						opts.OnError(err)
-					}
-					return ""
-				})
-				if processingErr != nil {
-					if opts.TerminateOnError {
-						errCh <- processingErr
-						return
-					}
-					// An `error` chunk is reported and reading continues; any
-					// other processing failure ends the stream (TS errors the
-					// transform stream, which closes the output).
-					if stringValue(chunk["type"]) != "error" {
-						return
-					}
-					continue
-				}
-				if !uiChunkWritesMessage(chunk) {
-					continue
-				}
-				snapshot, err := UIMessageFromChunk(state.responseMessage())
+			var original []UIMessageChunk
+			messageID := ""
+			if opts.Message != nil {
+				messageID = opts.Message.ID
+				chunk, err := opts.Message.ToChunk()
 				if err != nil {
 					errCh <- err
 					return
 				}
-				select {
-				case out <- snapshot:
-				case <-ctx.Done():
+				original = []UIMessageChunk{chunk}
+			}
+			// Only an assistant message is continued; otherwise a new message
+			// with the given ID is started.
+			state := newUIMessageCallbackState(original, messageID)
+			// A start chunk with a different message ID begins a separate
+			// response: discard the seeded message instead of adopting it (TS #22194).
+			state.resetOnMessageIDChange = true
+
+			for {
+				// A cancelled ctx wins over a ready chunk (non-blocking check
+				// first, as ToUIMessageStream and the CreateUIMessageStream merge
+				// do), instead of Go's select picking between the two ready cases
+				// at random. TS: a cancelled reader receives no further value.
+				if ctx.Err() != nil {
 					return
 				}
+				select {
+				case <-ctx.Done():
+					return
+				case chunk, ok := <-opts.Stream:
+					if !ok {
+						return
+					}
+					write, processingErr := state.applyForSnapshot(chunk, opts.OnError)
+					if processingErr != nil {
+						if opts.TerminateOnError {
+							errCh <- processingErr
+							return
+						}
+						// An `error` chunk is reported and reading continues; any
+						// other processing failure ends the stream (TS errors the
+						// transform stream, which closes the output).
+						if stringValue(chunk["type"]) != "error" {
+							return
+						}
+						continue
+					}
+					if !write {
+						continue
+					}
+					snapshot, err := UIMessageFromChunk(state.responseMessage())
+					if err != nil {
+						errCh <- err
+						return
+					}
+					if ctx.Err() != nil {
+						return
+					}
+					select {
+					case out <- snapshot:
+					case <-ctx.Done():
+						return
+					}
+				}
 			}
+		}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			sendUIStreamErr(errCh, f)
 		}
-	}()
+		close(errCh)
+		close(out)
+	})
 	return out, errCh
+}
+
+// applyForSnapshot applies one chunk to the state and reports whether TS
+// processUIMessageStream would write() a new message snapshot for it, and
+// the first processing error (also passed to onError, when set).
+func (s *uiMessageCallbackState) applyForSnapshot(chunk UIMessageChunk, onError func(error)) (bool, error) {
+	// TS reset-step writes a snapshot only when it removed parts.
+	emptyReset := stringValue(chunk["type"]) == "reset-step" &&
+		currentStepStartIndex(uiParts(s.message)) >= len(uiParts(s.message))
+	var processingErr error
+	s.apply(chunk, func(err error) string {
+		if processingErr == nil {
+			processingErr = err
+		}
+		if onError != nil {
+			// A panic in the caller's error callback must not end the process
+			// (ReadUIMessages runs it on its own goroutine); like the callback's
+			// own failure it is dropped.
+			_ = guard.Call("callback", func() { onError(err) })
+		}
+		return ""
+	})
+	if processingErr != nil {
+		return false, processingErr
+	}
+	return !emptyReset && uiChunkWritesMessage(chunk), nil
 }
 
 // uiChunkWritesMessage reports whether TS processUIMessageStream calls
@@ -117,12 +158,21 @@ func uiChunkWritesMessage(chunk UIMessageChunk) bool {
 		return chunk["messageId"] != nil || chunk["messageMetadata"] != nil
 	case "finish", "message-metadata":
 		return chunk["messageMetadata"] != nil
-	case "start-step", "finish-step", "error", "abort":
-		return false
+	case "text-start", "text-delta", "text-end", "custom",
+		"reasoning-start", "reasoning-delta", "reasoning-end",
+		"file", "reasoning-file", "source-url", "source-document",
+		"tool-input-start", "tool-input-delta", "tool-input-available", "tool-input-error",
+		"tool-approval-request", "tool-approval-response",
+		"tool-output-denied", "tool-output-available", "tool-output-error",
+		"steering-message", "reset-step":
+		return true
 	}
+	// start-step, finish-step, error, abort and any type TS does not know
+	// (its default branch) write nothing, except a data part that is not
+	// transient.
 	if strings.HasPrefix(chunkType, "data-") {
 		transient, _ := chunk["transient"].(bool)
 		return !transient
 	}
-	return true
+	return false
 }

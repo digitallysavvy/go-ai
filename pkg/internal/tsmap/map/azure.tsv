@@ -1,0 +1,216 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+2e885ff01971	packages/azure/src/azure-image-download-auth.test.ts	%s fetch > %s authentication > keeps credentials off %s image downloads and redirects	missing			
+f96bac9998cb	packages/azure/src/azure-mai-image-generate-image.test.ts	Azure MAI-Image generateImage integration > returns n images for MAI-Image deployments	missing			
+aa83200cf804	packages/azure/src/azure-mai-image-generate-image.test.ts	Azure MAI-Image generateImage integration > returns n images when api: mai overrides an OpenAI-looking deployment	missing			
+b93832ee6c89	packages/azure/src/azure-mai-image-generate-image.test.ts	Azure MAI-Image generateImage integration > sends a transparent background for MAI-Image-2.7 models	missing			
+999512140bd8	packages/azure/src/azure-mai-image-model.test.ts	API routing > routes %s with api=%s to %s	missing			
+fd543495db0a	packages/azure/src/azure-mai-image-model.test.ts	API routing > advertises MAI capabilities by model ID	missing			
+2d6bb9a22089	packages/azure/src/azure-mai-image-model.test.ts	API routing > warns about MAI-only options on the OpenAI API	missing			
+7c695a1e0e50	packages/azure/src/azure-mai-image-model.test.ts	API routing > accepts OpenAI options under the azure key on the OpenAI API	missing			
+788d32268d2b	packages/azure/src/azure-mai-image-model.test.ts	API routing > accepts OpenAI image edit options under the azure key %s	missing			
+4b28f9201661	packages/azure/src/azure-mai-image-model.test.ts	API routing > sends %s (api=%s) background %s to the OpenAI API without warnings	missing			
+f7d17fafaf0d	packages/azure/src/azure-mai-image-model.test.ts	API routing > sends background to OpenAI image edits without warnings	missing			
+4db1511f8396	packages/azure/src/azure-mai-image-model.test.ts	API routing > advertises background only for MAI-Image-2.7 models	missing			
+836c96113759	packages/azure/src/azure-mai-image-model.test.ts	API routing > accepts unrelated azure provider options for %s	missing			
+5638dabaf6f9	packages/azure/src/azure-mai-image-model.test.ts	API routing > round-trips through workflow serialization	missing			
+d3313545e5bc	packages/azure/src/azure-mai-image-model.test.ts	generations > sends width, height, and MAI options	missing			
+f4dca151e24d	packages/azure/src/azure-mai-image-model.test.ts	generations > sends background %s	covered	pkg/providers/azure/port_provb_test.go:TestPortprovbMaiImageSendsBackground	oldmap:named	
+7c150bf3e6dd	packages/azure/src/azure-mai-image-model.test.ts	generations > drops background auto for %s (api=%s) with a warning	missing			
+1ace805ccdbf	packages/azure/src/azure-mai-image-model.test.ts	generations > rejects invalid background values	missing			
+83b576cbb7a4	packages/azure/src/azure-mai-image-model.test.ts	generations > omits dimensions when neither size nor aspect ratio is set	missing			
+7cbd44ea5810	packages/azure/src/azure-mai-image-model.test.ts	generations > maps aspect ratio to dimensions	missing			
+a6f4b46abb4a	packages/azure/src/azure-mai-image-model.test.ts	generations > prefers size over aspect ratio	missing			
+09efd7e62726	packages/azure/src/azure-mai-image-model.test.ts	generations > warns about unsupported call options	missing			
+2d79e6de361f	packages/azure/src/azure-mai-image-model.test.ts	generations > sends one request per image when called with n > 1	missing			
+7655ce009b63	packages/azure/src/azure-mai-image-model.test.ts	generations > returns images, usage, and provider metadata	missing			
+bd6384b965d0	packages/azure/src/azure-mai-image-model.test.ts	generations > tolerates responses without usage	missing			
+3ddbcad04563	packages/azure/src/azure-mai-image-model.test.ts	generations > surfaces API error messages	missing			
+d8a075ac2eea	packages/azure/src/azure-mai-image-model.test.ts	generations > keeps the status and raw body for %s error body	missing			
+5737b90695e1	packages/azure/src/azure-mai-image-model.test.ts	generations > uses maiBaseURL when set	missing			
+fd626f288b4a	packages/azure/src/azure-mai-image-model.test.ts	generations > authenticates with an Entra ID token provider	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+9b6888a67eda	packages/azure/src/azure-mai-image-model.test.ts	edits > sends reference images as repeated multipart fields	missing			
+245243012243	packages/azure/src/azure-mai-image-model.test.ts	edits > sends background as a form field	missing			
+98e6d4053d35	packages/azure/src/azure-mai-image-model.test.ts	edits > drops background auto from edits with a warning	missing			
+917964106784	packages/azure/src/azure-mai-image-model.test.ts	edits > sums text and image input tokens for edits	missing			
+6a24bd275d1b	packages/azure/src/azure-mai-image-model.test.ts	edits > downloads URL reference images with the abort signal	missing			
+8b375f08511d	packages/azure/src/azure-mai-image-model.test.ts	edits > stops before the MAI request when a download is aborted	missing			
+797a94ae542b	packages/azure/src/azure-mai-image-model.test.ts	dimensionsForAspectRatio > maps %s	missing			
+c38990d29a8f	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > configures the session, streams audio, and maps transcript events	missing			
+12f6c4a9ec52	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > does not send audio before the session update is acknowledged	missing			
+551f5a5c3eb7	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > counts base64 audio chunks toward the duration at 16 kHz	missing			
+1de2764350de	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > falls back to accumulated deltas when the completed event has no transcript	missing			
+8b325fda2c21	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > finishes without committing when there is no audio	missing			
+59357de54fac	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > emits raw events when requested	missing			
+87c2765b7b3a	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > fails the stream on transcription failures	missing			
+bdacc61125ac	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > fails the stream on error events	missing			
+3285a5e9443c	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > fails the stream when the connection closes before the transcript completes	missing			
+0237c8bce34d	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > closes the socket when aborted	missing			
+b739f35101f5	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > warns about file-transcription options	missing			
+c691f60265ab	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > rejects unsupported input audio %j	missing			
+15ad1cb37fc1	packages/azure/src/azure-mai-transcription-model.test.ts	MAI connection settings > uses maiBaseURL for the realtime endpoint	missing			
+b7e3fb3c3aa0	packages/azure/src/azure-mai-transcription-model.test.ts	MAI connection settings > moves the key to the query string for native WebSocket	missing			
+13f95f559530	packages/azure/src/azure-mai-transcription-model.test.ts	MAI connection settings > sends an Entra bearer token	missing			
+f8312f4d8b76	packages/azure/src/azure-mai-transcription-model.test.ts	MAI connection settings > rejects Entra bearer auth without a custom WebSocket	missing			
+ef741a1ef63b	packages/azure/src/azure-mai-transcription-model.test.ts	MAI connection settings > routes custom deployment names with api=mai	missing			
+8ba3b03ade5a	packages/azure/src/azure-mai-transcription-model.test.ts	MAI routing > rejects file transcription for the streaming model	missing			
+193f4d883663	packages/azure/src/azure-mai-transcription-model.test.ts	MAI routing > warns about the MAI language option on file transcription	missing			
+7fc4a7ce9db3	packages/azure/src/azure-model-id.test.ts	separate Azure deployment and model IDs > %s reports the supplied model ID and falls back to the deployment ID	missing			
+32325f5cd159	packages/azure/src/azure-model-id.test.ts	separate Azure deployment and model IDs > deployment-based URLs: %s > %s > %s routes by deployment and infers capabilities from the model ID	missing			
+c9219f21f081	packages/azure/src/azure-openai-provider.test.ts	responses (default language model) > doGenerate > should set the correct default api version	missing			
+f4b4977b90c5	packages/azure/src/azure-openai-provider.test.ts	responses (default language model) > doGenerate > should set the correct modified api version	missing			
+9fa9b6fe1dec	packages/azure/src/azure-openai-provider.test.ts	responses (default language model) > doGenerate > should pass headers	missing			
+14d82f563249	packages/azure/src/azure-openai-provider.test.ts	responses (default language model) > doGenerate > should use tokenProvider for Microsoft Entra ID auth	missing			
+8545ba89dd45	packages/azure/src/azure-openai-provider.test.ts	responses (default language model) > doGenerate > should call tokenProvider for every request	missing			
+1a7257d98ce6	packages/azure/src/azure-openai-provider.test.ts	responses (default language model) > doGenerate > should reject explicit apiKey with tokenProvider	missing			
+44d88960536c	packages/azure/src/azure-openai-provider.test.ts	responses (default language model) > doGenerate > should use the baseURL correctly	missing			
+ebdb7b8981d7	packages/azure/src/azure-openai-provider.test.ts	responses (default language model) > doGenerate > should include explicit message item types for Foundry project endpoints	missing			
+083687a0c0ec	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should set the correct default api version	missing			
+5f55b786e725	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should accept options under the azure key	missing			
+170ef400c826	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should merge openai and azure options, preferring azure	missing			
+8dd01dbfaa26	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should set the correct modified api version	missing			
+a5b8a1956b56	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should pass headers	missing			
+268c80b710cc	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should use the baseURL correctly	missing			
+fbccdf813da1	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should use $name baseURL correctly	missing			
+11fc5419bdf2	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should use custom gateway baseURL as-is	error-not-compared		error-not-compared	
+4e8c7e5223c4	packages/azure/src/azure-openai-provider.test.ts	deepseek > %s strict tools > should forward strict tools with companion strict=%s when endpoint support is unspecified	missing			
+563ef8cac5b2	packages/azure/src/azure-openai-provider.test.ts	deepseek > should map top-level reasoning to Azure DeepSeek reasoning effort	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+02c7f18c6e2b	packages/azure/src/azure-openai-provider.test.ts	deepseek > should parse providerOptions from the azure namespace	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+a47ecbed5b69	packages/azure/src/azure-openai-provider.test.ts	deepseek > should send a json_schema response format for structured output	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+4ccf2d549153	packages/azure/src/azure-openai-provider.test.ts	deepseek > should stream reasoning content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+35b9fe4a0591	packages/azure/src/azure-openai-provider.test.ts	completion > doGenerate > should set the correct api version	missing			
+b33b5fcfdd8d	packages/azure/src/azure-openai-provider.test.ts	completion > doGenerate > should pass headers	missing			
+b971f4775e69	packages/azure/src/azure-openai-provider.test.ts	transcription > doGenerate > should use correct URL format	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+946f92662a34	packages/azure/src/azure-openai-provider.test.ts	transcription > doGenerate > should use deployment-based URL format when useDeploymentBasedUrls is true	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+f851b8d99512	packages/azure/src/azure-openai-provider.test.ts	speech > doGenerate > should use correct URL format	error-not-compared		error-not-compared	
+dddf252df7f8	packages/azure/src/azure-openai-provider.test.ts	embedding > should expose the aggregate token limit	missing			
+755f9e7cca93	packages/azure/src/azure-openai-provider.test.ts	embedding > doEmbed > should set the correct api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+3b2146eff260	packages/azure/src/azure-openai-provider.test.ts	embedding > doEmbed > should pass headers	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+fd19db054dcf	packages/azure/src/azure-openai-provider.test.ts	image > image editing capabilities > leaves capabilities unknown for arbitrary deployment names created with %s	missing			
+db598a6ee554	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should set the correct default api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+b148ac62a43e	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should set the correct modified api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+02349171e6b4	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should pass headers	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+2ece51708264	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should use the baseURL correctly	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+814237d3923f	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should extract the generated images	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+b4cd73b54b87	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should send the correct request body	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+4f87353729ce	packages/azure/src/azure-openai-provider.test.ts	image > imageModel method > should create the same model as image method	missing			
+3ea8293901a8	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > text > should extract text content	error-not-compared		error-not-compared	
+19c7b4162fd3	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > tool call > should extract tool call content	error-not-compared		error-not-compared	
+4b673b7d446f	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should extract usage	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+53fd961f108a	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should extract response metadata	error-not-compared		error-not-compared	
+f8e4bad62a34	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should extract response headers	missing			
+b293b95fd267	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should set the correct api version	error-not-compared		error-not-compared	
+4991cf074653	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should pass headers	missing			
+d9a433f39645	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should use the baseURL correctly	error-not-compared		error-not-compared	
+f97d82216b50	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should handle Azure file IDs with assistant- prefix	missing			
+e6375cec0578	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should handle PDF files with assistant- prefix	missing			
+141b6c392859	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should fall back to base64 for non-assistant file IDs	missing			
+e7435a1a1152	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should send include provider option for file search results	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+167623901c56	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should forward include provider options to request body	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+2e7bfd4b9223	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > code interpreter tool > should send request body with include and tool	missing			
+5c9a937abe84	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > code interpreter tool > should include code interpreter tool call and result in content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+aef69531a88d	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > file search tool > without results include > should send request body with tool	missing			
+f6b267de73e7	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > file search tool > without results include > should include file search tool call and result in content	missing			
+236baef44a41	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > file search tool > with results include > should send request body with tool	missing			
+aade7cd0cb8c	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > file search tool > with results include > should include file search tool call and result in content	missing			
+1cbc32b5ffad	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > web search preview tool > should retain web search preview citation sources	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+8a8d835013e4	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > reasoning > should generate with reasoning encrypted content	error-not-compared		error-not-compared	
+364fada6249d	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > custom tool > exposes the shared provider-defined custom tool factory	missing			
+e25d53b56c65	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > custom tool > sends custom tool definitions and parses raw string inputs with Azure metadata	missing			
+137f60ccaced	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > custom tool > streams raw custom input deltas and the final Azure tool call	missing			
+b2e6bb341b28	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > custom tool > sends custom tool results in follow-up prompts	missing			
+3b794c8cd2a3	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > apply patch tool > should expose a client-executed Azure tool factory	missing			
+8711e3802947	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > apply patch tool > should send the native definition and retain Azure item metadata	missing			
+fbf064424af0	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > apply patch tool > should stream the patch input with Azure item metadata	missing			
+7564fbd91f7d	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > apply patch tool > should serialize patch calls and results with store=%s	missing			
+4014f969c9fa	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > shell tool > should expose the shared Azure shell factory	missing			
+531ce2f5d5ca	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > shell tool > should serialize %s and retain Azure metadata when generating	missing			
+d0c6b5ef9e9a	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > shell tool > should retain Azure metadata and execution mode for %s streams	missing			
+b49469484466	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > shell tool > should round-trip shell results with $store storage and hosted=$hosted	missing			
+4f0fa5802d53	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > tool search tool > should expose toolSearch as an Azure tool	missing			
+eabb563f13f5	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > tool search tool > should defer function tools marked with providerOptions.%s	missing			
+cc6f61cd5841	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > tool search tool > should defer function tools marked with providerOptions.azure when streaming	missing			
+e453da97a289	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > image generation tool > should send request body with include and tool	missing			
+8ddb1a714e74	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > image generation tool > should include generate image tool call and result in content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+408102563853	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > text > should stream text content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+72e602420c42	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > tool call > should stream tool call content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+67b22c4a6fff	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > should extract response headers	missing			
+43be05aebad6	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > should handle file_citation annotations without optional fields in streaming	missing			
+823928e6ae0a	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > should send code interpreter calls	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+9003183723af	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > should stream with reasoning encrypted content include reasoning-delta part	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+f2bee85ea798	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > file search tool > should stream file search results without results include	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+2d3c63ae85bb	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > file search tool > should stream file search results with results include	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+ed34df7ee623	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > web search preview tool > should retain streamed web search preview citation sources	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+1991b0ace665	packages/azure/src/azure-openai-provider.test.ts	responses > doStream > image generation tool > should stream image generation tool results include	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+1168017d82a5	packages/azure/src/azure-openai-provider.test.ts	resourceName validation > rejects %j before sending a request	missing			
+e797772f20ea	packages/azure/src/azure-openai-provider.test.ts	resourceName validation > accepts a DNS-label resource name	missing			
+1bd9f1a4384d	packages/azure/src/azure-openai-provider.test.ts	resourceName validation > accepts the DNS-label boundary case %j	missing			
+79b7ad22a927	packages/azure/src/azure-openai-provider.test.ts	resourceName validation > rejects an invalid AZURE_RESOURCE_NAME for non-language models	missing			
+83e857f4cb78	packages/azure/src/azure-openai-provider.test.ts	does not validate an unused resource name with a custom endpoint	missing			
+2d325d4bd19d	packages/azure/src/azure-speech-model.test.ts	API routing > routes %s with api=%s to %s	missing			
+38825e0761a1	packages/azure/src/azure-speech-model.test.ts	API routing > resolves the API again for each call to the same model	missing			
+83bd683df50a	packages/azure/src/azure-speech-model.test.ts	API routing > exposes speechModel as an alias of speech	missing			
+9bb4d26b912f	packages/azure/src/azure-speech-model.test.ts	API routing > warns about Speech-only options on the OpenAI API	missing			
+f36c00723675	packages/azure/src/azure-speech-model.test.ts	API routing > accepts OpenAI options under the azure key on the OpenAI API	missing			
+369b03d6d135	packages/azure/src/azure-speech-model.test.ts	API routing > warns about OpenAI-only options on the Speech API	missing			
+6bb335572e82	packages/azure/src/azure-speech-model.test.ts	API routing > rejects invalid options %j before fetching	missing			
+31c67de5ffa9	packages/azure/src/azure-speech-model.test.ts	API routing > restores request-time routing after a workflow serialization round trip	missing			
+8320fd858264	packages/azure/src/azure-speech-model.test.ts	Speech requests > sends SSML with the default voice, mp3 format, and subscription key	missing			
+707045da5501	packages/azure/src/azure-speech-model.test.ts	Speech requests > appends the model to the voice and uses its locale	missing			
+039c631d7245	packages/azure/src/azure-speech-model.test.ts	Speech requests > passes a full voice name through unchanged	missing			
+0b242fc39ee2	packages/azure/src/azure-speech-model.test.ts	Speech requests > escapes text and attribute values	missing			
+2a0103e7c8ea	packages/azure/src/azure-speech-model.test.ts	Speech requests > maps style, styleDegree, and speed to express-as and prosody	missing			
+d10994ffd117	packages/azure/src/azure-speech-model.test.ts	Speech requests > warns and ignores styleDegree without style	missing			
+04d2d6199fc2	packages/azure/src/azure-speech-model.test.ts	Speech requests > maps output format %s to %s	missing			
+bf8b9938554c	packages/azure/src/azure-speech-model.test.ts	Speech requests > falls back to mp3 with a warning for unsupported formats	missing			
+bbfd297cdcb8	packages/azure/src/azure-speech-model.test.ts	Speech requests > warns about unsupported instructions	missing			
+8b7c3cd1fd39	packages/azure/src/azure-speech-model.test.ts	Speech requests > does not apply Azure OpenAI URL settings to Speech requests	missing			
+06b7d113541d	packages/azure/src/azure-speech-model.test.ts	Speech requests > honors speechBaseURL and per-request headers	missing			
+354e45f2fd12	packages/azure/src/azure-speech-model.test.ts	Speech requests > uses the Entra token instead of the key	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+7c8a03da34d2	packages/azure/src/azure-speech-model.test.ts	language > uses the %s default voice for language %s	missing			
+7bd171e5087c	packages/azure/src/azure-speech-model.test.ts	language > falls back to en-US-Harper with a warning for %s	missing			
+885c6375be11	packages/azure/src/azure-speech-model.test.ts	language > keeps an explicit voice without a warning for language %s	missing			
+1c34dfd456f6	packages/azure/src/azure-speech-model.test.ts	language > keeps an explicit voice and warns when the language conflicts	missing			
+097375530964	packages/azure/src/azure-speech-model.test.ts	Speech errors > explains empty 400 responses	missing			
+a29d81723bb9	packages/azure/src/azure-speech-model.test.ts	Speech errors > uses JSON error messages	missing			
+3101c97e100b	packages/azure/src/azure-speech-model.test.ts	Speech errors > keeps 502 responses retryable (%s)	missing			
+6915cf1f7a4b	packages/azure/src/azure-speech-model.test.ts	Speech errors > keeps HTTP %s retryable	missing			
+26be59691ba0	packages/azure/src/azure-transcription-model.test.ts	API routing > routes %s with api=%s to %s	missing			
+aaf56574e91d	packages/azure/src/azure-transcription-model.test.ts	API routing > resolves the API again for each call to the same model	missing			
+41e3a5ca6ffe	packages/azure/src/azure-transcription-model.test.ts	API routing > preserves OpenAI options and warns about Speech-only options	missing			
+72abdebd6639	packages/azure/src/azure-transcription-model.test.ts	API routing > accepts OpenAI options under the azure key on the OpenAI API	missing			
+d775b81d47d5	packages/azure/src/azure-transcription-model.test.ts	API routing > prefers azure over openai for the same OpenAI option	missing			
+5047712c0f0b	packages/azure/src/azure-transcription-model.test.ts	API routing > warns about OpenAI-only options on the Speech API	missing			
+17ad246f4415	packages/azure/src/azure-transcription-model.test.ts	API routing > rejects invalid options %j before fetching	missing			
+fcf30c01187e	packages/azure/src/azure-transcription-model.test.ts	Speech requests > sends audio and the required model definition	missing			
+791008535e49	packages/azure/src/azure-transcription-model.test.ts	Speech requests > maps shared timestampGranularities onto Azure timestamps	missing			
+3ce26059b3ee	packages/azure/src/azure-transcription-model.test.ts	Speech requests > maps segment-only shared timings onto Azure timestamps	missing			
+9a5e444908dd	packages/azure/src/azure-transcription-model.test.ts	Speech requests > warns when Azure timestamps override requested %s timings with %s	missing			
+453dcb717a6f	packages/azure/src/azure-transcription-model.test.ts	Speech requests > warns about unsupported shared timings with Azure timestamps=%s	missing			
+e591bb7be78c	packages/azure/src/azure-transcription-model.test.ts	Speech requests > serializes all options with %s timestamps	missing			
+2d512c0a4f05	packages/azure/src/azure-transcription-model.test.ts	Speech requests > rejects a resourceName that would rewrite the Speech host	missing			
+bb6f5a63380d	packages/azure/src/azure-transcription-model.test.ts	Speech requests > loads resource and key from the existing environment variables	missing			
+bd724e8de424	packages/azure/src/azure-transcription-model.test.ts	Speech requests > honors speechBaseURL, headers, and abort overrides	missing			
+a40b1f3440b9	packages/azure/src/azure-transcription-model.test.ts	Speech requests > does not require resourceName when speechBaseURL is set	missing			
+41ef1f4aa2ce	packages/azure/src/azure-transcription-model.test.ts	Speech requests > does not apply Azure OpenAI baseURL or apiVersion to Speech requests	missing			
+1419ef1d97ca	packages/azure/src/azure-transcription-model.test.ts	Speech requests > gets a fresh bearer token for each request	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+135b519d8346	packages/azure/src/azure-transcription-model.test.ts	Speech requests > does not replace an explicitly supplied bearer token	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
+8d5daf7cfbfa	packages/azure/src/azure-transcription-model.test.ts	Speech responses > normalizes results and preserves speaker, word, locale, and confidence metadata	missing			
+eab6bc218f50	packages/azure/src/azure-transcription-model.test.ts	Speech responses > accepts missing or null timestamps (%s)	missing			
+cba178e24f10	packages/azure/src/azure-transcription-model.test.ts	Speech responses > accepts empty transcripts and absent phrases	missing			
+b353483107a1	packages/azure/src/azure-transcription-model.test.ts	Speech responses > handles phrase locales %j	missing			
+0c18c2593a60	packages/azure/src/azure-transcription-model.test.ts	Speech responses > returns structured API errors for HTTP %s	missing			
+60389cc42338	packages/azure/src/azure-transcription-model.test.ts	Speech responses > preserves non-JSON error bodies	missing			
+be3470ae8a7f	packages/azure/src/azure-transcription-model.test.ts	Speech responses > reads the top-level error message documented by the Speech REST API	missing			
+e972edce689d	packages/azure/src/azure-transcription-model.test.ts	Speech responses > rejects malformed success responses	missing			
+97370252a998	packages/azure/src/azure-transcription-model.test.ts	Speech responses > preserves abort errors	missing			
+54a5a46d8dd1	packages/azure/src/azure-transcription-model.test.ts	streaming and serialization > delegates OpenAI streaming without changing call options	missing			
+fde6d1a6928c	packages/azure/src/azure-transcription-model.test.ts	streaming and serialization > rejects Speech streaming before sending audio	missing			
+d7c5cc399b16	packages/azure/src/azure-transcription-model.test.ts	streaming and serialization > restores request-time routing after a workflow serialization round trip	missing			
+f8f6e60024d2	packages/azure/src/azure-transcription-model.test.ts	recorded MAI-Transcribe-2 responses > maps diarized word-level results into segments and metadata	missing			
+1450869e4d3c	packages/azure/src/azure-transcription-model.test.ts	recorded MAI-Transcribe-2 responses > maps a timestamps=none result to one segment spanning the audio	missing			
+dfe85c609761	packages/azure/src/azure-transcription-model.test.ts	MAI-Transcribe-1.5 > omits the segment timestamps default	missing			
+bfbb0379f40b	packages/azure/src/azure-transcription-model.test.ts	MAI-Transcribe-1.5 > sends explicit options unchanged	missing			
+9cad12a065de	packages/azure/src/azure-transcription-model.test.ts	MAI-Transcribe-1.5 > surfaces Azure rejections of unsupported options	missing			
+bc752ee6a388	packages/azure/src/azure-transcription-model.test.ts	MAI-Transcribe-1.5 > maps a recorded MAI-Transcribe-1.5 result to one timed segment	missing			
+bc60e621a85f	packages/azure/src/azure-transcription-model.test.ts	provider > exposes transcriptionModel as an alias of transcription	missing			
+b1fdd5a4ef32	packages/azure/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing			

@@ -405,6 +405,7 @@ import (
     "encoding/json"
     "errors"
     "log"
+    "strconv"
     "time"
 
     "github.com/digitallysavvy/go-ai/pkg/ai"
@@ -443,12 +444,10 @@ func logError(err error, operation string, prompt string) {
         errorLog.ErrorCode = providerErr.ErrorCode
     }
 
-    var rateLimitErr *providererrors.RateLimitError
-    if errors.As(err, &rateLimitErr) {
+    if providererrors.IsRateLimitError(err) {
         errorLog.ErrorType = "rate_limit_error"
-        errorLog.Provider = rateLimitErr.Provider
-        if rateLimitErr.RetryAfterSeconds != nil {
-            errorLog.Additional["retry_after_seconds"] = *rateLimitErr.RetryAfterSeconds
+        if seconds, convErr := strconv.Atoi(providerErr.ResponseHeader("retry-after")); convErr == nil {
+            errorLog.Additional["retry_after_seconds"] = seconds
         }
     }
 

@@ -9,7 +9,10 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -105,6 +108,9 @@ func tagToolDescription(tool types.Tool) map[string]interface{} {
 // identically. An unresolvable schema type is a hard error rather than a
 // silent "{}" digest, since that would defeat MCP rug-pull detection.
 func fingerprintInputSchema(parameters interface{}) (interface{}, error) {
+	if schema.IsNoneValue(parameters) {
+		parameters = nil
+	}
 	switch p := parameters.(type) {
 	case nil:
 		return map[string]interface{}{
@@ -114,12 +120,19 @@ func fingerprintInputSchema(parameters interface{}) (interface{}, error) {
 		}, nil
 	case map[string]interface{}:
 		return p, nil
+	case jsonorder.Hinted, *jsonorder.Hinted:
+		// MCP tools carry their server schema as a Hinted map; the digest sorts
+		// keys, so the order hint is irrelevant here.
+		if m, ok := schema.ParametersMap(p); ok {
+			return m, nil
+		}
+		return nil, cycleguard.Errorf("unsupported tool input schema type %T", parameters)
 	case interface{ JSONSchema() map[string]interface{} }:
 		return p.JSONSchema(), nil
 	case schema.Schema:
 		return p.Validator().JSONSchema(), nil
 	default:
-		return nil, fmt.Errorf("unsupported tool input schema type %T", parameters)
+		return nil, cycleguard.Errorf("unsupported tool input schema type %T", parameters)
 	}
 }
 
@@ -130,8 +143,13 @@ type jsUndefined struct{}
 
 func hashFingerprintCanonical(value interface{}) (string, error) {
 	var buf bytes.Buffer
-	if err := writeFingerprintCanonical(&buf, value); err != nil {
+	budget := newCanonicalBudget()
+	if err := writeFingerprintCanonical(&buf, value, cycleguard.New(), budget); err != nil {
 		return "", err
+	}
+	if budget.Exceeded() {
+		// the check at the entry of a value comes before its text is counted
+		return "", errCanonicalJSONTooLarge
 	}
 	sum := sha256.Sum256(buf.Bytes())
 	return base64.RawURLEncoding.EncodeToString(sum[:]), nil
@@ -140,13 +158,28 @@ func hashFingerprintCanonical(value interface{}) (string, error) {
 // writeFingerprintCanonical mirrors TS util/canonical-hash.ts canonicalJSON:
 // object keys sorted by UTF-16 code unit order, JSON.stringify string and
 // number formatting, undefined array elements as null.
-func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}) error {
+//
+// A map or slice that contains itself (or is nested past cycleguard.MaxDepth)
+// is an error, as encoding/json reports it, not an unbounded recursion.
+func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *cycleguard.Budget) error {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return err
+	}
+	defer path.Leave(ref)
+	limit.Work(1)
+	tok := limit.Enter(value)
+	defer limit.Leave(tok)
+	if limit.Exceeded() {
+		return errCanonicalJSONTooLarge
+	}
 	switch v := value.(type) {
 	case jsUndefined:
 		buf.WriteString("undefined")
 	case nil:
 		buf.WriteString("null")
 	case string:
+		limit.WorkBytes(len(v))
 		writeJSString(buf, v)
 	case bool:
 		buf.WriteString(strconv.FormatBool(v))
@@ -175,9 +208,10 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}) error {
 			if i > 0 {
 				buf.WriteByte(',')
 			}
+			limit.WorkBytes(len(k))
 			writeJSString(buf, k)
 			buf.WriteByte(':')
-			if err := writeFingerprintCanonical(buf, v[k]); err != nil {
+			if err := writeFingerprintCanonical(buf, v[k], path, limit); err != nil {
 				return err
 			}
 		}
@@ -192,14 +226,17 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}) error {
 				buf.WriteString("null")
 				continue
 			}
-			if err := writeFingerprintCanonical(buf, e); err != nil {
+			if err := writeFingerprintCanonical(buf, e, path, limit); err != nil {
 				return err
 			}
 		}
 		buf.WriteByte(']')
 	default:
 		// Structs, typed maps and slices: normalize through encoding/json.
-		raw, err := json.Marshal(v)
+		if canonicalTypedTooLarge(v, limit) {
+			return errCanonicalJSONTooLarge
+		}
+		raw, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return err
 		}
@@ -209,7 +246,9 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}) error {
 		if err := dec.Decode(&generic); err != nil {
 			return err
 		}
-		return writeFingerprintCanonical(buf, generic)
+		// generic is a fresh tree the pre-pass above has counted: no budget
+		// here, or every typed value would count twice.
+		return writeFingerprintCanonical(buf, generic, path, nil)
 	}
 	return nil
 }

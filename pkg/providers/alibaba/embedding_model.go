@@ -2,13 +2,14 @@ package alibaba
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"sort"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -41,10 +42,13 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 		return nil, err
 	}
 	if len(result.Embeddings) == 0 {
-		return nil, fmt.Errorf("no embedding returned from Alibaba")
+		// TS embed() rejects a response without embeddings with
+		// InvalidResponseDataError("No embedding generated.", data: []).
+		return nil, providererrors.NewInvalidResponseDataError([][]float64{}, "No embedding generated.")
 	}
+	embedding := result.Embeddings[0]
 	out := &types.EmbeddingResult{
-		Embedding:        result.Embeddings[0],
+		Embedding:        embedding,
 		Usage:            result.Usage,
 		Warnings:         result.Warnings,
 		ProviderMetadata: result.ProviderMetadata,
@@ -57,6 +61,11 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 
 // DoEmbedMany embeds multiple text values in one DashScope request.
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("alibaba", opts.ProviderOptions["alibaba"]); err != nil {
+			return nil, err
+		}
+	}
 	if len(inputs) > alibabaMaxEmbeddingsPerCall {
 		return nil, &providererrors.TooManyEmbeddingValuesForCallError{
 			Provider:             m.Provider(),
@@ -86,6 +95,9 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 	}
 	if alibabaOpts.Dimension != nil {
 		parameters["dimension"] = *alibabaOpts.Dimension
+	} else if opts != nil && opts.Dimensions != nil {
+		// Top-level dimensions (TS #22338); the provider option wins.
+		parameters["dimension"] = *opts.Dimensions
 	}
 	if alibabaOpts.OutputType != "" {
 		parameters["output_type"] = alibabaOpts.OutputType
@@ -94,10 +106,11 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 
 	var response alibabaTextEmbeddingResponse
 	httpResp, err := m.provider.embeddingClient.DoJSONResponse(ctx, internalhttp.Request{
-		Method:  http.MethodPost,
-		Path:    "/services/embeddings/text-embedding/text-embedding",
-		Body:    body,
-		Headers: optsHeaders(opts),
+		ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaAlibabaEmbedding),
+		Method:           http.MethodPost,
+		Path:             "/services/embeddings/text-embedding/text-embedding",
+		Body:             body,
+		Headers:          optsHeaders(opts),
 	}, &response)
 	if err != nil {
 		return nil, m.handleError(err)
@@ -107,7 +120,7 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 		return nil, err
 	}
 
-	sort.Slice(response.Output.Embeddings, func(i, j int) bool {
+	sort.SliceStable(response.Output.Embeddings, func(i, j int) bool {
 		return response.Output.Embeddings[i].TextIndex < response.Output.Embeddings[j].TextIndex
 	})
 
@@ -115,7 +128,7 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 	sparse := make([]map[string]interface{}, 0)
 	for i, item := range response.Output.Embeddings {
 		embeddings[i] = item.Embedding
-		if len(item.SparseEmbedding) > 0 {
+		if item.SparseEmbedding != nil {
 			sparse = append(sparse, map[string]interface{}{
 				"textIndex":       item.TextIndex,
 				"sparseEmbedding": normalizeAlibabaSparseEmbedding(item.SparseEmbedding),
@@ -123,9 +136,13 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 		}
 	}
 
+	// TS `response.usage ? { tokens: response.usage.total_tokens } :
+	// undefined`: Reported only when the response carried usage.
 	var inputTokens int
+	usageReported := false
 	if response.Usage != nil {
 		inputTokens = response.Usage.TotalTokens
+		usageReported = true
 	}
 	var providerMetadata map[string]interface{}
 	if len(sparse) > 0 {
@@ -140,6 +157,7 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 			Tokens:      float64(inputTokens),
 			InputTokens: inputTokens,
 			TotalTokens: inputTokens,
+			Reported:    usageReported,
 		},
 		Responses: []types.EmbeddingResponse{{
 			Headers: providerutils.ExtractHeaders(httpResp.Headers),
@@ -150,26 +168,24 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 }
 
 func (m *EmbeddingModel) handleError(err error) error {
+	if cause, ok := internalhttp.FetchRejectionCause(err); ok {
+		return cause // TS: a rejected fetch wrapper or headers() resolution is returned unchanged
+	}
+	if noResp, ok := internalhttp.NoResponseError(err); ok {
+		return noResp // TS handleFetchError: an abort or timeout is returned unchanged
+	}
+	if providererrors.IsLoadAPIKeyError(err) {
+		return err // TS throws LoadAPIKeyError unwrapped
+	}
 	var statusErr *internalhttp.HTTPStatusError
 	if errors.As(err, &statusErr) {
-		var payload struct {
-			Code      string `json:"code"`
-			Message   string `json:"message"`
-			RequestID string `json:"request_id"`
-		}
-		message := string(statusErr.Body)
-		code := ""
-		if jsonErr := json.Unmarshal(statusErr.Body, &payload); jsonErr == nil {
-			if payload.Message != "" {
-				message = payload.Message
-			}
-			code = payload.Code
-		}
-		providerErr := providererrors.NewProviderError(m.Provider(), statusErr.StatusCode, code, message, err)
-		providerErr.ResponseHeaders = providerutils.ExtractHeaders(statusErr.Headers)
-		return providerErr
+		return alibabaNativeStatusError(m.Provider(), statusErr.StatusCode, statusErr.Body, err)
 	}
-	return providererrors.NewProviderError(m.Provider(), 0, "", err.Error(), err)
+	if providerutils.IsInvalidJSONResponse(err) {
+		return err // TS createJsonResponseHandler failure
+	}
+	// TS postJsonToApi lets a transport failure propagate unchanged.
+	return err
 }
 
 func extractAlibabaEmbeddingOptions(opts *provider.EmbedModelOptions) (AlibabaEmbeddingModelOptions, error) {
@@ -188,10 +204,19 @@ func extractAlibabaEmbeddingOptions(opts *provider.EmbedModelOptions) (AlibabaEm
 			return AlibabaEmbeddingModelOptions{}, nil
 		}
 		return wrapAlibabaEmbeddingOptionsValidation(validateAlibabaEmbeddingOptions(*v))
-	case map[string]interface{}:
-		return wrapAlibabaEmbeddingOptionsValidation(parseAlibabaEmbeddingOptionMap(v))
 	default:
-		return AlibabaEmbeddingModelOptions{}, invalidAlibabaEmbeddingOptionsError(fmt.Errorf("expected object"))
+		// A nil map or a nil pointer (of any type) is an absent option.
+		if rv := reflect.ValueOf(v); (rv.Kind() == reflect.Map || rv.Kind() == reflect.Pointer) && rv.IsNil() {
+			return AlibabaEmbeddingModelOptions{}, nil
+		}
+		// Any other value is read through its JSON form (TS options are JSON
+		// objects): map[string]string, int32 numbers and the like work like
+		// the map[string]interface{} form.
+		m, ok := providerutils.NormalizeProviderOptionsObject(v)
+		if !ok {
+			return AlibabaEmbeddingModelOptions{}, invalidAlibabaEmbeddingOptionsError(fmt.Errorf("expected object"))
+		}
+		return wrapAlibabaEmbeddingOptionsValidation(parseAlibabaEmbeddingOptionMap(m))
 	}
 }
 
@@ -203,11 +228,7 @@ func wrapAlibabaEmbeddingOptionsValidation(opts AlibabaEmbeddingModelOptions, er
 }
 
 func invalidAlibabaEmbeddingOptionsError(cause error) error {
-	return &providererrors.InvalidArgumentError{
-		Field:   "providerOptions",
-		Message: "invalid alibaba provider options",
-		Cause:   cause,
-	}
+	return providererrors.NewArgumentError("providerOptions", "invalid alibaba provider options", cause)
 }
 
 func parseAlibabaEmbeddingOptionMap(raw map[string]interface{}) (AlibabaEmbeddingModelOptions, error) {
@@ -216,6 +237,9 @@ func parseAlibabaEmbeddingOptionMap(raw map[string]interface{}) (AlibabaEmbeddin
 		textType, ok := v.(string)
 		if !ok {
 			return out, fmt.Errorf("invalid alibaba textType: expected string")
+		}
+		if textType == "" {
+			return out, fmt.Errorf("invalid alibaba textType \"\": expected \"query\" or \"document\"")
 		}
 		out.TextType = textType
 	}
@@ -238,6 +262,9 @@ func parseAlibabaEmbeddingOptionMap(raw map[string]interface{}) (AlibabaEmbeddin
 		outputType, ok := v.(string)
 		if !ok {
 			return out, fmt.Errorf("invalid alibaba outputType: expected string")
+		}
+		if outputType == "" {
+			return out, fmt.Errorf("invalid alibaba outputType \"\": expected \"dense\", \"sparse\", or \"dense&sparse\"")
 		}
 		out.OutputType = outputType
 	}
@@ -265,7 +292,7 @@ func optsHeaders(opts *provider.EmbedModelOptions) map[string]string {
 
 func parseAlibabaEmbeddingRawBody(body []byte) (interface{}, error) {
 	var raw interface{}
-	if err := json.Unmarshal(body, &raw); err != nil {
+	if err := jsonexact.Unmarshal(body, &raw); err != nil {
 		return nil, fmt.Errorf("failed to parse Alibaba embedding response metadata: %w", err)
 	}
 	return raw, nil

@@ -8,10 +8,17 @@ import (
 	"io"
 	"log"
 	"net/http"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+
 	"strconv"
 	"sync"
 	"time"
 
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
 	"github.com/google/uuid"
 )
@@ -25,6 +32,7 @@ type runState struct {
 	mu       sync.Mutex
 	events   []runEvent
 	done     bool
+	doneAt   time.Time
 	watchers map[chan runEvent]struct{}
 
 	// droppedEvents counts live events a watcher's buffer couldn't accept
@@ -55,6 +63,16 @@ type runState struct {
 type WorkflowRunMultiplexer struct {
 	Runs sync.Map // map[string]*runState
 
+	// RetainFinishedRuns is how many finished runs stay readable through
+	// Resume (the oldest are dropped first); 0 means DefaultRetainFinishedRuns,
+	// a negative number keeps none. RetainFinishedFor is how long a finished
+	// run stays readable; 0 means DefaultRetainFinishedFor. A run that has not
+	// finished is never dropped.
+	RetainFinishedRuns int
+	RetainFinishedFor  time.Duration
+	finMu              sync.Mutex
+	finished           []string // run ids in finish order
+
 	API                             string
 	HTTPClient                      *http.Client
 	MaxConsecutiveErrors            int
@@ -67,9 +85,16 @@ type WorkflowRunMultiplexer struct {
 
 // WorkflowRunMultiplexerOptions configures both server and client transport use.
 type WorkflowRunMultiplexerOptions struct {
-	API                             string
-	HTTPClient                      *http.Client
-	MaxConsecutiveErrors            int
+	API                  string
+	HTTPClient           *http.Client
+	MaxConsecutiveErrors int
+	// RetainFinishedRuns is how many finished runs stay readable through Resume
+	// (the oldest are dropped first); 0 means DefaultRetainFinishedRuns (256), a
+	// negative number keeps none. A run that has not finished is never dropped.
+	RetainFinishedRuns int
+	// RetainFinishedFor is how long a finished run stays readable through
+	// Resume; 0 means DefaultRetainFinishedFor (10 minutes).
+	RetainFinishedFor               time.Duration
 	InitialStartIndex               int
 	OnChatSendMessage               func(*http.Response, SendMessagesOptions) error
 	OnChatEnd                       func(ChatEndEvent) error
@@ -118,6 +143,8 @@ func NewWorkflowRunMultiplexer(opts ...WorkflowRunMultiplexerOptions) *WorkflowR
 		t.API = o.API
 		t.HTTPClient = o.HTTPClient
 		t.MaxConsecutiveErrors = o.MaxConsecutiveErrors
+		t.RetainFinishedRuns = o.RetainFinishedRuns
+		t.RetainFinishedFor = o.RetainFinishedFor
 		t.InitialStartIndex = o.InitialStartIndex
 		t.OnChatSendMessage = o.OnChatSendMessage
 		t.OnChatEnd = o.OnChatEnd
@@ -169,15 +196,64 @@ func (t *WorkflowRunMultiplexer) appendEvent(runID, event, data string) {
 	}
 }
 
+// Defaults of WorkflowRunMultiplexer.RetainFinishedRuns / RetainFinishedFor.
+const (
+	DefaultRetainFinishedRuns = 256
+	DefaultRetainFinishedFor  = 10 * time.Minute
+)
+
+// prune drops finished runs older than RetainFinishedFor and, beyond
+// RetainFinishedRuns, the oldest finished ones.
+func (t *WorkflowRunMultiplexer) prune(now time.Time) {
+	maxRuns, maxAge := t.RetainFinishedRuns, t.RetainFinishedFor
+	if maxRuns == 0 {
+		maxRuns = DefaultRetainFinishedRuns
+	}
+	if maxRuns < 0 {
+		maxRuns = 0
+	}
+	if maxAge == 0 {
+		maxAge = DefaultRetainFinishedFor
+	}
+	t.finMu.Lock()
+	defer t.finMu.Unlock()
+	keep := t.finished[:0]
+	for i, id := range t.finished {
+		drop := len(t.finished)-i > maxRuns
+		if !drop {
+			if v, ok := t.Runs.Load(id); ok {
+				rs := v.(*runState)
+				rs.mu.Lock()
+				drop = now.Sub(rs.doneAt) > maxAge
+				rs.mu.Unlock()
+			}
+		}
+		if drop {
+			t.Runs.Delete(id)
+		} else {
+			keep = append(keep, id)
+		}
+	}
+	t.finished = keep
+}
+
 func (t *WorkflowRunMultiplexer) finish(runID string) {
 	rs := t.getOrCreate(runID)
 	rs.mu.Lock()
+	first := !rs.done
 	rs.done = true
+	rs.doneAt = time.Now()
 	for ch := range rs.watchers {
 		close(ch)
 	}
 	rs.watchers = map[chan runEvent]struct{}{}
 	rs.mu.Unlock()
+	if first {
+		t.finMu.Lock()
+		t.finished = append(t.finished, runID)
+		t.finMu.Unlock()
+	}
+	t.prune(time.Now())
 }
 
 func (t *WorkflowRunMultiplexer) client() *http.Client {
@@ -207,6 +283,10 @@ func mergeHeaders(base, extra map[string]string) map[string]string {
 	}
 	return out
 }
+
+// errorBodyLimit caps how much of a failed response's body goes into the
+// error, as WorkflowChatTransport does.
+const errorBodyLimit = 4096
 
 // SendMessages POSTs chat messages to the configured API and returns parsed SSE events.
 func (t *WorkflowRunMultiplexer) SendMessages(ctx context.Context, opts SendMessagesOptions) ([]*streaming.SSEEvent, error) {
@@ -241,7 +321,7 @@ func (t *WorkflowRunMultiplexer) SendMessages(ctx context.Context, opts SendMess
 		}
 		headers = mergeHeaders(headers, prepared.Headers)
 	}
-	raw, err := json.Marshal(body)
+	raw, err := jsonstr.Marshal(body) // JSON.stringify: NaN/Infinity as null, no HTML escaping
 	if err != nil {
 		return nil, err
 	}
@@ -254,26 +334,29 @@ func (t *WorkflowRunMultiplexer) SendMessages(ctx context.Context, opts SendMess
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := t.client().Do(req)
+	resp, err := internalhttp.WithFetchRedirects(t.client()).Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	// TS WorkflowChatTransport rejects a failed POST before it calls
+	// onChatSendMessage, which only sees a sent request.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		payload, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyLimit))
+		return nil, fmt.Errorf("workflow chat transport: POST %s returned %d: %s", api, resp.StatusCode, string(payload))
+	}
 	if t.OnChatSendMessage != nil {
 		if err := t.OnChatSendMessage(resp, opts); err != nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
+			// Closed by the deferred Close without reading the rest of the
+			// run's stream.
 			return nil, err
 		}
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		payload, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("workflow chat transport: POST %s returned %d: %s", api, resp.StatusCode, string(payload))
 	}
 	events, err := streaming.ParseSSEStream(resp.Body)
 	if err != nil {
 		return nil, err
 	}
-	runID := resp.Header.Get("X-Workflow-Run-ID")
+	runID := providerutils.FetchHeaderText(resp.Header, "X-Workflow-Run-ID") // TS response.headers.get
 	if t.OnChatEnd != nil {
 		if err := t.OnChatEnd(ChatEndEvent{ChatID: opts.ChatID, ChunkIndex: len(events), RunID: runID, Events: events}); err != nil {
 			return events, err
@@ -303,12 +386,23 @@ func (t *WorkflowRunMultiplexer) SendMessages(ctx context.Context, opts SendMess
 	return events, nil
 }
 
+// containsFinishEvent reports whether a run's stream ended. TS
+// WorkflowChatTransport ignores SSE event names and ends on a UI message
+// chunk whose type is "finish"; an event named "done" is an ordinary event.
+// This multiplexer's own server (ServeHTTP/Resume) also ends a run with an
+// event named "finish" and a `[DONE]` data line, which count as well.
 func containsFinishEvent(events []*streaming.SSEEvent) bool {
 	for _, event := range events {
 		if event == nil {
 			continue
 		}
-		if event.Event == "finish" || event.Event == "done" || event.Data == "[DONE]" {
+		if event.Event == "finish" || event.Data == "[DONE]" {
+			return true
+		}
+		var chunk struct {
+			Type string `json:"type"`
+		}
+		if jsonexact.Unmarshal([]byte(event.Data), &chunk) == nil && chunk.Type == "finish" {
 			return true
 		}
 	}
@@ -351,13 +445,13 @@ func (t *WorkflowRunMultiplexer) ReconnectToStream(ctx context.Context, opts Rec
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := t.client().Do(req)
+	resp, err := internalhttp.WithFetchRedirects(t.client()).Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		payload, _ := io.ReadAll(resp.Body)
+		payload, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyLimit))
 		return nil, fmt.Errorf("workflow chat transport: GET %s returned %d: %s", api, resp.StatusCode, string(payload))
 	}
 	events, err := streaming.ParseSSEStream(resp.Body)
@@ -405,20 +499,39 @@ func (t *WorkflowRunMultiplexer) serveRun(w http.ResponseWriter, r *http.Request
 	}
 	rs.mu.Unlock()
 	startIndex := parseStartIndex(r, len(snapshot))
-	if startIndex > 0 && startIndex < len(snapshot) {
-		snapshot = snapshot[startIndex:]
-	} else if startIndex >= len(snapshot) {
-		snapshot = nil
-	}
-
-	for _, e := range snapshot {
-		_ = sse.WriteNamedEvent(e.Event, e.Data)
-		flusher.Flush()
+	// sent is the index in rs.events of the next event this reader has not
+	// been written. The watch channel only wakes the loop: its buffer can
+	// overflow (appendEvent never blocks), so what to write next is always
+	// read from the recorded history and a slow reader sees every event.
+	//
+	// A start index past the end of the history so far is kept as it is: the
+	// reader gets the events from that index on as they are recorded (it
+	// never receives an event below the index it asked for).
+	sent := max(startIndex, 0)
+	if sent < len(snapshot) {
+		for _, e := range snapshot[sent:] {
+			_ = sse.WriteNamedEvent(e.Event, e.Data)
+			flusher.Flush()
+		}
+		sent = len(snapshot)
 	}
 	if done {
 		_ = sse.WriteDone()
 		flusher.Flush()
 		return
+	}
+	catchUp := func() {
+		rs.mu.Lock()
+		var pending []runEvent
+		if sent < len(rs.events) {
+			pending = append(pending, rs.events[sent:]...)
+		}
+		rs.mu.Unlock()
+		sent += len(pending)
+		for _, e := range pending {
+			_ = sse.WriteNamedEvent(e.Event, e.Data)
+			flusher.Flush()
+		}
 	}
 	for {
 		select {
@@ -427,14 +540,13 @@ func (t *WorkflowRunMultiplexer) serveRun(w http.ResponseWriter, r *http.Request
 			delete(rs.watchers, watch)
 			rs.mu.Unlock()
 			return
-		case e, ok := <-watch:
+		case _, ok := <-watch:
+			catchUp()
 			if !ok {
 				_ = sse.WriteDone()
 				flusher.Flush()
 				return
 			}
-			_ = sse.WriteNamedEvent(e.Event, e.Data)
-			flusher.Flush()
 		}
 	}
 }

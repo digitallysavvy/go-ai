@@ -1,0 +1,225 @@
+---
+title: ByteDance Provider
+description: "Setup and usage guide for ByteDance (BytePlus ModelArk) Seedance video generation and Seedream image generation with the Go AI SDK."
+---
+
+# ByteDance Provider
+
+The [ByteDance](https://www.bytedance.com/) provider supports the Seedance family of video generation models and the Seedream family of image generation models through the [BytePlus ModelArk](https://docs.byteplus.com/en/docs/ModelArk/) platform. Seedance covers text-to-video and image-to-video, including audio-video synchronization, first-and-last frame control and reference-guided generation. Seedream covers text-to-image and image-to-image, including multi-image blending and batch generation.
+
+This provider supports image and video models only: `LanguageModel` and `EmbeddingModel` return a `NoSuchModelError`.
+
+## Setup
+
+### Installation
+
+```go
+import (
+    "github.com/digitallysavvy/go-ai/pkg/ai"
+    "github.com/digitallysavvy/go-ai/pkg/providers/bytedance"
+)
+```
+
+### Configuration
+
+```go
+provider, err := bytedance.New(bytedance.Config{
+    APIKey: os.Getenv("ARK_API_KEY"),
+})
+if err != nil {
+    log.Fatal(err)
+}
+```
+
+`bytedance.Config` accepts:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `APIKey` | `string` | Sent as `Authorization: Bearer <key>`. Falls back to the `BYTEDANCE_API_KEY` environment variable, then `ARK_API_KEY`, read on each request. A missing key fails the call with a `LoadAPIKeyError`, not the constructor. |
+| `BaseURL` | `string` | The API URL prefix. Defaults to `https://ark.ap-southeast.bytepluses.com/api/v3`; a trailing slash is removed. |
+| `Headers` | `map[string]string` | Additional headers added to every request. A header of any spelling overrides the defaults (`Authorization`, `Content-Type`). |
+
+### Get API Key
+
+```bash
+export ARK_API_KEY=...
+```
+
+## Image Models
+
+`provider.ImageModel(id)` returns a Seedream model. The ID is a ModelArk model ID or an account-specific endpoint ID (`ep-...`); an empty ID is an error.
+
+| Constant | Model ID |
+|----------|----------|
+| `bytedance.ModelDolaSeedream50Pro` | `dola-seedream-5-0-pro-260628` |
+| `bytedance.ModelSeedream50` | `seedream-5-0-260128` |
+| `bytedance.ModelSeedream50Lite` | `seedream-5-0-lite-260128` |
+| `bytedance.ModelSeedream45` | `seedream-4-5-251128` |
+| `bytedance.ModelSeedream40` | `seedream-4-0-250828` |
+
+Any other model or endpoint ID string is also accepted.
+
+### Text to Image
+
+```go
+model, err := provider.ImageModel(string(bytedance.ModelSeedream50))
+if err != nil {
+    log.Fatal(err)
+}
+
+watermark := false
+result, err := ai.GenerateImage(ctx, ai.GenerateImageOptions{
+    Model:  model,
+    Prompt: "A salamander in a forest pond at dusk surrounded by fireflies",
+    Size:   "2048x2048",
+    ProviderOptions: map[string]interface{}{
+        "bytedance": bytedance.ImageModelOptions{
+            Watermark: &watermark,
+        },
+    },
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+os.WriteFile("output.png", result.Images[0].Data, 0644)
+```
+
+Seedream does not support mask-based inpainting; describe an edit in the prompt. Streaming image output is not supported.
+
+### Image Model Options
+
+`bytedance.ImageModelOptions` is the typed form of `ProviderOptions["bytedance"]`; the map form uses the same camelCase keys.
+
+| Option | Type | Description |
+|--------|------|-------------|
+| `watermark` | `bool` | Add an "AI generated" watermark to the bottom-right corner. |
+| `outputFormat` | `png`, `jpeg` | Output file format. Supported by `seedream-5-0` and `dola-seedream-5-0-pro`; `seedream-4-5` and `seedream-4-0` always return `jpeg`. |
+| `size` | `string` | A resolution level such as `1K`, `2K`, `3K` or `4K` (levels vary by model). When set it overrides the top-level `Size`. |
+| `sequentialImageGeneration` | `auto`, `disabled` | `auto` generates a batch of related images. Defaults to `disabled` (one image). |
+| `maxImages` | `int` | Maximum number of images when `sequentialImageGeneration` is `auto`. Input references plus generated images must not exceed the model's limit. |
+| `optimizePromptMode` | `standard`, `fast` | Prompt optimization mode. `seedream-4-0` supports both; other models support `standard` only. |
+
+Other keys are forwarded to ModelArk unchanged (`ImageModelOptions.Additional` in the typed form) and validated by ModelArk.
+
+## Video Models
+
+`provider.VideoModel(id)` returns a Seedance model; an empty ID is an error.
+
+| Constant | Model ID |
+|----------|----------|
+| `bytedance.ModelDreaminaSeedance20Fast` | `dreamina-seedance-2-0-fast-260128` |
+| `bytedance.ModelDreaminaSeedance20` | `dreamina-seedance-2-0-260128` |
+| `bytedance.ModelSeedance15Pro` | `seedance-1-5-pro-251215` |
+| `bytedance.ModelSeedance10Pro` | `seedance-1-0-pro-250528` |
+| `bytedance.ModelSeedance10ProFast` | `seedance-1-0-pro-fast-251015` |
+| `bytedance.ModelSeedance10LiteT2V` | `seedance-1-0-lite-t2v-250428` |
+| `bytedance.ModelSeedance10LiteI2V` | `seedance-1-0-lite-i2v-250428` |
+
+### Text to Video
+
+```go
+model, err := provider.VideoModel(string(bytedance.ModelSeedance10Pro))
+if err != nil {
+    log.Fatal(err)
+}
+
+duration := 5.0
+result, err := ai.GenerateVideo(ctx, ai.GenerateVideoOptions{
+    Model:       model,
+    Prompt:      ai.VideoPrompt{Text: "A cherry blossom tree sways gently in the spring breeze"},
+    AspectRatio: "16:9",
+    Duration:    &duration,
+    ProviderOptions: map[string]interface{}{
+        "bytedance": map[string]interface{}{"watermark": false},
+    },
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+fmt.Println(result.Video.URL)
+```
+
+### Image to Video
+
+Pass a first-frame image in the prompt. When the output ratio comes from an input (first-frame or first-and-last-frame video, video editing, video extension), omit `AspectRatio` or pass `adaptive`: newer Seedance models reject an explicit ratio on those paths.
+
+```go
+result, err := ai.GenerateVideo(ctx, ai.GenerateVideoOptions{
+    Model: model,
+    Prompt: ai.VideoPrompt{
+        Text:  "The cat slowly turns its head and blinks",
+        Image: &ai.VideoPromptImage{URL: "https://example.com/first-frame.png"},
+    },
+    Duration: &duration,
+    ProviderOptions: map[string]interface{}{
+        "bytedance": map[string]interface{}{
+            "generateAudio":  true,
+            "lastFrameImage": "https://example.com/last-frame.png",
+        },
+    },
+})
+```
+
+`generateAudio` (Seedance 1.5 Pro) generates synchronized audio; `lastFrameImage` adds a last frame for a first-and-last-frame transition.
+
+### Reference Inputs
+
+`referenceImages` (1 to 4 images, for example with Seedance 1.0 Lite I2V), `referenceVideos` and `referenceAudio` (Seedance 2.0) guide the generation. Refer to images in the prompt as `[Image 1]`, `[Image 2]`.
+
+```go
+result, err := ai.GenerateVideo(ctx, ai.GenerateVideoOptions{
+    Model:       model,
+    Prompt:      ai.VideoPrompt{Text: "A boy from [Image 1] and a corgi from [Image 2] sit on a lawn, 3D cartoon style"},
+    AspectRatio: "16:9",
+    Duration:    &duration,
+    ProviderOptions: map[string]interface{}{
+        "bytedance": bytedance.ProviderOptions{
+            ReferenceImages: []string{
+                "https://example.com/boy.png",
+                "https://example.com/corgi.png",
+            },
+        },
+    },
+})
+```
+
+### Video Model Options
+
+`bytedance.ProviderOptions` is the typed form of `ProviderOptions["bytedance"]`; the map form uses the same camelCase keys.
+
+| Option | Type | Description |
+|--------|------|-------------|
+| `watermark` | `bool` | Add a watermark to the video. |
+| `generateAudio` | `bool` | Generate synchronized audio. |
+| `cameraFixed` | `bool` | Keep the camera fixed. |
+| `returnLastFrame` | `bool` | Return the last frame; its URL is reported as `lastFrameUrl` in the metadata. |
+| `serviceTier` | `default`, `flex` | The ModelArk service tier. |
+| `draft` | `bool` | Draft mode: faster, lower quality. |
+| `lastFrameImage` | `string` | URL of the last frame for first-and-last-frame generation. |
+| `referenceImages` | `[]string` | Reference image URLs. |
+| `referenceVideos` | `[]string` | Reference video URLs. |
+| `referenceAudio` | `[]string` | Reference audio URLs. |
+| `pollIntervalMs` | `int` | Deprecated. Polling interval; defaults to 5000. The SDK still honors it and reports a deprecation warning. |
+| `pollTimeoutMs` | `int` | Deprecated. Polling timeout; defaults to 600000 (10 minutes). The SDK still honors it and reports a deprecation warning. |
+
+Other keys are forwarded to ModelArk unchanged (`ProviderOptions.Additional` in the typed form).
+
+### Asynchronous Generation
+
+The video model implements `provider.VideoModelStarter` (`DoStart`) and `provider.VideoModelStatusChecker` (`DoStatus`); `ai.GenerateVideo` orchestrates polling. Calling `DoGenerate` directly starts a task and polls it.
+
+## Provider Metadata
+
+`result.ProviderMetadata["bytedance"]` for a video contains `taskId`, `usage` (as returned by ModelArk, when present) and `lastFrameUrl` (when `returnLastFrame` was set). Videos are returned as `video/mp4` URLs.
+
+## Known Differences
+
+Request bodies go out in TS key order, but passthrough provider-option keys go out sorted, since a Go map keeps no insertion order. See [Known differences](../08-migration-guides/known-differences.mdx).
+
+## See Also
+
+- [ByteDance Video Generation guide](../providers/bytedance-video-generation.md)
+- [API Reference: GenerateImage](../07-reference/ai/generate-image.mdx)
+- [BytePlus ModelArk documentation](https://docs.byteplus.com/en/docs/ModelArk/)

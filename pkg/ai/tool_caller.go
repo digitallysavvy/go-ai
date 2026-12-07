@@ -2,9 +2,11 @@ package ai
 
 import (
 	"fmt"
+	"reflect"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // DirectToolCall is the sentinel caller name permitting the model to call a
@@ -27,7 +29,9 @@ type ResolvedToolCallers map[string][]string
 // configuration against the available tools. It mirrors the TypeScript SDK's
 // resolveToolCallerConfiguration.
 func ResolveToolCallerConfiguration(tools []types.Tool, toolCallers ExperimentalToolCallers) (ResolvedToolCallers, error) {
-	if len(tools) == 0 || toolCallers == nil {
+	// TS: only an undefined tool set or configuration short-circuits; an
+	// empty tool set with a configured tool name is an unknown tool.
+	if tools == nil || toolCallers == nil {
 		return nil, nil
 	}
 
@@ -41,10 +45,16 @@ func ResolveToolCallerConfiguration(tools []types.Tool, toolCallers Experimental
 		if _, ok := byName[toolName]; !ok {
 			return nil, &providererrors.InvalidArgumentError{
 				Field:   "experimental_toolCallers",
-				Message: fmt.Sprintf("unknown tool %q.", toolName),
+				Value:   toolCallers,
+				Message: fmt.Sprintf("unknown tool \"%s\".", toolName),
 			}
 		}
 
+		// TS `if (callers != null)`: an unset entry leaves the tool
+		// unaffected (it is not hidden from the model).
+		if callers == nil {
+			continue
+		}
 		out := make([]string, len(callers))
 		for i, caller := range callers {
 			if caller == DirectToolCall {
@@ -55,10 +65,19 @@ func ResolveToolCallerConfiguration(tools []types.Tool, toolCallers Experimental
 			if !ok || callerTool.ExperimentalToolCaller == nil {
 				return nil, &providererrors.InvalidArgumentError{
 					Field:   "experimental_toolCallers",
-					Message: fmt.Sprintf("tool %q contains an invalid caller.", toolName),
+					Message: fmt.Sprintf("tool \"%s\" contains an invalid caller.", toolName),
 				}
 			}
 			out[i] = caller
+			if callerTool.ExperimentalToolCaller.Type == types.ToolCallerTypeProvider {
+				// the provider options of a provider-routed tool are read as a JSON
+				// object below (PrepareToolsForToolCallers): one that is too large
+				// or contains itself fails here, before any request, instead of
+				// being read as no options
+				if err := checkRoutedToolProviderOptions(toolName, byName[toolName].ProviderOptions); err != nil {
+					return nil, err
+				}
+			}
 		}
 		resolved[toolName] = out
 	}
@@ -135,10 +154,7 @@ func PrepareToolsForToolCallers(tools []types.Tool, toolCallers ResolvedToolCall
 
 			if caller.Type == types.ToolCallerTypeProvider {
 				availableToProvider = true
-				var providerOpts map[string]interface{}
-				if m, ok := prepared.ProviderOptions.(map[string]interface{}); ok {
-					providerOpts = m
-				}
+				providerOpts := toolProviderOptionsObject(prepared.ProviderOptions)
 				if caller.PrepareProviderOptions != nil {
 					prepared.ProviderOptions = caller.PrepareProviderOptions(providerOpts)
 				}
@@ -263,4 +279,87 @@ func singleTextContent(msg types.Message) (string, bool) {
 		return tc.Text, true
 	}
 	return "", false
+}
+
+// maxOptionDerefs bounds the pointer / interface chain read below.
+const maxOptionDerefs = 64
+
+// checkRoutedToolProviderOptions fails a provider-routed tool whose provider
+// options toolProviderOptionsObject could not read as a JSON object: options
+// that contain themselves or are too large (CheckOptionCycle, its error text
+// naming the tool), and options that cannot be encoded as JSON
+// (providerutils.NormalizeOptionsJSONChecked), which would otherwise be read
+// as no options.
+func checkRoutedToolProviderOptions(toolName string, v interface{}) error {
+	if err := providerutils.CheckOptionCycle("tools."+toolName, v); err != nil {
+		return err
+	}
+	if v == nil {
+		return nil
+	}
+	if _, isMap := v.(map[string]interface{}); isMap {
+		return nil // read as is, never through its JSON form
+	}
+	// A func or chan as the whole value (a func or chan MEMBER is omitted
+	// from the JSON form) cannot be read as options: an error, not "no
+	// options" (the standing unencodable-options rule).
+	for rv, derefs := reflect.ValueOf(v), 0; rv.IsValid() && derefs < maxOptionDerefs; derefs++ {
+		switch rv.Kind() {
+		case reflect.Func, reflect.Chan:
+			return providererrors.NewArgumentError("providerOptions", fmt.Sprintf("providerOptions of tool %q cannot be encoded as JSON: a %s is not a JSON value", toolName, rv.Kind()), nil)
+		case reflect.Pointer, reflect.Interface:
+			if rv.IsNil() {
+				rv = reflect.Value{}
+				continue
+			}
+			rv = rv.Elem()
+			continue
+		}
+		break
+	}
+	_, err := providerutils.NormalizeOptionsJSONChecked(map[string]interface{}{"tools." + toolName: v})
+	return err
+}
+
+// toolProviderOptionsObject returns a tool's ProviderOptions as the JSON
+// object TS hands to prepareProviderOptions: a map[string]interface{} as is,
+// and a Go-typed value (map[string]map[string]interface{}, a typed options
+// struct) through its JSON form (typed-option ruling, OVC-01). nil and
+// non-object values give nil.
+func toolProviderOptionsObject(v interface{}) map[string]interface{} {
+	if v == nil {
+		return nil
+	}
+	if m, ok := v.(map[string]interface{}); ok {
+		return m
+	}
+	m, _ := providerutils.NormalizeOptionsJSON(map[string]interface{}{"v": v})["v"].(map[string]interface{})
+	return m
+}
+
+// checkPreparedRoutedOptions applies the provider-options check of
+// ResolveToolCallerConfiguration to the tools a PrepareStep result brings
+// (PrepareToolsForToolCallers has no error return): options of a provider-routed
+// tool that are too large or contain themselves fail the step before any request.
+func checkPreparedRoutedOptions(prepared PrepareStepOptions, callTools []types.Tool, resolved ResolvedToolCallers) error {
+	if prepared.Tools == nil || resolved == nil {
+		return nil
+	}
+	byName := make(map[string]types.Tool, len(prepared.Tools)+len(callTools))
+	for _, t := range callTools {
+		byName[t.Name] = t
+	}
+	for _, t := range prepared.Tools {
+		byName[t.Name] = t
+	}
+	for toolName, callers := range resolved {
+		for _, caller := range callers {
+			if ct, ok := byName[caller]; ok && ct.ExperimentalToolCaller != nil && ct.ExperimentalToolCaller.Type == types.ToolCallerTypeProvider {
+				if err := checkRoutedToolProviderOptions(toolName, byName[toolName].ProviderOptions); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }

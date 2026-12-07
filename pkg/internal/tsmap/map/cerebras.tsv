@@ -1,0 +1,36 @@
+#key	ts_path	chain_title	status	go_ref	how	xpkg
+c9a1f625a73f	packages/cerebras/src/cerebras-chat-language-model.test.ts	doGenerate > maps maxOutputTokens to max_completion_tokens	missing			
+026c3f7a1910	packages/cerebras/src/cerebras-chat-language-model.test.ts	doGenerate > maps Cerebras provider options to request fields	missing			
+1a8892c6cb64	packages/cerebras/src/cerebras-chat-language-model.test.ts	doGenerate > exports the constrained Cerebras provider options type	missing			
+0c5fe6a3b8ea	packages/cerebras/src/cerebras-chat-language-model.test.ts	doGenerate > finish reason normalization > preserves the captured first tool-call step	missing			
+b098a0314bbc	packages/cerebras/src/cerebras-chat-language-model.test.ts	doGenerate > finish reason normalization > drops the captured repeated tool call when structured output text is present	missing			
+efe20347dd94	packages/cerebras/src/cerebras-chat-language-model.test.ts	doGenerate > finish reason normalization > preserves the captured mixed response without structured output	missing			
+5021fdef1d2f	packages/cerebras/src/cerebras-chat-language-model.test.ts	doStream > finish reason normalization > normalizes captured streamed structured output with tool calls finish reason	missing			
+abc463372e0e	packages/cerebras/src/cerebras-chat-language-model.test.ts	doStream > finish reason normalization > drops the spurious tool calls from a mixed structured-output stream	missing			
+2fc445b1a308	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > doGenerate > sends service_tier in the body and the queue_threshold header	missing			
+bfd4288b94c3	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > doGenerate > omits the queue_threshold header when queueThreshold is not set	missing			
+71e413ccace1	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > doGenerate > gives queueThreshold precedence over header casing without mutating callers	missing			
+b58c51581381	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > doGenerate > exposes the effective service tier from service_tier	missing			
+7f6a1de00464	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > doGenerate > does not fabricate missing serviceTier metadata (%s)	missing			
+3d00cebfd0cc	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > doStream > does not fabricate missing streamed tier metadata (%s)	missing			
+452a1af96f7f	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > doStream > uses the final returned tier while preserving prediction metadata	missing			
+bd98fbe4b16e	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > doStream > sends the queue_threshold header and exposes the effective tier	missing			
+1ea62751fb92	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > option validation > rejects a queueThreshold below the valid range	missing			
+948c235061f8	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > option validation > rejects a queueThreshold above the valid range	missing			
+1f5a34e0bedb	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > option validation > rejects a non-integer queueThreshold	missing			
+e1bfdb0329e3	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > option validation > accepts the inclusive queueThreshold boundaries	missing			
+9a85206a17e5	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > option validation > preserves the existing runtime option pass-through	missing			
+317f25b1a620	packages/cerebras/src/cerebras-chat-language-model.test.ts	service tiers > option validation > rejects invalid options on the streaming path too	missing			
+df8fc7cb7f66	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > createCerebras > should create a CerebrasProvider instance with default options	missing			
+237b6ebcf3d5	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > createCerebras > should create a CerebrasProvider instance with custom options	missing			
+e26a53b6d721	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > createCerebras > should pass header	missing			
+769424d6ba65	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > createCerebras > should return a chat model when called as a function	missing			
+c6ad5907650f	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > createCerebras > should convert assistant reasoning_content to reasoning	missing			
+aabd15d6fd85	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > service tier options > maps serviceTier to service_tier in the request body	missing			
+404b5603e3b9	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > service tier options > strips queueThreshold from the request body	missing			
+be7eed286bc1	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > service tier options > does not add service_tier when serviceTier is absent	missing			
+92187e4b2554	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > service tier options > wires a metadata extractor that surfaces the effective tier	missing			
+d91ede9d8c63	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > service tier options > builds streamed metadata only when the tier is returned	missing			
+45262d8829dc	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > languageModel > should construct a language model with correct configuration	missing			
+f08abb0fba49	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > embeddingModel > should throw NoSuchModelError when attempting to create embedding model	missing			
+4011517eeb8d	packages/cerebras/src/cerebras-provider.test.ts	CerebrasProvider > chat > should construct a chat model with correct configuration	missing			
