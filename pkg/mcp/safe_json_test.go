@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestUnmarshalSafeJSONRejectsProtoKey(t *testing.T) {
@@ -82,5 +83,26 @@ func TestUnmarshalSafeJSONAcceptsLargeLegitimateResult(t *testing.T) {
 	var target map[string]interface{}
 	if err := unmarshalSafeJSON([]byte(b.String()), &target); err != nil {
 		t.Fatalf("large result rejected: %v", err)
+	}
+}
+
+// EnableLogging prints inbound server text: a line of up to 64 MiB must not be
+// printed whole (the same bound as the forbidden-prototype parse error).
+func TestInboundLogTextIsBounded(t *testing.T) {
+	long := strings.Repeat("A", 3*mcpMaxErrorBodyBytes)
+	got := inboundLogText([]byte(long))
+	if len(got) <= mcpMaxErrorBodyBytes || len(got) > mcpMaxErrorBodyBytes+100 || !strings.HasPrefix(got, "AAAA") || !strings.Contains(got, "truncated") {
+		t.Fatalf("log text is %d bytes", len(got))
+	}
+	if short := inboundLogText([]byte(`{"a":1}`)); short != `{"a":1}` {
+		t.Fatalf("short text = %q", short)
+	}
+}
+
+// The cut of an inbound log text falls on a character boundary.
+func TestInboundLogTextCutsOnARuneBoundary(t *testing.T) {
+	s := strings.Repeat("a", mcpMaxErrorBodyBytes-1) + strings.Repeat("€", 10)
+	if got := inboundLogText([]byte(s)); !utf8.ValidString(got) {
+		t.Fatal("the bounded inbound log text is not valid UTF-8 (cut inside a character)")
 	}
 }

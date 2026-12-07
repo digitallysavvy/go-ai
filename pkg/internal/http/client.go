@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -1054,28 +1055,128 @@ func transportError(err error) error { return TransportError(err) }
 // transport failures read and retry like the internal client's; with the
 // request's context at hand, TransportErrorCtx tells a dial timeout from the
 // caller's deadline.
-func TransportError(err error) error { return transportErrorFor(err, nil) }
+func TransportError(err error) error { return transportErrorFor(context.Background(), err, nil) }
 
 // TransportErrorCtx is TransportError for a request made with ctx: once ctx
 // is done the failure is the caller's abort or deadline and is returned
 // unchanged, and a timeout while ctx is still live is the transport's own
 // (a connect, TLS or response-header timeout), which TS retries.
 func TransportErrorCtx(ctx context.Context, err error) error {
-	return transportErrorFor(err, ctx.Err)
+	return transportErrorFor(ctx, err, ctx.Err)
 }
 
-// transportErrorFor is TransportError with ctxErr, the request context's
-// Err (nil when the context is not known).
-func transportErrorFor(err error, ctxErr func() error) error {
-	var rejection *FetchRejection
-	if errors.As(err, &rejection) {
-		return rejection
+// transportReadBound bounds the read of a transport error whose request
+// context is already done (the wait cannot use that context).
+var transportReadBound = 5 * time.Second
+
+// transportClass is what the read of a transport error learned.
+type transportClass struct {
+	rejection     *FetchRejection
+	canceled      bool // errors.Is context.Canceled
+	clientTimeout bool // http.Client Timeout fired
+	deadlineNoHdr bool // a deadline that is not net/http's response-header timeout
+	deadline      bool // errors.Is context.DeadlineExceeded
+	upload        *multipartReadError
+}
+
+// transportFallbackText is the text of an error whose Error method faulted.
+const transportFallbackText = "the transport error could not be read"
+
+// transportErrorFor is TransportError with ctx, which bounds the reading of err
+// (nil: unbounded), and ctxErr, the request context's Err (nil when the
+// context is not known). err is the error a caller's http.Client or
+// RoundTripper returned: its methods are caller code, so they are read through
+// guard.Inspect and the result never runs them again (connectError carries the
+// text). An error that could not be read is not classified as a connection
+// failure (it is not retried): the fault is the result, or err unchanged when
+// the request context ended first.
+func transportErrorFor(ctx context.Context, err error, ctxErr func() error) error {
+	if err == nil {
+		return nil
 	}
-	if isCallerAbort(err, ctxErr) {
+	rctx := ctx
+	if rctx != nil && rctx.Err() != nil {
+		var cancel context.CancelFunc
+		rctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), transportReadBound)
+		defer cancel()
+	}
+	cls, fault := guard.Inspect(rctx, "transport error", err, func(e error) transportClass {
+		// our own type: the chain stops at it, no caller method runs
+		var upload *multipartReadError
+		_ = errors.As(e, &upload)
+		var rejection *FetchRejection
+		if errors.As(e, &rejection) {
+			return transportClass{rejection: rejection, upload: upload}
+		}
+		return transportClass{
+			upload:        upload,
+			canceled:      errors.Is(e, context.Canceled),
+			clientTimeout: isClientTimeout(e),
+			deadlineNoHdr: errors.Is(e, context.DeadlineExceeded) && !strings.Contains(e.Error(), "timeout awaiting response headers"),
+			deadline:      errors.Is(e, context.DeadlineExceeded),
+		}
+	})
+	if fault != nil {
+		if fault.Kind == guard.Abandoned {
+			return err
+		}
+		return fault
+	}
+	var also error // the caller's own upload read error, for the caller's errors.Is / As
+	if cls.upload != nil {
+		also = cls.upload.cause
+	}
+	if cls.rejection != nil {
+		return withAlso(cls.rejection, also)
+	}
+	if cls.canceled || (ctxErr != nil && ctxErr() != nil) || cls.clientTimeout || (ctxErr == nil && cls.deadlineNoHdr) {
+		return withAlso(err, also)
+	}
+	return &connectError{err: err, text: transportErrorText(rctx, err), deadline: cls.deadline, also: also}
+}
+
+// transportErrorText reads err.Error() through guard.Inspect (fixed text on a
+// fault): at most guard.MaxErrorText bytes at a character boundary, valid UTF-8
+// (a bad byte becomes U+FFFD), and a cut text ends with the SDK's truncation
+// marker (the one of the tool output) so the cut is visible.
+func transportErrorText(ctx context.Context, err error) string {
+	type text struct {
+		s       string
+		omitted int // characters left out
+	}
+	t, fault := guard.Inspect(ctx, "transport error text", err, func(e error) text {
+		s := strings.ToValidUTF8(e.Error(), "\uFFFD")
+		if len(s) <= guard.MaxErrorText {
+			return text{s: s}
+		}
+		cut := guard.MaxErrorText
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		return text{s: strings.Clone(s[:cut]), omitted: utf8.RuneCountInString(s[cut:])}
+	})
+	if fault != nil {
+		return transportFallbackText
+	}
+	if t.omitted > 0 {
+		return t.s + fmt.Sprintf("\n[Output truncated: %d characters omitted.]", t.omitted)
+	}
+	return t.s
+}
+
+// withAlso returns err, or err with also added to its chain.
+func withAlso(err, also error) error {
+	if also == nil {
 		return err
 	}
-	return &connectError{err: err}
+	return &alsoError{err: err, also: also}
 }
+
+// alsoError is err whose chain also holds also (Unwrap []error).
+type alsoError struct{ err, also error }
+
+func (e *alsoError) Error() string   { return e.err.Error() }
+func (e *alsoError) Unwrap() []error { return []error{e.err, e.also} }
 
 // isCallerAbort reports whether a transport failure is TS isAbortError: the
 // caller canceled (context.Canceled), the caller's context ended, or the
@@ -1112,11 +1213,20 @@ func isClientTimeout(err error) bool {
 // errors.Is(err, context.DeadlineExceeded), since it is not the caller's
 // deadline (TS: an APICallError, not a TimeoutError), so callers that stop
 // on a deadline still retry it.
-type connectError struct{ err error }
+type connectError struct {
+	err      error
+	text     string // err's text, read once through guard.ErrorText
+	deadline bool   // err matches context.DeadlineExceeded, read once
+	also     error  // the caller's upload read error (see multipartReadError)
+}
 
-func (e *connectError) Error() string { return "Cannot connect to API: " + e.err.Error() }
+// Is and As reach the caller's upload read error as well as the unwrap chain.
+func (e *connectError) Is(target error) bool { return e.also != nil && errors.Is(e.also, target) }
+func (e *connectError) As(target any) bool   { return e.also != nil && errors.As(e.also, target) }
+
+func (e *connectError) Error() string { return "Cannot connect to API: " + e.text }
 func (e *connectError) Unwrap() error {
-	if errors.Is(e.err, context.DeadlineExceeded) {
+	if e.deadline {
 		return transportTimeoutCause{e.err}
 	}
 	return e.err

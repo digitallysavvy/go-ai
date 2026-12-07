@@ -9,18 +9,23 @@ import (
 	"testing"
 )
 
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > exports MCP Apps client capabilities
 func TestMCPAppClientCapabilities(t *testing.T) {
 	caps := MCPAppClientCapabilities()
-	extension, ok := caps.Extensions[MCPAppExtensionName].(map[string]interface{})
-	if !ok {
-		t.Fatalf("missing MCP App extension: %#v", caps.Extensions)
+	// The TS snapshot, with literals (not the package constants):
+	// {extensions: {"io.modelcontextprotocol/ui": {mimeTypes: ["text/html;profile=mcp-app"]}}}
+	raw, err := json.Marshal(caps)
+	if err != nil {
+		t.Fatal(err)
 	}
-	mimeTypes, ok := extension["mimeTypes"].([]string)
-	if !ok || len(mimeTypes) != 1 || mimeTypes[0] != MCPAppMimeType {
-		t.Fatalf("mimeTypes = %#v, want [%s]", extension["mimeTypes"], MCPAppMimeType)
+	if string(raw) != `{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}}}` {
+		t.Fatalf("capabilities = %s", raw)
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > reads normalized tool metadata
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > supports the legacy flat resource URI metadata key
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > rejects invalid app resource URIs
 func TestGetMCPAppToolMeta(t *testing.T) {
 	tool := MCPTool{
 		Name:        "showDashboard",
@@ -52,7 +57,7 @@ func TestGetMCPAppToolMeta(t *testing.T) {
 	}
 
 	legacyURI, err := GetMCPAppResourceURI(MCPTool{
-		Meta: map[string]interface{}{MCPAppLegacyResourceURIMetaKey: "ui://legacy/app"},
+		Meta: map[string]interface{}{"ui/resourceUri": "ui://legacy/app"},
 	})
 	if err != nil || legacyURI != "ui://legacy/app" {
 		t.Fatalf("legacy URI = %q, err=%v", legacyURI, err)
@@ -66,6 +71,8 @@ func TestGetMCPAppToolMeta(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > splits model-visible and app-visible tools
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > deduplicates app resource URIs
 func TestSplitAndDeduplicateMCPAppTools(t *testing.T) {
 	plain := MCPTool{Name: "plainTool", InputSchema: map[string]interface{}{"type": "object"}}
 	uiTool := MCPTool{
@@ -90,10 +97,17 @@ func TestSplitAndDeduplicateMCPAppTools(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SplitMCPAppTools error: %v", err)
 	}
-	if got := []string{modelVisible.Tools[0].Name, modelVisible.Tools[1].Name}; !reflect.DeepEqual(got, []string{"plainTool", "showDashboard"}) {
+	names := func(l ListToolsResult) []string {
+		var out []string
+		for _, tool := range l.Tools {
+			out = append(out, tool.Name)
+		}
+		return out
+	}
+	if got := names(modelVisible); !reflect.DeepEqual(got, []string{"plainTool", "showDashboard"}) {
 		t.Fatalf("model visible = %#v", got)
 	}
-	if got := []string{appVisible.Tools[0].Name, appVisible.Tools[1].Name}; !reflect.DeepEqual(got, []string{"showDashboard", "refreshDashboardData"}) {
+	if got := names(appVisible); !reflect.DeepEqual(got, []string{"showDashboard", "refreshDashboardData"}) {
 		t.Fatalf("app visible = %#v", got)
 	}
 	if modelVisible.NextCursor != "next" {
@@ -109,29 +123,41 @@ func TestSplitAndDeduplicateMCPAppTools(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > reads blob MCP App resources
 func TestGetMCPAppResourceFromReadResult(t *testing.T) {
 	html := "<!doctype html><html>blob</html>"
+	// The TS input: a blob entry with no _meta; the result has no meta.
 	resource, err := GetMCPAppResourceFromReadResult("ui://ai-sdk-e2e/dashboard", ReadResourceResult{
 		Contents: []ResourceContent{{
 			URI:      "ui://ai-sdk-e2e/dashboard",
-			MimeType: MCPAppMimeType,
+			MimeType: "text/html;profile=mcp-app",
 			Blob:     base64.StdEncoding.EncodeToString([]byte(html)),
-			Meta: map[string]interface{}{
-				"ui": map[string]interface{}{"prefersBorder": true},
-			},
 		}},
 	})
 	if err != nil {
 		t.Fatalf("GetMCPAppResourceFromReadResult error: %v", err)
 	}
-	if resource.HTML != html || resource.MimeType != MCPAppMimeType || resource.Meta["prefersBorder"] != true {
-		t.Fatalf("resource = %#v", resource)
+	want := MCPAppResource{URI: "ui://ai-sdk-e2e/dashboard", MimeType: "text/html;profile=mcp-app", HTML: html}
+	if !reflect.DeepEqual(resource, want) || resource.Meta != nil {
+		t.Fatalf("resource = %#v, want %#v", resource, want)
+	}
+
+	// With _meta.ui the meta is carried (kept from the earlier version of this test).
+	withMeta, err := GetMCPAppResourceFromReadResult("ui://ai-sdk-e2e/dashboard", ReadResourceResult{
+		Contents: []ResourceContent{{
+			URI: "ui://ai-sdk-e2e/dashboard", MimeType: MCPAppMimeType,
+			Blob: base64.StdEncoding.EncodeToString([]byte(html)),
+			Meta: map[string]interface{}{"ui": map[string]interface{}{"prefersBorder": true}},
+		}},
+	})
+	if err != nil || withMeta.HTML != html || withMeta.Meta["prefersBorder"] != true {
+		t.Fatalf("resource with meta = %#v, %v", withMeta, err)
 	}
 }
 
-// TestGetMCPAppResourceFromReadResultDropsMalformedMetaFields mirrors TS
-// mcp-apps.test.ts "drops malformed and non-string _meta.ui fields"
-// (hash 48e7e78).
+// TestGetMCPAppResourceFromReadResultDropsMalformedMetaFields ports the TS
+// test below (hash 48e7e78).
+// TS: packages/mcp/src/tool/mcp-apps.test.ts :: MCP Apps helpers > drops malformed and non-string _meta.ui fields
 func TestGetMCPAppResourceFromReadResultDropsMalformedMetaFields(t *testing.T) {
 	resource, err := GetMCPAppResourceFromReadResult("ui://ai-sdk-e2e/dashboard", ReadResourceResult{
 		Contents: []ResourceContent{{
@@ -239,6 +265,7 @@ func TestFingerprintMCPAppResource(t *testing.T) {
 	})
 }
 
+// TS: packages/mcp/src/tool/mcp-app-fingerprint.test.ts :: detectMCPAppResourceDrift > flags a changed fingerprint
 func TestDetectMCPAppResourceDrift(t *testing.T) {
 	if !DetectMCPAppResourceDrift("a", "b") {
 		t.Fatal("expected drift between different fingerprints")

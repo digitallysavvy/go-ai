@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
+	"io"
 	"math"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -91,6 +94,9 @@ type MCPClient struct {
 	// timeout).
 	connLost     chan struct{}
 	connLostOnce sync.Once
+	// loopEndReported is set once the receive loop has reported why it ended,
+	// so the loop's fault report does not report it a second time.
+	loopEndReported atomic.Bool
 }
 
 // MCPClientConfig contains configuration for the MCP client
@@ -240,7 +246,9 @@ func (c *MCPClient) setupEvents(transport Transport, cfg *MCPEventsConfig) {
 		c.eventsErr = err
 		return
 	}
-	if operations == nil {
+	// schema.IsNoneValue is the SDK's nil check for interface values: it also
+	// sees a typed nil pointer, which would panic on the first operation.
+	if schema.IsNoneValue(operations) {
 		c.eventsErr = newMCPEventOperationsError()
 		return
 	}
@@ -1173,7 +1181,7 @@ func (c *MCPClient) callOnce(ctx context.Context, method string, params interfac
 	// 0c60a40).
 	if err := c.sendMessage(sendCtx, msg, headers); err != nil {
 		if timedOut() {
-			return &TimeoutError{Operation: method, TimeoutMS: int(timeout / time.Millisecond)}
+			return newRequestTimeoutError(method, timeout)
 		}
 		// TS onAbort rejects a request aborted mid-flight with "Request was
 		// aborted" before the send rejection arrives (tools-01).
@@ -1238,7 +1246,7 @@ func (c *MCPClient) callOnce(ctx context.Context, method string, params interfac
 
 	case <-sendCtx.Done():
 		if timedOut() {
-			return &TimeoutError{Operation: method, TimeoutMS: int(timeout / time.Millisecond)}
+			return newRequestTimeoutError(method, timeout)
 		}
 		// TS: "Request was aborted" with the abort reason as cause.
 		return &MCPClientError{Message: "Request was aborted", Cause: context.Cause(ctx)}
@@ -1308,7 +1316,7 @@ func (c *MCPClient) notify(ctx context.Context, method string, params interface{
 // response the dead loop would have delivered (round 118).
 func (c *MCPClient) runReceiveLoop() {
 	guard.Go("MCP receive loop", c.receiveLoop, func(f *guard.Fault) {
-		if f == nil {
+		if f == nil || c.loopEndReported.Load() {
 			return
 		}
 		// the lost connection first: OnError is the caller's code, and a
@@ -1345,11 +1353,21 @@ func (c *MCPClient) receiveLoop() {
 					fmt.Printf("MCP receive error: %v\n", err)
 				}
 			}
+			// The connection is lost first: OnError is the caller's code, and
+			// one that blocks must not stall the calls waiting for a response.
 			if c.ctx.Err() == nil {
 				c.connLostOnce.Do(func() { close(c.connLost) })
 			}
+			// TS transport.onerror -> client onError (-> onUncaughtError): a
+			// Receive failure that is not the transport closing is reported
+			// once, through the guarded OnError path. A panic is reported with
+			// its fault text. The loop's end is already reported: a Goexit
+			// inside OnError must not report a second time (runReceiveLoop).
+			c.loopEndReported.Store(true)
+			if fault == nil && c.ctx.Err() == nil && !isTransportClosedError(err) {
+				c.reportError(err)
+			}
 			if fault != nil {
-				// after the lost connection: OnError may itself fault
 				c.reportError(NewMCPClientError(0, fault.Error(), nil))
 			}
 			return
@@ -1395,6 +1413,14 @@ func (c *MCPClient) receiveLoop() {
 			guard.Go("MCP server request handler", rc.run, rc.fault)
 		}
 	}
+}
+
+// isTransportClosedError reports whether a Receive error only says the
+// transport is closed (end of stream or a closed or cancelled connection), as
+// opposed to a failure TS would deliver through onerror.
+func isTransportClosedError(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrClosedPipe) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, os.ErrClosed) || errors.Is(err, context.Canceled)
 }
 
 // reportError hands a non-fatal error to MCPClientConfig.OnError (TS onError).

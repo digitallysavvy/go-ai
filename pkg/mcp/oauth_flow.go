@@ -77,7 +77,7 @@ func Auth(ctx context.Context, provider OAuthClientProvider, options AuthOptions
 			return "", err
 		}
 		dynamic := false
-		if reporter, ok := provider.(OAuthDynamicRegistrationReporter); ok {
+		if reporter, ok := providerCap[OAuthDynamicRegistrationReporter](provider); ok {
 			var reporterErr error
 			dynamic, reporterErr = reporter.IsClientInformationDynamicallyRegistered(ctx)
 			if reporterErr != nil {
@@ -90,7 +90,7 @@ func Auth(ctx context.Context, provider OAuthClientProvider, options AuthOptions
 			// authorization failed.
 			return "", err
 		}
-		if invalidator, ok := provider.(OAuthCredentialInvalidator); ok {
+		if invalidator, ok := providerCap[OAuthCredentialInvalidator](provider); ok {
 			if ierr := invalidator.InvalidateCredentials(ctx, OAuthInvalidateAll); ierr != nil {
 				return "", ierr
 			}
@@ -138,11 +138,11 @@ type oauthRefreshAttempt struct {
 // form.
 func invalidateOAuthTokens(ctx context.Context, provider OAuthClientProvider, tokens *OAuthTokens) error {
 	if tokens != nil {
-		if invalidator, ok := provider.(OAuthTokenInvalidator); ok {
+		if invalidator, ok := providerCap[OAuthTokenInvalidator](provider); ok {
 			return invalidator.InvalidateCredentialsForTokens(ctx, *tokens)
 		}
 	}
-	if invalidator, ok := provider.(OAuthCredentialInvalidator); ok {
+	if invalidator, ok := providerCap[OAuthCredentialInvalidator](provider); ok {
 		return invalidator.InvalidateCredentials(ctx, OAuthInvalidateTokens)
 	}
 	return nil
@@ -223,7 +223,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		return "", err
 	}
 
-	if validator, ok := provider.(OAuthAuthorizationServerURLValidator); ok {
+	if validator, ok := providerCap[OAuthAuthorizationServerURLValidator](provider); ok {
 		// a validator that panics rejects the URL (fail closed)
 		var verr error
 		if f := guard.Call("authorization server URL validator", func() {
@@ -306,7 +306,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		// Do not turn an MCP server's choice of authorization server into a
 		// trust binding for an existing secret. Dynamic registration below
 		// binds newly issued credentials.
-		_, customAuth := provider.(OAuthClientAuthenticator)
+		_, customAuth := providerCap[OAuthClientAuthenticator](provider)
 		if (clientInformation.ClientSecret != "" || customAuth) && clientInformation.Issuer == "" && storedASInfo == nil {
 			return "", &MCPClientOAuthError{
 				Code:    OAuthErrorCodeAuthorizationServerMismatch,
@@ -349,7 +349,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		if options.HasAuthorizationCode {
 			return "", fmt.Errorf("Existing OAuth client information is required when exchanging an authorization code") //nolint:staticcheck // matches TS SDK error text
 		}
-		saver, ok := provider.(OAuthClientInformationSaver)
+		saver, ok := providerCap[OAuthClientInformationSaver](provider)
 		if !ok {
 			return "", fmt.Errorf("OAuth client information must be saveable for dynamic registration")
 		}
@@ -371,7 +371,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 
 	// On callback, validate state and the AS pin before exchanging the code.
 	if options.HasAuthorizationCode {
-		if stateProvider, ok := provider.(OAuthStateProvider); ok {
+		if stateProvider, ok := providerCap[OAuthStateProvider](provider); ok {
 			expected, hasExpected, err := stateProvider.StoredState(ctx)
 			if err != nil {
 				return "", err
@@ -476,7 +476,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 
 	// Start a new authorization flow and persist the AS pin before redirecting.
 	var state string
-	if stateProvider, ok := provider.(OAuthStateProvider); ok {
+	if stateProvider, ok := providerCap[OAuthStateProvider](provider); ok {
 		state, err = stateProvider.State(ctx)
 		if err != nil {
 			return "", err
@@ -518,7 +518,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 }
 
 func oauthAuthenticatorFunc(provider OAuthClientProvider) func(context.Context, http.Header, url.Values, string, *OAuthAuthorizationServerMetadata) error {
-	if authenticator, ok := provider.(OAuthClientAuthenticator); ok {
+	if authenticator, ok := providerCap[OAuthClientAuthenticator](provider); ok {
 		return authenticator.AddClientAuthentication
 	}
 	return nil
@@ -535,7 +535,7 @@ func SelectOAuthResourceURL(ctx context.Context, serverURL string, provider OAut
 		return nil, err
 	}
 
-	if validator, ok := provider.(OAuthResourceURLValidator); ok {
+	if validator, ok := providerCap[OAuthResourceURLValidator](provider); ok {
 		var configuredResource string
 		if resourceMetadata != nil {
 			configuredResource = resourceMetadata.Resource
@@ -1140,7 +1140,7 @@ func getStoredOAuthAuthorizationServerInformation(ctx context.Context, provider 
 			return info, nil
 		}
 	}
-	if store, ok := provider.(OAuthAuthorizationServerInformationStore); ok {
+	if store, ok := providerCap[OAuthAuthorizationServerInformationStore](provider); ok {
 		info, err := store.AuthorizationServerInformation(ctx)
 		if err != nil {
 			return nil, err
@@ -1191,13 +1191,13 @@ func addOAuthASInfoToClientInformation(info OAuthClientInformation, asInfo OAuth
 // information. The bool result reports whether it was saved anywhere,
 // matching TS saveAuthorizationServerInformation.
 func saveOAuthAuthorizationServerInformation(ctx context.Context, provider OAuthClientProvider, clientInformation OAuthClientInformation, asInfo OAuthAuthorizationServerInformation) (bool, error) {
-	if store, ok := provider.(OAuthAuthorizationServerInformationStore); ok {
+	if store, ok := providerCap[OAuthAuthorizationServerInformationStore](provider); ok {
 		if err := store.SaveAuthorizationServerInformation(ctx, asInfo); err != nil {
 			return false, err
 		}
 		return true, nil
 	}
-	if saver, ok := provider.(OAuthClientInformationSaver); ok {
+	if saver, ok := providerCap[OAuthClientInformationSaver](provider); ok {
 		if err := saver.SaveClientInformation(ctx, addOAuthASInfoToClientInformation(clientInformation, asInfo)); err != nil {
 			return false, err
 		}

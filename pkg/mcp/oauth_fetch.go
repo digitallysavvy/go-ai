@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -53,13 +55,19 @@ func assertSafeOAuthEndpoint(endpoint string, allowLoopback bool) error {
 			return nil
 		}
 	}
+	// TS names the endpoint by its URL href (new URL(...)): a bare origin
+	// reads with its trailing slash.
+	shown := endpoint
+	if href, herr := urlnorm.Href(endpoint); herr == nil {
+		shown = href
+	}
 	// The download guard also accepts data: URLs; an OAuth endpoint is only ever
 	// requested over http(s), whatever client the caller configured.
 	if u, err := url.Parse(endpoint); err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
-		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", endpoint), Cause: NewMCPClientError(0, "OAuth endpoint URL must use http or https", nil)}
+		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", shown), Cause: NewMCPClientError(0, "OAuth endpoint URL must use http or https", nil)}
 	}
 	if err := fileutil.ValidateDownloadURL(endpoint); err != nil {
-		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", endpoint), Cause: err}
+		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", shown), Cause: err}
 	}
 	return nil
 }
@@ -134,7 +142,22 @@ func oauthMetadataGETOnce(ctx context.Context, client *http.Client, endpoint, pr
 			if ctx.Err() != nil || errors.As(err, &downloadErr) {
 				return nil, err
 			}
-			return nil, &oauthFetchFailure{err: err}
+			// TS fetchWithCorsRetry retries only a TypeError (a failed
+			// fetch); any other rejection is rethrown. The SDK's
+			// classification (pkg/internal/http) of that other rejection is a
+			// pre-network error a RoundTripper marked with RejectFetch: it is
+			// returned as it is, with its cause, and starts no fallback.
+			if cause, ok := internalhttp.FetchRejectionCause(err); ok {
+				return nil, cause
+			}
+			// Only a genuine connection-level failure (DNS, refused or
+			// reset connection, TLS) starts the fallback. An error a
+			// caller's client or RoundTripper made up, the client's own
+			// Timeout and any other failure reach the caller.
+			if internalhttp.IsConnectionFailure(err) {
+				return nil, &oauthFetchFailure{err: err}
+			}
+			return nil, err
 		}
 
 		// TS fetchWithValidatedRedirects reads response.headers.get('location')

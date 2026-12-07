@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -177,4 +178,17 @@ func rejectUnsafeJSONContainer(value interface{}, depth, maxDepth, maxFields int
 // a server that streams forever cannot hold the caller.
 func drainBody(r io.Reader) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(r, mcpMaxErrorBodyBytes))
+}
+
+// inboundLogText is the text of an inbound server message for EnableLogging:
+// at most mcpMaxErrorBodyBytes, then a note of what was left out.
+func inboundLogText(b []byte) string {
+	if len(b) <= mcpMaxErrorBodyBytes {
+		return string(b)
+	}
+	cut := mcpMaxErrorBodyBytes
+	for cut > 0 && !utf8.RuneStart(b[cut]) {
+		cut-- // not inside a character
+	}
+	return string(b[:cut]) + fmt.Sprintf("... [truncated: %d bytes omitted]", len(b)-cut)
 }

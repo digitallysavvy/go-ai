@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -100,7 +99,7 @@ func TestTSPRMDiscoveryRetriesNetworkFailureWithoutProtocolHeader(t *testing.T) 
 	// "returns metadata when first fetch fails but second without MCP header succeeds"
 	client, calls := recordingClient(t, func(n int, _ *http.Request) (*http.Response, error) {
 		if n == 1 {
-			return nil, errors.New("Network error")
+			return nil, tsFetchTypeError("Network error")
 		}
 		return jsonResponse(200, tsPRM), nil
 	})
@@ -117,7 +116,7 @@ func TestTSPRMDiscoveryRetriesNetworkFailureWithoutProtocolHeader(t *testing.T) 
 	client, calls = recordingClient(t, func(n int, _ *http.Request) (*http.Response, error) {
 		switch n {
 		case 1:
-			return nil, errors.New("CORS error")
+			return nil, tsFetchTypeError("CORS error")
 		case 2:
 			return jsonResponse(404, ``), nil
 		}
@@ -133,7 +132,7 @@ func TestTSPRMDiscoveryRetriesNetworkFailureWithoutProtocolHeader(t *testing.T) 
 	// Both attempts failing counts as "no metadata" (TS: undefined response);
 	// shouldAttemptFallback is true for it even at a root URL, so the root
 	// well-known is tried again (2 more requests).
-	client, calls = recordingClient(t, func(int, *http.Request) (*http.Response, error) { return nil, errors.New("down") })
+	client, calls = recordingClient(t, func(int, *http.Request) (*http.Response, error) { return nil, tsFetchTypeError("down") })
 	_, err = DiscoverOAuthProtectedResourceMetadata(context.Background(), "https://resource.example.com", OAuthDiscoveryOptions{HTTPClient: client})
 	if err == nil || !strings.Contains(err.Error(), "does not implement OAuth 2.0 Protected Resource Metadata") || len(*calls) != 4 {
 		t.Fatalf("err = %v, calls = %d", err, len(*calls))
@@ -145,7 +144,7 @@ func TestTSASDiscoveryNetworkFailuresAndStatuses(t *testing.T) {
 	// "handles CORS errors with retry"
 	client, calls := recordingClient(t, func(n int, _ *http.Request) (*http.Response, error) {
 		if n == 1 {
-			return nil, errors.New("CORS error")
+			return nil, tsFetchTypeError("CORS error")
 		}
 		return jsonResponse(200, asMeta), nil
 	})
@@ -158,7 +157,7 @@ func TestTSASDiscoveryNetworkFailuresAndStatuses(t *testing.T) {
 	}
 
 	// "returns undefined when all URLs fail with CORS errors": 4 URLs x 2 attempts.
-	client, calls = recordingClient(t, func(int, *http.Request) (*http.Response, error) { return nil, errors.New("CORS error") })
+	client, calls = recordingClient(t, func(int, *http.Request) (*http.Response, error) { return nil, tsFetchTypeError("CORS error") })
 	md, err = DiscoverAuthorizationServerMetadata(context.Background(), "https://auth.example.com/tenant1", OAuthDiscoveryOptions{HTTPClient: client})
 	if err != nil || md != nil || len(*calls) != 8 {
 		t.Fatalf("md=%+v err=%v calls=%d", md, err, len(*calls))

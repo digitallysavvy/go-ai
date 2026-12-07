@@ -147,7 +147,7 @@ func NewSSETransport(config SSETransportConfig) *SSETransport {
 		receiveQueue: make([]*MCPMessage, 0),
 		config:       config.Config,
 		oauth:        config.OAuth,
-		auth:         newTransportAuth(config.AuthProvider, config.URL, config.AuthHTTPClient),
+		auth:         newTransportAuth(config.AuthProvider, config.URL, config.AuthHTTPClient).withOnError(guardOnError(config.OnError)),
 		onError:      guardOnError(config.OnError),
 	}
 }

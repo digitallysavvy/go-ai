@@ -108,8 +108,7 @@ func TestPortToolsDiscoveryGuidanceErrorKeepsHTTPStatusAndURL(t *testing.T) {
 	}
 }
 
-// TS create-mcp-tools.test.ts (93c63f71a1).
-
+// TS: packages/mcp/src/tool/create-mcp-tools.test.ts :: createMCPTools > creates dynamic tools without execute functions or a connection
 func TestPortToolsCreateMCPToolsNoExecuteNoConnection(t *testing.T) {
 	definitions := []MCPTool{{Name: "getCart", Description: "Read the cart", InputSchema: map[string]interface{}{"type": "object"}}}
 	tools, err := CreateMCPTools(definitions)
@@ -132,6 +131,7 @@ func TestPortToolsCreateMCPToolsNoExecuteNoConnection(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/create-mcp-tools.test.ts :: createMCPTools > preserves schemas, titles, annotations, and MCP metadata
 func TestPortToolsCreateMCPToolsPreservesSchemaTitleAnnotationsMeta(t *testing.T) {
 	raw := `[{"name":"getCart","title":"Cart","inputSchema":{"type":"object","properties":{"currency":{"type":"string","enum":["USD","EUR"]}},"required":["currency"]},
 	"annotations":{"title":"Fallback title","readOnlyHint":true},
@@ -178,6 +178,7 @@ func TestPortToolsCreateMCPToolsPreservesSchemaTitleAnnotationsMeta(t *testing.T
 	}
 }
 
+// TS: packages/mcp/src/tool/create-mcp-tools.test.ts :: createMCPTools > converts forwarded MCP results into model content
 func TestPortToolsCreateMCPToolsConvertsResultsToModelContent(t *testing.T) {
 	tools, err := CreateMCPTools([]MCPTool{{Name: "getCart", InputSchema: map[string]interface{}{"type": "object"}}})
 	if err != nil {
@@ -205,6 +206,7 @@ func TestPortToolsCreateMCPToolsConvertsResultsToModelContent(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/create-mcp-tools.test.ts :: createMCPTools > rejects malformed tool definitions: %j
 func TestPortToolsCreateMCPToolsRejectsMalformedDefinitions(t *testing.T) {
 	for _, defs := range []interface{}{
 		nil,
@@ -223,6 +225,7 @@ func TestPortToolsCreateMCPToolsRejectsMalformedDefinitions(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/create-mcp-tools.test.ts :: createMCPTools > rejects duplicate names instead of silently replacing tools
 func TestPortToolsCreateMCPToolsRejectsDuplicateNames(t *testing.T) {
 	schema := map[string]interface{}{}
 	_, err := CreateMCPTools([]MCPTool{{Name: "getCart", InputSchema: schema}, {Name: "getCart", InputSchema: schema}})
@@ -231,6 +234,7 @@ func TestPortToolsCreateMCPToolsRejectsDuplicateNames(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/create-mcp-tools.test.ts :: createMCPTools > wraps invalid MCP App resource URI metadata: %j
 func TestPortToolsCreateMCPToolsWrapsInvalidAppResourceURI(t *testing.T) {
 	for _, meta := range []map[string]interface{}{
 		{"ui": map[string]interface{}{"resourceUri": "https://example.com/cart"}},
@@ -246,6 +250,7 @@ func TestPortToolsCreateMCPToolsWrapsInvalidAppResourceURI(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/create-mcp-tools.test.ts :: createMCPTools > preserves prototype-named tools without modifying the record prototype
 func TestPortToolsCreateMCPToolsKeepsPrototypeNamedTools(t *testing.T) {
 	names := []string{"__proto__", "constructor", "toString"}
 	defs := make([]MCPTool, len(names))

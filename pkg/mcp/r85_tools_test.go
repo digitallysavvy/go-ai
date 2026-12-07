@@ -201,18 +201,21 @@ func TestR85toolsInputRequiredRejects(t *testing.T) {
 		{`{"requestState":42}`, "Failed to process"},
 		{`{}`, "Failed to process"},
 	} {
-		result := `{"resultType":"input_required"}`
-		if tc.result != "{}" {
-			result = `{"resultType":"input_required",` + strings.TrimPrefix(tc.result, "{")
-		}
-		c, tr := r85toolsSetup(t, result)
-		_, err := c.CallTool(context.Background(), "deploy", nil)
-		if err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Fatalf("%s: err = %v, want %q", tc.result, err, tc.want)
-		}
-		if n := len(tr.recorded()); n != 1 {
-			t.Fatalf("%s: requests = %d, want 1", tc.result, n)
-		}
+		// TS: packages/mcp/src/tool/mcp-input-required.test.ts :: rejects unsupported or invalid input requirements: %j
+		t.Run("rejects unsupported or invalid input requirements: "+tc.result, func(t *testing.T) {
+			result := `{"resultType":"input_required"}`
+			if tc.result != "{}" {
+				result = `{"resultType":"input_required",` + strings.TrimPrefix(tc.result, "{")
+			}
+			c, tr := r85toolsSetup(t, result)
+			_, err := c.CallTool(context.Background(), "deploy", nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%s: err = %v, want %q", tc.result, err, tc.want)
+			}
+			if n := len(tr.recorded()); n != 1 {
+				t.Fatalf("%s: requests = %d, want 1", tc.result, n)
+			}
+		})
 	}
 }
 
@@ -250,7 +253,8 @@ func TestR85toolsInputRequiredPacesAndStops(t *testing.T) {
 // Ports "stops while awaiting input on abort / close / timeout".
 func TestR85toolsInputRequiredStopsWhileAwaitingInput(t *testing.T) {
 	for _, stop := range []string{"abort", "close", "timeout"} {
-		t.Run(stop, func(t *testing.T) {
+		// TS: packages/mcp/src/tool/mcp-input-required.test.ts :: stops while awaiting input on %s
+		t.Run("stops while awaiting input on "+stop, func(t *testing.T) {
 			c, tr := r85toolsSetup(t, `{"resultType":"input_required","inputRequests":{"confirm":`+r85toolsElicitation+`}}`)
 			entered := make(chan struct{})
 			release := make(chan struct{})
@@ -306,8 +310,8 @@ func TestR85toolsInputRequiredLegacyText(t *testing.T) {
 }
 
 // Ports mcp-client.test.ts "should explain how to opt into legacy
-// initialization" / "should preserve a version error with $name"
-// (ade2a33f55).
+// initialization" (ade2a33f55).
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > protocol version negotiation > should preserve a version error with $name
 func TestR85toolsDiscoveryLegacyVersionGuidance(t *testing.T) {
 	connect := func(data string) (*r85toolsMRTRTransport, error) {
 		errObj := `{"code":-32022,"message":"Unsupported protocol version"`
@@ -346,8 +350,12 @@ func TestR85toolsDiscoveryLegacyVersionGuidance(t *testing.T) {
 	for _, data := range []string{"", "null", "{}", `{"supported":"2025-06-18"}`, `{"supported":["2025-06-18",null]}`, `{"supported":[]}`, `{"supported":["2099-01-01"]}`, `{"supported":["2026-07-28","2025-06-18"]}`} {
 		_, err := connect(data)
 		var mcpErr *MCPClientError
-		if !errors.As(err, &mcpErr) || mcpErr.Message != "Unsupported protocol version" {
+		if !errors.As(err, &mcpErr) || mcpErr.Message != "Unsupported protocol version" || mcpErr.Code != -32022 {
 			t.Fatalf("data %s: err = %v, want the original error", data, err)
+		}
+		// In TS error.cause is the JSON-RPC error object of the response.
+		if body, ok := mcpErr.Cause.(*MCPError); !ok || body.Code != -32022 || body.Message != "Unsupported protocol version" {
+			t.Fatalf("data %s: cause = %#v, want the JSON-RPC error body", data, mcpErr.Cause)
 		}
 	}
 }

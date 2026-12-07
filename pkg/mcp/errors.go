@@ -1,6 +1,9 @@
 package mcp
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // MCPClientError represents an error from the MCP client.
 //
@@ -134,6 +137,18 @@ func (e *TimeoutError) Error() string {
 		return fmt.Sprintf("Request timed out after %dms", e.TimeoutMS)
 	}
 	return fmt.Sprintf("timeout: %s", e.Operation)
+}
+
+// newRequestTimeoutError is TS's `new MCPClientError({message: "Request timed
+// out after <n>ms"})`: an *MCPClientError with the TS text whose cause is the
+// *TimeoutError Go callers have always received (errors.As keeps finding it).
+func newRequestTimeoutError(operation string, timeout time.Duration) *MCPClientError {
+	ms := int(timeout / time.Millisecond)
+	te := &TimeoutError{Operation: operation, TimeoutMS: ms}
+	// Not a context deadline: TS treats a request timeout as an ordinary
+	// error, so errors.Is(err, context.DeadlineExceeded) is false (the
+	// workflow and agent loops classify deadlines as aborts).
+	return &MCPClientError{Message: fmt.Sprintf("Request timed out after %dms", ms), Cause: te}
 }
 
 // NewTimeoutError creates a new timeout error

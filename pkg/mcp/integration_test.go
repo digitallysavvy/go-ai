@@ -510,6 +510,7 @@ func TestConvertToGoAIToolsErrorPath(t *testing.T) {
 }
 
 // TS #23935: primitive and nullish outputs convert without an MCP envelope.
+// TS: packages/mcp/src/tool/mcp-client.test.ts :: MCPClient > should convert non-object output $output via toModelOutput
 func TestMCPToolConverterModelOutputPrimitiveAndNullish(t *testing.T) {
 	converter := NewMCPToolConverter(NewMCPClient(newMockTransport(), MCPClientConfig{}))
 	tests := []struct {
@@ -518,16 +519,16 @@ func TestMCPToolConverterModelOutputPrimitiveAndNullish(t *testing.T) {
 		wantType types.ToolResultOutputType
 		want     interface{}
 	}{
-		{"string", "Hello world", types.ToolResultOutputText, "Hello world"},
-		{"empty string", "", types.ToolResultOutputText, ""},
-		{"number", 7, types.ToolResultOutputJSON, 7},
-		{"zero", 0, types.ToolResultOutputJSON, 0},
+		{"Hello world", "Hello world", types.ToolResultOutputText, "Hello world"},
+		{`""`, "", types.ToolResultOutputText, ""},
+		{"7", 7, types.ToolResultOutputJSON, 7},
+		{"0", 0, types.ToolResultOutputJSON, 0},
 		{"true", true, types.ToolResultOutputJSON, true},
 		{"false", false, types.ToolResultOutputJSON, false},
-		{"nil", nil, types.ToolResultOutputJSON, nil},
+		{"null", nil, types.ToolResultOutputJSON, nil},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run("should convert non-object output "+tt.name+" via toModelOutput", func(t *testing.T) {
 			out := converter.convertToModelOutput(tt.output)
 			if out.Type != tt.wantType || out.Value != tt.want || len(out.Content) != 0 {
 				t.Fatalf("out = %#v, want type %q value %#v", out, tt.wantType, tt.want)

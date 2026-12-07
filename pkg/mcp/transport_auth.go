@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // UnauthorizedError is returned (and reported through the transport's error
@@ -36,15 +39,24 @@ type transportAuth struct {
 
 	mu       sync.Mutex
 	inflight *authFlight
+	// onError receives what no request can see any more: the fault of a
+	// provider callback of a flight that already released its waiters (the
+	// transport's OnError, through its guarded path). May be nil.
+	onError func(error)
 }
 
 type authFlight struct {
-	done   chan struct{}
-	result AuthResult
-	err    error
-	// canceled is set when the flow failed because the caller that ran it
-	// canceled its ctx.
-	canceled bool
+	a *transportAuth
+	authFlightState
+	// slotFree is closed when the flight no longer holds the transport's slot.
+	slotFree chan struct{}
+	done     chan struct{}
+	result   AuthResult
+	err      error
+	// fault is set when the flow panicked or ended its goroutine.
+	fault *guard.Fault
+	// finished is set (under transportAuth.mu) by the first finishFlight.
+	finished bool
 }
 
 func newTransportAuth(provider OAuthClientProvider, serverURL string, httpClient *http.Client) *transportAuth {
@@ -52,6 +64,14 @@ func newTransportAuth(provider OAuthClientProvider, serverURL string, httpClient
 		return nil
 	}
 	return &transportAuth{provider: provider, serverURL: serverURL, httpClient: httpClient}
+}
+
+// withOnError sets the report path of faults nobody waits for (nil-safe).
+func (a *transportAuth) withOnError(f func(error)) *transportAuth {
+	if a != nil {
+		a.onError = f
+	}
+	return a
 }
 
 func (a *transportAuth) enabled() bool { return a != nil }
@@ -100,60 +120,183 @@ func (a *transportAuth) authorize(ctx context.Context, resp *http.Response) erro
 	return nil
 }
 
+// authorizeOnce shares one OAuth flow between concurrent 401 responses. As in
+// TS authorizeOnce, the flow is not tied to any request: it runs detached from
+// the ctx of the caller that started it (values kept, cancellation dropped)
+// and, as in TS, is not cancelled by a Close of the transport either: it ends
+// by itself, bounded by the timeouts of the OAuth HTTP client. Each caller
+// waits under its own ctx and gets its own ctx error if it leaves early; a
+// caller that leaves never fails the others and never causes a redirect to
+// authorization.
 func (a *transportAuth) authorizeOnce(ctx context.Context, resourceMetadataURL *url.URL, scope string) (AuthResult, error) {
+	var flight *authFlight
+	var starter bool
 	for {
 		a.mu.Lock()
-		flight := a.inflight
+		flight = a.inflight
 		if flight == nil {
-			flight = &authFlight{done: make(chan struct{})}
+			flight = &authFlight{a: a, done: make(chan struct{}), slotFree: make(chan struct{})}
 			a.inflight = flight
+			starter = true
+			a.startFlight(ctx, flight, resourceMetadataURL, scope)
 			a.mu.Unlock()
-			a.runFlight(ctx, flight, resourceMetadataURL, scope)
-			return flight.result, flight.err
+			break
 		}
 		a.mu.Unlock()
-
-		select {
-		case <-flight.done:
-			// TS authorizeOnce shares one auth() promise that no request's
-			// abort signal cancels. Go runs the flow under the first caller's
-			// ctx, so a flow that ended because that caller gave up is not
-			// this caller's result: run it again.
-			if flight.canceled && ctx.Err() == nil {
-				continue
-			}
-			return flight.result, flight.err
-		case <-ctx.Done():
-			return "", ctx.Err()
+		if !flight.isAbandoned() {
+			break // join it
 		}
+		// An abandoned flight (its bound passed) still holds the slot because a
+		// provider callback of it is running: no new flow may start until that
+		// callback returns. The caller waits for it under its own ctx and its
+		// own bound, and then starts a fresh flow.
+		timer := time.NewTimer(authFlightBound)
+		select {
+		case <-flight.slotFree:
+			timer.Stop()
+		case <-ctx.Done():
+			timer.Stop()
+			return "", ctx.Err()
+		case <-timer.C:
+			return "", newRequestTimeoutError("OAuth authorization", authFlightBound)
+		}
+	}
+
+	select {
+	case <-flight.done:
+		if starter && flight.fault != nil && flight.fault.Kind == guard.Panic {
+			// The panic continues in the request that started the flow.
+			panic(flight.fault.Value)
+		}
+		return flight.result, flight.err
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
 }
 
-// runFlight runs the shared OAuth flow and always releases it, like TS
-// authorizeOnce's `.finally(() => { this.authPromise = undefined })`: a
-// provider callback that panics must not leave the flight in place, or every
-// later 401 would wait on it until its own ctx ended. The waiters then see an
-// error and the panic continues in the caller that ran the flow.
-func (a *transportAuth) runFlight(ctx context.Context, flight *authFlight, resourceMetadataURL *url.URL, scope string) {
-	completed := false
-	defer func() {
-		if !completed {
-			flight.err = errAuthFlowPanicked
+// startFlight runs the shared OAuth flow on its own goroutine and always
+// releases it, like TS authorizeOnce's `.finally(() => { this.authPromise =
+// undefined })`: a provider callback that panics or ends its goroutine must
+// not leave the flight in place, or every later 401 would wait on it until its
+// own ctx ended. The waiters then see errAuthFlowPanicked. The flow reaches the
+// provider only through flightProvider (see oauth_flight_provider.go).
+func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, resourceMetadataURL *url.URL, scope string) {
+	bound := authFlightBound
+	flowCtx, cancelFlow := context.WithTimeoutCause(context.WithoutCancel(ctx), bound, errAuthFlightBound)
+	ended := make(chan struct{})
+	var result AuthResult
+	var err error
+	guard.Go("OAuth authorization", func() {
+		result, err = Auth(flowCtx, &flightProvider{inner: a.provider, f: flight}, AuthOptions{
+			ServerURL:           a.serverURL,
+			ResourceMetadataURL: resourceMetadataURL,
+			Scope:               scope,
+			HTTPClient:          a.httpClient,
+		})
+	}, func(f *guard.Fault) {
+		close(ended)
+		cancelFlow()
+		flight.endFlow()
+		switch {
+		case f != nil:
+			if !a.finishFlight(flight, "", errAuthFlowPanicked, f) && a.onError != nil {
+				// the waiters were released at the bound: nobody gets the
+				// fault as a request error, so it is reported to OnError
+				a.onError(NewMCPClientError(0, "OAuth authorization abandoned at the flight bound: "+f.Error(), f))
+			}
+		case err != nil && errors.Is(context.Cause(flowCtx), errAuthFlightBound):
+			// the SDK's bound ended the flight: a timeout, not an
+			// authorization failure
+			a.finishFlight(flight, "", newRequestTimeoutError("OAuth authorization", bound), nil)
+		default:
+			a.finishFlight(flight, result, err, nil)
 		}
-		flight.canceled = flight.err != nil && ctx.Err() != nil
-		a.mu.Lock()
-		a.inflight = nil
-		a.mu.Unlock()
-		close(flight.done)
-	}()
-	flight.result, flight.err = Auth(ctx, a.provider, AuthOptions{
-		ServerURL:           a.serverURL,
-		ResourceMetadataURL: resourceMetadataURL,
-		Scope:               scope,
-		HTTPClient:          a.httpClient,
 	})
-	completed = true
+	// The bound releases the waiters even when the caller's RoundTripper
+	// ignores ctx and never returns (that goroutine stays until the caller's
+	// transport does), and abandons the flight: a callback that has not
+	// started never will; one that is running finishes, and only then is the
+	// slot freed.
+	guard.Go("OAuth authorization bound", func() {
+		select {
+		case <-flowCtx.Done():
+		case <-ended:
+		}
+	}, func(*guard.Fault) {
+		if errors.Is(context.Cause(flowCtx), errAuthFlightBound) {
+			flight.abandon()
+			a.finishFlight(flight, "", newRequestTimeoutError("OAuth authorization", bound), nil)
+		}
+	})
 }
+
+// abandon marks the flight abandoned (the bound passed) and frees the slot if
+// no callback is running.
+func (f *authFlight) abandon() {
+	f.smu.Lock()
+	f.abandoned = true
+	f.smu.Unlock()
+	f.settle()
+}
+
+func (f *authFlight) isAbandoned() bool {
+	f.smu.Lock()
+	defer f.smu.Unlock()
+	return f.abandoned
+}
+
+// endFlow records that the flow's goroutine returned (no callback runs any
+// more) and frees the slot.
+func (f *authFlight) endFlow() {
+	f.smu.Lock()
+	f.flowEnded = true
+	f.smu.Unlock()
+	f.settle()
+}
+
+// settle frees the transport's slot once the flow ended or was abandoned and no
+// callback of it is running. f.smu is never held while taking a.mu.
+func (f *authFlight) settle() {
+	f.smu.Lock()
+	free := !f.slotFreed && (f.flowEnded || f.abandoned) && f.inCallback == 0
+	if free {
+		f.slotFreed = true
+	}
+	f.smu.Unlock()
+	if !free {
+		return
+	}
+	f.a.mu.Lock()
+	if f.a.inflight == f {
+		f.a.inflight = nil
+	}
+	f.a.mu.Unlock()
+	close(f.slotFree)
+}
+
+// finishFlight releases the waiters of the flight once: the first call wins,
+// later results of an abandoned flow are dropped.
+func (a *transportAuth) finishFlight(flight *authFlight, result AuthResult, err error, fault *guard.Fault) bool {
+	a.mu.Lock()
+	if flight.finished {
+		a.mu.Unlock()
+		return false
+	}
+	flight.finished = true
+	flight.result, flight.err, flight.fault = result, err, fault
+	a.mu.Unlock()
+	close(flight.done)
+	return true
+}
+
+// authFlightBound bounds every shared OAuth flight: the flight is detached from
+// its callers and from Close, so the SDK ends it (a variable for the tests'
+// fake clock). A caller's http.Client.Timeout, when smaller, applies per
+// request as it always did.
+var authFlightBound = 5 * time.Minute
+
+// errAuthFlightBound is the cause of the flight context's deadline.
+var errAuthFlightBound = errors.New("mcp: OAuth authorization flight bound reached")
 
 // errAuthFlowPanicked is what requests waiting on a shared OAuth flow get when
 // the flow panicked in the request that ran it.

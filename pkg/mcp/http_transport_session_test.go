@@ -66,6 +66,7 @@ func (c *sessionSSEClient) lastRequest() *http.Request {
 // TestHTTPTransportCapturesAndEchoesSessionID mirrors TS HTTPTransport's
 // mcp-session-id capture/echo (hash 241a8c5): a session id returned on one
 // response is sent as a request header on the next request.
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should notify when the server changes the session id
 func TestHTTPTransportCapturesAndEchoesSessionID(t *testing.T) {
 	sse := &sessionSSEClient{issueSessionID: "session-abc"}
 	var changedTo []string
@@ -129,6 +130,7 @@ func TestHTTPTransportExpiresSessionIDOn404(t *testing.T) {
 // TestHTTPTransportTerminatesSessionOnClose mirrors TS HTTPTransport's
 // terminateSessionOnClose default (hash 241a8c5): Close sends a DELETE
 // carrying the session id.
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should DELETE to terminate session on close when session exists
 func TestHTTPTransportTerminatesSessionOnClose(t *testing.T) {
 	sse := &sessionSSEClient{}
 	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
@@ -153,6 +155,7 @@ func TestHTTPTransportTerminatesSessionOnClose(t *testing.T) {
 
 // TestHTTPTransportSkipsTerminateSessionOnCloseWhenDisabled verifies
 // TerminateSessionOnClose=false suppresses the DELETE.
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should not DELETE to terminate session on close when disabled
 func TestHTTPTransportSkipsTerminateSessionOnCloseWhenDisabled(t *testing.T) {
 	sse := &sessionSSEClient{}
 	disabled := false

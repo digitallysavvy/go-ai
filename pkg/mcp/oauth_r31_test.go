@@ -2,9 +2,10 @@ package mcp
 
 import (
 	"context"
-	"errors"
+	"net"
 	"net/http"
 	"sync/atomic"
+	"syscall"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func TestDiscoverOAuthProtectedResourceMetadataRetriesRootAfterTransportFailure(
 	var calls atomic.Int32
 	client := oauthTestClient(func(req *http.Request) (*http.Response, error) {
 		calls.Add(1)
-		return nil, errors.New("connection refused")
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
 	})
 	_, err := DiscoverOAuthProtectedResourceMetadata(context.Background(), "https://mcp.example.com", OAuthDiscoveryOptions{HTTPClient: client})
 	if err == nil {

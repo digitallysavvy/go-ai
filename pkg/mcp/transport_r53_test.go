@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -48,30 +49,36 @@ func TestHTTPTransportReconnectResumesFromEventIDAtFireTime(t *testing.T) {
 	}
 }
 
-// firstBlocksRoundTripper blocks the first request until its context ends and
-// passes later ones to next.
+// firstBlocksRoundTripper blocks the first request until release is closed or
+// its context ends and passes later ones to next.
 type firstBlocksRoundTripper struct {
 	calls   atomic.Int64
 	started chan struct{}
+	release chan struct{}
 	next    http.RoundTripper
 }
 
 func (f *firstBlocksRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
 	if f.calls.Add(1) == 1 {
 		close(f.started)
-		<-r.Context().Done()
-		return nil, r.Context().Err()
+		select {
+		case <-f.release:
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
 	}
 	return f.next.RoundTrip(r)
 }
 
 // TS authorizeOnce shares one auth() promise that no request's abort signal
 // cancels, so a request that joined the flow is not failed by another
-// request giving up. Go runs the shared flow under the first caller's ctx: a
-// caller still waiting when that ctx is canceled runs the flow again.
+// request giving up. Go runs the shared flow detached from the ctx of the
+// caller that started it: the leader leaves with its own ctx error, the flow
+// (its first request is held until after the leader left) completes, and the
+// follower that joined gets AUTHORIZED from the same flow.
 func TestTransportAuthJoinedCallerSurvivesLeaderCancel(t *testing.T) {
 	provider, oauthClient := refreshingAuthFixture(t)
-	rt := &firstBlocksRoundTripper{started: make(chan struct{}), next: oauthClient.Transport}
+	rt := &firstBlocksRoundTripper{started: make(chan struct{}), release: make(chan struct{}), next: oauthClient.Transport}
 	auth := newTransportAuth(provider, "https://auth.example.com/mcp", &http.Client{Transport: rt})
 
 	leaderCtx, cancelLeader := context.WithCancel(context.Background())
@@ -95,11 +102,14 @@ func TestTransportAuthJoinedCallerSurvivesLeaderCancel(t *testing.T) {
 		r, err := auth.authorizeOnce(context.Background(), nil, "")
 		follower <- outcome{r, err}
 	}()
-	time.Sleep(100 * time.Millisecond) // let the follower join the flight
-	cancelLeader()
-	if err := <-leaderErr; err == nil {
-		t.Fatal("leader: want its own cancellation")
+	if !waitFor(3*time.Second, func() bool { return countGoroutines("(*transportAuth).authorizeOnce") >= 2 }) {
+		t.Fatal("the follower never joined the flow")
 	}
+	cancelLeader()
+	if err := <-leaderErr; !errors.Is(err, context.Canceled) {
+		t.Fatalf("leader err = %v, want its own cancellation", err)
+	}
+	close(rt.release)
 	select {
 	case got := <-follower:
 		if got.err != nil || got.result != AuthResultAuthorized {

@@ -401,7 +401,7 @@ func NewHTTPTransport(config HTTPTransportConfig) *HTTPTransport {
 		receiveQueue:            make([]*MCPMessage, 0),
 		config:                  config.Config,
 		oauth:                   config.OAuth,
-		auth:                    newTransportAuth(config.AuthProvider, config.URL, config.AuthHTTPClient),
+		auth:                    newTransportAuth(config.AuthProvider, config.URL, config.AuthHTTPClient).withOnError(guardOnError(config.OnError)),
 		protocolVersion:         initialProtocolVersion,
 		sessionID:               config.InitialSessionID,
 		onSessionIDChange:       config.OnSessionIDChange,
@@ -1031,7 +1031,7 @@ func (t *HTTPTransport) send(ctx context.Context, message *MCPMessage, extraHead
 		}
 
 		if t.config.EnableLogging {
-			fmt.Printf("MCP HTTP Receive: %s\n", string(body))
+			fmt.Printf("MCP HTTP Receive: %s\n", inboundLogText(body))
 		}
 
 		messages, err := parseMCPHTTPJSONMessages(body)

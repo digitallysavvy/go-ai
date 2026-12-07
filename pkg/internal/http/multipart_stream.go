@@ -67,17 +67,33 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 
 	pr, pw := io.Pipe()
 	body := &multipartBody{pr: pr, parts: parts}
+	body.ctx, body.cancel = context.WithCancel(context.Background())
 
 	// A file part's Content is the caller's io.Reader (and io.Closer): its
 	// Read runs on this goroutine. A panic or runtime.Goexit there ends the
 	// body with that fault as the read error (the request fails with it), and the
 	// pipe closes in done, after the fault is known.
+	//
+	// A Read error is the caller's error value, and net/http formats and
+	// inspects the errors of a request body on its own goroutines (a fault of
+	// its Error method would end the process, a blocking one would hang the
+	// upload): the pipe gets an SDK error that carries the text read through
+	// guard.ErrorText instead, bounded by the body's lifetime and transportReadBound.
 	var writeErr error
+	var readFailure contentReadFailure
 	guard.Go("multipart body writer", func() {
-		writeErr = writeMultipartParts(pw, boundary, parts)
+		writeErr = writeMultipartParts(pw, boundary, parts, &readFailure)
 	}, func(f *guard.Fault) {
 		if f != nil {
 			writeErr = f
+		} else if writeErr != nil && readFailure.set {
+			// the pipe is never held hostage by caller code: the text read ends
+			// at the body's Close or at transportReadBound, whichever is first
+			// (net/http closes the body only after its write loop, which waits
+			// for this pipe, returns)
+			rctx, cancel := context.WithTimeout(body.ctx, transportReadBound)
+			writeErr = &multipartReadError{cause: readFailure.err, text: guard.ErrorText(rctx, "multipart content read error", readFailure.err, multipartReadFallbackText)}
+			cancel()
 		}
 		// pw.CloseWithError(nil) is equivalent to pw.Close(): io.Pipe reports a
 		// nil error as io.EOF to the reader side.
@@ -98,6 +114,8 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 // way TS createMultipartBody.dispose does: the pipe is closed and every
 // closable file Content is released (a blocked Read is interrupted).
 type multipartBody struct {
+	ctx       context.Context // ends when the body is closed
+	cancel    context.CancelFunc
 	pr        *io.PipeReader
 	parts     []MultipartStreamPart
 	once      sync.Once
@@ -107,6 +125,7 @@ type multipartBody struct {
 func (b *multipartBody) Read(p []byte) (int, error) { return b.pr.Read(p) }
 
 func (b *multipartBody) Close() error {
+	b.cancel()
 	err := b.pr.Close()
 	b.releaseContents()
 	return err
@@ -138,7 +157,7 @@ func multipartHeaderValue(value string) string {
 	return escapeMultipartQuotes(value)
 }
 
-func writeMultipartParts(w io.Writer, boundary string, parts []MultipartStreamPart) error {
+func writeMultipartParts(w io.Writer, boundary string, parts []MultipartStreamPart, readFailure *contentReadFailure) error {
 	for _, part := range parts {
 		disposition := "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + multipartHeaderValue(part.Name) + "\""
 		if !part.IsFile {
@@ -155,7 +174,7 @@ func writeMultipartParts(w io.Writer, boundary string, parts []MultipartStreamPa
 				return err
 			}
 			if part.Content != nil {
-				if _, err := io.Copy(w, part.Content); err != nil {
+				if _, err := io.Copy(w, &trackedReader{r: part.Content, failure: readFailure}); err != nil {
 					return err
 				}
 			}
@@ -181,7 +200,7 @@ func writeMultipartParts(w io.Writer, boundary string, parts []MultipartStreamPa
 			return err
 		}
 		if part.Content != nil {
-			if _, err := io.Copy(w, part.Content); err != nil {
+			if _, err := io.Copy(w, &trackedReader{r: part.Content, failure: readFailure}); err != nil {
 				return err
 			}
 		}
@@ -208,3 +227,43 @@ func randomMultipartBoundary() (string, error) {
 	}
 	return "ai-sdk-multipart-" + hex.EncodeToString(buf), nil
 }
+
+// contentReadFailure records the error a file part's Content returned from
+// Read. It is written and read on the body's writer goroutine only.
+type contentReadFailure struct {
+	err error
+	set bool
+}
+
+// trackedReader remembers the first Read error that is not io.EOF.
+type trackedReader struct {
+	r       io.Reader
+	failure *contentReadFailure
+}
+
+func (t *trackedReader) Read(p []byte) (int, error) {
+	n, err := t.r.Read(p)
+	if err != nil && err != io.EOF && !t.failure.set {
+		t.failure.err, t.failure.set = err, true
+	}
+	return n, err
+}
+
+// multipartReadFallbackText is the text of a Content read error whose Error
+// method faulted or did not return in time.
+const multipartReadFallbackText = "the file content could not be read"
+
+// multipartReadError is the SDK error a failed Content read leaves in the
+// pipe: the text of the caller's error, read once, without the error itself
+// (no method of the caller's value runs on net/http's goroutines).
+//
+// The caller's error is kept in cause and is NOT reachable through Unwrap, Is
+// or As (net/http walks the chain on its own goroutines): transportErrorFor
+// adds it to the chain of the error it returns to the caller, who runs its
+// methods on its own goroutine.
+type multipartReadError struct {
+	text  string
+	cause error
+}
+
+func (e *multipartReadError) Error() string { return e.text }

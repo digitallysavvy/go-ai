@@ -67,6 +67,7 @@ func (c *sseRecordingClient) firstPost() (*http.Request, string) {
 	return c.postReqs[0], c.postBodies[0]
 }
 
+// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should establish connection and receive endpoint
 func TestSSETransportEstablishesEndpointAndSendsHeaders(t *testing.T) {
 	reader, writer := io.Pipe()
 	defer writer.Close() //nolint:errcheck
@@ -127,6 +128,7 @@ func TestSSETransportEstablishesEndpointAndSendsHeaders(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should handle JSON-RPC messages without explicit event field
 func TestSSETransportReceivesMessageWithoutExplicitEvent(t *testing.T) {
 	reader, writer := io.Pipe()
 	defer writer.Close() //nolint:errcheck
@@ -203,6 +205,7 @@ func TestSSETransportRejectsCrossOriginEndpoint(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should ignore endpoint events after connecting
 func TestSSETransportIgnoresEndpointEventsAfterConnecting(t *testing.T) {
 	reader, writer := io.Pipe()
 	defer writer.Close() //nolint:errcheck
@@ -271,6 +274,7 @@ func TestSSETransportPostErrorReturnsMCPClientErrorAndStaysConnected(t *testing.
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > protocol version downgrade > should use negotiated protocolVersion in POST headers after it is set
 func TestSSETransportUsesNegotiatedProtocolVersionInPost(t *testing.T) {
 	reader, writer := io.Pipe()
 	defer writer.Close() //nolint:errcheck

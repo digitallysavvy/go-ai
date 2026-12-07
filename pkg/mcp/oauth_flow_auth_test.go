@@ -488,6 +488,7 @@ func TestAuthRefreshesExistingTokens(t *testing.T) {
 // retry-once semantics (hash 7fc2bc1): a dynamically registered client is
 // invalidated and re-registered after invalid_client, then the flow
 // succeeds.
+// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > re-registers a dynamically registered client when token refresh returns invalid_client
 func TestAuthRetriesOnceForDynamicClientAfterInvalidClient(t *testing.T) {
 	provider := newFakeOAuthProvider()
 	provider.clientInfo = &OAuthClientInformation{ClientID: "stale-dcr-client"}

@@ -87,7 +87,7 @@ pkg/harness/sandbox/vercel.RemoteProcess	cancelLogs,exited,logsDone	pkg/harness/
 pkg/harness/sandbox/vercel.commandStdin	closed	pkg/harness/sandbox/vercel:TestR116Sweep2bVercelStdinExits	no defect	
 pkg/harness/sandbox/vercel.sandboxProcessAdapter	stopKillOnCancel	pkg/harness/sandbox/vercel:TestR116Sweep2bVercelRemoteProcessExits	no defect	
 pkg/harness/sandbox/vercel.streamBuffer	done	pkg/harness/sandbox/vercel:TestR116Sweep2bVercelRemoteProcessExits	by design unbounded (TS enqueue)	
-pkg/internal/http.multipartBody	()Close	pkg/internal/http:TestR116SL3QMultipartBodyExits	2 variants x 12 cells, no defect
+pkg/internal/http.multipartBody	cancel	pkg/internal/http:TestR116SL3QMultipartBodyExits	2 variants x 12 cells, no defect
 pkg/internal/third_party/qjs.Pool	setupFuncs	skip:vendored, no repo caller, no goroutine or waiter (read)	
 pkg/internal/wslifecycle.Source	cancel	skip:test fixture (the caller source of the lifecycle cells)	
 pkg/internal/wslifecycle.env	cancel,done	skip:test fixture	
@@ -95,10 +95,10 @@ pkg/mcp.HTTPTransport	refreshCanceled,refreshCh,sseClosing,sseConnCancel,sseLife
 pkg/mcp.MCPClient	cancel,connLost,pending	pkg/mcp:TestR116SweepLifecycleMCPClient,pkg/mcp:TestR116SweepLifecycleMCPConnectFailures	12 + 4 cells; DEFECT FIXED: a panicking elicitation handler or OnError ended the process
 pkg/mcp.SSETransport	cancel,refreshCanceled,refreshCh	pkg/mcp:TestR116SweepLifecycleMCPSSE	5 cells
 pkg/mcp.StdioTransport	connected,writeSemCh	pkg/mcp:TestR116SweepLifecycle3StdioScan,pkg/mcp:TestR116SweepLifecycle3StdioOnErrorGoexit,pkg/mcp:TestR116SweepLifecycle2aStdioReceiveCtx	DEFECT FIXED: two Receive waiters, only one woken at Close / peer exit (hang)
-pkg/mcp.authFlight	canceled,done	skip:read: runFlight always releases the flight, also on panic (errAuthFlowPanicked); waiters woken after the flight is cleared	
+pkg/mcp.authFlight	done,finished,slotFree	skip:read: startFlight always releases the flight, also on panic or Goexit (errAuthFlowPanicked); waiters woken after the flight is cleared (TestTransportAuthFlowGoexitIsReleased)	
 pkg/mcp.bgTracker	changed,running	pkg/mcp:TestR116SweepLifecycleMCPHTTP	Close waits for the tracker in every HTTP cell
 pkg/mcp.stdioRead	done	pkg/mcp:TestR116SweepLifecycle3StdioScan	one in-flight read shared by every Receive waiter; DEFECT FIXED with StdioTransport
-pkg/mcp.transportAuth	inflight	skip:read: see authFlight	
+pkg/mcp.transportAuth	inflight	skip:read: see authFlight; a flight outliving Close ends by itself (TestTransportAuthFlightOutlivingCloseEndsByItself)	
 pkg/middleware.simulatedStream	closed	pkg/middleware:TestR116SL3QSimulatedStreamEveryPosition	memory replay, no defect
 pkg/policy.OPAApproval	variants	skip:derived-approval cache under mu, no goroutine, no waiter	read: derived-approval cache under mu, no goroutine, no waiter
 pkg/policy.opaState	responses	skip:per-approval evaluation history, no goroutine, no waiter	read: per-approval evaluation history, no goroutine, no waiter
@@ -166,3 +166,4 @@ pkg/internal/guard.core	quit,started,turn	pkg/internal/guard:TestGuardWorkerOrde
 pkg/mcp.requestCall	replied	pkg/mcp:TestR119providersMCPRequestAnsweredBeforeOnError,pkg/mcp:TestR118transportServerRequestPanicCells	the server request is answered once before OnError after a fault of the handler (round 120: the state of one request, formerly a local of handleRequest)
 pkg/providerutils/websocket/wstest.faultyAudio	()Cancel	skip:test double	test double (CancelFaults: counts the Cancel calls of one stream, then faults)
 pkg/providerutils/websocket/wstest.faultyText	()Cancel	skip:test double	test double (CancelFaults: counts the Cancel calls of one stream, then faults)
+pkg/mcp.authFlightState	abandoned,flowEnded	pkg/mcp:TestTransportAuthCallbackRunningAtTheBoundHoldsTheSlot,TestTransportAuthNeverReturningCallbackDoesNotPileUp,TestTransportAuthCallbackFaultFreesTheSlot	state of a flight (abandoned / callbacks running / flow ended / slot freed): the slot is freed by the last exit of an abandoned flight, never while a callback runs
