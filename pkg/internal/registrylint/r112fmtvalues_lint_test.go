@@ -169,19 +169,23 @@ func fmtvaluesCycleguardFormat(call *ast.CallExpr) (string, bool) {
 	return "", false
 }
 
+// fmtvaluesFromRecovered reports e as recover(), a name in t (v := r, var v = r)
+// or a type assertion on one (e, ok := r.(error)).
+func fmtvaluesFromRecovered(e ast.Expr, t map[string]bool) bool {
+	if ta, ok := e.(*ast.TypeAssertExpr); ok {
+		e = ta.X
+	}
+	if id, ok := e.(*ast.Ident); ok {
+		return t[id.Name]
+	}
+	return fmtvaluesIsRecover(e)
+}
+
 // fmtvaluesRecovered returns the names in fd assigned from recover(), from such
 // a name (v := r) or from a type assertion on one (e, ok := r.(error)).
 func fmtvaluesRecovered(fd *ast.FuncDecl) map[string]bool {
 	t := map[string]bool{}
-	derived := func(e ast.Expr) bool {
-		if ta, ok := e.(*ast.TypeAssertExpr); ok {
-			e = ta.X
-		}
-		if id, ok := e.(*ast.Ident); ok {
-			return t[id.Name]
-		}
-		return fmtvaluesIsRecover(e)
-	}
+	derived := func(e ast.Expr) bool { return fmtvaluesFromRecovered(e, t) }
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.AssignStmt:
@@ -199,7 +203,7 @@ func fmtvaluesRecovered(fd *ast.FuncDecl) map[string]bool {
 			}
 		case *ast.ValueSpec:
 			for i, r := range x.Values {
-				if fmtvaluesIsRecover(r) && i < len(x.Names) {
+				if derived(r) && i < len(x.Names) {
 					t[x.Names[i].Name] = true
 				}
 			}
@@ -245,6 +249,7 @@ func fmtvaluesIsRecover(e ast.Expr) bool {
 // value of interface type or a recovered value.
 func fmtvaluesTaint(fd *ast.FuncDecl) map[string]bool {
 	t := map[string]bool{}
+	rec := map[string]bool{} // names that hold the recovered value (or a type assertion of it)
 	addFields := func(fl *ast.FieldList) {
 		if fl == nil {
 			return
@@ -266,10 +271,17 @@ func fmtvaluesTaint(fd *ast.FuncDecl) map[string]bool {
 			addFields(x.Type.Results)
 		case *ast.AssignStmt:
 			for i, r := range x.Rhs {
-				if fmtvaluesIsRecover(r) && i < len(x.Lhs) {
+				if fmtvaluesFromRecovered(r, rec) && i < len(x.Lhs) {
 					if id, ok := x.Lhs[i].(*ast.Ident); ok {
 						t[id.Name] = true
+						rec[id.Name] = true
 					}
+				}
+			}
+			if len(x.Rhs) == 1 && len(x.Lhs) == 2 && fmtvaluesFromRecovered(x.Rhs[0], rec) {
+				if id, ok := x.Lhs[0].(*ast.Ident); ok { // e, ok := r.(error)
+					t[id.Name] = true
+					rec[id.Name] = true
 				}
 			}
 			if x.Tok == token.DEFINE && len(x.Rhs) == 1 && len(x.Lhs) == 2 {
@@ -295,8 +307,9 @@ func fmtvaluesTaint(fd *ast.FuncDecl) map[string]bool {
 				}
 			}
 			for i, r := range x.Values {
-				if fmtvaluesIsRecover(r) && i < len(x.Names) {
+				if fmtvaluesFromRecovered(r, rec) && i < len(x.Names) {
 					t[x.Names[i].Name] = true
+					rec[x.Names[i].Name] = true
 				}
 			}
 		case *ast.RangeStmt:
@@ -695,6 +708,22 @@ func m() string {
 	r := recover()
 	return cycleguard.PanicText(r)
 }
+func n3() string {
+	r := recover()
+	v := r
+	return fmt.Sprint(v)
+}
+func n4() string {
+	r := recover()
+	e, ok := r.(error)
+	_ = ok
+	return fmt.Sprint(e)
+}
+func n5() string {
+	r := recover()
+	var v = r
+	return cycleguard.Sprint(v)
+}
 func n1() string {
 	r := recover()
 	v := r
@@ -718,7 +747,7 @@ func j(v any) { switch x := v.(type) { case string: _ = fmt.Sprint(x) } }
 	for _, s := range fmtvaluesFile(fset, f, "p.go", fmtvaluesAnyFields([]*ast.File{f})) {
 		got[s.fn] = s.operand
 	}
-	want := map[string]string{"E.Error": "e.V", "a": "r", "b": "v", "c": "m[...]", "d": "x", "e": "args...", "g": "recover()", "k": "recover()", "k2": "r", "n1": "v", "n2": "e"}
+	want := map[string]string{"E.Error": "e.V", "a": "r", "b": "v", "c": "m[...]", "d": "x", "e": "args...", "g": "recover()", "k": "recover()", "k2": "r", "n1": "v", "n2": "e", "n3": "v", "n4": "e", "n5": "v"}
 	for fn, op := range want {
 		if got[fn] != op {
 			t.Errorf("function %s: scanner reported operand %q, want %q", fn, got[fn], op)
