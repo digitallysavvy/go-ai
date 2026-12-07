@@ -179,10 +179,10 @@ func extractMistralProviderOptions(opts *provider.GenerateOptions) (mistralProvi
 	if value, ok := mistralOpts["safePrompt"].(bool); ok {
 		result.SafePrompt = &value
 	}
-	if value, ok := mistralOpts["documentImageLimit"].(float64); ok {
+	if value, ok := providerutils.CoerceFloat64(mistralOpts["documentImageLimit"]); ok {
 		result.DocumentImageLimit = &value
 	}
-	if value, ok := mistralOpts["documentPageLimit"].(float64); ok {
+	if value, ok := providerutils.CoerceFloat64(mistralOpts["documentPageLimit"]); ok {
 		result.DocumentPageLimit = &value
 	}
 	if value, ok := mistralOpts["parallelToolCalls"].(bool); ok {

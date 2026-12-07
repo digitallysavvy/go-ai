@@ -222,7 +222,7 @@ func extractMistralTranscriptionOptions(opts *provider.TranscriptionOptions) (*m
 	if v, ok := m["language"].(string); ok {
 		result.Language = v
 	}
-	if v, ok := m["temperature"].(float64); ok {
+	if v, ok := providerutils.CoerceFloat64(m["temperature"]); ok {
 		result.Temperature = &v
 	}
 	if items, ok := m["timestampGranularities"].([]interface{}); ok {

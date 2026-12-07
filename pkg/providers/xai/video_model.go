@@ -1110,11 +1110,10 @@ func publicURLObjectExpiresAfter(publicURL interface{}) (expiresAfter *int, ok b
 		if !present {
 			return nil, true
 		}
-		f, isFloat := raw.(float64)
-		if !isFloat {
+		i, ok := providerutils.CoerceInt(raw)
+		if !ok {
 			return nil, true
 		}
-		i := int(f)
 		return &i, true
 	case *XAIVideoPublicURLOptions:
 		return v.ExpiresAfter, true

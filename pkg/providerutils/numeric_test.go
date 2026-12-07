@@ -137,3 +137,40 @@ func TestCoerceInt_JSONRoundTrip(t *testing.T) {
 		t.Fatalf("CoerceInt(pollTimeoutMs) = (%d, %v), want (222, true)", timeout, ok)
 	}
 }
+
+func TestCoerceInt64(t *testing.T) {
+	if got, ok := CoerceInt64(int(42)); !ok || got != 42 {
+		t.Fatalf("CoerceInt64(int(42)) = (%d, %v)", got, ok)
+	}
+	if got, ok := CoerceInt64(int64(1 << 40)); !ok || got != 1<<40 {
+		t.Fatalf("CoerceInt64(int64) = (%d, %v)", got, ok)
+	}
+	if got, ok := CoerceInt64(float64(3600)); !ok || got != 3600 {
+		t.Fatalf("CoerceInt64(float64(3600)) = (%d, %v)", got, ok)
+	}
+	if got, ok := CoerceInt64(json.Number("9000")); !ok || got != 9000 {
+		t.Fatalf("CoerceInt64(json.Number) = (%d, %v)", got, ok)
+	}
+	for _, bad := range []interface{}{float64(1.5), math.NaN(), math.Inf(1), uint64(math.MaxUint64), "42", nil} {
+		if got, ok := CoerceInt64(bad); ok {
+			t.Fatalf("CoerceInt64(%v) = (%d, true), want false", bad, got)
+		}
+	}
+}
+
+func TestCoerceFloat64(t *testing.T) {
+	if got, ok := CoerceFloat64(int(1)); !ok || got != 1 {
+		t.Fatalf("CoerceFloat64(int(1)) = (%v, %v)", got, ok)
+	}
+	if got, ok := CoerceFloat64(float64(0.5)); !ok || got != 0.5 {
+		t.Fatalf("CoerceFloat64(float64(0.5)) = (%v, %v)", got, ok)
+	}
+	if got, ok := CoerceFloat64(json.Number("0.25")); !ok || got != 0.25 {
+		t.Fatalf("CoerceFloat64(json.Number) = (%v, %v)", got, ok)
+	}
+	for _, bad := range []interface{}{math.NaN(), math.Inf(1), math.Inf(-1), "0.5", nil, true} {
+		if got, ok := CoerceFloat64(bad); ok {
+			t.Fatalf("CoerceFloat64(%v) = (%v, true), want false", bad, got)
+		}
+	}
+}
