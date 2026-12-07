@@ -41,11 +41,11 @@ func (f *FilesAPI) UploadFile(ctx context.Context, opts types.UploadFileOptions)
 		if v, ok := google["displayName"].(string); ok {
 			displayName = v
 		}
-		if v, ok := google["pollIntervalMs"].(float64); ok && v > 0 {
-			pollIntervalMs = int64(v)
+		if v, ok := providerutils.CoerceInt64(google["pollIntervalMs"]); ok && v > 0 {
+			pollIntervalMs = v
 		}
-		if v, ok := google["pollTimeoutMs"].(float64); ok && v > 0 {
-			pollTimeoutMs = int64(v)
+		if v, ok := providerutils.CoerceInt64(google["pollTimeoutMs"]); ok && v > 0 {
+			pollTimeoutMs = v
 		}
 	}
 

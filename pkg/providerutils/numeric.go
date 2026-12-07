@@ -89,6 +89,61 @@ func CoerceInt(v interface{}) (int, bool) {
 // represented exactly: NaN, +/-Inf, a non-integral value (e.g. 1.5), or a
 // magnitude that overflows int.
 func floatToInt(f float64) (int, bool) {
+	n, ok := floatToInt64(f)
+	if !ok || n < math.MinInt || n > math.MaxInt {
+		return 0, false
+	}
+	return int(n), true
+}
+
+// CoerceInt64 extracts an int64 from a provider-options value of unknown
+// numeric type, with the same exactness and overflow checks as CoerceInt.
+func CoerceInt64(v interface{}) (int64, bool) {
+	switch n := v.(type) {
+	case int:
+		return int64(n), true
+	case int8:
+		return int64(n), true
+	case int16:
+		return int64(n), true
+	case int32:
+		return int64(n), true
+	case int64:
+		return n, true
+	case uint:
+		if uint64(n) > math.MaxInt64 {
+			return 0, false
+		}
+		return int64(n), true
+	case uint8:
+		return int64(n), true
+	case uint16:
+		return int64(n), true
+	case uint32:
+		return int64(n), true
+	case uint64:
+		if n > math.MaxInt64 {
+			return 0, false
+		}
+		return int64(n), true
+	case float32:
+		return floatToInt64(float64(n))
+	case float64:
+		return floatToInt64(n)
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return i, true
+		}
+		if f, err := n.Float64(); err == nil {
+			return floatToInt64(f)
+		}
+		return 0, false
+	default:
+		return 0, false
+	}
+}
+
+func floatToInt64(f float64) (int64, bool) {
 	if math.IsNaN(f) || math.IsInf(f, 0) {
 		return 0, false
 	}
@@ -98,5 +153,52 @@ func floatToInt(f float64) (int, bool) {
 	if f < -maxIntMagnitude || f >= maxIntMagnitude {
 		return 0, false
 	}
-	return int(f), true
+	return int64(f), true
+}
+
+// CoerceFloat64 extracts a finite float64 from a provider-options value of
+// unknown numeric type, returning (0, false) for non-numeric values, NaN, or
+// +/-Inf.
+func CoerceFloat64(v interface{}) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, false
+		}
+		return n, true
+	case float32:
+		f := float64(n)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
+	case int:
+		return float64(n), true
+	case int8:
+		return float64(n), true
+	case int16:
+		return float64(n), true
+	case int32:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case uint:
+		return float64(n), true
+	case uint8:
+		return float64(n), true
+	case uint16:
+		return float64(n), true
+	case uint32:
+		return float64(n), true
+	case uint64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
+	default:
+		return 0, false
+	}
 }

@@ -2,9 +2,9 @@ package perplexity
 
 import (
 	"fmt"
-	"math"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // This file mirrors TS perplexity-language-model-options.ts: the Agent API's
@@ -211,11 +211,10 @@ func perplexityAgentPositiveIntField(raw map[string]interface{}, field string) (
 	if !ok || v == nil {
 		return nil, nil
 	}
-	f, ok := v.(float64)
-	if !ok || f != math.Trunc(f) || f <= 0 {
+	n, ok := providerutils.CoerceInt64(v)
+	if !ok || n <= 0 {
 		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a positive integer, got %v", v))
 	}
-	n := int64(f)
 	return &n, nil
 }
 
@@ -224,11 +223,10 @@ func perplexityAgentNonnegativeIntField(raw map[string]interface{}, field string
 	if !ok || v == nil {
 		return nil, nil
 	}
-	f, ok := v.(float64)
-	if !ok || f != math.Trunc(f) || f < 0 {
+	n, ok := providerutils.CoerceInt64(v)
+	if !ok || n < 0 {
 		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a nonnegative integer, got %v", v))
 	}
-	n := int64(f)
 	return &n, nil
 }
 

@@ -304,11 +304,10 @@ func parseOpenAIFilesOptions(providerOptions map[string]interface{}) (openAIFile
 		out.purpose = s
 	}
 	if v, ok := openaiOpts["expiresAfter"]; ok && v != nil {
-		n, ok := v.(float64)
+		seconds, ok := providerutils.CoerceInt64(v)
 		if !ok {
 			return out, fmt.Errorf("providerOptions.openai.expiresAfter must be a number")
 		}
-		seconds := int64(n)
 		out.expiresAfter = &seconds
 	}
 	return out, nil

@@ -79,10 +79,7 @@ func parseMoonshotModelOptions(opts map[string]interface{}) (moonshotModelOption
 		result.Logprobs = v
 	}
 	if v, ok := opts["topLogprobs"]; ok && v != nil {
-		if f, isFloat := v.(float64); isFloat && f != float64(int(f)) {
-			return result, invalidMoonshotProviderOptions(nil)
-		}
-		n, ok := providerutils.OpenAICompatibleIntOption(opts, "topLogprobs")
+		n, ok := providerutils.CoerceInt(v)
 		if !ok || n < 0 || n > 20 {
 			return result, invalidMoonshotProviderOptions(nil)
 		}

@@ -346,8 +346,8 @@ func validateOpenAISingleModel(requests []provider.BatchV4Request) error {
 func openaiBatchInputFileExpiresAfter(providerOptions map[string]interface{}) int {
 	for _, key := range []string{"openai", "azure"} {
 		if opts, ok := providerOptions[key].(map[string]interface{}); ok {
-			if v, ok := opts["inputFileExpiresAfter"].(float64); ok {
-				return int(v)
+			if v, ok := providerutils.CoerceInt(opts["inputFileExpiresAfter"]); ok {
+				return v
 			}
 		}
 	}

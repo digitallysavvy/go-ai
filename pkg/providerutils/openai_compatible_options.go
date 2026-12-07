@@ -82,31 +82,8 @@ func OpenAICompatibleBoolOption(options map[string]interface{}, keys ...string) 
 
 func OpenAICompatibleIntOption(options map[string]interface{}, keys ...string) (int, bool) {
 	for _, key := range keys {
-		switch value := options[key].(type) {
-		case int:
+		if value, ok := CoerceInt(options[key]); ok {
 			return value, true
-		case int8:
-			return int(value), true
-		case int16:
-			return int(value), true
-		case int32:
-			return int(value), true
-		case int64:
-			return int(value), true
-		case uint:
-			return int(value), true
-		case uint8:
-			return int(value), true
-		case uint16:
-			return int(value), true
-		case uint32:
-			return int(value), true
-		case uint64:
-			return int(value), true
-		case float64:
-			return int(value), true
-		case float32:
-			return int(value), true
 		}
 	}
 	return 0, false
