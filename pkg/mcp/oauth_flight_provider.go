@@ -131,7 +131,14 @@ func (p *flightProvider) ClientInformation(ctx context.Context) (*OAuthClientInf
 
 // providerCap is p.(T) for the capability interfaces of the provider: for the
 // flight's provider it asks the raw provider and returns the wrapped capability
-// (nil, false when the provider does not have it, as before).
+// (nil, false when the provider does not have it, as before). THE optional-
+// capability skip lives here: a provider that lacks a capability (invalidation,
+// state, validators, stores, client authentication) has no rule configured, the
+// flow skips that step exactly as the former p.(T) assertions did (TS parity: an
+// optional method); a capability that exists is wrapped and called and its
+// errors are returned; an interface not listed below is refused, never handed
+// raw to the flow. (The fail-open lint does not see generic assertions, so no
+// failopen.tsv row can describe this site.)
 func providerCap[T any](p OAuthClientProvider) (T, bool) {
 	var zero T
 	fp, ok := p.(*flightProvider)

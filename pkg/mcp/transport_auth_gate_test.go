@@ -628,3 +628,38 @@ func (r *recordingProvider) ValidateResourceURL(context.Context, string, string)
 	r.note()
 	return "", nil
 }
+
+// A panic in a provider callback of a flight whose waiters were already
+// released at the bound is reported through the transport's OnError (once): no
+// request gets it any more.
+func TestTransportAuthAbandonedFlightPanicIsReportedToOnError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newAuthFlightEnv()
+		e.ignoreCtx = true
+		close(e.gate)
+		g := newGateEnv(e)
+		g.blockSave = 1
+		g.onSave = func(context.Context) error { panic("callback panic after the bound") }
+		var mu sync.Mutex
+		var reported []error
+		e.ta.withOnError(func(err error) {
+			mu.Lock()
+			reported = append(reported, err)
+			mu.Unlock()
+		})
+		first := make(chan authFlightOutcome, 1)
+		e.join(t.Context(), first)
+		synctest.Wait()
+		<-g.entered
+		time.Sleep(authFlightBound + time.Minute)
+		synctest.Wait()
+		<-first
+		close(g.release) // the callback now panics
+		synctest.Wait()
+		mu.Lock()
+		defer mu.Unlock()
+		if len(reported) != 1 || !strings.Contains(reported[0].Error(), "callback panic after the bound") {
+			t.Fatalf("OnError got %v, want the callback's panic once", reported)
+		}
+	})
+}

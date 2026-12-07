@@ -39,6 +39,10 @@ type transportAuth struct {
 
 	mu       sync.Mutex
 	inflight *authFlight
+	// onError receives what no request can see any more: the fault of a
+	// provider callback of a flight that already released its waiters (the
+	// transport's OnError, through its guarded path). May be nil.
+	onError func(error)
 }
 
 type authFlight struct {
@@ -60,6 +64,14 @@ func newTransportAuth(provider OAuthClientProvider, serverURL string, httpClient
 		return nil
 	}
 	return &transportAuth{provider: provider, serverURL: serverURL, httpClient: httpClient}
+}
+
+// withOnError sets the report path of faults nobody waits for (nil-safe).
+func (a *transportAuth) withOnError(f func(error)) *transportAuth {
+	if a != nil {
+		a.onError = f
+	}
+	return a
 }
 
 func (a *transportAuth) enabled() bool { return a != nil }
@@ -187,7 +199,11 @@ func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, res
 		flight.endFlow()
 		switch {
 		case f != nil:
-			a.finishFlight(flight, "", errAuthFlowPanicked, f)
+			if !a.finishFlight(flight, "", errAuthFlowPanicked, f) && a.onError != nil {
+				// the waiters were released at the bound: nobody gets the
+				// fault as a request error, so it is reported to OnError
+				a.onError(NewMCPClientError(0, "OAuth authorization abandoned at the flight bound: "+f.Error(), f))
+			}
 		case err != nil && errors.Is(context.Cause(flowCtx), errAuthFlightBound):
 			// the SDK's bound ended the flight: a timeout, not an
 			// authorization failure
@@ -260,16 +276,17 @@ func (f *authFlight) settle() {
 
 // finishFlight releases the waiters of the flight once: the first call wins,
 // later results of an abandoned flow are dropped.
-func (a *transportAuth) finishFlight(flight *authFlight, result AuthResult, err error, fault *guard.Fault) {
+func (a *transportAuth) finishFlight(flight *authFlight, result AuthResult, err error, fault *guard.Fault) bool {
 	a.mu.Lock()
 	if flight.finished {
 		a.mu.Unlock()
-		return
+		return false
 	}
 	flight.finished = true
 	flight.result, flight.err, flight.fault = result, err, fault
 	a.mu.Unlock()
 	close(flight.done)
+	return true
 }
 
 // authFlightBound bounds every shared OAuth flight: the flight is detached from
