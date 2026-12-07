@@ -995,7 +995,7 @@ func (s *deepseekResponsesStream) typeError(raw map[string]interface{}, key, for
 	if v, ok := raw[key]; ok && v == nil {
 		what = "null"
 	}
-	s.err = fmt.Errorf(format, what) //nolint:staticcheck // ST1005: TypeError text from TS
+	s.err = fmt.Errorf(format, what)
 }
 
 // itemTypeError is TS getItemId's `'id' in item` on an item that is not an
@@ -1010,7 +1010,7 @@ func (s *deepseekResponsesStream) itemTypeError(raw map[string]interface{}) bool
 	if ok {
 		what = providerutils.JSString(v)
 	}
-	s.err = errors.New("Cannot use 'in' operator to search for 'id' in " + what) //nolint:staticcheck // ST1005: TypeError text from TS
+	s.err = errors.New("Cannot use 'in' operator to search for 'id' in " + what)
 	return true
 }
 

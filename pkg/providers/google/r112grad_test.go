@@ -31,7 +31,7 @@ func TestR112GradSpeechTranslationFactories(t *testing.T) {
 	p := New(Config{APIKey: "test-api-key"})
 	for name, factory := range map[string]func(string) (provider.SpeechTranslationModel, error){
 		"SpeechTranslation": p.SpeechTranslation,
-		"Translation":       p.Translation, //nolint:staticcheck // deprecated factory must keep working
+		"Translation":       p.Translation,
 	} {
 		m, err := factory("gemini-3.5-live-translate-preview")
 		if err != nil {

@@ -118,8 +118,8 @@ func TestR82integStructSchemaGoMapping(t *testing.T) {
 		Color    string          `json:"color" validate:"oneof='light red' blue"`
 		Level    int32           `json:"level" validate:"oneof=1 2 3"`
 		NoTag    bool
-		Fn       func()            `json:"fn"`
-		private  string            //nolint:unused // exercises the unexported skip
+		Fn       func() `json:"fn"`
+		private  string
 		Children []*r82integNode   `json:"children" validate:"required"`
 		Ptr      *int              `json:"ptr" validate:"required"`
 		Labels   map[string]string `json:"labels,omitempty" validate:"max=3"`

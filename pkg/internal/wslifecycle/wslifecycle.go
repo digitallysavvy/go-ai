@@ -202,7 +202,7 @@ func newPeer(t *testing.T, opts Options, httpStatus int, noReply bool, s script)
 			http.Error(w, "refused", httpStatus)
 			return
 		}
-		h := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")) //nolint:gosec
+		h := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")) //nolint:gosec // RFC 6455 requires SHA-1 for Sec-WebSocket-Accept
 		conn, rw, err := w.(http.Hijacker).Hijack()
 		if err != nil {
 			return
@@ -419,7 +419,7 @@ func cells(opts Options) []cell {
 			maybeAccepted(e.peer)
 			// The consumer never reads. The peer is gone; Close must still
 			// release everything.
-			time.Sleep(0) //nolint:staticcheck
+			time.Sleep(0)
 			Within(t, "Close", func() { _ = e.st.Close() })
 		}},
 		{name: "client/close-twice-and-concurrent", kind: "client", src: "idle", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) { drain(rw) }), act: func(t *testing.T, e *env) {

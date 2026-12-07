@@ -578,7 +578,7 @@ func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm tool
 		if part.FunctionCall != nil && jsonResponseToolName != "" && part.FunctionCall.Name == jsonResponseToolName {
 			tc := types.TextContent{Text: completeCallArgsJSON(part.FunctionCall)}
 			if part.ThoughtSignature != "" {
-				tc.ProviderMetadata, _ = jsonstr.Marshal(m.cfg.wrapProviderMetadata(map[string]interface{}{ //nolint:errcheck
+				tc.ProviderMetadata, _ = jsonstr.Marshal(m.cfg.wrapProviderMetadata(map[string]interface{}{
 					"thoughtSignature": part.ThoughtSignature,
 				}))
 			}

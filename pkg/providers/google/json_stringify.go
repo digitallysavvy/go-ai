@@ -13,6 +13,6 @@ func jsonStringify(v interface{}) string {
 	if s, err := prompt.JSONStringify(v); err == nil {
 		return s
 	}
-	b, _ := jsonstr.StdMarshalRecovering(v) //nolint:errcheck // fallback for unencodable values
+	b, _ := jsonstr.StdMarshalRecovering(v)
 	return string(b)
 }

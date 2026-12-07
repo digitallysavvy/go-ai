@@ -35,11 +35,11 @@ func TestR116revpolicyCodemodeToolSettings(t *testing.T) {
 		{"needs-literal-true", needs(true), "user"}, {"needs-literal-false", needs(false), "run"},
 		{"needs-named-true", types.ToolNeedsApprovalFunc(needs(true)), "user"},
 		{"legacy-literal-true", legacy(true), "user"}, {"legacy-literal-false", legacy(false), "run"},
-		{"legacy-named-true", types.NeedsApprovalFunc(legacy(true)), "user"}, //nolint:staticcheck
+		{"legacy-named-true", types.NeedsApprovalFunc(legacy(true)), "user"}, //nolint:staticcheck // testing deprecated NeedsApprovalFunc compatibility
 		{"panic-named", types.ToolNeedsApprovalFunc(func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool { panic("x") }), "denied"},
 		{"panic-literal", func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool { panic("x") }, "denied"},
 		{"typed-nil-needs", types.ToolNeedsApprovalFunc(nil), "denied"},
-		{"typed-nil-legacy", types.NeedsApprovalFunc(nil), "denied"}, //nolint:staticcheck
+		{"typed-nil-legacy", types.NeedsApprovalFunc(nil), "denied"}, //nolint:staticcheck // testing deprecated NeedsApprovalFunc compatibility
 		{"typed-nil-needs-literal", (func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool)(nil), "denied"},
 		{"typed-nil-legacy-literal", (func(context.Context, map[string]interface{}) bool)(nil), "denied"},
 		{"user-named", r116rpNeedsFn(needs(false)), "err"},

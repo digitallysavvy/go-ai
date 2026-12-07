@@ -573,7 +573,7 @@ func TestR116Sweep2bStreamTextIteratorExits(t *testing.T) {
 			_ = z.Close()
 		})
 		var n *StreamTextIterator
-		if _, err := n.Next(nil); err != io.EOF { //nolint:staticcheck
+		if _, err := n.Next(nil); err != io.EOF { //nolint:staticcheck // intentionally testing nil context handling
 			t.Errorf("nil Next = %v", err)
 		}
 	})

@@ -35,7 +35,7 @@ func TestGuardVerifyWorkerCloseBeforeSubmit(t *testing.T) {
 			"Do":          w.Do(fn),
 			"DoCtx":       w.DoCtx(context.Background(), fn),
 			"DoCtx(nil)":  w.DoCtx(nil, fn),        //nolint:staticcheck // nil ctx is documented
-			"DoUntil":     w.DoUntil(nil, nil, fn), //nolint:staticcheck
+			"DoUntil":     w.DoUntil(nil, nil, fn), //nolint:staticcheck // intentionally testing nil context handling
 			"DoUntil+ctx": w.DoUntil(context.Background(), make(chan struct{}), fn),
 		} {
 			if !isStopped(f) {
@@ -222,7 +222,7 @@ func TestGuardVerifyWorkerReentryFromReportAndClose(t *testing.T) {
 	snap := gosnap.Take()
 	var w *Worker
 	var ran atomic.Int32
-	w = NewWorker("w", func(*Fault) { _ = w.Do(func() { ran.Add(1) }); _ = w.DoCtx(nil, func() { ran.Add(1) }) }) //nolint:staticcheck
+	w = NewWorker("w", func(*Fault) { _ = w.Do(func() { ran.Add(1) }); _ = w.DoCtx(nil, func() { ran.Add(1) }) }) //nolint:staticcheck // intentionally testing nil context handling
 	if f := w.Do(func() { runtime.Goexit() }); f == nil || f.Kind != Goexit {
 		t.Fatal(f)
 	}
@@ -252,7 +252,7 @@ func TestGuardVerifyWorkerForeignNestedDoCtxGetsOut(t *testing.T) {
 				if form == "DoCtx" {
 					res <- w.DoCtx(ctx, func() { ran.Store(true) })
 				} else {
-					res <- w.DoUntil(nil, stop, func() { ran.Store(true) }) //nolint:staticcheck
+					res <- w.DoUntil(nil, stop, func() { ran.Store(true) }) //nolint:staticcheck // intentionally testing nil context handling
 				}
 			}()
 			if form == "DoCtx" {
@@ -334,7 +334,7 @@ func TestGuardVerifyWorkerProducersCloseEverywhere(t *testing.T) {
 							}
 							last = i
 							fire(k)
-						}) //nolint:staticcheck
+						})
 					}
 					if ranCount > 1 {
 						t.Errorf("fn ran %d times", ranCount)
@@ -384,7 +384,7 @@ func TestGuardVerifyWorkerCloseReleasesQueuedBehindStuckFn(t *testing.T) {
 			case "DoCtx":
 				resB <- w.DoCtx(context.Background(), fn)
 			default:
-				resB <- w.DoUntil(nil, make(chan struct{}), fn) //nolint:staticcheck
+				resB <- w.DoUntil(nil, make(chan struct{}), fn) //nolint:staticcheck // intentionally testing nil context handling
 			}
 		}()
 		// B is queued once it holds no turn; we cannot observe that without a
@@ -521,7 +521,7 @@ func TestGuardVerifyWorkerPass2CloseQueuedMany(t *testing.T) {
 				case 1:
 					res <- w.DoCtx(context.Background(), fn)
 				default:
-					res <- w.DoUntil(nil, nil, fn) //nolint:staticcheck
+					res <- w.DoUntil(nil, nil, fn) //nolint:staticcheck // intentionally testing nil context handling
 				}
 			}()
 			if i == seed%n {

@@ -22,8 +22,8 @@ func TestGuardVerifyWorkerMisuse(t *testing.T) {
 	for name, fn := range map[string]func(){
 		"nil Do":       func() { _ = nilW.Do(func() {}) },
 		"zero Do":      func() { _ = zero.Do(func() {}) },
-		"zero DoCtx":   func() { _ = zero.DoCtx(nil, func() {}) },        //nolint:staticcheck
-		"zero DoUntil": func() { _ = zero.DoUntil(nil, nil, func() {}) }, //nolint:staticcheck
+		"zero DoCtx":   func() { _ = zero.DoCtx(nil, func() {}) },        //nolint:staticcheck // intentionally testing nil context misuse
+		"zero DoUntil": func() { _ = zero.DoUntil(nil, nil, func() {}) }, //nolint:staticcheck // intentionally testing nil context misuse
 	} {
 		if got := panicText(fn); !strings.Contains(got, "NewWorker") {
 			t.Errorf("%s: panic text %q does not name NewWorker", name, got)

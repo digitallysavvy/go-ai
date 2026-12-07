@@ -86,7 +86,7 @@ func TestBedrockReplayedToolInputKeepsKeyOrderAndLegacyToolCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(out) //nolint:errcheck // test
+	b, _ := json.Marshal(out)
 	if got := strings.Count(string(b), `"input":`+raw); got != 2 {
 		t.Fatalf("want 2 ordered tool inputs (content part + legacy ToolCalls), got %d in %s", got, b)
 	}

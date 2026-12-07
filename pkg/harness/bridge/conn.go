@@ -39,7 +39,7 @@ const closeCodeUnauthorized = 1008
 type UnauthorizedError struct{ Code int }
 
 func (e *UnauthorizedError) Error() string {
-	return fmt.Sprintf("The harness bridge rejected the WebSocket connection as unauthorized (code %d).", e.Code) //nolint:staticcheck // matches TS SDK's exact error text
+	return fmt.Sprintf("The harness bridge rejected the WebSocket connection as unauthorized (code %d).", e.Code)
 }
 
 // CloseError is returned by Conn.Receive when the socket closes. Code and

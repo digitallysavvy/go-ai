@@ -86,7 +86,7 @@ func TestR120closeoutAtEndCauseOfACancelledContext(t *testing.T) {
 func TestR120closeoutAtEndFaultKinds(t *testing.T) {
 	kinds := map[string]func(){
 		"panic-string": func() { panic("cleanup boom") },
-		"panic-nil":    func() { panic(nil) }, //nolint:govet
+		"panic-nil":    func() { panic(nil) },
 		"goexit":       func() { runtime.Goexit() },
 	}
 	for _, pv := range panicvals.All() {

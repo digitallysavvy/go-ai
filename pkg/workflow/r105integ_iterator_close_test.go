@@ -55,7 +55,7 @@ func TestR105integIteratorCloseWakesWaitingNext(t *testing.T) {
 			it := NewStreamTextIteratorFromChannel(ch)
 			got := make(chan error, 1)
 			go func() {
-				_, err := it.Next(tc.ctx) //nolint:staticcheck // nil ctx is accepted by Next
+				_, err := it.Next(tc.ctx)
 				got <- err
 			}()
 			time.Sleep(20 * time.Millisecond)

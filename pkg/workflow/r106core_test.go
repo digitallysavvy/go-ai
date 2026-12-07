@@ -55,7 +55,7 @@ func TestR106coreIteratorCloseVariants(t *testing.T) {
 	before := runtime.NumGoroutine()
 	live := NewStreamTextIteratorFromChannel(make(chan types.StepResult))
 	res := make(chan error, 1)
-	go func() { _, err := live.Next(nil); res <- err }() //nolint:staticcheck
+	go func() { _, err := live.Next(nil); res <- err }() //nolint:staticcheck // intentionally testing nil context handling
 	time.Sleep(20 * time.Millisecond)
 	_ = live.Close()
 	select {

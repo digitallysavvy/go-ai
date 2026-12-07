@@ -1050,7 +1050,7 @@ func (m *LanguageModel) convertResponse(response OpenResponsesResponse) (*types.
 
 			var args map[string]interface{}
 			if item.Arguments != "" {
-				_ = jsonexact.Unmarshal([]byte(item.Arguments), &args) //nolint:errcheck
+				_ = jsonexact.Unmarshal([]byte(item.Arguments), &args)
 			}
 
 			pushOpenResponsesCall(&toolCalls, &result.Content, types.ToolCall{
@@ -1067,7 +1067,7 @@ func (m *LanguageModel) convertResponse(response OpenResponsesResponse) (*types.
 			// literal for RawArguments/ContentPart.Input, distinct from
 			// Arguments (a synthetic {"input": ...} map used only internally).
 			hasToolCalls = true
-			rawArgs, _ := jsonstr.Marshal(item.Input) //nolint:errcheck // TS JSON.stringify: <, > and & stay literal
+			rawArgs, _ := jsonstr.Marshal(item.Input)
 			pushOpenResponsesCall(&toolCalls, &result.Content, types.ToolCall{
 				ID:               item.CallID,
 				ToolName:         item.Name,
@@ -1753,7 +1753,7 @@ func (s *openResponsesStream) handleStreamEvent(event *StreamEvent) (*provider.S
 			providerMetadata := openResponsesItemToolCallMetadata(s.providerName, event.Item, namespace)
 			var args map[string]interface{}
 			if argsJSON != "" {
-				_ = jsonexact.Unmarshal([]byte(argsJSON), &args) //nolint:errcheck
+				_ = jsonexact.Unmarshal([]byte(argsJSON), &args)
 			}
 			// TS toolCallsByItemId.delete(item.id): a repeated done event for
 			// the same item must not reuse the accumulated arguments.
@@ -1791,7 +1791,7 @@ func (s *openResponsesStream) handleStreamEvent(event *StreamEvent) (*provider.S
 				}
 			}
 			delete(s.customToolCallsByItemID, event.Item.mapKey())
-			rawArgs, _ := jsonstr.Marshal(input) //nolint:errcheck // TS JSON.stringify: <, > and & stay literal
+			rawArgs, _ := jsonstr.Marshal(input)
 			// TS enqueues tool-input-end then tool-call as two separate parts;
 			// queue the tool-call chunk for the next Next() call and return
 			// tool-input-end first, mirroring that ordering.

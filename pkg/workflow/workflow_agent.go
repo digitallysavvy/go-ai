@@ -960,7 +960,7 @@ func workflowApprovalValue(value interface{}) interface{} {
 	case func(map[string]interface{}, types.SingleToolApprovalOptions) types.ToolApprovalResult:
 		return workflowApprovalValue(types.SingleToolApprovalFunc(fn))
 	case types.ToolApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
-		return types.ToolApprovalFunc(func(call types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck
+		return types.ToolApprovalFunc(func(call types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck // populating deprecated compatibility field
 			return fn(call, tools, workflowToolCallbackMessages(messages, call.ID), runtimeCtx, toolsCtx)
 		})
 	case func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult:
@@ -1304,7 +1304,7 @@ func processWorkflowApprovalResume(ctx context.Context, opts workflowApprovalRes
 				Output:     result,
 				// Result is a deprecated alias of Output, kept for
 				// ToModelOutput implementations still reading it.
-				Result:   result, //nolint:staticcheck
+				Result:   result, //nolint:staticcheck // populating deprecated compatibility field
 				ToolCall: &callCopy,
 			})
 			if err != nil {
@@ -1527,8 +1527,8 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 			// Args/StepNumber are deprecated, JSON-excluded aliases kept for
 			// callbacks still reading the old fields; ToolCall.Arguments is
 			// the replacement for Args above.
-			Args:                call.Arguments, //nolint:staticcheck
-			StepNumber:          0,              //nolint:staticcheck
+			Args:                call.Arguments, //nolint:staticcheck // populating deprecated compatibility field
+			StepNumber:          0,              //nolint:staticcheck // populating deprecated compatibility field
 			Messages:            callbackMessages,
 			ExperimentalContext: opts.runtimeContext,
 			RuntimeContext:      opts.runtimeContext,
@@ -1577,17 +1577,17 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 			// Args/Error/DurationMs/StepNumber are deprecated, JSON-excluded
 			// aliases kept for callbacks still reading the old fields;
 			// ToolCall/ToolOutput/ToolExecutionMs above are the replacements.
-			Args:                call.Arguments,  //nolint:staticcheck
-			Error:               err,             //nolint:staticcheck
-			DurationMs:          toolExecutionMs, //nolint:staticcheck
-			StepNumber:          0,               //nolint:staticcheck
+			Args:                call.Arguments,  //nolint:staticcheck // populating deprecated compatibility field
+			Error:               err,             //nolint:staticcheck // populating deprecated compatibility field
+			DurationMs:          toolExecutionMs, //nolint:staticcheck // populating deprecated compatibility field
+			StepNumber:          0,               //nolint:staticcheck // populating deprecated compatibility field
 			Messages:            callbackMessages,
 			ExperimentalContext: opts.runtimeContext,
 			RuntimeContext:      opts.runtimeContext,
 			ToolsContext:        opts.toolsContext,
 		}
 		if err == nil {
-			finish.Result = result //nolint:staticcheck
+			finish.Result = result //nolint:staticcheck // populating deprecated compatibility field
 		}
 		opts.onToolEnd(ctx, finish)
 	}
@@ -3170,12 +3170,12 @@ func (w *WorkflowAgent) Generate(ctx context.Context, prompt string, opts *agent
 		legacy.OnToolExecutionStart = opts.OnToolExecutionStart
 		if legacy.OnToolExecutionStart == nil {
 			// opts.OnToolCallStart is a deprecated alias of OnToolExecutionStart, read here as a fallback for callers still setting it.
-			legacy.OnToolExecutionStart = opts.OnToolCallStart //nolint:staticcheck
+			legacy.OnToolExecutionStart = opts.OnToolCallStart //nolint:staticcheck // populating deprecated compatibility field
 		}
 		legacy.OnToolExecutionEnd = opts.OnToolExecutionEnd
 		if legacy.OnToolExecutionEnd == nil {
 			// opts.OnToolCallFinish is a deprecated alias of OnToolExecutionEnd, read here as a fallback for callers still setting it.
-			legacy.OnToolExecutionEnd = opts.OnToolCallFinish //nolint:staticcheck
+			legacy.OnToolExecutionEnd = opts.OnToolCallFinish //nolint:staticcheck // populating deprecated compatibility field
 		}
 		legacy.OnStepEnd = opts.OnStepEnd
 		legacy.OnStepFinish = opts.OnStepFinish //nolint:staticcheck // forwarding deprecated opts field to legacy's own deprecated field, for callers still using it
@@ -3403,7 +3403,7 @@ func fireWorkflowStartBeforeAbort(ctx context.Context, onStart StartCallback, mo
 		Provider: providerName,
 		// ModelProvider is the deprecated alias of Provider, set for
 		// callbacks still reading it.
-		ModelProvider:       providerName, //nolint:staticcheck
+		ModelProvider:       providerName, //nolint:staticcheck // populating deprecated compatibility field
 		ModelID:             modelID,
 		Prompt:              prompt,
 		Messages:            messages,
@@ -3449,12 +3449,12 @@ func (w *WorkflowAgent) Stream(ctx context.Context, prompt string, opts *agent.A
 		legacy.OnToolExecutionStart = opts.OnToolExecutionStart
 		if legacy.OnToolExecutionStart == nil {
 			// opts.OnToolCallStart is a deprecated alias of OnToolExecutionStart, read here as a fallback for callers still setting it.
-			legacy.OnToolExecutionStart = opts.OnToolCallStart //nolint:staticcheck
+			legacy.OnToolExecutionStart = opts.OnToolCallStart //nolint:staticcheck // populating deprecated compatibility field
 		}
 		legacy.OnToolExecutionEnd = opts.OnToolExecutionEnd
 		if legacy.OnToolExecutionEnd == nil {
 			// opts.OnToolCallFinish is a deprecated alias of OnToolExecutionEnd, read here as a fallback for callers still setting it.
-			legacy.OnToolExecutionEnd = opts.OnToolCallFinish //nolint:staticcheck
+			legacy.OnToolExecutionEnd = opts.OnToolCallFinish //nolint:staticcheck // populating deprecated compatibility field
 		}
 		legacy.OnStepEnd = opts.OnStepEnd
 		legacy.OnStepFinish = opts.OnStepFinish //nolint:staticcheck // forwarding deprecated opts field to legacy's own deprecated field, for callers still using it

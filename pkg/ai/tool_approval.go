@@ -18,7 +18,7 @@ type ToolApprovalResult = types.ToolApprovalResult
 // ToolApprovalFunc re-exports the deprecated types.ToolApprovalFunc so
 // ai.ToolApprovalFunc remains valid for existing callers of this package's
 // own (equally deprecated, for the same reason) exported alias.
-type ToolApprovalFunc = types.ToolApprovalFunc //nolint:staticcheck
+type ToolApprovalFunc = types.ToolApprovalFunc //nolint:staticcheck // re-exporting deprecated type alias for compatibility
 type ToolApprovalValue = types.ToolApprovalValue
 type ToolApprovalConfig = types.ToolApprovalConfig
 

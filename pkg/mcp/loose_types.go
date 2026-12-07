@@ -112,7 +112,7 @@ func (v *MCPResource) UnmarshalJSON(data []byte) error {
 	}
 	rest := data
 	if raw != nil {
-		rest, _ = json.Marshal(raw) //nolint:errcheck // a map of raw messages always encodes
+		rest, _ = json.Marshal(raw)
 	}
 	var a looseMCPResourceAlias
 	moved, err := decodeTolerant(rest, &a)

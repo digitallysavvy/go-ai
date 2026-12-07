@@ -36,7 +36,7 @@ type Harness struct {
 
 // New builds the codex harness. Mirrors TS `createCodex`.
 func New(settings Settings) *Harness {
-	bridge.WarnMintBridgeTokenIgnored(HarnessID, settings.MintBridgeToken, nil) //nolint:staticcheck // TS warnMintBridgeTokenIgnored
+	bridge.WarnMintBridgeTokenIgnored(HarnessID, settings.MintBridgeToken, nil)
 	return &Harness{settings: settings, tools: builtinTools()}
 }
 

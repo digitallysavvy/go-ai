@@ -155,7 +155,7 @@ func (s *openAIRealtimeSpeechTranslationStream) run(cfg openAIRealtimeSpeechTran
 					if reason := closeInfo.Reason(); reason != "" {
 						suffix += ", reason: " + reason
 					}
-					failErr = errors.New("OpenAI realtime translation WebSocket closed unexpectedly before finishing" + suffix + ").") //nolint:staticcheck // TS SDK text
+					failErr = errors.New("OpenAI realtime translation WebSocket closed unexpectedly before finishing" + suffix + ").")
 				} else {
 					failErr = errors.New("OpenAI realtime translation error")
 				}

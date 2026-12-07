@@ -30,7 +30,7 @@ import (
 // NoSuchToolError/InvalidToolInputError from validation is never sent back to
 // the runtime/model or exposed to the consumer; it exists only for local
 // diagnostics.
-const invalidToolInputMessage = "Tool input validation failed." //nolint:staticcheck // exact TS parity string (run-prompt.ts's invalidToolInputMessage)
+const invalidToolInputMessage = "Tool input validation failed."
 
 // hostToolOutcome is the result of running a host tool: its raw output, or
 // the error it failed with. Mirrors TS `HostToolOutcome`.
@@ -55,7 +55,7 @@ func (o hostToolOutcome) streamError() error {
 
 // invalidToolContextMessage is what the runtime receives for a failed tool
 // context validation (TS `invalidToolContextMessage`).
-const invalidToolContextMessage = "Tool context validation failed." //nolint:staticcheck // exact TS parity string
+const invalidToolContextMessage = "Tool context validation failed."
 
 // nowMs returns the current wall-clock time in Unix milliseconds, used for
 // telemetry.go's model-call response-time measurement (mirrors TS
@@ -68,7 +68,7 @@ func nowMs() int64 { return time.Now().UnixMilli() }
 // `HarnessStreamTextResult.finish()`'s "received terminal finish with
 // unclosed step content" check: every harness-v1 adapter step must be closed
 // by an explicit finish-step before the turn-closing finish.
-const unclosedStepErrorMessage = "HarnessAgent: received terminal finish with unclosed step content. Harness adapters must emit `finish-step` before `finish`." //nolint:staticcheck // exact TS parity string (harness-stream-text-result.ts)
+const unclosedStepErrorMessage = "HarnessAgent: received terminal finish with unclosed step content. Harness adapters must emit `finish-step` before `finish`."
 
 // chunkChannelStream is a provider.TextStream backed by a Go channel, used to
 // feed ai.NewStreamTextResultFromParts from run_prompt's own translation

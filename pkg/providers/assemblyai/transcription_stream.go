@@ -565,7 +565,7 @@ func (s *assemblyAITranscriptionStream) handleTurn(event map[string]interface{},
 	if v, present := event["transcript"]; present && v != nil {
 		text, isString := v.(string)
 		if !isString {
-			return errors.New("AssemblyAI streaming transcription received a Turn event whose transcript is not a string") //nolint:staticcheck // TS throws a TypeError
+			return errors.New("AssemblyAI streaming transcription received a Turn event whose transcript is not a string")
 		}
 		transcript = providerutils.JSTrim(text)
 	}
@@ -601,7 +601,7 @@ func (s *assemblyAITranscriptionStream) handleTurn(event map[string]interface{},
 	if v, present := event["words"]; present && v != nil {
 		list, isList := v.([]interface{})
 		if !isList {
-			return errors.New("AssemblyAI streaming transcription received a Turn event whose words are not a list") //nolint:staticcheck // TS throws a TypeError
+			return errors.New("AssemblyAI streaming transcription received a Turn event whose words are not a list")
 		}
 		for _, entry := range list {
 			if entry == nil {

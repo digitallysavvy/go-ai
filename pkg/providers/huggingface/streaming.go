@@ -258,7 +258,7 @@ func (s *hfStream) handleEvent(data string) (*provider.StreamChunk, error) {
 			}
 		case "function_call":
 			var args map[string]interface{}
-			_ = jsonexact.Unmarshal([]byte(event.Item.Arguments), &args) //nolint:errcheck
+			_ = jsonexact.Unmarshal([]byte(event.Item.Arguments), &args)
 
 			extra := []*provider.StreamChunk{
 				{

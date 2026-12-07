@@ -191,11 +191,11 @@ gofumpt -l -w .
 
 #### Linting
 
-We recommend using `golangci-lint` for comprehensive linting:
+We use `golangci-lint` v2 (pinned to `v2.14.0` in CI, configured in `.golangci.yml`):
 
 ```bash
-# Install golangci-lint
-go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+# Install golangci-lint (matching CI)
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
 
 # Run linter
 golangci-lint run ./...

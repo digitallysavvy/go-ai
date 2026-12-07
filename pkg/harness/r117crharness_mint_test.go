@@ -98,7 +98,7 @@ func TestR117crharnessMintBridgeTokenCellsEveryAdapter(t *testing.T) {
 			return deepagents.CreateDeepAgents(deepagents.Settings{MintBridgeToken: m}), nil //nolint:staticcheck // the deprecated setting is the subject
 		}},
 		{"fx", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
-			return fx.CreateFx(fx.Settings{MintBridgeToken: m}) //nolint:staticcheck // the deprecated setting is the subject
+			return fx.CreateFx(fx.Settings{MintBridgeToken: m})
 		}},
 		{"githubcopilot", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
 			return githubcopilot.CreateGitHubCopilot(githubcopilot.Settings{MintBridgeToken: m}) //nolint:staticcheck // the deprecated setting is the subject

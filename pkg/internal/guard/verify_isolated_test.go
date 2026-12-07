@@ -33,10 +33,10 @@ func TestGuardVerifyIsolatedPreCancelled(t *testing.T) {
 // TestGuardVerifyIsolatedNilArgs: nil ctx, nil fn, empty what, nil late.
 func TestGuardVerifyIsolatedNilArgs(t *testing.T) {
 	snap := gosnap.Take()
-	if f := CallIsolated(nil, "", func() {}, nil); f != nil { //nolint:staticcheck
+	if f := CallIsolated(nil, "", func() {}, nil); f != nil { //nolint:staticcheck // intentionally testing nil context handling
 		t.Fatal(f)
 	}
-	if f := CallIsolated(nil, "", nil, nil); f == nil || f.Kind != Panic { //nolint:staticcheck
+	if f := CallIsolated(nil, "", nil, nil); f == nil || f.Kind != Panic { //nolint:staticcheck // intentionally testing nil context handling
 		t.Fatalf("nil fn: %v", f)
 	}
 	if f := Call("", nil); f == nil || f.Kind != Panic {

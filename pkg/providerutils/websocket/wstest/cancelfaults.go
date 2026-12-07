@@ -45,7 +45,7 @@ func CancelFaults(t *testing.T, open Open, greeting ...string) {
 	kinds := map[string]func(){
 		"panic-string": func() { panic("cancel boom") },
 		"panic-error":  func() { panic(errors.New("cancel boom")) },
-		"panic-nil":    func() { panic(nil) }, //nolint:govet
+		"panic-nil":    func() { panic(nil) },
 		"goexit":       func() { runtime.Goexit() },
 	}
 	for _, pv := range panicvals.All() {

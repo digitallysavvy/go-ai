@@ -47,7 +47,7 @@ func TestR116verifybudgetJSONExceedsLadders(t *testing.T) {
 func TestR116verifybudgetEmbeddedPointerCycle(t *testing.T) {
 	in := &vboracle.Inner{}
 	in.A = vboracle.Emb2{Inner: in}
-	var v any = in.A //nolint:staticcheck
+	var v any = in.A //nolint:staticcheck // intentionally testing cyclic value graph handling
 	if err := Check(v); err == nil {
 		t.Errorf("Check: no error for a cycle through an embedded pointer")
 	}
@@ -209,7 +209,7 @@ func TestR116verifybudgetBoxLayoutShapes(t *testing.T) {
 	_ = q
 	for idx, a := range mk(10) {
 		rt := reflect.TypeOf(a)
-		var x any = a //nolint:staticcheck
+		var x any = a //nolint:staticcheck // intentionally testing cyclic value graph handling
 		rv := reflect.ValueOf(&x).Elem()
 		ref, keep, ok := BoxIdentity(rv)
 		wantOK := (rt.Kind() == reflect.Struct || rt.Kind() == reflect.Array) && rt.Size() > uintptr(wordSize) && typeMayReachOracle(rt) && !rv.Elem().IsZero()
@@ -220,8 +220,8 @@ func TestR116verifybudgetBoxLayoutShapes(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if ref.ptr != rv.InterfaceData()[1] { //nolint:staticcheck
-			t.Errorf("shape %d %v: identity %x is not the data word %x", idx, rt, ref.ptr, rv.InterfaceData()[1]) //nolint:staticcheck
+		if ref.ptr != rv.InterfaceData()[1] { //nolint:staticcheck // intentionally testing cyclic value graph handling
+			t.Errorf("shape %d %v: identity %x is not the data word %x", idx, rt, ref.ptr, rv.InterfaceData()[1]) //nolint:staticcheck // intentionally testing cyclic value graph handling
 		}
 		if keep == nil {
 			t.Errorf("shape %d: no keep value", idx)
@@ -231,7 +231,7 @@ func TestR116verifybudgetBoxLayoutShapes(t *testing.T) {
 			t.Errorf("shape %d %v: a copy of the interface has another identity", idx, rt)
 		}
 		other := mk(10)[idx] // a separate conversion of an equal value
-		var z any = other    //nolint:staticcheck
+		var z any = other    //nolint:staticcheck // intentionally testing cyclic value graph handling
 		if r3, _, ok3 := BoxIdentity(reflect.ValueOf(&z).Elem()); ok3 && r3 == ref {
 			t.Errorf("shape %d %v: two separate boxes share an identity", idx, rt)
 		}
@@ -272,7 +272,7 @@ func TestR116verifybudgetBoxIdentityNotReused(t *testing.T) {
 		n = 20000
 	}
 	for i := 0; i < n; i++ {
-		var x any = vbBoxed{A: &vbT{i}, N: i} //nolint:staticcheck
+		var x any = vbBoxed{A: &vbT{i}, N: i}
 		tok := b.Enter(x)
 		b.Work(1)
 		b.Leave(tok)
