@@ -39,15 +39,16 @@ type transportAuth struct {
 
 	mu       sync.Mutex
 	inflight *authFlight
-	// callbackGate serialises the provider's write / act callbacks of this
-	// transport's flows (see gatedCallback).
-	callbackGate chan struct{}
 }
 
 type authFlight struct {
-	done   chan struct{}
-	result AuthResult
-	err    error
+	a *transportAuth
+	authFlightState
+	// slotFree is closed when the flight no longer holds the transport's slot.
+	slotFree chan struct{}
+	done     chan struct{}
+	result   AuthResult
+	err      error
 	// fault is set when the flow panicked or ended its goroutine.
 	fault *guard.Fault
 	// finished is set (under transportAuth.mu) by the first finishFlight.
@@ -58,7 +59,7 @@ func newTransportAuth(provider OAuthClientProvider, serverURL string, httpClient
 	if provider == nil {
 		return nil
 	}
-	return &transportAuth{provider: provider, serverURL: serverURL, httpClient: httpClient, callbackGate: make(chan struct{}, 1)}
+	return &transportAuth{provider: provider, serverURL: serverURL, httpClient: httpClient}
 }
 
 func (a *transportAuth) enabled() bool { return a != nil }
@@ -116,15 +117,38 @@ func (a *transportAuth) authorize(ctx context.Context, resp *http.Response) erro
 // caller that leaves never fails the others and never causes a redirect to
 // authorization.
 func (a *transportAuth) authorizeOnce(ctx context.Context, resourceMetadataURL *url.URL, scope string) (AuthResult, error) {
-	a.mu.Lock()
-	flight := a.inflight
-	starter := flight == nil
-	if starter {
-		flight = &authFlight{done: make(chan struct{})}
-		a.inflight = flight
-		a.startFlight(ctx, flight, resourceMetadataURL, scope)
+	var flight *authFlight
+	var starter bool
+	for {
+		a.mu.Lock()
+		flight = a.inflight
+		if flight == nil {
+			flight = &authFlight{a: a, done: make(chan struct{}), slotFree: make(chan struct{})}
+			a.inflight = flight
+			starter = true
+			a.startFlight(ctx, flight, resourceMetadataURL, scope)
+			a.mu.Unlock()
+			break
+		}
+		a.mu.Unlock()
+		if !flight.isAbandoned() {
+			break // join it
+		}
+		// An abandoned flight (its bound passed) still holds the slot because a
+		// provider callback of it is running: no new flow may start until that
+		// callback returns. The caller waits for it under its own ctx and its
+		// own bound, and then starts a fresh flow.
+		timer := time.NewTimer(authFlightBound)
+		select {
+		case <-flight.slotFree:
+			timer.Stop()
+		case <-ctx.Done():
+			timer.Stop()
+			return "", ctx.Err()
+		case <-timer.C:
+			return "", newRequestTimeoutError("OAuth authorization", authFlightBound)
+		}
 	}
-	a.mu.Unlock()
 
 	select {
 	case <-flight.done:
@@ -142,16 +166,16 @@ func (a *transportAuth) authorizeOnce(ctx context.Context, resourceMetadataURL *
 // releases it, like TS authorizeOnce's `.finally(() => { this.authPromise =
 // undefined })`: a provider callback that panics or ends its goroutine must
 // not leave the flight in place, or every later 401 would wait on it until its
-// own ctx ended. The waiters then see errAuthFlowPanicked.
+// own ctx ended. The waiters then see errAuthFlowPanicked. The flow reaches the
+// provider only through flightProvider (see oauth_flight_provider.go).
 func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, resourceMetadataURL *url.URL, scope string) {
 	bound := authFlightBound
 	flowCtx, cancelFlow := context.WithTimeoutCause(context.WithoutCancel(ctx), bound, errAuthFlightBound)
-	flowCtx = context.WithValue(flowCtx, flightKey{}, &flightMark{gate: a.callbackGate})
 	ended := make(chan struct{})
 	var result AuthResult
 	var err error
 	guard.Go("OAuth authorization", func() {
-		result, err = authRun(flowCtx, a.provider, AuthOptions{
+		result, err = Auth(flowCtx, &flightProvider{inner: a.provider, f: flight}, AuthOptions{
 			ServerURL:           a.serverURL,
 			ResourceMetadataURL: resourceMetadataURL,
 			Scope:               scope,
@@ -160,6 +184,7 @@ func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, res
 	}, func(f *guard.Fault) {
 		close(ended)
 		cancelFlow()
+		flight.endFlow()
 		switch {
 		case f != nil:
 			a.finishFlight(flight, "", errAuthFlowPanicked, f)
@@ -171,10 +196,11 @@ func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, res
 			a.finishFlight(flight, result, err, nil)
 		}
 	})
-	// The bound releases the waiters and the slot even when the caller's
-	// RoundTripper ignores ctx and never returns (that goroutine stays until
-	// the caller's transport does): what the abandoned flow produces later is
-	// discarded (flightAbandoned, finishFlight).
+	// The bound releases the waiters even when the caller's RoundTripper
+	// ignores ctx and never returns (that goroutine stays until the caller's
+	// transport does), and abandons the flight: a callback that has not
+	// started never will; one that is running finishes, and only then is the
+	// slot freed.
 	guard.Go("OAuth authorization bound", func() {
 		select {
 		case <-flowCtx.Done():
@@ -182,14 +208,58 @@ func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, res
 		}
 	}, func(*guard.Fault) {
 		if errors.Is(context.Cause(flowCtx), errAuthFlightBound) {
+			flight.abandon()
 			a.finishFlight(flight, "", newRequestTimeoutError("OAuth authorization", bound), nil)
 		}
 	})
 }
 
-// finishFlight ends the flight once: the first call wins, later results of an
-// abandoned flow are dropped. It frees the slot only if the flight still holds
-// it, and wakes the waiters.
+// abandon marks the flight abandoned (the bound passed) and frees the slot if
+// no callback is running.
+func (f *authFlight) abandon() {
+	f.smu.Lock()
+	f.abandoned = true
+	f.smu.Unlock()
+	f.settle()
+}
+
+func (f *authFlight) isAbandoned() bool {
+	f.smu.Lock()
+	defer f.smu.Unlock()
+	return f.abandoned
+}
+
+// endFlow records that the flow's goroutine returned (no callback runs any
+// more) and frees the slot.
+func (f *authFlight) endFlow() {
+	f.smu.Lock()
+	f.flowEnded = true
+	f.smu.Unlock()
+	f.settle()
+}
+
+// settle frees the transport's slot once the flow ended or was abandoned and no
+// callback of it is running. f.smu is never held while taking a.mu.
+func (f *authFlight) settle() {
+	f.smu.Lock()
+	free := !f.slotFreed && (f.flowEnded || f.abandoned) && f.inCallback == 0
+	if free {
+		f.slotFreed = true
+	}
+	f.smu.Unlock()
+	if !free {
+		return
+	}
+	f.a.mu.Lock()
+	if f.a.inflight == f {
+		f.a.inflight = nil
+	}
+	f.a.mu.Unlock()
+	close(f.slotFree)
+}
+
+// finishFlight releases the waiters of the flight once: the first call wins,
+// later results of an abandoned flow are dropped.
 func (a *transportAuth) finishFlight(flight *authFlight, result AuthResult, err error, fault *guard.Fault) {
 	a.mu.Lock()
 	if flight.finished {
@@ -198,9 +268,6 @@ func (a *transportAuth) finishFlight(flight *authFlight, result AuthResult, err 
 	}
 	flight.finished = true
 	flight.result, flight.err, flight.fault = result, err, fault
-	if a.inflight == flight {
-		a.inflight = nil
-	}
 	a.mu.Unlock()
 	close(flight.done)
 }
