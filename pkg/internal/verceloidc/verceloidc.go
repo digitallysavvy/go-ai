@@ -523,5 +523,5 @@ func cliAccessToken(buffer time.Duration, v4 bool) (string, error) {
 	if config.Token == "" {
 		reason = "the Vercel CLI login has only a refresh token; run `vercel login` (the Go SDK does not refresh the CLI login)"
 	}
-	return "", errors.New("Failed to refresh authentication token.: " + reason) //nolint:staticcheck // TS RefreshAccessTokenFailedError text plus the Go reason
+	return "", errors.New("Failed to refresh authentication token.: " + reason)
 }

@@ -159,10 +159,10 @@ func Launch(ctx context.Context, opts LaunchOptions) (*Launched, error) {
 	}
 	bridgeEnv := BridgeAuthEnvironment(opts.AuthPublicKey, opts.Port, opts.ReplayFromDisk)
 	if opts.AuthPublicKey == "" {
-		bridgeEnv = BridgeEnvironment(opts.Token, opts.Port, opts.ReplayFromDisk) //nolint:staticcheck // legacy token flow
+		bridgeEnv = BridgeEnvironment(opts.Token, opts.Port, opts.ReplayFromDisk)
 	} else {
 		// A caller env must not smuggle a shared token in either.
-		delete(env, EnvChannelToken) //nolint:staticcheck // legacy name
+		delete(env, EnvChannelToken)
 	}
 	for k, v := range bridgeEnv {
 		env[k] = v
@@ -226,7 +226,7 @@ func Launch(ctx context.Context, opts LaunchOptions) (*Launched, error) {
 		return nil, err
 	}
 	if opts.AuthPublicKey == "" {
-		endpoint, err = WithBridgeToken(endpoint, opts.Token) //nolint:staticcheck // legacy token flow
+		endpoint, err = WithBridgeToken(endpoint, opts.Token)
 		if err != nil {
 			return nil, err
 		}

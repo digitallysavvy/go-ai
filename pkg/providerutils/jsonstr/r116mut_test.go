@@ -189,7 +189,7 @@ func TestR116mutOmittingMapKeys(t *testing.T) {
 // an unexported field, and true for an unexported embedded struct holding one.
 func TestR116mutNeedsWalkAndHoldsFuncOrChan(t *testing.T) {
 	type dash struct {
-		F func() `json:"-"` //nolint:unused // read by the type walk
+		F func() `json:"-"`
 	}
 	type unexportedField struct{ f func() } //nolint:unused // read by the type walk
 	type inEmbedded struct{ r116mutEmbedUnexportedAny }

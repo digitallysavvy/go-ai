@@ -325,7 +325,7 @@ func TestR71Gen_GenerateText_ProgrammaticToolCallingDiceGame(t *testing.T) {
 	wantUsage := r71genObj{"inputTokens": float64(7612), "inputTokenDetails": r71genObj{"noCacheTokens": float64(7612)},
 		"outputTokens": float64(806), "outputTokenDetails": r71genObj{"textTokens": float64(806)}, "totalTokens": float64(8418)}
 	r71genCheckJSON(t, "result.totalUsage", r71genJSON(t, res.Usage), wantUsage)
-	r71genCheckJSON(t, "result.TotalUsage", r71genJSON(t, res.TotalUsage), wantUsage) //nolint:staticcheck // deprecated alias of Usage
+	r71genCheckJSON(t, "result.TotalUsage", r71genJSON(t, res.TotalUsage), wantUsage)
 
 	// prepareStep calls
 	wantPrepare := []prepareCall{{"mock-model-id", 0, 0, 1}, {"mock-model-id", 1, 1, 3}, {"mock-model-id", 2, 2, 5}, {"mock-model-id", 3, 3, 7}, {"mock-model-id", 4, 4, 9}}

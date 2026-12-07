@@ -50,7 +50,7 @@ func TestAssistantToolInputDivergedArgumentsWin(t *testing.T) {
 		Arguments: map[string]interface{}{"a": 5, "b": 1, "c": 3},
 	}
 	msgs := []types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{part}}}
-	ab, _ := json.Marshal(ToAnthropicMessages(msgs)) //nolint:errcheck // test
+	ab, _ := json.Marshal(ToAnthropicMessages(msgs))
 	if !strings.Contains(string(ab), `"input":{"b":1,"a":5,"c":3}`) {
 		t.Errorf("got %s", ab)
 	}
@@ -60,7 +60,7 @@ func TestAssistantLegacyToolCallInputKeepsRawKeyOrder(t *testing.T) {
 	msgs := []types.Message{{Role: types.RoleAssistant, ToolCalls: []types.ToolCall{{
 		ID: "c1", ToolName: "t", RawArguments: `{"z":1,"a":2}`, Arguments: map[string]interface{}{"z": 1, "a": 2},
 	}}}}
-	ab, _ := json.Marshal(ToAnthropicMessages(msgs)) //nolint:errcheck // test
+	ab, _ := json.Marshal(ToAnthropicMessages(msgs))
 	if !strings.Contains(string(ab), `"input":{"z":1,"a":2}`) {
 		t.Errorf("got %s", ab)
 	}

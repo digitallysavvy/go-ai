@@ -23,7 +23,7 @@ func TestR66IntegratorVertexImageURLMediaTypeFromPath(t *testing.T) {
 				Parts []map[string]map[string]interface{} `json:"parts"`
 			} `json:"contents"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck
+		_ = json.NewDecoder(r.Body).Decode(&body)
 		mu.Lock()
 		for _, p := range body.Contents[0].Parts {
 			if fd, ok := p["fileData"]; ok {
@@ -32,7 +32,7 @@ func TestR66IntegratorVertexImageURLMediaTypeFromPath(t *testing.T) {
 		}
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"aW1n"}}]}}]}`)) //nolint:errcheck
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"aW1n"}}]}}]}`))
 	}))
 	defer server.Close()
 

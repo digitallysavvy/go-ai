@@ -444,7 +444,7 @@ func (s *googleLiveSpeechTranslationStream) run(cfg googleLiveSpeechTranslationS
 					if reason := closeInfo.Reason(); reason != "" {
 						detail += ", reason: " + reason
 					}
-					fail(errors.New("Google Live translation WebSocket closed unexpectedly before finishing" + detail + ").")) //nolint:staticcheck // TS text
+					fail(errors.New("Google Live translation WebSocket closed unexpectedly before finishing" + detail + ")."))
 				}
 				return
 			}

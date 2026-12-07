@@ -559,7 +559,7 @@ func TestInteractionsAssistantToolCallContentRoundTrips(t *testing.T) {
 	if call["signature"] != "sig-1" {
 		t.Fatalf("signature = %#v", call["signature"])
 	}
-	argsJSON, _ := json.Marshal(call["arguments"]) //nolint:errcheck // test
+	argsJSON, _ := json.Marshal(call["arguments"])
 	if string(argsJSON) != `{"q":"x"}` {
 		t.Fatalf("arguments = %s", argsJSON)
 	}
@@ -1238,7 +1238,7 @@ func TestInteractionsReplayedToolArgumentsKeepKeyOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(steps) //nolint:errcheck // test
+	b, _ := json.Marshal(steps)
 	if got := strings.Count(string(b), `"arguments":`+raw); got != 2 {
 		t.Fatalf("want 2 ordered arguments objects, got %d in %s", got, b)
 	}

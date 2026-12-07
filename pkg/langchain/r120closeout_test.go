@@ -18,7 +18,7 @@ import (
 func TestR120closeoutLangchainCallbackFaultErrorsTheStream(t *testing.T) {
 	faults := map[string]func(){
 		"panic-string": func() { panic("boom text") },
-		"panic-nil":    func() { panic(nil) }, //nolint:govet
+		"panic-nil":    func() { panic(nil) },
 		"goexit":       func() { runtime.Goexit() },
 	}
 	for fname, fire := range faults {

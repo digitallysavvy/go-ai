@@ -114,7 +114,7 @@ func TestR97carryOnAbortStepsKeepResponseMessagesAlias(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(steps) != 1 || len(steps[0].Response.Messages) == 0 || len(steps[0].ResponseMessages) != len(steps[0].Response.Messages) { //nolint:staticcheck // the deprecated alias under test
+	if len(steps) != 1 || len(steps[0].Response.Messages) == 0 || len(steps[0].ResponseMessages) != len(steps[0].Response.Messages) {
 		t.Fatalf("steps = %+v", steps)
 	}
 }

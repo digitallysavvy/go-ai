@@ -1014,7 +1014,7 @@ func (m *VideoModel) uploadVideo(ctx context.Context, requestID string, data []b
 // TopazVideoModel#cancelQuietly). Deliberately not tied to the caller's
 // context, which may be the reason the start failed.
 func (m *VideoModel) cancelQuietly(ctx context.Context, requestID string, headers map[string]string) {
-	_, _ = m.prov.presetClient.Do(ctx, internalhttp.Request{ //nolint:errcheck
+	_, _ = m.prov.presetClient.Do(ctx, internalhttp.Request{
 		Method:  http.MethodDelete,
 		Path:    "/video/" + requestID,
 		Headers: headers,

@@ -114,14 +114,14 @@ func callFact(id, input string) string {
 	if json.Unmarshal([]byte(input), &v) != nil {
 		return "id=" + id
 	}
-	b, _ := json.Marshal(v) //nolint:errcheck // value came from Unmarshal
+	b, _ := json.Marshal(v)
 	return "id=" + id + " input=" + string(b)
 }
 
 func goCallFacts(content []types.ContentPart, chunks []*provider.StreamChunk) []string {
 	var out []string
 	add := func(id string, args map[string]interface{}, raw string) {
-		b, _ := json.Marshal(args) //nolint:errcheck // decoded map
+		b, _ := json.Marshal(args)
 		in := string(b)
 		if raw != "" {
 			in = raw

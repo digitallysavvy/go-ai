@@ -16,7 +16,7 @@ func TestMCPTransportRedirectDefaultError(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{}`)) //nolint:errcheck
+		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer target.Close()
 
@@ -54,7 +54,7 @@ func TestMCPTransportRedirectFollow(t *testing.T) {
 	finalSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`)) //nolint:errcheck
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
 	}))
 	defer finalSrv.Close()
 

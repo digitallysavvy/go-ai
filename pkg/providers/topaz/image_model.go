@@ -467,7 +467,7 @@ func (m *ImageModel) getStatus(ctx context.Context, processID string, headers ma
 // TopazImageModel#cancelQuietly). Deliberately not tied to the caller's
 // context, which may be the reason polling stopped.
 func (m *ImageModel) cancelQuietly(ctx context.Context, processID string, headers map[string]string) {
-	_, _ = m.prov.client.Do(ctx, internalhttp.Request{ //nolint:errcheck
+	_, _ = m.prov.client.Do(ctx, internalhttp.Request{
 		Method:  http.MethodDelete,
 		Path:    "/image/v1/cancel/" + processID,
 		Headers: headers,

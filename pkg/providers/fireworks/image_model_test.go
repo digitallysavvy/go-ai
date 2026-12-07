@@ -68,7 +68,7 @@ func newAsyncTestServer(t *testing.T, modelID, requestID string, pollResponses [
 
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
-			_, _ = fmt.Fprintln(w, pollResponses[idx]) //nolint:errcheck
+			_, _ = fmt.Fprintln(w, pollResponses[idx])
 
 		default:
 			http.NotFound(w, r)
@@ -379,7 +379,7 @@ func TestDoGenerateAsync_SubmitRequestBody(t *testing.T) {
 		switch r.URL.Path {
 		case submitPath:
 			var body map[string]interface{}
-			_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck
+			_ = json.NewDecoder(r.Body).Decode(&body)
 			ts.submitBody = body
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprintf(w, `{"request_id": %q}`, requestID)
@@ -621,7 +621,7 @@ func TestCheckAsyncStatus_Statuses(t *testing.T) {
 			mux.HandleFunc("/v1/workflows/", func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusOK)
-				_, _ = fmt.Fprintln(w, respBody) //nolint:errcheck
+				_, _ = fmt.Fprintln(w, respBody)
 			})
 			server := httptest.NewServer(mux)
 			defer server.Close()

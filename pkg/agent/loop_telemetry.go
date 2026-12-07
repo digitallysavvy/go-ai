@@ -328,7 +328,7 @@ func (a *ToolLoopAgent) loopTelemetrySettings() *ai.TelemetrySettings {
 	if a.config.Telemetry != nil {
 		return a.config.Telemetry
 	}
-	return a.config.ExperimentalTelemetry //nolint:staticcheck // deprecated alias, Telemetry wins
+	return a.config.ExperimentalTelemetry
 }
 
 // maxContextPointerChain bounds the pointer levels followed to a context map.

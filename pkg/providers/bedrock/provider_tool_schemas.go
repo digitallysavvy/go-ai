@@ -27,7 +27,7 @@ var (
 // Anthropic provider tool id (e.g. "anthropic.bash_20250124").
 func anthropicProviderToolSchema(id string) (json.RawMessage, bool) {
 	providerToolSchemasOnce.Do(func() {
-		_ = json.Unmarshal(providerToolSchemasJSON, &providerToolSchemas) //nolint:errcheck // embedded, validated by test
+		_ = json.Unmarshal(providerToolSchemasJSON, &providerToolSchemas)
 	})
 	s, ok := providerToolSchemas[id]
 	return s, ok

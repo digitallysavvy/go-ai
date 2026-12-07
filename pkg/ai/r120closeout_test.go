@@ -37,7 +37,7 @@ func (f r120coFault) fire() {
 	case f.exit:
 		runtime.Goexit()
 	case f.nilv:
-		panic(nil) //nolint:govet
+		panic(nil)
 	default:
 		panic(f.v)
 	}

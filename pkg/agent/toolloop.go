@@ -1562,7 +1562,7 @@ func (a *ToolLoopAgent) prepareCallConfig(ctx context.Context, stepNum int, prom
 		StopWhen:                       a.config.StopWhen,
 		Output:                         a.config.Output,
 		Telemetry:                      a.config.Telemetry,
-		ExperimentalTelemetry:          a.config.ExperimentalTelemetry, //nolint:staticcheck // forwarded for callers still setting the deprecated field; Telemetry (set above) wins when both are present
+		ExperimentalTelemetry:          a.config.ExperimentalTelemetry,
 		Include:                        a.config.Include,
 		Internal:                       a.config.Internal,
 		ExperimentalSandbox:            a.config.ExperimentalSandbox,

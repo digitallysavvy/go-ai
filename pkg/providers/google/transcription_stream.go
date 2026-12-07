@@ -636,7 +636,7 @@ func (s *googleLiveTranscriptionStream) run(cfg googleLiveTranscriptionStreamCon
 					if reason := closeInfo.Reason(); reason != "" {
 						detail += ", reason: " + reason
 					}
-					fail(errors.New("Google Live transcription WebSocket closed unexpectedly before finishing" + detail + ").")) //nolint:staticcheck // TS text
+					fail(errors.New("Google Live transcription WebSocket closed unexpectedly before finishing" + detail + ")."))
 				}
 				return
 			}

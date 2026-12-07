@@ -47,7 +47,7 @@ func TestR120confAAtEndMatrix(t *testing.T) {
 	}{
 		{"none", func() {}},
 		{"panic-string", func() { panic("c") }},
-		{"panic-nil", func() { panic(nil) }}, //nolint:govet
+		{"panic-nil", func() { panic(nil) }},
 		{"goexit", func() { runtime.Goexit() }},
 	}
 	for _, pv := range panicvals.All() {

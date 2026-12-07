@@ -463,7 +463,7 @@ func decisionResolver(opts DecideOptions) provider.DecisionModelProvider {
 	if opts.DecisionProvider != nil {
 		return opts.DecisionProvider
 	}
-	if opts.Provider != nil { //nolint:staticcheck // deprecated compatibility path
+	if opts.Provider != nil {
 		return provider.AdaptEvaluationModelProvider(opts.Provider) //nolint:staticcheck // deprecated compatibility path
 	}
 	return nil

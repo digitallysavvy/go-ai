@@ -259,14 +259,14 @@ func toolParametersHint(tool types.Tool) interface{} {
 	var raw []byte
 	switch p := tool.Parameters.(type) {
 	case jsonorder.Hinted:
-		raw, _ = p.MarshalJSON() //nolint:errcheck // no hint on failure
+		raw, _ = p.MarshalJSON()
 	case *jsonorder.Hinted:
 		if p != nil {
-			raw, _ = p.MarshalJSON() //nolint:errcheck // no hint on failure
+			raw, _ = p.MarshalJSON()
 		}
 	case *schema.OrderedSchema:
 		if p != nil {
-			raw, _ = p.MarshalJSON() //nolint:errcheck // no hint on failure
+			raw, _ = p.MarshalJSON()
 		}
 	}
 	return parseOrderHint(raw)

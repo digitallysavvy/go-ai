@@ -33,7 +33,7 @@ func TestExperimentalDecide_R67_ResolveNoSuchModelError(t *testing.T) {
 
 	// The deprecated Provider reports a missing model the same way.
 	_, err = ExperimentalDecide(context.Background(), DecideOptions{
-		Model: "gone", Provider: r67NilEvaluationProvider{}, State: "s", Questions: q, //nolint:staticcheck // deprecated compatibility path
+		Model: "gone", Provider: r67NilEvaluationProvider{}, State: "s", Questions: q,
 	})
 	if !errors.As(err, &nsm) || err.Error() != "No such decisionModel: gone" {
 		t.Fatalf("legacy nil model: err = %T %v, want *NoSuchModelError", err, err)
