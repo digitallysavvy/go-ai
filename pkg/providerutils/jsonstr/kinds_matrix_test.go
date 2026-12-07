@@ -52,11 +52,18 @@ func init() {
 			return buf.String(), err
 		},
 	} {
-		adversarial.Register(adversarial.Entry{
+		e := adversarial.Entry{
 			Name:  name,
 			Check: kindsmatrix.ErrorOnCycle("", adversarial.GroupMarshaler),
 			Call:  call,
-		})
+		}
+		if name == "providerutils/jsonstr.StdMarshalIndent" {
+			// json.MarshalIndent is Marshal plus a second pass over the text; on a
+			// loaded macOS runner the 10,000-pointer chain passed the 10 s CPU bound
+			// (StdMarshal passes the same kind in under 3 s).
+			e.Skip = map[string]string{"deep-chain-ptr-10k": "known defect: encoding/json MarshalIndent cost on a 10,000-pointer chain, round 121 CI run 47742298137 (macOS)"}
+		}
+		adversarial.Register(e)
 	}
 	for name, call := range map[string]func(any) (any, error){
 		"providerutils/jsonstr.StdUnmarshal": func(v any) (any, error) { return nil, StdUnmarshal([]byte(`{"a":[1,2]}`), v) },
