@@ -38,6 +38,8 @@ type r87carryFrame struct {
 	Leg     int
 	Type    string
 	StartID string
+	// MessageID of a user-message frame
+	MessageID string
 }
 
 type r87carryConn struct {
@@ -144,7 +146,7 @@ func (b *r87carryBridge) handle(ws *websocket.Conn) {
 		}
 		_ = json.Unmarshal([]byte(raw), &msg)
 		b.mu.Lock()
-		b.frames = append(b.frames, r87carryFrame{Leg: leg, Type: msg.Type, StartID: msg.StartID})
+		b.frames = append(b.frames, r87carryFrame{Leg: leg, Type: msg.Type, StartID: msg.StartID, MessageID: msg.MessageID})
 		anyAccepted := len(b.accepted) > 0
 		b.mu.Unlock()
 		switch msg.Type {
@@ -340,6 +342,30 @@ func r87carryTypes(frames []r87carryFrame, leg int) []string {
 	return out
 }
 
+// r87carryTypesOnce is r87carryTypes with a user message that was written twice
+// under the same messageId counted once: a reconnect that lands between the
+// moment the submitter holds the message as pending and the moment it sends it
+// replays the message, and the sender then sends it too (same id, same text; the
+// receiving bridge deduplicates by messageId, as TS does for a queued message
+// that is flushed and replayed: TestR123UserMessageDuplicateWindowSendsTheSameMessageId).
+func r87carryTypesOnce(frames []r87carryFrame, leg int) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range frames {
+		if leg != 0 && f.Leg != leg {
+			continue
+		}
+		if f.Type == "user-message" && f.MessageID != "" {
+			if seen[f.MessageID] {
+				continue
+			}
+			seen[f.MessageID] = true
+		}
+		out = append(out, f.Type)
+	}
+	return out
+}
+
 func r87carryStarts(frames []r87carryFrame) []r87carryFrame {
 	var out []r87carryFrame
 	for _, f := range frames {
@@ -358,8 +384,8 @@ func TestR87carryRetriesLostStartBeforePendingUserMessage(t *testing.T) {
 		turn := r87carryStartTurn(t, opts)
 		turn.mustFinish(t)
 		frames, accepted := turn.bridge.snapshot()
-		if got := r87carryTypes(frames, 2); !reflect.DeepEqual(got, []string{"resume", "start", "user-message"}) {
-			t.Fatalf("%+v: leg 2 frames = %q", opts, got)
+		if got := r87carryTypesOnce(frames, 2); !reflect.DeepEqual(got, []string{"resume", "start", "user-message"}) {
+			t.Fatalf("%+v: leg 2 frames = %q", opts, r87carryTypes(frames, 2))
 		}
 		if accepted != 1 {
 			t.Fatalf("%+v: accepted = %d", opts, accepted)
