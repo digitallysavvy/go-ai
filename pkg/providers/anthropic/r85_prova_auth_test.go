@@ -39,10 +39,16 @@ func TestR85provaAnthropicAuthTokenFunc(t *testing.T) {
 	if auth[0] != "Bearer t1" || auth[1] != "Bearer t2" || apiKey[0] != "" || apiKey[1] != "" {
 		t.Fatalf("Authorization = %q, x-api-key = %q", auth, apiKey)
 	}
-	for name, cfg := range map[string]Config{
-		"apiKey":    {APIKey: "k", AuthTokenFunc: func(context.Context) (string, error) { return "t", nil }},
-		"authToken": {AuthToken: "s", AuthTokenFunc: func(context.Context) (string, error) { return "t", nil }},
+	for name, c := range map[string]struct {
+		cfg   Config
+		field string
+		text  string
+	}{
+		"apiKey":    {Config{APIKey: "k", AuthTokenFunc: func(context.Context) (string, error) { return "t", nil }}, "apiKey/authToken", "Both apiKey and authToken were provided. Please use only one authentication method."},
+		"authToken": {Config{AuthToken: "s", AuthTokenFunc: func(context.Context) (string, error) { return "t", nil }}, "authToken/authTokenFunc", "Both authToken and authTokenFunc were provided. Please use only one."},
 	} {
+		cfg := c.cfg
+		hits := len(auth)
 		// User input never panics: every request fails with an InvalidArgumentError.
 		cfg.BaseURL = srv.URL
 		m, err := New(cfg).LanguageModel("claude-sonnet-4-5")
@@ -51,8 +57,11 @@ func TestR85provaAnthropicAuthTokenFunc(t *testing.T) {
 		}
 		_, err = m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
 		var ia *providerserrors.InvalidArgumentError
-		if !errors.As(err, &ia) {
-			t.Errorf("%s + AuthTokenFunc: err = %v, want an InvalidArgumentError", name, err)
+		if !errors.As(err, &ia) || ia.Field != c.field || ia.Message != c.text {
+			t.Errorf("%s + AuthTokenFunc: err = %v, want an InvalidArgumentError on %s: %s", name, err, c.field, c.text)
+		}
+		if len(auth) != hits {
+			t.Errorf("%s + AuthTokenFunc: a request reached the server", name)
 		}
 	}
 }

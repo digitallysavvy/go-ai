@@ -192,6 +192,9 @@ func xaiJSURLParts(raw string) (scheme, host, pathname string, err error) {
 	if err != nil {
 		return "", "", "", err
 	}
+	if err := providerutils.RequireRealtimeParts(u.Scheme, u.Host); err != nil {
+		return "", "", "", err
+	}
 	host = u.Host
 	if u.Port >= 0 {
 		host += ":" + strconv.Itoa(u.Port)

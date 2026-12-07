@@ -141,6 +141,9 @@ type minimaxImageResponse struct {
 // edits them (POST /images/edits), then downloads every returned URL.
 // Mirrors TS MiniMaxImageModel.doGenerate.
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if m.prov.imageURLErr != nil {
+		return nil, m.prov.imageURLErr
+	}
 	var warnings []types.Warning
 	if opts.Seed != nil {
 		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "seed"})

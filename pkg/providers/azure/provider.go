@@ -149,6 +149,11 @@ func New(cfg Config) (*Provider, error) {
 		apiVersion = "v1"
 	}
 
+	// An explicit base URL that is invalid is an error, never a default.
+	if err := providerutils.CheckBaseURL(cfg.BaseURL); err != nil {
+		return nil, err
+	}
+
 	// Build base URL if not provided
 	baseURL := cfg.BaseURL
 	if baseURL == "" {
@@ -553,6 +558,9 @@ func (p *Provider) speechHTTPClient() *stdhttp.Client {
 // closure in createAzure. ResourceName is only validated here (not
 // unconditionally in New), since an explicit SpeechBaseURL makes it unused.
 func (p *Provider) speechBaseURL() (string, error) {
+	if err := providerutils.CheckBaseURLField("speechBaseURL", p.config.SpeechBaseURL); err != nil {
+		return "", err
+	}
 	if p.config.SpeechBaseURL != "" {
 		return providerutils.WithoutTrailingSlash(p.config.SpeechBaseURL), nil
 	}
@@ -570,6 +578,9 @@ func (p *Provider) speechBaseURL() (string, error) {
 // default. ResourceName is only validated here, for the same reason as
 // speechBaseURL.
 func (p *Provider) maiBaseURL() (string, error) {
+	if err := providerutils.CheckBaseURLField("maiBaseURL", p.config.MaiBaseURL); err != nil {
+		return "", err
+	}
 	if p.config.MaiBaseURL != "" {
 		return providerutils.WithoutTrailingSlash(p.config.MaiBaseURL), nil
 	}

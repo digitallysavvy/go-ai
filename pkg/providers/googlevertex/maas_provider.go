@@ -183,6 +183,11 @@ func (p *MaaSProvider) init() error {
 		return p.initErr
 	}
 
+	// An explicit base URL that is invalid is an error, never the derived endpoint.
+	if err := providerutils.CheckBaseURL(p.config.BaseURL); err != nil {
+		p.initErr = err
+		return p.initErr
+	}
 	baseURL := strings.TrimSuffix(p.config.BaseURL, "/")
 	if baseURL == "" {
 		project := p.config.Project

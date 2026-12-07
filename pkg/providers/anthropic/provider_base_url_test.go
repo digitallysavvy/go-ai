@@ -158,7 +158,15 @@ func TestNewRejectsWhitespaceOnlyBaseURL(t *testing.T) {
 // records the validation error and every request fails with it before anything
 // is sent (the mechanism of the openai and deepseek providers).
 func TestNewDoesNotPanicOnWhitespaceOnlyBaseURL(t *testing.T) {
-	for _, base := range []string{"   ", "127.0.0.1:8080/v1", "https://api example.com/v1", "http://[fe80::1%en0]:8080/v1", "localhost:11434", "https://", "/"} {
+	const (
+		wantEmpty = "baseURL must be a non-empty string."
+		wantURL   = "Invalid URL"
+		wantHost  = "baseURL must be an absolute URL that names a host (for example https://api.example.com/v1)"
+	)
+	for base, want := range map[string]string{
+		"   ": wantEmpty, "127.0.0.1:8080/v1": wantURL, "https://api example.com/v1": wantURL, "http://[fe80::1%en0]:8080/v1": wantURL,
+		"localhost:11434": wantHost, "https://": wantHost, "/": wantHost,
+	} {
 		var sent bool
 		p := New(Config{APIKey: "test-key", BaseURL: base, HTTPClient: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 			sent = true
@@ -170,8 +178,8 @@ func TestNewDoesNotPanicOnWhitespaceOnlyBaseURL(t *testing.T) {
 		}
 		_, err = m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
 		var iae *providerserrors.InvalidArgumentError
-		if !errors.As(err, &iae) || iae.Field != "baseURL" || sent {
-			t.Errorf("base URL %q: err = %v (request sent: %v), want an InvalidArgumentError on baseURL before anything is sent", base, err, sent)
+		if !errors.As(err, &iae) || iae.Field != "baseURL" || iae.Message != want || sent {
+			t.Errorf("base URL %q: err = %v (request sent: %v), want an InvalidArgumentError on baseURL with the text %q before anything is sent", base, err, sent, want)
 		}
 	}
 	// ANTHROPIC_BASE_URL is user input too.

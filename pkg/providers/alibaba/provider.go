@@ -22,6 +22,11 @@ type Provider struct {
 // New creates a new Alibaba Cloud provider with the given configuration
 func New(cfg Config) *Provider {
 	// TS withoutTrailingSlash(baseURL): a trailing "/" must not double up with request paths.
+	// An explicit endpoint that is invalid is an error on every request that uses
+	// it, never a default host.
+	baseErr := providerutils.CheckBaseURLField("baseURL", cfg.BaseURL)
+	videoErr := providerutils.CheckBaseURLField("videoBaseURL", cfg.VideoBaseURL)
+	embeddingErr := providerutils.CheckBaseURLField("embeddingBaseURL", cfg.EmbeddingBaseURL)
 	cfg.BaseURL = providerutils.WithoutTrailingSlash(cfg.BaseURL)
 	cfg.VideoBaseURL = providerutils.WithoutTrailingSlash(cfg.VideoBaseURL)
 	cfg.EmbeddingBaseURL = providerutils.WithoutTrailingSlash(cfg.EmbeddingBaseURL)
@@ -31,17 +36,23 @@ func New(cfg Config) *Provider {
 
 	// Chat API base URL (OpenAI-compatible endpoint)
 	baseURL := cfg.BaseURL
-	if baseURL == "" {
+	if baseErr != nil {
+		baseURL = cfg.BaseURL
+	} else if baseURL == "" {
 		baseURL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 	}
 
 	// Video API base URL (DashScope native endpoint)
 	videoBaseURL := cfg.VideoBaseURL
-	if videoBaseURL == "" {
+	if videoErr != nil {
+		videoBaseURL = cfg.VideoBaseURL
+	} else if videoBaseURL == "" {
 		videoBaseURL = "https://dashscope-intl.aliyuncs.com"
 	}
 	embeddingBaseURL := cfg.EmbeddingBaseURL
-	if embeddingBaseURL == "" {
+	if embeddingErr != nil {
+		embeddingBaseURL = cfg.EmbeddingBaseURL
+	} else if embeddingBaseURL == "" {
 		embeddingBaseURL = "https://dashscope-intl.aliyuncs.com/api/v1"
 	}
 
@@ -65,7 +76,7 @@ func New(cfg Config) *Provider {
 		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        baseURL,
 		Headers:        headers,
-		HeadersFuncCtx: headersFunc,
+		HeadersFuncCtx: providerutils.FailingHeadersCtx(baseErr, headersFunc),
 	})
 
 	// Create HTTP client for video API
@@ -73,13 +84,13 @@ func New(cfg Config) *Provider {
 		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        videoBaseURL,
 		Headers:        headers,
-		HeadersFuncCtx: headersFunc,
+		HeadersFuncCtx: providerutils.FailingHeadersCtx(videoErr, headersFunc),
 	})
 	embeddingClient := http.NewClient(http.Config{
 		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        embeddingBaseURL,
 		Headers:        headers,
-		HeadersFuncCtx: headersFunc,
+		HeadersFuncCtx: providerutils.FailingHeadersCtx(embeddingErr, headersFunc),
 	})
 
 	return &Provider{

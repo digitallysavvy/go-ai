@@ -59,7 +59,7 @@ func TestProviderAuthTokenAndEnvKey(t *testing.T) {
 	}
 	_, err = m.DoGenerate(t.Context(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
 	var ia *providererrors.InvalidArgumentError
-	if !errors.As(err, &ia) || sent {
+	if !errors.As(err, &ia) || ia.Field != "apiKey/authToken" || ia.Message != "Both apiKey and authToken were provided. Please use only one authentication method." || sent {
 		t.Fatalf("err = %v (request sent: %v), want an InvalidArgumentError before anything is sent", err, sent)
 	}
 }

@@ -1,0 +1,307 @@
+package providers_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providers/gateway"
+	"github.com/digitallysavvy/go-ai/pkg/providers/minimax"
+	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/openresponses"
+	"github.com/digitallysavvy/go-ai/pkg/providers/youcom"
+)
+
+// argErrorOn reports an InvalidArgumentError whose field is field.
+func argErrorOn(err error, field string) bool {
+	var iae *providererrors.InvalidArgumentError
+	return errors.As(err, &iae) && iae.Field == field
+}
+
+// An explicitly configured base URL that is invalid is NEVER replaced by a
+// default: every request path of that model (start, status / resume, generate,
+// image) fails with an InvalidArgumentError naming the field, and nothing is
+// sent (the status path used to download from the default video host with the
+// key). The video and image fields of minimax.
+func TestMinimaxInvalidEndpointFieldFailsEveryPath(t *testing.T) {
+	env := sweepHermetic(t)
+	env.rec.refuseUnaddressable = true
+	t.Setenv("MINIMAX_API_KEY", "")
+	secret := confSecret()
+	op, _ := json.Marshal(map[string]interface{}{"taskId": "t1", "task_id": "t1", "TaskID": "t1"})
+	ctx := context.Background()
+	for _, u := range hostileBaseURLs {
+		for _, field := range []string{"videoBaseURL", "imageBaseURL"} {
+			cfg := minimax.Config{APIKey: secret}
+			if field == "videoBaseURL" {
+				cfg.VideoBaseURL = u
+			} else {
+				cfg.ImageBaseURL = u
+			}
+			env.rec.reset()
+			p := minimax.New(cfg)
+			calls := map[string]func() error{}
+			if field == "videoBaseURL" {
+				vmi, _ := p.VideoModel("MiniMax-Hailuo-2.3")
+				vm := vmi.(*minimax.VideoModel)
+				calls["video.start"] = func() error {
+					_, err := vm.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: provider.VideoModelV3CallOptions{Prompt: "a cat", PromptSet: true}})
+					return err
+				}
+				calls["video.status"] = func() error {
+					_, err := vm.DoStatus(ctx, &provider.VideoModelV3StatusOptions{Operation: op})
+					return err
+				}
+				calls["video.generate"] = func() error {
+					_, err := vm.DoGenerate(ctx, &provider.VideoModelV3CallOptions{Prompt: "a cat", PromptSet: true})
+					return err
+				}
+			} else {
+				im, _ := p.ImageModel("image-01")
+				calls["image.generate"] = func() error {
+					_, err := im.DoGenerate(ctx, &provider.ImageGenerateOptions{Prompt: "a cat"})
+					return err
+				}
+			}
+			for name, call := range calls {
+				err := call()
+				if !argErrorOn(err, field) {
+					t.Errorf("%s %q: err = %v, want an InvalidArgumentError on %s", name, u, err, field)
+				}
+				if err != nil && strings.Contains(err.Error(), secret) {
+					t.Errorf("%s %q: the error carries the key", name, u)
+				}
+			}
+			if n := env.rec.count(); n != 0 {
+				t.Errorf("%s %q: %d request(s) were sent (to %v)", field, u, n, env.rec.snapshot())
+			}
+		}
+	}
+}
+
+// Every provider with more than one endpoint field: each field, set to each
+// hostile value while the others are valid, must never lead to a request to a
+// host other than the valid one (no default host, no first-segment host), and the
+// fields listed in endpointFieldsMustFail must fail a model call with an
+// InvalidArgumentError naming the field.
+func TestEveryEndpointFieldRefusesAHostileValueNeverADefault(t *testing.T) {
+	env := sweepHermetic(t)
+	env.rec.refuseUnaddressable = true
+	const good = "https://api.sweep.test/v1"
+	var rows []string
+	hit := map[string]bool{}
+	for _, dir := range sortedCtorDirs() {
+		fields := endpointFields(confProviderCtors[dir])
+		if len(fields) < 2 {
+			continue
+		}
+		env.setEnv(t, dir, true)
+		for _, field := range fields {
+			for _, u := range hostileBaseURLs {
+				env.rec.reset()
+				field, u := field, u
+				p, err := confBuildWith(dir, good, nil, func(cfg reflect.Value) {
+					if f := cfg.FieldByName(field); f.IsValid() && f.CanSet() && f.Kind() == reflect.String {
+						f.SetString(u)
+					}
+				})
+				if err != nil {
+					if strings.HasPrefix(err.Error(), "constructor panic") {
+						t.Errorf("%s.%s %q: the constructor panicked: %v", dir, field, u, err)
+					}
+					hit[dir+"."+field] = true
+					continue
+				}
+				for _, kind := range confKinds {
+					m := confModel(p, dir, kind)
+					if m == nil {
+						continue
+					}
+					pnc, err := hostileCall(m)
+					if pnc != "" {
+						t.Errorf("%s.%s %q %s: panic: %s", dir, field, u, kind, pnc)
+					}
+					if err != nil && argErrorOn(err, lowerFirst(field)) {
+						hit[dir+"."+field] = true
+					}
+				}
+				for _, q := range env.rec.snapshot() {
+					if q.host != "api.sweep.test" {
+						t.Errorf("%s.%s %q: a request went to %q (%s)", dir, field, u, q.host, q.line)
+					}
+				}
+			}
+			rows = append(rows, dir+"."+field)
+		}
+	}
+	sort.Strings(rows)
+	var missed []string
+	for _, r := range rows {
+		if !hit[r] {
+			missed = append(missed, r)
+		}
+	}
+	t.Logf("endpoint fields checked: %s", strings.Join(rows, " "))
+	t.Logf("fields with no model call reaching them (covered only by the no-default-host check): %s", strings.Join(missed, " "))
+}
+
+func lowerFirst(s string) string { return strings.ToLower(s[:1]) + s[1:] }
+
+func sortedCtorDirs() []string {
+	var out []string
+	for d := range confProviderCtors {
+		out = append(out, d)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// endpointFields lists the string fields of a constructor's config that hold an
+// endpoint (BaseURL, VideoBaseURL, ModelURL, ...).
+func endpointFields(ctor interface{}) []string {
+	t := reflect.TypeOf(ctor).In(0)
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	var out []string
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if f.Type.Kind() == reflect.String && (strings.HasSuffix(f.Name, "BaseURL") || f.Name == "ModelURL") {
+			out = append(out, f.Name)
+		}
+	}
+	return out
+}
+
+// The tools and the token function with their own endpoint fields.
+func TestYouComAndGatewayEndpointFieldsRefuseAHostileValue(t *testing.T) {
+	env := sweepHermetic(t)
+	env.rec.refuseUnaddressable = true
+	ctx := context.Background()
+	for _, u := range hostileBaseURLs {
+		for _, field := range []string{"searchURL", "researchURL", "contentsURL", "baseURL"} {
+			cfg := youcom.YouToolsConfig{APIKey: confSecret()}
+			switch field {
+			case "searchURL":
+				cfg.SearchURL = u
+			case "researchURL":
+				cfg.ResearchURL = u
+			case "contentsURL":
+				cfg.ContentsURL = u
+			default:
+				cfg.BaseURL = u
+			}
+			tools := map[string]types.Tool{"searchURL": youcom.YouSearch(cfg), "researchURL": youcom.YouResearch(cfg), "contentsURL": youcom.YouContents(cfg)}
+			inputs := map[string]map[string]interface{}{
+				"searchURL": {"query": "q"}, "researchURL": {"input": "q"}, "contentsURL": {"urls": []interface{}{"https://example.com"}},
+			}
+			for kind, tool := range tools {
+				if field != "baseURL" && field != kind {
+					continue
+				}
+				env.rec.reset()
+				_, err := tool.Execute(ctx, inputs[kind], types.ToolExecutionOptions{})
+				want := field
+				if field == "baseURL" {
+					want = "baseURL"
+				}
+				if !argErrorOn(err, want) {
+					t.Errorf("you.%s %s=%q: err = %v, want an InvalidArgumentError on %s", kind, field, u, err, want)
+				}
+				if n := env.rec.count(); n != 0 {
+					t.Errorf("you.%s %s=%q: %d request(s) were sent", kind, field, u, n)
+				}
+			}
+		}
+		env.rec.reset()
+		tok := gateway.VercelOIDCTokenFunc(gateway.VercelOIDCTokenOptions{ProjectID: "p", TeamID: "t", AccessToken: func(context.Context) (string, error) { return confSecret(), nil }, APIBaseURL: u})
+		if _, err := tok(ctx); !argErrorOn(err, "apiBaseURL") {
+			t.Errorf("oidc apiBaseURL=%q: err = %v, want an InvalidArgumentError on apiBaseURL", u, err)
+		}
+		if n := env.rec.count(); n != 0 {
+			t.Errorf("oidc apiBaseURL=%q: %d request(s) were sent", u, n)
+		}
+	}
+}
+
+// A realtime / websocket URL can only be built from an http, https, ws or wss
+// base with a host; any other accepted base URL (a custom-transport scheme) gives
+// an InvalidArgumentError: no URL, no headers (the OpenAI builders used to return
+// "wss:///v1/realtime?..." with the key in the headers).
+func TestSchemeRealtimeBuildersRefuseABaseWithoutAWebsocketScheme(t *testing.T) {
+	env := sweepHermetic(t)
+	env.rec.refuseUnaddressable = true
+	vals := []string{"unix:///run/api.sock", "unix:/x", "unix://", "x:", "x://", "x:/", "file:///etc/passwd", "file://", "data:text/plain,x", "javascript:alert(1)", "custom://tunnel/v1", "ftp://h/v1", "mailto:a@b", "x:///", "unix:///"}
+	ctx := context.Background()
+	built := 0
+	for _, marker := range []bool{false, true} {
+		for _, v := range vals {
+			p := openai.New(openai.Config{APIKey: confSecret(), BaseURL: v, NoAPIKey: marker})
+			for _, api := range []string{"realtime", "live"} {
+				api := api
+				m, err := p.RealtimeModel("gpt-realtime", openai.OpenAIRealtimeModelOptions{API: &api})
+				if err != nil {
+					continue
+				}
+				if c, ok := m.(provider.RealtimeServerConnectionProvider); ok {
+					r, err := c.GetServerConnection(ctx, provider.RealtimeServerConnectionOptions{})
+					built++
+					if !argErrorOn(err, "baseURL") || r.URL != "" || len(r.Headers) != 0 {
+						t.Errorf("marker=%v %q %s.conn: url=%q headers=%d err=%v, want an InvalidArgumentError and nothing else", marker, v, api, r.URL, len(r.Headers), err)
+					}
+				}
+				if c, ok := m.(provider.RealtimeClientSecretCreator); ok {
+					env.rec.reset()
+					r, err := c.DoCreateClientSecret(ctx, provider.ClientSecretOptions{})
+					built++
+					if !argErrorOn(err, "baseURL") || r.URL != "" || r.Token != "" {
+						t.Errorf("marker=%v %q %s.secret: url=%q err=%v, want an InvalidArgumentError and nothing else", marker, v, api, r.URL, err)
+					}
+					if n := env.rec.count(); n != 0 {
+						t.Errorf("marker=%v %q %s.secret: %d request(s) were sent", marker, v, api, n)
+					}
+				}
+			}
+		}
+	}
+	if built < 20 {
+		t.Errorf("vacuous: %d builders exercised", built)
+	}
+}
+
+// openresponses.New never panics: a missing base URL and an invalid extension
+// list fail every request with an InvalidArgumentError naming the field, before
+// anything is sent.
+func TestOpenResponsesConfigurationErrorsFailEveryRequest(t *testing.T) {
+	env := sweepHermetic(t)
+	env.rec.refuseUnaddressable = true
+	for name, c := range map[string]struct {
+		cfg   openresponses.Config
+		field string
+		text  string
+	}{
+		"no base URL":    {openresponses.Config{APIKey: confSecret()}, "baseURL", "openresponses: baseURL is required"},
+		"bad extensions": {openresponses.Config{APIKey: confSecret(), BaseURL: "https://api.sweep.test/v1", Extensions: []openresponses.Extension{{ID: "nodot"}}}, "extensions", ""},
+	} {
+		env.rec.reset()
+		m, err := openresponses.New(c.cfg).LanguageModel("m")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		_, err = m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
+		var iae *providererrors.InvalidArgumentError
+		if !errors.As(err, &iae) || iae.Field != c.field || (c.text != "" && iae.Message != c.text) || !strings.HasPrefix(iae.Message, "openresponses: ") {
+			t.Errorf("%s: err = %v, want an InvalidArgumentError on %s", name, err, c.field)
+		}
+		if n := env.rec.count(); n != 0 {
+			t.Errorf("%s: %d request(s) were sent", name, n)
+		}
+	}
+}

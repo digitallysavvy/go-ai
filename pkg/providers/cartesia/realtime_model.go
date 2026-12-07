@@ -202,6 +202,9 @@ func (m *RealtimeModel) DoCreateClientSecret(ctx context.Context, opts provider.
 	// TS new URL(`${baseURL}${path}`) (WHATWG serialization, "Invalid URL"
 	// for a base URL it rejects), then url.protocol = protocol === 'http:' ?
 	// 'ws:' : 'wss:' (the setter leaves a non-special scheme unchanged).
+	if err := providerutils.RequireRealtimeBaseURL(base); err != nil {
+		return provider.ClientSecretResult{}, err
+	}
 	wsURL, err := urlnorm.Parse(base + path)
 	if err != nil {
 		return provider.ClientSecretResult{}, err

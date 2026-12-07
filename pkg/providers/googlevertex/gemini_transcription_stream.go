@@ -70,7 +70,14 @@ func geminiLiveWebSocketURL(p *Provider, location string) (string, error) {
 	if origin == "" {
 		origin = "wss://" + vertexHost(location)
 	}
-	return urlnorm.Href(fmt.Sprintf("%s/ws/%s", origin, liveGeminiTranscriptionWebSocketPath))
+	href, err := urlnorm.Href(fmt.Sprintf("%s/ws/%s", origin, liveGeminiTranscriptionWebSocketPath))
+	if err != nil {
+		return "", err
+	}
+	if err := providerutils.RequireRealtimeBaseURL(href); err != nil {
+		return "", err
+	}
+	return href, nil
 }
 
 // vertexModelResourcePath builds the fully-qualified Vertex model resource

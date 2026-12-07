@@ -59,8 +59,10 @@ type Config struct {
 	APIKey string
 
 	// AuthToken authenticates with an `Authorization: Bearer` header instead
-	// of an API key (TS authToken). Setting both APIKey and AuthToken makes
-	// New panic with an InvalidArgumentError, like the TS constructor throws.
+	// of an API key (TS authToken). Setting both APIKey and AuthToken is a
+	// configuration error: New does not panic; every request fails with an
+	// InvalidArgumentError (field "apiKey/authToken") before anything is sent,
+	// where the TS constructor throws.
 	AuthToken string
 
 	// AuthTokenFunc resolves the bearer token before each request (TS
@@ -89,8 +91,12 @@ type Config struct {
 	// BaseURL is the URL prefix for API calls, including the version path
 	// (default: https://api.anthropic.com/v1, or ANTHROPIC_BASE_URL). The bare
 	// host https://api.anthropic.com is normalized to .../v1. A base URL that
-	// is set but empty after trimming whitespace makes New panic, matching the
-	// TS validateBaseURL error ("baseURL must be a non-empty string.").
+	// is set but empty after trimming whitespace, does not parse, or names no
+	// host (http and https URLs) does not make New panic: every request fails
+	// with an InvalidArgumentError on baseURL before anything is sent ("baseURL
+	// must be a non-empty string." for the whitespace case, the TS
+	// validateBaseURL text; "Invalid URL"; "baseURL must be an absolute URL that
+	// names a host ..."). The same holds for ANTHROPIC_BASE_URL.
 	BaseURL string
 
 	// APIVersion is the Anthropic API version (default: 2023-06-01)

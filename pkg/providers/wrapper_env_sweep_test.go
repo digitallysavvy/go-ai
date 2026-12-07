@@ -770,6 +770,7 @@ func sweepWithName(cfg map[string]interface{}, name string) map[string]interface
 func sweepSeed(base string) map[string]interface{} {
 	return map[string]interface{}{
 		"baseURL": base, "baseUrl": base, "BaseURL": base, "base_url": base, "videoBaseURL": base,
+		"speechBaseURL": base, "imageBaseURL": base, "embeddingBaseURL": base, "vodBaseURL": base, "maiBaseURL": base, "cloudTTSBaseURL": base,
 		"region": "us-east-1", "project": "p", "location": "l", "resourceName": "r", "workspaceID": "w",
 	}
 }
@@ -863,7 +864,7 @@ var (
 	sweepHostRe     = regexp.MustCompile(`(?i)(?:https?|wss?)://(?:[^/@"\s]*@)?([A-Za-z0-9%.\-]+)`)
 	sweepHostNameRe = regexp.MustCompile(`(?i)(url|host|endpoint|domain)`)
 	sweepDocsNameRe = regexp.MustCompile(`(?i)(docs?|link|help)`) // a documentation link is not an API host
-	sweepTemplateRe = regexp.MustCompile(`^(?:https?|wss?)://[^\s/]+%s[^\s]*$`)
+	sweepTemplateRe = regexp.MustCompile(`^(?:https?|wss?)://[^\s/]*%s[^\s]*$`)
 	sweepBareHostRe = regexp.MustCompile(`(?i)^([A-Za-z0-9%\-]+\.)+(com|ai|io|dev|net|aws|app|cloud|org|co|so|me|cn|run|tech|xyz)(:\d+)?$`)
 	sweepHostIdx    struct {
 		once sync.Once
@@ -979,7 +980,7 @@ func sweepBuildHostIndex() {
 					}
 				case *ast.BasicLit:
 					if x.Kind == token.STRING {
-						if lit, err := strconv.Unquote(x.Value); err == nil && sweepTemplateRe.MatchString(lit) {
+						if lit, err := strconv.Unquote(x.Value); err == nil && (sweepTemplateRe.MatchString(lit) || (strings.Contains(lit, "%s") && sweepBareHostRe.MatchString(lit))) {
 							addHosts(lit)
 						}
 					}
@@ -1277,6 +1278,11 @@ func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 					{"name-only", sweepWithName(nil, "openai")},
 					{"stored-credential", sweepWithStoredCredential(sweepWithoutBaseURL(ownConfig))},
 					{"stored-credential-name-only", sweepWithStoredCredential(sweepWithName(nil, "openai"))},
+					// The endpoint a wrapper computes from a region / resource / project /
+					// location (benign values, no base URL anywhere): the own credential may
+					// reach only the own-host set.
+					{"regional-only", sweepWithoutBaseURL(sweepSeedFor(key, ""))},
+					{"regional-only-credential", sweepWithStoredCredential(sweepWithoutBaseURL(sweepSeedFor(key, "")))},
 					{"stored-token", sweepWithStoredToken(sweepWithoutBaseURL(ownConfig))},
 					{"stored-token-name-only", sweepWithStoredToken(sweepWithName(nil, "openai"))},
 				}, hostileVariants(ownConfig)...) {

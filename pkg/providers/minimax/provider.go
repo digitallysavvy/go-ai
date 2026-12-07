@@ -53,6 +53,10 @@ type Provider struct {
 	// on the next request.
 	videoClient  *internalhttp.Client
 	videoBaseURL string
+	// videoURLErr / imageURLErr record an invalid explicit VideoBaseURL /
+	// ImageBaseURL: every request path of the model fails with it first.
+	videoURLErr error
+	imageURLErr error
 
 	// imageClient serves the image API with the same per-request headers
 	// as video (TS getMediaHeaders).
@@ -105,10 +109,12 @@ func New(cfg Config) *Provider {
 	// TS withoutTrailingSlash: exactly one trailing slash is removed.
 	// User input never panics and never falls back silently: an invalid video or
 	// image base URL fails every request of that client before anything is sent.
-	videoURLErr := providerutils.CheckBaseURL(cfg.VideoBaseURL)
-	imageURLErr := providerutils.CheckBaseURL(cfg.ImageBaseURL)
+	videoURLErr := providerutils.CheckBaseURLField("videoBaseURL", cfg.VideoBaseURL)
+	imageURLErr := providerutils.CheckBaseURLField("imageBaseURL", cfg.ImageBaseURL)
 	videoBaseURL := strings.TrimSuffix(cfg.VideoBaseURL, "/")
-	if videoBaseURL == "" || videoURLErr != nil {
+	if videoURLErr != nil {
+		videoBaseURL = "" // never the default: every video request fails first
+	} else if videoBaseURL == "" {
 		videoBaseURL = DefaultVideoBaseURL
 	}
 
@@ -145,7 +151,9 @@ func New(cfg Config) *Provider {
 		HeadersFunc: failingHeaders(videoURLErr),
 	})
 	imageBaseURL := strings.TrimSuffix(cfg.ImageBaseURL, "/")
-	if imageBaseURL == "" || imageURLErr != nil {
+	if imageURLErr != nil {
+		imageBaseURL = "" // never the default: every image request fails first
+	} else if imageBaseURL == "" {
 		imageBaseURL = DefaultImageBaseURL
 	}
 	imageClient := internalhttp.NewClient(internalhttp.Config{HTTPClient: cfg.HTTPClient, BaseURL: imageBaseURL, HeadersFunc: failingHeaders(imageURLErr)})
@@ -156,6 +164,8 @@ func New(cfg Config) *Provider {
 		anthropicConfig:   anthropicConfig,
 		videoClient:       videoClient,
 		videoBaseURL:      videoBaseURL,
+		videoURLErr:       videoURLErr,
+		imageURLErr:       imageURLErr,
 		imageClient:       imageClient,
 		imageBaseURL:      imageBaseURL,
 	}

@@ -350,6 +350,11 @@ func (p *Provider) loadProject() (string, error) {
 // is cached while the resolved project and location are unchanged.
 func (p *Provider) clients() (*vertexClients, error) {
 	cfg := p.config
+	// An explicit base URL that is invalid is an error on every request, never a
+	// derived or default endpoint.
+	if err := providerutils.CheckBaseURL(cfg.BaseURL); err != nil {
+		return nil, err
+	}
 	// TS withoutTrailingSlash(options.baseURL): one trailing slash is dropped.
 	baseURL := strings.TrimSuffix(cfg.BaseURL, "/")
 	var project, location string
@@ -408,14 +413,22 @@ func (p *Provider) clients() (*vertexClients, error) {
 	// SpeechModel), so the Cloud TTS client is only built for OAuth auth.
 	if cfg.APIKey == "" && cfg.APIKeyFunc == nil {
 		cloudTTSBaseURL := cfg.CloudTTSBaseURL
-		if cloudTTSBaseURL == "" {
+		ttsErr := providerutils.CheckBaseURLField("cloudTTSBaseURL", cfg.CloudTTSBaseURL)
+		if cloudTTSBaseURL == "" || ttsErr != nil {
 			cloudTTSBaseURL = defaultCloudTTSSynthesizeURL
+			if ttsErr != nil {
+				cloudTTSBaseURL = "" // never the default: every request fails first
+			}
 		}
-		c.cloudTTSClient = http.NewClient(http.Config{
+		ttsCfg := http.Config{
 			BaseURL:    cloudTTSBaseURL,
 			Headers:    p.mergedHeaders,
 			HTTPClient: p.httpClient,
-		})
+		}
+		if ttsErr != nil {
+			ttsCfg.HeadersFunc = func() (map[string]string, error) { return nil, ttsErr }
+		}
+		c.cloudTTSClient = http.NewClient(ttsCfg)
 	}
 	p.cached = c
 	return c, nil

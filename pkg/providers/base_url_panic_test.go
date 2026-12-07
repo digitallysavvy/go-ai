@@ -52,10 +52,6 @@ var hostileValidators = map[string]bool{
 const hostileSharedReason = "the shared client (pkg/internal/http.NewClient) accepts a BaseURL without a host and the provider adds no check of its own: shared request to the transport owner"
 
 var hostileUnvalidated = map[string]string{
-	"alibaba":       hostileSharedReason,
-	"assemblyai":    hostileSharedReason,
-	"azure":         hostileSharedReason,
-	"baseten":       hostileSharedReason,
 	"bfl":           hostileSharedReason,
 	"bytedance":     hostileSharedReason,
 	"cartesia":      hostileSharedReason,
@@ -70,7 +66,6 @@ var hostileUnvalidated = map[string]string{
 	"gladia":        hostileSharedReason,
 	"gmicloud":      hostileSharedReason,
 	"google":        hostileSharedReason,
-	"googlevertex":  hostileSharedReason,
 	"groq":          hostileSharedReason,
 	"heygen":        hostileSharedReason,
 	"huggingface":   hostileSharedReason,
@@ -91,7 +86,6 @@ var hostileUnvalidated = map[string]string{
 	"scaledown":     hostileSharedReason,
 	"stability":     hostileSharedReason,
 	"subquadratic":  hostileSharedReason,
-	"tencent":       hostileSharedReason,
 	"together":      hostileSharedReason,
 	"typesafeai":    hostileSharedReason,
 	"voyage":        hostileSharedReason,
@@ -120,7 +114,7 @@ func hostileCall(m interface{}) (panicked string, err error) {
 
 func isBaseURLArgError(err error) bool {
 	var iae *providererrors.InvalidArgumentError
-	return errors.As(err, &iae) && iae.Field == "baseURL"
+	return errors.As(err, &iae) && strings.HasSuffix(strings.ToLower(iae.Field), "baseurl")
 }
 
 // hostileTarget is one constructor: build returns the provider for a base URL

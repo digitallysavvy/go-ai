@@ -161,6 +161,9 @@ func (m *OpenAIRealtimeModel) GetServerConnection(ctx context.Context, opts prov
 	if err != nil {
 		return provider.WebSocketConfig{}, err
 	}
+	if err := providerutils.RequireRealtimeParts(scheme, host); err != nil {
+		return provider.WebSocketConfig{}, err
+	}
 	intent, err := openAIRealtimeIntent(opts.Intent)
 	if err != nil {
 		return provider.WebSocketConfig{}, err
@@ -237,6 +240,12 @@ func buildOpenAIRealtimeSession(config provider.RealtimeSessionConfig, modelID s
 }
 
 func (m *OpenAIRealtimeModel) DoCreateClientSecret(ctx context.Context, opts provider.ClientSecretOptions) (provider.ClientSecretResult, error) {
+	if base := m.provider.config.BaseURL; base != "" {
+		// Before anything is sent: the URL this returns cannot be built.
+		if err := providerutils.RequireRealtimeBaseURL(base); err != nil {
+			return provider.ClientSecretResult{}, err
+		}
+	}
 	session := map[string]interface{}{"type": "realtime", "model": m.modelID}
 	if opts.SessionConfig != nil {
 		if built, ok := m.BuildSessionConfig(*opts.SessionConfig).(map[string]interface{}); ok {
@@ -290,6 +299,9 @@ func (m *OpenAIRealtimeModel) DoCreateClientSecret(ctx context.Context, opts pro
 		return provider.ClientSecretResult{}, errNoResolvedBaseURL
 	}
 	// TS `wss://${new URL(baseURL).host}/v1/realtime?model=...`.
+	if err := providerutils.RequireRealtimeBaseURL(base); err != nil {
+		return provider.ClientSecretResult{}, err
+	}
 	_, host, _, err := jsURLParts(base)
 	if err != nil {
 		return provider.ClientSecretResult{}, err

@@ -1,6 +1,8 @@
 package providerutils
 
 import (
+	"context"
+	"errors"
 	"net/url"
 	"strings"
 
@@ -86,4 +88,68 @@ func CheckBaseURL(baseURL string) error {
 		return err
 	}
 	return ValidateBaseURLHost(baseURL)
+}
+
+// CheckBaseURLField is CheckBaseURL for a provider that has several endpoint
+// fields (videoBaseURL, imageBaseURL, ...): the error names that field. An
+// explicitly configured value that fails is NEVER replaced by a default: the
+// caller records the error and fails every request that uses the field.
+func CheckBaseURLField(field, baseURL string) error {
+	err := CheckBaseURL(baseURL)
+	if err == nil {
+		return nil
+	}
+	var iae *providererrors.InvalidArgumentError
+	if errors.As(err, &iae) {
+		return providererrors.NewArgumentError(field, iae.Message, nil)
+	}
+	return providererrors.NewArgumentError(field, err.Error(), nil)
+}
+
+// RequireRealtimeBaseURL is the check every realtime / websocket URL builder
+// makes on the base URL it derives the URL from: the scheme must be http, https,
+// ws or wss and the URL must name a host. A base URL with any other scheme (it
+// can be valid for a custom transport: "unix:///run/api.sock") or without a host
+// would give a URL like "wss:///v1/realtime" that a dialer reads as the local
+// machine, with the provider's key in the handshake headers; the builder
+// returns this InvalidArgumentError instead (no URL, no headers). The error
+// names the field "baseURL".
+func RequireRealtimeBaseURL(raw string) error {
+	return requireRealtime(raw)
+}
+
+// RequireRealtimeParts is RequireRealtimeBaseURL for a caller that has already
+// parsed the URL (a WHATWG parse): the scheme and the host it found.
+func RequireRealtimeParts(scheme, host string) error {
+	switch strings.ToLower(scheme) {
+	case "http", "https", "ws", "wss":
+		if host != "" {
+			return nil
+		}
+	}
+	return providererrors.NewArgumentError("baseURL", "a realtime or websocket URL can only be built from an http, https, ws or wss base URL that names a host (for example https://api.example.com/v1)", nil)
+}
+
+func requireRealtime(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return providererrors.NewArgumentError("baseURL", "Invalid URL", err)
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https", "ws", "wss":
+		if u.Hostname() != "" {
+			return nil
+		}
+	}
+	return providererrors.NewArgumentError("baseURL", "a realtime or websocket URL can only be built from an http, https, ws or wss base URL that names a host (for example https://api.example.com/v1)", nil)
+}
+
+// FailingHeadersCtx wraps a per-request headers function so that, when err is
+// not nil (an invalid explicit endpoint field recorded by the constructor), every
+// request fails with err before anything is sent.
+func FailingHeadersCtx(err error, inner func(context.Context) (map[string]string, error)) func(context.Context) (map[string]string, error) {
+	if err == nil {
+		return inner
+	}
+	return func(context.Context) (map[string]string, error) { return nil, err }
 }

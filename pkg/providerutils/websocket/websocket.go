@@ -41,6 +41,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 // DialOptions configures Dial. Both fields are optional.
@@ -415,6 +416,11 @@ func ToWebSocketURL(rawURL string) (string, error) {
 		u.Scheme = "ws"
 	case "https":
 		u.Scheme = "wss"
+	}
+	// A websocket URL that is not ws(s) or names no host would be dialled as the
+	// local machine (or not at all) with the caller's credentials in the headers.
+	if (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "" {
+		return "", providererrors.NewArgumentError("baseURL", "a websocket URL can only be built from an http, https, ws or wss base URL that names a host (for example https://api.example.com/v1)", nil)
 	}
 	return u.String(), nil
 }

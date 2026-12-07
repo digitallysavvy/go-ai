@@ -7,6 +7,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // knownLiveModelIDs lists OpenAI Realtime model IDs that route to the Live
@@ -124,6 +125,9 @@ func (m *OpenAIRealtimeModelLive) serverWebSocketConfig(requestHeaders func() (m
 	// New).
 	u, err := urlnorm.Parse(base + "/live/sessions")
 	if err != nil {
+		return provider.WebSocketConfig{}, err
+	}
+	if err := providerutils.RequireRealtimeParts(u.Scheme, u.Host); err != nil {
 		return provider.WebSocketConfig{}, err
 	}
 	// The protocol setter: a port equal to the new scheme's default is
