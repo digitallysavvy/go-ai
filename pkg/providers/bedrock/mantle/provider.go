@@ -136,6 +136,7 @@ func (p *BedrockMantleProvider) openaiProviderForModel(modelID string) (*openai.
 	}
 	return openai.New(openai.Config{
 		APIKey:           p.apiKey,
+		NoAPIKey:         true,
 		Name:             "bedrock-mantle",
 		BaseURL:          baseURL,
 		Headers:          p.headers,
@@ -173,6 +174,7 @@ func (p *BedrockMantleProvider) Responses(modelID string) (provider.LanguageMode
 	supportsWebSearchSourcesInclude := false
 	oai := openai.New(openai.Config{
 		APIKey:                          p.apiKey,
+		NoAPIKey:                        true,
 		Name:                            "bedrock-mantle",
 		BaseURL:                         baseURL,
 		Headers:                         p.headers,

@@ -30,8 +30,9 @@ type Config struct {
 	APIKey string
 
 	// APIKeyEnvVar is the environment variable read when APIKey is empty.
-	// Defaults to OPENAI_API_KEY. Wrapper providers set their own variable so
-	// that an OpenAI key is never forwarded to another service.
+	// Defaults to OPENAI_API_KEY only when Name is "" or "openai"; named
+	// wrapper providers never inherit OPENAI_API_KEY unless they explicitly
+	// set APIKeyEnvVar.
 	APIKeyEnvVar string
 
 	// NoAPIKey marks a wrapper that authenticates through its own Headers or
@@ -161,13 +162,15 @@ func New(cfg Config) *Provider {
 	baseURL = strings.TrimRight(baseURL, "/")
 	cfg.BaseURL = baseURL
 
-	apiKeyEnv := cfg.APIKeyEnvVar
-	if apiKeyEnv == "" {
-		apiKeyEnv = "OPENAI_API_KEY"
-	}
 	apiKey := cfg.APIKey
-	if apiKey == "" && !cfg.NoAPIKey && cfg.Name != "azure" {
-		apiKey = os.Getenv(apiKeyEnv)
+	if apiKey == "" && !cfg.NoAPIKey {
+		apiKeyEnv := cfg.APIKeyEnvVar
+		if apiKeyEnv == "" && (cfg.Name == "" || cfg.Name == "openai") {
+			apiKeyEnv = "OPENAI_API_KEY"
+		}
+		if apiKeyEnv != "" {
+			apiKey = os.Getenv(apiKeyEnv)
+		}
 	}
 	cfg.APIKey = apiKey
 

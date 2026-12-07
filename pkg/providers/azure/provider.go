@@ -280,6 +280,7 @@ func (p *Provider) CompletionModel(modelID string) (provider.LanguageModel, erro
 	}
 	completionProvider := openai.New(openai.Config{
 		Name:                          "azure",
+		NoAPIKey:                      true,
 		BaseURL:                       p.responsesBaseURL(modelID),
 		Headers:                       headers,
 		CompletionProviderName:        "azure.completion",
@@ -308,6 +309,7 @@ func (p *Provider) ResponsesModel(modelID string) (provider.LanguageModel, error
 	}
 	responsesProvider := openai.New(openai.Config{
 		Name:                         "azure",
+		NoAPIKey:                     true,
 		BaseURL:                      p.responsesBaseURL(modelID),
 		Headers:                      headers,
 		ResponsesProviderName:        "azure.responses",
