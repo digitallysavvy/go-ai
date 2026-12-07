@@ -1,8 +1,6 @@
 package topaz
 
 import (
-	"reflect"
-
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -103,13 +101,4 @@ func validateVideoOptions(providerOptions map[string]interface{}) error {
 	return err
 }
 
-func topazOptionIsNil(v interface{}) bool {
-	if v == nil {
-		return true
-	}
-	switch rv := reflect.ValueOf(v); rv.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
-		return rv.IsNil()
-	}
-	return false
-}
+func topazOptionIsNil(v interface{}) bool { return providerutils.IsNilOption(v) }

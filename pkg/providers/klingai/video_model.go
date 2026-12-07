@@ -471,21 +471,11 @@ func klingaiIsVideoFile(f *provider.VideoModelV3File) bool {
 }
 
 func klingaiGetFirstFrameImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeFirstFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoFirstFrameImage(opts)
 }
 
 func klingaiGetLastFrameImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeLastFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoLastFrameImage(opts)
 }
 
 // klingaiResolveStartImage resolves the start (first) frame image, preferring

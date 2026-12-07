@@ -1,7 +1,6 @@
 package openai
 
 import (
-	"reflect"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -26,16 +25,7 @@ func normalizedGenerateOptions(opts *provider.GenerateOptions) *provider.Generat
 // optionValueAbsent reports whether a provider option value is absent: an
 // untyped nil, or a typed nil pointer, map, slice or interface (a nil Go
 // container is null / undefined in TS, not an invalid non-object).
-func optionValueAbsent(v interface{}) bool {
-	if v == nil {
-		return true
-	}
-	switch rv := reflect.ValueOf(v); rv.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
-		return rv.IsNil()
-	}
-	return false
-}
+func optionValueAbsent(v interface{}) bool { return providerutils.IsNilOption(v) }
 
 // optionsObject reads one options namespace value (providerOptions[name], a
 // message, part or tool ProviderOptions[name]) through its JSON form.

@@ -3,7 +3,6 @@ package scaledown
 import (
 	"context"
 	"fmt"
-	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -275,22 +274,7 @@ func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCall
 
 // scaledownTokenCount maps a usage count to the integral Go usage field:
 // truncated toward zero and clamped to the int range.
-func scaledownTokenCount(v *float64) *int {
-	if v == nil {
-		return nil
-	}
-	f := math.Trunc(*v)
-	var n int
-	switch {
-	case f >= math.MaxInt:
-		n = math.MaxInt
-	case f <= math.MinInt:
-		n = math.MinInt
-	default:
-		n = int(f)
-	}
-	return &n
-}
+func scaledownTokenCount(v *float64) *int { return providerutils.TruncateTokenCount(v) }
 
 // scaledownDecisionResponse is the decoded successful response (validated by
 // scaledownResponseNode first).

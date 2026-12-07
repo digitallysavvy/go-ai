@@ -1,0 +1,6 @@
+# Tracked legacy duplicate provider helper hashes (body >= 150 bytes across >= 3 provider packages).
+# Columns (tab-separated): hash, reason.
+# New entries should not be added; hoist shared helpers into pkg/providerutils or pkg/internal/... instead.
+0c068549b9ce7aae	exactkeys.go (unmarshalExactKeys) in tencent, topaz, xai: tracked in append-only ptrloops.tsv/failopen.tsv/r116dropped_allow.tsv; consolidation into pkg/internal/jsonexact requires an explicit Spec-Change commit
+361f45497d4a6619	exactkeys.go (exactKeysFilter) in tencent, topaz, xai: tracked in append-only ptrloops.tsv/failopen.tsv; consolidation into pkg/internal/jsonexact requires an explicit Spec-Change commit
+534eb6b9925794b6	exactkeys.go (exactKeysFields) in tencent, topaz, xai: tracked in append-only ptrloops.tsv; consolidation into pkg/internal/jsonexact requires an explicit Spec-Change commit

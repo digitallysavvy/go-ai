@@ -965,21 +965,11 @@ func fileToXAIURL(file *provider.VideoModelV3File) string {
 }
 
 func getFirstFrameImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeFirstFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoFirstFrameImage(opts)
 }
 
 func getLastFrameImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeLastFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoLastFrameImage(opts)
 }
 
 // resolveStartImage prefers a role-tagged first_frame image over the legacy

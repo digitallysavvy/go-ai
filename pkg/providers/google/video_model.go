@@ -146,23 +146,13 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVideoModel
 // getFirstFrameImage returns the frameImages first_frame entry, if any (TS
 // getFirstFrameImage).
 func googleVideoGetFirstFrameImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeFirstFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoFirstFrameImage(opts)
 }
 
 // googleVideoGetLastFrameImage returns the frameImages last_frame entry, if
 // any (TS getLastFrameImage).
 func googleVideoGetLastFrameImage(opts *provider.VideoModelV3CallOptions) *provider.VideoModelV3File {
-	for i := range opts.FrameImages {
-		if opts.FrameImages[i].FrameType == provider.VideoFrameTypeLastFrame {
-			return &opts.FrameImages[i].Image
-		}
-	}
-	return nil
+	return providerutils.VideoLastFrameImage(opts)
 }
 
 // googleVideoResolveStartImage prefers a frameImages first_frame over the

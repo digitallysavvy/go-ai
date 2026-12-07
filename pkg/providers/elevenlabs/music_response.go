@@ -2,7 +2,6 @@ package elevenlabs
 
 import (
 	"bytes"
-	"errors"
 	"regexp"
 	"strings"
 
@@ -150,11 +149,7 @@ func parseMusicMetadata(text string) (*musicTimestampsResponse, error) {
 // JSONParseError, keeps its SyntaxError as the cause instead of nesting a
 // second JSONParseError.
 func jsonParseFailure(text string, err error) *providererrors.JSONParseError {
-	var parseErr *providererrors.JSONParseError
-	if errors.As(err, &parseErr) {
-		return providererrors.NewJSONParseError(text, parseErr.Cause)
-	}
-	return providererrors.NewJSONParseError(text, err)
+	return providerutils.JSONParseFailure(text, err)
 }
 
 func findMusicBytes(data, pattern []byte, from int) int {
