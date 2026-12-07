@@ -1,12 +1,12 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-63b21818dfc8	packages/mcp/src/index.test.ts	MCPClientError export > should expose HTTP error metadata through the package entry point	missing			
-eeb805776fb7	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > creates dynamic tools without execute functions or a connection	missing			
-c9e890ced680	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > preserves schemas, titles, annotations, and MCP metadata	missing			
-5cade03b3073	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > converts forwarded MCP results into model content	missing			
-df8db5ac168e	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > rejects malformed tool definitions: %j	missing			
-8d47285b07fe	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > rejects duplicate names instead of silently replacing tools	missing			
-ee15c6f0876e	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > wraps invalid MCP App resource URI metadata: %j	covered	pkg/mcp/port_tools_test.go:TestPortToolsCreateMCPToolsWrapsInvalidAppResourceURI	oldmap:named	
-21080b73b60d	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > preserves prototype-named tools without modifying the record prototype	missing			
+63b21818dfc8	packages/mcp/src/index.test.ts	MCPClientError export > should expose HTTP error metadata through the package entry point	covered	pkg/mcp/errors_test.go:TestMCPClientErrorStructuredHTTPFieldsAndErrorsAs	cite	
+eeb805776fb7	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > creates dynamic tools without execute functions or a connection	covered	pkg/mcp/port_tools_test.go:TestPortToolsCreateMCPToolsNoExecuteNoConnection	cite	
+c9e890ced680	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > preserves schemas, titles, annotations, and MCP metadata	covered	pkg/mcp/port_tools_test.go:TestPortToolsCreateMCPToolsPreservesSchemaTitleAnnotationsMeta	cite	
+5cade03b3073	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > converts forwarded MCP results into model content	covered	pkg/mcp/port_tools_test.go:TestPortToolsCreateMCPToolsConvertsResultsToModelContent	cite	
+df8db5ac168e	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > rejects malformed tool definitions: %j	covered	pkg/mcp/port_tools_test.go:TestPortToolsCreateMCPToolsRejectsMalformedDefinitions	cite	
+8d47285b07fe	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > rejects duplicate names instead of silently replacing tools	covered	pkg/mcp/port_tools_test.go:TestPortToolsCreateMCPToolsRejectsDuplicateNames	cite	
+ee15c6f0876e	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > wraps invalid MCP App resource URI metadata: %j	covered	pkg/mcp/port_tools_test.go:TestPortToolsCreateMCPToolsWrapsInvalidAppResourceURI	cite	
+21080b73b60d	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > preserves prototype-named tools without modifying the record prototype	covered	pkg/mcp/port_tools_test.go:TestPortToolsCreateMCPToolsKeepsPrototypeNamedTools	cite	
 47a7b4c87758	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > validates JSON-RPC requests	covered	pkg/mcp/jsonrpc_test.go:TestValidateJSONRPCMessage/validates JSON-RPC requests	title	
 707a59bff89d	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > validates JSON-RPC responses	covered	pkg/mcp/jsonrpc_test.go:TestValidateJSONRPCMessage/validates JSON-RPC responses	title	
 315e17c166a6	packages/mcp/src/tool/json-rpc-message.test.ts	validateJSONRPCMessage > rejects invalid JSON-RPC messages	covered	pkg/mcp/jsonrpc_test.go:TestValidateJSONRPCMessage/rejects invalid JSON-RPC messages	title	
@@ -14,205 +14,205 @@ ee15c6f0876e	packages/mcp/src/tool/create-mcp-tools.test.ts	createMCPTools > wra
 4dff01258797	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	fingerprintMCPAppResource > produces a stable digest for equal resources	missing			
 f82f38635184	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	fingerprintMCPAppResource > ignores key ordering in csp / permissions	covered	pkg/mcp/mcp_apps_test.go:TestFingerprintMCPAppResource/ignores key ordering in csp / permissions	title	
 ae177171982f	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	fingerprintMCPAppResource > changes when html, csp, or permissions mutate	covered	pkg/mcp/mcp_apps_test.go:TestFingerprintMCPAppResource/changes when html, csp, or permissions mutate	title	
-07cb4f973ad1	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	detectMCPAppResourceDrift > flags a changed fingerprint	missing			
-208a56faa4dc	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > exports MCP Apps client capabilities	missing			
-2600f33052f4	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > reads normalized tool metadata	missing			
-0d31bc6531b4	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > supports the legacy flat resource URI metadata key	missing			
-41623cb371a9	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > rejects invalid app resource URIs	missing			
-818fcd81bc71	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > splits model-visible and app-visible tools	missing			
-f042bd8b8e0d	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > deduplicates app resource URIs	missing			
-c1cf109afe66	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > reads text MCP App resources	missing			
-98c04172cd78	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > reads blob MCP App resources	missing			
-cd6ee5574764	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > drops malformed and non-string _meta.ui fields	missing			
-90fa6c8e5926	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > calls app-visible tools through the MCP client	missing			
-186d73d1e323	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should return AI SDK compatible tool set	missing			
-041aa2dc47cc	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should normalize structured tool results that omit content	missing			
-ed1fae6098cb	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should return tools from all paginated tool list responses	missing			
-0fbcf7e1417c	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose MCP tool metadata on dynamic tools	missing			
-ed57ecc8f024	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose MCP Apps metadata on tools	missing			
-11274269272a	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should support deprecated client name for MCP tool metadata	missing			
-622b4ef6c8b8	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should return serializable tool definitions via listTools()	missing			
-28fdc87dfb9b	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should create tools from cached definitions via toolsFromDefinitions()	missing			
-f4a1be8754a4	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > preserves prototype-named tools with %s schemas	missing			
-8533ea3b2bfd	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should allow caching workflow with listTools() and toolsFromDefinitions()	missing			
-71e83568f8d4	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert MCP image content to AI SDK format via toModelOutput	missing			
-882af5674750	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert MCP text content to AI SDK format via toModelOutput	missing			
-458a8a7d7d41	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert mixed MCP content to AI SDK format via toModelOutput	missing			
-32b6f99ed250	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should fallback to JSON for unknown content types via toModelOutput	missing			
-7157728853ce	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should fallback to JSON when result has no content array via toModelOutput	missing			
-4211a3ffcd9d	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert non-object output $output via toModelOutput	missing			
-55dc4b2ea6d9	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert a string returned by a wrapped MCP execute function	missing			
-f2487b7e3b61	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose _meta field from MCP tool definition	missing			
-b1ba31dc8cba	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list resources from the server	missing			
-5823bec5546e	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should read resource contents	missing			
-40c158e99570	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list resource templates	missing			
-582617847ede	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should request completions from the server	missing			
-eb40146e5e84	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if the server does not support completions	missing			
-7aa10e520e86	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list prompts from the server with %s	missing			
-7ef4737a0cf3	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should get a prompt by name with %s	missing			
-34ecd0394f15	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if the server does not support prompts	missing			
-9c452bb6506a	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should return typed AI SDK compatible tool set when schemas are provided	missing			
-9f20167d31fe	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not return user-defined tool if it is nonexistent	missing			
-5ab1d6095ba0	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not return server tools named after Object.prototype properties unless explicitly allowed	missing			
+07cb4f973ad1	packages/mcp/src/tool/mcp-app-fingerprint.test.ts	detectMCPAppResourceDrift > flags a changed fingerprint	covered	pkg/mcp/mcp_apps_test.go:TestDetectMCPAppResourceDrift	cite	
+208a56faa4dc	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > exports MCP Apps client capabilities	covered	pkg/mcp/mcp_apps_test.go:TestMCPAppClientCapabilities	cite	
+2600f33052f4	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > reads normalized tool metadata	covered	pkg/mcp/mcp_apps_test.go:TestGetMCPAppToolMeta	cite	
+0d31bc6531b4	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > supports the legacy flat resource URI metadata key	covered	pkg/mcp/mcp_apps_test.go:TestGetMCPAppToolMeta	cite	
+41623cb371a9	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > rejects invalid app resource URIs	covered	pkg/mcp/mcp_apps_test.go:TestGetMCPAppToolMeta	cite	
+818fcd81bc71	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > splits model-visible and app-visible tools	covered	pkg/mcp/mcp_apps_test.go:TestSplitAndDeduplicateMCPAppTools	cite	
+f042bd8b8e0d	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > deduplicates app resource URIs	covered	pkg/mcp/mcp_apps_test.go:TestSplitAndDeduplicateMCPAppTools	cite	
+c1cf109afe66	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > reads text MCP App resources	covered	pkg/mcp/ts_mcp_apps_test.go:TestTSMCPAppsReadsTextMCPAppResources	cite	
+98c04172cd78	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > reads blob MCP App resources	covered	pkg/mcp/mcp_apps_test.go:TestGetMCPAppResourceFromReadResult	cite	
+cd6ee5574764	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > drops malformed and non-string _meta.ui fields	covered	pkg/mcp/mcp_apps_test.go:TestGetMCPAppResourceFromReadResultDropsMalformedMetaFields	cite	
+90fa6c8e5926	packages/mcp/src/tool/mcp-apps.test.ts	MCP Apps helpers > calls app-visible tools through the MCP client	covered	pkg/mcp/ts_mcp_apps_test.go:TestTSMCPAppsCallsAppVisibleToolsThroughClient	cite	
+186d73d1e323	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should return AI SDK compatible tool set	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientReturnsAISDKCompatibleToolSet	cite	
+041aa2dc47cc	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should normalize structured tool results that omit content	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientNormalizesStructuredResultsThatOmitContent	cite	
+ed1fae6098cb	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should return tools from all paginated tool list responses	covered	pkg/mcp/client_test.go:TestConvertToGoAIToolsFetchesAllPaginatedPages	cite	
+0fbcf7e1417c	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose MCP tool metadata on dynamic tools	covered	pkg/mcp/client_test.go:TestMCPToolConverterMetadataIncludesClientNameAndApp	cite	
+ed57ecc8f024	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose MCP Apps metadata on tools	covered	pkg/mcp/client_test.go:TestMCPToolConverterMetadataIncludesClientNameAndApp	cite	
+11274269272a	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should support deprecated client name for MCP tool metadata	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientDeprecatedNameInToolMetadata	cite	
+622b4ef6c8b8	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should return serializable tool definitions via listTools()	covered	pkg/mcp/client_test.go:TestGetSerializableTools	cite	
+28fdc87dfb9b	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should create tools from cached definitions via toolsFromDefinitions()	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToolsFromDefinitions	cite	
+f4a1be8754a4	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > preserves prototype-named tools with %s schemas	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientPreservesPrototypeNamedTools	cite	
+8533ea3b2bfd	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should allow caching workflow with listTools() and toolsFromDefinitions()	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientCachingWorkflow	cite	
+71e83568f8d4	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert MCP image content to AI SDK format via toModelOutput	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToModelOutputFromServerResults	cite	
+882af5674750	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert MCP text content to AI SDK format via toModelOutput	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToModelOutputFromServerResults#run	cite	
+458a8a7d7d41	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert mixed MCP content to AI SDK format via toModelOutput	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToModelOutputFromServerResults#run	cite	
+32b6f99ed250	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should fallback to JSON for unknown content types via toModelOutput	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToModelOutputFromServerResults#run	cite	
+7157728853ce	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should fallback to JSON when result has no content array via toModelOutput	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToModelOutputFromServerResults#run	cite	
+4211a3ffcd9d	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert non-object output $output via toModelOutput	covered	pkg/mcp/integration_test.go:TestMCPToolConverterModelOutputPrimitiveAndNullish	cite	
+55dc4b2ea6d9	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should convert a string returned by a wrapped MCP execute function	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToModelOutputWrappedStringExecute	cite	
+f2487b7e3b61	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose _meta field from MCP tool definition	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientExposesToolMeta	cite	
+b1ba31dc8cba	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list resources from the server	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientListResources	cite	
+5823bec5546e	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should read resource contents	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientReadResource	cite	
+40c158e99570	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list resource templates	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientListResourceTemplates	cite	
+582617847ede	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should request completions from the server	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientRequestsCompletions	cite	
+eb40146e5e84	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if the server does not support completions	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientCompletionsUnsupported	cite	
+7aa10e520e86	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should list prompts from the server with %s	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientListPrompts	cite	
+7ef4737a0cf3	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should get a prompt by name with %s	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientGetPrompt	cite	
+34ecd0394f15	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if the server does not support prompts	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientPromptsUnsupported	cite	
+9c452bb6506a	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should return typed AI SDK compatible tool set when schemas are provided	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientTypedToolSetWithSchemas	cite	
+9f20167d31fe	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not return user-defined tool if it is nonexistent	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientNonexistentUserDefinedToolNotReturned	cite	
+5ab1d6095ba0	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not return server tools named after Object.prototype properties unless explicitly allowed	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientPrototypeNamedServerToolsNeedExplicitSchema	cite	
 fd1484709896	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry tool calls by default	missing			
-e405fa2730de	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should retry transient HTTP tool call failures when maxRetries is configured	missing			
-915150e1f9b1	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should retry network-style tool call failures when maxRetries is configured	missing			
-dda6dbd6d178	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry HTTP status codes outside the default retry list	missing			
-a04907e9bb68	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry invalid argument JSON-RPC errors	missing			
-45a767ed6ddf	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry auth failures	missing			
-278b709d6197	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry successful MCP tool results with isError	missing			
-901d4e39f8db	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should error when calling tool with misconfigured parameters	missing			
-51a8109c3c51	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should include JSON-RPC error data in MCPClientError	missing			
-120d8e828c23	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if the server does not support any tools	missing			
-f22b5a66c3d5	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if server sends invalid initialize result	missing			
-7f04b4a98f64	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if server sends invalid protocol version	missing			
-27229a4949c0	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should accept server responding with 2025-11-25 protocol version	missing			
-62c1fea21601	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should accept server responding with older supported protocol versions	missing			
-7cc5e0f0515b	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should resume from an initial initialize result without reinitializing	missing			
-05deb8a33ab1	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose serverInfo from initialization	missing			
-26fd58b0ce71	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose serverInfo without title when server omits it	missing			
-4dd563d55fde	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose instructions from initialization when server provides them	missing			
-e7220764bd1f	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose undefined instructions when server omits them	missing			
-6c05f1e0b6df	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should close transport when client is closed	missing			
-bb8171a01114	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should time out initialization and close the transport	missing			
-9432831280e2	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should abort initialization and close the transport	missing			
-1bde3039eb83	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should reject a request at its %s	missing			
-50cba2943d78	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should pass request deadline signals to custom transports	missing			
-e48f4fba7763	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw Abort Error if tool call request is aborted	missing			
-a0eaba257bca	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should reject in-flight tool call request when aborted	missing			
-802c18332536	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > elicitation support > should handle elicitation requests from the server	missing			
-a793107f9548	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > ping support > should respond to ping requests with an empty result per MCP spec	missing			
-348f0c14d55a	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should use onUncaughtError callback if provided	missing			
-d64b5e4b47ed	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should support custom transports	missing			
+e405fa2730de	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should retry transient HTTP tool call failures when maxRetries is configured	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientRetriesTransientToolCallFailures	cite	
+915150e1f9b1	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should retry network-style tool call failures when maxRetries is configured	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientRetriesTransientToolCallFailures#run	cite	
+dda6dbd6d178	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry HTTP status codes outside the default retry list	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientDoesNotRetryNonTransientToolCallResults	cite	
+a04907e9bb68	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry invalid argument JSON-RPC errors	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientDoesNotRetryNonTransientToolCallResults#run	cite	
+45a767ed6ddf	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry auth failures	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientDoesNotRetryNonTransientToolCallResults#run	cite	
+278b709d6197	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should not retry successful MCP tool results with isError	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientDoesNotRetryNonTransientToolCallResults#run	cite	
+901d4e39f8db	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should error when calling tool with misconfigured parameters	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientMisconfiguredParametersError	cite	
+51a8109c3c51	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should include JSON-RPC error data in MCPClientError	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientIncludesJSONRPCErrorData	cite	
+120d8e828c23	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if the server does not support any tools	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientServerWithoutToolsErrors	cite	
+f22b5a66c3d5	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if server sends invalid initialize result	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientRejectsInvalidInitializeResults	cite	
+7f04b4a98f64	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if server sends invalid protocol version	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientRejectsInvalidInitializeResults#run	cite	
+27229a4949c0	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should accept server responding with 2025-11-25 protocol version	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientAcceptsSupportedProtocolVersions	cite	
+62c1fea21601	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should accept server responding with older supported protocol versions	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientAcceptsSupportedProtocolVersions#run	cite	
+7cc5e0f0515b	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should resume from an initial initialize result without reinitializing	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientResumesFromInitialInitializeResult	cite	
+05deb8a33ab1	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose serverInfo from initialization	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientExposesServerInfoAndInstructions	cite	
+26fd58b0ce71	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose serverInfo without title when server omits it	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientExposesServerInfoAndInstructions/should expose serverInfo without title when server omits it	cite	
+4dd563d55fde	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose instructions from initialization when server provides them	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientExposesServerInfoAndInstructions/should expose instructions from initialization when server provides them	cite	
+e7220764bd1f	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should expose undefined instructions when server omits them	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientExposesServerInfoAndInstructions/should expose undefined instructions when server omits them	cite	
+6c05f1e0b6df	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should close transport when client is closed	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientCloseClosesTransport	cite	
+bb8171a01114	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should time out initialization and close the transport	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientInitializationTimeoutClosesTransport	cite	
+9432831280e2	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should abort initialization and close the transport	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientInitializationAbortClosesTransport	cite	
+1bde3039eb83	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should reject a request at its %s	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientRequestRejectedAtItsTimeout	cite	
+50cba2943d78	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should pass request deadline signals to custom transports	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientPassesRequestDeadlineToCustomTransports	cite	
+e48f4fba7763	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw Abort Error if tool call request is aborted	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToolCallWithAbortedContext	cite	
+a0eaba257bca	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should reject in-flight tool call request when aborted	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientRejectsInFlightToolCallWhenAborted	cite	
+802c18332536	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > elicitation support > should handle elicitation requests from the server	covered	pkg/mcp/client_test.go:TestMCPClientElicitationRequestRoundTrip	cite	
+a793107f9548	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > ping support > should respond to ping requests with an empty result per MCP spec	covered	pkg/mcp/client_test.go:TestMCPClientRespondsToPingRequestWithEmptyResult	cite	
+348f0c14d55a	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should use onUncaughtError callback if provided	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientUsesOnErrorCallbackForTransportErrors	cite	
+d64b5e4b47ed	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should support custom transports	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientSupportsCustomTransports	cite	
 bb81c7015cd0	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should throw if transport is missing required methods	missing			
-fcf4d94f1190	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should support zero-argument tools	missing			
-e33fdef73b1f	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should use custom client version when provided	missing			
-68014489aa53	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should use clientName for client info when provided	missing			
-0b263e4813fd	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should prefer clientName over deprecated name for client info	missing			
-fc58d75bc379	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should use default version when not provided	missing			
-cfb6d07976c7	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should convert a scalar returned by execute with an outputSchema	missing			
-9b0ee3262189	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should return typed output when outputSchema is provided with structuredContent	missing			
-dc227b1937dd	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should fallback to parsing text content when structuredContent is not present	missing			
-afb75c037ea8	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should return CallToolResult when outputSchema is not provided	missing			
-5192e45d180e	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should throw error when structuredContent does not match outputSchema	missing			
-9ac1743a36d1	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should throw error when text content is not valid JSON but outputSchema is provided	missing			
-05eb696ac487	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should throw error when parsed JSON does not match outputSchema	missing			
-bc2b0f9c9c56	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should work with automatic schema discovery (no outputSchema)	missing			
-ece4a0d4ee54	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should handle complex nested outputSchema	missing			
-43288f0fef3c	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should bypass outputSchema validation when isError is true	missing			
-9715bba9cdab	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should bypass outputSchema validation for isError with structuredContent	missing			
-5d0e06b8b222	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should still validate outputSchema when isError is false	missing			
-fdb7db09eee4	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool annotations support > should expose MCP tool annotations on dynamic and typed tools	missing			
-5aaea8892bcf	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should use top-level title when provided (MCP spec-compliant)	missing			
-6ebd8abed00e	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should fallback to annotations.title for backward compatibility	missing			
-99c711c64621	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should prefer top-level title over annotations.title when both present	missing			
-35079a3f457f	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should have undefined title when neither top-level nor annotations.title provided	missing			
-471029c60594	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should pass title through to typed tools with schemas	missing			
-80c3c827cc7b	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should set protocolVersion on transport after successful init	missing			
-c5257a331c96	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should set negotiated protocolVersion on transport when server downgrades	missing			
+fcf4d94f1190	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should support zero-argument tools	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientZeroArgumentTools	cite	
+e33fdef73b1f	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should use custom client version when provided	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientInfoInInitializeRequest	cite	
+68014489aa53	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should use clientName for client info when provided	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientInfoInInitializeRequest#run	cite	
+0b263e4813fd	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should prefer clientName over deprecated name for client info	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientInfoInInitializeRequest#run	cite	
+fc58d75bc379	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > should use default version when not provided	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientInfoInInitializeRequest#run	cite	
+cfb6d07976c7	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should convert a scalar returned by execute with an outputSchema	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaScalar	cite	
+9b0ee3262189	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should return typed output when outputSchema is provided with structuredContent	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaResults	cite	
+dc227b1937dd	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should fallback to parsing text content when structuredContent is not present	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaResults#run	cite	
+afb75c037ea8	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should return CallToolResult when outputSchema is not provided	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaResults#run	cite	
+5192e45d180e	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should throw error when structuredContent does not match outputSchema	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaMismatchErrors	cite	
+9ac1743a36d1	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should throw error when text content is not valid JSON but outputSchema is provided	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaMismatchErrors#run	cite	
+05eb696ac487	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should throw error when parsed JSON does not match outputSchema	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaMismatchErrors#run	cite	
+bc2b0f9c9c56	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should work with automatic schema discovery (no outputSchema)	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaAutomaticDiscovery	cite	
+ece4a0d4ee54	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should handle complex nested outputSchema	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaResults#run	cite	
+43288f0fef3c	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should bypass outputSchema validation when isError is true	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaResults#run	cite	
+9715bba9cdab	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should bypass outputSchema validation for isError with structuredContent	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaResults#run	cite	
+5d0e06b8b222	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > outputSchema support > should still validate outputSchema when isError is false	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientOutputSchemaMismatchErrors#run	cite	
+fdb7db09eee4	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool annotations support > should expose MCP tool annotations on dynamic and typed tools	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToolAnnotations	cite	
+5aaea8892bcf	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should use top-level title when provided (MCP spec-compliant)	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToolTitles	cite	
+6ebd8abed00e	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should fallback to annotations.title for backward compatibility	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToolTitles#run	cite	
+99c711c64621	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should prefer top-level title over annotations.title when both present	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToolTitles#run	cite	
+35079a3f457f	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should have undefined title when neither top-level nor annotations.title provided	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToolTitles#run	cite	
+471029c60594	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > tool title support > should pass title through to typed tools with schemas	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientToolTitles#run	cite	
+80c3c827cc7b	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should set protocolVersion on transport after successful init	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientSetsNegotiatedProtocolVersionOnTransport	cite	
+c5257a331c96	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should set negotiated protocolVersion on transport when server downgrades	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientSetsNegotiatedProtocolVersionOnTransport/should set negotiated protocolVersion on transport when server downgrades	cite	
 a0ad197786c1	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should support transports with getter-only protocolVersion and setProtocolVersion	missing			
-ab40ce283bac	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should discover a modern server and add metadata to requests	missing			
-ba4306d4bc13	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should fall back to legacy initialization for a legacy server	missing			
-e9d2b70f0ada	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should fall back to legacy initialization when discovery gets no response	missing			
-017cac7c2883	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions $supported	missing			
-993599560e7f	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should preserve a version error with $name	missing			
-a9f5c00753c8	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should preserve modern protocol error %s even when legacy versions are advertised	missing			
-da375b635348	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should skip discovery and initialize when protocolVersionDiscovery is false	missing			
-881c38443199	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should require resultType from modern servers	missing			
-6b00696722a5	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > verifies exact body bytes and forwards validated data without exposing the secret	missing			
-b179627e326b	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > automatically echoes signed verification while the subscription is pending	missing			
-4f314a7c17d8	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > passes event data through when no payload validator is supplied	missing			
-1baab2072f63	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > does not echo an unsigned verification challenge	missing			
-0858a6e29207	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns a retryable status for events received before activation	missing			
-858032184b45	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects a tampered body and does not advance the cursor	missing			
-9a402f2e9a0d	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > accepts signing timestamps %s seconds from now at the tolerance boundary	missing			
-c5131c9ecdeb	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects signing timestamps %s seconds from now	missing			
-ecba2b31acf0	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > requires the %s header	missing			
+ab40ce283bac	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should discover a modern server and add metadata to requests	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientDiscoversModernServerAndAddsMetadata	cite	
+ba4306d4bc13	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should fall back to legacy initialization for a legacy server	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientFallsBackToLegacyInitializationForLegacyServer	cite	
+e9d2b70f0ada	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should fall back to legacy initialization when discovery gets no response	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientFallsBackToLegacyWhenDiscoveryGetsNoResponse	cite	
+017cac7c2883	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should explain how to opt into legacy initialization for advertised versions $supported	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientExplainsLegacyOptInForAdvertisedVersions	cite	
+993599560e7f	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should preserve a version error with $name	covered	pkg/mcp/r85_tools_test.go:TestR85toolsDiscoveryLegacyVersionGuidance	cite	
+a9f5c00753c8	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should preserve modern protocol error %s even when legacy versions are advertised	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientPreservesModernProtocolErrors	cite	
+da375b635348	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should skip discovery and initialize when protocolVersionDiscovery is false	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientSkipsDiscoveryWhenDisabled	cite	
+881c38443199	packages/mcp/src/tool/mcp-client.test.ts	MCPClient > protocol version negotiation > should require resultType from modern servers	covered	pkg/mcp/ts_mcp_client_test.go:TestTSMCPClientRequiresResultTypeFromModernServers	cite	
+6b00696722a5	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > verifies exact body bytes and forwards validated data without exposing the secret	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookVerifiesBodyBytesAndForwardsData	cite	
+b179627e326b	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > automatically echoes signed verification while the subscription is pending	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookEchoesSignedVerificationWhilePending	cite	
+4f314a7c17d8	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > passes event data through when no payload validator is supplied	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookWithoutPayloadValidator	cite	
+1baab2072f63	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > does not echo an unsigned verification challenge	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookDoesNotEchoUnsignedVerification	cite	
+0858a6e29207	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns a retryable status for events received before activation	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRetryableBeforeActivation	cite	
+858032184b45	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects a tampered body and does not advance the cursor	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRejectsTamperedBody	cite	
+9a402f2e9a0d	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > accepts signing timestamps %s seconds from now at the tolerance boundary	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookAcceptsTimestampsAtToleranceBoundary	cite	
+c5131c9ecdeb	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects signing timestamps %s seconds from now	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRejectsTimestampsOutsideTolerance	cite	
+ecba2b31acf0	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > requires the %s header	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRequiresHeaders	cite	
 e0a53775d7b8	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > accepts a per-message webhook-id that differs from the eventId	covered	pkg/mcp/r100tools-b_test.go:TestR100toolsbWebhookAcceptsPerMessageID	oldmap:named	
-1e72e5d51e3e	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > accepts a valid rotation signature alongside an invalid signature	missing			
-cbebe5746f86	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects a signature made with another secret	missing			
-429f52c1ae64	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects an unknown routing key or a substituted subscription header	missing			
-41daca594470	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects invalid event envelopes or payloads	missing			
-4c2d6911a0bf	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > handles signed $type controls separately from events	missing			
-38fd71a2908b	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 and preserves state when $type control handling fails	missing			
-c484a4ef1efc	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 if saving $type control state fails	missing			
-cdf50baa627d	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > updates $type control state when no lifecycle callbacks are configured	missing			
-0a5dc45219ce	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > allows configuring only %s and still handles both control types	missing			
-1b8ffac038cc	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > handles $type controls even when the local expiration has passed	missing			
-68f4e55d8f4c	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 for $type controls while subscription activation is pending	missing			
-e61b031dc73b	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 for gap controls while renewal is pending	missing			
-d74973d4769c	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 and preserves a pending renewal when termination %s fails	missing			
-00df78c5f573	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects %s termination while renewal is pending	missing			
-ff54b261681a	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects unsigned $type controls without notifying or changing state	missing			
-63ff2363b45c	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects invalid control envelopes without notifying or changing state: %j	missing			
-5636937a6eaa	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects signed invalid JSON	missing			
-45ec2782957f	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 on application failure and saves no cursor	missing			
-7c7226d2b5a3	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 on storage failure	missing			
-efc5e0fdc9bb	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 410 for expired subscriptions	missing			
-b6e45d41eed2	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > accepts a subscription with no expiration	missing			
-fa20876bce2d	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects oversized bodies even without Content-Length	missing			
-b4b7164d846a	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects oversized Content-Length before reading the body	missing			
-92253e04ee88	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > requires POST and JSON content	missing			
-bb351dda9501	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > binds the configured %s URL once before starting, without passing credentials	missing			
+1e72e5d51e3e	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > accepts a valid rotation signature alongside an invalid signature	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookAcceptsRotationSignature	cite	
+cbebe5746f86	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects a signature made with another secret	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRejectsOtherSecret	cite	
+429f52c1ae64	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects an unknown routing key or a substituted subscription header	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRejectsUnknownRoutingKeyOrSubstitutedHeader	cite	
+41daca594470	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects invalid event envelopes or payloads	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRejectsInvalidEnvelopesOrPayloads	cite	
+4c2d6911a0bf	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > handles signed $type controls separately from events	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookHandlesSignedControls	cite	
+38fd71a2908b	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 and preserves state when $type control handling fails	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookControlCallbackFailure	cite	
+c484a4ef1efc	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 if saving $type control state fails	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookControlStorageFailure	cite	
+cdf50baa627d	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > updates $type control state when no lifecycle callbacks are configured	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookControlStateWithoutLifecycleCallbacks	cite	
+0a5dc45219ce	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > allows configuring only %s and still handles both control types	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookOnlyOneLifecycleCallback	cite	
+1b8ffac038cc	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > handles $type controls even when the local expiration has passed	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookControlsAfterLocalExpiration	cite	
+68f4e55d8f4c	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 for $type controls while subscription activation is pending	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookControlsWhileActivationPending	cite	
+e61b031dc73b	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 for gap controls while renewal is pending	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookGapWhileRenewalPending	cite	
+d74973d4769c	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 and preserves a pending renewal when termination %s fails	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookTerminationFailsDuringRenewal	cite	
+00df78c5f573	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects %s termination while renewal is pending	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRejectsInvalidTerminationDuringRenewal	cite	
+ff54b261681a	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects unsigned $type controls without notifying or changing state	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRejectsUnsignedControls	cite	
+63ff2363b45c	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects invalid control envelopes without notifying or changing state: %j	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRejectsInvalidControlEnvelopes	cite	
+5636937a6eaa	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects signed invalid JSON	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRejectsSignedInvalidJSON	cite	
+45ec2782957f	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 on application failure and saves no cursor	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookApplicationFailure	cite	
+7c7226d2b5a3	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 503 on storage failure	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookStorageFailure	cite	
+efc5e0fdc9bb	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > returns 410 for expired subscriptions	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookExpiredSubscription	cite	
+b6e45d41eed2	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > accepts a subscription with no expiration	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookNoExpiration	cite	
+fa20876bce2d	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects oversized bodies even without Content-Length	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookOversizedBodyWithoutContentLength	cite	
+b4b7164d846a	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > rejects oversized Content-Length before reading the body	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookOversizedContentLengthBeforeReading	cite	
+92253e04ee88	packages/mcp/src/tool/mcp-event-webhook.test.ts	MCP event webhook receiver > requires POST and JSON content	covered	pkg/mcp/ts_mcp_event_webhook_test.go:TestTSMCPEventWebhookRequiresPOSTAndJSON	cite	
+bb351dda9501	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > binds the configured %s URL once before starting, without passing credentials	covered	pkg/mcp/mcp_events_test.go:TestManagedMCPEventsAdapterBinding	cite	
 aa5dfd3de50f	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > rejects bound operations with createAdapter=%s before transport startup	missing			
-ebe9f947421b	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > rejects an invalid operations result (%j) before starting the transport	missing			
+ebe9f947421b	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > rejects an invalid operations result (%j) before starting the transport	covered	pkg/mcp/mcp_events_test.go:TestManagedMCPEventsConfigErrorsSurfaceBeforeTransportStarts	cite	
 10b7e2045a98	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > requires a callable %s operation	missing			
 ae3fb88add7a	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > rejects $name results without an unhandled rejection	missing			
 c560a2eb4362	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > accepts operations implemented on a prototype and preserves their receiver	missing			
-a65ea98e4463	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > always invokes createAdapter even if the integration also exposes lifecycle methods	missing			
-15a69a1694e4	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > isolates the transport configuration from adapter metadata mutations	missing			
-caa24ab32b5d	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > does not infer a URL from arbitrary custom transport properties	missing			
-4d3b7d6e6b5b	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > creates separate bound operations for each client when an adapter is reused	missing			
-e6d1014c80d4	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > preserves adapter errors without starting or modifying the transport	missing			
-39f96ac7a451	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > rejects mixed configuration before invoking the adapter: %j	missing			
-ac42764802e2	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > discovers the catalog over MCP without calling the adapter	missing			
-21a10903df37	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > delegates creation with %j without a store or upstream subscribe	missing			
-c8485eee5dd6	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > delegates lookup, pagination and stop, preserving cleanup state and options	missing			
-6c54be4eaec1	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > preserves adapter errors and the idempotency key on a create retry	missing			
-61cf05893718	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > preserves errors from %s without falling back to MCP	missing			
-3768799b6188	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > does not expose refresh or unsubscribe watches when the client closes	missing			
-7e75440bdd3c	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > rejects mixed managed/direct configuration before starting a transport: %j	missing			
-b2ff8c9737c5	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > normalizes subscribe and refresh response cursor %j without leaving pending state	missing			
-8975e7845e36	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > sends filter arguments without validating inputSchema by default	missing			
-992e80c245c8	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > lists events through existing modern MCP discovery and metadata	missing			
-37882ccad6e8	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > persists delivery.secret before subscribing and handles signed verification immediately	missing			
-8b79a4a8a7ac	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > refreshes from persisted state after closing and recreating the client, preserving identity and secret	missing			
-24d59870b5a4	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > unsubscribes using the protocol identity and removes persisted state only after success	missing			
-214b03315730	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > recovers an uncertain non-expiring subscription by key with %s after recreating the client	missing			
-87cdc7b607c1	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects an unknown key before sending %s	missing			
-0266fa9bd233	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > returns 503 during renewal %s and accepts delivery after the new expiration is persisted	missing			
-c52dda46e5e5	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > retains pending state after a failed renewal and allows %s by the saved ID	missing			
-240ccaabe3c0	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > handles verified termination after renewal fails because access was revoked	missing			
-45fb3587fc45	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > accepts servers that declare events under capabilities.extensions	covered	pkg/mcp/r100tools-b_test.go:TestR100toolsbEventsAcceptExtensionsCapability	oldmap:named	
-803fd260ab5b	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects unsupported servers without sending event requests	missing			
-fcd05252d9cf	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > allows discovery without storage but requires storage before subscribing	missing			
-e0b67f4f18ae	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > awaits optional filter validation before persisting a secret or sending subscribe	missing			
-f4633e829c60	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > follows event catalog pagination	missing			
-54bdacdf0056	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects repeated pagination cursors	missing			
-dac1cce11d0e	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects event types that only offer poll/push	missing			
-300589e53f7b	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects callback URL %s	missing			
-334e086aaf79	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > requires explicit opt-in for literal loopback HTTP and does not forward the development option	missing			
-45f04284e6fb	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects invalid secrets and lifetime options	missing			
-ed7c97bd9baa	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > preserves error metadata and pending verification state when subscribe fails	missing			
+a65ea98e4463	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > always invokes createAdapter even if the integration also exposes lifecycle methods	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPEventsAdapterAlwaysInvokesCreateAdapter	cite	
+15a69a1694e4	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > isolates the transport configuration from adapter metadata mutations	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPEventsAdapterIsolatesTransportConfig	cite	
+caa24ab32b5d	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > does not infer a URL from arbitrary custom transport properties	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPEventsAdapterDoesNotInferURLFromCustomTransport	cite	
+4d3b7d6e6b5b	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > creates separate bound operations for each client when an adapter is reused	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPEventsAdapterReusedAcrossClients	cite	
+e6d1014c80d4	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > preserves adapter errors without starting or modifying the transport	covered	pkg/mcp/mcp_events_test.go:TestManagedMCPEventsConfigErrorsSurfaceBeforeTransportStarts	cite	
+39f96ac7a451	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts	managed MCP event adapter creation > rejects mixed configuration before invoking the adapter: %j	covered	pkg/mcp/mcp_events_test.go:TestManagedMCPEventsConfigErrorsSurfaceBeforeTransportStarts	cite	
+ac42764802e2	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > discovers the catalog over MCP without calling the adapter	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPManagedEventsDiscoverCatalogOverMCP	cite	
+21a10903df37	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > delegates creation with %j without a store or upstream subscribe	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPManagedEventsDelegateCreation	cite	
+c8485eee5dd6	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > delegates lookup, pagination and stop, preserving cleanup state and options	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPManagedEventsDelegateLookupPaginationAndStop	cite	
+6c54be4eaec1	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > preserves adapter errors and the idempotency key on a create retry	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPManagedEventsPreserveErrorsAndIdempotencyKey	cite	
+61cf05893718	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > preserves errors from %s without falling back to MCP	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPManagedEventsPreserveOperationErrors	cite	
+3768799b6188	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > does not expose refresh or unsubscribe watches when the client closes	covered	pkg/mcp/ts_mcp_events_adapter_test.go:TestTSMCPManagedEventsClientCloseDoesNotUnsubscribe	cite	
+7e75440bdd3c	packages/mcp/src/tool/mcp-events-adapter.test.ts	managed MCP events > rejects mixed managed/direct configuration before starting a transport: %j	covered	pkg/mcp/mcp_events_test.go:TestManagedMCPEventsConfigErrorsSurfaceBeforeTransportStarts	cite	
+b2ff8c9737c5	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > normalizes subscribe and refresh response cursor %j without leaving pending state	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsNormalizeResponseCursor	cite	
+8975e7845e36	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > sends filter arguments without validating inputSchema by default	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsSendFilterArgumentsWithoutValidation	cite	
+992e80c245c8	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > lists events through existing modern MCP discovery and metadata	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsListThroughModernDiscovery	cite	
+37882ccad6e8	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > persists delivery.secret before subscribing and handles signed verification immediately	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsPersistSecretBeforeSubscribingAndVerify	cite	
+8b79a4a8a7ac	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > refreshes from persisted state after closing and recreating the client, preserving identity and secret	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsRefreshFromPersistedStateAfterRecreate	cite	
+24d59870b5a4	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > unsubscribes using the protocol identity and removes persisted state only after success	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsUnsubscribeUsesProtocolIdentity	cite	
+214b03315730	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > recovers an uncertain non-expiring subscription by key with %s after recreating the client	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsRecoverUncertainSubscriptionByKey	cite	
+87cdc7b607c1	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects an unknown key before sending %s	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsRejectUnknownKeyBeforeSending	cite	
+0266fa9bd233	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > returns 503 during renewal %s and accepts delivery after the new expiration is persisted	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsReturn503DuringRenewal	cite	
+c52dda46e5e5	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > retains pending state after a failed renewal and allows %s by the saved ID	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsRetainPendingStateAfterFailedRenewal	cite	
+240ccaabe3c0	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > handles verified termination after renewal fails because access was revoked	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsTerminationAfterRenewalFailsAccessRevoked	cite	
+45fb3587fc45	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > accepts servers that declare events under capabilities.extensions	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsCapabilityUnderExtensions	cite	
+803fd260ab5b	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects unsupported servers without sending event requests	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsRejectUnsupportedServers	cite	
+fcd05252d9cf	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > allows discovery without storage but requires storage before subscribing	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsDiscoveryWithoutStorage	cite	
+e0b67f4f18ae	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > awaits optional filter validation before persisting a secret or sending subscribe	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsFilterValidationBeforePersistingOrSending	cite	
+f4633e829c60	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > follows event catalog pagination	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsFollowCatalogPagination	cite	
+54bdacdf0056	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects repeated pagination cursors	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsRejectRepeatedPaginationCursors	cite	
+dac1cce11d0e	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects event types that only offer poll/push	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsRejectPollPushOnlyEventTypes	cite	
+300589e53f7b	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects callback URL %s	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsRejectCallbackURL	cite	
+334e086aaf79	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > requires explicit opt-in for literal loopback HTTP and does not forward the development option	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsLoopbackHTTPOptIn	cite	
+45f04284e6fb	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > rejects invalid secrets and lifetime options	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsRejectInvalidSecretsAndLifetimes	cite	
+ed7c97bd9baa	packages/mcp/src/tool/mcp-events.test.ts	MCP client events > preserves error metadata and pending verification state when subscribe fails	covered	pkg/mcp/ts_mcp_events_test.go:TestTSMCPEventsPreserveErrorMetadataAndPendingStateOnSubscribeFailure	cite	
 003d11b31d1d	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > extracts statically reachable header bindings	missing			
 7a046af8ec8d	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > rejects invalid x-mcp-header schemas	missing			
 86d9ba01cdc4	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > creates encoded headers from tool arguments	missing			
 336c9da1f4bd	packages/mcp/src/tool/mcp-http-headers.test.ts	MCP HTTP headers > encodes MCP header values safely	missing			
-50a649206264	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should POST JSON and receive JSON response	missing			
-85409444e69f	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should handle text/event-stream responses	missing			
-7ca1220f629c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should initialize MCP client from SSE response without explicit event field	missing			
+50a649206264	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should POST JSON and receive JSON response	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportPostJSONAndReceiveJSON	cite	
+85409444e69f	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should handle text/event-stream responses	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportHandlesEventStreamResponses	cite	
+7ca1220f629c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should initialize MCP client from SSE response without explicit event field	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportInitializeFromSSEWithoutEventField	cite	
 78c3b9610641	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should reject a tool call when its SSE response %s before a JSON-RPC response	covered	pkg/mcp/port_tools_test.go:TestPortToolsHTTPSSEEndsEarlyRejectsPendingRequest	oldmap:named	
 f70351ab53b7	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should abort an unterminated initialization response on timeout	missing			
-95bdf10df82c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should wait for a slow protocol discovery response instead of falling back to initialize	missing			
-18f4919173aa	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should explain legacy discovery incompatibility from an HTTP 400 without falling back	missing			
+95bdf10df82c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should wait for a slow protocol discovery response instead of falling back to initialize	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportWaitsForSlowDiscoveryResponse	cite	
+18f4919173aa	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should explain legacy discovery incompatibility from an HTTP 400 without falling back	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportExplainsLegacyDiscoveryIncompatibilityFromHTTP400	cite	
 0b68ece74f7c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should reject with a network error from protocol discovery without falling back to initialize	covered	pkg/mcp/r91_tools_test.go:TestR91toolsDiscoveryNetworkErrorDoesNotFallBack	oldmap:named	
 540ad23e47ca	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should bound session cleanup after failed initialization	missing			
-118be7d9104e	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should abort an unterminated request response at its %s	missing			
+118be7d9104e	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should abort an unterminated request response at its %s	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportAbortsUnterminatedRequestResponse	cite	
 6c46786c285c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should (re)open inbound SSE after 202 Accepted	missing			
-859fe5c71fe9	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should DELETE to terminate session on close when session exists	missing			
-bffb589aeceb	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should not DELETE to terminate session on close when disabled	missing			
+859fe5c71fe9	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should DELETE to terminate session on close when session exists	covered	pkg/mcp/http_transport_session_test.go:TestHTTPTransportTerminatesSessionOnClose	cite	
+bffb589aeceb	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should not DELETE to terminate session on close when disabled	covered	pkg/mcp/http_transport_session_test.go:TestHTTPTransportSkipsTerminateSessionOnCloseWhenDisabled	cite	
 e9b422940e62	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should send initial session id on resumed HTTP requests	missing			
-17049feec3be	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should notify when the server changes the session id	missing			
+17049feec3be	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should notify when the server changes the session id	covered	pkg/mcp/http_transport_session_test.go:TestHTTPTransportCapturesAndEchoesSessionID	cite	
 d1dafbc11d8e	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should notify and clear the session id when POST returns 404	missing			
 f90640ca6acc	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should notify and clear the session id when inbound SSE returns 404	missing			
 cadca25421f7	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should report HTTP errors from POST	missing			
@@ -222,74 +222,74 @@ e5980e60f14c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport >
 459e7105ad19	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should handle inbound SSE messages without explicit event field	missing			
 8b96341e2b9c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should handle invalid JSON-RPC messages from inbound SSE	missing			
 a58d4e1a2ff2	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should handle rejected inbound SSE cancel after stream errors	missing			
-f51e1c1598b0	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should handle non-JSON-RPC response for notifications	missing			
-b82715b99fc8	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should send custom headers with all requests	missing			
+f51e1c1598b0	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should handle non-JSON-RPC response for notifications	covered	pkg/mcp/http_transport_test.go:TestHTTPTransportOKNotificationCompletesWithoutJSONRPCResponse	cite	
+b82715b99fc8	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should send custom headers with all requests	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportSendsCustomHeadersWithAllRequests	cite	
 969440e1c337	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should send Mcp-Name on events requests that carry a name	covered	pkg/mcp/r100tools-b_test.go:TestR100toolsbHTTPSendsMcpNameOnEventsRequests	oldmap:named	
-9479039cdd08	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should deduplicate OAuth refresh when inbound SSE and initialize both get 401	missing			
+9479039cdd08	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should deduplicate OAuth refresh when inbound SSE and initialize both get 401	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportDeduplicatesOAuthRefreshOnInboundSSEAndInitialize	cite	
 1b2c3e78afda	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > should use the scope from an OAuth challenge for authorization	missing			
-c060a7e1a95f	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > redirect option > should pass redirect: error to POST fetch on send()	missing			
-894be663b92c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > redirect option > should pass redirect: error to GET fetch on start()	missing			
-ac25f485ac07	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > redirect option > should default redirect to error	missing			
-4c298cfc1ae7	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > custom fetch > should use provided fetch function instead of globalThis.fetch	missing			
-5acacbdad1f1	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > custom fetch > should use provided fetch function for POST send()	missing			
-bc23b50e81e2	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > protocol version downgrade > should use LATEST_LEGACY_PROTOCOL_VERSION by default	missing			
-752e12c5d114	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > protocol version downgrade > should use negotiated protocolVersion in headers after it is set	missing			
+c060a7e1a95f	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > redirect option > should pass redirect: error to POST fetch on send()	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportRedirectErrorOnPOST	cite	
+894be663b92c	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > redirect option > should pass redirect: error to GET fetch on start()	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportRedirectErrorOnGET	cite	
+ac25f485ac07	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > redirect option > should default redirect to error	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportRedirectDefaultsToError	cite	
+4c298cfc1ae7	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > custom fetch > should use provided fetch function instead of globalThis.fetch	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportUsesProvidedClientForGET	cite	
+5acacbdad1f1	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > custom fetch > should use provided fetch function for POST send()	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportUsesProvidedClientForPOST	cite	
+bc23b50e81e2	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > protocol version downgrade > should use LATEST_LEGACY_PROTOCOL_VERSION by default	covered	pkg/mcp/ts_mcp_http_transport_test.go:TestTSHTTPTransportDefaultProtocolVersionHeader	cite	
+752e12c5d114	packages/mcp/src/tool/mcp-http-transport.test.ts	HttpMCPTransport > protocol version downgrade > should use negotiated protocolVersion in headers after it is set	covered	pkg/mcp/http_transport_test.go:TestHTTPTransportUsesNegotiatedProtocolVersionHeader	cite	
 092cc97525cb	packages/mcp/src/tool/mcp-input-required.test.ts	continues a %s request with fresh IDs and only the latest answers/state	missing			
-da6b80baacf4	packages/mcp/src/tool/mcp-input-required.test.ts	rejects unsupported or invalid input requirements: %j	missing			
+da6b80baacf4	packages/mcp/src/tool/mcp-input-required.test.ts	rejects unsupported or invalid input requirements: %j	covered	pkg/mcp/r85_tools_test.go:TestR85toolsInputRequiredRejects#run	cite	
 c3a186ba9620	packages/mcp/src/tool/mcp-input-required.test.ts	paces state-only retries and stops after ten rounds	missing			
-58f1665e9225	packages/mcp/src/tool/mcp-input-required.test.ts	stops while awaiting input on %s	missing			
-f08c447a1ae1	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should establish connection and receive endpoint	missing			
-831b756a0cba	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should throw if server returns non-200 status	missing			
-43b226b8fd26	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should reject when the connection closes before receiving an endpoint	missing			
-fa27c750b070	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should handle valid JSON-RPC messages	missing			
-b7a2cdd3878d	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should handle JSON-RPC messages without explicit event field	missing			
+58f1665e9225	packages/mcp/src/tool/mcp-input-required.test.ts	stops while awaiting input on %s	covered	pkg/mcp/r85_tools_test.go:TestR85toolsInputRequiredStopsWhileAwaitingInput#run	cite	
+f08c447a1ae1	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should establish connection and receive endpoint	covered	pkg/mcp/sse_transport_test.go:TestSSETransportEstablishesEndpointAndSendsHeaders	cite	
+831b756a0cba	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should throw if server returns non-200 status	covered	pkg/mcp/sse_start_error_test.go:TestSSETransportStartErrorKeepsResponseBody	cite	
+43b226b8fd26	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should reject when the connection closes before receiving an endpoint	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportRejectsWhenConnectionClosesBeforeEndpoint	cite	
+fa27c750b070	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should handle valid JSON-RPC messages	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportHandlesValidJSONRPCMessages	cite	
+b7a2cdd3878d	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should handle JSON-RPC messages without explicit event field	covered	pkg/mcp/sse_transport_test.go:TestSSETransportReceivesMessageWithoutExplicitEvent	cite	
 f3a3fc1cfacd	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should handle invalid JSON-RPC messages	missing			
-2b0b692636ad	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should reject SSE messages containing __proto__ (prototype pollution)	missing			
-c685934b168f	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should send messages as POST requests	missing			
-56fd06a58edf	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should share one OAuth refresh for %s stale 401 responses	missing			
+2b0b692636ad	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should reject SSE messages containing __proto__ (prototype pollution)	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportRejectsSSEMessagesWithProto	cite	
+c685934b168f	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should send messages as POST requests	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportSendsMessagesAsPOST	cite	
+56fd06a58edf	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should share one OAuth refresh for %s stale 401 responses	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportSharesOneOAuthRefreshForStale401s	cite	
 f31a07ff4b85	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should abort a hanging POST with the request signal	missing			
-d608821910d5	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should reject cross-origin endpoints before connecting	missing			
-73aabc2d2482	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should ignore endpoint events after connecting	missing			
-793028151428	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should reject non-2xx POST responses with HTTP details	missing			
-51686aea0d3e	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should handle invalid endpoint URLs	missing			
-78110e51bdab	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should send custom headers with all requests	missing			
-85cb08b1fc68	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > redirect option > should pass redirect: error to GET fetch on start()	missing			
-de51a1cdee30	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > redirect option > should pass redirect: error to POST fetch on send()	missing			
-7c2388fa6692	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > redirect option > should default redirect to error	missing			
-fe23c0d6a6a7	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > custom fetch > should use provided fetch function for SSE connection	missing			
-67b8890c5056	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > custom fetch > should use provided fetch function for POST send()	missing			
-da666adfb4b5	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > protocol version downgrade > should use negotiated protocolVersion in POST headers after it is set	missing			
-874f3b7aa4c1	packages/mcp/src/tool/mcp-sse-transport.test.ts	deserializeMessage > should reject payloads containing __proto__ (prototype pollution)	missing			
-4c819725d379	packages/mcp/src/tool/mcp-sse-transport.test.ts	deserializeMessage > should reject payloads containing constructor.prototype	missing			
+d608821910d5	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should reject cross-origin endpoints before connecting	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportRejectsCrossOriginEndpointAndReportsIt	cite	
+73aabc2d2482	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should ignore endpoint events after connecting	covered	pkg/mcp/sse_transport_test.go:TestSSETransportIgnoresEndpointEventsAfterConnecting	cite	
+793028151428	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should reject non-2xx POST responses with HTTP details	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportNon2xxPOSTReportsHTTPDetails	cite	
+51686aea0d3e	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should handle invalid endpoint URLs	covered	pkg/mcp/sse_start_error_test.go:TestSSETransportInvalidEndpointURLsRejectsAndReportsToOnError	cite	
+78110e51bdab	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > should send custom headers with all requests	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportSendsCustomHeadersWithAllRequests	cite	
+85cb08b1fc68	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > redirect option > should pass redirect: error to GET fetch on start()	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportRedirectErrorOnGET	cite	
+de51a1cdee30	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > redirect option > should pass redirect: error to POST fetch on send()	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportRedirectErrorOnPOST	cite	
+7c2388fa6692	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > redirect option > should default redirect to error	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportRedirectErrorOnGET#run	cite	
+fe23c0d6a6a7	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > custom fetch > should use provided fetch function for SSE connection	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportUsesProvidedClientForSSEConnection	cite	
+67b8890c5056	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > custom fetch > should use provided fetch function for POST send()	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSSSETransportUsesProvidedClientForPOST	cite	
+da666adfb4b5	packages/mcp/src/tool/mcp-sse-transport.test.ts	SseMCPTransport > protocol version downgrade > should use negotiated protocolVersion in POST headers after it is set	covered	pkg/mcp/sse_transport_test.go:TestSSETransportUsesNegotiatedProtocolVersionInPost	cite	
+874f3b7aa4c1	packages/mcp/src/tool/mcp-sse-transport.test.ts	deserializeMessage > should reject payloads containing __proto__ (prototype pollution)	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSDeserializeMessageRejectsPrototypePollution	cite	
+4c819725d379	packages/mcp/src/tool/mcp-sse-transport.test.ts	deserializeMessage > should reject payloads containing constructor.prototype	covered	pkg/mcp/ts_mcp_sse_transport_test.go:TestTSDeserializeMessageRejectsPrototypePollution#run	cite	
 8dcded74aa36	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn a child process	missing			
 df48a8f92323	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn a child process with custom env	missing			
-9cbc206d4d4e	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn a child process with args	missing			
+9cbc206d4d4e	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn a child process with args	covered	pkg/mcp/ts_mcp_stdio_test.go:TestTSStdioSpawnWithArgs	cite	
 691ef4de52b2	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn a child process with cwd	missing			
-7b88de50b989	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn a child process with stderr	missing			
-ea69e1acd1c6	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn a child process with custom shell option	missing			
-eac9264b9bca	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn npx on Windows	missing			
-ba916489b0e8	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should escape command shim arguments on Windows	missing			
-161f553c438e	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should reject line breaks in arguments on Windows	missing			
-99023c3293bf	packages/mcp/src/tool/mcp-stdio/get-environment.test.ts	getEnvironment > should not mutate the original custom environment object	missing			
+7b88de50b989	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn a child process with stderr	covered	pkg/mcp/stdio_transport_test.go:TestStdioTransportStderrWriter	cite	
+ea69e1acd1c6	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn a child process with custom shell option	covered-conditional	pkg/mcp/stdio_shell_test.go:TestStdioTransportShellOption	cite	
+eac9264b9bca	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should spawn npx on Windows	covered-conditional	pkg/mcp/ts_mcp_stdio_test.go:TestTSStdioSpawnNpxOnWindows	cite	
+ba916489b0e8	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should escape command shim arguments on Windows	covered-conditional	pkg/mcp/ts_mcp_stdio_test.go:TestTSStdioEscapesCommandShimArgumentsOnWindows	cite	
+161f553c438e	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts	createChildProcess > should reject line breaks in arguments on Windows	covered	pkg/mcp/stdio_transport_test.go:TestValidateStdioCommandForGOOS	cite	
+99023c3293bf	packages/mcp/src/tool/mcp-stdio/get-environment.test.ts	getEnvironment > should not mutate the original custom environment object	covered	pkg/mcp/ts_mcp_stdio_test.go:TestTSGetEnvironmentDoesNotMutateCustomEnvironment	cite	
 82c11ec855fd	packages/mcp/src/tool/mcp-stdio/get-environment.test.ts	getEnvironment > should let a custom value override an inherited default	covered	pkg/mcp/get_environment_test.go:TestGetEnvironmentForGOOS/should let a custom value override an inherited default	title	
 6f150bf76c23	packages/mcp/src/tool/mcp-stdio/get-environment.test.ts	getEnvironment > should match custom environment keys case-insensitively on Windows	covered	pkg/mcp/get_environment_test.go:TestGetEnvironmentForGOOS/should match custom environment keys case-insensitively on Windows	title	
-cf0505cdfa58	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > start > should successfully start the transport	missing			
-ea50a9bd5fd1	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > start > should throw error if already started	missing			
-ead095ce9e0a	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > start > should handle spawn errors	missing			
-958f1aa6b278	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > send > should successfully send a message	missing			
-d424c5020ec9	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > send > should handle write backpressure	missing			
-11f34bf6a5fd	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > send > should throw error if transport is not connected	missing			
-de22df7c3570	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > message handling > should handle incoming messages correctly	missing			
-a70cec48105b	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > message handling > should handle partial messages correctly	missing			
-a985d6a6791e	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > deserializeMessage > should reject payloads containing __proto__ (prototype pollution)	missing			
-c3b6bd7ff5ee	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > deserializeMessage > should reject payloads containing constructor.prototype	missing			
-93fbe6731308	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > close > should close the transport successfully	missing			
-06c431813503	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > preserves a concurrent refresh winner in shared storage and retries its tokens	missing			
-b1f71f0e12bd	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > deletes a rejected generation that is still stored and starts authorization	missing			
+cf0505cdfa58	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > start > should successfully start the transport	covered	pkg/mcp/stdio_transport_test.go:TestStdioTransportConnectSendReceiveAndClose	cite	
+ea50a9bd5fd1	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > start > should throw error if already started	covered	pkg/mcp/stdio_transport_test.go:TestStdioTransportAlreadyConnected	cite	
+ead095ce9e0a	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > start > should handle spawn errors	covered	pkg/mcp/stdio_transport_test.go:TestStdioTransportConnectWithInvalidCommand	cite	
+958f1aa6b278	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > send > should successfully send a message	covered	pkg/mcp/stdio_transport_test.go:TestStdioTransportConnectSendReceiveAndClose	cite	
+d424c5020ec9	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > send > should handle write backpressure	covered	pkg/mcp/ts_mcp_stdio_test.go:TestTSStdioSendHandlesWriteBackpressure	cite	
+11f34bf6a5fd	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > send > should throw error if transport is not connected	covered	pkg/mcp/stdio_transport_r46_test.go:TestStdioTransportSendNotConnectedUsesTSError	cite	
+de22df7c3570	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > message handling > should handle incoming messages correctly	covered	pkg/mcp/stdio_transport_test.go:TestStdioTransportConnectSendReceiveAndClose	cite	
+a70cec48105b	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > message handling > should handle partial messages correctly	covered	pkg/mcp/ts_mcp_stdio_test.go:TestTSStdioHandlesPartialMessages	cite	
+a985d6a6791e	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > deserializeMessage > should reject payloads containing __proto__ (prototype pollution)	covered	pkg/mcp/ts_mcp_stdio_test.go:TestTSStdioRejectsPrototypePollutionPayloads	cite	
+c3b6bd7ff5ee	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > deserializeMessage > should reject payloads containing constructor.prototype	covered	pkg/mcp/ts_mcp_stdio_test.go:TestTSStdioRejectsPrototypePollutionPayloads#run	cite	
+93fbe6731308	packages/mcp/src/tool/mcp-stdio/mcp-stdio-transport.test.ts	StdioMCPTransport > close > should close the transport successfully	covered	pkg/mcp/stdio_transport_test.go:TestStdioTransportConnectSendReceiveAndClose	cite	
+06c431813503	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > preserves a concurrent refresh winner in shared storage and retries its tokens	covered	pkg/mcp/ts_mcp_oauth_credential_invalidation_test.go:TestTSOAuthInvalidationPreservesConcurrentRefreshWinner	cite	
+b1f71f0e12bd	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > deletes a rejected generation that is still stored and starts authorization	covered	pkg/mcp/ts_mcp_oauth_credential_invalidation_test.go:TestTSOAuthInvalidationDeletesRejectedGenerationAndStartsAuthorization	cite	
 bfaf6988fd6b	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > snapshots the attempted tokens even when the provider mutates its token object	missing			
-25cc4e89ce0c	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > supports legacy providers that ignore the invalidation context	missing			
-9064caeb54d4	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > preserves $name credentials when an authorization code is rejected	missing			
-80c0d203cafa	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > preserves tokens saved while an authorization-code exchange is in flight	missing			
+25cc4e89ce0c	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > supports legacy providers that ignore the invalidation context	covered	pkg/mcp/ts_mcp_oauth_credential_invalidation_test.go:TestTSOAuthInvalidationSupportsLegacyProviders	cite	
+9064caeb54d4	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > preserves $name credentials when an authorization code is rejected	covered	pkg/mcp/ts_mcp_oauth_credential_invalidation_test.go:TestTSOAuthInvalidationPreservesCredentialsWhenAuthorizationCodeRejected	cite	
+80c0d203cafa	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > preserves tokens saved while an authorization-code exchange is in flight	covered	pkg/mcp/ts_mcp_oauth_credential_invalidation_test.go:TestTSOAuthInvalidationPreservesTokensSavedDuringCodeExchange	cite	
 27111b841388	packages/mcp/src/tool/oauth-credential-invalidation.test.ts	OAuth credential invalidation > includes the stored generation when invalidating tokens without an authorization server pin	missing			
 e059f962598f	packages/mcp/src/tool/oauth-discovery-runtime.test.ts	OAuth discovery on $name > blocks an untrusted discovery host before native fetch (forwarded global: %s)	missing			
 c426186f3ea5	packages/mcp/src/tool/oauth-discovery-runtime.test.ts	OAuth discovery on $name > preserves the native default distinction through the %s transport	missing			
@@ -302,129 +302,129 @@ c20505e44932	packages/mcp/src/tool/oauth-discovery-runtime.test.ts	OAuth discove
 18c411b62a69	packages/mcp/src/tool/oauth-discovery-runtime.test.ts	OAuth discovery on $name > accepts an explicitly injected transport for untrusted discovery	covered	pkg/mcp/r92_tools_test.go:TestR92toolsOAuthDiscoveryTrustedOrigins	oldmap:named	
 bb6269737926	packages/mcp/src/tool/oauth-discovery-runtime.test.ts	OAuth discovery on $name > does not infer browser trust from worker globals	missing			
 407bbf8e34b7	packages/mcp/src/tool/oauth-discovery-runtime.test.ts	OAuth discovery on $name > does not treat a window alias without a document as a browser	missing			
-d718c4a37dc8	packages/mcp/src/tool/oauth.test.ts	extractResourceMetadataUrl > returns resource metadata url when present	missing			
-0712af7a7183	packages/mcp/src/tool/oauth.test.ts	extractResourceMetadataUrl > returns undefined if not bearer	missing			
-7740f0caa2d8	packages/mcp/src/tool/oauth.test.ts	extractResourceMetadataUrl > returns undefined if resource_metadata not present	missing			
-ab7bba7126e0	packages/mcp/src/tool/oauth.test.ts	extractResourceMetadataUrl > returns undefined on invalid url	missing			
-8e7f2b3577d5	packages/mcp/src/tool/oauth.test.ts	extractWWWAuthenticateParams > returns resource metadata url and scope from a bearer challenge	missing			
-f12b3a251192	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > returns metadata when discovery succeeds	missing			
-8a40167e9251	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > rejects protected resource discovery redirects to $location	missing			
+d718c4a37dc8	packages/mcp/src/tool/oauth.test.ts	extractResourceMetadataUrl > returns resource metadata url when present	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExtractResourceMetadataURL	cite	
+0712af7a7183	packages/mcp/src/tool/oauth.test.ts	extractResourceMetadataUrl > returns undefined if not bearer	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExtractResourceMetadataURL#run	cite	
+7740f0caa2d8	packages/mcp/src/tool/oauth.test.ts	extractResourceMetadataUrl > returns undefined if resource_metadata not present	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExtractResourceMetadataURL#run	cite	
+ab7bba7126e0	packages/mcp/src/tool/oauth.test.ts	extractResourceMetadataUrl > returns undefined on invalid url	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExtractResourceMetadataURL#run	cite	
+8e7f2b3577d5	packages/mcp/src/tool/oauth.test.ts	extractWWWAuthenticateParams > returns resource metadata url and scope from a bearer challenge	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExtractWWWAuthenticateParams	cite	
+f12b3a251192	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > returns metadata when discovery succeeds	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMReturnsMetadataWhenDiscoverySucceeds	cite	
+8a40167e9251	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > rejects protected resource discovery redirects to $location	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMRejectsRedirects	cite	
 1cc907e1f647	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > returns metadata when first fetch fails but second without MCP header succeeds	missing			
-6f47e8a67fef	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws an error when all fetch attempts fail	missing			
-361e0650fdc8	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws on 404 errors	missing			
-53efe43f768e	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws on non-404 errors	missing			
-e651a616c7eb	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > validates metadata schema	missing			
-47f1f57de2cc	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > returns metadata when discovery succeeds with path	missing			
-80fe6dcef6ea	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > preserves query parameters in path-aware discovery	missing			
-a3481f7e5abf	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns %d	missing			
-f3df6f5ee29e	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws error when both path-aware and root discovery return 404	missing			
-9227429465d1	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws error on 500 status and does not fallback	missing			
-8e94a2fa136f	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > does not fallback when the original URL is already at root path	missing			
-01e17623c71f	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > does not fallback when the original URL has no path	missing			
+6f47e8a67fef	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws an error when all fetch attempts fail	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMThrowsWhenAllFetchAttemptsFail	cite	
+361e0650fdc8	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws on 404 errors	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMThrowsOn404	cite	
+53efe43f768e	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws on non-404 errors	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMThrowsOnNon404	cite	
+e651a616c7eb	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > validates metadata schema	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMValidatesMetadataSchema	cite	
+47f1f57de2cc	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > returns metadata when discovery succeeds with path	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMSucceedsWithPath	cite	
+80fe6dcef6ea	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > preserves query parameters in path-aware discovery	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMPreservesQueryParameters	cite	
+a3481f7e5abf	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > falls back to root discovery when path-aware discovery returns %d	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMFallsBackToRootOn4xx	cite	
+f3df6f5ee29e	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws error when both path-aware and root discovery return 404	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMBothPathAwareAndRoot404	cite	
+9227429465d1	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > throws error on 500 status and does not fallback	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRM500DoesNotFallback	cite	
+8e94a2fa136f	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > does not fallback when the original URL is already at root path	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMNoFallbackAtRoot	cite	
+01e17623c71f	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > does not fallback when the original URL has no path	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMNoFallbackAtRoot#run	cite	
 c4a08f143a78	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > falls back when path-aware discovery encounters CORS error	missing			
-c56866e0f6ad	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > does not fallback when resourceMetadataUrl is provided	missing			
-0aaa0c87104b	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > supports overriding the fetch function used for requests	missing			
+c56866e0f6ad	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > does not fallback when resourceMetadataUrl is provided	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMNoFallbackWithExplicitURL	cite	
+0aaa0c87104b	packages/mcp/src/tool/oauth.test.ts	discoverOAuthProtectedResourceMetadata > supports overriding the fetch function used for requests	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthPRMSupportsOverridingTheClient	cite	
 7b7dd8ef83a6	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > preserves the authorization server origin for path %j	missing			
-c2ceef2346e4	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > generates correct URLs for server without path	missing			
-1885a5d54e3c	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > generates correct URLs for server with path	missing			
-22ef6575e95b	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > handles URL object input	missing			
-94ec14f12c48	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > fetches path-appended OIDC metadata on the original origin for a double-slash issuer path	missing			
+c2ceef2346e4	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > generates correct URLs for server without path	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthBuildDiscoveryURLs	cite	
+1885a5d54e3c	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > generates correct URLs for server with path	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthBuildDiscoveryURLs#run	cite	
+22ef6575e95b	packages/mcp/src/tool/oauth.test.ts	buildDiscoveryUrls > handles URL object input	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthBuildDiscoveryURLs#run	cite	
+94ec14f12c48	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > fetches path-appended OIDC metadata on the original origin for a double-slash issuer path	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASFetchesPathAppendedOIDCForDoubleSlashIssuerPath	cite	
 d4fc7521d6e8	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > rejects private authorization server discovery targets	missing			
-7986f7e032a0	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > rejects authorization server discovery redirects to $location	missing			
-976d5559879b	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > returns OAuth metadata when issuer matches path-aware discovery issuer	missing			
+7986f7e032a0	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > rejects authorization server discovery redirects to $location	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASRejectsDiscoveryRedirects	cite	
+976d5559879b	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > returns OAuth metadata when issuer matches path-aware discovery issuer	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASReturnsMetadataWhenIssuerMatchesPathAwareIssuer	cite	
 e1552e53f488	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > returns OAuth metadata when an origin issuer has a trailing slash	missing			
-f5283e7da97f	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > rejects a trailing slash difference for an issuer with a path	missing			
-0be535b40f9e	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > accepts OAuth metadata when code challenge methods are omitted	missing			
-363eca984bdc	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > tries URLs in order and returns first successful metadata	missing			
-b777593f005f	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > rejects OAuth metadata when issuer does not match discovery issuer	missing			
-921548d0fc90	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > rejects OIDC metadata when issuer does not match discovery issuer	missing			
-165f95efc0ad	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > throws error when OIDC provider does not support S256 PKCE	missing			
-6e172ac27d31	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > continues on 4xx errors	missing			
+f5283e7da97f	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > rejects a trailing slash difference for an issuer with a path	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASRejectsTrailingSlashDifferenceForIssuerWithPath	cite	
+0be535b40f9e	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > accepts OAuth metadata when code challenge methods are omitted	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASAcceptsMetadataWithoutCodeChallengeMethods	cite	
+363eca984bdc	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > tries URLs in order and returns first successful metadata	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASTriesURLsInOrder	cite	
+b777593f005f	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > rejects OAuth metadata when issuer does not match discovery issuer	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASRejectsOAuthIssuerMismatch	cite	
+921548d0fc90	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > rejects OIDC metadata when issuer does not match discovery issuer	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASRejectsOIDCIssuerMismatch	cite	
+165f95efc0ad	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > throws error when OIDC provider does not support S256 PKCE	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASRequiresS256ForOIDC	cite	
+6e172ac27d31	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > continues on 4xx errors	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASContinuesOn4xx	cite	
 2d83291c41df	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > throws on non-4xx errors	missing			
 d3416eda948e	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > handles CORS errors with retry	missing			
-29fc2ce40806	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > supports custom fetch function	missing			
-44eab61745b7	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > supports custom protocol version	missing			
+29fc2ce40806	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > supports custom fetch function	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASSupportsCustomClient	cite	
+44eab61745b7	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > supports custom protocol version	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthASSupportsCustomProtocolVersion	cite	
 3c4ae53e4427	packages/mcp/src/tool/oauth.test.ts	discoverAuthorizationServerMetadata > returns undefined when all URLs fail with CORS errors	missing			
-dfb8273d57b2	packages/mcp/src/tool/oauth.test.ts	startAuthorization > generates authorization URL with PKCE challenge	missing			
-cbce47d3cdee	packages/mcp/src/tool/oauth.test.ts	startAuthorization > includes scope parameter when provided	missing			
+dfb8273d57b2	packages/mcp/src/tool/oauth.test.ts	startAuthorization > generates authorization URL with PKCE challenge	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthStartAuthorizationGeneratesURLWithPKCEChallenge	cite	
+cbce47d3cdee	packages/mcp/src/tool/oauth.test.ts	startAuthorization > includes scope parameter when provided	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthStartAuthorizationIncludesScope	cite	
 bbb0f5a7cd5a	packages/mcp/src/tool/oauth.test.ts	startAuthorization > excludes scope parameter when not provided	missing			
-65c7548d3266	packages/mcp/src/tool/oauth.test.ts	startAuthorization > includes state parameter when provided	missing			
+65c7548d3266	packages/mcp/src/tool/oauth.test.ts	startAuthorization > includes state parameter when provided	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthStartAuthorizationIncludesState	cite	
 dc3fcb537515	packages/mcp/src/tool/oauth.test.ts	startAuthorization > excludes state parameter when not provided	missing			
-823065bbbed6	packages/mcp/src/tool/oauth.test.ts	startAuthorization > includes consent prompt parameter if scope includes 'offline_access'	missing			
-fc44779928e7	packages/mcp/src/tool/oauth.test.ts	startAuthorization > uses metadata authorization_endpoint when provided	missing			
-045a587a3a69	packages/mcp/src/tool/oauth.test.ts	startAuthorization > validates response type support	missing			
-01825e006b5b	packages/mcp/src/tool/oauth.test.ts	startAuthorization > validates PKCE support	missing			
+823065bbbed6	packages/mcp/src/tool/oauth.test.ts	startAuthorization > includes consent prompt parameter if scope includes 'offline_access'	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthStartAuthorizationConsentPromptForOfflineAccess	cite	
+fc44779928e7	packages/mcp/src/tool/oauth.test.ts	startAuthorization > uses metadata authorization_endpoint when provided	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthStartAuthorizationUsesMetadataEndpoint	cite	
+045a587a3a69	packages/mcp/src/tool/oauth.test.ts	startAuthorization > validates response type support	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthStartAuthorizationValidatesResponseType	cite	
+01825e006b5b	packages/mcp/src/tool/oauth.test.ts	startAuthorization > validates PKCE support	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthStartAuthorizationValidatesPKCESupport	cite	
 1f1afed0c9c8	packages/mcp/src/tool/oauth.test.ts	startAuthorization > does not add trailing slash to pathless resource URL	missing			
-7dca563543c4	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > rejects private token endpoints before sending OAuth credentials	missing			
-7f056e599f44	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > rejects https link-local token endpoints before sending OAuth credentials	missing			
-b317ef2854ee	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > allows loopback token endpoints used by local MCP OAuth	missing			
+7dca563543c4	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > rejects private token endpoints before sending OAuth credentials	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExchangeRejectsPrivateTokenEndpoints	cite	
+7f056e599f44	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > rejects https link-local token endpoints before sending OAuth credentials	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExchangeRejectsPrivateTokenEndpoints#run	cite	
+b317ef2854ee	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > allows loopback token endpoints used by local MCP OAuth	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExchangeLoopbackTokenEndpoint	cite	
 bfb7714abc34	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > exchanges code for tokens	missing			
 5ea61faec9b8	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > exchanges code for tokens with auth	missing			
-8ce5534ca1c1	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > validates token response schema	missing			
-3338b43d5e2d	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > throws on error response	missing			
-e56b6816b335	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > supports overriding the fetch function used for requests	missing			
+8ce5534ca1c1	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > validates token response schema	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExchangeValidatesTokenResponseSchema	cite	
+3338b43d5e2d	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > throws on error response	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExchangeThrowsOnErrorResponse	cite	
+e56b6816b335	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > supports overriding the fetch function used for requests	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExchangeSupportsOverridingTheClient	cite	
 ebf69dc68142	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > does not add trailing slash to pathless resource URL	missing			
-5c17b8427961	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > awaits async addClientAuthentication before dispatching token request	missing			
-3249212bef5f	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > exchanges refresh token for new tokens	missing			
-01a4b510c2e0	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > exchanges refresh token for new tokens with auth	missing			
-8bac03078564	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > exchanges refresh token for new tokens and keep existing refresh token if none is returned	missing			
-d67e47e2cc9d	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > validates token response schema	missing			
-4004f0bc2499	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > throws on error response	missing			
+5c17b8427961	packages/mcp/src/tool/oauth.test.ts	exchangeAuthorization > awaits async addClientAuthentication before dispatching token request	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthExchangeAwaitsAddClientAuthentication	cite	
+3249212bef5f	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > exchanges refresh token for new tokens	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRefreshExchangesRefreshToken	cite	
+01a4b510c2e0	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > exchanges refresh token for new tokens with auth	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRefreshWithClientAuthentication	cite	
+8bac03078564	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > exchanges refresh token for new tokens and keep existing refresh token if none is returned	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRefreshKeepsExistingRefreshToken	cite	
+d67e47e2cc9d	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > validates token response schema	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRefreshValidatesTokenResponseSchema	cite	
+4004f0bc2499	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > throws on error response	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRefreshThrowsOnErrorResponse	cite	
 4907e33f3373	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > does not add trailing slash to pathless resource URL	missing			
 c9f6bf442ef7	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > awaits async addClientAuthentication before dispatching refresh request	missing			
 536066d89fd9	packages/mcp/src/tool/oauth.test.ts	refreshAuthorization > rejects private token endpoints before sending the refresh token	missing			
-212b039b0d1a	packages/mcp/src/tool/oauth.test.ts	registerClient > registers client and returns client information	missing			
-6916973b5d44	packages/mcp/src/tool/oauth.test.ts	registerClient > infers web application type for remote redirect URIs	missing			
-72d9b0c38c34	packages/mcp/src/tool/oauth.test.ts	registerClient > preserves an explicit application type	missing			
-bd5385ee0bc4	packages/mcp/src/tool/oauth.test.ts	registerClient > validates client information response schema	missing			
-3bc1335ec0a5	packages/mcp/src/tool/oauth.test.ts	registerClient > throws when registration endpoint not available in metadata	missing			
-f6510ffdf2d5	packages/mcp/src/tool/oauth.test.ts	registerClient > throws on error response	missing			
-429797907cc8	packages/mcp/src/tool/oauth.test.ts	registerClient > rejects private registration endpoints before sending client metadata	missing			
-f3dc03c9778b	packages/mcp/src/tool/oauth.test.ts	auth function > keeps discovery and code exchange on approved endpoints with a scheme-relative issuer path (confidential client: %s)	missing			
-f979256ffdc4	packages/mcp/src/tool/oauth.test.ts	auth function > resource selection > uses $resource without metadata	missing			
-5bed61697dbe	packages/mcp/src/tool/oauth.test.ts	auth function > resource selection > uses the canonical resource when custom validation returns undefined (metadata: %j)	missing			
-d4fbb2f8bd83	packages/mcp/src/tool/oauth.test.ts	auth function > resource selection > uses a resource returned by custom validation	missing			
-6e55ab65d814	packages/mcp/src/tool/oauth.test.ts	auth function > resource selection > propagates custom resource validation errors	missing			
-d83f4d6822e1	packages/mcp/src/tool/oauth.test.ts	auth function > rejects an attacker-selected authorization server for $name	missing			
-625461e4acc5	packages/mcp/src/tool/oauth.test.ts	auth function > requires credential binding even when the selected server is allowlisted (custom authentication: %s)	missing			
-899e373c55ac	packages/mcp/src/tool/oauth.test.ts	auth function > does not let a stored flow pin override the client credential issuer	missing			
-919185b8d7d1	packages/mcp/src/tool/oauth.test.ts	auth function > exchanges credentials bound only by issuer using %s	missing			
-99cc87600967	packages/mcp/src/tool/oauth.test.ts	auth function > preserves a pre-registered client when code exchange returns $errorCode	missing			
-4ee6085b57fe	packages/mcp/src/tool/oauth.test.ts	auth function > preserves a full-shaped pre-registered client when token refresh returns $errorCode	missing			
-47498658a086	packages/mcp/src/tool/oauth.test.ts	auth function > retains a token-only binding after invalid_grant (server changes on retry: %s)	missing			
+212b039b0d1a	packages/mcp/src/tool/oauth.test.ts	registerClient > registers client and returns client information	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRegisterClientReturnsClientInformation	cite	
+6916973b5d44	packages/mcp/src/tool/oauth.test.ts	registerClient > infers web application type for remote redirect URIs	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRegisterClientInfersWebApplicationType	cite	
+72d9b0c38c34	packages/mcp/src/tool/oauth.test.ts	registerClient > preserves an explicit application type	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRegisterClientPreservesExplicitApplicationType	cite	
+bd5385ee0bc4	packages/mcp/src/tool/oauth.test.ts	registerClient > validates client information response schema	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRegisterClientValidatesResponseSchema	cite	
+3bc1335ec0a5	packages/mcp/src/tool/oauth.test.ts	registerClient > throws when registration endpoint not available in metadata	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRegisterClientRequiresRegistrationEndpoint	cite	
+f6510ffdf2d5	packages/mcp/src/tool/oauth.test.ts	registerClient > throws on error response	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRegisterClientThrowsOnErrorResponse	cite	
+429797907cc8	packages/mcp/src/tool/oauth.test.ts	registerClient > rejects private registration endpoints before sending client metadata	covered	pkg/mcp/ts_mcp_oauth_test.go:TestTSOAuthRegisterClientRejectsPrivateRegistrationEndpoint	cite	
+f3dc03c9778b	packages/mcp/src/tool/oauth.test.ts	auth function > keeps discovery and code exchange on approved endpoints with a scheme-relative issuer path (confidential client: %s)	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthKeepsDiscoveryOnApprovedEndpointsWithSchemeRelativeIssuerPath	cite	
+f979256ffdc4	packages/mcp/src/tool/oauth.test.ts	auth function > resource selection > uses $resource without metadata	covered	pkg/mcp/r88_tools_test.go:TestR88toolsSelectResourceURLWithoutMetadata/uses https://api.example.com/mcp-server?tenant=1 without metadata	cite	
+5bed61697dbe	packages/mcp/src/tool/oauth.test.ts	auth function > resource selection > uses the canonical resource when custom validation returns undefined (metadata: %j)	covered	pkg/mcp/r88_tools_test.go:TestR88toolsSelectResourceURLWithoutMetadata#run	cite	
+d4fbb2f8bd83	packages/mcp/src/tool/oauth.test.ts	auth function > resource selection > uses a resource returned by custom validation	covered	pkg/mcp/r88_tools_test.go:TestR88toolsSelectResourceURLWithoutMetadata/uses a resource returned by custom validation	cite	
+6e55ab65d814	packages/mcp/src/tool/oauth.test.ts	auth function > resource selection > propagates custom resource validation errors	covered	pkg/mcp/r88_tools_test.go:TestR88toolsSelectResourceURLWithoutMetadata/propagates custom resource validation errors	cite	
+d83f4d6822e1	packages/mcp/src/tool/oauth.test.ts	auth function > rejects an attacker-selected authorization server for $name	covered	pkg/mcp/oauth_credential_binding_test.go:TestAuthRejectsAttackerSelectedAuthorizationServer	cite	
+625461e4acc5	packages/mcp/src/tool/oauth.test.ts	auth function > requires credential binding even when the selected server is allowlisted (custom authentication: %s)	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthRequiresCredentialBindingEvenWhenServerIsAllowlisted	cite	
+899e373c55ac	packages/mcp/src/tool/oauth.test.ts	auth function > does not let a stored flow pin override the client credential issuer	covered	pkg/mcp/oauth_credential_binding_test.go:TestAuthStoredFlowPinDoesNotOverrideCredentialIssuer	cite	
+919185b8d7d1	packages/mcp/src/tool/oauth.test.ts	auth function > exchanges credentials bound only by issuer using %s	covered	pkg/mcp/oauth_credential_binding_test.go:TestAuthExchangesCredentialsBoundOnlyByIssuer	cite	
+99cc87600967	packages/mcp/src/tool/oauth.test.ts	auth function > preserves a pre-registered client when code exchange returns $errorCode	covered	pkg/mcp/ts_mcp_oauth_auth_test.go:TestTSOAuthAuthPreservesPreRegisteredClientWhenCodeExchangeReturnsClientError	cite	
+4ee6085b57fe	packages/mcp/src/tool/oauth.test.ts	auth function > preserves a full-shaped pre-registered client when token refresh returns $errorCode	covered	pkg/mcp/ts_mcp_oauth_auth_test.go:TestTSOAuthAuthPreservesFullShapedPreRegisteredClientWhenRefreshReturnsClientError	cite	
+47498658a086	packages/mcp/src/tool/oauth.test.ts	auth function > retains a token-only binding after invalid_grant (server changes on retry: %s)	covered	pkg/mcp/oauth_credential_binding_test.go:TestAuthRetainsTokenOnlyBindingAfterInvalidGrant	cite	
 b42d7aa66506	packages/mcp/src/tool/oauth.test.ts	auth function > does not authenticate an unbound stored token using a new registration	missing			
-a55813bd3dcf	packages/mcp/src/tool/oauth.test.ts	auth function > does not save a new binding when token invalidation is %s	missing			
-a77e3895fc4c	packages/mcp/src/tool/oauth.test.ts	auth function > re-registers a dynamically registered client when token refresh returns invalid_client	missing			
-420e07c8c286	packages/mcp/src/tool/oauth.test.ts	auth function > falls back to /.well-known/oauth-authorization-server when no protected-resource-metadata	missing			
-fef875a91e18	packages/mcp/src/tool/oauth.test.ts	auth function > passes resource parameter through authorization flow	missing			
-207deeb6713a	packages/mcp/src/tool/oauth.test.ts	auth function > uses $name for authorization	missing			
-c88c68cbff4b	packages/mcp/src/tool/oauth.test.ts	auth function > uses $name for dynamic registration and authorization	missing			
-c43e91b25cd2	packages/mcp/src/tool/oauth.test.ts	auth function > includes resource in token exchange when authorization code is provided	missing			
-87c1bca59d63	packages/mcp/src/tool/oauth.test.ts	auth function > uses the stored authorization server when protected resource metadata rediscovery fails during code exchange	missing			
+a55813bd3dcf	packages/mcp/src/tool/oauth.test.ts	auth function > does not save a new binding when token invalidation is %s	covered	pkg/mcp/r88_tools_test.go:TestR88toolsUnboundTokenThatCannotBeCleared	cite	
+a77e3895fc4c	packages/mcp/src/tool/oauth.test.ts	auth function > re-registers a dynamically registered client when token refresh returns invalid_client	covered	pkg/mcp/oauth_flow_auth_test.go:TestAuthRetriesOnceForDynamicClientAfterInvalidClient	cite	
+420e07c8c286	packages/mcp/src/tool/oauth.test.ts	auth function > falls back to /.well-known/oauth-authorization-server when no protected-resource-metadata	covered	pkg/mcp/ts_mcp_oauth_flow_test.go:TestTSOAuthAuthFallsBackToAuthorizationServerMetadataWithoutPRM	cite	
+fef875a91e18	packages/mcp/src/tool/oauth.test.ts	auth function > passes resource parameter through authorization flow	covered	pkg/mcp/ts_mcp_oauth_flow_test.go:TestTSOAuthAuthPassesResourceParameterThroughAuthorizationFlow	cite	
+207deeb6713a	packages/mcp/src/tool/oauth.test.ts	auth function > uses $name for authorization	covered	pkg/mcp/ts_mcp_oauth_flow_test.go:TestTSOAuthAuthUsesScopeForAuthorization	cite	
+c88c68cbff4b	packages/mcp/src/tool/oauth.test.ts	auth function > uses $name for dynamic registration and authorization	covered	pkg/mcp/ts_mcp_oauth_flow_test.go:TestTSOAuthAuthUsesScopeForDynamicRegistrationAndAuthorization	cite	
+c43e91b25cd2	packages/mcp/src/tool/oauth.test.ts	auth function > includes resource in token exchange when authorization code is provided	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthIncludesResourceInTokenExchange	cite	
+87c1bca59d63	packages/mcp/src/tool/oauth.test.ts	auth function > uses the stored authorization server when protected resource metadata rediscovery fails during code exchange	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthUsesStoredAuthorizationServerWhenPRMRediscoveryFailsDuringCodeExchange	cite	
 d58c6f176dc5	packages/mcp/src/tool/oauth.test.ts	auth function > accepts a matching authorization response issuer	missing			
 24d242cb7882	packages/mcp/src/tool/oauth.test.ts	auth function > rejects a mismatched authorization response issuer before code exchange	missing			
-699db9284d1f	packages/mcp/src/tool/oauth.test.ts	auth function > includes resource in token refresh	missing			
-8b0851b5e419	packages/mcp/src/tool/oauth.test.ts	auth function > rejects cross-origin protected resource metadata URLs before sending stored credentials	missing			
-2283f5bda33c	packages/mcp/src/tool/oauth.test.ts	auth function > rejects changed authorization server metadata before refreshing stored tokens	missing			
-ca9563105f19	packages/mcp/src/tool/oauth.test.ts	auth function > rejects a remote MCP server that advertises a loopback authorization server	missing			
-f8f5ede22bcb	packages/mcp/src/tool/oauth.test.ts	auth function > allows providers to reject discovered authorization server URLs before metadata discovery	missing			
-07a1fc4ead6b	packages/mcp/src/tool/oauth.test.ts	auth function > skips default PRM resource validation when custom validateResourceURL is provided	missing			
-c27b4c83b8fc	packages/mcp/src/tool/oauth.test.ts	auth function > uses prefix of server URL from PRM resource as resource parameter	missing			
-c1719529ab04	packages/mcp/src/tool/oauth.test.ts	auth function > includes the canonical resource in authorization when Protected Resource Metadata is not present	missing			
-55d373546c00	packages/mcp/src/tool/oauth.test.ts	auth function > includes the canonical resource in token exchange when Protected Resource Metadata is not present	missing			
-0a8c7030e0a8	packages/mcp/src/tool/oauth.test.ts	auth function > includes the canonical resource in token refresh when Protected Resource Metadata is not present	missing			
-bdacc74330ea	packages/mcp/src/tool/oauth.test.ts	auth function > fetches AS metadata with path from serverUrl when PRM returns external AS	missing			
-49ad134bcbb2	packages/mcp/src/tool/oauth.test.ts	auth function > supports overriding the fetch function used for requests	missing			
-b1ed704701ac	packages/mcp/src/tool/oauth.test.ts	OAuth state validation > should reject token exchange when callback state does not match stored state	missing			
-877d95f668a7	packages/mcp/src/tool/oauth.test.ts	OAuth state validation > should allow token exchange when callback state matches stored state	missing			
-01ec69a48f64	packages/mcp/src/tool/oauth.test.ts	OAuth state validation > should save state when starting a new authorization flow	missing			
+699db9284d1f	packages/mcp/src/tool/oauth.test.ts	auth function > includes resource in token refresh	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthIncludesResourceInTokenRefresh	cite	
+8b0851b5e419	packages/mcp/src/tool/oauth.test.ts	auth function > rejects cross-origin protected resource metadata URLs before sending stored credentials	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthRejectsCrossOriginPRMURLsBeforeSendingStoredCredentials	cite	
+2283f5bda33c	packages/mcp/src/tool/oauth.test.ts	auth function > rejects changed authorization server metadata before refreshing stored tokens	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthRejectsChangedAuthorizationServerMetadataBeforeRefreshing	cite	
+ca9563105f19	packages/mcp/src/tool/oauth.test.ts	auth function > rejects a remote MCP server that advertises a loopback authorization server	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthRejectsRemoteServerAdvertisingLoopbackAuthorizationServer	cite	
+f8f5ede22bcb	packages/mcp/src/tool/oauth.test.ts	auth function > allows providers to reject discovered authorization server URLs before metadata discovery	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthProvidersRejectDiscoveredAuthorizationServerURLs	cite	
+07a1fc4ead6b	packages/mcp/src/tool/oauth.test.ts	auth function > skips default PRM resource validation when custom validateResourceURL is provided	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthSkipsDefaultResourceValidationWithCustomValidateResourceURL	cite	
+c27b4c83b8fc	packages/mcp/src/tool/oauth.test.ts	auth function > uses prefix of server URL from PRM resource as resource parameter	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthUsesPRMResourcePrefixAsResourceParameter	cite	
+c1719529ab04	packages/mcp/src/tool/oauth.test.ts	auth function > includes the canonical resource in authorization when Protected Resource Metadata is not present	covered	pkg/mcp/r88_tools_test.go:TestR88toolsCanonicalResourceWithoutPRM/includes the canonical resource in authorization when Protected Resource Metadata is not present	cite	
+55d373546c00	packages/mcp/src/tool/oauth.test.ts	auth function > includes the canonical resource in token exchange when Protected Resource Metadata is not present	covered	pkg/mcp/r88_tools_test.go:TestR88toolsCanonicalResourceWithoutPRM/includes the canonical resource in token exchange when Protected Resource Metadata is not present	cite	
+0a8c7030e0a8	packages/mcp/src/tool/oauth.test.ts	auth function > includes the canonical resource in token refresh when Protected Resource Metadata is not present	covered	pkg/mcp/r88_tools_test.go:TestR88toolsCanonicalResourceWithoutPRM/includes the canonical resource in token refresh when Protected Resource Metadata is not present	cite	
+bdacc74330ea	packages/mcp/src/tool/oauth.test.ts	auth function > fetches AS metadata with path from serverUrl when PRM returns external AS	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthFetchesASMetadataWithPathWhenPRMReturnsExternalAS	cite	
+49ad134bcbb2	packages/mcp/src/tool/oauth.test.ts	auth function > supports overriding the fetch function used for requests	covered	pkg/mcp/ts_mcp_oauth_flow2_test.go:TestTSOAuthAuthSupportsOverridingTheClient	cite	
+b1ed704701ac	packages/mcp/src/tool/oauth.test.ts	OAuth state validation > should reject token exchange when callback state does not match stored state	covered	pkg/mcp/ts_mcp_oauth_auth_test.go:TestTSOAuthStateRejectsTokenExchangeWhenCallbackStateDoesNotMatch	cite	
+877d95f668a7	packages/mcp/src/tool/oauth.test.ts	OAuth state validation > should allow token exchange when callback state matches stored state	covered	pkg/mcp/ts_mcp_oauth_auth_test.go:TestTSOAuthStateAllowsTokenExchangeWhenCallbackStateMatches	cite	
+01ec69a48f64	packages/mcp/src/tool/oauth.test.ts	OAuth state validation > should save state when starting a new authorization flow	covered	pkg/mcp/ts_mcp_oauth_auth_test.go:TestTSOAuthStateSavesStateWhenStartingANewAuthorizationFlow	cite	
 1504225a846e	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > normalizes structured-only results with %s content	missing			
 23cb63c4f65f	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > preserves structured-only error results	missing			
 d6dc55d39e27	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > preserves results that already contain content	missing			
 80606f4e776a	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > rejects results without content, structuredContent, or toolResult	missing			
 51cda5d1f68c	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > accepts legacy toolResult responses	missing			
 4e1de2674788	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > rejects malformed known content types	missing			
-a0409305cb34	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > rejects non-JSON structured content	missing			
+a0409305cb34	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > rejects non-JSON structured content	covered	pkg/mcp/ts_mcp_types_test.go:TestTSCallToolResultRejectsNonJSONStructuredContent	cite	
 09c2d6831b5d	packages/mcp/src/tool/types.test.ts	CallToolResultSchema > rejects cyclic structured content	missing			
 dd8b53808a5d	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > discovers tools through the public client and preserves schemas and browser metadata	missing			
 6cdbbfe6af6a	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > converts the serialized WebMCP result %s without treating application data as an MCP envelope	missing			
@@ -442,12 +442,12 @@ c7cc58c937f2	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > re
 3f5033825372	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > rejects invalid results without exposing their contents: %s	missing			
 f3e5bfb64e59	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > cancels the browser invocation on %s	missing			
 bb5fbe2b9869	packages/mcp/src/tool/webmcp-transport.test.ts	WebMCPTransport > returns JSON-RPC errors for unsupported methods and invalid arguments	missing			
-f17a511ba8c2	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceUrlFromServerUrl > should remove fragments	missing			
-a980ef59d517	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceUrlFromServerUrl > should return URL unchanged if no fragment	missing			
-1d9b9f4003b7	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceUrlFromServerUrl > should keep everything else unchanged	missing			
-1562c37fe9b5	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should match identical URLs	missing			
-ad4c17cca82f	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should not match URLs with different paths	missing			
-9a9f94a6a716	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should not match URLs with different domains	missing			
-b7324a9088d4	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should not match URLs with different ports	missing			
-f3de202ba312	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should not match URLs where one path is a sub-path of another	missing			
-5271e8de0e0d	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should handle trailing slashes vs no trailing slashes	missing			
+f17a511ba8c2	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceUrlFromServerUrl > should remove fragments	covered	pkg/mcp/ts_mcp_oauth_util_test.go:TestTSOAuthUtilResourceURLRemovesFragments	cite	
+a980ef59d517	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceUrlFromServerUrl > should return URL unchanged if no fragment	covered	pkg/mcp/ts_mcp_oauth_util_test.go:TestTSOAuthUtilResourceURLUnchangedWithoutFragment	cite	
+1d9b9f4003b7	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceUrlFromServerUrl > should keep everything else unchanged	covered	pkg/mcp/ts_mcp_oauth_util_test.go:TestTSOAuthUtilResourceURLKeepsEverythingElse	cite	
+1562c37fe9b5	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should match identical URLs	covered	pkg/mcp/ts_mcp_oauth_util_test.go:TestTSOAuthUtilResourceMatchesIdenticalURLs	cite	
+ad4c17cca82f	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should not match URLs with different paths	covered	pkg/mcp/ts_mcp_oauth_util_test.go:TestTSOAuthUtilResourceDoesNotMatchDifferentPaths	cite	
+9a9f94a6a716	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should not match URLs with different domains	covered	pkg/mcp/ts_mcp_oauth_util_test.go:TestTSOAuthUtilResourceDoesNotMatchDifferentDomains	cite	
+b7324a9088d4	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should not match URLs with different ports	covered	pkg/mcp/ts_mcp_oauth_util_test.go:TestTSOAuthUtilResourceDoesNotMatchDifferentPorts	cite	
+f3de202ba312	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should not match URLs where one path is a sub-path of another	covered	pkg/mcp/ts_mcp_oauth_util_test.go:TestTSOAuthUtilResourceSubPaths	cite	
+5271e8de0e0d	packages/mcp/src/util/oauth.util.test.ts	auth-utils > resourceMatches > should handle trailing slashes vs no trailing slashes	covered	pkg/mcp/ts_mcp_oauth_util_test.go:TestTSOAuthUtilResourceTrailingSlashes	cite	
