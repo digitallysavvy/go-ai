@@ -401,8 +401,8 @@ func TestWorkflowToolToModelOutputPreservesRawResult(t *testing.T) {
 		t.Fatalf("ToModelOutput TS-shaped options = %+v, want toolCallId/input/output", gotOptions)
 	}
 	// This specifically verifies the deprecated Result field still mirrors Output.
-	if !reflect.DeepEqual(gotOptions.Result, raw) { //nolint:staticcheck
-		t.Fatalf("ToModelOutput result alias = %#v, want original map", gotOptions.Result) //nolint:staticcheck
+	if !reflect.DeepEqual(gotOptions.Result, raw) { //nolint:staticcheck // asserting deprecated Result alias
+		t.Fatalf("ToModelOutput result alias = %#v, want original map", gotOptions.Result) //nolint:staticcheck // asserting deprecated Result alias
 	}
 	if len(res.ToolResults) != 1 || !reflect.DeepEqual(res.ToolResults[0].Result, raw) {
 		t.Fatalf("raw tool results = %#v, want original result", res.ToolResults)

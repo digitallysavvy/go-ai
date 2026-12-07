@@ -204,7 +204,7 @@ func (s *hfStream) handleEvent(data string) (*provider.StreamChunk, error) {
 			}
 		case "function_call":
 			var args map[string]interface{}
-			_ = json.Unmarshal([]byte(event.Item.Arguments), &args) //nolint:errcheck
+			_ = json.Unmarshal([]byte(event.Item.Arguments), &args)
 
 			extra := []*provider.StreamChunk{
 				{

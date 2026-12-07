@@ -177,7 +177,7 @@ func TestImageModel_DoGenerate_Gemini(t *testing.T) {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(response) //nolint:errcheck
+		_ = json.NewEncoder(w).Encode(response)
 	}))
 	defer server.Close()
 
@@ -270,7 +270,7 @@ func TestImageModel_DoGenerate_Gemini_WithFilesOptionsAndWarnings(t *testing.T) 
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(response) //nolint:errcheck
+		_ = json.NewEncoder(w).Encode(response)
 	}))
 	defer server.Close()
 
@@ -318,7 +318,7 @@ func TestImageModel_DoGenerate_Gemini_WithFilesOptionsAndWarnings(t *testing.T) 
 func TestImageModel_DoGenerate_WithAspectRatio(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var reqBody map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&reqBody) //nolint:errcheck
+		_ = json.NewDecoder(r.Body).Decode(&reqBody)
 
 		genConfig := reqBody["generationConfig"].(map[string]interface{})
 		imageConfig := genConfig["imageConfig"].(map[string]interface{})
@@ -346,7 +346,7 @@ func TestImageModel_DoGenerate_WithAspectRatio(t *testing.T) {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(response) //nolint:errcheck
+		_ = json.NewEncoder(w).Encode(response)
 	}))
 	defer server.Close()
 
@@ -371,7 +371,7 @@ func TestImageModel_DoGenerate_Error_EmptyResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		response := vertexGeminiImageResponse{}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(response) //nolint:errcheck
+		_ = json.NewEncoder(w).Encode(response)
 	}))
 	defer server.Close()
 
@@ -614,7 +614,7 @@ func TestResolveVertexImageSize(t *testing.T) {
 func TestImageModel_DoGenerate_WithAspectRatioField(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var reqBody map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&reqBody) //nolint:errcheck
+		_ = json.NewDecoder(r.Body).Decode(&reqBody)
 
 		genConfig := reqBody["generationConfig"].(map[string]interface{})
 		imageConfig := genConfig["imageConfig"].(map[string]interface{})
@@ -641,7 +641,7 @@ func TestImageModel_DoGenerate_WithAspectRatioField(t *testing.T) {
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(response) //nolint:errcheck
+		_ = json.NewEncoder(w).Encode(response)
 	}))
 	defer server.Close()
 
@@ -667,7 +667,7 @@ func TestImageModel_DoGenerate_WithAspectRatioField(t *testing.T) {
 func TestImageModel_DoGenerate_WithSampleImageSize(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var reqBody map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&reqBody) //nolint:errcheck
+		_ = json.NewDecoder(r.Body).Decode(&reqBody)
 
 		genConfig := reqBody["generationConfig"].(map[string]interface{})
 		imageConfig := genConfig["imageConfig"].(map[string]interface{})
@@ -694,7 +694,7 @@ func TestImageModel_DoGenerate_WithSampleImageSize(t *testing.T) {
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(response) //nolint:errcheck
+		_ = json.NewEncoder(w).Encode(response)
 	}))
 	defer server.Close()
 
@@ -784,7 +784,7 @@ func TestImageModel_DoGenerate_Gemini_IgnoresN(t *testing.T) {
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(response) //nolint:errcheck
+		_ = json.NewEncoder(w).Encode(response)
 	}))
 	defer server.Close()
 
@@ -816,7 +816,7 @@ func TestImageModel_DoGenerate_Gemini_IgnoresN(t *testing.T) {
 func TestImageModel_DoGenerate_Gemini_WithSeed(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var reqBody map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&reqBody) //nolint:errcheck
+		_ = json.NewDecoder(r.Body).Decode(&reqBody)
 
 		genConfig := reqBody["generationConfig"].(map[string]interface{})
 		assert.Equal(t, float64(7), genConfig["seed"], "seed should be in generationConfig")
@@ -853,7 +853,7 @@ func TestImageModel_DoGenerate_Gemini_WithSeed(t *testing.T) {
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(response) //nolint:errcheck
+		_ = json.NewEncoder(w).Encode(response)
 	}))
 	defer server.Close()
 

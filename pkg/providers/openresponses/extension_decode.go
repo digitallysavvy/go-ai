@@ -117,7 +117,7 @@ func attachExtensionItemReference(part types.ContentPart, extensionID, itemID, p
 func mergeExtensionReference(existing json.RawMessage, providerName string, reference map[string]interface{}) json.RawMessage {
 	metadata := map[string]interface{}{}
 	if len(existing) > 0 {
-		_ = json.Unmarshal(existing, &metadata) //nolint:errcheck
+		_ = json.Unmarshal(existing, &metadata)
 	}
 	providerMeta, ok := metadata[providerName].(map[string]interface{})
 	if !ok {

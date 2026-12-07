@@ -515,7 +515,7 @@ func TestSpeechAndTranscribeDeprecatedExperimentalAliases(t *testing.T) {
 	// Explicit type (not inferred) is the point: this verifies the
 	// deprecated Experimental_SpeechResult alias name still exists and is
 	// assignable from *GenerateSpeechResult.
-	var speechAlias *Experimental_SpeechResult = speech //nolint:staticcheck
+	var speechAlias *Experimental_SpeechResult = speech //nolint:staticcheck // verifying deprecated alias compatibility
 	var audioAlias = speechAlias.Audio
 	if string(audioAlias.Data) != "audio" {
 		t.Fatalf("audio = %q, want audio", string(audioAlias.Data))
@@ -550,7 +550,7 @@ func TestSpeechAndTranscribeDeprecatedExperimentalAliases(t *testing.T) {
 	// Explicit type (not inferred) is the point: this verifies the
 	// deprecated Experimental_TranscriptionResult alias name still exists
 	// and is assignable from *TranscribeResult.
-	var transcriptAlias *Experimental_TranscriptionResult = transcript //nolint:staticcheck
+	var transcriptAlias *Experimental_TranscriptionResult = transcript //nolint:staticcheck // verifying deprecated alias compatibility
 	if transcriptAlias.Text != "hello world" {
 		t.Fatalf("text = %q, want hello world", transcriptAlias.Text)
 	}

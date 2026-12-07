@@ -262,7 +262,7 @@ func (m *LanguageModel) convertResponse(resp hfResponse) *types.GenerateResult {
 
 		case "mcp_call":
 			var args map[string]interface{}
-			_ = json.Unmarshal([]byte(item.Arguments), &args) //nolint:errcheck
+			_ = json.Unmarshal([]byte(item.Arguments), &args)
 			content = append(content, types.ToolCallContent{
 				ToolCallID:       item.ID,
 				ToolName:         item.Name,
@@ -309,7 +309,7 @@ func (m *LanguageModel) convertResponse(resp hfResponse) *types.GenerateResult {
 
 		case "function_call":
 			var args map[string]interface{}
-			_ = json.Unmarshal([]byte(item.Arguments), &args) //nolint:errcheck
+			_ = json.Unmarshal([]byte(item.Arguments), &args)
 			content = append(content, types.ToolCallContent{
 				ToolCallID: item.CallID,
 				ToolName:   item.Name,

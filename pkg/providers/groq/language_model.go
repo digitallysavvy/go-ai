@@ -231,7 +231,7 @@ func (m *LanguageModel) convertResponse(response groqResponse) (*types.GenerateR
 		for i, tc := range choice.Message.ToolCalls {
 			var args map[string]interface{}
 			if tc.Function.Arguments != "" {
-				_ = json.Unmarshal([]byte(tc.Function.Arguments), &args) //nolint:errcheck
+				_ = json.Unmarshal([]byte(tc.Function.Arguments), &args)
 			}
 			id := tc.ID
 			if id == "" {

@@ -534,10 +534,10 @@ func (a *ToolLoopAgent) executeWithMessages(ctx context.Context, messages []type
 		// ModelProvider/System are deprecated aliases of Provider/Instructions;
 		// set for callbacks still reading the old fields (mirrors
 		// generate.go's OnStartEvent population).
-		ModelProvider:       a.config.Model.Provider(), //nolint:staticcheck
+		ModelProvider:       a.config.Model.Provider(), //nolint:staticcheck // populating deprecated compatibility field
 		ModelID:             a.config.Model.ModelID(),
 		Instructions:        a.config.System,
-		System:              a.config.System, //nolint:staticcheck
+		System:              a.config.System, //nolint:staticcheck // populating deprecated compatibility field
 		Messages:            messages,
 		Tools:               a.config.Tools,
 		ToolChoice:          a.config.ToolChoice,
@@ -669,10 +669,10 @@ func (a *ToolLoopAgent) executeWithMessages(ctx context.Context, messages []type
 			// ModelProvider/System are deprecated aliases of Provider/
 			// Instructions; set for callbacks still reading the old fields
 			// (mirrors generate.go's OnStepStartEvent population).
-			ModelProvider:       callConfig.Model.Provider(), //nolint:staticcheck
+			ModelProvider:       callConfig.Model.Provider(), //nolint:staticcheck // populating deprecated compatibility field
 			ModelID:             callConfig.Model.ModelID(),
 			Instructions:        callConfig.System,
-			System:              callConfig.System, //nolint:staticcheck
+			System:              callConfig.System, //nolint:staticcheck // populating deprecated compatibility field
 			Messages:            callConfig.Messages,
 			Tools:               callConfig.Tools,
 			PreviousSteps:       result.Steps,
@@ -967,7 +967,7 @@ func (a *ToolLoopAgent) prepareStepCallConfig(ctx context.Context, stepNum int, 
 		StopWhen:                       a.config.StopWhen,
 		Output:                         a.config.Output,
 		Telemetry:                      a.config.Telemetry,
-		ExperimentalTelemetry:          a.config.ExperimentalTelemetry, //nolint:staticcheck // forwarded for callers still setting the deprecated field; Telemetry (set above) wins when both are present
+		ExperimentalTelemetry:          a.config.ExperimentalTelemetry,
 		Include:                        a.config.Include,
 		Internal:                       a.config.Internal,
 		ExperimentalSandbox:            a.config.ExperimentalSandbox,
@@ -1699,9 +1699,9 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 				// aliases kept for callbacks still reading the old fields
 				// (mirrors generate.go's OnToolCallStartEvent population);
 				// ToolCall.Arguments is the replacement for Args above.
-				Args:                call.Arguments,            //nolint:staticcheck
-				StepNumber:          stepNum,                   //nolint:staticcheck
-				ModelProvider:       a.config.Model.Provider(), //nolint:staticcheck
+				Args:                call.Arguments,            //nolint:staticcheck // populating deprecated compatibility field
+				StepNumber:          stepNum,                   //nolint:staticcheck // populating deprecated compatibility field
+				ModelProvider:       a.config.Model.Provider(), //nolint:staticcheck // populating deprecated compatibility field
 				ModelID:             a.config.Model.ModelID(),
 				ExperimentalContext: a.config.ExperimentalContext,
 				RuntimeContext:      runtimeContext,
@@ -1727,7 +1727,7 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 					Output:     toolResult,
 					// Result is a deprecated alias of Output, kept for
 					// ToModelOutput implementations still reading it.
-					Result: toolResult, //nolint:staticcheck
+					Result: toolResult, //nolint:staticcheck // populating deprecated compatibility field
 					ToolCall: &types.ToolCall{
 						ID:               call.ID,
 						ToolName:         call.ToolName,
@@ -1771,12 +1771,12 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 				// reading the old fields (mirrors generate.go's
 				// OnToolCallFinishEvent population); ToolCall/ToolOutput/
 				// ToolExecutionMs above are the replacements.
-				Args:                call.Arguments,            //nolint:staticcheck
-				Result:              toolResult,                //nolint:staticcheck
-				Error:               toolErr,                   //nolint:staticcheck
-				DurationMs:          durationMs,                //nolint:staticcheck
-				StepNumber:          stepNum,                   //nolint:staticcheck
-				ModelProvider:       a.config.Model.Provider(), //nolint:staticcheck
+				Args:                call.Arguments,            //nolint:staticcheck // populating deprecated compatibility field
+				Result:              toolResult,                //nolint:staticcheck // populating deprecated compatibility field
+				Error:               toolErr,                   //nolint:staticcheck // populating deprecated compatibility field
+				DurationMs:          durationMs,                //nolint:staticcheck // populating deprecated compatibility field
+				StepNumber:          stepNum,                   //nolint:staticcheck // populating deprecated compatibility field
+				ModelProvider:       a.config.Model.Provider(), //nolint:staticcheck // populating deprecated compatibility field
 				ModelID:             a.config.Model.ModelID(),
 				ExperimentalContext: a.config.ExperimentalContext,
 				RuntimeContext:      runtimeContext,

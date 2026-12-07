@@ -477,8 +477,8 @@ func TestExecuteToolsAppliesToModelOutputWithTSShapedOptions(t *testing.T) {
 		t.Fatalf("ToModelOutput options = %+v, want TS-shaped toolCallId/input/output", gotOptions)
 	}
 	// This specifically verifies the deprecated Result field still mirrors Output.
-	if !reflect.DeepEqual(gotOptions.Result, raw) { //nolint:staticcheck
-		t.Fatalf("ToModelOutput result alias = %#v, want original map", gotOptions.Result) //nolint:staticcheck
+	if !reflect.DeepEqual(gotOptions.Result, raw) { //nolint:staticcheck // asserting deprecated Result alias
+		t.Fatalf("ToModelOutput result alias = %#v, want original map", gotOptions.Result) //nolint:staticcheck // asserting deprecated Result alias
 	}
 	if gotOptions.ToolCall == nil || gotOptions.ToolCall.ID != "call-1" || gotOptions.ToolCall.ToolName != "lookup" {
 		t.Fatalf("ToModelOutput ToolCall = %+v, want call-1/lookup", gotOptions.ToolCall)

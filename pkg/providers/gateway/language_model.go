@@ -406,9 +406,9 @@ func (s *gatewayTextStream) convertChunk(chunk *gatewayStreamChunk) (*provider.S
 		// Parse tool call arguments if present
 		var args map[string]interface{}
 		if chunk.ToolCallArgs != "" {
-			_ = json.Unmarshal([]byte(chunk.ToolCallArgs), &args) //nolint:errcheck
+			_ = json.Unmarshal([]byte(chunk.ToolCallArgs), &args)
 		} else if chunk.ToolCallArgsText != "" {
-			_ = json.Unmarshal([]byte(chunk.ToolCallArgsText), &args) //nolint:errcheck
+			_ = json.Unmarshal([]byte(chunk.ToolCallArgsText), &args)
 		}
 
 		return &provider.StreamChunk{
