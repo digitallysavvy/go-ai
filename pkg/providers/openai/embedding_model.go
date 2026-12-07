@@ -71,26 +71,7 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 // so this sends the same wire request as a one-value batch (array input,
 // encoding_format float).
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
-	many, err := m.DoEmbedMany(ctx, []string{input}, opts)
-	if err != nil {
-		return nil, err
-	}
-	if len(many.Embeddings) == 0 {
-		// TS embed() rejects a response without embeddings with
-		// InvalidResponseDataError("No embedding generated.", data: []).
-		return nil, providererrors.NewInvalidResponseDataError([][]float64{}, "No embedding generated.")
-	}
-	embedding := many.Embeddings[0]
-	result := &types.EmbeddingResult{
-		Embedding:        embedding,
-		Usage:            many.Usage,
-		Warnings:         many.Warnings,
-		ProviderMetadata: many.ProviderMetadata,
-	}
-	if len(many.Responses) > 0 {
-		result.Response = many.Responses[0]
-	}
-	return result, nil
+	return providerutils.EmbedSingle(ctx, m, input, opts)
 }
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
