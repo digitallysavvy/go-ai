@@ -587,7 +587,7 @@ func checkResponseForErrors(responseData interface{}) error {
 		}
 		data, err := jsonstr.Marshal(errValue)
 		if err != nil {
-			return cycleguard.Errorf("You.com API Error: %v", errValue) //nolint:staticcheck // leading proper noun (provider/brand name), not a capitalization issue
+			return cycleguard.Errorf("You.com API Error: %v", errValue)
 		}
 		return fmt.Errorf("You.com API Error: %s", data) //nolint:staticcheck // leading proper noun (provider/brand name), not a capitalization issue
 	}

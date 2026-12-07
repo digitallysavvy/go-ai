@@ -15,7 +15,7 @@ import (
 func TestR120closeoutLlamaindexCallbackFaultErrorsTheStream(t *testing.T) {
 	faults := map[string]func(){
 		"panic-string": func() { panic("boom text") },
-		"panic-nil":    func() { panic(nil) }, //nolint:govet
+		"panic-nil":    func() { panic(nil) },
 		"goexit":       func() { runtime.Goexit() },
 	}
 	sites := map[string]func(fire func()) *StreamCallbacks{

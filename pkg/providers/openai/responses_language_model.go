@@ -4399,7 +4399,7 @@ func (s *responsesStream) Next() (*provider.StreamChunk, error) {
 			var doneItem struct {
 				Type string `json:"type"`
 			}
-			_ = jsonexact.Unmarshal(e.Item, &doneItem) //nolint:errcheck // schema-checked above
+			_ = jsonexact.Unmarshal(e.Item, &doneItem)
 			if providerutils.IsModeledResponsesItemType(doneItem.Type) {
 				s.markOutputStarted()
 			}

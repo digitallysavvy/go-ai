@@ -378,7 +378,7 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 			}
 			if hasExpected {
 				if ValidateOAuthState(options.CallbackState, expected) != nil {
-					return "", fmt.Errorf("OAuth state parameter mismatch - possible CSRF attack") //nolint:staticcheck // matches TS SDK error text
+					return "", fmt.Errorf("OAuth state parameter mismatch - possible CSRF attack")
 				}
 			}
 		}

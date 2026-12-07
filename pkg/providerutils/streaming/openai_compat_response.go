@@ -162,7 +162,7 @@ func ApplyOpenAICompatibleChatResponse(result *types.GenerateResult, body []byte
 	}
 	if len(wire.Choices) == 0 {
 		var data interface{}
-		_ = jsonexact.Unmarshal(body, &data) //nolint:errcheck // best-effort error data
+		_ = jsonexact.Unmarshal(body, &data)
 		return providererrors.NewInvalidResponseDataError(data, "Response did not contain any choices.")
 	}
 	choice := wire.Choices[0]

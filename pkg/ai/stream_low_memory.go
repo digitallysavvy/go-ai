@@ -140,7 +140,7 @@ func (s *StreamTextSingleConsumerResult) ToUIMessageStream(ctx context.Context, 
 	if err := s.claim(); err != nil {
 		return nil, nil, err
 	}
-	chunks, errs := s.r.ToUIMessageStream(ctx, opts...) //nolint:staticcheck // the result's own converter
+	chunks, errs := s.r.ToUIMessageStream(ctx, opts...)
 	return chunks, errs, nil
 }
 
@@ -149,7 +149,7 @@ func (s *StreamTextSingleConsumerResult) ToUIMessageStreamResponse(ctx context.C
 	if err := s.claim(); err != nil {
 		return nil, err
 	}
-	return s.r.ToUIMessageStreamResponse(ctx, init, opts...) //nolint:staticcheck // the result's own converter
+	return s.r.ToUIMessageStreamResponse(ctx, init, opts...)
 }
 
 // PipeUIMessageStreamToResponse claims the stream and writes UI message chunks.
@@ -157,7 +157,7 @@ func (s *StreamTextSingleConsumerResult) PipeUIMessageStreamToResponse(ctx conte
 	if err := s.claim(); err != nil {
 		return err
 	}
-	return s.r.PipeUIMessageStreamToResponse(ctx, w, opts...) //nolint:staticcheck // the result's own converter
+	return s.r.PipeUIMessageStreamToResponse(ctx, w, opts...)
 }
 
 // ToTextStreamResponse claims the stream and returns a text response.
@@ -165,7 +165,7 @@ func (s *StreamTextSingleConsumerResult) ToTextStreamResponse(ctx context.Contex
 	if err := s.claim(); err != nil {
 		return nil, err
 	}
-	return s.r.ToTextStreamResponse(ctx, init) //nolint:staticcheck // the result's own converter
+	return s.r.ToTextStreamResponse(ctx, init)
 }
 
 // PipeTextStreamToResponse claims the stream and writes the text deltas.
@@ -173,7 +173,7 @@ func (s *StreamTextSingleConsumerResult) PipeTextStreamToResponse(ctx context.Co
 	if err := s.claim(); err != nil {
 		return err
 	}
-	return s.r.PipeTextStreamToResponse(ctx, w) //nolint:staticcheck // the result's own converter
+	return s.r.PipeTextStreamToResponse(ctx, w)
 }
 
 // FinishReason waits for the generation to finish and returns why it ended.

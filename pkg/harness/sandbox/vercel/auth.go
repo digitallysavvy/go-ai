@@ -123,7 +123,7 @@ var oidcCredentialsSchema = zodlite.Object(
 // the zod issue list (JSON.stringify(issues, null, 2)) or the parse error.
 func decodeOIDCClaims(token string) (ownerID, projectID string, err error) {
 	invalid := func(reason string) error {
-		return errors.New("Invalid Vercel OIDC token: " + reason) //nolint:staticcheck // TS error text
+		return errors.New("Invalid Vercel OIDC token: " + reason)
 	}
 	parts := strings.Split(token, ".")
 	if len(parts) < 2 {

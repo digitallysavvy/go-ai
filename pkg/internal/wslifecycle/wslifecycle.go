@@ -419,7 +419,7 @@ func cells(opts Options) []cell {
 			maybeAccepted(e.peer)
 			// The consumer never reads. The peer is gone; Close must still
 			// release everything.
-			time.Sleep(0) //nolint:staticcheck
+			time.Sleep(0)
 			Within(t, "Close", func() { _ = e.st.Close() })
 		}},
 		{name: "client/close-twice-and-concurrent", kind: "client", src: "idle", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) { drain(rw) }), act: func(t *testing.T, e *env) {

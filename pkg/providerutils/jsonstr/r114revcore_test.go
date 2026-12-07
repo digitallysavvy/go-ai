@@ -255,7 +255,7 @@ type (
 		Any    any
 	}
 	strEmb struct {
-		r114E1 `json:",string"` //nolint:govet,staticcheck // the tag shape is the case under test
+		r114E1 `json:",string"` //nolint:staticcheck // the tag shape is the case under test
 		Any    any
 	}
 	dashEmb struct {
@@ -263,7 +263,7 @@ type (
 		Any    any
 	}
 	dashCEmb struct {
-		r114E1 `json:"-,"` //nolint:govet,staticcheck // the tag shape is the case under test
+		r114E1 `json:"-,"` //nolint:staticcheck // the tag shape is the case under test
 		Any    any
 	}
 	nameEmbAny struct {
@@ -399,7 +399,7 @@ func TestR114revcoreFuncMembersMatchRemoved(t *testing.T) {
 		S  []any
 		M  map[string]any
 		Z  func() `json:",omitempty"`
-		FS func() `json:"fs,string"` //nolint:govet,staticcheck // the tag shape is the case under test
+		FS func() `json:"fs,string"` //nolint:staticcheck // the tag shape is the case under test
 	}
 	type without struct {
 		A int

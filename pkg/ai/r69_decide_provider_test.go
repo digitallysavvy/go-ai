@@ -43,18 +43,18 @@ func (p *r69DualProvider) EvaluationModel(string) (provider.EvaluationModel, err
 // 2026-10-30: Provider keeps its exact v0.5.2 type).
 func TestDecideOptions_R69_V052ProviderShapeCompiles(t *testing.T) {
 	model := &legacyEvaluationModel{}
-	opts := EvaluateOptions{ //nolint:staticcheck // v0.5.2 shape
+	opts := EvaluateOptions{
 		Model:     "legacy-model",
-		Provider:  r69V052EvaluationProvider{model: model}, //nolint:staticcheck // v0.5.2 shape
+		Provider:  r69V052EvaluationProvider{model: model},
 		State:     "message",
 		Questions: legacyQuestions(),
 	}
-	var p provider.EvaluationModelProvider = opts.Provider                               //nolint:staticcheck // v0.5.2 shape
-	if m, err := opts.Provider.EvaluationModel("legacy-model"); err != nil || m == nil { //nolint:staticcheck // v0.5.2 shape
+	var p provider.EvaluationModelProvider = opts.Provider //nolint:staticcheck // v0.5.2 shape
+	if m, err := opts.Provider.EvaluationModel("legacy-model"); err != nil || m == nil {
 		t.Fatalf("EvaluationModel() = %v, %v", m, err)
 	}
 	_ = p
-	out, err := ExperimentalEvaluate(context.Background(), opts) //nolint:staticcheck // v0.5.2 shape
+	out, err := ExperimentalEvaluate(context.Background(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestDecideOptions_R69_DecisionProviderWins(t *testing.T) {
 	_, err := ExperimentalDecide(context.Background(), DecideOptions{
 		Model:            "m",
 		DecisionProvider: winner,
-		Provider:         loser, //nolint:staticcheck // deprecated compatibility path
+		Provider:         loser,
 		State:            "message",
 		Questions:        legacyQuestions(),
 	})
@@ -88,7 +88,7 @@ func TestDecideOptions_R69_ProviderPrefersDecisionFactory(t *testing.T) {
 	dual := &r69DualProvider{model: &legacyEvaluationModel{}}
 	_, err := ExperimentalDecide(context.Background(), DecideOptions{
 		Model:     "m",
-		Provider:  dual, //nolint:staticcheck // deprecated compatibility path
+		Provider:  dual,
 		State:     "message",
 		Questions: legacyQuestions(),
 	})

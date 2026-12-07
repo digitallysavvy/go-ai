@@ -1079,12 +1079,12 @@ func TestXAIVideoPassthroughOptions(t *testing.T) {
 		if requestCount == 1 {
 			json.NewDecoder(r.Body).Decode(&capturedBody) //nolint:errcheck
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{ //nolint:errcheck
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"request_id": "test-request-id",
 			})
 		} else {
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{ //nolint:errcheck
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"status": "done",
 				"video": map[string]interface{}{
 					"url": "https://example.com/video.mp4",

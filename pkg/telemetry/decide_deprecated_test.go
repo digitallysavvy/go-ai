@@ -1,4 +1,3 @@
-//nolint:staticcheck // exercises the deprecated aliases on purpose
 package telemetry
 
 import (

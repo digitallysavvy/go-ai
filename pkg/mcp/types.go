@@ -822,7 +822,7 @@ func (w *objectWriter) str(key, value string, emit bool) {
 	if !emit {
 		return
 	}
-	b, _ := jsonstr.Marshal(value) //nolint:errcheck // strings always encode
+	b, _ := jsonstr.Marshal(value)
 	w.set(key, string(b))
 }
 
@@ -875,7 +875,7 @@ func (w *objectWriter) bytes(schemaOrder, wireOrder []string) []byte {
 		if i > 0 {
 			buf.WriteByte(',')
 		}
-		k, _ := jsonstr.Marshal(key) //nolint:errcheck // strings always encode
+		k, _ := jsonstr.Marshal(key)
 		buf.Write(k)
 		buf.WriteByte(':')
 		buf.WriteString(w.vals[key])

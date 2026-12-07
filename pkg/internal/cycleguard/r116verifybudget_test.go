@@ -272,7 +272,7 @@ func TestR116verifybudgetBoxIdentityNotReused(t *testing.T) {
 		n = 20000
 	}
 	for i := 0; i < n; i++ {
-		var x any = vbBoxed{A: &vbT{i}, N: i} //nolint:staticcheck
+		var x any = vbBoxed{A: &vbT{i}, N: i}
 		tok := b.Enter(x)
 		b.Work(1)
 		b.Leave(tok)

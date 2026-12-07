@@ -334,7 +334,7 @@ func TestGuardVerifyWorkerProducersCloseEverywhere(t *testing.T) {
 							}
 							last = i
 							fire(k)
-						}) //nolint:staticcheck
+						})
 					}
 					if ranCount > 1 {
 						t.Errorf("fn ran %d times", ranCount)

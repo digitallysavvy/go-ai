@@ -336,7 +336,7 @@ func (s *elevenLabsSpeechStream) run(cfg speechStreamConfig) {
 			if res.Err != nil {
 				if wsutil.IsCleanClose(res.Err) {
 					// TS: "... closed before completion (code N: reason)."
-					fail(errors.New("ElevenLabs speech stream closed before completion" + closeInfo.Suffix() + ".")) //nolint:staticcheck // matches TS SDK's exact error text
+					fail(errors.New("ElevenLabs speech stream closed before completion" + closeInfo.Suffix() + "."))
 				} else {
 					fail(errors.New("ElevenLabs speech stream error.")) //nolint:staticcheck // matches TS SDK's exact error text
 				}

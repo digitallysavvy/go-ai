@@ -41,7 +41,7 @@ func TestR86bstreamPanickingToolEndKeepsLiveResults(t *testing.T) {
 			}},
 		}}
 		if deprecated {
-			opts.OnToolCallFinish = boom //nolint:staticcheck // the deprecated fallback takes the same path
+			opts.OnToolCallFinish = boom
 		} else {
 			opts.OnToolExecutionEnd = boom
 		}
