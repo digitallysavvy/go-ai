@@ -13,7 +13,6 @@ import (
 // other Type is a function tool under its own name whatever the name or
 // ProviderID looks like.
 func TestToolDecisionGenerated(t *testing.T) {
-	const id = "gateway.perplexity_search"
 	cells := 0
 	for _, sh := range toolshapes.GenerateAll(toolshapes.RealToolsWithPrefix("gateway.")) {
 		cells++

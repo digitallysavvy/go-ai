@@ -61,6 +61,9 @@ var toolDecisionAllowed = map[string]map[string]string{
 		"ProviderID read": "DropProviderDefinedTools, after its own Type check; pkg/providerutils/tool cannot import providerutils (import cycle)",
 		"Type compare":    "the same Type check, spelled as the predicate (import cycle)",
 	},
+	"providers/internal/toolshapes/toolshapes.go": {
+		"ProviderID read": "test support: builds the shapes from a constructor's tool and derives the expectation",
+	},
 	"providerutils/tool/resolve_schemas.go": {
 		"Type compare": "isFunctionTool: the predicate negated (import cycle with providerutils)",
 	},
