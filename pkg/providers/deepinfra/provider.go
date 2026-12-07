@@ -52,8 +52,7 @@ func New(cfg Config) *Provider {
 	}
 
 	openaiProvider := openai.New(openai.Config{
-		APIKey: cfg.APIKey,
-		// Never fall back to OPENAI_API_KEY (it would be sent to DeepInfra).
+		APIKey:       cfg.APIKey,
 		APIKeyEnvVar: "DEEPINFRA_API_KEY",
 		BaseURL:      baseURL,
 		Headers:      cfg.Headers,

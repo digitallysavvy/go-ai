@@ -37,6 +37,7 @@ func deserializeResponsesModel(serialized provider.SerializedModel) (provider.La
 	var cfg openai.Config
 	data, _ := json.Marshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
+	cfg.NoAPIKey = true
 	return openai.NewResponsesLanguageModel(openai.New(cfg), serialized.ModelID), nil
 }
 
@@ -44,6 +45,7 @@ func deserializeCompletionModel(serialized provider.SerializedModel) (provider.L
 	var cfg openai.Config
 	data, _ := json.Marshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
+	cfg.NoAPIKey = true
 	return openai.NewCompletionModel(openai.New(cfg), serialized.ModelID), nil
 }
 

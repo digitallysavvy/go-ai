@@ -37,8 +37,7 @@ func New(cfg Config) *Provider {
 	}
 
 	openaiProvider := openai.New(openai.Config{
-		APIKey: cfg.APIKey,
-		// Never fall back to OPENAI_API_KEY (it would be sent to Cerebras).
+		APIKey:       cfg.APIKey,
 		APIKeyEnvVar: "CEREBRAS_API_KEY",
 		Name:         "cerebras",
 		BaseURL:      baseURL,
