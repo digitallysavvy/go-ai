@@ -150,7 +150,9 @@ func (m *OpenAIRealtimeModel) GetServerConnection(ctx context.Context, opts prov
 	}
 	base := m.provider.config.BaseURL
 	if base == "" {
-		base = DefaultBaseURL
+		// Never the default host: the constructor resolved the base (plain
+		// provider) or the gate refused it (wrapper).
+		return provider.WebSocketConfig{}, errNoResolvedBaseURL
 	}
 	// TS buildServerUrl: new URL(baseURL), its WHATWG protocol, host (default
 	// port left out) and pathname, before the intent switch rejects an
@@ -283,7 +285,9 @@ func (m *OpenAIRealtimeModel) DoCreateClientSecret(ctx context.Context, opts pro
 	}
 	base := m.provider.config.BaseURL
 	if base == "" {
-		base = DefaultBaseURL
+		// Never the default host: the constructor resolved the base (plain
+		// provider) or the gate refused it (wrapper).
+		return provider.ClientSecretResult{}, errNoResolvedBaseURL
 	}
 	// TS `wss://${new URL(baseURL).host}/v1/realtime?model=...`.
 	_, host, _, err := jsURLParts(base)
@@ -868,3 +872,8 @@ func openAIRealtimeTranscriptionUsage(raw interface{}) *provider.RealtimeUsage {
 	}
 	return &u
 }
+
+// errNoResolvedBaseURL is returned by a realtime path whose provider has no
+// resolved base URL (a wrapper without its own baseURL; the constructor's gate
+// refuses its requests as well). It never falls back to the OpenAI host.
+var errNoResolvedBaseURL = providererrors.NewArgumentError("baseURL", "the provider has no baseURL: a wrapper never uses the OpenAI API URL", nil)

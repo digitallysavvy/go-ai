@@ -75,7 +75,10 @@ type Config struct {
 
 	// NoAPIKey marks a wrapper that authenticates through its own Headers or
 	// HTTP transport (Azure-hosted DeepSeek): no API key is loaded or required
-	// and DEEPSEEK_API_KEY is never forwarded.
+	// and DEEPSEEK_API_KEY is never forwarded. It means "wrapper: no DeepSeek
+	// environment or defaults": the default host is never used either, so a
+	// Config with NoAPIKey MUST carry its own BaseURL (an empty one fails every
+	// request with an InvalidArgumentError on baseURL before anything is sent).
 	NoAPIKey bool
 
 	// HeadersFunc, when set on a NoAPIKey wrapper, resolves its credential
@@ -99,6 +102,13 @@ func New(cfg Config) *Provider {
 	// variable: without a BaseURL of its own every request fails before
 	// anything is sent.
 	var wrapperErr error
+	// Go is stricter than TS: a base URL must name a host; checked on the value
+	// as given, before the trailing slash is removed.
+	if err := providerutils.ValidateBaseURL(baseURL); err != nil {
+		wrapperErr = err
+	} else if err := providerutils.ValidateBaseURLHost(baseURL); err != nil {
+		wrapperErr = err
+	}
 	if cfg.NoAPIKey {
 		if baseURL == "" {
 			wrapperErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the DeepSeek API URL", nil)
@@ -132,9 +142,6 @@ func New(cfg Config) *Provider {
 	if cfg.NoAPIKey {
 		clientCfg.HeadersFunc = cfg.HeadersFunc
 		clientCfg.HeadersFuncCtx = cfg.HeadersFuncCtx
-		if wrapperErr != nil {
-			clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, wrapperErr }
-		}
 	} else {
 		// TS loadApiKey runs per request: a missing key is a LoadAPIKeyError.
 		clientCfg.HeadersFuncCtx = func(ctx context.Context) (map[string]string, error) {
@@ -145,6 +152,9 @@ func New(cfg Config) *Provider {
 			}
 			return providerutils.RequestAuthHeader(cfg.Headers, cfg.APIKey, "DEEPSEEK_API_KEY", "DeepSeek API key", "Authorization", "Bearer ")
 		}
+	}
+	if wrapperErr != nil { // a wrapper without its own baseURL, or an invalid baseURL: every request fails first
+		clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, wrapperErr }
 	}
 	client := http.NewClient(clientCfg)
 

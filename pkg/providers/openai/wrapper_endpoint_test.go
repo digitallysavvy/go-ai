@@ -46,6 +46,9 @@ func TestConfigNoAPIKeyNeverInheritsTheOpenAIEndpointOrKeyVariable(t *testing.T)
 	if err := gen(Config{NoAPIKey: true, BaseURL: srv.URL, APIKeyEnvVar: "OPENAI_API_KEY"}); err == nil || !strings.Contains(err.Error(), "OPENAI_API_KEY") {
 		t.Errorf("APIKeyEnvVar naming the base variable: err = %v, want a configuration error", err)
 	}
+	if err := gen(Config{NoAPIKey: true, BaseURL: srv.URL, APIKeyEnvVar: "openai_api_key"}); err == nil || !strings.Contains(err.Error(), "OPENAI_API_KEY") {
+		t.Errorf("APIKeyEnvVar naming the base variable in another case: err = %v, want a configuration error", err)
+	}
 	if hits != 0 {
 		t.Errorf("%d requests were sent by misconfigured wrappers", hits)
 	}

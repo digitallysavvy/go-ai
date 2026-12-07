@@ -54,7 +54,12 @@ type Config struct {
 	APIKeyDescription string
 
 	// NoAPIKey marks a wrapper that authenticates through its own Headers or
-	// HTTP transport (Azure, Vertex MaaS): no API key is loaded or required.
+	// HTTP transport (Azure, Vertex MaaS): no API key is loaded or required. It
+	// means "wrapper: no OpenAI environment or defaults": OPENAI_API_KEY and
+	// OPENAI_BASE_URL are never read and the default host is never used, so a
+	// Config with NoAPIKey MUST carry its own BaseURL (an empty one fails every
+	// request with an InvalidArgumentError on baseURL before anything is sent),
+	// and APIKeyEnvVar must not name OPENAI_API_KEY (any case; the request fails).
 	NoAPIKey bool
 
 	// HeadersFunc, when set on a NoAPIKey wrapper, resolves its credential
@@ -282,7 +287,7 @@ func New(cfg Config) *Provider {
 		if baseURL == "" {
 			wrapperErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the OpenAI API URL or OPENAI_BASE_URL", nil)
 		}
-		if cfg.APIKeyEnvVar == "OPENAI_API_KEY" {
+		if strings.EqualFold(cfg.APIKeyEnvVar, "OPENAI_API_KEY") { // case-insensitive: Windows environment lookups are
 			wrapperErr = providererrors.NewArgumentError("apiKeyEnvVar", "a wrapper provider (Config.NoAPIKey) must not name OPENAI_API_KEY as its key variable", nil)
 		}
 	} else if baseURL == "" {
@@ -293,6 +298,13 @@ func New(cfg Config) *Provider {
 	// from the constructor; New keeps returning a provider (v0.5.2 accepted
 	// these values) and every request fails with that error instead.
 	baseURLErr := providerutils.ValidateBaseURL(baseURL)
+	// Go is stricter than TS: a base URL must name a host ("https://", "/" and a
+	// relative URL do not). The check runs on the value as given, before the
+	// trailing slash is removed, so a value like "/" can never become "".
+	hostErr := providerutils.ValidateBaseURLHost(baseURL)
+	// The ONE place the default host is used: here, for the plain provider only.
+	// Every other read of the base (realtime, uploads, polling, websocket URLs)
+	// uses the provider's resolved cfg.BaseURL and never DefaultBaseURL.
 	if baseURL == "" && !cfg.NoAPIKey {
 		baseURL = DefaultBaseURL
 	}
@@ -362,6 +374,8 @@ func New(cfg Config) *Provider {
 	}
 	if baseURLErr != nil {
 		clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, baseURLErr }
+	} else if hostErr != nil {
+		clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, hostErr }
 	} else if wrapperErr != nil {
 		clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, wrapperErr }
 	}

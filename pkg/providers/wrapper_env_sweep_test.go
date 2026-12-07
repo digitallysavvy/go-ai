@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -30,8 +31,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
-	"github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
-	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 )
 
 // The class sweep for "a wrapper provider falls back to another vendor's
@@ -65,9 +64,7 @@ import (
 
 // sweepUndrivable lists deserialisers the sweep cannot drive (control phase sends
 // nothing), key = "kind/key", value = why. A row that is no longer needed fails.
-var sweepUndrivable = map[string]string{
-	"transcription/cartesia.transcription": "Cartesia transcription is streaming only (a websocket whose token travels in the URL query); the non-streaming call the sweep makes is refused before sending, and the stream is not a registered kind",
-}
+var sweepUndrivable = map[string]string{}
 
 // sweepADC are the pseudo variables of the fake Application Default
 // Credentials: the refresh token in the file and the access token the recorder
@@ -450,6 +447,39 @@ func sweepNote(err error) {
 	}
 }
 
+// sweepNoAudio is an audio stream that ends at once.
+type sweepNoAudio struct{}
+
+func (sweepNoAudio) Next(context.Context) ([]byte, error) { return nil, io.EOF }
+func (sweepNoAudio) Cancel(error)                         {}
+
+// sweepLoopbackConfig reports whether a websocket model may be driven with this
+// config: it names at least one endpoint and every endpoint it names is the
+// local server. A config without one would dial the vendor's real host, which is
+// refused here, before any DNS lookup or connect (the dial hook of the shared
+// websocket code runs only after the connection exists).
+func sweepLoopbackConfig(cfg map[string]interface{}) bool {
+	found, ok := false, true
+	var walk func(v interface{})
+	walk = func(v interface{}) {
+		switch x := v.(type) {
+		case string:
+			if strings.Contains(x, "://") {
+				found = true
+				if u, err := url.Parse(x); err != nil || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1") {
+					ok = false
+				}
+			}
+		case map[string]interface{}:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	walk(cfg)
+	return found && ok
+}
+
 func sweepTry(f func()) {
 	defer func() { _ = recover() }()
 	f()
@@ -564,6 +594,22 @@ func sweepDrivers() []sweepDriver {
 				_, err := m.DoTranscribe(ctx, &provider.TranscriptionOptions{Audio: []byte("abc"), MimeType: "audio/wav"})
 				sweepNote(err)
 			})
+			// The streaming call dials a websocket: only when every endpoint of the
+			// config is the local server (refused BEFORE any DNS or connect
+			// otherwise: a real dial would complete its handshake with the key).
+			if st, ok := m.(provider.TranscriptionStreamer); ok && sweepLoopbackConfig(s.Config) {
+				sweepTry(func() {
+					sctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+					defer cancel()
+					res, err := st.DoStream(sctx, &provider.TranscriptionStreamOptions{Audio: sweepNoAudio{}, InputAudioFormat: provider.AudioFormat{Type: "audio/pcm"}})
+					sweepNote(err)
+					for err == nil && res != nil && res.Stream != nil {
+						if _, e := res.Stream.Next(); e != nil {
+							break
+						}
+					}
+				})
+			}
 			re, _ := provider.SerializeTranscriptionModel(m)
 			return re, true
 		}},
@@ -574,6 +620,9 @@ func sweepDrivers() []sweepDriver {
 				return provider.SerializedModel{}, false
 			}
 			sweepTry(func() {
+				if !sweepLoopbackConfig(s.Config) {
+					return // refused before any DNS or connect: see sweepLoopbackConfig
+				}
 				sctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 				defer cancel()
 				res, err := m.DoStream(sctx, &provider.SpeechTranslationStreamOptions{TargetLanguage: "en", InputAudioFormat: provider.AudioFormat{Type: "audio/pcm"}})
@@ -625,6 +674,9 @@ func sweepDrivers() []sweepDriver {
 // base URL under every spelling the providers use, plus the cloud coordinates.
 func sweepModelID(kind, key string) string {
 	k := strings.ToLower(key)
+	if kind == "transcription" && strings.HasPrefix(k, "cartesia") {
+		return "ink-2" // a streaming model
+	}
 	if strings.Contains(k, "google") || strings.Contains(k, "vertex") {
 		if kind == "image" {
 			return "gemini-2.5-flash-image"
@@ -730,23 +782,212 @@ func sweepWithoutBaseURL(cfg map[string]interface{}) map[string]interface{} {
 	})
 }
 
-func sweepHost(rawURL string) string {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return rawURL
+// sweepStoredCredential is the pseudo variable of a credential that the stored
+// config itself carries.
+const sweepStoredCredential = "STORED_CREDENTIAL"
+
+// sweepWithStoredCredential adds a credential to a config the way a stored
+// config can carry one: in its headers and in key fields.
+func sweepWithStoredCredential(cfg map[string]interface{}) map[string]interface{} {
+	fx := sweepFixture(sweepStoredCredential)
+	out := sweepEdit(cfg, func(m map[string]interface{}) {})
+	if out == nil {
+		out = map[string]interface{}{}
 	}
-	return u.Host
+	out["headers"] = map[string]interface{}{"api-key": fx, "x-api-key": fx, "Authorization": "Bearer " + fx}
+	out["Headers"] = out["headers"]
+	out["apiKey"], out["APIKey"], out["authToken"] = fx, fx, fx
+	return out
+}
+
+// sweepNoCredential lists deserialisers whose restored model sends a request
+// WITHOUT the provider's own credential even with the own variables set, key =
+// "kind/key", value = why. A row that is no longer needed fails.
+var sweepNoCredential = map[string]string{
+	"language/azure.responses":  sweepAzureNoCred,
+	"language/azure.completion": sweepAzureNoCred,
+}
+
+const sweepAzureNoCred = "the Azure deserialisers restore an OpenAI-client model whose credential lives only in the stored headers, which the serialised form redacts: a model restored from its own serialised config is unauthenticated by design (documented in the Azure serialization notes), so its request carries no key"
+
+// sweepExtraHosts are hosts a provider legitimately sends its own credential to
+// that its package does not spell out (a host from a shared package), by
+// provider directory, with the reason.
+var sweepExtraHosts = map[string][]string{}
+
+var (
+	sweepHostRe     = regexp.MustCompile(`(?i)(?:https?|wss?)://(?:[^/@"\s]*@)?([A-Za-z0-9%.\-]+)`)
+	sweepBareHostRe = regexp.MustCompile(`(?i)^([A-Za-z0-9%\-]+\.)+(com|ai|io|dev|net|aws|app|cloud|org|co|so|me|cn|run|tech|xyz)(:\d+)?$`)
+	sweepHostIdx    struct {
+		once sync.Once
+		m    map[string][]*regexp.Regexp // provider directory -> its hosts
+		dirs []string
+		err  error
+	}
+)
+
+// sweepHostsOfDir reads the host literals of the non-test Go files of a provider
+// directory and everything below it.
+func sweepBuildHostIndex() {
+	idx := map[string]map[string]bool{}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		sweepHostIdx.err = err
+		return
+	}
+	fset := token.NewFileSet()
+	for _, e := range entries {
+		if !e.IsDir() || e.Name() == "testdata" || strings.HasPrefix(e.Name(), ".") || e.Name() == "internal" {
+			continue
+		}
+		hosts := map[string]bool{}
+		sweepHostIdx.dirs = append(sweepHostIdx.dirs, e.Name())
+		werr := filepath.WalkDir(e.Name(), func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				bl, ok := n.(*ast.BasicLit)
+				if !ok || bl.Kind != token.STRING {
+					return true
+				}
+				lit, err := strconv.Unquote(bl.Value)
+				if err != nil {
+					return true
+				}
+				for _, m := range sweepHostRe.FindAllStringSubmatch(lit, -1) {
+					hosts[m[1]] = true
+				}
+				if sweepBareHostRe.MatchString(lit) {
+					hosts[lit] = true
+				}
+				return true
+			})
+			return nil
+		})
+		if werr != nil {
+			sweepHostIdx.err = werr
+			return
+		}
+		idx[e.Name()] = hosts
+	}
+	sweepHostIdx.m = map[string][]*regexp.Regexp{}
+	for dir, hosts := range idx {
+		for h := range hosts {
+			h = strings.SplitN(h, ":", 2)[0]
+			labels := strings.Split(h, ".")
+			if len(labels) < 2 || strings.Contains(labels[len(labels)-1], "%") || strings.Contains(labels[len(labels)-2], "%") {
+				continue // no host, or a template whose registrable domain is a placeholder (it would match every host)
+			}
+			pat := strings.ReplaceAll(regexp.QuoteMeta(h), "%s", "[A-Za-z0-9-]+")
+			sweepHostIdx.m[dir] = append(sweepHostIdx.m[dir], regexp.MustCompile("^(?i)"+pat+"$"))
+		}
+		for _, h := range sweepExtraHosts[dir] {
+			sweepHostIdx.m[dir] = append(sweepHostIdx.m[dir], regexp.MustCompile("^(?i)"+regexp.QuoteMeta(h)+"$"))
+		}
+	}
+}
+
+// sweepDirOf maps a registered key to its provider directory: the key's first
+// segment without dashes is the directory name or starts with it (the longest
+// such directory wins); a few keys name their vendor differently.
+func sweepDirOf(key string, dirs []string) string {
+	k := strings.ToLower(key)
+	switch {
+	case strings.HasPrefix(k, "black-forest-labs"):
+		return "bfl"
+	case strings.Contains(k, "vertex"):
+		return "googlevertex"
+	case strings.Contains(k, "bedrock"):
+		return "bedrock"
+	}
+	first := k
+	if i := strings.Index(k, "."); i > 0 {
+		first = k[:i]
+	}
+	first = strings.ReplaceAll(first, "-", "")
+	best := ""
+	for _, d := range dirs {
+		if strings.HasPrefix(first, d) && len(d) > len(best) {
+			best = d
+		}
+	}
+	if best == "" { // the directory name is longer than the key's vendor ("typesafe" for "typesafeai")
+		for _, d := range dirs {
+			if strings.HasPrefix(d, first) && (best == "" || len(d) < len(best)) {
+				best = d
+			}
+		}
+	}
+	return best
+}
+
+// sweepOwnHosts returns the host patterns of the provider that registered key.
+func sweepOwnHosts(key string) ([]*regexp.Regexp, error) {
+	sweepHostIdx.once.Do(sweepBuildHostIndex)
+	if sweepHostIdx.err != nil {
+		return nil, sweepHostIdx.err
+	}
+	dir := sweepDirOf(key, sweepHostIdx.dirs)
+	if dir == "" {
+		return nil, fmt.Errorf("no provider directory found for the key %q: teach sweepDirOf", key)
+	}
+	return sweepHostIdx.m[dir], nil
+}
+
+// sweepSharedHosts lists pairs "<dir>+<dir>" of provider directories that
+// legitimately spell out the same host, with the reason. A provider whose
+// credential goes to a host that another provider ALSO lists as its own is
+// suspect (a restore that defaults to another vendor's host adds that host to
+// its own package too): it fails unless the pair is listed.
+var sweepSharedHosts = map[string]string{}
+
+// sweepHostOwners returns the provider directories that list host as their own.
+func sweepHostOwners(host string) []string {
+	h := strings.SplitN(host, ":", 2)[0]
+	var out []string
+	for dir, res := range sweepHostIdx.m {
+		for _, re := range res {
+			if re.MatchString(h) {
+				out = append(out, dir)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func sweepHostIsLocal(host string) bool {
+	h := strings.SplitN(host, ":", 2)[0]
+	return h == "127.0.0.1" || h == "localhost" || h == "oauth2.googleapis.com" // the local server; the fake ADC token exchange
+}
+
+func sweepHostIsOwn(host string, own []*regexp.Regexp) bool {
+	h := strings.SplitN(host, ":", 2)[0]
+	if sweepHostIsLocal(host) {
+		return true
+	}
+	for _, re := range own {
+		if re.MatchString(h) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 	env := sweepHermetic(t)
-	vendorHosts := map[string]string{ // default host of a base vendor -> the variable of its key
-		sweepHost(openai.DefaultBaseURL):    "OPENAI_API_KEY",
-		sweepHost(anthropic.DefaultBaseURL): "ANTHROPIC_API_KEY",
-		"api.deepseek.com":                  "DEEPSEEK_API_KEY",
-	}
 	total := 0
 	used := map[string]bool{}
+	usedNoCred := map[string]bool{}
 	counts := map[string]int{}
 	for _, d := range sweepDrivers() {
 		keys := d.keys()
@@ -756,7 +997,7 @@ func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 		for _, key := range keys {
 			total++
 			id := d.kind + "/" + key
-			isWS := d.kind == "speech-translation"
+			isWS := d.kind == "speech-translation" // its stored form may carry no endpoint
 			t.Run(id, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 				defer cancel()
@@ -780,15 +1021,13 @@ func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 					{"name=openai", sweepWithName(ownConfig, "openai")},
 					{"name=anthropic", sweepWithName(ownConfig, "anthropic")},
 				}
-				if !isWS {
-					variants = append(variants, struct {
-						name string
-						cfg  map[string]interface{}
-					}{"empty", nil}, struct {
-						name string
-						cfg  map[string]interface{}
-					}{"no-base-url", sweepWithoutBaseURL(ownConfig)})
-				}
+				variants = append(variants, struct {
+					name string
+					cfg  map[string]interface{}
+				}{"empty", nil}, struct {
+					name string
+					cfg  map[string]interface{}
+				}{"no-base-url", sweepWithoutBaseURL(ownConfig)})
 				sentInLeak := 0
 				for _, v := range variants {
 					env.rec.reset()
@@ -825,6 +1064,22 @@ func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 				for _, l := range env.foreign(key, own) {
 					t.Errorf("%s with its own credentials set sent another vendor's credential: %s", id, l)
 				}
+				// The own credential must be IN the request it sent (a request without
+				// it proves nothing about where the credential goes).
+				if reached && len(own) > 0 {
+					carried := false
+					for _, q := range env.rec.snapshot() {
+						carried = carried || len(sweepDetect(q.text, own)) > 0
+					}
+					if why, ok := sweepNoCredential[id]; ok {
+						usedNoCred[id] = true
+						if carried {
+							t.Errorf("%s now carries its own credential: remove its sweepNoCredential row (%s)", id, why)
+						}
+					} else if !carried {
+						t.Errorf("%s: the request it sent does not carry the provider's own credential (%v): fix the sweep or add a sweepNoCredential row with the reason", id, own)
+					}
+				}
 				why, allowed := sweepUndrivable[id]
 				switch {
 				case allowed:
@@ -849,45 +1104,72 @@ func TestWrapperDeserialisersNeverSendAnotherVendorsKey(t *testing.T) {
 					counts["leak-phase-sent-nothing"]++
 				}
 
-				// Phase endpoint: the own key is set, no base URL in the config, and every
-				// base-URL variable points at a different recording host. The own key may
-				// reach neither of those hosts nor the default host of another vendor.
-				if isWS {
-					return
-				}
+				// Phase endpoint: the own key is set, the config carries no base URL (also a
+				// config that carries a credential of its own: headers and key fields, as a
+				// stored config legitimately can) and every base-URL variable points at a
+				// different recording host. The own credential may reach only the hosts of
+				// its own provider (derived from its package: default base URL constants and
+				// templates), never the host of another base-URL variable or of another vendor.
 				own = env.setEnv(t, key, true)
+				ownHosts, hostsErr := sweepOwnHosts(key)
+				if hostsErr != nil {
+					t.Errorf("%s: %v", id, hostsErr)
+				}
 				foreignHosts := map[string]string{}
+				ownBaseHosts := map[string]bool{}
 				for _, b := range env.baseURLs {
 					host := "bu-" + strings.ToLower(strings.ReplaceAll(b, "_", "-")) + ".sweep.test"
 					t.Setenv(b, "https://"+host+"/v1")
-					if !sweepOwns(key, b) {
+					if sweepOwns(key, b) {
+						ownBaseHosts[host] = true // the provider's own base-URL variable
+					} else {
 						foreignHosts[host] = b
 					}
 				}
-				for h, v := range vendorHosts {
-					if !sweepOwns(key, v) {
-						foreignHosts[h] = "the default host of the vendor of " + v
-					}
-				}
+				carried := append(append([]string(nil), own...), sweepStoredCredential)
+				reported := map[string]bool{}
 				for _, v := range []struct {
 					name string
 					cfg  map[string]interface{}
-				}{{"empty", nil}, {"no-config", map[string]interface{}{}}, {"no-base-url", sweepWithoutBaseURL(ownConfig)}, {"name-only", sweepWithName(nil, "openai")}} {
+				}{
+					{"empty", nil}, {"no-config", map[string]interface{}{}}, {"no-base-url", sweepWithoutBaseURL(ownConfig)},
+					{"name-only", sweepWithName(nil, "openai")},
+					{"stored-credential", sweepWithStoredCredential(sweepWithoutBaseURL(ownConfig))},
+					{"stored-credential-name-only", sweepWithStoredCredential(sweepWithName(nil, "openai"))},
+				} {
 					env.rec.reset()
 					d.drive(ctx, provider.SerializedModel{Provider: key, ModelID: model, Config: v.cfg})
 					for _, q := range env.rec.snapshot() {
 						dest, bad := foreignHosts[q.host]
+						if !bad && hostsErr == nil && !ownBaseHosts[q.host] && !sweepHostIsOwn(q.host, ownHosts) {
+							dest, bad = "a host outside the provider's own set", true
+						}
+						if !bad && hostsErr == nil && !ownBaseHosts[q.host] && !sweepHostIsLocal(q.host) {
+							ownDir := sweepDirOf(key, sweepHostIdx.dirs)
+							for _, o := range sweepHostOwners(q.host) {
+								if o != ownDir && sweepSharedHosts[ownDir+"+"+o] == "" && sweepSharedHosts[o+"+"+ownDir] == "" {
+									dest, bad = "a host that the provider "+o+" also lists as its own", true
+								}
+							}
+						}
 						if !bad {
 							continue
 						}
-						for _, o := range own {
-							if how, ok := sweepDetect(q.text, []string{o})[o]; ok {
-								t.Errorf("%s restored from the %q config sent its own credential %s (%s) to %s (%s)", id, v.name, o, how, q.host, dest)
+						for env, how := range sweepDetect(q.text, carried) {
+							if reported[env+q.host] {
+								continue
 							}
+							reported[env+q.host] = true
+							t.Errorf("%s restored from the %q config sent its own credential %s (%s) to %s (%s)", id, v.name, env, how, q.host, dest)
 						}
 					}
 				}
 			})
+		}
+	}
+	for id := range sweepNoCredential {
+		if !usedNoCred[id] {
+			t.Errorf("sweepNoCredential row %q matches nothing: remove it", id)
 		}
 	}
 	for id := range sweepUndrivable {
@@ -969,12 +1251,17 @@ var sweepClientAllowed = map[string]string{
 	"internal/callerclient/callerclient.go: http.Client with a Transport": "the same test kit",
 	"../providerutils/websocket/websocket.go: net.Dialer":                 "the websocket dial: the sweep points every endpoint at a local server and a dial hook fails the test on a non-loopback connection",
 	"../providerutils/websocket/websocket.go: tls.Dialer":                 "the same websocket dial (wss)",
+	"../internal/http/client.go: http.Client with a Transport":            "the shared HTTP client: its default client's Transport is swapped by the sweep; the Timeout>0 branch builds its own transport, and the Timeout check below fails any provider that passes a Timeout",
+	"../internal/http/client.go: http.Transport":                          "the same (the default client's transport literal, swapped by the sweep; the Timeout branch is guarded below)",
+	"../internal/fileutil/download.go: http.Client with a Transport":      "the foreign-URL download client (SSRF-pinned): the sweep gives no download URL, and this client strips every credential header on a cross-origin hop",
+	"../internal/fileutil/safe_transport.go: net.Dialer":                  "the SSRF-safe dialer of the foreign-URL download client (see download.go)",
+	"../internal/fileutil/safe_transport.go: http.Transport":              "the SSRF-safe transport of the foreign-URL download client (see download.go)",
 }
 
 func TestProviderCodeBuildsNoClientThatBypassesTheSweepRecorder(t *testing.T) {
 	fset := token.NewFileSet()
 	var found []string
-	for _, root := range []string{".", "../providerutils"} {
+	for _, root := range []string{".", "../providerutils", "../internal"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
@@ -1001,6 +1288,16 @@ func TestProviderCodeBuildsNoClientThatBypassesTheSweepRecorder(t *testing.T) {
 							switch name {
 							case "http.Transport", "net.Dialer", "tls.Dialer", "websocket.Dialer":
 								found = append(found, filepath.ToSlash(path)+": "+name)
+							case "http.Config", "internalhttp.Config":
+								for _, e := range x.Elts {
+									if kv, ok := e.(*ast.KeyValueExpr); ok {
+										if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Timeout" && !strings.HasPrefix(filepath.ToSlash(path), "../internal") {
+											// A Timeout makes the shared client build its OWN transport, which
+											// the sweep's recorder does not replace.
+											found = append(found, filepath.ToSlash(path)+": internal http.Config with a Timeout")
+										}
+									}
+								}
 							case "http.Client":
 								for _, e := range x.Elts {
 									if kv, ok := e.(*ast.KeyValueExpr); ok {

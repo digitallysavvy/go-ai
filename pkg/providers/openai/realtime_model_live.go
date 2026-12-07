@@ -115,7 +115,9 @@ func (m *OpenAIRealtimeModelLive) GetServerWebSocketConfig() (provider.WebSocket
 func (m *OpenAIRealtimeModelLive) serverWebSocketConfig(requestHeaders func() (map[string]string, error)) (provider.WebSocketConfig, error) {
 	base := m.provider.config.BaseURL
 	if base == "" {
-		base = DefaultBaseURL
+		// Never the default host: the constructor resolved the base (plain
+		// provider) or the gate refused it (wrapper).
+		return provider.WebSocketConfig{}, errNoResolvedBaseURL
 	}
 	// TS new URL(`${baseURL}/live/sessions`) with url.protocol set to ws:
 	// for http: and wss: otherwise (the base URL lost one trailing "/" in

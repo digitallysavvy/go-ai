@@ -261,7 +261,7 @@ func New(cfg Config) *Provider {
 		if cfg.BaseURL == "" {
 			configErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the Anthropic API URL or ANTHROPIC_BASE_URL", nil)
 		}
-		if cfg.APIKeyEnvVar == "ANTHROPIC_API_KEY" {
+		if strings.EqualFold(cfg.APIKeyEnvVar, "ANTHROPIC_API_KEY") { // case-insensitive: Windows environment lookups are
 			configErr = providererrors.NewArgumentError("apiKeyEnvVar", "a wrapper provider (Config.NoAPIKey) must not name ANTHROPIC_API_KEY as its key variable", nil)
 		}
 		if cfg.BaseURL != "" {
@@ -406,6 +406,11 @@ func NormalizeBaseURL(baseURL string) (string, error) {
 		}
 	}
 	if err := providerutils.ValidateBaseURL(baseURL); err != nil {
+		return "", err
+	}
+	// Go is stricter than TS: the base URL must name a host. It is checked on the
+	// value as given, before the trailing slash is removed ("/" would become "").
+	if err := providerutils.ValidateBaseURLHost(baseURL); err != nil {
 		return "", err
 	}
 	baseURL = strings.TrimSuffix(baseURL, "/")

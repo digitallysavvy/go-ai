@@ -530,6 +530,16 @@ func specInto(x *ast.ValueSpec, name string, st *authState, found *bool) {
 // method of the base provider that takes a Config (any method of that name, the
 // receiver type is not resolved); a call of a base that has no baseAuthRules row.
 //
+// Also unseen (the run-time checks are the backstop: the base constructors
+// reject APIKeyEnvVar equal to their own variable, compared case-INSENSITIVELY
+// because Windows environment lookups are, and fail every request of a wrapper
+// without a baseURL): APIKeyEnvVar built by concatenation or from a constant
+// next to NoAPIKey (a non-literal counts as stated); APIKeyEnvVar in another
+// case ("openai_api_key"); the marker set AFTER the constructor call (assignments
+// are read in source order over the whole body, not relative to the call); a
+// shadowing `cfg := Config{NoAPIKey: true}` in a nested block (names, not
+// scopes); a shadowed identifier `true`.
+//
 // What it cannot see: a Config built by a helper in another function or file
 // (flagged as unresolved and needs an allow row, even when the helper is safe), a
 // Config passed in as a parameter, a struct that embeds the Config, an option
