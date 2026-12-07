@@ -4,15 +4,15 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
-	"io"
 	"net/http"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/version"
 )
 
@@ -99,12 +99,12 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 
 	// Check response status
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bodyBytes, _ := io.ReadAll(resp.Body)
+		bodyBytes, _ := fileutil.ReadResponseWithSizeLimit(resp, url, fileutil.DefaultMaxDownloadSize)
 		return nil, internalhttp.StatusProviderErrorFrom("lmnt", internalhttp.StatusErrorFromRaw(resp, bodyBytes))
 	}
 
 	// Read audio data
-	audioData, err := io.ReadAll(resp.Body)
+	audioData, err := fileutil.ReadResponseWithSizeLimit(resp, url, fileutil.DefaultMaxDownloadSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response body: %w", err)
 	}

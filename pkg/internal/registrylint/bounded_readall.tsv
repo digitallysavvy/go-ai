@@ -1,0 +1,16 @@
+# Audited non-LimitReader io.ReadAll call sites in production pkg/ code.
+# Columns (tab-separated): file, function, ordinal, reason.
+# HTTP response bodies must never be listed here; use
+# fileutil.ReadResponseWithSizeLimit or io.LimitReader instead.
+pkg/harness/fx/internal/libfx/turn.go	Agent.transportFetch	1	reads outbound SDK-built HTTP request body before passing to libfx transport
+pkg/harness/fx/transport.go	transport.fetch	1	reads outbound SDK-built HTTP request body for model-request recording
+pkg/harness/sandbox/vercel/native_sandbox_exec.go	Sandbox.ReadFileToBuffer	1	reads caller-requested sandbox file stream (ReadFileToBuffer buffers the full file by contract)
+pkg/harness/sandbox/vercel/session.go	Session.WriteFile	1	reads caller-supplied io.Reader for WriteFile upload payload
+pkg/providers/anthropicaws/provider.go	sigV4Transport.roundTrip	1	reads outbound SDK-built POST request body for AWS SigV4 SHA-256 payload signing
+pkg/providers/bedrock/anthropic/provider.go	bedrockAnthropicTransport.roundTrip	1	reads outbound SDK-built POST request body for AWS SigV4 payload signing
+pkg/providers/bedrock/mantle/auth.go	sigV4Transport.roundTrip	1	reads outbound SDK-built request body for AWS SigV4 payload signing
+pkg/providers/cerebras/provider.go	cerebrasTransformTransport.RoundTrip	1	reads outbound SDK-built JSON request body to merge per-call extras
+pkg/providers/gmicloud/provider.go	gmicloudIncludeUsageTransport.roundTrip	1	reads outbound SDK-built JSON request body to inject stream_options.include_usage
+pkg/providers/googlevertex/maas_provider.go	maasAuthTransport.roundTrip	1	reads outbound SDK-built POST request body to apply default max_tokens
+pkg/providerutils/websocket/message.go	ReceiveMessage	1	reads RFC 6455 WebSocket frame header (at most 14 bytes) from HeaderReader
+pkg/providerutils/websocket/message.go	ReceiveMessage	2	reads WebSocket frame payload already checked against payloadLen <= limit-len(data)
