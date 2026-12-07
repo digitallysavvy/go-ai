@@ -2,9 +2,11 @@ package guard
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
+	"unsafe"
 )
 
 func TestMaxErrorTextIsTheSharedBound(t *testing.T) {
@@ -63,4 +65,36 @@ func TestCanceledFaultErrorIsBounded(t *testing.T) {
 	if len(f.Error()) > MaxErrorText+len("site: ") {
 		t.Errorf("%d bytes", len(f.Error()))
 	}
+}
+
+type pinErr struct{ buf *[64 << 20]byte }
+
+func (e pinErr) Error() string { return unsafe.String(&e.buf[0], len(e.buf)) }
+
+var pinResult string
+
+// ErrorText keeps no reference to the caller's text: its 64 MiB buffer is
+// collected while the (bounded) result is alive. This does not look at the
+// result's content or marker.
+func TestErrorTextDoesNotKeepTheCallersBufferAlive(t *testing.T) {
+	freed := make(chan struct{})
+	func() {
+		buf := new([64 << 20]byte)
+		for i := range buf {
+			buf[i] = 'p'
+		}
+		runtime.SetFinalizer(buf, func(*[64 << 20]byte) { close(freed) })
+		pinResult = ErrorText(context.Background(), "site", pinErr{buf}, "fb")
+	}()
+	for i := 0; i < 20; i++ {
+		runtime.GC()
+		select {
+		case <-freed:
+			runtime.KeepAlive(pinResult)
+			return
+		default:
+			runtime.Gosched()
+		}
+	}
+	t.Fatal("the 64 MiB text of the error is still reachable after ErrorText returned")
 }
