@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock"
@@ -233,29 +234,20 @@ func copyHeaders(headers map[string]string) map[string]string {
 }
 
 func withAuthTransport(client *http.Client, settings ProviderSettings, region string) *http.Client {
-	if client == nil {
-		client = &http.Client{}
-	} else {
-		clone := *client
-		client = &clone
-	}
-	base := client.Transport
-	if base == nil {
-		base = http.DefaultTransport
-	}
 	apiKey := settings.APIKey
 	if settings.APIKeyFunc == nil {
 		apiKey = providerutils.JSTrim(providerutils.APIKeyOrEnv(settings.APIKey, "AWS_BEARER_TOKEN_BEDROCK"))
 	}
-	client.Transport = &sigV4Transport{
-		base:               base,
-		apiKey:             apiKey,
-		apiKeyFunc:         settings.APIKeyFunc,
-		accessKeyID:        settings.AccessKeyID,
-		secretAccessKey:    settings.SecretAccessKey,
-		sessionToken:       settings.SessionToken,
-		credentialProvider: settings.CredentialProvider,
-		region:             region,
-	}
-	return client
+	return internalhttp.WrapTransport(client, func(base http.RoundTripper) http.RoundTripper {
+		return &sigV4Transport{
+			base:               base,
+			apiKey:             apiKey,
+			apiKeyFunc:         settings.APIKeyFunc,
+			accessKeyID:        settings.AccessKeyID,
+			secretAccessKey:    settings.SecretAccessKey,
+			sessionToken:       settings.SessionToken,
+			credentialProvider: settings.CredentialProvider,
+			region:             region,
+		}
+	})
 }

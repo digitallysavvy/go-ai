@@ -114,18 +114,9 @@ func (p *Provider) ChatModel(modelID string) (provider.LanguageModel, error) {
 }
 
 func withCerebrasTransform(client *http.Client) *http.Client {
-	if client == nil {
-		client = &http.Client{}
-	} else {
-		clone := *client
-		client = &clone
-	}
-	base := client.Transport
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	client.Transport = cerebrasTransformTransport{base: base}
-	return client
+	return internalhttp.WrapTransport(client, func(base http.RoundTripper) http.RoundTripper {
+		return cerebrasTransformTransport{base: base}
+	})
 }
 
 type cerebrasTransformTransport struct {

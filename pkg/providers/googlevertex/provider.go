@@ -243,13 +243,9 @@ func New(cfg Config) (*Provider, error) {
 				return adcAccessToken(ctx)
 			},
 		}
-		baseTransport := stdhttp.RoundTripper(stdhttp.DefaultTransport)
-		if httpClient != nil && httpClient.Transport != nil {
-			baseTransport = httpClient.Transport
-		}
-		httpClient = &stdhttp.Client{
-			Transport: &vertexinternal.AuthTransport{
-				Base: baseTransport,
+		httpClient = http.WrapTransport(httpClient, func(base stdhttp.RoundTripper) stdhttp.RoundTripper {
+			return &vertexinternal.AuthTransport{
+				Base: base,
 				TokenFunc: func(ctx context.Context) (string, error) {
 					// Token override bypasses cached credentials.
 					if cfg.AuthToken != nil {
@@ -257,23 +253,16 @@ func New(cfg Config) (*Provider, error) {
 					}
 					return tokenCache.tokenFor(ctx)
 				},
-			},
-		}
+			}
+		})
 	}
 
 	if cfg.APIKeyFunc != nil {
 		// TS createExpressModeFetch resolves the key per request and sets
 		// x-goog-api-key last.
-		baseTransport := stdhttp.RoundTripper(stdhttp.DefaultTransport)
-		if httpClient != nil && httpClient.Transport != nil {
-			baseTransport = httpClient.Transport
-		}
-		client := &stdhttp.Client{}
-		if httpClient != nil {
-			*client = *httpClient
-		}
-		client.Transport = &vertexExpressTransport{base: baseTransport, apiKey: cfg.APIKey, apiKeyFunc: cfg.APIKeyFunc}
-		httpClient = client
+		httpClient = http.WrapTransport(httpClient, func(base stdhttp.RoundTripper) stdhttp.RoundTripper {
+			return &vertexExpressTransport{base: base, apiKey: cfg.APIKey, apiKeyFunc: cfg.APIKeyFunc}
+		})
 	}
 
 	mergedHeaders := http.MergeHeaders(headers, cfg.Headers)

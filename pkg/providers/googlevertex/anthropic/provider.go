@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	anthropicprovider "github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
@@ -231,32 +232,23 @@ func vertexAnthropicHost(location string) string {
 }
 
 func (p *GoogleVertexAnthropicProvider) httpClient(baseURL string) *http.Client {
-	baseClient := http.DefaultClient
-	if p.options.HTTPClient != nil {
-		baseClient = p.options.HTTPClient
-	}
-	clone := *baseClient
-	baseTransport := clone.Transport
-	if baseTransport == nil {
-		baseTransport = http.DefaultTransport
-	}
-	if transport, ok := baseTransport.(*http.Transport); ok {
-		baseTransport = transport.Clone()
-	}
-
 	tokenFunc := p.options.AuthToken
 	if tokenFunc == nil {
 		tokenFunc = p.lazyAuthToken()
 	}
 
-	clone.Transport = &authTransport{
-		base:        baseTransport,
-		baseURL:     baseURL,
-		tokenFunc:   tokenFunc,
-		headers:     p.options.Headers,
-		headersFunc: p.options.HeadersResolver,
-	}
-	return &clone
+	return internalhttp.WrapTransport(p.options.HTTPClient, func(base http.RoundTripper) http.RoundTripper {
+		if transport, ok := base.(*http.Transport); ok {
+			base = transport.Clone()
+		}
+		return &authTransport{
+			base:        base,
+			baseURL:     baseURL,
+			tokenFunc:   tokenFunc,
+			headers:     p.options.Headers,
+			headersFunc: p.options.HeadersResolver,
+		}
+	})
 }
 
 // vertexAnthropicNativeOutputModel is TS

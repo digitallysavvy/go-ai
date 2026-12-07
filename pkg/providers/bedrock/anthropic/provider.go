@@ -232,17 +232,9 @@ func noSuchModelError(modelID, modelType string) error {
 // that authenticates every request: bearer-token if configured, otherwise
 // AWS SigV4.
 func (p *BedrockAnthropicProvider) httpClient() *http.Client {
-	base := p.config.HTTPClient
-	if base == nil {
-		base = &http.Client{}
-	}
-	clone := *base
-	baseTransport := clone.Transport
-	if baseTransport == nil {
-		baseTransport = http.DefaultTransport
-	}
-	clone.Transport = &bedrockAnthropicTransport{base: baseTransport, provider: p}
-	return &clone
+	return internalhttp.WrapTransport(p.config.HTTPClient, func(base http.RoundTripper) http.RoundTripper {
+		return &bedrockAnthropicTransport{base: base, provider: p}
+	})
 }
 
 // bedrockAnthropicTransport authenticates outgoing requests and forces the

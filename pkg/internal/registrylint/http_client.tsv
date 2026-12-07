@@ -1,0 +1,5 @@
+# Audited standalone http.Client literals under pkg/providers/.
+# Columns (tab-separated): file, function, kind, reason.
+# Provider transport wrappers must use internalhttp.WrapTransport instead.
+pkg/providers/googlevertex/provider.go	Provider.mainClient	adhoc-transport-client	synthetic failingRoundTripper client that never performs network I/O
+pkg/providers/topaz/video_model.go	VideoModel.uploadVideo	adhoc-transport-client	standalone upload client with explicit Timeout, Transport, and redirect-rejecting CheckRedirect

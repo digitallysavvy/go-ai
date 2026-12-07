@@ -232,34 +232,25 @@ func (p *MaaSProvider) init() error {
 		authToken = defaultMaasAuthToken
 	}
 
-	baseTransport := stdhttp.RoundTripper(stdhttp.DefaultTransport)
 	httpClientConfig := p.config.Fetch
 	if httpClientConfig == nil {
 		httpClientConfig = p.options.httpClient
-	}
-	if httpClientConfig != nil && httpClientConfig.Transport != nil {
-		baseTransport = httpClientConfig.Transport
-	}
-	if transport, ok := baseTransport.(*stdhttp.Transport); ok {
-		baseTransport = transport.Clone()
-	}
-	var httpClient *stdhttp.Client
-	if httpClientConfig != nil {
-		clone := *httpClientConfig
-		httpClient = &clone
-	} else {
-		httpClient = &stdhttp.Client{}
 	}
 	headersFunc := p.config.Headers
 	if headersFunc == nil {
 		headersFunc = p.options.headersFunc
 	}
-	httpClient.Transport = &maasAuthTransport{
-		base:        baseTransport,
-		headersFunc: headersFunc,
-		authToken:   authToken,
-		baseURL:     baseURL,
-	}
+	httpClient := internalhttp.WrapTransport(httpClientConfig, func(base stdhttp.RoundTripper) stdhttp.RoundTripper {
+		if transport, ok := base.(*stdhttp.Transport); ok {
+			base = transport.Clone()
+		}
+		return &maasAuthTransport{
+			base:        base,
+			headersFunc: headersFunc,
+			authToken:   authToken,
+			baseURL:     baseURL,
+		}
+	})
 
 	p.provider = openai.New(openai.Config{
 		Name:       "vertex.maas",
