@@ -1,0 +1,18 @@
+# Audited non-WithFetchRedirects http.Client.Do and RoundTrip header-injection sites.
+# Columns (tab-separated): file, function, kind, reason.
+# Every site listed here installs its own CheckRedirect policy or is verified
+# safe against cross-origin credential leaks.
+pkg/harness/fx/internal/libfx/httpbridge.go	NewAllowlistFetch	raw-http-do	client installs a custom CheckRedirect enforcing the origin allowlist
+pkg/internal/fileutil/download.go	DownloadToWriter	raw-http-do	NewDownloadClient installs CheckRedirect validating redirect URLs and dropping credentials cross-origin
+pkg/internal/fileutil/download.go	DownloadWithMetadata	raw-http-do	NewDownloadClient installs CheckRedirect validating redirect URLs and dropping credentials cross-origin
+pkg/mcp/http_transport.go	HTTPTransport.CloseContext	raw-http-do	transport client installs mcpFetchRedirectPolicy dropping Authorization, Proxy-Authorization, and Cookie cross-origin
+pkg/mcp/http_transport.go	HTTPTransport.openInboundSSE	raw-http-do	transport client installs mcpFetchRedirectPolicy dropping Authorization, Proxy-Authorization, and Cookie cross-origin
+pkg/mcp/http_transport.go	HTTPTransport.send	raw-http-do	transport client installs mcpFetchRedirectPolicy dropping Authorization, Proxy-Authorization, and Cookie cross-origin
+pkg/mcp/oauth_fetch.go	oauthMetadataGETOnce	raw-http-do	noRedirectClient sets CheckRedirect returning http.ErrUseLastResponse and validates hops manually
+pkg/mcp/oauth_flow.go	doOAuthTokenPOST	raw-http-do	oauthTokenPOSTClient installs CheckRedirect rejecting non-http(s) and untrusted redirect hops
+pkg/mcp/sse_transport.go	SSETransport.Connect	raw-http-do	transport client installs mcpFetchRedirectPolicy dropping Authorization, Proxy-Authorization, and Cookie cross-origin
+pkg/mcp/sse_transport.go	SSETransport.Send	raw-http-do	transport client installs mcpFetchRedirectPolicy dropping Authorization, Proxy-Authorization, and Cookie cross-origin
+pkg/providers/bedrock/provider.go	instanceRoleCredentials	raw-http-do	local EC2 IMDSv2 link-local metadata endpoint (169.254.169.254) with 2s timeout
+pkg/providers/bfl/image_model.go	ImageModel.downloadImage	raw-http-do	fileutil.NewDownloadClient installs CheckRedirect validating URLs and dropping credentials cross-origin
+pkg/providers/bfl/image_model.go	ImageModel.getPollBody	raw-http-do	fileutil.NewDownloadClient installs CheckRedirect validating URLs and dropping credentials cross-origin
+pkg/providers/topaz/video_model.go	VideoModel.uploadVideo	raw-http-do	client installs CheckRedirect rejecting all redirects
