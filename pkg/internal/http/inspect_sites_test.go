@@ -169,3 +169,33 @@ func TestInspectSitesMultipartReadErrorFaults(t *testing.T) {
 type faultReader struct{ err error }
 
 func (r faultReader) Read([]byte) (int, error) { return 0, r.err }
+
+// The request ctx is NOT cancelled: a reader error whose method blocks must not
+// hold the pipe (and so Client.Do) longer than transportReadBound (red when the
+// bound is removed: the body ctx only ends at Close, which comes after Do).
+func TestMultipartBlockedReaderErrorWithoutCancelDoesNotHoldDo(t *testing.T) {
+	for _, m := range faultyMethods {
+		t.Run(m, func(t *testing.T) {
+			old := transportReadBound
+			transportReadBound = 100 * time.Millisecond
+			defer func() { transportReadBound = old }()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(io.Discard, r.Body) }))
+			defer srv.Close()
+			e := &faultyError{method: m, entered: make(chan struct{}), release: make(chan struct{})}
+			defer close(e.release)
+			body, ct, err := NewMultipartStreamBody([]MultipartStreamPart{{IsFile: true, Name: "f", Content: faultReader{e}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, srv.URL, body)
+			req.Header.Set("Content-Type", ct)
+			res := make(chan error, 1)
+			go func() { _, err := http.DefaultClient.Do(req); res <- err }()
+			select {
+			case <-res:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("Client.Do still blocked after the reader error began blocking in %s (bound 100ms)", m)
+			}
+		})
+	}
+}

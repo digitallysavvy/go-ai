@@ -26,6 +26,10 @@ type authFlightEnv struct {
 	mu       sync.Mutex
 	requests int
 	failTok  bool
+	// ignoreCtx: the caller's RoundTripper breaks the contract: its first token
+	// request waits for gate whatever its ctx says; later ones answer at once
+	// with the token "second".
+	ignoreCtx bool
 }
 
 func newAuthFlightEnv() *authFlightEnv {
@@ -44,7 +48,15 @@ func newAuthFlightEnv() *authFlightEnv {
 			e.mu.Lock()
 			e.requests++
 			fail := e.failTok
+			n := e.requests
 			e.mu.Unlock()
+			if e.ignoreCtx {
+				if n > 1 {
+					return jsonResponse(200, `{"access_token":"second","token_type":"Bearer","refresh_token":"r2"}`), nil
+				}
+				<-e.gate
+				return jsonResponse(200, `{"access_token":"late","token_type":"Bearer","refresh_token":"r1"}`), nil
+			}
 			select {
 			case <-e.gate:
 			case <-req.Context().Done():
@@ -324,4 +336,68 @@ func TestTransportAuthFlightIsBounded(t *testing.T) {
 			snap.Settled(t)
 		})
 	}
+}
+
+// The bound holds when the caller's RoundTripper IGNORES ctx: at the bound the
+// waiters get the timeout error and the slot is free whether or not the HTTP
+// call has returned (its goroutine stays until the caller's transport returns).
+func TestTransportAuthFlightBoundHoldsWhenTransportIgnoresCtx(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newAuthFlightEnv()
+		e.ignoreCtx = true
+		w := make(chan authFlightOutcome, 1)
+		e.join(t.Context(), w)
+		synctest.Wait()
+		time.Sleep(authFlightBound + time.Minute)
+		synctest.Wait()
+		select {
+		case got := <-w:
+			var te *TimeoutError
+			if !errors.As(got.err, &te) {
+				t.Fatalf("waiter = %q, %v; want the timeout error", got.result, got.err)
+			}
+		default:
+			t.Fatal("the waiter is still stuck after the bound with a transport that ignores ctx")
+		}
+		e.ta.mu.Lock()
+		held := e.ta.inflight != nil
+		e.ta.mu.Unlock()
+		if held {
+			t.Fatal("the slot is held after the bound")
+		}
+		close(e.gate) // the caller's transport finally returns
+		synctest.Wait()
+	})
+}
+
+// A flight abandoned at the bound that returns a token after the next flight
+// stored one: the newer token stays, and nothing redirects.
+func TestTransportAuthAbandonedFlightDoesNotOverwriteNewerToken(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newAuthFlightEnv()
+		e.ignoreCtx = true
+		first := make(chan authFlightOutcome, 1)
+		e.join(t.Context(), first)
+		synctest.Wait()
+		time.Sleep(authFlightBound + time.Minute)
+		synctest.Wait()
+		<-first
+		second := make(chan authFlightOutcome, 1)
+		e.join(t.Context(), second)
+		synctest.Wait()
+		if got := <-second; got.err != nil || got.result != AuthResultAuthorized {
+			t.Fatalf("next flight = %q, %v; want AUTHORIZED", got.result, got.err)
+		}
+		if got := e.accessToken(); got != "second" {
+			t.Fatalf("token after the next flight = %q", got)
+		}
+		close(e.gate) // the abandoned flight's request now answers with "late"
+		synctest.Wait()
+		if got := e.accessToken(); got != "second" {
+			t.Fatalf("token after the abandoned flight returned = %q, want the newer one to stay", got)
+		}
+		if got := e.redirects(); len(got) != 0 {
+			t.Fatalf("authorization redirects = %v, want none", got)
+		}
+	})
 }

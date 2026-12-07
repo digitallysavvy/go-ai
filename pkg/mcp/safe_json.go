@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -185,5 +186,9 @@ func inboundLogText(b []byte) string {
 	if len(b) <= mcpMaxErrorBodyBytes {
 		return string(b)
 	}
-	return string(b[:mcpMaxErrorBodyBytes]) + fmt.Sprintf("... [truncated: %d bytes omitted]", len(b)-mcpMaxErrorBodyBytes)
+	cut := mcpMaxErrorBodyBytes
+	for cut > 0 && !utf8.RuneStart(b[cut]) {
+		cut-- // not inside a character
+	}
+	return string(b[:cut]) + fmt.Sprintf("... [truncated: %d bytes omitted]", len(b)-cut)
 }

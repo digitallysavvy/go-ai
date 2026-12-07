@@ -53,10 +53,6 @@ type AuthOptions struct {
 	ResourceMetadataURL *url.URL
 
 	HTTPClient *http.Client
-
-	// boundedFlight marks the shared flight of a transport: a ctx that is done
-	// (the SDK's flight bound) ends the flow instead of redirecting the user.
-	boundedFlight bool
 }
 
 // Auth drives one step of the OAuth 2.1 authorization_code + PKCE flow for an
@@ -438,6 +434,9 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		if err != nil {
 			return "", err
 		}
+		if err := flightAbandoned(ctx); err != nil {
+			return "", err
+		}
 		if err := provider.SaveTokens(ctx, addOAuthASInfoToTokens(*tokens, currentASInfo)); err != nil {
 			return "", err
 		}
@@ -460,6 +459,9 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 			TrustedOrigin:           trustedASOrigin,
 		})
 		if refreshErr == nil {
+			if err := flightAbandoned(ctx); err != nil {
+				return "", err
+			}
 			// TS saves the refreshed tokens inside the same try block, so a
 			// failing saveTokens is handled like a failed refresh.
 			if saveErr := provider.SaveTokens(ctx, addOAuthASInfoToTokens(*newTokens, currentASInfo)); saveErr != nil {
@@ -478,10 +480,8 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		}
 	}
 
-	if options.boundedFlight {
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
+	if err := flightAbandoned(ctx); err != nil {
+		return "", err
 	}
 
 	// Start a new authorization flow and persist the AS pin before redirecting.
@@ -1286,4 +1286,18 @@ func oauthRefreshErrorEscalates(err error) bool {
 		return true
 	}
 	return false
+}
+
+// flightKey marks the context of a transport's shared OAuth flight (see
+// transportAuth.startFlight).
+type flightKey struct{}
+
+// flightAbandoned reports, for the context of a shared flight, that the SDK's
+// bound ended it: its late results (tokens, a redirect) are discarded, so they
+// cannot overwrite what a newer flight stored. nil for any other context.
+func flightAbandoned(ctx context.Context) error {
+	if ctx.Value(flightKey{}) == nil {
+		return nil
+	}
+	return ctx.Err()
 }

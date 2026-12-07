@@ -87,7 +87,7 @@ func TestOAuthCredentialPOSTsRefuseRedirects(t *testing.T) {
 				Metadata:          &OAuthAuthorizationServerMetadata{Issuer: as, TokenEndpoint: as + "/token"},
 				ClientInformation: OAuthClientInformation{ClientID: "client", ClientSecret: secret},
 				RefreshToken:      refresh,
-				HTTPClient:        &http.Client{},
+				HTTPClient:        client,
 			})
 			return err
 		}},
