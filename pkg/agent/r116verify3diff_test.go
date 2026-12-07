@@ -49,7 +49,7 @@ func r116v3ApprovalKinds() []struct {
 		{"fn-deny", deny},
 		{"fn-allow", allow},
 		{"typed-nil-generic", types.GenericToolApprovalFunc(nil)},
-		{"typed-nil-legacy", types.ToolApprovalFunc(nil)}, //nolint:staticcheck
+		{"typed-nil-legacy", types.ToolApprovalFunc(nil)}, //nolint:staticcheck // testing deprecated ToolApprovalFunc compatibility
 		{"typed-nil-literal", (func(types.ToolApprovalOptions) types.ToolApprovalResult)(nil)},
 		{"shadow-deny-enforce", policy.Shadow(deny, policy.ShadowOptions{Enforce: true})},
 		{"string-approved", "approved"},

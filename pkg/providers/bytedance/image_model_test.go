@@ -22,7 +22,7 @@ func newImageTestServer(t *testing.T, responseBody string) (*httptest.Server, *m
 		if r.URL.Path != "/api/v3/images/generations" {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
-		_ = json.NewDecoder(r.Body).Decode(&capturedBody) //nolint:errcheck
+		_ = json.NewDecoder(r.Body).Decode(&capturedBody)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(responseBody))
 	}))

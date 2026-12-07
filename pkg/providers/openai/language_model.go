@@ -204,7 +204,7 @@ func (m *LanguageModel) ConvertResponse(ctx context.Context, body []byte, provid
 		return nil, typed
 	}
 	var rawResponse interface{}
-	_ = jsonexact.Unmarshal(body, &rawResponse) //nolint:errcheck // validated above
+	_ = jsonexact.Unmarshal(body, &rawResponse)
 	result, err := m.convertGenerateResponse(ctx, response, body, rawResponse, providerOptions)
 	if err != nil {
 		return nil, err
@@ -1085,7 +1085,7 @@ func (m *LanguageModel) convertResponse(response openAIResponse) *types.Generate
 			result.ToolCalls = make([]types.ToolCall, len(choice.Message.ToolCalls))
 			for i, tc := range choice.Message.ToolCalls {
 				var args map[string]interface{}
-				_ = jsonexact.Unmarshal([]byte(tc.Function.Arguments), &args) //nolint:errcheck
+				_ = jsonexact.Unmarshal([]byte(tc.Function.Arguments), &args)
 
 				id := tc.ID
 				if id == "" {
@@ -1876,7 +1876,7 @@ func (s *openAIStream) Next() (*provider.StreamChunk, error) {
 		// annotations ends the peek for an error frame.
 		for _, c := range chunkData.Choices {
 			var text string
-			_ = json.Unmarshal(c.Delta.Content, &text) //nolint:errcheck // null / non-string content is not output
+			_ = json.Unmarshal(c.Delta.Content, &text)
 			if text != "" || chatRefusalText(c.Delta.Refusal) != "" || len(c.Delta.ToolCalls) > 0 || len(c.Delta.Annotations) > 0 {
 				s.outputStarted = true
 				break

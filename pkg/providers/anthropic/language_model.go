@@ -606,7 +606,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 		case "thinking":
 			// TS: providerMetadata.anthropic.signature; Signature stays for
 			// existing Go callers.
-			sigMeta, _ := json.Marshal(map[string]interface{}{ //nolint:errcheck // string map always marshals
+			sigMeta, _ := json.Marshal(map[string]interface{}{
 				"anthropic": map[string]interface{}{"signature": content.Signature},
 			})
 			byBlock[blockIdx] = append(byBlock[blockIdx], types.ReasoningContent{
@@ -616,7 +616,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 			})
 		case "redacted_thinking":
 			// Redacted blocks have no visible text — only the opaque data blob.
-			redactedMeta, _ := json.Marshal(map[string]interface{}{ //nolint:errcheck // string map always marshals
+			redactedMeta, _ := json.Marshal(map[string]interface{}{
 				"anthropic": map[string]interface{}{"redactedData": content.Data},
 			})
 			byBlock[blockIdx] = append(byBlock[blockIdx], types.ReasoningContent{

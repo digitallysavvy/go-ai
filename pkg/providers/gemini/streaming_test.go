@@ -140,7 +140,7 @@ func TestStream_ThoughtPartsEmitReasoning(t *testing.T) {
 	})
 
 	s := newTestStream(sseStream(thoughtEvent, textEvent))
-	defer s.Close() //nolint:errcheck //nolint:errcheck
+	defer s.Close() //nolint:errcheck
 
 	var chunks []*provider.StreamChunk
 	for {
@@ -254,7 +254,7 @@ func TestStream_FinishReasonEmittedAfterText(t *testing.T) {
 	})
 
 	s := newTestStream(sseStream(event))
-	defer s.Close() //nolint:errcheck //nolint:errcheck
+	defer s.Close() //nolint:errcheck
 
 	var chunks []*provider.StreamChunk
 	for {

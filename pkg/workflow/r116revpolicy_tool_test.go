@@ -42,7 +42,7 @@ func r116rpToolSpellings() []r116rpToolSpelling {
 		return types.ToolApprovalResult{Status: "denied"}
 	}), r116rpErr)
 	add("typed-nil-needs", types.ToolNeedsApprovalFunc(nil), r116rpDenied)
-	add("typed-nil-legacy", types.NeedsApprovalFunc(nil), r116rpDenied) //nolint:staticcheck
+	add("typed-nil-legacy", types.NeedsApprovalFunc(nil), r116rpDenied) //nolint:staticcheck // testing deprecated NeedsApprovalFunc compatibility
 	add("typed-nil-literal", (r116rpNeedsFn)(nil), r116rpErr)
 	add("typed-nil-literal-unnamed", (func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool)(nil), r116rpDenied)
 	add("typed-nil-legacy-unnamed", (func(context.Context, map[string]interface{}) bool)(nil), r116rpDenied)
@@ -64,7 +64,7 @@ func r116rpToolSpellings() []r116rpToolSpelling {
 		add("needs-literal"+p, fn, want)
 		add("needs-named"+p, types.ToolNeedsApprovalFunc(fn), want)
 		add("legacy-literal"+p, leg, want)
-		add("legacy-named"+p, types.NeedsApprovalFunc(leg), want) //nolint:staticcheck
+		add("legacy-named"+p, types.NeedsApprovalFunc(leg), want) //nolint:staticcheck // testing deprecated NeedsApprovalFunc compatibility
 	}
 	add("panic-named", types.ToolNeedsApprovalFunc(func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool { panic("x") }), r116rpDenied)
 	add("panic-literal", func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool { panic("x") }, r116rpDenied)

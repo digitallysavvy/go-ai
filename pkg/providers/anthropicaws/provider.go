@@ -75,7 +75,7 @@ func New(cfg Config) (*Provider, error) {
 	if cfg.BaseURL == "" && !providerutils.IsValidHostnamePart(region) {
 		return nil, providererrors.NewArgumentError(
 			"region",
-			"Invalid AWS region. Expected a single DNS label (letters, digits, and hyphens). Use `baseURL` for custom endpoints.", //nolint:staticcheck // matches TS SDK's exact error text
+			"Invalid AWS region. Expected a single DNS label (letters, digits, and hyphens). Use `baseURL` for custom endpoints.",
 			nil,
 		)
 	}

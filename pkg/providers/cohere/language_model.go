@@ -836,12 +836,12 @@ func (s *cohereV2Stream) Next() (*provider.StreamChunk, error) {
 			Type  string          `json:"type"`
 			Delta json.RawMessage `json:"delta"`
 		}
-		_ = jsonexact.Unmarshal([]byte(event.Data), &ev) //nolint:errcheck // validated above
+		_ = jsonexact.Unmarshal([]byte(event.Data), &ev)
 		var indexed struct {
 			Index float64 `json:"index"`
 		}
 		// A number on every member that reads it (validated above).
-		_ = jsonexact.Unmarshal([]byte(event.Data), &indexed) //nolint:errcheck // see above
+		_ = jsonexact.Unmarshal([]byte(event.Data), &indexed)
 		index := indexed.Index
 
 		switch ev.Type {

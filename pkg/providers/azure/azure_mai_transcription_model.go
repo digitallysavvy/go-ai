@@ -308,7 +308,7 @@ func (s *azureMaiTranscriptionStream) run(cfg azureMaiTranscriptionStreamConfig)
 					// after the commit) is an abnormal end, as TS onClose
 					// reports it, with " (code N: reason)"
 					// (azure-mai-transcription-model.ts:349-355).
-					fail(errors.New("Azure MAI transcription connection closed before the transcript completed" + closeInfo.Suffix())) //nolint:staticcheck // leading proper noun (provider/brand name), not a capitalization issue
+					fail(errors.New("Azure MAI transcription connection closed before the transcript completed" + closeInfo.Suffix()))
 					return
 				}
 				fail(errors.New("Azure MAI transcription WebSocket error")) //nolint:staticcheck // leading proper noun (provider/brand name), not a capitalization issue

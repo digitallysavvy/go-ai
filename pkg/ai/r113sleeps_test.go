@@ -63,7 +63,7 @@ func TestR113sleepsPlainStreamTextUIAbortEndsWithAbort(t *testing.T) {
 			var ch <-chan UIMessageChunk
 			var errc <-chan error
 			if form == "method" {
-				ch, errc = r.ToUIMessageStream(context.Background()) //nolint:staticcheck // the deprecated form must agree
+				ch, errc = r.ToUIMessageStream(context.Background())
 			} else {
 				ch, errc = ToUIMessageStream(context.Background(), r.Stream())
 			}

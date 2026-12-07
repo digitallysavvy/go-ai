@@ -15,7 +15,7 @@ func TestR112GradSpeechTranslationFactories(t *testing.T) {
 	p := New(Config{APIKey: "test-key", BaseURL: server.ts.URL})
 	for name, factory := range map[string]func(string) (provider.SpeechTranslationModel, error){
 		"SpeechTranslation": p.SpeechTranslation,
-		"Translation":       p.Translation, //nolint:staticcheck // deprecated factory must keep working
+		"Translation":       p.Translation,
 	} {
 		m, err := factory("gpt-realtime-translate")
 		if err != nil {

@@ -61,7 +61,7 @@ func TestGuardVerifyFaultValue(t *testing.T) {
 	if v, ok := f.Value.(*runtime.PanicNilError); !ok || v == nil {
 		t.Fatalf("panic(nil): Value %T", f.Value)
 	}
-	if g := CallIsolated(nil, "x", func() { runtime.Goexit() }, nil); g == nil || g.Kind != Goexit || g.Value != nil || g.ValueIs(nil) { //nolint:staticcheck
+	if g := CallIsolated(nil, "x", func() { runtime.Goexit() }, nil); g == nil || g.Kind != Goexit || g.Value != nil || g.ValueIs(nil) { //nolint:staticcheck // intentionally testing nil context handling
 		t.Fatalf("goexit: %v", g)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

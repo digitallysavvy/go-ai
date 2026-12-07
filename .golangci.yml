@@ -5,6 +5,15 @@ version: "2"
 linters:
   # The standard set: errcheck, govet, ineffassign, staticcheck, unused.
   default: standard
+  enable:
+    - nolintlint
+  settings:
+    nolintlint:
+      allow-unused: false
+      require-specific: true
+      require-explanation: true
+      allow-no-explanation:
+        - errcheck
 
 run:
   timeout: 10m

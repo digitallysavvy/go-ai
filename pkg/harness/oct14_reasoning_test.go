@@ -30,10 +30,10 @@ func TestRunPrompt_ReasoningAccessorsExposeFinalStep(t *testing.T) {
 	if len(steps) != 2 || steps[0].ReasoningText != "First thought." || steps[1].ReasoningText != "Final thought." {
 		t.Fatalf("steps reasoning = %+v", steps)
 	}
-	if got := r.ReasoningText(); got != "Final thought." { //nolint:staticcheck
+	if got := r.ReasoningText(); got != "Final thought." { //nolint:staticcheck // testing deprecated reasoning compatibility methods
 		t.Fatalf("ReasoningText = %q, want final step's", got)
 	}
-	rs := r.Reasoning() //nolint:staticcheck
+	rs := r.Reasoning() //nolint:staticcheck // testing deprecated reasoning compatibility methods
 	if len(rs) != 1 || rs[0].Text != "Final thought." {
 		t.Fatalf("Reasoning = %+v", rs)
 	}
@@ -57,7 +57,7 @@ func TestRunPrompt_ReasoningAccessorsEmptyWithoutReasoning(t *testing.T) {
 		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
 	})
 	drainRunPrompt(t, out)
-	if len(out.Result.Reasoning()) != 0 || out.Result.ReasoningText() != "" { //nolint:staticcheck
+	if len(out.Result.Reasoning()) != 0 || out.Result.ReasoningText() != "" { //nolint:staticcheck // testing deprecated reasoning compatibility methods
 		t.Fatalf("expected empty reasoning accessors")
 	}
 }

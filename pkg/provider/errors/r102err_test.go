@@ -55,7 +55,7 @@ func TestR102errIsRateLimitErrorReportsStatus429(t *testing.T) {
 	if errors.IsRateLimitError(nil) || errors.IsRateLimitError(stderrors.New("429")) {
 		t.Fatal("nil and plain errors are not rate limit errors")
 	}
-	if !errors.IsRateLimitError(&errors.RateLimitError{Provider: "x"}) { //nolint:staticcheck // deprecated type still recognised
+	if !errors.IsRateLimitError(&errors.RateLimitError{Provider: "x"}) {
 		t.Fatal("RateLimitError must still be recognised")
 	}
 }

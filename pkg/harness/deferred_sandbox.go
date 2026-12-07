@@ -255,7 +255,7 @@ func (s *deferredNetworkSandboxSession) GetPortEndpoint(ctx context.Context, opt
 	return s.original.GetPortEndpoint(ctx, opts)
 }
 func (s *deferredNetworkSandboxSession) GetPortURL(ctx context.Context, opts PortEndpointOptions) (string, error) {
-	return s.original.GetPortURL(ctx, opts) //nolint:staticcheck // forwards the deprecated method for callers that still use it
+	return s.original.GetPortURL(ctx, opts)
 }
 func (s *deferredNetworkSandboxSession) Stop(ctx context.Context) error { return s.original.Stop(ctx) }
 func (s *deferredNetworkSandboxSession) Destroy(ctx context.Context) error {

@@ -54,7 +54,7 @@ func TextEditor20250124() types.Tool { return anthropictools.TextEditor20250124(
 
 // TextEditor20250429 re-exports anthropictools.TextEditor20250429 for source
 // compatibility; it is deprecated upstream in favor of TextEditor20250728.
-func TextEditor20250429() types.Tool { return anthropictools.TextEditor20250429() } //nolint:staticcheck
+func TextEditor20250429() types.Tool { return anthropictools.TextEditor20250429() } //nolint:staticcheck // re-exporting deprecated tool alias for compatibility
 
 func TextEditor20250728(args TextEditor20250728Args) types.Tool {
 	return anthropictools.TextEditor20250728(args)

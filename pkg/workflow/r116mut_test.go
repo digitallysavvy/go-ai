@@ -92,7 +92,7 @@ func TestR116mutWorkflowApprovalValueGivesCallbackMessages(t *testing.T) {
 			return f(types.ToolApprovalOptions{ToolCall: call, Messages: r116mutHistory()})
 		case types.SingleToolApprovalFunc:
 			return f(nil, types.SingleToolApprovalOptions{ToolCallID: "call-1", Messages: r116mutHistory()})
-		case types.ToolApprovalFunc: //nolint:staticcheck
+		case types.ToolApprovalFunc: //nolint:staticcheck // testing deprecated ToolApprovalFunc compatibility
 			return f(call, nil, r116mutHistory(), nil, nil)
 		}
 		t.Fatalf("not wrapped to a named function type: %T", v)
@@ -103,7 +103,7 @@ func TestR116mutWorkflowApprovalValueGivesCallbackMessages(t *testing.T) {
 		"literal generic": generic,
 		"named single":    types.SingleToolApprovalFunc(single),
 		"literal single":  single,
-		"named legacy":    types.ToolApprovalFunc(legacy), //nolint:staticcheck
+		"named legacy":    types.ToolApprovalFunc(legacy), //nolint:staticcheck // testing deprecated ToolApprovalFunc compatibility
 		"literal legacy":  legacy,
 	}
 	for name, form := range forms {

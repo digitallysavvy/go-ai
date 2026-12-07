@@ -70,10 +70,10 @@ func r116v3Values() [][2]any {
 		{"lit-approved", func(types.ToolApprovalOptions) types.ToolApprovalResult {
 			return types.ToolApprovalResult{Status: "approved"}
 		}},
-		{"legacy-denied", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck
+		{"legacy-denied", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck // testing deprecated ToolApprovalFunc compatibility
 			return types.ToolApprovalResult{Status: "denied"}
 		})},
-		{"legacy-approved", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck
+		{"legacy-approved", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck // testing deprecated ToolApprovalFunc compatibility
 			return types.ToolApprovalResult{Status: "approved"}
 		})},
 		{"single-denied", types.SingleToolApprovalFunc(func(map[string]interface{}, types.SingleToolApprovalOptions) types.ToolApprovalResult {
@@ -124,7 +124,7 @@ func r116v3Resolve(cfg any, args types.ToolApprovalOptions) (out string) {
 		return string(v(args).Status)
 	case types.SingleToolApprovalFunc:
 		return string(v(args.ToolCall.Arguments, types.SingleToolApprovalOptions{}).Status)
-	case types.ToolApprovalFunc: //nolint:staticcheck
+	case types.ToolApprovalFunc: //nolint:staticcheck // testing deprecated ToolApprovalFunc compatibility
 		return string(v(args.ToolCall, nil, nil, nil, nil).Status)
 	}
 	return fmt.Sprintf("ERR(%T)", val)

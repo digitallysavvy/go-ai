@@ -46,7 +46,7 @@ func TestR63GenerateTextEndEventHasTheFinalStepResponseHeaders(t *testing.T) {
 	if fmt.Sprint(ev.ResponseHeaders) != fmt.Sprint(want) {
 		t.Errorf("end event ResponseHeaders = %v, want %v", ev.ResponseHeaders, want)
 	}
-	if fmt.Sprint(res.ResponseHeaders) != fmt.Sprint(want) { //nolint:staticcheck // deprecated field still filled
-		t.Errorf("result ResponseHeaders = %v, want %v", res.ResponseHeaders, want) //nolint:staticcheck // deprecated field still filled
+	if fmt.Sprint(res.ResponseHeaders) != fmt.Sprint(want) {
+		t.Errorf("result ResponseHeaders = %v, want %v", res.ResponseHeaders, want)
 	}
 }

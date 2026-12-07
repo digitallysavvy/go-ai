@@ -158,12 +158,12 @@ func TestCanonicalEventAliases_Embed_Rerank_Object(t *testing.T) {
 	// Each explicit interface-typed declaration here IS the check (that the
 	// concrete type satisfies the aliased interface); inferring the type
 	// from the right-hand side instead would silently defeat it.
-	var _ EmbedStartEvent = EmbedOnStartEvent{}                   //nolint:staticcheck
-	var _ EmbedEndEvent = EmbedOnFinishEvent{}                    //nolint:staticcheck
-	var _ RerankStartEvent = RerankOnStartEvent{}                 //nolint:staticcheck
-	var _ RerankEndEvent = RerankOnFinishEvent{}                  //nolint:staticcheck
-	var _ GenerateObjectStartEvent = ObjectOnStartEvent{}         //nolint:staticcheck
-	var _ GenerateObjectStepStartEvent = ObjectOnStepStartEvent{} //nolint:staticcheck
-	var _ GenerateObjectStepEndEvent = ObjectOnStepFinishEvent{}  //nolint:staticcheck
-	var _ GenerateObjectEndEvent = ObjectOnFinishEvent{}          //nolint:staticcheck
+	var _ EmbedStartEvent = EmbedOnStartEvent{}                   //nolint:staticcheck // verifying deprecated alias compatibility
+	var _ EmbedEndEvent = EmbedOnFinishEvent{}                    //nolint:staticcheck // verifying deprecated alias compatibility
+	var _ RerankStartEvent = RerankOnStartEvent{}                 //nolint:staticcheck // verifying deprecated alias compatibility
+	var _ RerankEndEvent = RerankOnFinishEvent{}                  //nolint:staticcheck // verifying deprecated alias compatibility
+	var _ GenerateObjectStartEvent = ObjectOnStartEvent{}         //nolint:staticcheck // verifying deprecated alias compatibility
+	var _ GenerateObjectStepStartEvent = ObjectOnStepStartEvent{} //nolint:staticcheck // verifying deprecated alias compatibility
+	var _ GenerateObjectStepEndEvent = ObjectOnStepFinishEvent{}  //nolint:staticcheck // verifying deprecated alias compatibility
+	var _ GenerateObjectEndEvent = ObjectOnFinishEvent{}          //nolint:staticcheck // verifying deprecated alias compatibility
 }

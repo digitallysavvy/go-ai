@@ -881,7 +881,6 @@ func TestRunHarnessAgentSlice_MapsReadyForNextStepToTimedOut(t *testing.T) {
 	writer := &collectingWriter{}
 
 	state := CreateHarnessWorkflowState(HarnessWorkflowInput{Prompt: harness.TextPrompt("hi"), SessionID: "ses_1"})
-	//nolint:staticcheck // exercising the deprecated wrapper deliberately
 	next, err := RunHarnessAgentSlice(context.Background(), RunHarnessAgentSliceOptions{
 		Agent: a, State: state, SliceTimeoutSeconds: 0.05, Writable: writer,
 	})

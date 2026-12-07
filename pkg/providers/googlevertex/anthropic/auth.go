@@ -179,7 +179,7 @@ func (p *GoogleVertexAnthropicProvider) tokenSource(ctx context.Context) (oauth2
 		// be passing today, e.g. authorized_user) that needs a deliberate
 		// product decision rather than a blind lint fix, so this is
 		// intentionally left as-is for now.
-		creds, err := google.CredentialsFromJSON(ctx, p.options.CredentialsJSON, defaultCloudPlatformAuth) //nolint:staticcheck
+		creds, err := google.CredentialsFromJSON(ctx, p.options.CredentialsJSON, defaultCloudPlatformAuth) //nolint:staticcheck // deprecated oauth2 helper kept until replacement lands
 		if err != nil {
 			return nil, fmt.Errorf("failed to load Google credentials JSON: %w", err)
 		}
@@ -192,7 +192,7 @@ func (p *GoogleVertexAnthropicProvider) tokenSource(ctx context.Context) (oauth2
 		}
 		// See the CredentialsJSON branch above for why this deprecated call
 		// is intentionally not narrowed to a specific credential type.
-		creds, err := google.CredentialsFromJSON(ctx, data, defaultCloudPlatformAuth) //nolint:staticcheck
+		creds, err := google.CredentialsFromJSON(ctx, data, defaultCloudPlatformAuth) //nolint:staticcheck // deprecated oauth2 helper kept until replacement lands
 		if err != nil {
 			return nil, fmt.Errorf("failed to load Google credentials file: %w", err)
 		}

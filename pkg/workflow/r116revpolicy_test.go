@@ -112,7 +112,7 @@ func r116rpEntries(s types.ToolApprovalStatus) []r116rpEntry {
 		{"single-literal", single, true, true},
 		{"single-named", types.SingleToolApprovalFunc(single), true, true},
 		{"legacy-literal", legacy, true, true},
-		{"legacy-named", types.ToolApprovalFunc(legacy), true, true}, //nolint:staticcheck
+		{"legacy-named", types.ToolApprovalFunc(legacy), true, true}, //nolint:staticcheck // testing deprecated ToolApprovalFunc compatibility
 		{"user-named-func", r116rpMyGeneric(gen), false, false},
 		{"gen-ptr", func() any { g := types.GenericToolApprovalFunc(gen); return &g }(), false, false},
 		{"method-value", (&r116rpRecv{s}).Method, true, true},
@@ -162,7 +162,7 @@ func r116rpSpellings() []r116rpSpelling {
 	add("typed-nil-map-value", map[string]types.ToolApprovalValue(nil), r116rpNA, true, true)
 	add("empty-map-any", map[string]interface{}{}, r116rpNA, true, true)
 	add("typed-nil-gen", types.GenericToolApprovalFunc(nil), r116rpDenied, true, true)
-	add("typed-nil-legacy", types.ToolApprovalFunc(nil), r116rpDenied, true, true) //nolint:staticcheck
+	add("typed-nil-legacy", types.ToolApprovalFunc(nil), r116rpDenied, true, true) //nolint:staticcheck // testing deprecated ToolApprovalFunc compatibility
 	add("typed-nil-literal", (func(types.ToolApprovalOptions) types.ToolApprovalResult)(nil), r116rpDenied, true, true)
 	add("absent-entry", map[string]interface{}{"other": "denied"}, r116rpNA, true, true)
 	add("absent-entry-typed", map[string]types.GenericToolApprovalFunc{"other": func(types.ToolApprovalOptions) types.ToolApprovalResult {
@@ -190,7 +190,7 @@ func r116rpSpellings() []r116rpSpelling {
 		add("gen-type-r116rpGen"+p, r116rpGen(gen), r116rpDenied, false, false)
 		add("user-named-func"+p, r116rpMyGeneric(gen), r116rpDenied, false, false)
 		add("legacy-literal"+p, legacy, in, true, true)
-		add("legacy-named"+p, types.ToolApprovalFunc(legacy), in, true, true) //nolint:staticcheck
+		add("legacy-named"+p, types.ToolApprovalFunc(legacy), in, true, true) //nolint:staticcheck // testing deprecated ToolApprovalFunc compatibility
 		add("method-value"+p, (&r116rpRecv{s}).Method, in, true, true)
 		add("method-expr"+p, (*r116rpRecv).WrongSig, r116rpDenied, false, false)
 		add("closure-single"+p, func(map[string]interface{}, types.SingleToolApprovalOptions) types.ToolApprovalResult { return res }, r116rpDenied, false, false)

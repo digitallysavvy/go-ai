@@ -24,7 +24,7 @@ func scalar(v interface{}) string {
 	if b, err := jsonstr.Marshal(v); err == nil {
 		return string(b)
 	}
-	b, _ := jsonstr.StdMarshalRecovering(v) //nolint:errcheck // fallback for unencodable values
+	b, _ := jsonstr.StdMarshalRecovering(v)
 	return string(b)
 }
 

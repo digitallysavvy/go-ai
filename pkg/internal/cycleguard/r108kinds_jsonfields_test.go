@@ -41,7 +41,7 @@ type (
 	R108kE6 struct {
 		A string `json:"-,"` //nolint:staticcheck // malformed or unusual tag on purpose
 		B string `json:"-"`
-		C string `json:"c d"`  //nolint:staticcheck // malformed or unusual tag on purpose
+		C string `json:"c d"`
 		D string `json:"x\"y"` //nolint:staticcheck // malformed or unusual tag on purpose
 		E string `json:",omitempty"`
 		F string `json:"é"`
@@ -51,8 +51,8 @@ type (
 		G       string
 	}
 	R108kE8 struct {
-		R108kE1 `json:"bad tag!"` //nolint:staticcheck // malformed or unusual tag on purpose
-		H       string            `json:"c"`
+		R108kE1 `json:"bad tag!"`
+		H       string `json:"c"`
 	}
 )
 

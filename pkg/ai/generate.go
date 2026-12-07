@@ -3266,7 +3266,7 @@ func executeTools(ctx context.Context, toolCalls []types.ToolCall, availableTool
 					Output:     toolResult,
 					// Result is a deprecated alias of Output, kept for
 					// ToModelOutput implementations still reading it.
-					Result: toolResult, //nolint:staticcheck
+					Result: toolResult, //nolint:staticcheck // populating deprecated Result alias
 					ToolCall: &types.ToolCall{
 						ID:                  call.ID,
 						ToolName:            call.ToolName,

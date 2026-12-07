@@ -152,7 +152,7 @@ func marshalLooseUnguarded(base interface{}, extra map[string]interface{}, keepN
 	buf.Write(body)
 	needComma := len(bytes.TrimSpace(body)) > 1
 	for _, k := range keys {
-		kb, _ := jsonstr.Marshal(k) //nolint:errcheck // strings always encode
+		kb, _ := jsonstr.Marshal(k)
 		if needComma {
 			buf.WriteByte(',')
 		}

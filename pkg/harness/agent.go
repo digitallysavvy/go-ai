@@ -969,7 +969,7 @@ func (a *Agent) ExecuteWithMessages(ctx context.Context, messages []types.Messag
 		// streamResultToGenerateResult sets Usage and its deprecated alias
 		// TotalUsage to the same turn total (across all steps, or the
 		// bridge's own total when it reports one).
-		Usage:    result.TotalUsage, //nolint:staticcheck
+		Usage:    result.TotalUsage, //nolint:staticcheck // populating deprecated compatibility field
 		Warnings: result.Warnings,
 	}, nil
 }
@@ -992,8 +992,8 @@ func streamResultToGenerateResult(r *ai.StreamTextResult) *ai.GenerateTextResult
 		// FinalStep.Reasoning/FinalStep.ReasoningText, set here for callers
 		// still reading the old top-level fields (mirrors generate.go's own
 		// GenerateTextResult population).
-		Reasoning:          finalStep.Reasoning,     //nolint:staticcheck
-		ReasoningText:      finalStep.ReasoningText, //nolint:staticcheck
+		Reasoning:          finalStep.Reasoning,     //nolint:staticcheck // populating deprecated compatibility field
+		ReasoningText:      finalStep.ReasoningText, //nolint:staticcheck // populating deprecated compatibility field
 		ToolCalls:          r.ToolCalls(),
 		StaticToolCalls:    r.StaticToolCalls(),
 		DynamicToolCalls:   r.DynamicToolCalls(),
@@ -1007,11 +1007,11 @@ func streamResultToGenerateResult(r *ai.StreamTextResult) *ai.GenerateTextResult
 		// the total across all steps (the bridge's own total when it reports
 		// one), and `totalUsage` is its deprecated alias.
 		Usage:            r.Usage(),
-		TotalUsage:       r.Usage(), //nolint:staticcheck
+		TotalUsage:       r.Usage(), //nolint:staticcheck // populating deprecated compatibility field
 		RawFinishReason:  finalStep.RawFinishReason,
 		Request:          finalStep.Request,          //nolint:staticcheck // mirrors TS HarnessGenerateTextResult.request
 		Response:         finalStep.Response,         //nolint:staticcheck // mirrors TS HarnessGenerateTextResult.response
-		ProviderMetadata: finalStep.ProviderMetadata, //nolint:staticcheck
+		ProviderMetadata: finalStep.ProviderMetadata, //nolint:staticcheck // populating deprecated compatibility field
 		Warnings:         r.Warnings(),
 		Sources:          r.Sources(),
 		Files:            r.Files(),

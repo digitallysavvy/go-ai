@@ -318,10 +318,10 @@ func TestGenerateTextAggregatesFilesSourcesWarningsAcrossSteps(t *testing.T) {
 		t.Fatal("OnFinish did not receive result")
 	}
 	// Verifies the deprecated TotalUsage field still mirrors Usage.
-	if finishResult.TotalUsage.InputTokens != finishResult.Usage.InputTokens || //nolint:staticcheck
-		finishResult.TotalUsage.OutputTokens != finishResult.Usage.OutputTokens || //nolint:staticcheck
-		finishResult.TotalUsage.TotalTokens != finishResult.Usage.TotalTokens { //nolint:staticcheck
-		t.Fatalf("OnFinish TotalUsage = %+v, want %+v", finishResult.TotalUsage, finishResult.Usage) //nolint:staticcheck
+	if finishResult.TotalUsage.InputTokens != finishResult.Usage.InputTokens ||
+		finishResult.TotalUsage.OutputTokens != finishResult.Usage.OutputTokens ||
+		finishResult.TotalUsage.TotalTokens != finishResult.Usage.TotalTokens {
+		t.Fatalf("OnFinish TotalUsage = %+v, want %+v", finishResult.TotalUsage, finishResult.Usage)
 	}
 	if finishResult.FinalStep.StepNumber != result.FinalStep.StepNumber {
 		t.Fatalf("OnFinish FinalStep = %+v, want %+v", finishResult.FinalStep, result.FinalStep)

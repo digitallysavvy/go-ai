@@ -430,7 +430,7 @@ func TestStepEndStableFieldWinsOverDeprecated(t *testing.T) {
 		{"GenerateText", func(t *testing.T, r *recorder) {
 			_, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 				Model: textModel("hi"), Prompt: "p",
-				OnStepEndEvent: r.event("stable"), OnStepFinishEvent: r.event("deprecated"), //nolint:staticcheck // SA1019: the deprecated twin is under test
+				OnStepEndEvent: r.event("stable"), OnStepFinishEvent: r.event("deprecated"),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -439,7 +439,7 @@ func TestStepEndStableFieldWinsOverDeprecated(t *testing.T) {
 		{"StreamText", func(t *testing.T, r *recorder) {
 			res, err := ai.StreamText(ctx, ai.StreamTextOptions{
 				Model: textModel("hi"), Prompt: "p",
-				OnStepEndEvent: r.event("stable"), OnStepFinishEvent: r.event("deprecated"), //nolint:staticcheck // SA1019: the deprecated twin is under test
+				OnStepEndEvent: r.event("stable"), OnStepFinishEvent: r.event("deprecated"),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -508,7 +508,7 @@ func TestStepEndDeprecatedFieldStillRunsAlone(t *testing.T) {
 	t.Parallel()
 	r := &recorder{}
 	_, err := ai.GenerateText(context.Background(), ai.GenerateTextOptions{
-		Model: textModel("hi"), Prompt: "p", OnStepFinishEvent: r.event("deprecated"), //nolint:staticcheck // SA1019: the deprecated twin is under test
+		Model: textModel("hi"), Prompt: "p", OnStepFinishEvent: r.event("deprecated"),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -27,7 +27,7 @@ func TestR120closeoutApprovalSitesFailClosed(t *testing.T) {
 	faults := []fault{
 		{"panic-string", func() { panic("r120 boom") }, false},
 		{"panic-error", func() { panic(errors.New("r120 boom")) }, false},
-		{"panic-nil", func() { panic(nil) }, false}, //nolint:govet
+		{"panic-nil", func() { panic(nil) }, false},
 		{"goexit", runtime.Goexit, true},
 	}
 	for _, pv := range panicvals.All() {
