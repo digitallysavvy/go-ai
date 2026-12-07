@@ -95,7 +95,7 @@ pkg/mcp.HTTPTransport	refreshCanceled,refreshCh,sseClosing,sseConnCancel,sseLife
 pkg/mcp.MCPClient	cancel,connLost,pending	pkg/mcp:TestR116SweepLifecycleMCPClient,pkg/mcp:TestR116SweepLifecycleMCPConnectFailures	12 + 4 cells; DEFECT FIXED: a panicking elicitation handler or OnError ended the process
 pkg/mcp.SSETransport	cancel,refreshCanceled,refreshCh	pkg/mcp:TestR116SweepLifecycleMCPSSE	5 cells
 pkg/mcp.StdioTransport	connected,writeSemCh	pkg/mcp:TestR116SweepLifecycle3StdioScan,pkg/mcp:TestR116SweepLifecycle3StdioOnErrorGoexit,pkg/mcp:TestR116SweepLifecycle2aStdioReceiveCtx	DEFECT FIXED: two Receive waiters, only one woken at Close / peer exit (hang)
-pkg/mcp.authFlight	done,finished,slotFree	skip:read: startFlight always releases the flight, also on panic or Goexit (errAuthFlowPanicked); waiters woken after the flight is cleared (TestTransportAuthFlowGoexitIsReleased)	
+pkg/mcp.authFlight	done,finished,slotFree,waiters	skip:read: startFlight always releases the flight, also on panic or Goexit (errAuthFlowPanicked); waiters woken after the flight is cleared (TestTransportAuthFlowGoexitIsReleased)	
 pkg/mcp.bgTracker	changed,running	pkg/mcp:TestR116SweepLifecycleMCPHTTP	Close waits for the tracker in every HTTP cell
 pkg/mcp.stdioRead	done	pkg/mcp:TestR116SweepLifecycle3StdioScan	one in-flight read shared by every Receive waiter; DEFECT FIXED with StdioTransport
 pkg/mcp.transportAuth	inflight	skip:read: see authFlight; a flight outliving Close ends by itself (TestTransportAuthFlightOutlivingCloseEndsByItself)	

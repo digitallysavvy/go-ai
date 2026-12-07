@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // gateProvider lets a test pause one provider callback.
@@ -662,4 +663,136 @@ func TestTransportAuthAbandonedFlightPanicIsReportedToOnError(t *testing.T) {
 			t.Fatalf("OnError got %v, want the callback's panic once", reported)
 		}
 	})
+}
+
+type secretPanicError struct{}
+
+func (secretPanicError) Error() string { panic("Error() panics SECRET-CALLER") }
+
+// faultValues are the faults of a provider callback the report rule is tested
+// with: panics of several values (one whose Error method panics too) and Goexit.
+func faultValues() map[string]func() {
+	return map[string]func(){
+		"string": func() { panic("boom-string") },
+		"error":  func() { panic(errors.New("boom-error")) },
+		"nil":    func() { panic(nil) },
+		"badErr": func() { panic(secretPanicError{}) },
+		"goexit": func() { runtime.Goexit() },
+		"struct": func() { panic(struct{ Token string }{"TOKEN-xyz"}) },
+	}
+}
+
+// joinRecovering is e.join for a caller that may see the starter's re-panic.
+func joinRecovering(e *authFlightEnv, ctx context.Context, out chan<- authFlightOutcome) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				out <- authFlightOutcome{"", errors.New("starter re-panicked")}
+			}
+		}()
+		r, err := e.ta.authorizeOnce(ctx, nil, "")
+		out <- authFlightOutcome{r, err}
+	}()
+}
+
+// A flight that ends in a fault reports it to OnError exactly once IF AND ONLY
+// IF no waiter received it: a waiter that left by ctx cancel (bound not passed)
+// does not; a waiter that is still there gets it as its error and OnError is not
+// called; two waiters, one cancelled and one present, give no report.
+func TestTransportAuthFaultOfAFlightIsReportedIffNoWaiterReceivedIt(t *testing.T) {
+	for name, fire := range faultValues() {
+		for _, mode := range []string{"waiter cancelled", "waiter present", "two waiters one cancelled"} {
+			t.Run(name+"/"+mode, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					e := newAuthFlightEnv()
+					close(e.gate)
+					g := newGateEnv(e)
+					g.blockSave = 1
+					g.onSave = func(context.Context) error { fire(); return nil }
+					var mu sync.Mutex
+					var reported []error
+					e.ta.withOnError(func(err error) {
+						mu.Lock()
+						reported = append(reported, err)
+						mu.Unlock()
+					})
+					ctxA, cancelA := context.WithCancel(t.Context())
+					defer cancelA()
+					a := make(chan authFlightOutcome, 1)
+					joinRecovering(e, ctxA, a)
+					synctest.Wait()
+					<-g.entered
+					var b chan authFlightOutcome
+					if mode == "two waiters one cancelled" {
+						b = make(chan authFlightOutcome, 1)
+						joinRecovering(e, t.Context(), b)
+						synctest.Wait()
+					}
+					if mode != "waiter present" {
+						cancelA()
+						synctest.Wait()
+						if got := <-a; !errors.Is(got.err, context.Canceled) {
+							t.Fatalf("the cancelled waiter = %q, %v", got.result, got.err)
+						}
+					}
+					close(g.release) // the callback faults now
+					synctest.Wait()
+					want := 1
+					switch mode {
+					case "waiter present":
+						want = 0
+						if got := <-a; got.err == nil {
+							t.Fatal("the waiter did not receive the fault")
+						}
+					case "two waiters one cancelled":
+						want = 0
+						if got := <-b; got.err == nil {
+							t.Fatal("the remaining waiter did not receive the fault")
+						}
+					}
+					mu.Lock()
+					defer mu.Unlock()
+					if len(reported) != want {
+						t.Fatalf("OnError got %d reports (%v), want %d", len(reported), reported, want)
+					}
+					for _, r := range reported {
+						// (the text of the caller's own panic value is part of the fault
+						// text, as everywhere else in the SDK)
+						if !strings.Contains(r.Error(), "OAuth") {
+							t.Fatalf("report text = %q", r.Error())
+						}
+					}
+				})
+			})
+		}
+	}
+}
+
+// The waiter that leaves at the same instant the fault is published: exactly one
+// of {the waiter got it, OnError got it}, in both orders.
+func TestTransportAuthWaiterLeavingAtThePublishInstant(t *testing.T) {
+	fault := &guard.Fault{What: "OAuth authorization", Kind: guard.Panic, Text: "x", Value: "x"}
+	newFlight := func() (*transportAuth, *authFlight, *int) {
+		reports := new(int)
+		a := newTransportAuth(newFakeOAuthProvider(), "https://x.example/mcp", nil)
+		f := &authFlight{a: a, done: make(chan struct{}), slotFree: make(chan struct{})}
+		f.waiters = 1
+		return a, f, reports
+	}
+	// the waiter leaves first, then the fault is published: reported once
+	a, f, _ := newFlight()
+	if a.leave(f) {
+		t.Fatal("a waiter leaving before the publish was counted as having the result")
+	}
+	if unseen := a.finishFlight(f, "", errAuthFlowPanicked, fault); !unseen {
+		t.Fatal("the fault reached nobody but was not reported")
+	}
+	// the fault is published first, then the waiter leaves: it has the result
+	a, f, _ = newFlight()
+	if unseen := a.finishFlight(f, "", errAuthFlowPanicked, fault); unseen {
+		t.Fatal("a waiter was present at the publish but the fault was also reported")
+	}
+	if !a.leave(f) {
+		t.Fatal("a waiter leaving after the publish was not given the result")
+	}
 }

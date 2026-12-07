@@ -137,7 +137,9 @@ func (p *flightProvider) ClientInformation(ctx context.Context) (*OAuthClientInf
 // flow skips that step exactly as the former p.(T) assertions did (TS parity: an
 // optional method); a capability that exists is wrapped and called and its
 // errors are returned; an interface not listed below is refused, never handed
-// raw to the flow. (The fail-open lint does not see generic assertions, so no
+// raw to the flow. The security-relevant optional capability is the state
+// provider: without it the callback's CSRF state is not validated (as in TS);
+// the others gate storage, reporting or validation hooks. (The fail-open lint does not see generic assertions, so no
 // failopen.tsv row can describe this site.)
 func providerCap[T any](p OAuthClientProvider) (T, bool) {
 	var zero T
