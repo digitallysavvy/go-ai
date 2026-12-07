@@ -977,7 +977,7 @@ func CatchMarshal(what string, fn func() ([]byte, error)) (b []byte, err error) 
 			if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
 				panic(r)
 			}
-			b, err = nil, fmt.Errorf("%s: %w: %s", what, ErrMarshalPanic, Sprint(r))
+			b, err = nil, fmt.Errorf("%s: %w: %s", what, ErrMarshalPanic, PanicText(r))
 		}
 	}()
 	return fn()

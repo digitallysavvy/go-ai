@@ -6,11 +6,14 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // MaxErrorText is the longest text ErrorText returns, in bytes (cut at a
-// character boundary).
-const MaxErrorText = 64 << 10
+// character boundary). It is cycleguard.MaxText, the bound of a recovered
+// panic's text as well (cycleguard.PanicText, Fault.Text).
+const MaxErrorText = cycleguard.MaxText
 
 // Inspect runs read(err) on a helper goroutine and returns its result. read is
 // where a site calls the methods of an error that came back from caller code

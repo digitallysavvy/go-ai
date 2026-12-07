@@ -48,7 +48,9 @@ func (k Kind) String() string {
 // Fault is what a guarded call reports. What is the site's name for the caller
 // code ("audio source", "Conn.Close"). For Kind Panic, Text is the panic value
 // printed by cycleguard.PanicText (safe against a value whose own text method
-// panics or calls Goexit; never a stack). For Kind Goexit, Text is empty. For
+// panics or calls Goexit; never a stack; at most MaxErrorText bytes, cut at a
+// character boundary with a "[Output truncated: N characters omitted.]" marker
+// inside that bound, so Error() of a Panic fault is bounded too). For Kind Goexit, Text is empty. For
 // Kind Canceled, Err is the context's cause and Unwrap returns it.
 //
 // For Kind Panic, Value is the value the code passed to panic (for panic(nil)
@@ -56,7 +58,9 @@ func (k Kind) String() string {
 // caller's own object: compare it by identity with ValueIs (a site that must
 // re-panic http.ErrAbortHandler asks f.ValueIs(http.ErrAbortHandler)) and never
 // call its methods outside a guard (its Error or String may panic or Goexit:
-// Text is the safe printing of it).
+// Text is the safe printing of it). Value stays reachable on purpose, so that a
+// site can errors.As it or compare it: the TEXT of a panic is bounded, the VALUE
+// is the caller's object and is not copied, cut or limited by the SDK.
 type Fault struct {
 	What  string
 	Kind  Kind
@@ -116,7 +120,7 @@ func (f *Fault) Error() string {
 		return f.What + " ended its goroutine (runtime.Goexit) without returning"
 	case Canceled:
 		if f.Err != nil {
-			return f.What + ": " + f.Err.Error()
+			return f.What + ": " + cycleguard.BoundText(f.Err.Error())
 		}
 		return f.What + ": canceled"
 	case Abandoned:
