@@ -76,6 +76,10 @@ type rlModule struct {
 	funcs     []rlFunc
 	dirs      map[string]bool     // directories holding production files
 	testFuncs map[string][]string // test function name -> files declaring it
+	// methods holds every method declaration with a body, by type key and
+	// method name (one entry per declaration: build-tag variants are all kept),
+	// with the same-receiver calls the next-recursion lint needs.
+	methods map[string]map[string][]*rlMethod
 }
 
 var (
@@ -123,6 +127,7 @@ func rlScan(root string) (*rlModule, error) {
 		types:     map[string]*rlType{},
 		dirs:      map[string]bool{},
 		testFuncs: map[string][]string{},
+		methods:   map[string]map[string][]*rlMethod{},
 	}
 	modPath, err := rlModulePath(root)
 	if err != nil {
@@ -214,6 +219,13 @@ func rlScan(root string) (*rlModule, error) {
 						continue
 					}
 					pendingMethods[dir+"."+recv] = append(pendingMethods[dir+"."+recv], d.Name.Name)
+					if meth := rlNewMethod(fset, rel, d); meth != nil {
+						tk := dir + "." + recv
+						if m.methods[tk] == nil {
+							m.methods[tk] = map[string][]*rlMethod{}
+						}
+						m.methods[tk][d.Name.Name] = append(m.methods[tk][d.Name.Name], meth)
+					}
 					fn.key = dir + "." + recv + "." + d.Name.Name
 				} else {
 					fn.key = dir + "." + d.Name.Name
