@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 )
 
 // --- TS ae13fcea03: the resource is always sent ---
@@ -322,3 +324,8 @@ func TestR88toolsFollowRedirectDropsAuthorizationAcrossOrigins(t *testing.T) {
 		t.Fatal("follow mode has no redirect policy")
 	}
 }
+
+// mcpFetchRedirectPolicy is the redirect policy MCPRedirectFollow installs on a
+// client without one: the shared cross-origin header rule plus net/http's 10
+// hops.
+var mcpFetchRedirectPolicy = internalhttp.WithFetchRedirects(&http.Client{}).CheckRedirect

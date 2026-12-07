@@ -1348,9 +1348,9 @@ func (c *MCPClient) receiveLoop() {
 			// Connection closed or error
 			if c.config.EnableLogging {
 				if fault != nil {
-					fmt.Printf("MCP receive error: %v\n", fault)
+					fmt.Printf("MCP receive error: %s\n", inboundLogText([]byte(fault.Error())))
 				} else {
-					fmt.Printf("MCP receive error: %v\n", err)
+					fmt.Printf("MCP receive error: %s\n", inboundLogText([]byte(err.Error())))
 				}
 			}
 			// The connection is lost first: OnError is the caller's code, and

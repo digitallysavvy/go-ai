@@ -43,8 +43,8 @@ func TestR91carryUnfollowed3xxIsHTTPStatusError(t *testing.T) {
 	}
 }
 
-// core3-08: undici httpRedirectFetch drops Authorization,
-// Proxy-Authorization and Cookie on a cross-origin hop (same host, other
+// core3-08: a cross-origin hop keeps only the fixed safelist (undici drops
+// just Authorization, Proxy-Authorization and Cookie) (same host, other
 // port here, which net/http alone treats as same-host).
 func TestR91carryCrossOriginRedirectDropsCredentialHeaders(t *testing.T) {
 	var seen http.Header
@@ -75,8 +75,8 @@ func TestR91carryCrossOriginRedirectDropsCredentialHeaders(t *testing.T) {
 			t.Fatalf("%s forwarded across origins: %q", h, seen.Get(h))
 		}
 	}
-	if seen.Get("X-Keep") != "1" {
-		t.Fatalf("other headers must be kept: %v", seen)
+	if seen.Get("X-Keep") != "" {
+		t.Fatalf("a header outside the safelist was forwarded across origins: %v", seen)
 	}
 }
 

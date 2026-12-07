@@ -780,27 +780,22 @@ func statusOK(code int) bool {
 }
 
 // WithFetchRedirects returns a shallow copy of client whose redirect policy
-// drops Authorization, Proxy-Authorization and Cookie once the redirect chain crosses an origin (scheme,
-// host and port), as fetch does (HTTP-redirect fetch: "if request's current
-// URL's origin is not same origin with locationURL's origin, remove
-// Authorization"). net/http alone compares only the host, so a redirect to
-// another port or scheme of the same host kept the credential. The client's
-// own CheckRedirect still runs afterwards (net/http's 10-hop limit when it
-// has none). The caller's client is not modified. Code that sends a
-// credentialed request with its own http.Client uses it the same way.
+// keeps only a fixed safelist of request headers (Accept, Accept-Encoding,
+// Accept-Language, User-Agent, and Content-Type when a body is resent) once the
+// redirect chain crosses an origin (scheme, host and port); see
+// fileutil.StripCrossOriginRequestHeaders. This is stricter than fetch, which
+// removes only Authorization (undici also Proxy-Authorization and Cookie) and
+// forwards a vendor key header such as X-Api-Key to the other origin: the SDK
+// never does. Same-origin redirects are unchanged. The client's own
+// CheckRedirect still runs afterwards (net/http's 10-hop limit when it has
+// none), so it can only be stricter. The caller's client is not modified. Code
+// that sends a credentialed request with its own http.Client uses it the same
+// way.
 func WithFetchRedirects(client *http.Client) *http.Client {
 	cp := *client
 	next := client.CheckRedirect
 	cp.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if redirectChainCrossesOrigin(req, via) {
-			// undici httpRedirectFetch (fetch/index.js 1351-1360) deletes
-			// authorization, proxy-authorization and cookie on a
-			// cross-origin hop; net/http keeps Proxy-Authorization always
-			// and Cookie for the same host on another port or scheme.
-			req.Header.Del("Authorization")
-			req.Header.Del("Proxy-Authorization")
-			req.Header.Del("Cookie")
-		}
+		fileutil.StripCrossOriginRequestHeaders(req, via)
 		if next != nil {
 			return next(req, via)
 		}
@@ -810,21 +805,6 @@ func WithFetchRedirects(client *http.Client) *http.Client {
 		return nil
 	}
 	return &cp
-}
-
-// redirectChainCrossesOrigin reports whether any hop of via followed by req
-// changed the origin. Fetch removes Authorization from the request on the
-// first cross-origin hop and never adds it back, while net/http copies the
-// first request's headers onto every hop, so every hop is checked.
-func redirectChainCrossesOrigin(req *http.Request, via []*http.Request) bool {
-	chain := append(append([]*http.Request{}, via...), req)
-	for i := 1; i < len(chain); i++ {
-		if chain[i].URL == nil || chain[i-1].URL == nil ||
-			!providerutils.IsSameOrigin(chain[i].URL.String(), chain[i-1].URL.String()) {
-			return true
-		}
-	}
-	return false
 }
 
 // DoStream performs an HTTP request that returns a streaming response

@@ -106,3 +106,14 @@ func TestInboundLogTextCutsOnARuneBoundary(t *testing.T) {
 		t.Fatal("the bounded inbound log text is not valid UTF-8 (cut inside a character)")
 	}
 }
+
+// The child's stderr is inbound text too: a long line is logged bounded.
+func TestTransport2StderrLogLineIsBounded(t *testing.T) {
+	got := stderrLogLine([]byte(strings.Repeat("E", 3*mcpMaxErrorBodyBytes)))
+	if !strings.HasPrefix(got, "MCP stderr: EEEE") || len(got) > mcpMaxErrorBodyBytes+200 || !strings.Contains(got, "truncated") {
+		t.Fatalf("stderr log line is %d bytes", len(got))
+	}
+	if got := stderrLogLine([]byte("boom")); got != "MCP stderr: boom" {
+		t.Fatalf("short line = %q", got)
+	}
+}

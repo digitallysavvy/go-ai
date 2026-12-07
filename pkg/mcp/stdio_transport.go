@@ -477,6 +477,10 @@ func (t *StdioTransport) IsConnected() bool {
 	return t.connected
 }
 
+// stderrLogLine is one stderr line of the child as EnableLogging prints it,
+// bounded like every other inbound log text.
+func stderrLogLine(line []byte) string { return "MCP stderr: " + inboundLogText(line) }
+
 // logStderr logs stderr output from the command
 func (t *StdioTransport) logStderr() {
 	scanner := bufio.NewScanner(t.stderr)
@@ -486,7 +490,7 @@ func (t *StdioTransport) logStderr() {
 	buf := make([]byte, 0, 64*1024)
 	scanner.Buffer(buf, 1024*1024)
 	for scanner.Scan() {
-		fmt.Printf("MCP stderr: %s\n", scanner.Text())
+		fmt.Println(stderrLogLine(scanner.Bytes()))
 	}
 	// The scanner stops on a line over the limit (bufio.ErrTooLong) or a
 	// read error. Keep draining stderr anyway: if nothing reads the pipe,

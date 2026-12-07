@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
-	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
@@ -323,33 +323,6 @@ type OAuthConfig struct {
 	RefreshTokenFunc func(ctx context.Context, cfg *OAuthConfig) (accessToken string, expiresIn time.Duration, err error) `json:"-"`
 }
 
-// mcpFetchRedirectPolicy is net/http's default redirect policy (at most 10
-// hops) plus fetch's rule that a redirect to another origin drops the
-// Authorization, Proxy-Authorization and Cookie headers for the rest of the chain. net/http alone forwards
-// it to the same host on another port and to subdomains. Used for
-// MCPRedirectFollow when the caller's client has no redirect policy.
-func mcpFetchRedirectPolicy(req *http.Request, via []*http.Request) error {
-	if len(via) >= 10 {
-		return errors.New("stopped after 10 redirects")
-	}
-	prev := via[0].URL.String()
-	for _, hop := range append(via[1:len(via):len(via)], req) {
-		next := hop.URL.String()
-		if !fileutil.IsSameOrigin(next, prev) {
-			// fetch httpRedirectFetch drops authorization,
-			// proxy-authorization and cookie on a cross-origin hop
-			// (core3-08); net/http keeps Proxy-Authorization always and
-			// Cookie for the same host on another port or scheme.
-			req.Header.Del("Authorization")
-			req.Header.Del("Proxy-Authorization")
-			req.Header.Del("Cookie")
-			return nil
-		}
-		prev = next
-	}
-	return nil
-}
-
 // NewHTTPTransport creates a new HTTP transport
 func NewHTTPTransport(config HTTPTransportConfig) *HTTPTransport {
 	timeout := time.Duration(config.TimeoutMS) * time.Millisecond
@@ -375,8 +348,10 @@ func NewHTTPTransport(config HTTPTransportConfig) *HTTPTransport {
 		httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			return fmt.Errorf("mcp: server returned redirect to %s; set Redirect: MCPRedirectFollow to allow redirects", req.URL)
 		}
-	} else if httpClient.CheckRedirect == nil {
-		httpClient.CheckRedirect = mcpFetchRedirectPolicy
+	} else {
+		// MCPRedirectFollow: the SDK's cross-origin header rule runs first, then
+		// the caller's own CheckRedirect (net/http's 10 hops when it has none).
+		*httpClient = *internalhttp.WithFetchRedirects(httpClient)
 	}
 
 	terminateSessionOnClose := true

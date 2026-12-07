@@ -57,12 +57,12 @@ func TestR89carryRedirectDropsAuthorizationAcrossOrigins(t *testing.T) {
 		t.Fatalf("same-origin hop: %q", seen["origin/final"])
 	}
 	get("/cross")
-	if seen["other/end"] != "|custom" {
-		t.Fatalf("other-port hop got %q (custom headers stay, as fetch copies them)", seen["other/end"])
+	if seen["other/end"] != "|" {
+		t.Fatalf("other-port hop got %q (no SDK-added header survives a cross-origin hop)", seen["other/end"])
 	}
 	seen = map[string]string{}
 	get("/roundtrip")
-	if seen["other/back"] != "|custom" || seen["origin/final"] != "|custom" {
+	if seen["other/back"] != "|" || seen["origin/final"] != "|" {
 		t.Fatalf("roundtrip: %v", seen)
 	}
 	seen = map[string]string{}
@@ -71,7 +71,7 @@ func TestR89carryRedirectDropsAuthorizationAcrossOrigins(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = stream.Body.Close()
-	if seen["other/end"] != "|custom" {
+	if seen["other/end"] != "|" {
 		t.Fatalf("stream other-port hop got %q", seen["other/end"])
 	}
 	resp, err := WithFetchRedirects(&stdhttp.Client{}).Get(origin.URL + "/same")

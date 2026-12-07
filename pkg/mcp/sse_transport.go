@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
@@ -131,8 +132,8 @@ func NewSSETransport(config SSETransportConfig) *SSETransport {
 		httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			return fmt.Errorf("mcp: server returned redirect to %s; set Redirect: MCPRedirectFollow to allow redirects", req.URL)
 		}
-	} else if httpClient.CheckRedirect == nil {
-		httpClient.CheckRedirect = mcpFetchRedirectPolicy
+	} else {
+		*httpClient = *internalhttp.WithFetchRedirects(httpClient)
 	}
 
 	baseURL, _ := url.Parse(config.URL)
