@@ -1136,6 +1136,19 @@ func (c *Channel) rawSend(data []byte) {
 func (c *Channel) rawSendFrame(frame pendingSend, queue bool) bool {
 	c.sendMu.Lock()
 	sent, failed := c.rawSendLocked(frame, queue)
+	if failed != nil {
+		// The failed socket is unusable from here on, under the lock: a sender
+		// that takes sendMu next queues its frame (as it did while the close
+		// ran under the lock). A custom Conn has no open-state check of its own,
+		// so without this a second frame would be written to a socket that is
+		// about to be closed and lost. c.ws stays: the reader's drop of this
+		// socket starts the reconnect only for the current socket.
+		c.mu.Lock()
+		if c.ws == failed {
+			c.connected = false
+		}
+		c.mu.Unlock()
+	}
 	c.sendMu.Unlock()
 	if failed != nil {
 		// after the unlock: Conn.Close is caller code, and a fault of it goes to

@@ -1392,15 +1392,33 @@ func TestR115guardNoByNameWrites(t *testing.T) {
 			if m == nil {
 				continue
 			}
+			// the whole command, not a prefix of it: an allowed shape followed by more
+			// operands (`rm -f -- "./$probe_tmp" /etc/passwd`) is another command.
+			// Only a trailing redirection of the output may follow.
+			whole := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(part), "}"))
+			for _, redirect := range []string{" 2>&1", " >/dev/null", " 2>/dev/null"} {
+				whole = strings.TrimSuffix(whole, redirect)
+			}
 			ok := false
 			for _, shape := range allowed[m[1]] {
-				if strings.HasPrefix(part, shape) {
+				if whole == shape {
 					ok = true
 				}
 			}
 			if !ok {
 				t.Errorf("a %s command outside the allowed shapes: %q (line %q)", m[1], part, l)
 			}
+		}
+	}
+	// A trap runs its command at an exit nobody sees: only these, whole.
+	allowedTraps := map[string]bool{
+		`trap 'rm -f -- "./$tmp"' EXIT`: true,
+		`trap - EXIT`:                   true,
+		`trap 'if [ -n "$probe_tmp" ]; then rm -f -- "./$probe_tmp"; fi' EXIT`: true,
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "trap ") && !allowedTraps[strings.TrimSuffix(l, " &&")] {
+			t.Errorf("a trap outside the allowed forms: %q", l)
 		}
 	}
 	// Redirections to a name: only the exclusive creations under noclobber

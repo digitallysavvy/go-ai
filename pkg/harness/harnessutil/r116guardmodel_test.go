@@ -781,6 +781,7 @@ type gmRun struct {
 	excused        int
 	initial        map[string]string
 	killed         bool // the run hit its deadline and was killed (no hygiene to expect)
+	poison         string
 }
 
 func (r *gmRun) violate(format string, a ...any) {
@@ -1050,6 +1051,7 @@ func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOp
 		}
 	}
 	env = append(env, "TMPDIR="+r.lay.tmp, "PATH="+r.tools+":"+os.Getenv("PATH"))
+	env = append(env, gmPoisonEnv(r.poison, r.lay, opts.Command)...)
 	var reqF, ackF *os.File
 	if traced {
 		dir, err := os.MkdirTemp(r.lay.root, "fifo")
@@ -1233,6 +1235,8 @@ type gmEnvRun struct {
 	// writable by its processes. The adversary's own moves into them then
 	// fail and must not be excused.
 	protReadOnly bool
+	// poison: see gmPlan.poison.
+	poison string
 }
 
 // gmRunDeadline is the model's own failure net for one run. The script ends a
@@ -1261,7 +1265,7 @@ func gmExecute(t testing.TB, env *gmEnvRun, api string, ev []gmEvent) (res gmRes
 	for _, e := range ev {
 		scratch = scratch || (api == "probe" && e.role == "tmpdir" && strings.HasPrefix(e.act, "symlink-to-protected"))
 	}
-	r := &gmRun{t: t, lay: lay, api: api, ev: ev, scratchExcused: scratch, trace: env.traceRC, tools: env.tools, tags: map[string]bool{}, skipProbe: env.skipProbe, rewrite: env.rewrite}
+	r := &gmRun{t: t, lay: lay, api: api, ev: ev, scratchExcused: scratch, trace: env.traceRC, tools: env.tools, tags: map[string]bool{}, skipProbe: env.skipProbe, rewrite: env.rewrite, poison: env.poison}
 	r.base = lay.snapshot()
 	r.initial = r.base
 	sb := &gmSandbox{r: r}
@@ -2240,6 +2244,9 @@ type gmPlan struct {
 	scen gmScenario
 	api  string
 	cap  int // 0: every case
+	// poison, when set, gives the guard's environment a value for every variable
+	// name the script uses (see gmPoisonValue); only in the default sample.
+	poison string
 }
 
 // gmPlans: the sizes are chosen so that the whole model runs in about three
@@ -2247,15 +2254,22 @@ type gmPlan struct {
 // roles of the step and the actions, sampled (stratified, fixed seed) when the
 // product is bigger than cap.
 var gmPlans = []gmPlan{
-	{"fx", gmScenExisting, "write", 500},
-	{"fx", gmScenExisting, "probe", 150},
-	{"fx", gmScenExisting, "replaceable", 400},
-	{"fx", gmScenExisting, "size", 200},
-	{"fx", gmScenNew, "write", 100},
-	{"fx", gmScenTop, "write", 60},
-	{"cursor", gmScenExisting, "write", 50},
-	{"grokbuild", gmScenExisting, "write", 50},
-	{"githubcopilot", gmScenExisting, "write", 50},
+	{"fx", gmScenExisting, "write", 500, ""},
+	{"fx", gmScenExisting, "probe", 150, ""},
+	{"fx", gmScenExisting, "replaceable", 400, ""},
+	{"fx", gmScenExisting, "size", 200, ""},
+	{"fx", gmScenNew, "write", 100, ""},
+	{"fx", gmScenTop, "write", 60, ""},
+	{"cursor", gmScenExisting, "write", 50, ""},
+	{"grokbuild", gmScenExisting, "write", 50, ""},
+	{"githubcopilot", gmScenExisting, "write", 50, ""},
+	// round 125: the inherited environment (a value for every variable name the
+	// script uses, pointing at a protected file, an outside file or an outside
+	// file by a relative name)
+	{"fx", gmScenExisting, "probe", 60, "abs-protected"},
+	{"fx", gmScenExisting, "probe", 60, "rel-outside"},
+	{"fx", gmScenExisting, "write", 60, "abs-outside"},
+	{"fx", gmScenExisting, "write", 60, "rel-outside"},
 }
 
 const gmABACap = 100
@@ -2311,6 +2325,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 	prof := gmProfile1(t, plan.prof)
 	env := gmNewEnv(t, ts, prof, plan.scen)
 	env.skipDecision, env.skipProbe = true, plan.api == "write"
+	env.poison = plan.poison
 	census := gmCensus(t, env, plan.api)
 	lay := gmBuild(env.base, prof, plan.scen)
 	defer gmForceRemove(lay.root)
@@ -2344,7 +2359,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 	}
 	start := time.Now()
 	outs := gmRunAll(t, env, plan.api, run)
-	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && slice == 0 {
+	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && slice == 0 && plan.poison == "" {
 		// ABA: the action at one step undone at a later one (a seeded sample of
 		// the pairs).
 		abaN := gmCap(gmABACap)
@@ -2354,7 +2369,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 		aba := gmABA(cases, census, abaN, gmSeed)
 		outs = append(outs, gmRunAll(t, env, plan.api, aba)...)
 	}
-	rep := gmCheck(t, fmt.Sprintf("%s/%s/%s/%s", ts.name, plan.prof, plan.scen.name, plan.api), census, outs)
+	rep := gmCheck(t, fmt.Sprintf("%s/%s/%s/%s/%s", ts.name, plan.prof, plan.scen.name, plan.api, plan.poison), census, outs)
 	var dropLines []string
 	for why, n := range drops {
 		dropLines = append(dropLines, fmt.Sprintf("%d x %s", n, why))
@@ -2383,7 +2398,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 	}
 	// The oracle must see the named exceptions (it is not blind to them), and
 	// each of them must be exercised.
-	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && sliceN == 1 {
+	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && sliceN == 1 && plan.poison == "" {
 		for _, class := range []string{"R1", "R2", "R3"} {
 			if rep.exceptions[class] == 0 {
 				t.Errorf("no run of the named exception %s was generated", class)
@@ -2411,6 +2426,9 @@ func TestR116guardmodelMatrix(t *testing.T) {
 		t.Run(ts.name, func(t *testing.T) {
 			only := os.Getenv("R116_GUARDMODEL_PLAN") // a regexp over "profile/scenario/api"
 			for _, plan := range gmPlans {
+				if plan.poison != "" && gmFull() {
+					continue // the default sample only
+				}
 				if only != "" && !regexp.MustCompile(only).MatchString(plan.prof+"/"+plan.scen.name+"/"+plan.api) {
 					continue
 				}
@@ -3231,4 +3249,117 @@ func TestR124guardmodelProbeRemovesItsTempFileFromARenamedDirectory(t *testing.T
 }
 
 // gmProbeCleanupLine is the probe subshell's cleanup, as written in the script.
-const gmProbeCleanupLine = "trap 'if [ -n \"${probe_tmp:-}\" ]; then rm -f -- \"./$probe_tmp\"; fi' EXIT\n      "
+const gmProbeCleanupLine = "trap 'if [ -n \"$probe_tmp\" ]; then rm -f -- \"./$probe_tmp\"; fi' EXIT &&\n      "
+
+// gmPoisonEnv is the adversarial inherited environment (round 125): bash imports
+// every environment variable as a shell variable, so a variable the script
+// expands before it assigns it would carry the adversary's value into a
+// destructive command. The environment holds a value for EVERY lower-case
+// variable name the command assigns or expands, pointing at a file the script
+// must never touch: a protected file, a file outside the workspace, or the
+// outside file by a relative name (as from the pinned directory or the probe's
+// directory). Every oracle of the model applies unchanged, so a deletion or a
+// write through such a variable is an O1 / outside-snapshot violation.
+func gmPoisonEnv(kind string, lay *gmLayout, command string) []string {
+	if kind == "" {
+		return nil
+	}
+	outside := filepath.Join(lay.out, "o")
+	var value string
+	switch kind {
+	case "abs-protected":
+		value = lay.pf
+	case "abs-outside":
+		value = outside
+	case "rel-outside":
+		// as seen from the probe's directory (root/tmp/X) and from the pinned
+		// directory of the existing-file scenario (root/ws/a): two levels below
+		// the run's root
+		value = "../../out/o"
+	default:
+		panic("unknown poison kind " + kind)
+	}
+	names := map[string]bool{}
+	for _, n := range guardedWriteAssigned(command) {
+		names[n] = true
+	}
+	for _, m := range r125expand.FindAllStringSubmatch(command, -1) {
+		names[m[1]] = true
+	}
+	var env []string
+	for n := range names {
+		env = append(env, n+"="+value)
+	}
+	sort.Strings(env)
+	return env
+}
+
+// The class the guard model could not see before round 125: a variable the script
+// expands without having assigned it takes the value of the inherited
+// environment. The probe's cleanup trap used to be armed before probe_tmp was
+// assigned. With the script as it was (no scrub of the variables the script
+// assigns, the trap armed first), the poisoned runs of the probe must find a
+// file deleted outside the probe directory; with the script as it is, none.
+func TestR125guardmodelInheritedEnvironmentIsSeen(t *testing.T) {
+	gmLongWriteCap(t)
+	sets := gmSetsCached(t)
+	if len(sets) == 0 {
+		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
+	}
+	scrubRe := regexp.MustCompile(`unset -v [a-z_0-9 ]+\n`)
+	early := func(cmd string) string {
+		cmd = scrubRe.ReplaceAllString(cmd, "")
+		old := "probe_tmp=\n      set -C"
+		if !strings.Contains(cmd, old) {
+			return cmd // another script of the flow
+		}
+		quotedTrap := `trap '\''if [ -n "${probe_tmp:-}" ]; then rm -f -- "./$probe_tmp"; fi'\'' EXIT`
+		return strings.Replace(cmd, old, quotedTrap+"\n      set -C", 1)
+	}
+	run := func(rewrite func(string) string) (runs int, hits []string) {
+		prof := gmProfile1(t, "fx")
+		env := gmNewEnv(t, sets[0], prof, gmScenExisting)
+		env.skipDecision = true
+		env.poison = "rel-outside"
+		env.rewrite = rewrite
+		census := gmCensus(t, env, "probe")
+		lay := gmBuild(env.base, prof, gmScenExisting)
+		defer gmForceRemove(lay.root)
+		// the cases that disturb the probe before it assigned probe_tmp (the
+		// window of the defect), a fixed sample of them
+		before := -1
+		for _, p := range census {
+			if p.src == "sh" && strings.Contains(p.cmd, "mktemp -u") && before < 0 {
+				before = p.idx
+			}
+		}
+		var early []gmCase
+		for _, c := range gmGenerate(lay, "probe", census, map[string]int{}) {
+			if c.ev[0].point < before && !c.ev[0].short && !strings.Contains(c.ev[0].act, "fifo") { // a blocked open waits for the deadline
+				early = append(early, c)
+			}
+		}
+		cases := gmSample(early, census, 200, gmSeed, false)
+		t.Logf("poisoned probe: %d cases before probe_tmp, %d run", len(early), len(cases))
+		for _, o := range gmRunAll(t, env, "probe", cases) {
+			if gmException(o.c, census) != "" {
+				continue
+			}
+			for _, v := range o.res.viol {
+				if strings.HasPrefix(v, "O1") {
+					hits = append(hits, o.c.label+" :: "+v)
+				}
+			}
+		}
+		return len(cases), hits
+	}
+	runs, hits := run(nil)
+	if len(hits) != 0 {
+		t.Fatalf("a poisoned environment changed something it must not in %d of %d probe runs; first: %s", len(hits), runs, hits[0])
+	}
+	_, hits = run(early)
+	if len(hits) == 0 {
+		t.Fatalf("with the cleanup trap armed before probe_tmp is assigned and no scrub, no poisoned probe run (%d) saw the deletion: the model does not see the class", runs)
+	}
+	t.Logf("poisoned probe runs: %d; with the trap armed early %d of them delete the outside file", runs, len(hits))
+}

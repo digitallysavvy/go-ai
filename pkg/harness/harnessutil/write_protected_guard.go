@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -106,8 +108,56 @@ func guardedWriteScriptSeconds() int {
 // set -u would make it refuse on bash 3.2. The first statement turns the
 // option off, so the guard behaves the same whatever the caller's shell
 // options say.
+//
+// The second statement unsets every variable the script assigns itself
+// (guardedWriteScrub): bash imports the environment as shell variables, so a
+// variable the script expands before it assigns it (a trap armed early, a
+// failure path that reads a name not yet set) would otherwise carry a value of
+// the caller's environment into a destructive command (rm, mv, a redirection,
+// cd). Every such name starts unset, whatever the environment holds.
 func guardedWriteBashCommand(script string) string {
-	return "bash -c " + ShellQuote("set +u\n"+script)
+	return "bash -c " + ShellQuote("set +u\n"+guardedWriteScrub(script)+script)
+}
+
+var (
+	// a name the script assigns: `name=`, `name+=`, `for name in`, `read ... name`
+	guardedWriteAssignRe = regexp.MustCompile(`(?:^|[\s;&|(){])([a-z_][a-z0-9_]*)\+?=`)
+	guardedWriteForRe    = regexp.MustCompile(`\bfor\s+([a-z_][a-z0-9_]*)\s+in\b`)
+	guardedWriteReadRe   = regexp.MustCompile(`\bread((?:\s+-[a-zA-Z]+(?:\s+'')?)*)\s+([a-z_][a-z0-9_]*)`)
+)
+
+// guardedWriteAssigned lists the lower-case variable names a script assigns
+// (every variable of the guard scripts is lower case; the upper-case names are
+// bash's own or the caller's inputs: PATH, TMPDIR, SECONDS, IFS, LC_ALL).
+func guardedWriteAssigned(script string) []string {
+	seen := map[string]bool{}
+	var names []string
+	add := func(n string) {
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	for _, m := range guardedWriteAssignRe.FindAllStringSubmatch(script, -1) {
+		add(m[1])
+	}
+	for _, m := range guardedWriteForRe.FindAllStringSubmatch(script, -1) {
+		add(m[1])
+	}
+	for _, m := range guardedWriteReadRe.FindAllStringSubmatch(script, -1) {
+		add(m[2])
+	}
+	sort.Strings(names)
+	return names
+}
+
+// guardedWriteScrub is the statement that unsets them (empty when none).
+func guardedWriteScrub(script string) string {
+	names := guardedWriteAssigned(script)
+	if len(names) == 0 {
+		return ""
+	}
+	return "unset -v " + strings.Join(names, " ") + "\n"
 }
 
 func guardedWriteRun(ctx context.Context, sandbox providerutils.SandboxSession, command string, limit time.Duration) (providerutils.SandboxRunResult, error) {
@@ -310,6 +360,10 @@ pin() {
 // runs in (its pinned working directory), not through the directory's name: a
 // directory renamed while the probe runs (on a case-sensitive file system a
 // change of case is a rename) is no longer at the name the final rm -rf uses.
+// The trap is armed only after the name was generated and checked to be the
+// prefix plus 12 letters and digits (no separator), and probe_tmp is assigned
+// empty first thing in the subshell: the trap never removes a name that did not
+// pass the check, whatever the environment held.
 //
 // Every command that reads or changes the descriptor through /dev/fd/3 runs
 // again (fd3_retry, up to 5 runs in all, round 119) when a run FAILS (the retry never follows a
@@ -330,7 +384,7 @@ guard_probe() {
   if canonical "$probe_parent"; then
     probe_expect=${canonical_path%/}/${probe_dir##*/}
     (
-      trap 'if [ -n "${probe_tmp:-}" ]; then rm -f -- "./$probe_tmp"; fi' EXIT
+      probe_tmp=
       set -C
       pin "$probe_dir" "$probe_expect" &&
       mkdir d && : > f && ln -s d l && ln -s f lf && ln -s nothing ld &&
@@ -340,8 +394,10 @@ guard_probe() {
       ! ( exec 5>./f ) && ! ( exec 5>./lf ) && ! ( exec 5>./ld ) &&
       [ ! -e nothing ] && [ ! -L nothing ] &&
       mv -fT -- f l && [ -f l ] && [ ! -L l ] &&
-      probe_tmp=$(mktemp -u -- ".go-ai-write.XXXXXXXXXXXX") &&
-      case "$probe_tmp" in .go-ai-write.????????????) ;; *) false ;; esac &&
+      probe_name=$(mktemp -u -- ".go-ai-write.XXXXXXXXXXXX") &&
+      case "$probe_name" in .go-ai-write.*[!A-Za-z0-9]*) false ;; .go-ai-write.????????????) ;; *) false ;; esac &&
+      probe_tmp=$probe_name &&
+      trap 'if [ -n "$probe_tmp" ]; then rm -f -- "./$probe_tmp"; fi' EXIT &&
       [ ! -e "$probe_tmp" ] && [ ! -L "$probe_tmp" ] &&
       exec 3>"./$probe_tmp" && [ -f "./$probe_tmp" ] && [ ! -L "./$probe_tmp" ] &&
       set -- $(stat -c '%f %h %u %g' -- "./$probe_tmp") && [ $# = 4 ] &&
@@ -608,7 +664,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		// random name and written through the open descriptor, never through
 		// its name again; its identity is checked on the descriptor.
 		`tmp=$(mktemp -u -- ".go-ai-write.XXXXXXXXXXXX") || exit 16`,
-		`case "$tmp" in .go-ai-write.????????????) ;; *) exit 16 ;; esac`,
+		`case "$tmp" in .go-ai-write.*[!A-Za-z0-9]*) exit 16 ;; .go-ai-write.????????????) ;; *) exit 16 ;; esac`,
 		`trap 'rm -f -- "./$tmp"' EXIT`,
 		`set -C`,
 		`exec 3>"./$tmp" || exit 17`,

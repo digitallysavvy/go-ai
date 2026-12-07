@@ -206,8 +206,9 @@ func TestR124gateAbortFirstWritesNoStart(t *testing.T) {
 }
 
 // Cancel from another goroutine at varying points while the prompt runs: never a
-// start after the abort, exactly one abort. (Probabilistic; the three tests above
-// are the deterministic pins.)
+// start after the abort, exactly one abort. A SMOKE test: at 300 iterations it
+// does not fail reliably on the code without the gate (it passed at -count=100
+// on the old session.go); the deterministic tests above are the proof.
 func TestR124gateConcurrentCancelStress(t *testing.T) {
 	for i := 0; i < 300; i++ {
 		conn := newR124conn(false)
