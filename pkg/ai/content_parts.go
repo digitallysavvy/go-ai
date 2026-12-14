@@ -605,7 +605,7 @@ func withApprovedUnexecutedCalls(results []types.ToolResult, calls []types.ToolC
 			continue
 		}
 		tool := findToolForCall(call, tools)
-		if tool == nil || tool.ProviderExecuted || call.ProviderExecuted {
+		if tool == nil || !isClientToolCall(call, tool) {
 			continue
 		}
 		out = append(out, types.ToolResult{

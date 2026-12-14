@@ -887,6 +887,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	if err != nil {
 		return nil, err
 	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, err
+	}
 	resolvedToolCallers, err := ResolveToolCallerConfiguration(opts.Tools, opts.ExperimentalToolCallers)
 	if err != nil {
 		return nil, err
@@ -1353,7 +1356,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			if !override.Unset(prepared.Model) {
 				stepModel = prepared.Model
 			}
-			if err := checkPreparedRoutedOptions(prepared, opts.Tools, resolvedToolCallers); err != nil {
+			if err := checkPreparedTools(prepared, opts.Tools, resolvedToolCallers); err != nil {
 				return nil, err
 			}
 			if len(prepared.InstructionMessages) > 0 {
@@ -2106,7 +2109,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		resultIDs := modelToolResultIDs(genResult.Content)
 		for _, call := range genResult.ToolCalls {
 			tool := toolsByName[call.ToolName]
-			if tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults {
+			if tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults || isClientToolCall(call, tool) {
 				continue
 			}
 			if !resultIDs[call.ID] {
@@ -2263,7 +2266,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// tool with SupportsDeferredResults has not yet delivered its result.
 		hasLocalToolCalls := false
 		for _, call := range genResult.ToolCalls {
-			if isClientToolCall(call, toolsByName) {
+			if isClientToolCall(call, toolsByName[call.ToolName]) {
 				hasLocalToolCalls = true
 				break
 			}
@@ -2813,12 +2816,13 @@ func invalidToolErrorsFirst(results []types.ToolResult, calls []types.ToolCall) 
 // itself (TS: toolCall.providerExecuted !== true). That includes calls to
 // tools that do not exist or whose input was invalid: they are answered with
 // an error result and the loop continues so the model can recover.
-func isClientToolCall(call types.ToolCall, toolsByName map[string]*types.Tool) bool {
+func isClientToolCall(call types.ToolCall, tool *types.Tool) bool {
 	if call.ProviderExecuted {
 		return false
 	}
-	tool := toolsByName[call.ToolName]
-	return tool == nil || !tool.ProviderExecuted
+	// Some providers omit the flag on deferred calls. Only fall back to the
+	// definition when the flag was absent and the tool has no local executor.
+	return call.ProviderExecutedSet || tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults || tool.Execute != nil
 }
 
 // hasUnresolvedLocalToolCalls reports whether a locally executed tool call
@@ -2829,7 +2833,7 @@ func hasUnresolvedLocalToolCalls(calls []types.ToolCall, toolsByName map[string]
 		resolved[result.ToolCallID] = true
 	}
 	for _, call := range calls {
-		if !isClientToolCall(call, toolsByName) {
+		if !isClientToolCall(call, toolsByName[call.ToolName]) {
 			continue
 		}
 		if !resolved[call.ID] {
@@ -2980,7 +2984,7 @@ func executeTools(ctx context.Context, toolCalls []types.ToolCall, availableTool
 		// A call the provider marks as executed is never run locally, even
 		// when a local tool has its name (TS: client tool calls are the calls
 		// without providerExecuted).
-		providerExecuted := tool.ProviderExecuted || call.ProviderExecuted
+		providerExecuted := !isClientToolCall(call, tool)
 
 		providerMetadata := mergeProviderMetadataMaps(call.ProviderMetadata, tool.ProviderMetadata)
 		var approval types.ToolApprovalResult

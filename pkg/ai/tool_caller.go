@@ -337,11 +337,14 @@ func toolProviderOptionsObject(v interface{}) map[string]interface{} {
 	return m
 }
 
-// checkPreparedRoutedOptions applies the provider-options check of
+// checkPreparedTools validates tool names and applies the provider-options check of
 // ResolveToolCallerConfiguration to the tools a PrepareStep result brings
 // (PrepareToolsForToolCallers has no error return): options of a provider-routed
 // tool that are too large or contain themselves fail the step before any request.
-func checkPreparedRoutedOptions(prepared PrepareStepOptions, callTools []types.Tool, resolved ResolvedToolCallers) error {
+func checkPreparedTools(prepared PrepareStepOptions, callTools []types.Tool, resolved ResolvedToolCallers) error {
+	if err := providerutils.ValidateUniqueToolNames(prepared.Tools); err != nil {
+		return err
+	}
 	if prepared.Tools == nil || resolved == nil {
 		return nil
 	}

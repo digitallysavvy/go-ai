@@ -945,6 +945,9 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 	}
 	// Resolved synchronously, matching TS's DefaultStreamTextResult
 	// constructor (which runs synchronously before the async IIFE starts).
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, err
+	}
 	resolvedToolCallers, err := ResolveToolCallerConfiguration(opts.Tools, opts.ExperimentalToolCallers)
 	if err != nil {
 		return nil, err
@@ -1409,7 +1412,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		if !override.Unset(prepared.Model) {
 			stepModel = prepared.Model
 		}
-		if err := checkPreparedRoutedOptions(prepared, opts.Tools, r.resolvedToolCallers); err != nil {
+		if err := checkPreparedTools(prepared, opts.Tools, r.resolvedToolCallers); err != nil {
 			if stepCancel != nil {
 				stepCancel()
 			}
@@ -2617,7 +2620,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			if !override.Unset(prepared.Model) {
 				nextModel = prepared.Model
 			}
-			if err := checkPreparedRoutedOptions(prepared, opts.Tools, r.resolvedToolCallers); err != nil {
+			if err := checkPreparedTools(prepared, opts.Tools, r.resolvedToolCallers); err != nil {
 				nextStepCancel()
 				failNextStep(err)
 				return false
@@ -4545,7 +4548,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		// (e.g. Anthropic) do not set ProviderExecuted on the ToolCall itself.
 		for _, call := range stepToolCalls {
 			tool := toolsByName[call.ToolName]
-			if tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults {
+			if tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults || isClientToolCall(call, tool) {
 				continue
 			}
 			if _, ok := streamedToolResults[call.ID]; !ok {
@@ -4945,7 +4948,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		// in-step, or when a deferred provider tool has not yet delivered its result.
 		hasLocalToolCalls := false
 		for _, call := range stepToolCalls {
-			if isClientToolCall(call, toolsByName) {
+			if isClientToolCall(call, toolsByName[call.ToolName]) {
 				hasLocalToolCalls = true
 				break
 			}

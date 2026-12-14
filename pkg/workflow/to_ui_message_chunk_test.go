@@ -141,7 +141,7 @@ func TestModelCallToUIChunkTransformReconstructsCanonicalStreamAtEveryCursor(t *
 	// The tool-error fixture maps the failed result to tool-output-error.
 	got := runTransform(t, fixtures["tool error"])
 	last := got[len(got)-3]
-	if !reflect.DeepEqual(last, uc("type", "tool-output-error", "toolCallId", "call-1", "errorText", "Weather lookup failed")) {
+	if !reflect.DeepEqual(last, uc("type", "tool-output-error", "toolCallId", "call-1", "errorText", "Error: Weather lookup failed")) {
 		t.Fatalf("tool error chunk = %v", last)
 	}
 }
@@ -248,18 +248,18 @@ func TestToUIMessageChunkMapping(t *testing.T) {
 			uc("type", "text-start", "id", "a", "providerMetadata", map[string]interface{}{"p": map[string]interface{}{"k": float64(1)}})},
 		{"reasoning delta", ModelCallStreamPart{Type: provider.ChunkTypeReasoning, ID: "r", Reasoning: "hm"}, uc("type", "reasoning-delta", "id", "r", "delta", "hm")},
 		{"source url", ModelCallStreamPart{Type: provider.ChunkTypeSource, SourceContent: &types.SourceContent{SourceType: "url", ID: "s", URL: "https://x", Title: "T"}},
-			uc("type", "source-url", "sourceId", "s", "url", "https://x", "title", "T")},
+			nil},
 		{"source document", ModelCallStreamPart{Type: provider.ChunkTypeSource, SourceContent: &types.SourceContent{SourceType: "document", ID: "s", MediaType: "text/plain", Title: "T", Filename: "f.txt"}},
-			uc("type", "source-document", "sourceId", "s", "mediaType", "text/plain", "title", "T", "filename", "f.txt")},
+			nil},
 		{"file", ModelCallStreamPart{Type: provider.ChunkTypeFile, ProviderMetadata: []byte(`{"p":{}}`), GeneratedFileContent: &types.GeneratedFileContent{MediaType: "image/png", Data: []byte("hi")}},
-			uc("type", "file", "mediaType", "image/png", "url", "data:image/png;base64,aGk=")},
+			uc("type", "file", "mediaType", "image/png", "url", "data:image/png;base64,aGk=", "providerMetadata", map[string]interface{}{"p": map[string]interface{}{}})},
 		{"tool input start provider executed", ModelCallStreamPart{Type: provider.ChunkTypeToolInputStart, ToolCall: &types.ToolCall{ID: "c", ToolName: "t", ProviderExecuted: true}},
-			uc("type", "tool-input-start", "toolCallId", "c", "toolName", "t", "providerExecuted", true)},
+			uc("type", "tool-input-start", "toolCallId", "c", "toolName", "t", "providerExecuted", true, "dynamic", false)},
 		{"invalid tool call", ModelCallStreamPart{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "c", ToolName: "t", Invalid: true, Error: errors.New("bad input")}},
-			uc("type", "tool-input-error", "toolCallId", "c", "toolName", "t", "input", "", "errorText", "bad input")},
+			uc("type", "tool-input-error", "toolCallId", "c", "toolName", "t", "input", "", "errorText", "Error: bad input")},
 		{"invalid tool call without error", ModelCallStreamPart{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "c", ToolName: "t", Invalid: true}},
-			uc("type", "tool-input-error", "toolCallId", "c", "toolName", "t", "input", "", "errorText", "Invalid tool call")},
-		{"error is not masked", ModelCallStreamPart{Type: provider.ChunkTypeError, Err: errors.New("boom")}, uc("type", "error", "errorText", "boom")},
+			uc("type", "tool-input-error", "toolCallId", "c", "toolName", "t", "input", "", "errorText", "unknown error")},
+		{"error is masked", ModelCallStreamPart{Type: provider.ChunkTypeError, Err: errors.New("boom")}, uc("type", "error", "errorText", "An error occurred.")},
 		{"tool output denied", ModelCallStreamPart{Type: provider.ChunkTypeToolOutputDenied, ToolResult: &types.ToolResult{ToolCallID: "c"}}, uc("type", "tool-output-denied", "toolCallId", "c")},
 		{"tool input end ignored", ModelCallStreamPart{Type: provider.ChunkTypeToolInputEnd, ID: "c"}, nil},
 		{"raw ignored", ModelCallStreamPart{Type: provider.ChunkTypeRaw}, nil},
@@ -282,8 +282,7 @@ func TestToUIMessageChunkMapping(t *testing.T) {
 }
 
 // TS forwards providerExecuted whenever it is not undefined, so an explicit
-// false reaches the UI chunk; unset stays absent. inputEncoding is not
-// forwarded by the TS workflow converter.
+// false reaches the UI chunk; unset stays absent.
 func TestToUIMessageChunkProviderExecutedExplicitFalse(t *testing.T) {
 	cases := []struct {
 		name string
@@ -307,21 +306,16 @@ func TestToUIMessageChunkProviderExecutedExplicitFalse(t *testing.T) {
 			if has != tt.has || got != tt.want {
 				t.Fatalf("%s/%s: providerExecuted = %#v (present %v), want %#v (present %v)", tt.name, ct, got, has, tt.want, tt.has)
 			}
-			if _, has := c["inputEncoding"]; has {
-				t.Fatalf("%s/%s: inputEncoding forwarded: %#v", tt.name, ct, c)
+			if value, has := c["inputEncoding"]; (ct == provider.ChunkTypeToolInputStart && value != "text") || (ct == provider.ChunkTypeToolCall && has) {
+				t.Fatalf("%s/%s: unexpected inputEncoding: %#v", tt.name, ct, c)
 			}
 		}
 	}
 }
 
-// TS workflow toUIMessageChunk builds tool-output-available and
-// tool-output-error from toolCallId plus output/errorText only, so a
-// provider-executed result (true or explicit false) carries no
-// providerExecuted, providerMetadata or dynamic key, unlike the core
-// converter.
-func TestToUIMessageChunkToolOutputOmitsProviderExecuted(t *testing.T) {
+func TestToUIMessageChunkToolOutputRetainsMetadata(t *testing.T) {
 	for _, tr := range []types.ToolResult{
-		{ToolCallID: "c1", ToolName: "t", Result: "ok", ProviderExecuted: true, ProviderExecutedSet: true, Dynamic: true},
+		{ToolCallID: "c1", ToolName: "t", Result: "ok", ProviderExecuted: true, ProviderExecutedSet: true, Dynamic: true, Preliminary: true, ToolMetadata: map[string]interface{}{"label": "test"}},
 		{ToolCallID: "c1", ToolName: "t", Result: "ok", ProviderExecutedSet: true},
 		{ToolCallID: "c1", ToolName: "t", Error: errors.New("boom"), ProviderExecuted: true, ProviderExecutedSet: true},
 		{ToolCallID: "c1", ToolName: "t", Error: errors.New("boom"), ProviderExecutedSet: true},
@@ -337,10 +331,43 @@ func TestToUIMessageChunkToolOutputOmitsProviderExecuted(t *testing.T) {
 		}
 		want := ai.UIMessageChunk{"type": "tool-output-available", "toolCallId": "c1", "output": "ok"}
 		if tr.Error != nil {
-			want = ai.UIMessageChunk{"type": "tool-output-error", "toolCallId": "c1", "errorText": "boom"}
+			want = ai.UIMessageChunk{"type": "tool-output-error", "toolCallId": "c1", "errorText": "Error: boom"}
+			if tr.ProviderExecuted {
+				want["errorText"] = "boom"
+			}
+		}
+		want["providerExecuted"] = tr.ProviderExecuted
+		want["providerMetadata"] = map[string]interface{}{"p": map[string]interface{}{"k": float64(1)}}
+		if tr.Preliminary {
+			want["preliminary"] = true
+			want["dynamic"] = true
+			want["toolMetadata"] = tr.ToolMetadata
 		}
 		if !reflect.DeepEqual(c, want) {
 			t.Fatalf("chunk = %#v, want %#v", c, want)
 		}
+	}
+}
+
+func TestWorkflowUITransformOptions(t *testing.T) {
+	sendReasoning, sendSources := false, true
+	got := runTransform(t, []ModelCallStreamPart{
+		{Type: provider.ChunkTypeReasoning, ID: "r", Reasoning: "private"},
+		{Type: provider.ChunkTypeSource, SourceContent: &types.SourceContent{SourceType: "url", ID: "s", URL: "https://example.com"}},
+		{Type: provider.ChunkTypeCustom, CustomContent: &types.CustomContent{Kind: "openai.compaction", ProviderMetadata: []byte(`{"openai":{"itemId":"cmp_1"}}`)}},
+		{Type: provider.ChunkTypeToolResult, ToolResult: &types.ToolResult{ToolCallID: "c", Error: errors.New("private")}},
+	}, ModelCallToUIChunkTransformOptions{
+		SendReasoning: &sendReasoning, SendSources: &sendSources,
+		OnError: func(error) string { return "masked" },
+	})
+	want := []ai.UIMessageChunk{
+		uc("type", "start"), uc("type", "start-step"),
+		uc("type", "source-url", "sourceId", "s", "url", "https://example.com"),
+		uc("type", "custom", "kind", "openai.compaction", "providerMetadata", map[string]interface{}{"openai": map[string]interface{}{"itemId": "cmp_1"}}),
+		uc("type", "tool-output-error", "toolCallId", "c", "errorText", "masked"),
+		uc("type", "finish-step"), uc("type", "finish"),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("chunks = %#v, want %#v", got, want)
 	}
 }

@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/mcp"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
@@ -121,5 +123,48 @@ func TestR52LegacyLoopStepTimeoutCoversTools(t *testing.T) {
 	}
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want the step deadline", err)
+	}
+}
+
+func TestAgentMCPRequestTimeoutReturnsAToolError(t *testing.T) {
+	mcpErr := &mcp.MCPClientError{
+		Message: "Request timed out after 100ms",
+		Cause:   &mcp.TimeoutError{TimeoutMS: 100},
+	}
+	var runErrors, toolErrors atomic.Int32
+	a := NewToolLoopAgent(AgentConfig{
+		Model: r52ToolCallModel(types.ToolCall{ID: "c", ToolName: "lookup", RawArguments: "{}"}),
+		Tools: []types.Tool{{
+			Name: "lookup", ProviderExecuted: true,
+			Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				return nil, mcpErr
+			},
+		}},
+		ErrorHandler: func(context.Context, error) { runErrors.Add(1) },
+		OnToolError: func(_ types.ToolCall, err error) {
+			if errors.Is(err, mcpErr) && !errors.Is(err, context.DeadlineExceeded) {
+				toolErrors.Add(1)
+			}
+		},
+	})
+	result, err := a.GenerateAgent(context.Background(), AgentGenerateOptions{Prompt: "go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Text != "done" || runErrors.Load() != 0 || toolErrors.Load() != 1 {
+		t.Fatalf("text = %q, run errors = %d, MCP tool errors = %d", result.Text, runErrors.Load(), toolErrors.Load())
+	}
+}
+
+func TestLegacyAgentRejectsAmbiguousToolNames(t *testing.T) {
+	model := r52ToolCallModel()
+	agent := NewToolLoopAgent(AgentConfig{
+		Model: model,
+		Tools: []types.Tool{{Name: "search", Type: types.ToolTypeProviderDefined}, {Name: "search"}},
+	})
+	_, err := agent.GenerateAgent(context.Background(), AgentGenerateOptions{Prompt: "go"})
+	var invalid *providererrors.InvalidArgumentError
+	if !errors.As(err, &invalid) || invalid.Field != "tools" || len(model.GenerateCalls) != 0 {
+		t.Fatalf("error = %v, model calls = %d, want duplicate tool name error before model call", err, len(model.GenerateCalls))
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/mcp"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -232,5 +233,39 @@ func TestWorkflowResumeFunctionNeedsApprovalIsTruthy(t *testing.T) {
 	tr := lastToolResultInPrompt(t, model, "weather-1")
 	if executions != 1 || (tr.Output != nil && tr.Output.Type == types.ToolResultOutputErrorText) {
 		t.Fatalf("executions=%d output=%+v, want the approved call to run", executions, tr.Output)
+	}
+}
+
+func TestWorkflowMCPRequestTimeoutReturnsAToolError(t *testing.T) {
+	model := &wfMockModel{}
+	mcpErr := &mcp.MCPClientError{
+		Message: "Request timed out after 100ms",
+		Cause:   &mcp.TimeoutError{TimeoutMS: 100},
+	}
+	workflow, err := NewWorkflowAgent(WorkflowAgent{
+		Model: model,
+		Tools: []types.Tool{{
+			Name: "getWeather", ToolApproval: true,
+			Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				return nil, mcpErr
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var aborts, errors int
+	ctx := context.Background()
+	_, err = workflow.GenerateWithOptions(ctx, WorkflowGenerateOptions{
+		Messages: workflowApprovalMessages(""),
+		OnError:  func(context.Context, error) { errors++ },
+		OnAbort:  func(context.Context, []types.StepResult) { aborts++ },
+	})
+	if err != nil || errors != 0 || aborts != 0 || isWorkflowAbort(ctx, mcpErr) {
+		t.Fatalf("workflow err = %v, run errors = %d, aborts = %d, timeout treated as abort = %t", err, errors, aborts, isWorkflowAbort(ctx, mcpErr))
+	}
+	tr := lastToolResultInPrompt(t, model, "weather-1")
+	if tr.Output == nil || tr.Output.Type != types.ToolResultOutputErrorText || !strings.Contains(tr.Output.Value.(string), mcpErr.Message) {
+		t.Fatalf("tool result = %+v, want MCP timeout as a tool error", tr.Output)
 	}
 }

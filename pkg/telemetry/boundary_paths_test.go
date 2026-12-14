@@ -1043,6 +1043,33 @@ func TestBoundaryPathsDecideExtractRedaction(t *testing.T) {
 	}
 }
 
+// tcHasDecisionProbability compares structured output values, so clock
+// timestamps in the event cannot match a model answer by substring.
+func tcHasDecisionProbability(value interface{}) bool {
+	switch v := value.(type) {
+	case []interface{}:
+		for _, item := range v {
+			if tcHasDecisionProbability(item) {
+				return true
+			}
+		}
+	case map[string]interface{}:
+		for _, item := range v {
+			if tcHasDecisionProbability(item) {
+				return true
+			}
+		}
+	case float64:
+		return v == 0.9
+	case string:
+		var decoded interface{}
+		if json.Unmarshal([]byte(v), &decoded) == nil {
+			return tcHasDecisionProbability(decoded)
+		}
+	}
+	return false
+}
+
 // TestBoundaryPaths/telemetry-decide-extract-record: recordInputs / recordOutputs / isEnabled.
 func TestBoundaryPathsDecideExtractRecord(t *testing.T) {
 	no := false
@@ -1100,13 +1127,16 @@ func TestBoundaryPathsDecideExtractRecord(t *testing.T) {
 			rec.mu.Lock()
 			defer rec.mu.Unlock()
 			var js []string
+			var decisionOutputs []interface{}
 			for _, e := range rec.dEnd {
 				js = append(js, tcJSON(e))
+				decisionOutputs = append(decisionOutputs, e.Answers, e.Response, e.ProviderMetadata)
 				if len(e.Answers.(map[string]provider.DecisionAnswer)) != 0 {
 					t.Errorf("decide end answers not emptied: %v", e.Answers)
 				}
 			}
 			for _, e := range rec.dMEnd {
+				decisionOutputs = append(decisionOutputs, e.Answers, e.Response, e.ProviderMetadata)
 				js = append(js, tcJSON(e))
 			}
 			for _, e := range rec.eEnd {
@@ -1119,11 +1149,20 @@ func TestBoundaryPathsDecideExtractRecord(t *testing.T) {
 				t.Fatalf("end events = %d, want 2 (recordOutputs does not turn events off)", len(js))
 			}
 			for _, j := range js {
-				for _, out := range []string{"Ana", "0.9"} {
-					if strings.Contains(j, out) {
-						t.Errorf("recordOutputs=false: event still carries output %q:\n%s", out, j)
-					}
+				if strings.Contains(j, "Ana") {
+					t.Errorf("recordOutputs=false: event still carries extraction output:\n%s", j)
 				}
+			}
+			data, err := json.Marshal(decisionOutputs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var outputs interface{}
+			if err := json.Unmarshal(data, &outputs); err != nil {
+				t.Fatal(err)
+			}
+			if tcHasDecisionProbability(outputs) {
+				t.Errorf("recordOutputs=false: event still carries the decision probability: %s", data)
 			}
 		})
 		// TS filterTelemetryEvent: when inputs or outputs are hidden, the error

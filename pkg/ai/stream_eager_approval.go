@@ -67,7 +67,7 @@ func eagerApprovalChunks(
 		ApprovalStatus:   approval.Status,
 		ApprovalID:       pre.id,
 		ApprovalReason:   approval.Reason,
-		ProviderExecuted: tool.ProviderExecuted,
+		ProviderExecuted: !isClientToolCall(call, tool),
 		// TS approval parts carry toolCall.providerExecuted.
 		ProviderExecutedSet: call.ProviderExecutedSet,
 		ProviderMetadata:    mergeProviderMetadataMaps(call.ProviderMetadata, tool.ProviderMetadata),

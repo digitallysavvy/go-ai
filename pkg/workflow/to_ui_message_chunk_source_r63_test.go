@@ -26,8 +26,12 @@ func TestR63ToUIMessageChunkSourceMetadataAndDocumentTitle(t *testing.T) {
 		{"document empty title and metadata", ModelCallStreamPart{Type: provider.ChunkTypeSource, SourceContent: &types.SourceContent{SourceType: "document", ID: "d", MediaType: "application/pdf", ProviderMetadata: []byte(`{"anthropic":{"pageAge":"2 days"}}`)}},
 			uc("type", "source-document", "sourceId", "d", "mediaType", "application/pdf", "title", "", "providerMetadata", meta)},
 	}
+	sendSources := true
 	for _, tc := range cases {
-		got, ok := ToUIMessageChunk(tc.part)
+		if got, ok := ToUIMessageChunk(tc.part); ok {
+			t.Errorf("%s: source sent by default: %v", tc.name, got)
+		}
+		got, ok := ToUIMessageChunkWithOptions(tc.part, ToUIMessageChunkOptions{SendSources: &sendSources})
 		if !ok || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: got %#v (%v), want %#v", tc.name, got, ok, tc.want)
 		}

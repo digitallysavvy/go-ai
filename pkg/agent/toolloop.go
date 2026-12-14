@@ -618,6 +618,9 @@ func (a *ToolLoopAgent) executeWithMessages(ctx context.Context, messages []type
 	if a.config.Model == nil {
 		return nil, fmt.Errorf("model is required")
 	}
+	if err := providerutils.ValidateUniqueToolNames(a.config.Tools); err != nil {
+		return nil, err
+	}
 	// runLoop opens the telemetry root span (unless the caller already did)
 	// once the first step's PrepareCall has run, so the step, model-call and
 	// tool-call spans have a parent; see loop_telemetry.go.
@@ -914,6 +917,9 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		// `messagesForNextStep = [...stepMessages, ...stepResponseMessages]`
 		// where stepMessages already carries that step's
 		// appendToolCallerMessages announcement.
+		if err := providerutils.ValidateUniqueToolNames(callConfig.Tools); err != nil {
+			return nil, err
+		}
 		callConfig.Tools = toolSearchState.Apply(callConfig.Tools, callConfig.ToolsContext, callConfig.ExperimentalSandbox)
 		executionTools, modelTools, toolCallerMessages := ai.PrepareToolsForToolCallers(callConfig.Tools, resolvedToolCallers)
 		callConfig.Tools = modelTools
@@ -2599,7 +2605,7 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 		// A call the provider marks as executed is never run locally, even
 		// when a local tool has its name (TS: client tool calls are the calls
 		// without providerExecuted).
-		providerExecuted := tool.ProviderExecuted || call.ProviderExecuted
+		providerExecuted := !isClientAgentToolCall(call, tool)
 		providerMetadata := mergeProviderMetadataMaps(call.ProviderMetadata, tool.ProviderMetadata)
 
 		approval, resolved := preApprovals[call.ID]
@@ -3299,7 +3305,7 @@ func agentApprovedUnexecutedCalls(calls []types.ToolCall, tools []types.Tool, ap
 			continue
 		}
 		tool := findAgentTool(call.ToolName, tools)
-		if tool == nil || tool.ProviderExecuted || call.ProviderExecuted {
+		if tool == nil || !isClientAgentToolCall(call, tool) {
 			continue
 		}
 		if out == nil {
@@ -3895,7 +3901,7 @@ func GetTags(ctx context.Context) []string {
 func validateStepToolResults(messages []types.Message, tools []types.Tool) error {
 	var providerTools []string
 	for _, tool := range tools {
-		if tool.ProviderExecuted {
+		if tool.ProviderExecuted && tool.SupportsDeferredResults && tool.Execute == nil {
 			providerTools = append(providerTools, tool.Name)
 		}
 	}
@@ -3936,7 +3942,7 @@ func agentStepContinues(step *types.StepResult, tools []types.Tool, pending map[
 	hasClient := false
 	for _, call := range step.ToolCalls {
 		tool := findAgentTool(call.ToolName, tools)
-		if !call.ProviderExecuted && (tool == nil || !tool.ProviderExecuted) {
+		if isClientAgentToolCall(call, tool) {
 			hasClient = true
 			continue
 		}
@@ -3950,6 +3956,11 @@ func agentStepContinues(step *types.StepResult, tools []types.Tool, pending map[
 	return hasClient || len(pending) > 0
 }
 
+// isClientAgentToolCall mirrors the core dispatch rule for the legacy agent loop.
+func isClientAgentToolCall(call types.ToolCall, tool *types.Tool) bool {
+	return !call.ProviderExecuted && (call.ProviderExecutedSet || tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults || tool.Execute != nil)
+}
+
 // hasUnresolvedLocalAgentToolCalls reports whether a locally executed tool call
 // of the step has no tool result (mirrors ai.hasUnresolvedLocalToolCalls).
 func hasUnresolvedLocalAgentToolCalls(calls []types.ToolCall, tools []types.Tool, results []types.ToolResult) bool {
@@ -3959,7 +3970,7 @@ func hasUnresolvedLocalAgentToolCalls(calls []types.ToolCall, tools []types.Tool
 	}
 	for _, call := range calls {
 		tool := findAgentTool(call.ToolName, tools)
-		if tool == nil || tool.ProviderExecuted {
+		if tool == nil || !isClientAgentToolCall(call, tool) {
 			continue
 		}
 		if !resolved[call.ID] {
