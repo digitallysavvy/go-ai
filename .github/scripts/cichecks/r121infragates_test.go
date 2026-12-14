@@ -373,27 +373,102 @@ func TestGateOwnershipChecksBothRenamePaths(t *testing.T) {
 	}
 }
 
-func TestGateDoesNotReapClaimedLock(t *testing.T) {
+func TestGateLockReleasesAfterAbruptExit(t *testing.T) {
 	dir, env := ownershipRepo(t)
 	lockDir := t.TempDir()
 	lock := filepath.Join(lockDir, "heavy.lock")
-	for _, path := range []string{lock, lock + ".reap"} {
-		if err := os.Mkdir(path, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	info := []byte("999999\nold start time\nold worktree\nquick\n")
-	infoPath := filepath.Join(lock, "info")
-	if err := os.WriteFile(infoPath, info, 0o644); err != nil {
+	env = append(env, "GATE_NO_LOCK=", "GATE_LOCK_DIR="+lockDir, "GATE_BASE=does-not-exist")
+	if err := os.Mkdir(lock, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, code := runIn(t, dir, append(env, "GATE_NO_LOCK=", "GATE_LOCK_DIR="+lockDir),
-		"/bin/bash", "scripts/gate.sh", "quick")
-	if code != 75 || !strings.Contains(out, "lock reclamation is busy") {
-		t.Fatalf("exit %d: %s", code, out)
+	out, code := runIn(t, dir, env, "/bin/bash", "scripts/gate.sh", "quick")
+	if code != 75 || !strings.Contains(out, "legacy lock directory") {
+		t.Fatalf("legacy lock: exit %d: %s", code, out)
 	}
-	if got, err := os.ReadFile(infoPath); err != nil || string(got) != string(info) {
-		t.Fatalf("claimed lock changed: %q, %v", got, err)
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	// Prior lock implementations could leave this claim after an abrupt stop.
+	if err := os.Mkdir(filepath.Join(lockDir, "heavy.lock.reap"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	readyPath := filepath.Join(lockDir, "ready")
+	holder := exec.Command("perl", "-MFcntl=:flock", "-e", `
+open(my $lock, ">>", $ARGV[0]) or die $!;
+flock($lock, LOCK_EX | LOCK_NB) or die $!;
+open(my $ready, ">", $ARGV[1]) or die $!;
+close($ready) or die $!;
+<STDIN>;
+`, lock, readyPath)
+	stdin, err := holder.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		stdin.Close()
+		if holder.ProcessState == nil {
+			holder.Process.Kill()
+			holder.Wait()
+		}
+	})
+	for end := time.Now().Add(5 * time.Second); ; {
+		if _, err := os.Stat(readyPath); err == nil {
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("lock holder did not become ready: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	out, code = runIn(t, dir, env, "/bin/bash", "scripts/gate.sh", "quick")
+	if code != 75 || !strings.Contains(out, "another heavy run holds") {
+		t.Fatalf("held lock: exit %d: %s", code, out)
+	}
+	if err := holder.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	holder.Wait()
+	out, code = runIn(t, dir, env, "/bin/bash", "scripts/gate.sh", "quick")
+	if code != 2 || !strings.Contains(out, "GATE_BASE=does-not-exist is not a commit") {
+		t.Fatalf("released lock: exit %d: %s", code, out)
+	}
+}
+
+func TestGateOwnershipChecksIndexAgainstBase(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, staged, worktree string
+		code                         int
+	}{
+		{"ordinary edit restored", "pkg/ai/a.go", "package ai\nvar staged int\n", "package ai\n", 1},
+		{"table edit restored", "pkg/internal/registrylint/t.tsv", "a\t3\nb\t2\n", "a\t1\nb\t2\n", 1},
+		{"table edit hidden behind valid append", "pkg/internal/registrylint/t.tsv", "a\t3\nb\t2\n", "a\t1\nb\t2\nc\t3\n", 1},
+		{"valid staged append", "pkg/internal/registrylint/t.tsv", "a\t1\nb\t2\nc\t3\n", "a\t1\nb\t2\n", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, env := ownershipRepo(t)
+			path := filepath.Join(dir, tc.path)
+			if err := os.WriteFile(path, []byte(tc.staged), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if out, code := runIn(t, dir, env, "git", "add", "--", tc.path); code != 0 {
+				t.Fatal(out)
+			}
+			if err := os.WriteFile(path, []byte(tc.worktree), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// The ordinary Go file is out of area for infra. Core is used for
+			// the tables to exercise the cross-area append-only exception.
+			area := "core"
+			if tc.path == "pkg/ai/a.go" {
+				area = "infra"
+			}
+			out, code := gateOwnership(t, dir, env, area)
+			if code != tc.code || (code == 1 && !strings.Contains(out, `"out_of_area":["`+tc.path+`"]`)) {
+				t.Fatalf("exit %d, want %d: %s", code, tc.code, out)
+			}
+		})
 	}
 }
 

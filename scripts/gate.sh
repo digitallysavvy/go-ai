@@ -50,7 +50,7 @@
 #
 # Temp files go to <repo>/.scratch/gotmp (GOTMPDIR) and step logs to
 # <repo>/.scratch/gate/<time>/. Only one heavy run per machine: a second start
-# exits 75 and names the holder; a lock whose process is gone is taken over.
+# exits 75 and names the lock; the kernel releases it when its descriptors close.
 set -uo pipefail
 export LC_ALL=C
 exec < /dev/null
@@ -184,7 +184,7 @@ if [ "${GATE_TRIMPATH:-}" = 1 ]; then
   export GOFLAGS="${GOFLAGS:-} -trimpath"
 fi
 
-# ---- machine lock (mkdir is atomic; a dead holder is taken over) -------------
+# ---- machine lock -------------------------------------------------------------
 if [ -z "${GATE_NO_LOCK:-}" ] && [ "$mode" != ownership ]; then
   if [ -n "${GATE_LOCK_DIR:-}" ]; then
     lockdir="$GATE_LOCK_DIR"
@@ -193,51 +193,30 @@ if [ -z "${GATE_NO_LOCK:-}" ] && [ "$mode" != ownership ]; then
   else
     lockdir="${XDG_CACHE_HOME:-$HOME/.cache}/go-ai-gate"
   fi
-  mkdir -p "$lockdir"
+  mkdir -p "$lockdir" || exit 75
   lock="$lockdir/heavy.lock"
-  started="$(ps -o lstart= -p $$ | sed 's/^ *//')"
-  take_lock() {
-    mkdir "$lock" 2> /dev/null || return 1
-    if ! printf '%s\n%s\n%s\n%s\n' "$$" "$started" "$root" "$mode" > "$lock/info.tmp" ||
-       ! mv "$lock/info.tmp" "$lock/info"; then
-      rm -f "$lock/info.tmp"
-      rmdir "$lock"
-      echo "gate: cannot publish lock holder in $lock" >&2
-      exit 75
+  # Use the legacy path so an older gate and the kernel lock cannot coexist.
+  if [ -d "$lock" ]; then
+    echo "gate: a legacy lock directory exists at $lock. Wait for the older gate to release it." >&2
+    exit 75
+  fi
+  # Perl's flock on macOS/Linux locks this inherited open file description.
+  # The gate keeps fd 9 open and never removes the lock file.
+  exec 9>> "$lock" || exit 75
+  perl -MFcntl=:flock -MErrno=EWOULDBLOCK,EAGAIN -e '
+    open(my $lock, ">&=9") or die "cannot open machine lock descriptor: $!\n";
+    exit 0 if flock($lock, LOCK_EX | LOCK_NB);
+    exit 75 if $! == EWOULDBLOCK || $! == EAGAIN;
+    die "cannot acquire machine lock: $!\n";
+  ' || {
+    code=$?
+    if [ "$code" = 75 ]; then
+      echo "gate: another heavy run holds $lock. Not starting a second one." >&2
+    else
+      echo "gate: could not acquire $lock (Perl with flock is required)" >&2
     fi
+    exit 75
   }
-  reap_lock() {
-    [ -d "$lock" ] || return 0
-    hpid="$(sed -n 1p "$lock/info" 2> /dev/null)"
-    hstart="$(sed -n 2p "$lock/info" 2> /dev/null)"
-    case "$hpid" in
-      ''|*[!0-9]*|0) echo "gate: lock holder unavailable: $lock" >&2; exit 75 ;;
-    esac
-    [ -n "$hstart" ] || { echo "gate: lock holder start time unavailable: $lock" >&2; exit 75; }
-    if kill -0 "$hpid" 2> /dev/null; then
-      now="$(ps -o lstart= -p "$hpid" 2> /dev/null | sed 's/^ *//')"
-      if [ -z "$now" ] || [ "$now" = "$hstart" ]; then
-        echo "gate: another heavy run holds $lock (pid $hpid, $(sed -n 3p "$lock/info"), mode $(sed -n 4p "$lock/info")). Not starting a second one." >&2
-        exit 75
-      fi
-    fi
-    # No other process can acquire the lock while this claim is held.
-    [ -d "$lock" ] || return 0
-    echo "gate: removing the stale lock of pid $hpid" >&2
-    rm -f "$lock/info" && rmdir "$lock" 2> /dev/null ||
-      { echo "gate: cannot remove the stale lock $lock" >&2; exit 75; }
-  }
-  acquire_lock() (
-    # Serialize both acquisition and reclamation. The claim protects the
-    # holder check and removal as one operation.
-    mkdir "$lock.reap" 2> /dev/null || { echo "gate: lock reclamation is busy: $lock.reap" >&2; exit 75; }
-    trap 'rmdir "$lock.reap"' EXIT
-    take_lock || { reap_lock && take_lock; }
-  )
-  acquire_lock || exit 75
-  release_lock() { rm -f "$lock/info"; rmdir "$lock" 2> /dev/null; }
-  trap release_lock EXIT
-  trap 'exit 130' INT TERM
 fi
 
 # ---- total time limit ----------------------------------------------------------
@@ -251,7 +230,6 @@ finish() {
     kill "$pid" 2> /dev/null
     wait "$pid" 2> /dev/null
   fi
-  if [ -n "${lock:-}" ]; then release_lock; fi
 }
 trap finish EXIT
 trap 'exit 130' INT TERM
@@ -262,7 +240,7 @@ trap 'echo "gate: GATE_TOTAL_TIMEOUT passed, stopping" >&2; exit 124' USR1
   sleep "$total_s" &
   wait "$!" || exit 0
   kill -USR1 "$gate_pid" 2> /dev/null
-) > /dev/null 2>&1 &
+) 9>&- > /dev/null 2>&1 &
 watchdog_pid=$!
 
 # ---- inputs ------------------------------------------------------------------
@@ -312,7 +290,11 @@ skipped() { # <name> <why>
 
 # ---- what changed --------------------------------------------------------------
 changed_files() {
-  { git diff --name-only --no-renames "$base_sha" -- && git ls-files -o --exclude-standard; } | sort -u ||
+  {
+    git diff --name-only --no-renames "$base_sha" -- &&
+      git diff --name-only --no-renames --cached "$base_sha" -- &&
+      git ls-files -o --exclude-standard
+  } | sort -u ||
     { echo "gate: could not list changed files" >&2; return 1; }
 }
 
@@ -375,24 +357,35 @@ appended_only_table() { # <path>: matches the two tables and only grew at the en
     *) return 1 ;;
   esac
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
-  local old="$logdir/appended-base.tmp" entry sz
+  local old="$logdir/appended-base.tmp" staged="$logdir/appended-index.tmp" entry index_entry base_mode sz
   entry="$(git ls-tree "$base_sha" -- "$1")" || return 1
-  case "${entry%% *}" in
+  base_mode="${entry%% *}"
+  case "$base_mode" in
     100644) [ ! -x "$1" ] || return 1 ;;
     100755) [ -x "$1" ] || return 1 ;;
     *) return 1 ;;
   esac
-  git show "$base_sha:$1" > "$old" || return 1
+  index_entry="$(git ls-files --stage -- "$1")" || return 1
+  [ "${index_entry%% *}" = "$base_mode" ] || return 1
+  git show "$base_sha:$1" > "$old" && git show ":$1" > "$staged" || return 1
   sz="$(wc -c < "$old" | tr -d ' ')" || return 1
-  [ "$(wc -c < "$1" | tr -d ' ')" -gt "$sz" ] || return 1
-  head -c "$sz" "$1" | cmp -s - "$old" || return 1
+  # Both variants must preserve the base, and at least one must append rows.
+  if cmp -s "$old" "$1" && cmp -s "$old" "$staged"; then return 1; fi
+  unchanged_or_appended_rows "$old" "$1" "$sz" && unchanged_or_appended_rows "$old" "$staged" "$sz"
+}
+
+unchanged_or_appended_rows() {
+  local old="$1" candidate="$2" sz="$3"
+  if cmp -s "$old" "$candidate"; then return 0; fi
+  [ "$(wc -c < "$candidate" | tr -d ' ')" -gt "$sz" ] || return 1
+  head -c "$sz" "$candidate" | cmp -s - "$old" || return 1
   # The old content must end at a row boundary, and every appended line must
   # be a complete TSV row. The table's own lint checks the specific columns.
   if [ "$sz" -gt 0 ]; then
     [ "$(tail -c 1 "$old" | od -An -tu1 | tr -d ' ')" = 10 ] || return 1
   fi
-  [ "$(tail -c 1 "$1" | od -An -tu1 | tr -d ' ')" = 10 ] || return 1
-  tail -c "+$((sz + 1))" "$1" |
+  [ "$(tail -c 1 "$candidate" | od -An -tu1 | tr -d ' ')" = 10 ] || return 1
+  tail -c "+$((sz + 1))" "$candidate" |
     awk -F '\t' 'NF < 2 || $1 ~ /^[[:space:]]*(#|$)/ || $0 ~ /\r/ { bad=1 } END { exit bad }'
 }
 
@@ -532,10 +525,16 @@ step appendonly go run ./.github/scripts/cichecks appendonly "$base_sha" HEAD
 
 shards="$(awk -F"'" '/^  SHARDS:/ { print $2; exit }' .github/workflows/ci.yml)"
 partition_checks() {
-  local st=0
-  go list ./... | grep -v -x "$module/pkg/providers" | .github/scripts/shard-packages.sh --check "$shards" | tail -n 1 || st=1
-  HEARTBEAT_TIMEOUT="$(step_timeout other)" hb gate-test-splits .github/scripts/test-splits.sh --check | tail -n 1 || st=1
-  .github/scripts/norace.sh --check | tail -n 1 || st=1
+  local st=0 packages="$logdir/shard-packages.txt" limit
+  limit="$(step_timeout other)"
+  if go list ./... | grep -v -x "$module/pkg/providers" > "$packages"; then
+    HEARTBEAT_TIMEOUT="$limit" hb gate-shard-packages bash -c 'exec "$1" --check "$2" < "$3"' bash \
+      .github/scripts/shard-packages.sh "$shards" "$packages" | tail -n 1 || st=1
+  else
+    st=1
+  fi
+  HEARTBEAT_TIMEOUT="$limit" hb gate-test-splits .github/scripts/test-splits.sh --check | tail -n 1 || st=1
+  HEARTBEAT_TIMEOUT="$limit" hb gate-norace .github/scripts/norace.sh --check | tail -n 1 || st=1
   return $st
 }
 step partition-checks partition_checks
