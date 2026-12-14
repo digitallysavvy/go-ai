@@ -1,11 +1,13 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
 func TestMCPIsErrorModelOutput(t *testing.T) {
@@ -66,4 +68,52 @@ func TestMCPIsErrorModelOutput(t *testing.T) {
 	t.Run("domain value", func(t *testing.T) {
 		check(t, map[string]any{"isError": true, "code": 42}, `{"type":"json","value":{"isError":true,"code":42}}`)
 	})
+}
+
+type legacyErrorResultTransport struct{ *mockTransport }
+
+func (m legacyErrorResultTransport) Send(ctx context.Context, msg *MCPMessage) error {
+	if msg.Method != "tools/call" {
+		return m.mockTransport.Send(ctx, msg)
+	}
+	select {
+	case m.messages <- &MCPMessage{
+		JSONRpc: "2.0",
+		ID:      msg.ID,
+		Result:  json.RawMessage(`{"toolResult":"Legacy failure","content":"old shape","isError":true}`),
+	}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestMCPLegacyErrorBypassesOutputSchema(t *testing.T) {
+	client := NewMCPClient(legacyErrorResultTransport{newMockTransport()}, MCPClientConfig{})
+	if err := client.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	tool, err := NewMCPToolConverter(client).convertTool(
+		MCPTool{Name: "charge", InputSchema: map[string]any{"type": "object"}},
+		&MCPToolSchema{OutputSchema: schema.NewSimpleJSONSchema(map[string]any{"type": "object"})},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := tool.Execute(t.Context(), nil, types.ToolExecutionOptions{})
+	if err != nil {
+		t.Fatalf("Execute applied the output schema to a failed MCP result: %v", err)
+	}
+	output, err := tool.ToModelOutput(t.Context(), types.ToModelOutputOptions{Output: result})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire, err := json.Marshal(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"type":"error-json","value":"Legacy failure"}`; string(wire) != want {
+		t.Fatalf("model output = %s, want %s", wire, want)
+	}
 }

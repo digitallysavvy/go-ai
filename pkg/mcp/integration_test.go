@@ -461,8 +461,12 @@ func TestMCPToolConverterOutputSchemaParsesTextAndBypassesErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToModelOutput error: %v", err)
 	}
-	if modelOut.Type != types.ToolResultOutputJSON || modelOut.Value != raw {
-		t.Fatalf("error result model output = %#v, want raw json output without validation", modelOut)
+	wire, err := json.Marshal(modelOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"type":"error-json","value":{"invalid":true}}`; string(wire) != want {
+		t.Fatalf("error result model output = %s, want %s", wire, want)
 	}
 }
 

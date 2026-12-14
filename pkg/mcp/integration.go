@@ -172,7 +172,7 @@ func (c *MCPToolConverter) buildTool(mcpTool MCPTool, toolSchema *MCPToolSchema,
 			if err != nil {
 				return nil, err
 			}
-			if outputSchema != nil && !result.IsError {
+			if outputSchema != nil && !result.isErrorResult() {
 				return extractMCPStructuredOutput(*result, outputSchema, mcpTool.Name)
 			}
 			return result, nil
@@ -367,7 +367,7 @@ func (c *MCPToolConverter) convertToModelOutput(result interface{}) types.ToolRe
 			ok = true
 		}
 	}
-	if ok && (mcpResult.IsError || mcpResult.looseToolResult) {
+	if ok && mcpResult.isErrorResult() {
 		// The decoder supplies a text block for structured-only results.
 		// Error output should use the original structured value instead.
 		if mcpResult.rawFields != nil && mcpResult.structuredContentPresent && mcpResult.rawFields["content"] == nil {
@@ -378,9 +378,7 @@ func (c *MCPToolConverter) convertToModelOutput(result interface{}) types.ToolRe
 			(output.Type == types.ToolResultOutputErrorText || output.Type == types.ToolResultOutputErrorJSON) {
 			return output
 		}
-		if mcpResult.IsError {
-			return types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON}
-		}
+		return types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON}
 	}
 	if !ok {
 		if output, handled := genericMCPContentBlocks(result); handled {

@@ -505,6 +505,12 @@ type CallToolResult struct {
 	looseToolResult bool
 }
 
+// isErrorResult also recognizes the boolean flag from the loose toolResult arm,
+// which keeps the original fields when the typed content decoder rejects them.
+func (r CallToolResult) isErrorResult() bool {
+	return r.IsError || (r.looseToolResult && string(r.rawFields["isError"]) == "true")
+}
+
 func (r *CallToolResult) UnmarshalJSON(data []byte) error {
 	type callToolResultJSON struct {
 		Content           []ToolResultContent    `json:"content,omitempty"`
