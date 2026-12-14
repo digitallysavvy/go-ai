@@ -30,6 +30,7 @@ type Provider struct {
 
 	// modelURL is Config.ModelURL, kept to decide chat vs. embedding routing.
 	modelURL string
+	modelErr error
 
 	// embedding is a separate OpenAI-compatible provider instance pointed at
 	// the embedding endpoint (only set when ModelURL is a /sync or /sync/v1
@@ -83,9 +84,9 @@ func New(cfg Config) *Provider {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
-	// An explicit endpoint that is invalid is an error on every request that uses
-	// it, never the Model APIs default (the raw value is passed on, so the chat
-	// and embedding providers refuse it too).
+	// Keep the owning field on validation errors for the model factories and
+	// decision requests. The embedded OpenAI provider also gets the raw invalid
+	// endpoint so models created through it cannot fall back to the default.
 	baseErr := providerutils.CheckBaseURLField("baseURL", cfg.BaseURL)
 	modelErr := providerutils.CheckBaseURLField("modelURL", cfg.ModelURL)
 	decisionBaseURLField := "baseURL"
@@ -140,6 +141,7 @@ func New(cfg Config) *Provider {
 	p := &Provider{
 		Provider:        chatProvider,
 		modelURL:        cfg.ModelURL,
+		modelErr:        modelErr,
 		apiKey:          cfg.APIKey,
 		headers:         cfg.Headers,
 		decisionBaseURL: decisionBaseURL,
@@ -234,6 +236,9 @@ func basetenEmbeddingURL(modelURL string) string {
 
 // LanguageModel returns an OpenAI-compatible Chat Completions model.
 func (p *Provider) LanguageModel(modelID string) (provider.LanguageModel, error) {
+	if p.modelErr != nil {
+		return nil, p.modelErr
+	}
 	// TS createChatModel: a /sync/v1 URL wins, then a /predict URL throws
 	// (the TS Error text).
 	if p.modelURL != "" && !strings.Contains(p.modelURL, "/sync/v1") && strings.Contains(p.modelURL, "/predict") {
@@ -261,6 +266,9 @@ func (p *Provider) ChatModel(modelID string) (provider.LanguageModel, error) {
 // embeddings endpoint; Config.ModelURL must be set to a /sync or /sync/v1
 // deployment URL (TS: "No model URL provided for embeddings...").
 func (p *Provider) EmbeddingModel(modelID string) (provider.EmbeddingModel, error) {
+	if p.modelErr != nil {
+		return nil, p.modelErr
+	}
 	if p.embedding == nil {
 		if p.modelURL == "" {
 			return nil, errors.New("No model URL provided for embeddings. Please set modelURL option for embeddings.") //nolint:staticcheck // TS error text

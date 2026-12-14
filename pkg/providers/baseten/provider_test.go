@@ -1,6 +1,33 @@
 package baseten
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	providerrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+)
+
+func TestInvalidModelURLChatFactory(t *testing.T) {
+	for _, endpoint := range []string{"https:///v1", "https:///sync/v1"} {
+		t.Run(endpoint, func(t *testing.T) {
+			p := New(Config{ModelURL: endpoint})
+			model, err := p.LanguageModel("")
+			var argumentError *providerrors.InvalidArgumentError
+			if model != nil || !errors.As(err, &argumentError) || argumentError.Field != "modelURL" {
+				t.Fatalf("LanguageModel() = (%v, %v), want nil model and InvalidArgumentError on modelURL", model, err)
+			}
+		})
+	}
+}
+
+func TestInvalidModelURLEmbeddingFactory(t *testing.T) {
+	p := New(Config{ModelURL: "https:///sync/v1"})
+	model, err := p.EmbeddingModel("")
+	var argumentError *providerrors.InvalidArgumentError
+	if model != nil || !errors.As(err, &argumentError) || argumentError.Field != "modelURL" {
+		t.Fatalf("EmbeddingModel() = (%v, %v), want nil model and InvalidArgumentError on modelURL", model, err)
+	}
+}
 
 func TestNew_DefaultsAndName(t *testing.T) {
 	p := New(Config{APIKey: "k"})
