@@ -62,8 +62,8 @@ type Options struct {
 	// each session gets an isolated HOME under its session directory.
 	HomeDir string
 
-	// Shell runs ordinary commands. Defaults to /bin/sh. The guard launch
-	// is supported only with /bin/sh or /bin/bash configured.
+	// Shell runs ordinary commands and defaults to /bin/sh.
+	// Protected-path checks require /bin/sh or /bin/bash as the configured shell.
 	Shell string
 
 	// HostEnv limits which host environment variables commands inherit. Nil
