@@ -761,27 +761,34 @@ func (a *Agent) startTurn(ctx context.Context, session *AgentSession, opts agent
 	}
 	activeTools := toolFiltering.ActiveUserTools
 
-	// Wire-format projection of *active user* tools only: harness builtins
-	// are executed by the runtime and the adapter already knows about them
-	// (never re-declared over the wire), and inactive user tools are
-	// excluded too — mirrors TS `_toToolSpecs`.
-	toolSpecs := make([]ToolSpec, 0, len(activeTools))
-	for name, t := range activeTools {
-		toolSpecs = append(toolSpecs, ToolSpec{Name: name, Description: t.Description, InputSchema: toolSpecInputSchema(t)})
-	}
-	// Go map iteration is random, while TS follows tool definition order.
-	// The specs feed order-sensitive consumers (Codex's turn-configuration
-	// fingerprint, ACP's lossy-rerun tool-catalog check), so a stable order
-	// keeps a resumed turn from looking like a changed tool catalog.
-	sort.Slice(toolSpecs, func(i, j int) bool { return toolSpecs[i].Name < toolSpecs[j].Name })
-
 	toolSandbox := GetRestrictedSandboxSession(session.sandboxSession)
-	for i := range toolSpecs {
-		name := toolSpecs[i].Name
-		if describe := activeTools[name].DescriptionFunc; describe != nil {
-			toolSpecs[i].Description = describe(ctx, types.ToolDescriptionOptions{
-				Context: toolsContext[name], ExperimentalSandbox: toolSandbox,
-			})
+	var toolSpecs []ToolSpec
+	if mode != "continue" || session.needsContinuationToolSpecs() {
+		descriptionContext := toolsContext
+		if mode == "continue" && session.resumedToolsContext != nil {
+			descriptionContext = session.resumedToolsContext
+		}
+		// Wire-format projection of *active user* tools only: harness builtins
+		// are executed by the runtime and the adapter already knows about them
+		// (never re-declared over the wire), and inactive user tools are
+		// excluded too — mirrors TS `_toToolSpecs`.
+		toolSpecs = make([]ToolSpec, 0, len(activeTools))
+		for name, t := range activeTools {
+			toolSpecs = append(toolSpecs, ToolSpec{Name: name, Description: t.Description, InputSchema: toolSpecInputSchema(t)})
+		}
+		// Go map iteration is random, while TS follows tool definition order.
+		// The specs feed order-sensitive consumers (Codex's turn-configuration
+		// fingerprint, ACP's lossy-rerun tool-catalog check), so a stable order
+		// keeps a resumed turn from looking like a changed tool catalog.
+		sort.Slice(toolSpecs, func(i, j int) bool { return toolSpecs[i].Name < toolSpecs[j].Name })
+
+		for i := range toolSpecs {
+			name := toolSpecs[i].Name
+			if describe := activeTools[name].DescriptionFunc; describe != nil {
+				toolSpecs[i].Description = describe(ctx, types.ToolDescriptionOptions{
+					Context: descriptionContext[name], ExperimentalSandbox: toolSandbox,
+				})
+			}
 		}
 	}
 
