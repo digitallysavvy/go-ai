@@ -60,7 +60,7 @@ func TestOpenAIBatchRecordedResults(t *testing.T) {
 			item, err := stream.Next()
 			if downloadErr, ok := errors.AsType[*providererrors.DownloadError](err); item != nil || !ok ||
 				downloadErr.Message != "JSON Lines response exceeded maximum line size of 16 bytes." ||
-				!strings.HasSuffix(downloadErr.URL, "/files/file-output/content") {
+				downloadErr.URL != "https://api.openai.com/v1/files/file-output/content" {
 				t.Fatalf("oversized row: item = %+v, error = %v", item, err)
 			}
 			if stream.Err() != err {
