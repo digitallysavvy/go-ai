@@ -58,7 +58,7 @@ func Run(ctx context.Context, session providerutils.SandboxSession, command stri
 	// Wait for the adapter to finish even if ctx ends, so the caller never
 	// proceeds while a context-aware adapter is still stopping its child.
 	var err error
-	if fault := guard.CallIsolated(nil, "run sandbox guard command", func() {
+	if fault := guard.CallIsolated(context.Background(), "run sandbox guard command", func() {
 		if err = ctx.Err(); err == nil {
 			result, err = adapter.RunGuardCommand(ctx, command)
 		}
