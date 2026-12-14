@@ -56,7 +56,18 @@ func TestR85provbCapabilitiesMatchNode(t *testing.T) {
 	if len(want) < 100 {
 		t.Fatalf("only %d recorded IDs", len(want))
 	}
+	// TS 968673e6c4 removes flex support on these two model IDs. Check
+	// the pinned values before applying the correction to the comparison.
+	for _, id := range []string{"gpt-5-pro", "gpt-5.4-pro"} {
+		w, ok := want[id]
+		if !ok || !w.SupportsFlexProcessing {
+			t.Fatalf("%s: pinned supportsFlexProcessing must be true, got %+v (present: %t)", id, w, ok)
+		}
+	}
 	for id, w := range want {
+		if id == "gpt-5-pro" || id == "gpt-5.4-pro" {
+			w.SupportsFlexProcessing = false
+		}
 		c := GetLanguageModelCapabilities(id)
 		got := r85provbCapabilitiesTS{
 			IsReasoningModel:                       c.IsReasoningModel,
@@ -138,8 +149,8 @@ func TestR85provbChatReasoningEfforts(t *testing.T) {
 	}
 }
 
-// TS d07b475bc8 responses tests: GPT-5 keeps logprobs and
-// prompt_cache_retention; GPT-5.6 sends max.
+// TS 968673e6c4 drops GPT-5.5 logprobs with active reasoning.
+// Prompt cache retention and the GPT-5.6 max effort still apply.
 func TestR85provbResponsesReasoningEfforts(t *testing.T) {
 	m := NewResponsesLanguageModel(New(Config{APIKey: "k"}), "gpt-5.5")
 	body, _, warnings, err := m.buildRequest(&provider.GenerateOptions{
@@ -149,8 +160,29 @@ func TestR85provbResponsesReasoningEfforts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if body["top_logprobs"] != 5 || body["prompt_cache_retention"] != "24h" || len(warnings) != 0 {
-		t.Errorf("gpt-5.5: top_logprobs %#v, prompt_cache_retention %#v, include %#v, warnings %#v", body["top_logprobs"], body["prompt_cache_retention"], body["include"], warnings)
+
+	// The pinned request included top_logprobs: 5 and the logprobs include.
+	const pinned = `{"model":"gpt-5.5","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}],"reasoning":{"effort":"low","summary":"detailed"},"prompt_cache_retention":"24h","top_logprobs":5,"include":["message.output_text.logprobs"]}`
+	var want map[string]interface{}
+	if err := json.Unmarshal([]byte(pinned), &want); err != nil {
+		t.Fatal(err)
+	}
+	delete(want, "top_logprobs")
+	delete(want, "include")
+	gotJSON, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]interface{}
+	if err := json.Unmarshal(gotJSON, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("gpt-5.5 request = %s, want %#v", gotJSON, want)
+	}
+	wantWarnings := []types.Warning{{Type: "unsupported", Feature: "logprobs", Details: "logprobs is not supported for reasoning models"}}
+	if !reflect.DeepEqual(warnings, wantWarnings) {
+		t.Errorf("gpt-5.5 warnings = %#v, want %#v", warnings, wantWarnings)
 	}
 
 	m = NewResponsesLanguageModel(New(Config{APIKey: "k"}), "gpt-5.6-luna")
@@ -160,6 +192,27 @@ func TestR85provbResponsesReasoningEfforts(t *testing.T) {
 	}
 	if r, _ := body["reasoning"].(map[string]interface{}); r["effort"] != "max" || len(warnings) != 0 {
 		t.Errorf("gpt-5.6-luna: reasoning %#v, warnings %#v", body["reasoning"], warnings)
+	}
+	for _, control := range []struct {
+		model   string
+		options map[string]interface{}
+	}{
+		{"gpt-5.5", map[string]interface{}{"reasoningEffort": "none", "logprobs": 5}},
+		{"gpt-4o", map[string]interface{}{"logprobs": 5}},
+	} {
+		t.Run(control.model+" with reasoning off", func(t *testing.T) {
+			m := NewResponsesLanguageModel(New(Config{APIKey: "k"}), control.model)
+			body, _, warnings, err := m.buildRequest(&provider.GenerateOptions{
+				Prompt:          types.Prompt{Text: "hi"},
+				ProviderOptions: map[string]interface{}{"openai": control.options},
+			}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if body["top_logprobs"] != 5 || !reflect.DeepEqual(body["include"], []string{"message.output_text.logprobs"}) || len(warnings) != 0 {
+				t.Errorf("top_logprobs = %#v, include = %#v, warnings = %#v", body["top_logprobs"], body["include"], warnings)
+			}
+		})
 	}
 }
 
