@@ -450,15 +450,14 @@ func TestDoGenerate_WebFetchCitationDocument(t *testing.T) {
 	}
 }
 
-// TestStream_WebFetchResultInMessageStartIsIgnored: TS only handles tool_use
-// blocks in message_start, so a pre-populated web_fetch_tool_result neither
-// emits a result nor adds a citation document.
-func TestStream_WebFetchResultInMessageStartIsIgnored(t *testing.T) {
+// A resumed web fetch contributes the result and its citation document just
+// like a web fetch delivered in a content_block_start event.
+func TestStream_WebFetchResultInMessageStartSupportsCitations(t *testing.T) {
 	sseData := "" +
 		"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"web_fetch_tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":" + webFetchResultContent("Fetched Report", "application/pdf") + "}],\"model\":\"claude-3-haiku-20240307\",\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":17,\"output_tokens\":1}}}\n\n" +
 		"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
 		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"The report shows growth.\"}}\n\n" +
-		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"citations_delta\",\"citation\":{\"type\":\"page_location\",\"cited_text\":\"growth\",\"document_index\":0,\"start_page_number\":1,\"end_page_number\":2}}}\n\n" +
+		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"citations_delta\",\"citation\":{\"type\":\"page_location\",\"cited_text\":\"growth\",\"document_index\":0,\"document_title\":null,\"start_page_number\":1,\"end_page_number\":2}}}\n\n" +
 		"event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n" +
 		"event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":30}}\n\n" +
 		"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
@@ -469,6 +468,7 @@ func TestStream_WebFetchResultInMessageStartIsIgnored(t *testing.T) {
 	stream.citationDocuments = nil
 
 	var src *types.SourceContent
+	var result *types.ToolResult
 	for {
 		c, err := stream.Next()
 		if err == io.EOF {
@@ -480,8 +480,17 @@ func TestStream_WebFetchResultInMessageStartIsIgnored(t *testing.T) {
 		if c.Type == provider.ChunkTypeSource {
 			src = c.SourceContent
 		}
+		if c.Type == provider.ChunkTypeToolResult {
+			result = c.ToolResult
+		}
+		if c.Type == provider.ChunkTypeError {
+			t.Fatalf("stream error: %v", c.Err)
+		}
 	}
-	if src != nil {
-		t.Fatalf("message_start web_fetch_tool_result must not provide a citation document, got %+v", src)
+	if result == nil || result.ToolCallID != "toolu_1" || !result.ProviderExecuted {
+		t.Fatalf("result = %+v, want a provider-executed result for toolu_1", result)
+	}
+	if src == nil || src.SourceType != "document" || src.Title != "Fetched Report" || src.MediaType != "application/pdf" {
+		t.Fatalf("source = %+v, want the fetched PDF document", src)
 	}
 }
