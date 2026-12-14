@@ -263,7 +263,8 @@ func r119hsScanAll(root string, flags map[clientDispatchSite]int) ([]r119hsHit, 
 			switch c.path {
 			case "github.com/digitallysavvy/go-ai/pkg/ai",
 				"github.com/digitallysavvy/go-ai/pkg/agent",
-				"github.com/digitallysavvy/go-ai/pkg/internal/aibridge":
+				"github.com/digitallysavvy/go-ai/pkg/workflow",
+				clientDispatchBridgePath:
 				rel, _ := s.rel(c, f.Pos())
 				collectClientDispatchFlags(rel, f, c.info, flags)
 			}
