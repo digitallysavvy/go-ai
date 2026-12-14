@@ -50,9 +50,11 @@ type ToolCallDelta struct {
 	// would start a new call (it never creates a tracked call) and never
 	// treats it as an error, even when no other call exists.
 	NameBlank bool
-	// Type is the wire delta's tool call type ("" when absent or null). It
-	// is only inspected when the tracker has a TypeValidation mode set.
-	Type string
+	// Type is the wire delta's tool call type. TypePresent distinguishes a
+	// present empty string from an omitted or null type. Non-empty values
+	// are always treated as present.
+	Type        string
+	TypePresent bool
 
 	// NameAbsent reports that the wire delta had no function name at all
 	// (missing or null). TS throws "Expected 'function.name' to be a string."
@@ -465,7 +467,7 @@ func (t *StreamingToolCallTracker) ProcessDelta(delta ToolCallDelta) ([]ToolCall
 			return nil, nil
 		}
 		if (t.typeValidation == TypeValidationRequired && delta.Type != "function") ||
-			(t.typeValidation == TypeValidationIfPresent && delta.Type != "" && delta.Type != "function") {
+			(t.typeValidation == TypeValidationIfPresent && (delta.TypePresent || delta.Type != "") && delta.Type != "function") {
 			return nil, providererrors.NewInvalidResponseDataError(delta, "Expected 'function' type.")
 		}
 		if name == "" && delta.NameAbsent {

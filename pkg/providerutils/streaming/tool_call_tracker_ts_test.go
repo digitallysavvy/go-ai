@@ -649,7 +649,7 @@ func decodeTrackerReplayDelta(t *testing.T, data string) ToolCallDelta {
 	var wire struct {
 		Index    *int
 		ID       *string
-		Type     string
+		Type     *string
 		Function struct {
 			Name      WireName
 			Arguments *string
@@ -667,11 +667,13 @@ func decodeTrackerReplayDelta(t *testing.T, data string) ToolCallDelta {
 
 	delta := ToolCallDelta{
 		Index:            wire.Index,
-		Type:             wire.Type,
 		Name:             wire.Function.Name.Value,
 		NameAbsent:       !wire.Function.Name.Present,
 		NameBlank:        wire.Function.Name.Present && nonBlank(wire.Function.Name.Value) == "",
 		ProviderMetadata: wire.ProviderMetadata,
+	}
+	if wire.Type != nil {
+		delta.Type, delta.TypePresent = *wire.Type, true
 	}
 	if wire.ID != nil {
 		delta.ID = *wire.ID

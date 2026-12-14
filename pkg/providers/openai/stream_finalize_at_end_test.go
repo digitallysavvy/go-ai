@@ -1,11 +1,13 @@
 package openai
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -54,5 +56,51 @@ func TestOpenAIStream_FinishReasonSharingChunkWithContent(t *testing.T) {
 	last := chunks[len(chunks)-1]
 	if last.Type != provider.ChunkTypeFinish || last.FinishReason != types.FinishReasonLength {
 		t.Fatalf("finish = %+v", last)
+	}
+}
+
+func TestOpenAIStream_ToolCallTypePresence(t *testing.T) {
+	for _, tc := range []struct {
+		name, field string
+		wantError   bool
+	}{
+		{name: "omitted"},
+		{name: "null", field: `"type":null,`},
+		{name: "empty", field: `"type":"",`, wantError: true},
+		{name: "function", field: `"type":"function",`},
+		{name: "custom", field: `"type":"custom",`, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sse := `data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1",` + tc.field +
+				`"function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}` + "\n\n" +
+				"data: [DONE]\n\n"
+			var started, finalized, rejected bool
+			var finish types.FinishReason
+			for _, chunk := range drainOpenAI(t, sse) {
+				switch chunk.Type {
+				case provider.ChunkTypeToolInputStart:
+					started = true
+				case provider.ChunkTypeToolCall:
+					finalized = true
+				case provider.ChunkTypeFinish:
+					finish = chunk.FinishReason
+				case provider.ChunkTypeError:
+					var validation *providererrors.TypeValidationError
+					if rejected || !errors.As(chunk.Err, &validation) ||
+						!strings.Contains(chunk.Text, `"path":["choices",0,"delta","tool_calls",0,"type"]`) {
+						t.Fatalf("unexpected error chunk: %+v", chunk)
+					}
+					rejected = true
+				}
+			}
+			wantFinish := types.FinishReasonToolCalls
+			if tc.wantError {
+				wantFinish = types.FinishReasonError
+			}
+			if rejected != tc.wantError || started == tc.wantError || finalized == tc.wantError || finish != wantFinish {
+				t.Fatalf("start=%t tool-call=%t finish=%q error=%t, want finish=%q rejection=%t",
+					started, finalized, finish, rejected, wantFinish, tc.wantError)
+			}
+		})
 	}
 }
