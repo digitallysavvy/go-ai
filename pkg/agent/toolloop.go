@@ -64,6 +64,8 @@ type agentCallbacks struct {
 	// getToolCallbackMessages). executeMessages is that per-step list.
 	toolMessagesAsConversationPrompt bool
 	executeMessages                  []types.Message
+	// executionBlocked still resolves approvals and invalid calls.
+	executionBlocked bool
 }
 
 // toolMessages are the messages a tool's Execute and approval function get:
@@ -618,6 +620,9 @@ func (a *ToolLoopAgent) executeWithMessages(ctx context.Context, messages []type
 	if a.config.Model == nil {
 		return nil, fmt.Errorf("model is required")
 	}
+	if err := providerutils.ValidateUniqueToolNames(a.config.Tools); err != nil {
+		return nil, err
+	}
 	// runLoop opens the telemetry root span (unless the caller already did)
 	// once the first step's PrepareCall has run, so the step, model-call and
 	// tool-call spans have a parent; see loop_telemetry.go.
@@ -914,6 +919,9 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		// `messagesForNextStep = [...stepMessages, ...stepResponseMessages]`
 		// where stepMessages already carries that step's
 		// appendToolCallerMessages announcement.
+		if err := providerutils.ValidateUniqueToolNames(callConfig.Tools); err != nil {
+			return nil, err
+		}
 		callConfig.Tools = toolSearchState.Apply(callConfig.Tools, callConfig.ToolsContext, callConfig.ExperimentalSandbox)
 		executionTools, modelTools, toolCallerMessages := ai.PrepareToolsForToolCallers(callConfig.Tools, resolvedToolCallers)
 		callConfig.Tools = modelTools
@@ -1075,19 +1083,8 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 			// AppendToolCallerMessages announcement), not currentMessages,
 			// matches TS generate-text.ts's executeToolCall({ messages: stepMessages, ... }).
 			timings := &toolTimings{}
-			callTools := executionTools
-			if reason := stepResult.FinishReason; reason != "" && reason != types.FinishReasonStop && reason != types.FinishReasonToolCalls {
-				// A truncated, filtered or errored step never runs local
-				// tools (TS isToolExecutionAllowedFinishReason); approvals and
-				// error results for invalid calls still resolve.
-				callTools = make([]types.Tool, len(executionTools))
-				for i, tool := range executionTools {
-					if !tool.ProviderExecuted {
-						tool.Execute = nil
-					}
-					callTools[i] = tool
-				}
-			}
+			reason := stepResult.FinishReason
+			stepCbs.executionBlocked = reason != "" && reason != types.FinishReasonStop && reason != types.FinishReasonToolCalls
 			// A PrepareCall override of the step's tool-call concurrency (TS
 			// prepareCall toolCallConcurrency) bounds this step's calls.
 			stepAgent := a
@@ -1117,7 +1114,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 				local.config.Model = callConfig.Model
 				stepAgent = &local
 			}
-			toolResults, err := stepAgent.executeTools(stepCtx, stepResult.ToolCalls, callTools, toolEventMessages, stepIndex, callConfig.RuntimeContext, callConfig.ToolsContext, callConfig.ExperimentalSandbox, callConfig.ToolApproval, preApprovals, stepCbs, result.Usage.Add(stepResult.Usage), timings, stepParents...)
+			toolResults, err := stepAgent.executeTools(stepCtx, stepResult.ToolCalls, executionTools, toolEventMessages, stepIndex, callConfig.RuntimeContext, callConfig.ToolsContext, callConfig.ExperimentalSandbox, callConfig.ToolApproval, preApprovals, stepCbs, result.Usage.Add(stepResult.Usage), timings, stepParents...)
 			if err != nil {
 				cancelStepTimeout()
 				var conversionErr *toolResultModelOutputError
@@ -1318,7 +1315,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		if !shouldContinue {
 			result.Text = stepResult.Text
 			result.FinishReason = stepResult.FinishReason
-			result.StoppedBy = agentLoopStoppedBy(*stepResult)
+			result.StoppedBy = agentLoopStoppedBy(*stepResult, executionTools)
 
 			// Call OnAgentFinish callback when agent reaches final answer
 			if a.config.OnAgentFinish != nil {
@@ -2599,7 +2596,7 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 		// A call the provider marks as executed is never run locally, even
 		// when a local tool has its name (TS: client tool calls are the calls
 		// without providerExecuted).
-		providerExecuted := tool.ProviderExecuted || call.ProviderExecuted
+		providerExecuted := !aibridge.IsClientToolCall(call, tool)
 		providerMetadata := mergeProviderMetadataMaps(call.ProviderMetadata, tool.ProviderMetadata)
 
 		approval, resolved := preApprovals[call.ID]
@@ -2739,7 +2736,7 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 				a.config.OnToolEnd(result)
 			}
 		} else {
-			if tool.Execute == nil {
+			if cbs.executionBlocked || tool.Execute == nil {
 				return results, nil
 			}
 
@@ -3299,7 +3296,7 @@ func agentApprovedUnexecutedCalls(calls []types.ToolCall, tools []types.Tool, ap
 			continue
 		}
 		tool := findAgentTool(call.ToolName, tools)
-		if tool == nil || tool.ProviderExecuted || call.ProviderExecuted {
+		if tool == nil || !aibridge.IsClientToolCall(call, tool) {
 			continue
 		}
 		if out == nil {
@@ -3895,7 +3892,7 @@ func GetTags(ctx context.Context) []string {
 func validateStepToolResults(messages []types.Message, tools []types.Tool) error {
 	var providerTools []string
 	for _, tool := range tools {
-		if tool.ProviderExecuted {
+		if tool.ProviderExecuted && tool.SupportsDeferredResults && tool.Execute == nil {
 			providerTools = append(providerTools, tool.Name)
 		}
 	}
@@ -3936,7 +3933,7 @@ func agentStepContinues(step *types.StepResult, tools []types.Tool, pending map[
 	hasClient := false
 	for _, call := range step.ToolCalls {
 		tool := findAgentTool(call.ToolName, tools)
-		if !call.ProviderExecuted && (tool == nil || !tool.ProviderExecuted) {
+		if aibridge.IsClientToolCall(call, tool) {
 			hasClient = true
 			continue
 		}
@@ -3959,7 +3956,7 @@ func hasUnresolvedLocalAgentToolCalls(calls []types.ToolCall, tools []types.Tool
 	}
 	for _, call := range calls {
 		tool := findAgentTool(call.ToolName, tools)
-		if tool == nil || tool.ProviderExecuted {
+		if tool == nil || !aibridge.IsClientToolCall(call, tool) {
 			continue
 		}
 		if !resolved[call.ID] {
@@ -4054,7 +4051,7 @@ func agentModelCallRequest(rawURL string) *ai.LanguageModelCallRequest {
 // step did not finish with stop or tool-calls, else an approval request that
 // waits for a user, else a tool without an Execute function); with no client
 // tool calls it is getModelStoppedBy (an approval request, else the model).
-func agentLoopStoppedBy(step types.StepResult) ai.StoppedBy {
+func agentLoopStoppedBy(step types.StepResult, tools []types.Tool) ai.StoppedBy {
 	if step.FinishReason == types.FinishReasonInterrupted {
 		return ai.StoppedByModel
 	}
@@ -4087,7 +4084,7 @@ func agentLoopStoppedBy(step types.StepResult) ai.StoppedBy {
 	}
 	hasClientCall := false
 	for _, call := range step.ToolCalls {
-		if !call.ProviderExecuted && !resolved[call.ID] {
+		if !resolved[call.ID] && aibridge.IsClientToolCall(call, findAgentTool(call.ToolName, tools)) {
 			hasClientCall = true
 			break
 		}

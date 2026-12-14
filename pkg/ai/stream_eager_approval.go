@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -67,7 +68,7 @@ func eagerApprovalChunks(
 		ApprovalStatus:   approval.Status,
 		ApprovalID:       pre.id,
 		ApprovalReason:   approval.Reason,
-		ProviderExecuted: tool.ProviderExecuted,
+		ProviderExecuted: !aibridge.IsClientToolCall(call, tool),
 		// TS approval parts carry toolCall.providerExecuted.
 		ProviderExecutedSet: call.ProviderExecutedSet,
 		ProviderMetadata:    mergeProviderMetadataMaps(call.ProviderMetadata, tool.ProviderMetadata),

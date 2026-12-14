@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"sync/atomic"
 	"testing"
 
@@ -24,32 +25,35 @@ func TestToolLoopAgent_NonStopFinishReasonSkipsLocalToolExecution(t *testing.T) 
 		{"tool-calls", types.FinishReasonToolCalls, 1},
 		{"stop", types.FinishReasonStop, 1},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var executed int32
-			tool := types.Tool{
-				Name:       "lookup",
-				Parameters: map[string]interface{}{"type": "object"},
-				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
-					atomic.AddInt32(&executed, 1)
-					return "ok", nil
-				},
-			}
-			model := &mockLanguageModel{responses: []types.GenerateResult{
-				{
-					FinishReason: tc.reason,
-					ToolCalls:    []types.ToolCall{{ID: "1", ToolName: "lookup", Arguments: map[string]interface{}{}}},
-				},
-				{Text: "done", FinishReason: types.FinishReasonStop},
-			}}
-			a := NewToolLoopAgent(AgentConfig{Model: model, Tools: []types.Tool{tool}, StopWhen: []ai.StopCondition{ai.IsStepCount(2)}})
-			// GenerateAgent runs the agent's own loop (runLoop); Generate
-			// delegates to ai.GenerateText, which has its own check.
-			if _, err := a.GenerateAgent(context.Background(), AgentGenerateOptions{Prompt: "go"}); err != nil {
-				t.Fatal(err)
-			}
-			if got := atomic.LoadInt32(&executed); got != tc.runs {
-				t.Fatalf("tool executed %d times, want %d", got, tc.runs)
-			}
-		})
+		for _, definitionFlag := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/definition=%t", tc.name, definitionFlag), func(t *testing.T) {
+				var executed int32
+				tool := types.Tool{
+					Name:             "lookup",
+					ProviderExecuted: definitionFlag,
+					Parameters:       map[string]interface{}{"type": "object"},
+					Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+						atomic.AddInt32(&executed, 1)
+						return "ok", nil
+					},
+				}
+				model := &mockLanguageModel{responses: []types.GenerateResult{
+					{
+						FinishReason: tc.reason,
+						ToolCalls:    []types.ToolCall{{ID: "1", ToolName: "lookup", Arguments: map[string]interface{}{}}},
+					},
+					{Text: "done", FinishReason: types.FinishReasonStop},
+				}}
+				a := NewToolLoopAgent(AgentConfig{Model: model, Tools: []types.Tool{tool}, StopWhen: []ai.StopCondition{ai.IsStepCount(2)}})
+				// GenerateAgent runs the agent's own loop (runLoop); Generate
+				// delegates to ai.GenerateText, which has its own check.
+				if _, err := a.GenerateAgent(context.Background(), AgentGenerateOptions{Prompt: "go"}); err != nil {
+					t.Fatal(err)
+				}
+				if got := atomic.LoadInt32(&executed); got != tc.runs {
+					t.Fatalf("tool executed %d times, want %d", got, tc.runs)
+				}
+			})
+		}
 	}
 }

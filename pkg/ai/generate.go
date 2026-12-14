@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -887,6 +888,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	if err != nil {
 		return nil, err
 	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, err
+	}
 	resolvedToolCallers, err := ResolveToolCallerConfiguration(opts.Tools, opts.ExperimentalToolCallers)
 	if err != nil {
 		return nil, err
@@ -1353,7 +1357,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			if !override.Unset(prepared.Model) {
 				stepModel = prepared.Model
 			}
-			if err := checkPreparedRoutedOptions(prepared, opts.Tools, resolvedToolCallers); err != nil {
+			if err := checkPreparedTools(prepared, opts.Tools, resolvedToolCallers); err != nil {
 				return nil, err
 			}
 			if len(prepared.InstructionMessages) > 0 {
@@ -2098,15 +2102,15 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// Scan the current step's tool calls: if a provider tool with SupportsDeferredResults
 		// did not return its result inline in this response, register it as pending so the
 		// step loop continues even when FinishReason is not ToolCalls.
-		// Note: we check tool.ProviderExecuted on the definition (not call.ProviderExecuted)
-		// because some providers (e.g. Anthropic) do not set ProviderExecuted on ToolCalls.
+		// Some providers omit the execution flag on deferred calls. Dispatch
+		// classification handles that fallback.
 		// Every tool-result or tool-error part the model returns is a
 		// provider result (TS convertLanguageModelContent), so each one, by
 		// value or pointer, answers its call, as in the legacy loop.
 		resultIDs := modelToolResultIDs(genResult.Content)
 		for _, call := range genResult.ToolCalls {
 			tool := toolsByName[call.ToolName]
-			if tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults {
+			if tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults || aibridge.IsClientToolCall(call, tool) {
 				continue
 			}
 			if !resultIDs[call.ID] {
@@ -2263,7 +2267,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// tool with SupportsDeferredResults has not yet delivered its result.
 		hasLocalToolCalls := false
 		for _, call := range genResult.ToolCalls {
-			if isClientToolCall(call, toolsByName) {
+			if aibridge.IsClientToolCall(call, toolsByName[call.ToolName]) {
 				hasLocalToolCalls = true
 				break
 			}
@@ -2809,18 +2813,6 @@ func invalidToolErrorsFirst(results []types.ToolResult, calls []types.ToolCall) 
 	return append(invalid, rest...)
 }
 
-// isClientToolCall reports whether a tool call is one the SDK must answer
-// itself (TS: toolCall.providerExecuted !== true). That includes calls to
-// tools that do not exist or whose input was invalid: they are answered with
-// an error result and the loop continues so the model can recover.
-func isClientToolCall(call types.ToolCall, toolsByName map[string]*types.Tool) bool {
-	if call.ProviderExecuted {
-		return false
-	}
-	tool := toolsByName[call.ToolName]
-	return tool == nil || !tool.ProviderExecuted
-}
-
 // hasUnresolvedLocalToolCalls reports whether a locally executed tool call
 // of the step has neither a result nor an approval outcome.
 func hasUnresolvedLocalToolCalls(calls []types.ToolCall, toolsByName map[string]*types.Tool, results []types.ToolResult) bool {
@@ -2829,7 +2821,7 @@ func hasUnresolvedLocalToolCalls(calls []types.ToolCall, toolsByName map[string]
 		resolved[result.ToolCallID] = true
 	}
 	for _, call := range calls {
-		if !isClientToolCall(call, toolsByName) {
+		if !aibridge.IsClientToolCall(call, toolsByName[call.ToolName]) {
 			continue
 		}
 		if !resolved[call.ID] {
@@ -2980,7 +2972,7 @@ func executeTools(ctx context.Context, toolCalls []types.ToolCall, availableTool
 		// A call the provider marks as executed is never run locally, even
 		// when a local tool has its name (TS: client tool calls are the calls
 		// without providerExecuted).
-		providerExecuted := tool.ProviderExecuted || call.ProviderExecuted
+		providerExecuted := !aibridge.IsClientToolCall(call, tool)
 
 		providerMetadata := mergeProviderMetadataMaps(call.ProviderMetadata, tool.ProviderMetadata)
 		var approval types.ToolApprovalResult

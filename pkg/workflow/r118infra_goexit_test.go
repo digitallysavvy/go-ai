@@ -40,34 +40,31 @@ type r118gxNilErr struct{ s *string }
 
 func (e *r118gxNilErr) Error() string { return *e.s }
 
-// Differential: for a non-panicking error the text is exactly err.Error();
-// for a panicking, Goexit-ing or typed-nil one it is the constant text, which
-// repeats nothing the error held (a credential in its fields or message).
-func TestR118infraChunkErrorTextDifferential(t *testing.T) {
-	secret := "sk-" + strings.Repeat("A1b2", 6)
-	texts := []string{"", "x", "boom: " + secret, "line1\nline2", "héllo ☃", strings.Repeat("long ", 2000)}
-	n := 0
-	for _, tx := range texts {
-		errs := []error{r118gxErr{text: tx}, errors.New(tx), fmt.Errorf("wrap: %w", errors.New(tx))}
-		for _, e := range errs {
-			if got, want := chunkErrorText(e), e.Error(); got != want {
-				t.Errorf("non-panicking error: %q, want err.Error() %q", got, want)
+func TestWorkflowUIErrorFormatting(t *testing.T) {
+	const masked = "An error occurred."
+	secret := "sk-" + "FAKE" + strings.Repeat("A1b2", 6)
+	for _, message := range []string{"", "x", "boom: " + secret, "line1\nline2", "héllo ☃", strings.Repeat("long ", 2000)} {
+		for _, err := range []error{r118gxErr{text: message}, errors.New(message), fmt.Errorf("wrap: %w", errors.New(message))} {
+			part := ModelCallStreamPart{Type: provider.ChunkTypeError, Err: err}
+			chunk, ok := ToUIMessageChunk(part)
+			if !ok || chunk["errorText"] != masked {
+				t.Fatalf("stream error = %v, want masked text", chunk)
 			}
-			n++
+			chunk, ok = ToUIMessageChunkWithOptions(part, ToUIMessageChunkOptions{OnError: func(e error) string { return e.Error() }})
+			if !ok || chunk["errorText"] != err.Error() {
+				t.Fatalf("formatted stream error = %v, want %q", chunk, err.Error())
+			}
 		}
 	}
-	for _, mode := range []string{"panic", "goexit"} {
-		got := chunkErrorText(r118gxErr{mode: mode, text: secret})
-		if got != chunkErrorTextUnavailable || strings.Contains(got, secret) || strings.Contains(got, "r118") {
-			t.Errorf("%s: text %q", mode, got)
+	for _, err := range []error{r118gxErr{mode: "panic", text: secret}, r118gxErr{mode: "goexit", text: secret}, (*r118gxNilErr)(nil)} {
+		part := ModelCallStreamPart{Type: provider.ChunkTypeError, Err: err}
+		for _, opts := range []ToUIMessageChunkOptions{{}, {OnError: func(e error) string { return e.Error() }}} {
+			chunk, ok := ToUIMessageChunkWithOptions(part, opts)
+			if !ok || chunk["errorText"] != masked {
+				t.Fatalf("faulting stream error = %v, want masked text", chunk)
+			}
 		}
-		n++
 	}
-	var nilErr *r118gxNilErr
-	if got := chunkErrorText(nilErr); got != chunkErrorTextUnavailable {
-		t.Errorf("typed nil: %q", got)
-	}
-	t.Logf("%d cases", n)
 }
 
 // Pipe over every part that carries a caller error, for panic and Goexit: the
@@ -103,8 +100,8 @@ func TestR118infraPipeEndsForGoexitInCallerError(t *testing.T) {
 			got := <-done // a hang here is the defect (the test binary's timeout reports it)
 			cancel()
 			text := fmt.Sprint(got)
-			if !strings.Contains(text, chunkErrorTextUnavailable) {
-				t.Errorf("%s/%s: chunks %v do not carry the unavailable text", name, mode, got)
+			if !strings.Contains(text, "An error occurred.") {
+				t.Errorf("%s/%s: chunks %v do not carry the masked text", name, mode, got)
 			}
 			if got[len(got)-1]["type"] != "finish" {
 				t.Errorf("%s/%s: the pipe did not flush (last %v)", name, mode, got[len(got)-1])

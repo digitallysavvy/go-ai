@@ -5,6 +5,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -138,7 +139,7 @@ func resumeToolApprovals(ctx context.Context, opts toolApprovalResumeOptions) (t
 	var executable []types.ToolCall
 	for _, approval := range validated.ApprovedToolApprovals {
 		tool := findToolForCall(approval.ToolCall, opts.tools)
-		if tool == nil || tool.Execute == nil || tool.ProviderExecuted {
+		if tool == nil || tool.Execute == nil || !aibridge.IsClientToolCall(approval.ToolCall, tool) {
 			continue
 		}
 		executable = append(executable, approval.ToolCall)
@@ -515,6 +516,9 @@ func ResumeToolApprovals(ctx context.Context, opts ResumeToolApprovalsOptions) (
 // derived from others (aibridge.ResumeToolApprovals): parents are the contexts
 // it was derived from (see resolveToolApproval).
 func resumeToolApprovalsWithParents(ctx context.Context, opts ResumeToolApprovalsOptions, parents []context.Context) (ResumeToolApprovalsResult, error) {
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return ResumeToolApprovalsResult{}, err
+	}
 	var usage types.Usage
 	concurrency, err := prepareToolCallConcurrency(opts.ToolCallConcurrency)
 	if err != nil {
@@ -555,7 +559,7 @@ func resumeToolApprovalsWithParents(ctx context.Context, opts ResumeToolApproval
 func validateStepToolResults(messages []types.Message, tools []types.Tool) error {
 	var providerTools []string
 	for _, tool := range tools {
-		if tool.ProviderExecuted {
+		if tool.ProviderExecuted && tool.SupportsDeferredResults && tool.Execute == nil {
 			providerTools = append(providerTools, tool.Name)
 		}
 	}

@@ -1739,3 +1739,15 @@ func TestWorkflowResumeApprovedToolUsesSchemaNormalizedContext(t *testing.T) {
 		t.Fatalf("err = %v, want invalid tool context failure", err)
 	}
 }
+
+func TestWorkflowDeferredCallPauseUsesCallFlag(t *testing.T) {
+	tools := []types.Tool{{Name: "search", ProviderExecuted: true, SupportsDeferredResults: true}}
+	event := ai.OnStepFinishEvent{ToolCalls: []types.ToolCall{{ID: "c", ToolName: "search"}}}
+	if workflowPausedStep(event, tools) {
+		t.Fatal("workflow paused while awaiting a deferred provider result")
+	}
+	event.ToolCalls[0].ProviderExecutedSet = true
+	if !workflowPausedStep(event, tools) {
+		t.Fatal("workflow did not pause for an explicitly client-executed call without an executor")
+	}
+}

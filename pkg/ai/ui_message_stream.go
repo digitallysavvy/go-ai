@@ -1678,6 +1678,15 @@ func ToUIMessageChunk(part provider.StreamChunk, opts UIMessageStreamResultOptio
 	if len(chunks) == 0 {
 		return nil, false
 	}
+	// StreamText emits approval requests and responses as standalone parts.
+	// For an approved result, return the output independently of those parts.
+	if part.Type == provider.ChunkTypeToolResult {
+		last := chunks[len(chunks)-1]
+		switch last["type"] {
+		case "tool-output-available", "tool-output-error":
+			return last, true
+		}
+	}
 	return chunks[0], true
 }
 

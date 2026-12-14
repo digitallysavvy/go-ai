@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -605,7 +606,7 @@ func withApprovedUnexecutedCalls(results []types.ToolResult, calls []types.ToolC
 			continue
 		}
 		tool := findToolForCall(call, tools)
-		if tool == nil || tool.ProviderExecuted || call.ProviderExecuted {
+		if tool == nil || !aibridge.IsClientToolCall(call, tool) {
 			continue
 		}
 		out = append(out, types.ToolResult{

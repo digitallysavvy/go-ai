@@ -58,16 +58,9 @@ pkg/ai/stream.go:StreamTextResult.ChunksContext.lit:stream.Close	safe	stream is 
 pkg/ai/stream.go:StreamTextResult.ChunksContext.lit:stream.Next	safe	same: the SDK's own chunk cursor of the result	-	-
 pkg/ai/text_stream_response.go:writeResponseHead:rw.Header	safe	reached from the goroutine of CreateUIMessageStreamResponseWithInit, whose writer is the SDK's io.Pipe writer: the type assertion w.(http.ResponseWriter) is false for it, so no caller ResponseWriter is called here (a caller's ResponseWriter is used only by Pipe* on the caller's own goroutine)	-	-
 pkg/ai/text_stream_response.go:writeResponseHead:rw.WriteHeader	safe	same: the pipe writer is not an http.ResponseWriter	-	-
-pkg/ai/ui_message_stream.go:convertProviderChunkToUIMessageChunks:chunk.ToolResult.Error.Error	safe	reached from workflow.ToUIMessageChunk's file-chunk branch, which builds the chunk itself with only GeneratedFileContent (no ToolResult): the error branch is not reachable from this goroutine; the workflow tool error texts go through chunkErrorText (guard.CallIsolated)	-	-
-pkg/ai/ui_message_stream.go:convertProviderChunkToUIMessageChunks:errors.Is	safe	same entry: a chunk with only GeneratedFileContent; no caller error	-	-
-pkg/ai/ui_message_stream.go:convertProviderChunkToUIMessageChunks:getToolErrorText	safe	same entry: ai.ToUIMessageChunk is called with the zero UIMessageStreamResultOptions, so every callback field (GetToolErrorText included) is nil	-	-
-pkg/ai/ui_message_stream.go:convertProviderChunkToUIMessageChunks:isDynamicTool	safe	same entry: zero options, IsDynamicTool is nil	-	-
-pkg/ai/ui_message_stream.go:convertProviderChunkToUIMessageChunks:opts.OnError	safe	same entry: zero options, OnError is nil	-	-
-pkg/ai/ui_message_stream.go:convertProviderChunkToUIMessageChunks:withMeta	safe	withMeta is a local closure of the converter over SDK map values	-	-
 pkg/ai/ui_message_stream.go:CreateUIMessageChunksResponseWithContext.lit:signalStop	safe	signalStop closes the SDK's bodyStop channel through a sync.Once	-	-
 pkg/ai/ui_message_stream.go:CreateUIMessageChunksResponseWithContext.lit:stopWatch	safe	stopWatch is the stop function context.AfterFunc returned: it runs no callback of the caller	-	-
 pkg/ai/ui_message_stream.go:CreateUIMessageStreamResponseWithInit.lit:stop	safe	stop is the stop function context.AfterFunc returned	-	-
-pkg/ai/ui_message_stream.go:ToUIMessageChunk:opts.MessageMetadata	safe	reached from workflow.ToUIMessageChunk's file-chunk branch, which calls ai.ToUIMessageChunk with the zero UIMessageStreamResultOptions: MessageMetadata is nil there	-	-
 pkg/ai/ui_message_stream.go:writeUIMessageChunksSSEUntil:(*bufio.Writer).Flush	safe	goroutine of CreateUIMessageChunksResponseWithContext: the writer is the SDK's io.PipeWriter, so the bufio.Writer writes into the SDK pipe; a caller's io.Writer reaches writeUIMessageChunksSSEUntil only from the Pipe* entry points on the caller's own goroutine	-	-
 pkg/ai/ui_message_stream.go:writeUIMessageChunksSSEUntil:(*bufio.Writer).Write	safe	same: SDK pipe writer	-	-
 pkg/ai/ui_message_stream.go:writeUIMessageChunksSSEUntil:emit	safe	emit is the local closure writing to the SDK tee buffer, the bufio.Writer over the SDK pipe and a Flusher that the pipe writer is not	-	-
@@ -87,7 +80,4 @@ pkg/internal/wslifecycle/wslifecycle.go:cells.lit:e.st.Close	safe	test-support p
 pkg/internal/wslifecycle/wslifecycle.go:Run.lit:st.Next	safe	test-support: the suite goroutine reads the stream under test; a fault is the adapter's defect shown by the suite	-	-
 pkg/internal/wslifecycle/wslifecycle.go:Within.lit:f	safe	test-support: Within runs the test's own function f with a bound	-	-
 pkg/workflow/to_ui_message_chunk.go:ModelCallToUIChunkTransform.Pipe.lit:send	safe	send is the local closure that sends on the SDK's out channel	-	-
-pkg/workflow/to_ui_message_chunk.go:ToUIMessageChunk:aibridge.InvalidToolCallInput	safe	aibridge.InvalidToolCallInput is set once by pkg/ai (invalidToolCallInput, which returns call.Arguments or call.RawArguments: no call into caller values)	-	-
-pkg/workflow/to_ui_message_chunk.go:ToUIMessageChunk:srcMeta	safe	local closure over SDK maps (withMeta and chunkProviderMetadata, an SDK JSON decode of the raw metadata)	-	-
-pkg/workflow/to_ui_message_chunk.go:ToUIMessageChunk:withMeta	safe	local closure over SDK maps	-	-
 pkg/workflow/workflow_chat_transport.go:WorkflowRunMultiplexer.ServeHTTP.lit:encoding/json.Marshal	safe	json.Marshal of a map literal of constants ({"status":"running"}) in the goroutine of WorkflowRunMultiplexer.ServeHTTP that emits the built-in start / progress / finish lifecycle events of a new run; the other statements on it are appendEvent / finish of the SDK's own run state, no caller value	-	-

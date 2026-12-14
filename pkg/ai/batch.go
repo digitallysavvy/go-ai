@@ -504,6 +504,9 @@ func (s *BatchResultsStream) Close() error {
 // ExperimentalGetBatchResults streams complete terminal results for the
 // requests in a batch. Experimental: may change in patch releases.
 func ExperimentalGetBatchResults(ctx context.Context, opts GetBatchResultsOptions) (*BatchResultsStream, error) {
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, err
+	}
 	batchAPI, err := resolveBatchAPI(opts.Provider)
 	if err != nil {
 		return nil, err
@@ -984,6 +987,9 @@ func buildBatchProviderRequestWithOutput(ctx context.Context, req BatchRequest, 
 		// in packages/ai/src/batch/batch.ts: dynamic tool descriptions are
 		// resolved via toolsContext, then tools are reordered per toolOrder.
 		// TS then runs validateCompatibleTools on the prepared tools.
+		if err := providerutils.ValidateUniqueToolNames(t.Tools); err != nil {
+			return provider.BatchV4Request{}, err
+		}
 		resolvedTools := resolveStepTools(ctx, t.Tools, t.ToolsContext, nil)
 		resolvedTools = orderStepTools(resolvedTools, t.ToolOrder)
 		if err := validateCompatibleBatchTools(req.id(), toolutil.ResolveToolSchemas(resolvedTools), toolsByName); err != nil {

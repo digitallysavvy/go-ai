@@ -1713,10 +1713,10 @@ func workflowPausedStep(e ai.OnStepFinishEvent, tools []types.Tool) bool {
 	for _, tc := range e.ToolCalls {
 		// TS pausedToolCalls is built from validToolCalls: an invalid call
 		// is answered with its tool error and the loop goes on.
-		if tc.ProviderExecuted || tc.Invalid || denied[tc.ID] {
+		if tc.Invalid || denied[tc.ID] {
 			continue
 		}
-		if t, ok := byName[tc.ToolName]; ok && t.Execute == nil {
+		if t, ok := byName[tc.ToolName]; ok && t.Execute == nil && aibridge.IsClientToolCall(tc, &t) {
 			return true
 		}
 	}

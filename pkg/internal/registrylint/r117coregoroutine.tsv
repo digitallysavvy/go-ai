@@ -14,7 +14,7 @@ pkg/ai/stream_transcribe.go	StreamTranscriptionResult.consumeStream	1	safe: drai
 pkg/ai/stream_translate.go	StreamSpeechTranslationResult.consumeStream	1	safe: drains the SDK's own channel
 pkg/ai/ui_message_stream.go	CreateUIMessageChunksResponseWithContext	1	safe: writeUIMessageChunksSSEUntil runs ConsumeSSEStream under guard.Go (done: side.stop); the goroutine itself calls no caller function
 pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit	1	safe: PipeUIMessageStreamToResponseWithInit; ConsumeSSEStream guarded in writeUIMessageChunksSSE
-pkg/workflow/to_ui_message_chunk.go	ModelCallToUIChunkTransform.Pipe	1	safe: the goroutine runs no caller function itself: caller error text (ToolCall.Error, ToolResult.Error, StreamChunk.Err) goes through chunkErrorText, which runs Error() under guard.CallIsolated (a panic and a Goexit both read as the constant unavailable text)
+pkg/workflow/to_ui_message_chunk.go	ModelCallToUIChunkTransform.Pipe	1	safe: workflow UI conversion runs caller error methods and custom formatters under guard.CallIsolated, with a fixed error chunk on panic or Goexit
 pkg/workflow/to_ui_message_chunk.go	NormalizeUIMessageStreamParts	1	safe: pure SDK transform over channels
 pkg/workflow/workflow_chat_transport.go	WorkflowRunMultiplexer.ServeHTTP	1	safe: SDK demo run appends fixed events
 pkg/agent/toolloop.go	ToolLoopAgent.executeStep#async	1	safe: context.AfterFunc callback only cancels the SDK's own model call context

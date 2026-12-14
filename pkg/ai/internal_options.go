@@ -330,7 +330,7 @@ func missingProviderResultCalls(calls []types.ToolCall, toolsByName map[string]*
 			continue
 		}
 		tool := toolsByName[call.ToolName]
-		if !call.ProviderExecuted && (tool == nil || !tool.ProviderExecuted) {
+		if aibridge.IsClientToolCall(call, tool) {
 			continue
 		}
 		if tool != nil && tool.ProviderExecuted && tool.SupportsDeferredResults {

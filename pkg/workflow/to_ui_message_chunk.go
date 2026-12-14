@@ -2,13 +2,10 @@ package workflow
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
-	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
-	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -23,183 +20,25 @@ type ModelCallStreamPart = provider.StreamChunk
 // invalidated attempt must be forgotten (TS `{ type: 'reset-step' }`).
 const ChunkTypeResetStep provider.ChunkType = "reset-step"
 
-// chunkErrorText is err.Error() for an error the caller built (a tool's error,
-// an invalid call's error, a stream error): conversion runs on the goroutine of
-// Pipe, which the SDK started, so a panic in the caller's Error method (or a
-// nil dereference in a typed-nil error) must not end the process. The text then
-// says so instead of failing the stream.
-func chunkErrorText(err error) string {
-	// The method runs isolated: a panic is a fault of the call, and
-	// runtime.Goexit (which would end the goroutine of Pipe) only ends the
-	// helper. Both give the same text. Once per error chunk, never per text
-	// chunk.
-	var text string
-	if f := guard.CallIsolated(context.Background(), "error text", func() { text = err.Error() }, nil); f != nil {
-		return chunkErrorTextUnavailable
-	}
-	return text
+// ToUIMessageChunkOptions configures conversion of workflow model-call parts.
+type ToUIMessageChunkOptions struct {
+	SendReasoning    *bool
+	SendSources      *bool
+	OnError          func(error) string
+	RedactToolErrors *bool
 }
 
-// chunkErrorTextUnavailable is a constant: it never repeats anything the
-// failing method held.
-const chunkErrorTextUnavailable = "error text unavailable: the error's Error method panicked"
-
-func chunkProviderMetadata(raw json.RawMessage) (map[string]interface{}, bool) {
-	if len(raw) == 0 {
-		return nil, false
-	}
-	var md map[string]interface{}
-	// A number beyond the double range reads as +-Inf, as JSON.parse reads
-	// it (ruling 4); the metadata is SDK-built, not a secureJsonParse'd body.
-	if err := jsonexact.UnmarshalPlain(raw, &md); err != nil || md == nil {
-		return nil, false
-	}
-	return md, true
-}
-
-// ToUIMessageChunk converts a single ModelCallStreamPart to a UI message chunk
-// (TS `toUIMessageChunk` from `@ai-sdk/workflow`). The boolean is false for
-// parts that do not map to a UI chunk. It differs from ai.ToUIMessageChunk:
-// errors are not masked (errorText is the error message), tool results map to
-// tool-output-available / tool-output-error, and step boundaries pass through.
+// ToUIMessageChunk converts a workflow model-call part to a UI message chunk.
+// It returns false for parts that have no UI representation.
 func ToUIMessageChunk(part ModelCallStreamPart) (ai.UIMessageChunk, bool) {
-	withMeta := func(c ai.UIMessageChunk) ai.UIMessageChunk {
-		if md, ok := chunkProviderMetadata(part.ProviderMetadata); ok {
-			c["providerMetadata"] = md
-		}
-		return c
-	}
+	return ToUIMessageChunkWithOptions(part, ToUIMessageChunkOptions{})
+}
+
+// ToUIMessageChunkWithOptions converts a model-call part using the given options.
+func ToUIMessageChunkWithOptions(part ModelCallStreamPart, opts ToUIMessageChunkOptions) (ai.UIMessageChunk, bool) {
 	switch part.Type {
 	case ChunkTypeResetStep:
 		return ai.UIMessageChunk{"type": "reset-step"}, true
-	case provider.ChunkTypeTextStart:
-		return withMeta(ai.UIMessageChunk{"type": "text-start", "id": part.ID}), true
-	case provider.ChunkTypeText:
-		return withMeta(ai.UIMessageChunk{"type": "text-delta", "id": part.ID, "delta": part.Text}), true
-	case provider.ChunkTypeTextEnd:
-		return withMeta(ai.UIMessageChunk{"type": "text-end", "id": part.ID}), true
-	case provider.ChunkTypeReasoningStart:
-		return withMeta(ai.UIMessageChunk{"type": "reasoning-start", "id": part.ID}), true
-	case provider.ChunkTypeReasoning:
-		delta := part.Reasoning
-		if delta == "" {
-			delta = part.Text
-		}
-		return withMeta(ai.UIMessageChunk{"type": "reasoning-delta", "id": part.ID, "delta": delta}), true
-	case provider.ChunkTypeReasoningEnd:
-		return withMeta(ai.UIMessageChunk{"type": "reasoning-end", "id": part.ID}), true
-
-	case provider.ChunkTypeFile:
-		if part.GeneratedFileContent == nil {
-			return nil, false
-		}
-		// Same data: URL derivation as the core converter; the workflow
-		// converter does not forward provider metadata on files.
-		c, ok := ai.ToUIMessageChunk(provider.StreamChunk{
-			Type:                 provider.ChunkTypeFile,
-			GeneratedFileContent: part.GeneratedFileContent,
-		}, ai.UIMessageStreamResultOptions{})
-		return c, ok
-
-	case provider.ChunkTypeSource:
-		src := part.SourceContent
-		if src == nil {
-			return nil, false
-		}
-		// TS part.providerMetadata is the source's own metadata; Go
-		// providers keep it on SourceContent (some also copy it onto the
-		// chunk, which wins).
-		srcMeta := func(c ai.UIMessageChunk) ai.UIMessageChunk {
-			c = withMeta(c)
-			if _, ok := c["providerMetadata"]; !ok {
-				if md, ok := chunkProviderMetadata(src.ProviderMetadata); ok {
-					c["providerMetadata"] = md
-				}
-			}
-			return c
-		}
-		switch src.SourceType {
-		case "url":
-			c := ai.UIMessageChunk{"type": "source-url", "sourceId": src.ID, "url": src.URL}
-			if src.Title != "" {
-				c["title"] = src.Title
-			}
-			return srcMeta(c), true
-		case "document":
-			// A document source's title is a required string: TS writes it
-			// even when empty, and the UI message schema requires it.
-			c := ai.UIMessageChunk{"type": "source-document", "sourceId": src.ID, "mediaType": src.MediaType, "title": src.Title}
-			if src.Filename != "" {
-				c["filename"] = src.Filename
-			}
-			return srcMeta(c), true
-		}
-		return nil, false
-
-	case provider.ChunkTypeToolInputStart:
-		if part.ToolCall == nil {
-			return nil, false
-		}
-		// TS workflow toUIMessageChunk forwards only id, toolName and
-		// providerExecuted here (no title, dynamic or inputEncoding).
-		c := ai.UIMessageChunk{"type": "tool-input-start", "toolCallId": part.ToolCall.ID, "toolName": part.ToolCall.ToolName}
-		if part.ToolCall.ProviderExecuted || part.ToolCall.ProviderExecutedSet {
-			c["providerExecuted"] = part.ToolCall.ProviderExecuted
-		}
-		return c, true
-	case provider.ChunkTypeToolInputDelta:
-		return ai.UIMessageChunk{"type": "tool-input-delta", "toolCallId": part.ID, "inputTextDelta": part.Text}, true
-
-	case provider.ChunkTypeToolCall:
-		tc := part.ToolCall
-		if tc == nil {
-			return nil, false
-		}
-		if tc.Invalid {
-			errorText := "Invalid tool call"
-			if tc.Error != nil {
-				errorText = chunkErrorText(tc.Error)
-			}
-			return ai.UIMessageChunk{
-				"type":       "tool-input-error",
-				"toolCallId": tc.ID,
-				"toolName":   tc.ToolName,
-				"input":      aibridge.InvalidToolCallInput(*tc),
-				"errorText":  errorText,
-			}, true
-		}
-		c := ai.UIMessageChunk{"type": "tool-input-available", "toolCallId": tc.ID, "toolName": tc.ToolName, "input": tc.Arguments}
-		if tc.ProviderExecuted || tc.ProviderExecutedSet {
-			c["providerExecuted"] = tc.ProviderExecuted
-		}
-		if len(tc.ProviderMetadata) > 0 {
-			c["providerMetadata"] = tc.ProviderMetadata
-		} else if md, ok := chunkProviderMetadata(part.ProviderMetadata); ok {
-			c["providerMetadata"] = md
-		}
-		return c, true
-
-	case provider.ChunkTypeToolResult:
-		tr := part.ToolResult
-		if tr == nil {
-			return nil, false
-		}
-		// TS workflow toUIMessageChunk (e64ed82f27) sends only toolCallId and
-		// output/errorText here: unlike the core converter it never forwards
-		// providerExecuted, providerMetadata, dynamic or preliminary, even
-		// when ToolResult.ProviderExecutedSet is true.
-		if tr.Error != nil {
-			return ai.UIMessageChunk{"type": "tool-output-error", "toolCallId": tr.ToolCallID, "errorText": chunkErrorText(tr.Error)}, true
-		}
-		return ai.UIMessageChunk{"type": "tool-output-available", "toolCallId": tr.ToolCallID, "output": tr.Result}, true
-
-	case provider.ChunkTypeError:
-		text := part.Text
-		if part.Err != nil {
-			text = chunkErrorText(part.Err)
-		}
-		return ai.UIMessageChunk{"type": "error", "errorText": text}, true
-
 	case provider.ChunkTypeToolApprovalRequest:
 		req := part.ToolApprovalRequest
 		if req == nil {
@@ -230,9 +69,32 @@ func ToUIMessageChunk(part ModelCallStreamPart) (ai.UIMessageChunk, bool) {
 			id = part.ToolResult.ToolCallID
 		}
 		return ai.UIMessageChunk{"type": "tool-output-denied", "toolCallId": id}, true
+	case provider.ChunkTypeStart, provider.ChunkTypeFinish, provider.ChunkTypeStreamStart, provider.ChunkTypeStreamFinish:
+		// The workflow transform supplies the outer start and finish.
+		return nil, false
 	}
-	// tool-input-end, model-call start/metadata/end, raw and anything else.
-	return nil, false
+
+	options := ai.UIMessageStreamResultOptions{
+		SendReasoning: opts.SendReasoning, SendSources: opts.SendSources,
+		OnError: opts.OnError, RedactToolErrors: opts.RedactToolErrors,
+	}
+	// Caller error methods and OnError can panic or call runtime.Goexit.
+	// Isolate these conversions so the transform can still flush its stream.
+	switch {
+	case part.Type == provider.ChunkTypeError && options.OnError != nil,
+		part.Type == provider.ChunkTypeToolCall && part.ToolCall != nil && part.ToolCall.Invalid,
+		part.Type == provider.ChunkTypeToolResult && part.ToolResult != nil && part.ToolResult.Error != nil:
+		var chunk ai.UIMessageChunk
+		var ok bool
+		if fault := guard.CallIsolated(context.Background(), "workflow UI error", func() {
+			chunk, ok = ai.ToUIMessageChunk(part, options)
+		}, nil); fault != nil {
+			return ai.UIMessageChunk{"type": "error", "errorText": "An error occurred."}, true
+		}
+		return chunk, ok
+	default:
+		return ai.ToUIMessageChunk(part, options)
+	}
 }
 
 // ModelCallToUIChunkTransformOptions configures CreateModelCallToUIChunkTransform.
@@ -241,7 +103,11 @@ type ModelCallToUIChunkTransformOptions struct {
 	// output when resuming. Replay the source ModelCallStreamPart stream from
 	// index 0: raw parts and UI chunks are not one-to-one, so a UI chunk index
 	// must not be used as the source stream's start index. Must be >= 0.
-	UIStartIndex int
+	UIStartIndex     int
+	SendReasoning    *bool
+	SendSources      *bool
+	OnError          func(error) string
+	RedactToolErrors *bool
 }
 
 // ModelCallToUIChunkTransform converts ModelCallStreamPart to UI message
@@ -251,6 +117,7 @@ type ModelCallToUIChunkTransformOptions struct {
 type ModelCallToUIChunkTransform struct {
 	uiStartIndex int
 	uiChunkIndex int
+	options      ToUIMessageChunkOptions
 }
 
 // CreateModelCallToUIChunkTransform validates the options and returns a new
@@ -264,7 +131,15 @@ func CreateModelCallToUIChunkTransform(opts ...ModelCallToUIChunkTransformOption
 	if o.UIStartIndex < 0 {
 		return nil, errors.New("uiStartIndex must be a non-negative safe integer")
 	}
-	return &ModelCallToUIChunkTransform{uiStartIndex: o.UIStartIndex}, nil
+	return &ModelCallToUIChunkTransform{
+		uiStartIndex: o.UIStartIndex,
+		options: ToUIMessageChunkOptions{
+			SendReasoning:    o.SendReasoning,
+			SendSources:      o.SendSources,
+			OnError:          o.OnError,
+			RedactToolErrors: o.RedactToolErrors,
+		},
+	}, nil
 }
 
 func (t *ModelCallToUIChunkTransform) emit(chunks ...ai.UIMessageChunk) []ai.UIMessageChunk {
@@ -286,7 +161,7 @@ func (t *ModelCallToUIChunkTransform) Start() []ai.UIMessageChunk {
 // Transform converts one part; it returns nil when the part produces no UI
 // chunk or the chunk falls before UIStartIndex.
 func (t *ModelCallToUIChunkTransform) Transform(part ModelCallStreamPart) []ai.UIMessageChunk {
-	c, ok := ToUIMessageChunk(part)
+	c, ok := ToUIMessageChunkWithOptions(part, t.options)
 	if !ok {
 		return nil
 	}
