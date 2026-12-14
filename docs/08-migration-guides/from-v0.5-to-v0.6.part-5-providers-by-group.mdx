@@ -30,11 +30,11 @@ This page is part 5 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 - **Kind:** silent behavior change
 
-#### Invalid endpoints report the configured field {#configured-endpoint-error-field}
+#### Invalid alternate endpoints report the configured field {#configured-endpoint-error-field}
 
-- **What changed:** Invalid explicit endpoint URLs fail before any HTTP request. Match `*providererrors.InvalidArgumentError` and inspect its `Field`. Alibaba embedding and video calls report `embeddingBaseURL` and `videoBaseURL`. AssemblyAI speech calls report `speechBaseURL`, and MiniMax image and video calls report `imageBaseURL` and `videoBaseURL`. Baseten decision requests with an invalid `ModelURL` report `modelURL`.
+- **What changed:** The alternate endpoint settings below return an error before any HTTP request when explicitly given an invalid URL. Match `*providererrors.InvalidArgumentError` and inspect its `Field`. Alibaba embedding and video calls report `embeddingBaseURL` and `videoBaseURL`. AssemblyAI speech calls report `speechBaseURL`, and MiniMax image and video calls report `imageBaseURL` and `videoBaseURL`. Baseten decision requests with an invalid `ModelURL` report `modelURL`.
 - **Earlier errors in Baseten:** With an invalid explicit `baseten.Config.ModelURL`, `LanguageModel`, `ChatModel`, `EmbeddingModel` and `TextEmbeddingModel` return the `modelURL` error when you ask for the model. In v0.5.3 these factories used path checks such as `/sync` or `/sync/v1` for routing and could return a model for a malformed URL or report an unsupported deployment path. `baseten.New` still returns a provider, and `DecisionModel` reports endpoint validation errors when you call the model.
-- **What to do:** Supply an absolute HTTP or HTTPS URL with a host, and handle Baseten factory errors before using the model. To identify the setting, use `errors.As` and read `Field` even when the message mentions `baseURL`.
+- **What to do:** For ordinary HTTP transports, supply an absolute HTTP or HTTPS URL with a host. Handle Baseten factory errors before using the model. To identify the setting, use `errors.As` and read `Field` even when the message mentions `baseURL`.
 - **Kind:** silent behavior change
 
 #### A typed nil schema is no schema {#typed-nil-schema-no-schema}
