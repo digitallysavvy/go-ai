@@ -158,11 +158,15 @@ func TestBashToolRequiresSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sandbox := range []any{nil, struct{}{}} {
+	for _, sandbox := range []any{nil, struct{}{}, (*local.Session)(nil)} {
 		_, err := tool.Execute(context.Background(), map[string]interface{}{"command": "true"}, types.ToolExecutionOptions{ExperimentalSandbox: sandbox})
-		if !providerrors.IsInvalidArgumentError(err) || !strings.Contains(err.Error(), "Pass ExperimentalSandbox") {
+		var invalid *providerrors.InvalidArgumentError
+		if !errors.As(err, &invalid) || invalid.Field != "ExperimentalSandbox" || !strings.Contains(err.Error(), "Pass ExperimentalSandbox") {
 			t.Fatalf("sandbox %T: err = %v", sandbox, err)
 		}
+	}
+	if got := tool.DescriptionFunc(context.Background(), types.ToolDescriptionOptions{ExperimentalSandbox: (*recordingSandbox)(nil)}); got != tool.Description {
+		t.Fatalf("description with a typed nil sandbox = %q, want %q", got, tool.Description)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	providerrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -116,7 +117,7 @@ func CreateBashTool(_ context.Context, opts Options) (types.Tool, error) {
 		Name:        ToolName,
 		Description: description,
 		DescriptionFunc: func(_ context.Context, options types.ToolDescriptionOptions) string {
-			if sandbox, ok := options.ExperimentalSandbox.(providerutils.SandboxSession); ok && sandbox != nil {
+			if sandbox, ok := options.ExperimentalSandbox.(providerutils.SandboxSession); ok && guardlaunch.Present(sandbox) {
 				return description + "\n" + sandbox.Description()
 			}
 			return description
@@ -148,7 +149,7 @@ func CreateBashTool(_ context.Context, opts Options) (types.Tool, error) {
 				return nil, fmt.Errorf("bash: input.command must be a string")
 			}
 			sandbox, ok := options.ExperimentalSandbox.(providerutils.SandboxSession)
-			if !ok || sandbox == nil {
+			if !ok || !guardlaunch.Present(sandbox) {
 				return nil, &providerrors.InvalidArgumentError{
 					Field: "ExperimentalSandbox", Message: "Bash tool requires a sandbox. Pass ExperimentalSandbox to the agent or generation call.",
 				}
