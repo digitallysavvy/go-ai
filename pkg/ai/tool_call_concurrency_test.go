@@ -205,6 +205,108 @@ func TestGenerateText_ToolCallConcurrency(t *testing.T) {
 	})
 }
 
+// startGenerateToolConcurrencyCase starts two tools in model order and
+// exposes their execution events while the test controls when they can return.
+func startGenerateToolConcurrencyCase(ctx context.Context, concurrency *int, releaseFirst, releaseSecond <-chan struct{}) (<-chan string, <-chan error) {
+	events := make(chan string, 4)
+	tools := []types.Tool{
+		{
+			Name: "first", Parameters: r87cgenSchema(),
+			Execute: func(ctx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+				events <- "first:start"
+				select {
+				case <-releaseFirst:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+				events <- "first:end"
+				return nil, nil
+			},
+		},
+		{
+			Name: "second", Parameters: r87cgenSchema(),
+			Execute: func(ctx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+				events <- "second:start"
+				select {
+				case <-releaseSecond:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+				events <- "second:end"
+				return nil, nil
+			},
+		},
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := GenerateText(ctx, GenerateTextOptions{
+			Model: concurrencyGenerateModel("first", "second"), Prompt: "test-input",
+			Tools: tools, ToolCallConcurrency: concurrency,
+		})
+		close(events)
+		done <- err
+	}()
+	return events, done
+}
+
+// TS: ai/src/generate-text/generate-text.test.ts :: toolCallConcurrency > should execute tool calls concurrently by default
+func TestGenerateText_DefaultToolExecutionStartsInModelOrder(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	release := make(chan struct{})
+	events, done := startGenerateToolConcurrencyCase(ctx, nil, release, release)
+	got := make([]string, 0, 2)
+	for range 2 {
+		select {
+		case event := <-events:
+			got = append(got, event)
+		case <-ctx.Done():
+			t.Fatalf("tool start events = %v before deadline, want both tools to start", got)
+		}
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"first:start", "second:start"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("tool start events = %v, want %v", got, want)
+	}
+}
+
+// TS: ai/src/generate-text/generate-text.test.ts :: toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1
+func TestGenerateText_QueuedToolWaitsForPreviousTool(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	releaseFirst, releaseSecond := make(chan struct{}), make(chan struct{})
+	close(releaseSecond)
+	events, done := startGenerateToolConcurrencyCase(ctx, intp(1), releaseFirst, releaseSecond)
+	select {
+	case event := <-events:
+		if event != "first:start" {
+			t.Fatalf("first event = %q, want first:start", event)
+		}
+	case <-ctx.Done():
+		t.Fatal("first tool did not start")
+	}
+
+	select {
+	case event := <-events:
+		t.Fatalf("unexpected event %q while the first tool was still running", event)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(releaseFirst)
+	var got []string
+	for event := range events {
+		got = append(got, event)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"first:end", "second:start", "second:end"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("remaining tool events = %v, want %v", got, want)
+	}
+}
+
 func TestStreamText_ToolCallConcurrency(t *testing.T) {
 	newModel := func(names ...string) *testutil.MockLanguageModel {
 		step := 0

@@ -425,6 +425,37 @@ func TestR87cgenAbortDuringToolExecution(t *testing.T) {
 	}
 }
 
+// TS: ai/src/generate-text/generate-text.test.ts :: abort signal handling > should reject before another model call when a tool completes after cancellation
+func TestR87cgenCompletedToolAfterCancellation(t *testing.T) {
+	abortErr := errors.New("tool execution aborted")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+
+	calls := 0
+	model := r87cgenModel(func(n int, _ *provider.GenerateOptions) (*types.GenerateResult, error) {
+		calls++
+		if n == 0 {
+			return r87cgenToolCalls(r87cgenCall("call-1", "tool1", `{"value":"value"}`)), nil
+		}
+		return &types.GenerateResult{FinishReason: types.FinishReasonOther, RawFinishReason: "unknown"}, nil
+	})
+	tool := types.Tool{
+		Name: "tool1", Parameters: r87cgenSchema("value"),
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			cancel(abortErr)
+			return "tool result", nil
+		},
+	}
+	zero := 0
+	_, err := GenerateText(ctx, GenerateTextOptions{
+		Model: model, Prompt: "test-input", Tools: []types.Tool{tool},
+		StopWhen: []StopCondition{IsStepCount(10)}, MaxRetries: &zero,
+	})
+	if err != abortErr || calls != 1 {
+		t.Fatalf("error = %v, model calls = %d; want the original cancellation reason and one model call", err, calls)
+	}
+}
+
 // generate-text.test.ts 1357 'result.reasoningText' > 'should contain
 // reasoning string from model response'.
 // TS: ai/src/generate-text/generate-text.test.ts :: generateText > result.reasoningText > should contain reasoning string from model response

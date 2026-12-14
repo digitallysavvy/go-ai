@@ -936,6 +936,7 @@ func TestR73StreamJSONOutputNullAndEmptyString(t *testing.T) {
 // TS 26308 (abort signal > abort during tool execution): the full stream ends
 // with start, start-step, the tool call and the abort part (no tool result,
 // no finish-step), onError is not called and onAbort has no steps.
+// TS: ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should end full stream with abort part
 func TestR73StreamAbortDuringToolExecutionFullStream(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -963,6 +964,12 @@ func TestR73StreamAbortDuringToolExecutionFullStream(t *testing.T) {
 		}
 		parts = append(parts, *c)
 	}
+	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[
+		{"type":"start"},
+		{"type":"start-step","request":{},"warnings":[]},
+		{"type":"tool-call","toolCallId":"call-1","toolName":"tool1","input":{"value":"value"}},
+		{"type":"abort","reason":"AbortError: This operation was aborted"}
+	]`)
 	got := r73streamNames(parts)
 	want := []string{"start", "start-step", "tool-call:call-1:tool1", "abort"}
 	if !reflect.DeepEqual(got, want) {
