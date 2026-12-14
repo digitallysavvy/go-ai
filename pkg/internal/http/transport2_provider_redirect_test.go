@@ -79,7 +79,7 @@ func TestTransport2ProviderKeyHeadersStayOffTheRedirectTarget(t *testing.T) {
 		{"deepseek", "Authorization", "Bearer " + key, func() (provider.LanguageModel, error) {
 			return deepseek.New(deepseek.Config{BaseURL: a.URL, APIKey: key}).LanguageModel("deepseek-chat")
 		}},
-		{"minimax", "Authorization", "Bearer " + key, func() (provider.LanguageModel, error) {
+		{"minimax", "X-Api-Key", key, func() (provider.LanguageModel, error) {
 			return minimax.New(minimax.Config{BaseURL: a.URL + "/v1", APIKey: key}).LanguageModel("MiniMax-M2")
 		}},
 	}
