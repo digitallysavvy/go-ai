@@ -44,6 +44,7 @@ func TestGuardLaunchRegistry(t *testing.T) {
 	root := repo.root
 	fset := token.NewFileSet()
 	got := map[guardLaunchKey]int{}
+	typed := scanGuardPromotions(root, r119hsPackagesOnce(t), got)
 	for _, top := range []string{"pkg", "cmd"} {
 		err := filepath.WalkDir(filepath.Join(root, top), func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
@@ -67,14 +68,15 @@ func TestGuardLaunchRegistry(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			scanGuardLaunch(filepath.ToSlash(rel), file, got)
+			rel = filepath.ToSlash(rel)
+			scanGuardLaunch(rel, file, got)
+			scanUncheckedGuardEmbeddings(rel, file, typed, got)
 			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	scanGuardPromotions(root, r119hsPackagesOnce(t), got)
 	for _, problem := range guardLaunchProblems(got, guardLaunchSites) {
 		t.Error(problem)
 	}
@@ -220,7 +222,8 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 
 // A wrapper must opt in directly so that its ordinary method overrides
 // cannot silently coexist with an inherited guard capability.
-func scanGuardPromotions(root string, packages []*r119hsChecked, got map[guardLaunchKey]int) {
+func scanGuardPromotions(root string, packages []*r119hsChecked, got map[guardLaunchKey]int) map[string]bool {
+	typed := map[string]bool{}
 	for _, pkg := range packages {
 		scope := pkg.tpkg.Scope()
 		for _, name := range scope.Names() {
@@ -236,16 +239,44 @@ func scanGuardPromotions(root string, packages []*r119hsChecked, got map[guardLa
 			if _, ok := base.Underlying().(*types.Struct); !ok {
 				continue
 			}
-			method := types.NewMethodSet(types.NewPointer(base)).Lookup(nil, "RunGuardCommand")
-			if method == nil || len(method.Index()) <= 1 {
-				continue
-			}
-			source := pkg.fset.Position(obj.Pos()).Filename
+			source := pkg.fset.PositionFor(obj.Pos(), false).Filename
 			rel, err := filepath.Rel(root, source)
 			if err != nil {
 				rel = source
 			}
-			got[guardLaunchKey{filepath.ToSlash(rel) + ":" + name, "promoted adapter"}]++
+			site := filepath.ToSlash(rel) + ":" + name
+			typed[site] = true
+			method := types.NewMethodSet(types.NewPointer(base)).Lookup(nil, "RunGuardCommand")
+			if method != nil && len(method.Index()) > 1 {
+				got[guardLaunchKey{site, "promoted adapter"}]++
+			}
+		}
+	}
+	return typed
+}
+
+// Outside the selected Go build, an embedded field may promote a capability
+// through methods or aliases that are also absent from the type information.
+// Inventory the uncertain declaration without guessing its method set.
+func scanUncheckedGuardEmbeddings(file string, parsed *ast.File, typed map[string]bool, got map[guardLaunchKey]int) {
+	for _, decl := range parsed.Decls {
+		group, ok := decl.(*ast.GenDecl)
+		if !ok || group.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range group.Specs {
+			ts := spec.(*ast.TypeSpec)
+			site := file + ":" + ts.Name.Name
+			st, ok := ast.Unparen(ts.Type).(*ast.StructType)
+			if !ok || typed[site] {
+				continue
+			}
+			for _, field := range st.Fields.List {
+				if len(field.Names) == 0 {
+					got[guardLaunchKey{site, "unchecked embedding"}]++
+					break
+				}
+			}
 		}
 	}
 }
@@ -477,8 +508,32 @@ func (*Explicit) RunGuardCommand() {}
 		packages = append(packages, pkg)
 	}
 	got := map[guardLaunchKey]int{}
-	scanGuardPromotions(root, packages, got)
+	typed := scanGuardPromotions(root, packages, got)
+	for _, pkg := range packages {
+		for _, file := range pkg.files {
+			rel, err := filepath.Rel(root, fset.Position(file.Pos()).Filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			scanUncheckedGuardEmbeddings(filepath.ToSlash(rel), file, typed, got)
+		}
+	}
+
+	const excluded = "pkg/wrapper/wrapper_windows.go"
+	windowsFile, err := parser.ParseFile(fset, filepath.Join(root, excluded), `package wrapper
+import base "fixture/pkg/adapter"
+
+type Gated struct { *base.Session }
+func (*Gated) Run() {}
+type OrdinaryField struct { delegate *base.Session }
+`, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanUncheckedGuardEmbeddings(excluded, windowsFile, typed, got)
+
 	want := map[guardLaunchKey]int{
+		{excluded + ":Gated", "unchecked embedding"}:                        1,
 		{"pkg/wrapper/session.go:Gated", "promoted adapter"}:                1,
 		{"pkg/wrapper/session.go:ThroughAlias", "promoted adapter"}:         1,
 		{"pkg/wrapper/session.go:ThroughReceiverAlias", "promoted adapter"}: 1,
