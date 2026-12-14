@@ -314,7 +314,7 @@ func NewProvider(opts Options) *Provider
 | --- | --- | --- |
 | `RootDir` | `string` | RootDir holds one directory per session. Defaults to &lt;os.TempDir()&gt;/ai-sdk-harness-local. |
 | `HomeDir` | `string` | HomeDir, when set, is used as HOME for every session (for example the real user home to reuse caches and native subscriptions). When empty, each session gets an isolated HOME under its session directory. |
-| `Shell` | `string` | Shell runs ordinary commands. Defaults to /bin/sh. The guard launch is supported only with /bin/sh or /bin/bash configured. |
+| `Shell` | `string` | Shell runs ordinary commands and defaults to /bin/sh. Protected-path checks require /bin/sh or /bin/bash as the configured shell. |
 | `HostEnv` | `[]string` | HostEnv limits which host environment variables commands inherit. Nil (the default) inherits the entire host environment, including secrets such as API keys. A non-nil slice (even empty) inherits only the named variables; HOME is always set to the session home. |
 | `Env` | `map[string]string` | Env is added to every command's environment (after the host environment and HOME, before per-command env). |
 | `Ports` | `[]int` | Ports lists the ports reported by Ports(); all localhost ports are reachable regardless. |
