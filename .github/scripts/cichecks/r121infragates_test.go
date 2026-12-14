@@ -485,3 +485,36 @@ func TestHeartbeatHonorsEarlierDeadline(t *testing.T) {
 		t.Fatalf("exit %d after %v: %s", code, time.Since(start), out)
 	}
 }
+
+func TestGatePartitionTimeoutPreservesDiagnostic(t *testing.T) {
+	dir, env := ownershipRepo(t)
+	bin := t.TempDir()
+	marker := filepath.Join(bin, "checks")
+	for path, content := range map[string]string{
+		".github/workflows/ci.yml":          "  SHARDS: '5'\n",
+		".github/scripts/shard-packages.sh": "#!/bin/sh\nexec sleep 60\n",
+		".github/scripts/test-splits.sh":    "#!/bin/sh\necho splits >> \"$GATE_CHECK_MARKER\"\n",
+		".github/scripts/norace.sh":         "#!/bin/sh\necho norace >> \"$GATE_CHECK_MARKER\"\nexit 1\n",
+		filepath.Join(bin, "go"):            "#!/bin/sh\ncase \"$*\" in 'env GOPATH') echo . ;; 'list -m') echo example.test ;; 'list ./...') echo example.test/pkg/ai ;; esac\n",
+	} {
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dir, path)
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env = append(env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"GATE_CHECK_MARKER="+marker, "GATE_BASE=HEAD", "GATE_STEP_TIMEOUT=2s")
+	out, code := runIn(t, dir, env, "/bin/bash", "scripts/gate.sh", "quick")
+	if code != 1 || !strings.Contains(out, `"name":"partition-checks","exit":124`) ||
+		!strings.Contains(out, "heartbeat: gate-shard-packages: no exit after 2s, killing it") {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if got, err := os.ReadFile(marker); err != nil || string(got) != "splits\nnorace\n" {
+		t.Fatalf("remaining checks: %q, %v", got, err)
+	}
+}

@@ -276,8 +276,11 @@ step() {
   fi
   code=$?
   last="$(grep -v '^[[:space:]]*$' "$log" | grep -v '^heartbeat: ' | tail -n 1 | tr '\t' ' ' | cut -c1-300)"
+  if [ "$code" = 124 ]; then
+    last="$(awk '/^heartbeat: .* (killing it|passed)$/ { diagnostic=$0 } END { print diagnostic }' "$log")"
+    last="${last:-time limit reached (command stopped)}"
+  fi
   [ -n "$last" ] || last="(no output)"
-  [ "$code" != 124 ] || last="time limit reached (command stopped)"
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$code" "$(( $(date +%s) - t0 ))s" "$last" "$log" >> "$summary"
   echo "   exit $code, $(( $(date +%s) - t0 ))s: $last" >&2
   [ "$code" = 0 ] || overall=1
@@ -525,17 +528,25 @@ step appendonly go run ./.github/scripts/cichecks appendonly "$base_sha" HEAD
 
 shards="$(awk -F"'" '/^  SHARDS:/ { print $2; exit }' .github/workflows/ci.yml)"
 partition_checks() {
-  local st=0 packages="$logdir/shard-packages.txt" limit
+  local st=0 packages="$logdir/shard-packages.txt" limit code
+  local codes=()
   limit="$(step_timeout other)"
   if go list ./... | grep -v -x "$module/pkg/providers" > "$packages"; then
     HEARTBEAT_TIMEOUT="$limit" hb gate-shard-packages bash -c 'exec "$1" --check "$2" < "$3"' bash \
-      .github/scripts/shard-packages.sh "$shards" "$packages" | tail -n 1 || st=1
+      .github/scripts/shard-packages.sh "$shards" "$packages" | tail -n 1
+    codes+=("$?")
   else
-    st=1
+    codes+=("${PIPESTATUS[@]}")
   fi
-  HEARTBEAT_TIMEOUT="$limit" hb gate-test-splits .github/scripts/test-splits.sh --check | tail -n 1 || st=1
-  HEARTBEAT_TIMEOUT="$limit" hb gate-norace .github/scripts/norace.sh --check | tail -n 1 || st=1
-  return $st
+  HEARTBEAT_TIMEOUT="$limit" hb gate-test-splits .github/scripts/test-splits.sh --check | tail -n 1
+  codes+=("$?")
+  HEARTBEAT_TIMEOUT="$limit" hb gate-norace .github/scripts/norace.sh --check | tail -n 1
+  codes+=("$?")
+  for code in "${codes[@]}"; do
+    if [ "$code" = 124 ]; then return 124; fi
+    if [ "$code" != 0 ]; then st=1; fi
+  done
+  return "$st"
 }
 step partition-checks partition_checks
 
