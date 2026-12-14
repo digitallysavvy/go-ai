@@ -567,7 +567,7 @@ func TestConvertToGenerateVideoResultNoVideos(t *testing.T) {
 		},
 		ProviderMetadata: map[string]interface{}{"mock": map[string]interface{}{"requestId": "req-1"}},
 	}
-	_, err := convertToGenerateVideoResult(context.Background(), response, model, nil, nil)
+	_, err := convertToGenerateVideoResult(context.Background(), response, model, nil, nil, convertVideoData)
 	var noVideo *NoVideoGeneratedError
 	if !errors.As(err, &noVideo) {
 		t.Fatalf("expected no video generated error, got %v", err)

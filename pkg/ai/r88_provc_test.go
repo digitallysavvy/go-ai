@@ -366,6 +366,19 @@ func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
 		if res.UploadedVideos != 1 || len(res.Videos) != 1 || res.Video != res.Videos[0] || res.Video == nil || res.Video.Base64() != parityVideoMP4 || len(res.Responses) != 2 {
 			t.Fatalf("result = %+v", res)
 		}
+		b, err := json.Marshal(res)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wire struct {
+			Video *types.GeneratedFile `json:"video"`
+		}
+		if err := json.Unmarshal(b, &wire); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(wire.Video, res.Video) {
+			t.Fatalf("JSON primary video = %+v, want %+v", wire.Video, res.Video)
+		}
 	})
 
 	t.Run("upload-only results across parallel calls", func(t *testing.T) {
