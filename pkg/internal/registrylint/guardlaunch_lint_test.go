@@ -21,6 +21,7 @@ const (
 	guardBuildSite          = guardSiteFile + ":guardedWriteBashCommand"
 	guardRunSite            = guardSiteFile + ":guardedWriteRun"
 	guardDispatchSite       = guardLaunchDir + "/launch.go:Run"
+	bashToolSite            = "pkg/toolbash/bash_tool.go:CreateBashTool"
 	guardLocalAdapter       = "pkg/harness/sandbox/local/local.go:"
 	guardDeferredAdapter    = "pkg/harness/deferred_sandbox.go:"
 	guardNetworkForwardSite = guardDeferredAdapter + "withOptionalNetworkMethods"
@@ -48,6 +49,9 @@ var guardLaunchSites = map[guardLaunchKey]int{
 	{guardDeferredAdapter + "deferredNetworkSandboxSession.RunGuardCommand", "dispatch"}: 1,
 	{guardNetworkForwardSite, "promoted gated network adapter"}:                          15,
 	{guardDispatchSite, "capability call"}:                                               1,
+	{guardDispatchSite, "presence check"}:                                                1,
+	{bashToolSite + ".DescriptionFunc", "session boundary"}:                              1,
+	{bashToolSite + ".Execute", "session boundary"}:                                      1,
 }
 
 func TestGuardLaunchRegistry(t *testing.T) {
@@ -81,7 +85,7 @@ func TestGuardLaunchRegistry(t *testing.T) {
 			}
 			rel = filepath.ToSlash(rel)
 			scanGuardLaunch(rel, file, got)
-			scanUncheckedGuardEmbeddings(rel, file, typed, got)
+			scanGuardEmbeddingDecls(rel, file, nil, typed, got)
 			return nil
 		})
 		if err != nil {
@@ -136,6 +140,28 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 				continue
 			}
 			scope = fn.Body
+			switch site {
+			case guardDispatchSite:
+				for _, stmt := range fn.Body.List {
+					branch, ok := stmt.(*ast.IfStmt)
+					if !ok || branch.Init != nil || branch.Else != nil || len(branch.Body.List) != 1 {
+						continue
+					}
+					negation, ok := ast.Unparen(branch.Cond).(*ast.UnaryExpr)
+					if !ok || negation.Op != token.NOT {
+						continue
+					}
+					call, ok := ast.Unparen(negation.X).(*ast.CallExpr)
+					ret, returns := branch.Body.List[0].(*ast.ReturnStmt)
+					if ok && returns && len(ret.Results) == 2 && guardLaunchArgs(call, "session") {
+						if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok && id.Name == "Present" {
+							got[guardLaunchKey{site, "presence check"}]++
+						}
+					}
+				}
+			case bashToolSite:
+				scanBashSessionBoundaries(fn.Body, imports, got)
+			}
 			if site == guardSiteFile+":guardedWriteTextFile" {
 				for _, stmt := range fn.Body.List {
 					if site := unprotectedGuardWrite(stmt); site != nil {
@@ -225,113 +251,141 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 	}
 }
 
+// The Bash callbacks resolve the session per invocation. Inventory their
+// assertions here while the callbacks await migration to Present.
+func scanBashSessionBoundaries(body *ast.BlockStmt, imports map[string]string, got map[guardLaunchKey]int) {
+	ast.Inspect(body, func(node ast.Node) bool {
+		field, ok := node.(*ast.KeyValueExpr)
+		if !ok {
+			return true
+		}
+		name, ok := field.Key.(*ast.Ident)
+		if !ok || (name.Name != "DescriptionFunc" && name.Name != "Execute") {
+			return true
+		}
+		callback, ok := ast.Unparen(field.Value).(*ast.FuncLit)
+		if !ok {
+			return true
+		}
+		params := callback.Type.Params.List
+		if len(params) != 2 || len(params[1].Names) != 1 {
+			return false
+		}
+		options := params[1].Names[0].Name
+		for _, stmt := range callback.Body.List {
+			if branch, ok := stmt.(*ast.IfStmt); ok {
+				stmt = branch.Init
+			}
+			assign, ok := stmt.(*ast.AssignStmt)
+			if !ok || assign.Tok != token.DEFINE || len(assign.Lhs) != 2 || len(assign.Rhs) != 1 {
+				continue
+			}
+			assertion, ok := ast.Unparen(assign.Rhs[0]).(*ast.TypeAssertExpr)
+			if !ok || assertion.Type == nil || !guardField(assertion.X, options, "ExperimentalSandbox") {
+				continue
+			}
+			session, ok := ast.Unparen(assertion.Type).(*ast.SelectorExpr)
+			if ok && session.Sel.Name == "SandboxSession" &&
+				guardLaunchQualifier(session, imports) == "github.com/digitallysavvy/go-ai/pkg/providerutils" {
+				got[guardLaunchKey{bashToolSite + "." + name.Name, "session boundary"}]++
+			}
+		}
+		return false
+	})
+}
+
 // A wrapper must opt in directly so that its ordinary method overrides
 // cannot silently coexist with an inherited guard capability.
 func scanGuardPromotions(root string, packages []*r119hsChecked, got map[guardLaunchKey]int) map[string]bool {
 	typed := map[string]bool{}
 	for _, pkg := range packages {
-		scanAnonymousGuardPromotions(root, pkg, got)
-		scope := pkg.tpkg.Scope()
-		for _, name := range scope.Names() {
-			obj, ok := scope.Lookup(name).(*types.TypeName)
-			if !ok {
-				continue
-			}
-			base := types.Unalias(obj.Type())
-			if _, named := base.(*types.Named); obj.IsAlias() && named {
-				// The aliased named type declares its own wrapper, if any.
-				continue
-			}
-			if _, ok := base.Underlying().(*types.Struct); !ok {
-				continue
-			}
-			source := pkg.fset.PositionFor(obj.Pos(), false).Filename
+		for _, file := range pkg.files {
+			source := pkg.fset.PositionFor(file.Pos(), false).Filename
 			rel, err := filepath.Rel(root, source)
 			if err != nil {
 				rel = source
 			}
-			site := filepath.ToSlash(rel) + ":" + name
-			typed[site] = true
-			method := types.NewMethodSet(types.NewPointer(base)).Lookup(nil, "RunGuardCommand")
-			if method != nil && len(method.Index()) > 1 {
-				got[guardLaunchKey{site, "promoted adapter"}]++
-			}
+			scanGuardEmbeddingDecls(filepath.ToSlash(rel), file, pkg.info, typed, got)
 		}
 	}
 	return typed
 }
 
-// The optional network views embed the already gated adapter and add only
-// network methods. Check the actual promoted method, including anonymous types
-// that have no name in the package scope.
-func scanAnonymousGuardPromotions(root string, pkg *r119hsChecked, got map[guardLaunchKey]int) {
-	for _, file := range pkg.files {
-		source := pkg.fset.PositionFor(file.Pos(), false).Filename
-		rel, err := filepath.Rel(root, source)
-		if err != nil {
-			rel = source
-		}
-		for _, decl := range file.Decls {
-			scope := "<package-level>"
-			if f, ok := decl.(*ast.FuncDecl); ok {
-				scope = f.Name.Name
-				if f.Recv != nil {
-					scope = rlRecvName(f.Recv.List[0].Type) + "." + scope
-				}
-			}
-			site := filepath.ToSlash(rel) + ":" + scope
-			named := map[*ast.StructType]bool{}
-			ast.Inspect(decl, func(node ast.Node) bool {
-				switch n := node.(type) {
-				case *ast.TypeSpec:
-					if st, ok := ast.Unparen(n.Type).(*ast.StructType); ok {
-						named[st] = true
-					}
-				case *ast.StructType:
-					base := pkg.info.TypeOf(n)
-					if named[n] || base == nil {
-						return true
-					}
-					method := types.NewMethodSet(types.NewPointer(base)).Lookup(nil, "RunGuardCommand")
-					if method == nil {
-						return true
-					}
-					kind := "promoted anonymous adapter"
-					if site == guardNetworkForwardSite && len(method.Index()) == 2 &&
-						method.Obj().(*types.Func).FullName() == "(*github.com/digitallysavvy/go-ai/pkg/harness.deferredNetworkSandboxSession).RunGuardCommand" {
-						kind = "promoted gated network adapter"
-					}
-					got[guardLaunchKey{site, kind}]++
-				}
-				return true
-			})
-		}
-	}
-}
-
-// Outside the selected Go build, an embedded field may promote a capability
-// through methods or aliases that are also absent from the type information.
-// Inventory the uncertain declaration without guessing its method set.
-func scanUncheckedGuardEmbeddings(file string, parsed *ast.File, typed map[string]bool, got map[guardLaunchKey]int) {
+// Walk declarations in both selected and excluded files, including named
+// wrappers inside functions. For excluded files, inventory embeddings without
+// guessing whether a field promotes the capability.
+func scanGuardEmbeddingDecls(file string, parsed *ast.File, info *types.Info, typed map[string]bool, got map[guardLaunchKey]int) {
 	for _, decl := range parsed.Decls {
-		group, ok := decl.(*ast.GenDecl)
-		if !ok || group.Tok != token.TYPE {
-			continue
-		}
-		for _, spec := range group.Specs {
-			ts := spec.(*ast.TypeSpec)
-			site := file + ":" + ts.Name.Name
-			st, ok := ast.Unparen(ts.Type).(*ast.StructType)
-			if !ok || typed[site] {
-				continue
+		scope := "<package-level>"
+		if fn, ok := decl.(*ast.FuncDecl); ok {
+			scope = fn.Name.Name
+			if fn.Recv != nil {
+				scope = rlRecvName(fn.Recv.List[0].Type) + "." + scope
 			}
-			for _, field := range st.Fields.List {
-				if len(field.Names) == 0 {
-					got[guardLaunchKey{site, "unchecked embedding"}]++
-					break
+		}
+		site := file + ":" + scope
+		named := map[*ast.StructType]bool{}
+		ast.Inspect(decl, func(node ast.Node) bool {
+			switch n := node.(type) {
+			case *ast.TypeSpec:
+				st, inline := ast.Unparen(n.Type).(*ast.StructType)
+				if inline {
+					named[st] = true
 				}
+				typeSite := file + ":" + n.Name.Name
+				if scope != "<package-level>" {
+					typeSite = site + "." + n.Name.Name
+				}
+				if info == nil {
+					if inline && !typed[typeSite] {
+						for _, field := range st.Fields.List {
+							if len(field.Names) == 0 {
+								got[guardLaunchKey{typeSite, "unchecked embedding"}]++
+								break
+							}
+						}
+					}
+					return true
+				}
+				obj, ok := info.Defs[n.Name].(*types.TypeName)
+				if !ok {
+					return true
+				}
+				base := types.Unalias(obj.Type())
+				if _, named := base.(*types.Named); obj.IsAlias() && named {
+					// The aliased named type declares its own wrapper, if any.
+					return true
+				}
+				if _, ok := base.Underlying().(*types.Struct); !ok {
+					return true
+				}
+				typed[typeSite] = true
+				method := types.NewMethodSet(types.NewPointer(base)).Lookup(nil, "RunGuardCommand")
+				if method != nil && len(method.Index()) > 1 {
+					got[guardLaunchKey{typeSite, "promoted adapter"}]++
+				}
+			case *ast.StructType:
+				if named[n] || info == nil {
+					return true
+				}
+				base := info.TypeOf(n)
+				if base == nil {
+					return true
+				}
+				method := types.NewMethodSet(types.NewPointer(base)).Lookup(nil, "RunGuardCommand")
+				if method == nil {
+					return true
+				}
+				kind := "promoted anonymous adapter"
+				// Optional network views embed the already gated adapter.
+				if site == guardNetworkForwardSite && len(method.Index()) == 2 &&
+					method.Obj().(*types.Func).FullName() == "(*github.com/digitallysavvy/go-ai/pkg/harness.deferredNetworkSandboxSession).RunGuardCommand" {
+					kind = "promoted gated network adapter"
+				}
+				got[guardLaunchKey{site, kind}]++
 			}
-		}
+			return true
+		})
 	}
 }
 
@@ -363,7 +417,7 @@ func unprotectedGuardWrite(stmt ast.Stmt) *ast.SelectorExpr {
 		return nil
 	}
 	name, ok := ast.Unparen(length.Fun).(*ast.Ident)
-	if !ok || name.Name != "len" || !guardOptionField(length.Args[0], "WriteProtectedPaths") {
+	if !ok || name.Name != "len" || !guardField(length.Args[0], "opts", "WriteProtectedPaths") {
 		return nil
 	}
 	ret, ok := branch.Body.List[0].(*ast.ReturnStmt)
@@ -375,19 +429,19 @@ func unprotectedGuardWrite(stmt ast.Stmt) *ast.SelectorExpr {
 		return nil
 	}
 	method, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if !ok || method.Sel.Name != "WriteTextFile" || !guardOptionField(method.X, "Sandbox") {
+	if !ok || method.Sel.Name != "WriteTextFile" || !guardField(method.X, "opts", "Sandbox") {
 		return nil
 	}
 	return method
 }
 
-func guardOptionField(expr ast.Expr, field string) bool {
+func guardField(expr ast.Expr, receiver, field string) bool {
 	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
 	if !ok || sel.Sel.Name != field {
 		return false
 	}
 	id, ok := ast.Unparen(sel.X).(*ast.Ident)
-	return ok && id.Name == "opts"
+	return ok && id.Name == receiver
 }
 
 func guardLaunchArgs(call *ast.CallExpr, names ...string) bool {
@@ -452,6 +506,31 @@ func TestGuardLaunchRegistryRequiresEachPath(t *testing.T) {
 		if len(problems) != 1 || !strings.Contains(problems[0], missing.site) {
 			t.Errorf("missing %v: got problems %v", missing, problems)
 		}
+	}
+}
+
+func TestGuardLaunchRegistryMissingPresence(t *testing.T) {
+	const src = `package guardlaunch
+func Run() {
+	adapter, ok := session.(runner)
+	if !ok { return result, ErrUnsupported }
+	adapter.RunGuardCommand(ctx, command)
+}
+`
+	const file = guardLaunchDir + "/launch.go"
+	parsed, err := parser.ParseFile(token.NewFileSet(), file, src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[guardLaunchKey]int{}
+	scanGuardLaunch(file, parsed, got)
+	want := map[guardLaunchKey]int{
+		{guardDispatchSite, "presence check"}:  1,
+		{guardDispatchSite, "capability call"}: 1,
+	}
+	problems := guardLaunchProblems(got, want)
+	if len(problems) != 1 || !strings.Contains(problems[0], "presence check") {
+		t.Fatalf("missing presence check: got %v", problems)
 	}
 }
 
@@ -528,6 +607,13 @@ func (*OrdinaryAlias) Run() {}
 type Explicit struct { *base.Session }
 func (*Explicit) Run() {}
 func (*Explicit) RunGuardCommand() {}
+
+func exercise() {
+	type LocalWrapper struct { *base.Session }
+	type LocalAlias = LocalWrapper
+	type WithoutCapability struct { *alias.Ordinary }
+	_, _ = LocalAlias{}, WithoutCapability{}
+}
 `},
 	} {
 		file := filepath.Join(root, fixture.file)
@@ -549,7 +635,7 @@ func (*Explicit) RunGuardCommand() {}
 			if err != nil {
 				t.Fatal(err)
 			}
-			scanUncheckedGuardEmbeddings(filepath.ToSlash(rel), file, typed, got)
+			scanGuardEmbeddingDecls(filepath.ToSlash(rel), file, nil, typed, got)
 		}
 	}
 
@@ -560,14 +646,20 @@ import base "fixture/pkg/adapter"
 type Gated struct { *base.Session }
 func (*Gated) Run() {}
 type OrdinaryField struct { delegate *base.Session }
+func exerciseWindows() {
+	type LocalWrapper struct { *base.Session }
+	_ = LocalWrapper{}
+}
 `, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	scanUncheckedGuardEmbeddings(excluded, windowsFile, typed, got)
+	scanGuardEmbeddingDecls(excluded, windowsFile, nil, typed, got)
 
 	want := map[guardLaunchKey]int{
 		{"pkg/wrapper/session.go:<package-level>", "promoted anonymous adapter"}: 1,
+		{excluded + ":exerciseWindows.LocalWrapper", "unchecked embedding"}:      1,
+		{"pkg/wrapper/session.go:exercise.LocalWrapper", "promoted adapter"}:     1,
 		{excluded + ":Gated", "unchecked embedding"}:                             1,
 		{"pkg/wrapper/session.go:Gated", "promoted adapter"}:                     1,
 		{"pkg/wrapper/session.go:ThroughAlias", "promoted adapter"}:              1,

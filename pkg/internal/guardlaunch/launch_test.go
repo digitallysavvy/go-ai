@@ -25,6 +25,54 @@ func (s *capableSession) RunGuardCommand(ctx context.Context, command string) (p
 	return s.run(ctx, command)
 }
 
+func TestPresent(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		session providerutils.SandboxSession
+		want    bool
+	}{
+		{"nil", nil, false},
+		{"nil adapter pointer", (*capableSession)(nil), false},
+		{"live value without adapter", ordinarySession{}, true},
+		{"live adapter pointer", &capableSession{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Present(tc.session); got != tc.want {
+				t.Errorf("Present = %t, want %t", got, tc.want)
+			}
+			if !tc.want {
+				// Calling the typed nil adapter would panic inside Run.
+				if _, err := Run(t.Context(), tc.session, "unused"); err != ErrUnsupported {
+					t.Errorf("Run error = %v, want %v", err, ErrUnsupported)
+				}
+			}
+		})
+	}
+}
+
+func TestPresentValue(t *testing.T) {
+	type namedMap map[string]string
+	type namedSlice []string
+	type namedChannel chan string
+	type namedFunc func()
+
+	for _, tc := range []struct {
+		name                string
+		nilValue, liveValue any
+	}{
+		{"map", namedMap(nil), namedMap{}},
+		{"slice", namedSlice(nil), namedSlice{}},
+		{"channel", namedChannel(nil), make(namedChannel)},
+		{"function", namedFunc(nil), namedFunc(func() {})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if presentValue(tc.nilValue) || !presentValue(tc.liveValue) {
+				t.Errorf("presence check did not distinguish nil and live %s values", tc.name)
+			}
+		})
+	}
+}
+
 func TestRunDispatchMatrix(t *testing.T) {
 	const command = "prepared text with 'quotes'\nand a newline"
 	result := providerutils.SandboxRunResult{ExitCode: 17, Stdout: "out", Stderr: "err"}

@@ -22,6 +22,21 @@ type runner interface {
 	RunGuardCommand(context.Context, string) (providerutils.SandboxRunResult, error)
 }
 
+// Present reports whether session holds a live value without calling its methods.
+func Present(session providerutils.SandboxSession) bool {
+	return presentValue(session)
+}
+
+func presentValue(value any) bool {
+	switch v := reflect.ValueOf(value); v.Kind() {
+	case reflect.Invalid:
+		return false
+	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
+		return !v.IsNil()
+	}
+	return true
+}
+
 // Run passes prepared command text unchanged to the session's clean-launch
 // capability. A completed result retains its exit status and output.
 func Run(ctx context.Context, session providerutils.SandboxSession, command string) (providerutils.SandboxRunResult, error) {
@@ -32,15 +47,12 @@ func Run(ctx context.Context, session providerutils.SandboxSession, command stri
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
+	if !Present(session) {
+		return result, ErrUnsupported
+	}
 	adapter, ok := session.(runner)
 	if !ok {
 		return result, ErrUnsupported
-	}
-	switch v := reflect.ValueOf(adapter); v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
-		if v.IsNil() {
-			return result, ErrUnsupported
-		}
 	}
 
 	// Wait for the adapter to finish even if ctx ends, so the caller never
