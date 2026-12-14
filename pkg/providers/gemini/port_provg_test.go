@@ -130,6 +130,25 @@ func TestPortprovgLanguageCatalogMatchesTS(t *testing.T) {
 		if levels != "undefined" {
 			want.ThinkingLevels = portprovgStrings(levels)
 		}
+		// Apply the approved audit corrections to the pinned TS catalog.
+		for _, id := range auditedVertexPenalties {
+			if row.id == id {
+				want.PenaltiesVertexOnly = true
+			}
+		}
+		switch row.id {
+		case "gemini-4-argon", "gemini-4-carbon":
+			want.ThinkingLevels = []string{"low", "medium", "high"}
+		case "gemini-nano-banana-2.1":
+			want.FunctionTools = true
+			want.ThinkingLevels = []string{"minimal", "medium", "high"}
+		case "gemini-3-pro-image-preview", "gemini-3.1-flash-image-preview":
+			want.Mixed = false
+			want.WithResponseSchema = false
+			if row.id == "gemini-3.1-flash-image-preview" {
+				want.ThinkingLevels = []string{"minimal", "high"}
+			}
+		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s:\n got  %+v\n want %+v", row.id, got, want)
 		}

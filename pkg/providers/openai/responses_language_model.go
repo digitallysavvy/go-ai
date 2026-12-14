@@ -927,7 +927,7 @@ func (m *ResponsesLanguageModel) buildRequest(opts *provider.GenerateOptions, st
 				Details: "topP is not supported for reasoning models",
 			})
 		}
-		// GPT-6+ models do not support logprobs while reasoning is active
+		// Some models do not support logprobs while reasoning is active
 		// (TS endpoints.responses.logprobsRequireNonReasoning).
 		if modelCapabilities.ResponsesLogprobsRequireNonReasoning && (topLogprobs != nil || sliceHas(includeFields, "message.output_text.logprobs")) {
 			topLogprobs = nil

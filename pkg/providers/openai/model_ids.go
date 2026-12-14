@@ -214,4 +214,7 @@ var DiscontinuedModelIDs = []string{
 	"gpt-image-1",
 	"dall-e-3",
 	"dall-e-2",
+	"gpt-4.1-nano",
+	"gpt-image-1-mini",
+	"gpt-image-1.5",
 }
