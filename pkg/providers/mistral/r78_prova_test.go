@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -471,7 +472,48 @@ func TestR78prova_ConversationGenerateHandPorts(t *testing.T) {
 
 // TestR78prova_TSCasesConvertMessages replays convert-to-mistral-chat-messages.test.ts.
 func TestR78prova_TSCasesConvertMessages(t *testing.T) {
-	cases := tsfixture.LoadCases(t, "testdata/tscases/convert_messages.json.gz")
+	pinned := tsfixture.LoadCases(t, "testdata/tscases/convert_messages.json.gz")
+	cases := append([]tsfixture.Case(nil), pinned...)
+	// beee8e872b (#25766) changes only the tool message's content value.
+	const pinnedAssertion = `{
+		"expr":"result","matcher":"toEqual","not":false,
+		"arg":[
+			{"role":"assistant","content":"","prefix":{"__undef":true},
+			 "tool_calls":[{"id":"tool-call-id-3","type":"function","function":{"name":"image-tool","arguments":"{\"query\":\"generate image\"}"}}]},
+			{"role":"tool","name":"image-tool","tool_call_id":"tool-call-id-3",
+			 "content":"[{\"type\":\"text\",\"text\":\"Here is the result:\"},{\"type\":\"file\",\"data\":{\"type\":\"data\",\"data\":\"base64data\"},\"mediaType\":\"image/png\"}]"}
+		]
+	}`
+	var original tsfixture.Assertion
+	if err := json.Unmarshal([]byte(pinnedAssertion), &original); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for i, c := range pinned {
+		if c.TopDescribe != "tool calls" || c.Test != "should handle content output format" {
+			continue
+		}
+		if found {
+			t.Fatal("duplicate Mistral content output fixture")
+		}
+		found = true
+		if !reflect.DeepEqual(c.Asserts, []tsfixture.Assertion{original}) {
+			t.Fatalf("pinned Mistral content output assertion drifted: %#v", c.Asserts)
+		}
+		corrected := original
+		messages := append([]interface{}(nil), original.Arg.([]interface{})...)
+		tool := maps.Clone(messages[1].(map[string]interface{}))
+		tool["content"] = []interface{}{
+			map[string]interface{}{"type": "text", "text": "Here is the result:"},
+			map[string]interface{}{"type": "image_url", "image_url": "data:image/png;base64,base64data"},
+		}
+		messages[1] = tool
+		corrected.Arg = messages
+		cases[i].Asserts = []tsfixture.Assertion{corrected}
+	}
+	if !found {
+		t.Fatal("missing Mistral content output fixture")
+	}
 	tsfixture.RunFn(t, cases, func(args []interface{}) (interface{}, map[string]interface{}, error) {
 		msgs, why := tsfixture.BuildPromptMessages(args[0])
 		if why != "" {
