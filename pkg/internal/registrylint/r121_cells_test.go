@@ -29,61 +29,25 @@ pkg/harness/fx/internal/libfx
 pkg/harness/grokbuild
 pkg/harness/harnessutil
 pkg/harness/opencode
-pkg/provider/errors
-pkg/providers/alibaba
-pkg/providers/anthropicaws
-pkg/providers/assemblyai
 pkg/providers/azure
-pkg/providers/baseten
-pkg/providers/bfl
 pkg/providers/bytedance
-pkg/providers/cartesia
-pkg/providers/cerebras
 pkg/providers/cohere
-pkg/providers/deepgram
-pkg/providers/deepinfra
 pkg/providers/deepseek
-pkg/providers/elevenlabs
-pkg/providers/fal
 pkg/providers/fireworks
-pkg/providers/fishaudio
 pkg/providers/gateway
 pkg/providers/gemini
-pkg/providers/gladia
-pkg/providers/gmicloud
 pkg/providers/google
 pkg/providers/googlevertex
 pkg/providers/googlevertex/anthropic
-pkg/providers/googlevertex/xai
 pkg/providers/groq
-pkg/providers/heygen
 pkg/providers/huggingface
-pkg/providers/hume
 pkg/providers/klingai
-pkg/providers/liquid
 pkg/providers/lmnt
-pkg/providers/luma
 pkg/providers/minimax
 pkg/providers/mistral
-pkg/providers/moonshot
-pkg/providers/openai/responses
-pkg/providers/openai/tool
-pkg/providers/openresponses
 pkg/providers/perplexity
-pkg/providers/prodia
-pkg/providers/quiverai
-pkg/providers/replicate
-pkg/providers/revai
-pkg/providers/scaledown
-pkg/providers/subquadratic
-pkg/providers/tencent
 pkg/providers/together
-pkg/providers/topaz
-pkg/providers/typesafeai
-pkg/providers/voyage
 pkg/providers/xai
-pkg/providers/zai
-pkg/providerutils/prompt
 pkg/schema
 pkg/telemetry
 pkg/tui
@@ -91,7 +55,7 @@ pkg/workflow
 `)
 
 // These rows used to name a suite that did not establish the package claim.
-var r121PendingPackages = []string{"pkg/harness/claudecode", "pkg/providerutils"}
+var r121PendingPackages = []string{"pkg/harness/claudecode"}
 
 var r121ProofPackages map[string][]string
 
