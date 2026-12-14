@@ -202,18 +202,22 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	if err := validateChatProviderOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}
-	if _, err := ConvertToMistralChatMessagesWithError(opts.Prompt.Messages); err != nil {
+	messages, messageWarnings, err := convertMistralChatMessages(mistralPromptMessages(opts.Prompt))
+	if err != nil {
 		return nil, err
 	}
 	if _, err := extractMistralProviderOptions(opts); err != nil {
+		return nil, err
+	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
 		return nil, err
 	}
 	// TS mistral prepareTools throws for an unknown tool choice type.
 	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
 		return nil, err
 	}
-	warnings := m.checkReasoningWarnings(opts)
-	reqBody := m.buildRequestBody(opts, false)
+	warnings := append(m.checkReasoningWarnings(opts), messageWarnings...)
+	reqBody := m.buildRequestBodyWithMessages(opts, false, messages)
 	var response mistralResponse
 	resp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
 		Method:           http.MethodPost,
@@ -265,18 +269,22 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 	if err := validateChatProviderOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}
-	if _, err := ConvertToMistralChatMessagesWithError(opts.Prompt.Messages); err != nil {
+	messages, messageWarnings, err := convertMistralChatMessages(mistralPromptMessages(opts.Prompt))
+	if err != nil {
 		return nil, err
 	}
 	if _, err := extractMistralProviderOptions(opts); err != nil {
+		return nil, err
+	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
 		return nil, err
 	}
 	// TS mistral prepareTools throws for an unknown tool choice type.
 	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
 		return nil, err
 	}
-	warnings := m.checkReasoningWarnings(opts)
-	reqBody := m.buildRequestBody(opts, true)
+	warnings := append(m.checkReasoningWarnings(opts), messageWarnings...)
+	reqBody := m.buildRequestBodyWithMessages(opts, true, messages)
 	httpResp, err := m.provider.client.DoStream(ctx, internalhttp.Request{
 		Method:  http.MethodPost,
 		Path:    "/v1/chat/completions",
@@ -341,6 +349,17 @@ func extractMistralProviderOptions(opts *provider.GenerateOptions) (mistralProvi
 }
 
 func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream bool) map[string]interface{} {
+	return m.buildRequestBodyWithMessages(opts, stream, ConvertToMistralChatMessages(mistralPromptMessages(opts.Prompt)))
+}
+
+func mistralPromptMessages(p types.Prompt) []types.Message {
+	if !p.IsMessages() && p.IsSimple() {
+		return prompt.SimpleTextToMessages(p.Text)
+	}
+	return p.Messages
+}
+
+func (m *LanguageModel) buildRequestBodyWithMessages(opts *provider.GenerateOptions, stream bool, messages []map[string]interface{}) map[string]interface{} {
 	provOpts, _ := extractMistralProviderOptions(opts)
 
 	body := map[string]interface{}{
@@ -349,10 +368,8 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	if stream {
 		body["stream"] = true
 	}
-	if opts.Prompt.IsMessages() {
-		body["messages"] = ConvertToMistralChatMessages(opts.Prompt.Messages)
-	} else if opts.Prompt.IsSimple() {
-		body["messages"] = ConvertToMistralChatMessages(prompt.SimpleTextToMessages(opts.Prompt.Text))
+	if opts.Prompt.IsMessages() || opts.Prompt.IsSimple() {
+		body["messages"] = messages
 	}
 	if opts.Prompt.System != "" {
 		messages, _ := body["messages"].([]map[string]interface{})

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
 )
@@ -62,11 +63,11 @@ func prepareDeepSeekResponsesTools(tools []types.Tool, toolChoice types.ToolChoi
 	}
 	out := make([]interface{}, 0, len(tools))
 	for _, t := range tools {
-		if t.Type == types.ToolTypeProviderDefined {
-			if t.ProviderID == WebSearchToolID {
+		if providerutils.IsProviderToolType(t) {
+			if providerutils.ProviderToolID(t) == WebSearchToolID {
 				out = append(out, map[string]interface{}{"type": "web_search"})
 			} else {
-				warnings = append(warnings, types.Warning{Type: "unsupported", Feature: fmt.Sprintf("provider-defined tool %s", firstNonEmptyDS(t.ProviderID, t.Name))})
+				warnings = append(warnings, types.Warning{Type: "unsupported", Feature: fmt.Sprintf("provider-defined tool %s", providerutils.ProviderToolID(t))})
 			}
 			continue
 		}
@@ -94,8 +95,8 @@ func prepareDeepSeekResponsesTools(tools []types.Tool, toolChoice types.ToolChoi
 	case types.ToolChoiceTool:
 		for _, t := range tools {
 			// the tool choice check's rule: Name, ProviderID or either without the provider prefix
-			if t.Type == types.ToolTypeProviderDefined && prompt.ToolChoiceNamesTool(t, toolChoice.ToolName) {
-				warnings = append(warnings, types.Warning{Type: "unsupported", Feature: fmt.Sprintf("toolChoice for provider-defined tool %s", t.ProviderID)})
+			if providerutils.IsProviderToolType(t) && prompt.ToolChoiceNamesTool(t, toolChoice.ToolName) {
+				warnings = append(warnings, types.Warning{Type: "unsupported", Feature: fmt.Sprintf("toolChoice for provider-defined tool %s", providerutils.ProviderToolID(t))})
 				return out, nil, warnings
 			}
 		}

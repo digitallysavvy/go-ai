@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -131,8 +132,19 @@ func TestPortprovbCapabilityMatrixMatchesTS(t *testing.T) {
 			t.Errorf("%s: row missing from the Go matrix", id)
 			continue
 		}
-		if !reflect.DeepEqual(got, want[id]) {
-			t.Errorf("%s:\n got  %+v\n want %+v", id, got, want[id])
+		// Apply the approved audit corrections to the pinned TS rows.
+		expected := want[id]
+		if slices.Contains(auditedReasoningLogprobsModels, id) {
+			expected.responsesLogprobsRequireNonReasoning = true
+		}
+		if id == "gpt-5.4-pro" || id == "gpt-5.2-pro" {
+			expected.endpoints = []string{"responses"}
+		}
+		if id == "gpt-5.4-pro" || id == "gpt-5-pro" {
+			expected.flexProcessing = false
+		}
+		if !reflect.DeepEqual(got, expected) {
+			t.Errorf("%s:\n got  %+v\n want %+v", id, got, expected)
 		}
 	}
 	var goIDs []string

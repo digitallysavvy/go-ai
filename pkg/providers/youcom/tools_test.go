@@ -2,12 +2,37 @@ package youcom
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
+
+func TestResolveSearchEndpointFromEnvironment(t *testing.T) {
+	const envKey = "YDC_SEARCH_API_URL"
+	const endpoint = "https://search.example/v1?q=query"
+	t.Setenv(envKey, endpoint)
+	got, err := resolveEndpointURL(YouToolsConfig{}, endpointSearch)
+	if err != nil || got != endpoint {
+		t.Fatalf("environment endpoint = %q, %v, want %q", got, err, endpoint)
+	}
+
+	t.Setenv(envKey, "https://")
+	got, err = resolveEndpointURL(YouToolsConfig{}, endpointSearch)
+	var argumentError *providererrors.InvalidArgumentError
+	if got != "" || !errors.As(err, &argumentError) || argumentError.Field != "searchURL" {
+		t.Fatalf("invalid environment endpoint = %q, %v, want an InvalidArgumentError on searchURL", got, err)
+	}
+
+	const explicitBase = "https://proxy.example/api"
+	got, err = resolveEndpointURL(YouToolsConfig{BaseURL: explicitBase}, endpointSearch)
+	if err != nil || got != explicitBase+"/search" {
+		t.Fatalf("explicit base endpoint = %q, %v, want %q", got, err, explicitBase+"/search")
+	}
+}
 
 func TestYouSearchFactory(t *testing.T) {
 	tool := YouSearch()

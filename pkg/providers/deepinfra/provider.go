@@ -2,6 +2,7 @@ package deepinfra
 
 import (
 	"context"
+	stdhttp "net/http"
 	"strings"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -32,6 +33,7 @@ type Provider struct {
 	editBaseURL  string
 	headers      map[string]string
 	apiKeyFunc   providerutils.APIKeyFunc
+	httpClient   *stdhttp.Client
 }
 
 // Config contains configuration for the DeepInfra provider
@@ -52,6 +54,11 @@ type Config struct {
 	// read when it is set; setting both APIKey and APIKeyFunc fails every
 	// request with an InvalidArgumentError.
 	APIKeyFunc providerutils.APIKeyFunc `json:"-"`
+
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting), for chat, completion, embedding and image calls. Nil uses
+	// the SDK default client.
+	HTTPClient *stdhttp.Client
 }
 
 // New creates a new DeepInfra provider
@@ -85,6 +92,7 @@ func New(cfg Config) *Provider {
 		// TS deepinfra models use defaultOpenAICompatibleErrorStructure.
 		CompatErrorStructure: providerutils.OpenAICompatibleAPIError,
 		UserAgentName:        "deepinfra",
+		HTTPClient:           cfg.HTTPClient,
 	})
 
 	return &Provider{
@@ -94,6 +102,7 @@ func New(cfg Config) *Provider {
 		imageBaseURL: deriveDeepInfraImageBaseURL(baseURL),
 		editBaseURL:  baseURL,
 		headers:      cfg.Headers,
+		httpClient:   cfg.HTTPClient,
 	}
 }
 
@@ -142,8 +151,9 @@ func (p *Provider) ImageModel(modelID string) (provider.ImageModel, error) {
 // *openai.Provider's client).
 func (p *Provider) imageClient(baseURL string) *internalhttp.Client {
 	return internalhttp.NewClient(internalhttp.Config{
-		BaseURL: baseURL,
-		Headers: version.WithUserAgentSuffix(p.requestHeaders(), version.ProviderUserAgent("deepinfra")),
+		BaseURL:    baseURL,
+		HTTPClient: p.httpClient,
+		Headers:    version.WithUserAgentSuffix(p.requestHeaders(), version.ProviderUserAgent("deepinfra")),
 		// TS loadApiKey runs per request: a missing key is a LoadAPIKeyError.
 		HeadersFuncCtx: p.imageAuthHeader,
 	})
@@ -158,8 +168,9 @@ func (p *Provider) resolvedImageClient(ctx context.Context, baseURL string) (*in
 		return nil, err
 	}
 	return internalhttp.NewClient(internalhttp.Config{
-		BaseURL: baseURL,
-		Headers: version.WithUserAgentSuffix(p.requestHeaders(), version.ProviderUserAgent("deepinfra")),
+		BaseURL:    baseURL,
+		HTTPClient: p.httpClient,
+		Headers:    version.WithUserAgentSuffix(p.requestHeaders(), version.ProviderUserAgent("deepinfra")),
 		HeadersFuncCtx: func(context.Context) (map[string]string, error) {
 			return auth, nil
 		},

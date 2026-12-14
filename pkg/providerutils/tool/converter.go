@@ -701,7 +701,7 @@ func DropProviderDefinedTools(tools []types.Tool, label func(types.Tool) string)
 	var kept []types.Tool
 	var warnings []types.Warning
 	for _, t := range tools {
-		if t.Type != "provider" {
+		if t.Type != types.ToolTypeProviderDefined { // = providerutils.IsProviderToolType (import cycle)
 			kept = append(kept, t)
 			continue
 		}

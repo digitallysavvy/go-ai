@@ -18,7 +18,7 @@ func TestAnthropicMessageStartToolUseMapsProviderNameR56(t *testing.T) {
 		},
 		{event: "message_stop", data: `{"type":"message_stop"}`},
 	})
-	stream := newAnthropicStream(body, false, []types.Tool{{Name: "anthropic.bash_20250124"}})
+	stream := newAnthropicStream(body, false, []types.Tool{{Type: types.ToolTypeProviderDefined, Name: "anthropic.bash_20250124"}})
 
 	var start, call *types.ToolCall
 	for {

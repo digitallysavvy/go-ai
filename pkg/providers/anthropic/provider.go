@@ -59,8 +59,10 @@ type Config struct {
 	APIKey string
 
 	// AuthToken authenticates with an `Authorization: Bearer` header instead
-	// of an API key (TS authToken). Setting both APIKey and AuthToken makes
-	// New panic with an InvalidArgumentError, like the TS constructor throws.
+	// of an API key (TS authToken). Setting both APIKey and AuthToken is a
+	// configuration error: New does not panic; every request fails with an
+	// InvalidArgumentError (field "apiKey/authToken") before anything is sent,
+	// where the TS constructor throws.
 	AuthToken string
 
 	// AuthTokenFunc resolves the bearer token before each request (TS
@@ -89,8 +91,12 @@ type Config struct {
 	// BaseURL is the URL prefix for API calls, including the version path
 	// (default: https://api.anthropic.com/v1, or ANTHROPIC_BASE_URL). The bare
 	// host https://api.anthropic.com is normalized to .../v1. A base URL that
-	// is set but empty after trimming whitespace makes New panic, matching the
-	// TS validateBaseURL error ("baseURL must be a non-empty string.").
+	// is set but empty after trimming whitespace, does not parse, or names no
+	// host (http and https URLs) does not make New panic: every request fails
+	// with an InvalidArgumentError on baseURL before anything is sent ("baseURL
+	// must be a non-empty string." for the whitespace case, the TS
+	// validateBaseURL text; "Invalid URL"; "baseURL must be an absolute URL that
+	// names a host ..."). The same holds for ANTHROPIC_BASE_URL.
 	BaseURL string
 
 	// APIVersion is the Anthropic API version (default: 2023-06-01)
@@ -217,7 +223,19 @@ type Config struct {
 	// this to match.
 	NoUserAgentTag bool `json:"noUserAgentTag,omitempty"`
 
-	// APIKeyEnvVar makes a wrapper provider (UserAgentName/NoUserAgentTag set)
+	// NoAPIKey marks a wrapper provider (anthropicaws, minimax, Bedrock and
+	// Vertex Anthropic): it means "wrapper: no base-vendor environment or
+	// defaults". ANTHROPIC_API_KEY is never read or forwarded, whatever
+	// UserAgentName / NoUserAgentTag hold; ANTHROPIC_BASE_URL and the default
+	// API host are never used (an empty BaseURL fails every request with a
+	// configuration error before anything is sent); APIKeyEnvVar must not name
+	// ANTHROPIC_API_KEY (the request fails). A wrapper sets it on every
+	// construction path, including after decoding a serialized config; the
+	// field is never serialized, so stored data cannot unset it. The wrapper's
+	// own credential comes from APIKey / APIKeyFunc / APIKeyEnvVar / Headers.
+	NoAPIKey bool `json:"-"`
+
+	// APIKeyEnvVar makes a wrapper provider (NoAPIKey/UserAgentName/NoUserAgentTag set)
 	// load its key at request time like TS loadApiKey: APIKey, else this
 	// environment variable, else a LoadAPIKeyError. Empty keeps the wrapper's
 	// own credentials untouched (anthropicaws, Vertex, Bedrock).
@@ -240,12 +258,35 @@ func DefaultSupportedURLs() map[string][]string {
 
 // New creates a new Anthropic provider with the given configuration
 func New(cfg Config) *Provider {
-	baseURL, err := NormalizeBaseURL(cfg.BaseURL)
-	if err != nil {
-		panic(err)
-	}
-	if baseURL == "" {
-		baseURL = DefaultBaseURL
+	var baseURL string
+	var configErr error
+	if cfg.NoAPIKey {
+		// A wrapper never inherits the Anthropic endpoint (ANTHROPIC_BASE_URL or
+		// the default host) nor the Anthropic key variable: without a BaseURL of
+		// its own every request fails before anything is sent.
+		if cfg.BaseURL == "" {
+			configErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the Anthropic API URL or ANTHROPIC_BASE_URL", nil)
+		}
+		if strings.EqualFold(cfg.APIKeyEnvVar, "ANTHROPIC_API_KEY") { // case-insensitive: Windows environment lookups are
+			configErr = providererrors.NewArgumentError("apiKeyEnvVar", "a wrapper provider (Config.NoAPIKey) must not name ANTHROPIC_API_KEY as its key variable", nil)
+		}
+		if cfg.BaseURL != "" {
+			var err error
+			if baseURL, err = NormalizeBaseURL(cfg.BaseURL); err != nil {
+				configErr = err
+				baseURL = ""
+			}
+		}
+	} else {
+		var err error
+		if baseURL, err = NormalizeBaseURL(cfg.BaseURL); err != nil {
+			// User input never panics: every request fails with this error
+			// (an InvalidArgumentError on baseURL) before anything is sent.
+			configErr = err
+			baseURL = ""
+		} else if baseURL == "" {
+			baseURL = DefaultBaseURL
+		}
 	}
 
 	apiVersion := cfg.APIVersion
@@ -255,10 +296,14 @@ func New(cfg Config) *Provider {
 
 	// Create HTTP client with default headers
 	if (cfg.APIKey != "" || cfg.APIKeyFunc != nil) && (cfg.AuthToken != "" || cfg.AuthTokenFunc != nil) {
-		panic(providererrors.NewArgumentError("apiKey/authToken", "Both apiKey and authToken were provided. Please use only one authentication method.", nil))
+		if configErr == nil {
+			configErr = providererrors.NewArgumentError("apiKey/authToken", "Both apiKey and authToken were provided. Please use only one authentication method.", nil)
+		}
 	}
 	if cfg.AuthToken != "" && cfg.AuthTokenFunc != nil {
-		panic(providererrors.NewArgumentError("authToken/authTokenFunc", "Both authToken and authTokenFunc were provided. Please use only one.", nil))
+		if configErr == nil {
+			configErr = providererrors.NewArgumentError("authToken/authTokenFunc", "Both authToken and authTokenFunc were provided. Please use only one.", nil)
+		}
 	}
 	headers := authHeadersFor(cfg)
 	if !cfg.OmitAPIVersionHeader {
@@ -280,7 +325,12 @@ func New(cfg Config) *Provider {
 		HTTPClient: cfg.HTTPClient,
 		// TS getHeaders runs per request: the key is (re)loaded then, and a
 		// missing key fails the request with a LoadAPIKeyError.
-		HeadersFuncCtx: func(ctx context.Context) (map[string]string, error) { return requestAuthHeaders(ctx, cfg) },
+		HeadersFuncCtx: func(ctx context.Context) (map[string]string, error) {
+			if configErr != nil {
+				return nil, configErr
+			}
+			return requestAuthHeaders(ctx, cfg)
+		},
 	}
 	client := http.NewClient(clientConfig)
 
@@ -302,7 +352,7 @@ func authHeadersFor(cfg Config) map[string]string {
 		// The credential is resolved per request (requestAuthHeaders).
 		return headers
 	}
-	if apiKey == "" && cfg.AuthToken == "" && cfg.UserAgentName == "" && !cfg.NoUserAgentTag {
+	if apiKey == "" && cfg.AuthToken == "" && cfg.UserAgentName == "" && !cfg.NoUserAgentTag && !cfg.NoAPIKey {
 		// The plain Anthropic provider reads ANTHROPIC_API_KEY (TS loadApiKey);
 		// wrapper providers always set UserAgentName or NoUserAgentTag and must
 		// not forward an Anthropic key to another service.
@@ -319,7 +369,7 @@ func authHeadersFor(cfg Config) map[string]string {
 // requestAuthHeaders resolves the credentials of a plain Anthropic provider
 // at request time like TS getHeaders/loadApiKey: the API key comes from
 // Config.APIKey or the ANTHROPIC_API_KEY environment variable, and a missing
-// key is a LoadAPIKeyError. Wrapper providers (UserAgentName/NoUserAgentTag
+// key is a LoadAPIKeyError. Wrapper providers (NoAPIKey/UserAgentName/NoUserAgentTag
 // set), AuthToken users and callers that authenticate through explicit
 // Config.Headers (x-api-key or Authorization) keep their own credentials.
 func requestAuthHeaders(ctx context.Context, cfg Config) (map[string]string, error) {
@@ -333,7 +383,7 @@ func requestAuthHeaders(ctx context.Context, cfg Config) (map[string]string, err
 		return nil, nil
 	}
 	envVar, description := "ANTHROPIC_API_KEY", "Anthropic"
-	if cfg.UserAgentName != "" || cfg.NoUserAgentTag {
+	if cfg.UserAgentName != "" || cfg.NoUserAgentTag || cfg.NoAPIKey {
 		envVar, description = cfg.APIKeyEnvVar, cfg.APIKeyDescription
 		if envVar == "" && cfg.APIKeyFunc == nil {
 			return nil, nil
@@ -369,6 +419,11 @@ func NormalizeBaseURL(baseURL string) (string, error) {
 		}
 	}
 	if err := providerutils.ValidateBaseURL(baseURL); err != nil {
+		return "", err
+	}
+	// Go is stricter than TS: the base URL must name a host. It is checked on the
+	// value as given, before the trailing slash is removed ("/" would become "").
+	if err := providerutils.ValidateBaseURLHost(baseURL); err != nil {
 		return "", err
 	}
 	baseURL = strings.TrimSuffix(baseURL, "/")

@@ -108,10 +108,10 @@ func getParallelToolCallMetadata(metadata map[string]interface{}, providerName s
 }
 
 // isFunctionTool reports whether t is a plain client-executed function tool
-// (as opposed to a provider-defined or provider-executed tool), mirroring
+// (as opposed to a provider-defined tool), mirroring
 // TS's `tool.type === 'function'` filter for functionTools.
 func isFunctionTool(t types.Tool) bool {
-	return t.Type != types.ToolTypeProviderDefined && !t.ProviderExecuted
+	return !providerutils.IsProviderToolType(t)
 }
 
 // IsUndeclaredParallelToolCall reports whether toolName is the internal

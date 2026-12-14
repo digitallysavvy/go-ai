@@ -41,6 +41,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 // DialOptions configures Dial. Both fields are optional.
@@ -107,10 +108,24 @@ func Dial(ctx context.Context, rawURL string, opts DialOptions) (*websocket.Conn
 		conn, err = wsConfig.DialContext(ctx)
 	}
 	if err != nil {
-		return nil, redactDialError(rawURL, err)
+		err = redactDialError(rawURL, err)
+		// TS onAbort(abortSignal.reason): a context that was ended WITH a cause
+		// reports that cause, errors.Is-able, on top of the dial failure.
+		if cause := context.Cause(ctx); ctx.Err() != nil && cause != nil && cause != ctx.Err() { //nolint:errorlint // identity of the context's own error
+			err = &dialAbortError{err: err, cause: cause}
+		}
+		return nil, err
 	}
 	return conn, nil
 }
+
+// dialAbortError is a dial failure of a context ended with a cause. Its text
+// is the dial failure's (the cause is the caller's value, never formatted
+// here); errors.Is / As reach both.
+type dialAbortError struct{ err, cause error }
+
+func (e *dialAbortError) Error() string   { return e.err.Error() }
+func (e *dialAbortError) Unwrap() []error { return []error{e.err, e.cause} }
 
 // redactDialError strips the query string and any embedded userinfo
 // (user:password@ or a bare token before the @) from rawURL before folding
@@ -386,11 +401,10 @@ func dialWrapped(ctx context.Context, config *websocket.Config, wrap func(net.Co
 	}
 }
 
-// ToWebSocketURL is TS provider-utils toWebSocketUrl: `new URL(url)` with an
-// http: protocol set to ws: and https: to wss: (other schemes are kept). The
-// result is the WHATWG serialization (host lower-cased, a default port left
-// out, the path normalized); input the WHATWG parser rejects is the TypeError
-// "Invalid URL".
+// ToWebSocketURL converts http to ws and https to wss after WHATWG URL
+// parsing. It accepts existing ws and wss URLs and requires a host.
+// Other schemes or a missing host produce an InvalidArgumentError on baseURL.
+// An input rejected by the parser returns "Invalid URL".
 func ToWebSocketURL(rawURL string) (string, error) {
 	u, err := urlnorm.Parse(rawURL)
 	if err != nil {
@@ -401,6 +415,11 @@ func ToWebSocketURL(rawURL string) (string, error) {
 		u.Scheme = "ws"
 	case "https":
 		u.Scheme = "wss"
+	}
+	// A websocket URL that is not ws(s) or names no host would be dialled as the
+	// local machine (or not at all) with the caller's credentials in the headers.
+	if (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "" {
+		return "", providererrors.NewArgumentError("baseURL", "a websocket URL can only be built from an http, https, ws or wss base URL that names a host (for example https://api.example.com/v1)", nil)
 	}
 	return u.String(), nil
 }

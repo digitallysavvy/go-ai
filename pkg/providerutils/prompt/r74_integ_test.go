@@ -7,8 +7,9 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// TS getAnthropicToolsetNames selects toolset tools by id and keys the
-// result by the caller's tool name; Go constructors name tools after the id.
+// TS getAnthropicToolsetNames selects toolset tools by id (tool.type ===
+// 'provider') and keys the result by the caller's tool name; a tool of any
+// other Type is a function tool whatever its name.
 func TestR74Integ_AnthropicToolsetNamesByID(t *testing.T) {
 	got := AnthropicToolsetNames([]types.Tool{
 		{Name: "anthropic.computer_toolset_20260801"},
@@ -16,7 +17,7 @@ func TestR74Integ_AnthropicToolsetNamesByID(t *testing.T) {
 		{Name: "anthropic.bash_20250124"},
 		{Name: "other", Type: types.ToolTypeProviderDefined, ProviderID: "anthropic.bash_20250124"},
 	})
-	want := map[string]string{"anthropic.computer_toolset_20260801": "computer", "desktop": "computer"}
+	want := map[string]string{"desktop": "computer"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("toolset names = %v, want %v", got, want)
 	}

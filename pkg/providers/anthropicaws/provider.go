@@ -63,6 +63,11 @@ type Provider struct {
 }
 
 func New(cfg Config) (*Provider, error) {
+	// A base URL that names no host ("/", "https://") must not fall back to the
+	// regional endpoint, and a malformed one must not reach the sub-provider.
+	if err := providerutils.CheckBaseURL(cfg.BaseURL); err != nil {
+		return nil, err
+	}
 	region := firstNonEmpty(cfg.Region, os.Getenv("AWS_REGION"))
 	if cfg.BaseURL == "" && region == "" {
 		// TS getRegion: loadSetting's LoadSettingError.
@@ -88,7 +93,7 @@ func New(cfg Config) (*Provider, error) {
 
 	baseURL := strings.TrimSuffix(cfg.BaseURL, "/")
 	if baseURL == "" {
-		baseURL = fmt.Sprintf("https://aws-external-anthropic.%s.api.aws/v1", region)
+		baseURL = defaultEndpoint(region)
 	}
 
 	headers := internalhttp.MergeHeaders(map[string]string{
@@ -124,10 +129,16 @@ func New(cfg Config) (*Provider, error) {
 		Headers:       headers,
 		HTTPClient:    httpClient,
 		UserAgentName: "anthropic-aws",
+		NoAPIKey:      true,
 		GenerateID:    cfg.GenerateID,
 	})
 
 	return &Provider{config: cfg, inner: inner, region: region, baseURL: baseURL, transport: transport}, nil
+}
+
+// defaultEndpoint is the regional endpoint of the AWS-hosted Anthropic API.
+func defaultEndpoint(region string) string {
+	return fmt.Sprintf("https://aws-external-anthropic.%s.api.aws/v1", region)
 }
 
 func CreateAnthropicAws(cfg Config) (*Provider, error) {

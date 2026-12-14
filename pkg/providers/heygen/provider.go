@@ -2,6 +2,7 @@ package heygen
 
 import (
 	"context"
+	stdhttp "net/http"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 
@@ -25,6 +26,10 @@ type Provider struct {
 
 // Config contains configuration for the HeyGen provider.
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the key sent in the x-api-key header. If empty, it is read
 	// from the HEYGEN_API_KEY environment variable lazily on each request
 	// (mirrors TypeScript's lazy loadApiKey).
@@ -60,7 +65,7 @@ func New(cfg Config) *Provider {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultBaseURL
 	}
-	client := internalhttp.NewClient(internalhttp.Config{BaseURL: cfg.BaseURL})
+	client := internalhttp.NewClient(internalhttp.Config{HTTPClient: cfg.HTTPClient, BaseURL: cfg.BaseURL})
 	return &Provider{config: cfg, client: client}
 }
 

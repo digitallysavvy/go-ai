@@ -83,12 +83,24 @@ func New(cfg Config) *Provider {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
+	// An explicit endpoint that is invalid is an error on every request that uses
+	// it, never the Model APIs default (the raw value is passed on, so the chat
+	// and embedding providers refuse it too).
+	baseErr := providerutils.CheckBaseURLField("baseURL", cfg.BaseURL)
+	modelErr := providerutils.CheckBaseURLField("modelURL", cfg.ModelURL)
+	if modelErr != nil {
+		baseURL = cfg.ModelURL
+		baseErr = modelErr
+	}
 
 	// TS createChatModel uses modelURL only for a /sync/v1 deployment; any
 	// other URL (a /sync embeddings deployment) leaves chat on the Model APIs
 	// at baseURL (a /predict URL is rejected by LanguageModel).
 	chatBaseURL := baseURL
 	customChat := strings.Contains(cfg.ModelURL, "/sync/v1")
+	if modelErr != nil {
+		customChat = false
+	}
 	if customChat {
 		chatBaseURL = cfg.ModelURL
 	}
@@ -129,7 +141,7 @@ func New(cfg Config) *Provider {
 		apiKey:          cfg.APIKey,
 		headers:         cfg.Headers,
 		decisionBaseURL: decisionBaseURL,
-		decisionClient:  internalhttp.NewClient(internalhttp.Config{BaseURL: decisionBaseURL, HTTPClient: cfg.HTTPClient}),
+		decisionClient:  internalhttp.NewClient(internalhttp.Config{BaseURL: decisionBaseURL, HTTPClient: cfg.HTTPClient, HeadersFunc: failingHeaders(baseErr)}),
 	}
 
 	if cfg.ModelURL != "" && strings.Contains(cfg.ModelURL, "/sync") {
@@ -325,4 +337,13 @@ func (p *Provider) TranscriptionModel(modelID string) (provider.TranscriptionMod
 // Name returns the provider name.
 func (p *Provider) Name() string {
 	return "baseten"
+}
+
+// failingHeaders is the headers function that fails every request with err
+// (nil for no error).
+func failingHeaders(err error) func() (map[string]string, error) {
+	if err == nil {
+		return nil
+	}
+	return func() (map[string]string, error) { return nil, err }
 }

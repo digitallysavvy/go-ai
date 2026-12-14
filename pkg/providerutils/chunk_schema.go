@@ -79,7 +79,7 @@ var (
 	// openaiCompatibleTokenUsageSchema.
 	zCompatUsage = zNullish(zObj(
 		fl("prompt_tokens", nNum), fl("completion_tokens", nNum), fl("total_tokens", nNum),
-		fl("prompt_tokens_details", zNullish(zObj(fl("cached_tokens", nNum)))),
+		fl("prompt_tokens_details", zNullish(zObj(fl("cached_tokens", nNum), fl("cache_write_tokens", nNum)))),
 		fl("completion_tokens_details", zNullish(zObj(
 			fl("reasoning_tokens", nNum), fl("accepted_prediction_tokens", nNum), fl("rejected_prediction_tokens", nNum)))),
 	))

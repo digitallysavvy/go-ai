@@ -10,7 +10,7 @@ import (
 // `provider-defined tool <id>` warning and is not sent.
 func TestPrepareToolsUnknownAnthropicProviderToolWarnsOnce(t *testing.T) {
 	for _, tl := range []types.Tool{
-		{Name: "anthropic.future_20990101"},
+		{Name: "anthropic.future_20990101", Type: "provider"},
 		{Name: "x", Type: "provider", ProviderID: "anthropic.future_20990101"},
 	} {
 		got := prepareTools(prepareToolsOptions{tools: []types.Tool{tl}})

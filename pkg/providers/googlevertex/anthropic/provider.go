@@ -114,6 +114,7 @@ func (p *GoogleVertexAnthropicProvider) LanguageModelWithOptions(modelID string,
 		// @ai-sdk/anthropic's own "ai-sdk-anthropic/VERSION" tag. Only the
 		// runtime tag (added centrally downstream) reaches the wire.
 		NoUserAgentTag: true,
+		NoAPIKey:       true,
 		// Vertex-Anthropic forces base64 conversion instead of passing URLs
 		// through, matching TS google-vertex-anthropic-provider.ts
 		// (`supportedUrls: () => ({})`).
@@ -191,6 +192,9 @@ func (p *GoogleVertexAnthropicProvider) RerankingModel(modelID string) (provider
 
 func (p *GoogleVertexAnthropicProvider) baseURL() (string, error) {
 	if p.options.BaseURL != "" {
+		if err := providerutils.CheckBaseURL(p.options.BaseURL); err != nil {
+			return "", err
+		}
 		return strings.TrimSuffix(p.options.BaseURL, "/"), nil
 	}
 

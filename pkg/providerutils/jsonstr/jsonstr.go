@@ -5,6 +5,7 @@ package jsonstr
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // maxPanicText bounds the panic value quoted in a MarshalPanicError.
@@ -52,7 +54,25 @@ func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []b
 			b, err = nil, panicError(r)
 		}
 	}()
-	return marshal(v)
+	b, err = marshal(v)
+	if err != nil {
+		// encoding/json hands back the error a value's own MarshalJSON /
+		// MarshalText method returned (wrapped in a *json.MarshalerError): its
+		// Error, Is, As or Unwrap method is caller code, so it is read once
+		// here, isolated, and a fault of the read is the encoder's error.
+		// Error path only; ctx Background: the encoder has no ctx.
+		_, f := guard.Inspect(context.Background(), "error returned by a marshaler method", err, func(e error) struct{} {
+			var unsupported *json.UnsupportedValueError
+			_ = e.Error()
+			_ = errors.As(e, &unsupported)
+			_ = errors.Is(e, context.Canceled)
+			return struct{}{}
+		})
+		if f != nil {
+			err = &MarshalPanicError{Text: boundText("the error a marshaler method returned panicked when inspected: " + f.Text)}
+		}
+	}
+	return b, err
 }
 
 // panicError is the error for a panic r raised under an encoder call; it
@@ -61,7 +81,11 @@ func panicError(r interface{}) error {
 	if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
 		panic(r)
 	}
-	t := cycleguard.PanicText(r)
+	return &MarshalPanicError{Text: boundText(cycleguard.PanicText(r))}
+}
+
+// boundText cuts t to maxPanicText bytes (at a character boundary).
+func boundText(t string) string {
 	if len(t) > maxPanicText {
 		t = t[:maxPanicText]
 		for !utf8.ValidString(t) {
@@ -69,7 +93,7 @@ func panicError(r interface{}) error {
 		}
 		t += "..."
 	}
-	return &MarshalPanicError{Text: t}
+	return t
 }
 
 // Marshal is json.Marshal without HTML escaping and without a trailing

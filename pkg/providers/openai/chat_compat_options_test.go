@@ -149,7 +149,7 @@ data: [DONE]
 }
 
 // TS: a response without `usage` yields the null usage (unknown counts), and
-// the compat accounting ignores cache_write_tokens (noCache = prompt - cached).
+// both paths subtract cache reads and writes from the uncached count.
 func TestChatUsageNullAndCompatAccounting(t *testing.T) {
 	serve := func(body string) *httptest.Server {
 		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -180,11 +180,7 @@ func TestChatUsageNullAndCompatAccounting(t *testing.T) {
 			t.Fatal(err)
 		}
 		d := res.Usage.InputDetails
-		wantNoCache := int64(70)
-		if compat {
-			wantNoCache = 90
-		}
-		if d == nil || *d.NoCacheTokens != wantNoCache || (compat && d.CacheWriteTokens != nil) || (!compat && d.CacheWriteTokens == nil) {
+		if d == nil || d.NoCacheTokens == nil || *d.NoCacheTokens != 70 || d.CacheWriteTokens == nil || *d.CacheWriteTokens != 20 {
 			t.Fatalf("compat=%v input details = %+v", compat, d)
 		}
 		if _, hasExtra := res.Usage.Raw["extra"]; hasExtra != compat {

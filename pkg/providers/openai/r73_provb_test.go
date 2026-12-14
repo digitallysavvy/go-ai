@@ -213,7 +213,11 @@ func r73provbCollect(t *testing.T, stream bool, tools []types.Tool, items ...str
 }
 
 // TestR73ProvbHostedToolNamesUnchanged: hosted tool calls of the openai
-// constructors (Name == ProviderID) keep their bare names after CR-3.
+// constructors (Name == ProviderID) are reported under the tool's own Name, as
+// TS toCustomToolName(bare) gives the tool's record key; the bare name is used
+// only when the request has no such tool. (Before round 5 the bare name was used
+// for a default-named tool, which could collide with a caller's function tool of
+// that bare name.)
 func TestR73ProvbHostedToolNamesUnchanged(t *testing.T) {
 	tools := []types.Tool{
 		openaitool.CodeInterpreter(openaitool.CodeInterpreterConfig{}),
@@ -232,14 +236,9 @@ func TestR73ProvbHostedToolNamesUnchanged(t *testing.T) {
 		for _, p := range r73provbCollect(t, stream, tools, items...) {
 			names[p.toolName] = true
 		}
-		for _, want := range []string{"code_interpreter", "file_search", "image_generation", "web_search"} {
+		for _, want := range []string{"openai.code_interpreter", "openai.file_search", "openai.image_generation", "openai.web_search"} {
 			if !names[want] {
 				t.Errorf("stream=%v: no %q part in %v", stream, want, names)
-			}
-		}
-		for name := range names {
-			if strings.HasPrefix(name, "openai.") {
-				t.Errorf("stream=%v: hosted part named %q", stream, name)
 			}
 		}
 	}

@@ -48,3 +48,16 @@ func TestR95carryMoonshotCacheWriteTokens(t *testing.T) {
 		t.Error("a string cache_write_tokens passed the chunk schema")
 	}
 }
+
+func TestUpstream25846CompatCacheWriteSchema(t *testing.T) {
+	for _, row := range []struct {
+		value string
+		valid bool
+	}{{"0", true}, {"null", true}, {`"2"`, false}} {
+		frame := `{"choices":[],"usage":{"prompt_tokens_details":{"cache_write_tokens":` + row.value + `}}}`
+		msg, err := CheckChatChunk(frame, ChatChunkShape{})
+		if (msg == "" && err == nil) != row.valid {
+			t.Errorf("cache_write_tokens=%s: %q %v, want valid=%t", row.value, msg, err, row.valid)
+		}
+	}
+}

@@ -98,10 +98,7 @@ func PrepareToolsWithOptionsName(tools []types.Tool, providerOptionsName string)
 // validateMCPToolArgs mirrors the mcpArgsSchema refinement TS applies with
 // validateTypes: an openai.mcp tool needs a serverUrl or a connectorId.
 func validateMCPToolArgs(t types.Tool) error {
-	toolID := t.ProviderID
-	if toolID == "" {
-		toolID = t.Name
-	}
+	toolID := providerutils.ProviderToolID(t) // "" unless Type is provider
 	if toolID != "openai.mcp" {
 		return nil
 	}
@@ -194,10 +191,7 @@ func convertTool(t types.Tool) interface{} {
 	if _, ok := openAICustomToolConfig(t); ok {
 		return convertCustomTool(t)
 	}
-	toolID := t.ProviderID
-	if toolID == "" {
-		toolID = t.Name
-	}
+	toolID := providerutils.ProviderToolID(t) // "" unless Type is provider
 	switch toolID {
 	case "openai.local_shell":
 		return LocalShellToolDef{Type: "local_shell"}
@@ -224,7 +218,7 @@ func convertTool(t types.Tool) interface{} {
 	case "openai.programmatic_tool_calling":
 		return map[string]interface{}{"type": "programmatic_tool_calling"}
 	default:
-		if t.Type == types.ToolTypeProviderDefined {
+		if providerutils.IsProviderToolType(t) {
 			return nil
 		}
 		// A function tool supplied in history through additionalTools stays
@@ -488,7 +482,7 @@ func convertMCPTool(t types.Tool) map[string]interface{} {
 // whose ProviderOptions is not the typed config cfg points to, e.g. restored
 // from a workflow), else nil.
 func tsShapedToolArgs(t types.Tool, cfg interface{}) map[string]interface{} {
-	if t.Type != types.ToolTypeProviderDefined || setTypedConfig(t.ProviderOptions, cfg) {
+	if !providerutils.IsProviderToolType(t) || setTypedConfig(t.ProviderOptions, cfg) {
 		return nil
 	}
 	return t.ProviderArgs
@@ -625,7 +619,7 @@ func convertToolSearchTool(t types.Tool) ToolSearchToolDef {
 		if opts.Parameters != nil {
 			parameters = opts.Parameters
 		}
-	case t.Type == types.ToolTypeProviderDefined && t.ProviderArgs != nil:
+	case providerutils.IsProviderToolType(t) && t.ProviderArgs != nil:
 		if execution, isString := t.ProviderArgs["execution"].(string); isString {
 			def.Execution = execution
 		}
@@ -667,7 +661,7 @@ func convertShellTool(t types.Tool) ShellToolDef {
 	case ShellEnvironment:
 		env = &v
 	}
-	if env == nil && t.Type == types.ToolTypeProviderDefined {
+	if env == nil && providerutils.IsProviderToolType(t) {
 		// PrepareToolsWithOptionsName already reported a mapping error.
 		env, _ = shellEnvironmentFromArgs(t.ProviderArgs)
 	}
@@ -780,7 +774,7 @@ func CheckOmittedToolChoice(tools []types.Tool, toolChoice types.ToolChoice) err
 		return nil
 	}
 	for _, t := range tools {
-		if t.Name != toolChoice.ToolName || t.Type == types.ToolTypeProviderDefined {
+		if t.Name != toolChoice.ToolName || providerutils.IsProviderToolType(t) {
 			continue
 		}
 		if isOpenAICustomTool(t) {
@@ -962,10 +956,7 @@ func resolveAllowedToolForTool(t types.Tool) allowedToolResolution {
 	if isOpenAICustomTool(t) {
 		return allowedToolResolution{supported: true, entry: AllowedToolsToolEntry{Type: "custom", Name: t.Name}}
 	}
-	toolID := t.ProviderID
-	if toolID == "" {
-		toolID = t.Name
-	}
+	toolID := providerutils.ProviderToolID(t) // "" unless Type is provider
 	switch toolID {
 	case "openai.mcp":
 		var cfg openaitool.MCPConfig
@@ -977,7 +968,7 @@ func resolveAllowedToolForTool(t types.Tool) allowedToolResolution {
 		"openai.programmatic_tool_calling":
 		return allowedToolResolution{supported: true, entry: AllowedToolsToolEntry{Type: normalizeOpenAIToolName(toolID)}}
 	}
-	if t.Type == types.ToolTypeProviderDefined {
+	if providerutils.IsProviderToolType(t) {
 		return allowedToolResolution{
 			supported: false,
 			// TS uses the wire tool type (tool_search), not the provider id.
@@ -1040,10 +1031,7 @@ func openAIAllowedToolProviderName(t types.Tool) (name string, known bool) {
 	if isOpenAICustomTool(t) {
 		return "", true
 	}
-	toolID := t.ProviderID
-	if toolID == "" {
-		toolID = t.Name
-	}
+	toolID := providerutils.ProviderToolID(t) // "" unless Type is provider
 	switch toolID {
 	case "openai.code_interpreter", "openai.computer", "openai.file_search",
 		"openai.image_generation", "openai.local_shell", "openai.shell",
@@ -1051,7 +1039,7 @@ func openAIAllowedToolProviderName(t types.Tool) (name string, known bool) {
 		"openai.apply_patch", "openai.tool_search", "openai.programmatic_tool_calling":
 		return normalizeOpenAIToolName(toolID), true
 	}
-	if t.Type == types.ToolTypeProviderDefined {
+	if providerutils.IsProviderToolType(t) {
 		return "", false
 	}
 	return "", true
@@ -1237,7 +1225,7 @@ func optionValueIsScalarOrList(v interface{}) bool {
 // (TS sends the junk and the API rejects it; the tool used to go out without
 // its namespace, round 117).
 func validateFunctionToolOptions(t types.Tool) error {
-	if t.Type == types.ToolTypeProviderDefined || t.ProviderOptions == nil {
+	if providerutils.IsProviderToolType(t) || t.ProviderOptions == nil {
 		return nil
 	}
 	if optionValueIsScalarOrList(t.ProviderOptions) {

@@ -944,6 +944,9 @@ func googleRealtimeBaseURL(base string) (*urlnorm.URL, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := providerutils.RequireRealtimeParts(u.Scheme, u.Host); err != nil {
+		return nil, err
+	}
 	segments := strings.Split(u.Pathname(), "/")
 	if last := segments[len(segments)-1]; last == "v1beta" || last == "v1alpha" {
 		joined := strings.Join(segments[:len(segments)-1], "/")

@@ -98,14 +98,11 @@ func isNilValidator(v schema.Validator) bool {
 	return false
 }
 
-// isFunctionTool reports a tool TS prepareTools sends with an inputSchema
-// (type 'function' or 'dynamic'; provider tools carry id and args instead).
+// isFunctionTool reports a tool TS prepareTools sends with an inputSchema (any
+// tool that is not Type "provider", which carries id and args instead; this is
+// providerutils.IsProviderToolType, spelled here because of the import cycle).
 func isFunctionTool(t types.Tool) bool {
-	switch t.Type {
-	case "", types.ToolTypeFunction, types.ToolTypeDynamic:
-		return true
-	}
-	return false
+	return t.Type != types.ToolTypeProviderDefined
 }
 
 // emptyObjectSchema is TS asSchema(undefined).jsonSchema, in its key order.

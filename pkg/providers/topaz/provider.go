@@ -15,6 +15,7 @@ import (
 	"context"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -38,6 +39,10 @@ type Provider struct {
 
 // Config contains configuration for the Topaz Labs provider.
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Topaz Labs API key.
 	// If empty, the TOPAZ_API_KEY environment variable is used.
 	APIKey string
@@ -102,6 +107,7 @@ func New(cfg Config) *Provider {
 		return providerutils.RequestAuthHeader(cfg.Headers, apiKey, "TOPAZ_API_KEY", "Topaz Labs", "X-API-Key", "")
 	}
 	client := internalhttp.NewClient(internalhttp.Config{
+		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        baseURL,
 		Headers:        headers,
 		HeadersFuncCtx: authHeaders,
@@ -110,7 +116,7 @@ func New(cfg Config) *Provider {
 	return &Provider{
 		config:       cfg,
 		client:       client,
-		presetClient: internalhttp.NewClient(internalhttp.Config{BaseURL: baseURL, Headers: headers}),
+		presetClient: internalhttp.NewClient(internalhttp.Config{HTTPClient: cfg.HTTPClient, BaseURL: baseURL, Headers: headers}),
 		authHeaders:  authHeaders,
 	}
 }

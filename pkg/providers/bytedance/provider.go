@@ -4,6 +4,7 @@ import (
 	"fmt"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -27,6 +28,10 @@ type Provider struct {
 
 // Config contains configuration for the ByteDance provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the ByteDance Ark API key.
 	// If empty, will use BYTEDANCE_API_KEY or ARK_API_KEY environment variable.
 	APIKey string
@@ -74,8 +79,9 @@ func New(cfg Config) (*Provider, error) {
 		reqHeaders: headers,
 	}
 	p.client = internalhttp.NewClient(internalhttp.Config{
-		BaseURL: baseURL,
-		Headers: headers,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
+		Headers:    headers,
 		// TS loadApiKey runs per request (ARK_API_KEY): a missing key is a
 		// LoadAPIKeyError, not a constructor error.
 		HeadersFunc: p.authHeader,

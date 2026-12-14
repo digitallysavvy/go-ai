@@ -21,7 +21,7 @@ func prepareInteractionsTools(tools []types.Tool, toolChoice types.ToolChoice) (
 	var warnings []types.Warning
 	hasFunction := false
 	for _, t := range tools {
-		if t.Type == "" || t.Type == types.ToolTypeFunction || t.Type == types.ToolTypeDynamic {
+		if !providerutils.IsProviderToolType(t) { // any other Type is a function tool
 			hasFunction = true
 			// TS: description ?? '' (always on the wire), parameters as given.
 			fn := map[string]interface{}{
@@ -35,17 +35,12 @@ func prepareInteractionsTools(tools []types.Tool, toolChoice types.ToolChoice) (
 			out = append(out, fn)
 			continue
 		}
-		if t.Type == types.ToolTypeProviderDefined || t.Type == "provider" {
-			mapped, warning := mapInteractionsProviderTool(t)
-			if warning != nil {
-				warnings = append(warnings, *warning)
-				continue
-			}
-			out = append(out, mapped)
+		mapped, warning := mapInteractionsProviderTool(t)
+		if warning != nil {
+			warnings = append(warnings, *warning)
 			continue
 		}
-		msg := "Only function tools and google.* provider-defined tools are supported by google.interactions; tool dropped."
-		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "tool of type " + t.Type, Details: msg, Message: msg})
+		out = append(out, mapped)
 	}
 	var choice interface{}
 	if hasFunction && toolChoice.Type != "" {
@@ -82,7 +77,7 @@ func mapInteractionsProviderTool(t types.Tool) (map[string]interface{}, *types.W
 	// timeRangeFilter (TS-valid, but the Interactions API has no field for it)
 	// is refused the same way.
 	var knownArgs []string
-	switch t.ProviderID {
+	switch providerutils.ProviderToolID(t) {
 	case "google.mcp_server":
 		knownArgs = []string{"name", "url", "headers", "allowedTools"}
 	case "google.computer_use":
@@ -103,15 +98,15 @@ func mapInteractionsProviderTool(t types.Tool) (map[string]interface{}, *types.W
 				known = known || k == key
 			}
 			if !known {
-				msg := fmt.Sprintf("provider-defined tool %s has the unrecognized argument %q, which could be a restriction that would be ignored; tool dropped.", t.ProviderID, key)
-				return nil, &types.Warning{Type: "unsupported", Feature: "provider-defined tool " + t.ProviderID, Details: msg, Message: msg}
+				msg := fmt.Sprintf("provider-defined tool %s has the unrecognized argument %q, which could be a restriction that would be ignored; tool dropped.", providerutils.ProviderToolID(t), key)
+				return nil, &types.Warning{Type: "unsupported", Feature: "provider-defined tool " + providerutils.ProviderToolID(t), Details: msg, Message: msg}
 			}
 		}
 	}
 	// searchTypes narrows the search to the listed kinds: a value that is not an
 	// object, or a key other than webSearch / imageSearch (web_search), would
 	// leave every kind enabled, so the tool is dropped instead.
-	if t.ProviderID == "google.google_search" {
+	if providerutils.ProviderToolID(t) == "google.google_search" {
 		if raw, present := args["searchTypes"]; present && raw != nil {
 			bad := ""
 			if st, ok := raw.(map[string]interface{}); !ok {
@@ -129,7 +124,7 @@ func mapInteractionsProviderTool(t types.Tool) (map[string]interface{}, *types.W
 			}
 		}
 	}
-	switch t.ProviderID {
+	switch providerutils.ProviderToolID(t) {
 	case "google.google_search":
 		tool := map[string]interface{}{"type": "google_search"}
 		if st, ok := args["searchTypes"].(map[string]interface{}); ok {
@@ -192,7 +187,7 @@ func mapInteractionsProviderTool(t types.Tool) (map[string]interface{}, *types.W
 			"vertex_ai_search_config": args["vertexAiSearchConfig"],
 		}), nil
 	default:
-		msg := fmt.Sprintf("provider-defined tool %s is not supported by google.interactions; tool dropped.", t.ProviderID)
-		return nil, &types.Warning{Type: "unsupported", Feature: "provider-defined tool " + t.ProviderID, Details: msg, Message: msg}
+		msg := fmt.Sprintf("provider-defined tool %s is not supported by google.interactions; tool dropped.", providerutils.ProviderToolID(t))
+		return nil, &types.Warning{Type: "unsupported", Feature: "provider-defined tool " + providerutils.ProviderToolID(t), Details: msg, Message: msg}
 	}
 }

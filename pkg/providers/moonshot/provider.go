@@ -43,7 +43,8 @@ func New(cfg Config) *Provider {
 
 	// Create HTTP client with authorization header
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 			"Authorization": "Bearer " + cfg.APIKey,
 			"Content-Type":  "application/json",

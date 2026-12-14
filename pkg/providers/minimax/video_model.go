@@ -77,6 +77,9 @@ type minimaxResolvedInputs struct {
 // creation endpoint and returns an opaque operation reference (TS
 // MiniMaxVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if m.prov.videoURLErr != nil {
+		return nil, m.prov.videoURLErr
+	}
 	mmOpts, err := extractVideoProviderOptions(opts.ProviderOptions)
 	if err != nil {
 		return nil, err
@@ -187,12 +190,15 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 // getStatus directly so it can throw the typed error, matching TS's
 // `if (result.status === 'error') throw result.error;`.
 func (m *VideoModel) getStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, *Error, error) {
+	if m.prov.videoURLErr != nil {
+		return nil, nil, m.prov.videoURLErr
+	}
 	var op minimaxOperation
 	if err := json.Unmarshal(opts.Operation, &op); err != nil {
 		return nil, nil, fmt.Errorf("minimax: invalid operation reference: %w", err)
 	}
 
-	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.videoBaseURL, nil)
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.videoBaseURL, m.prov.videoClient.HTTPClient())
 	statusHeaders, err := m.prov.resolveVideoHeaders(ctx, opts.Headers)
 	if err != nil {
 		return nil, nil, err

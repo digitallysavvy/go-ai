@@ -8,6 +8,7 @@ package revai
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -17,6 +18,10 @@ import (
 
 // Config holds configuration for the Rev.ai provider.
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Rev.ai API key. Falls back to REVAI_API_KEY.
 	APIKey string
 
@@ -44,7 +49,8 @@ func New(config Config) *Provider {
 	}
 
 	client := internalhttp.NewClient(internalhttp.Config{
-		BaseURL: config.BaseURL,
+		HTTPClient: config.HTTPClient,
+		BaseURL:    config.BaseURL,
 		Headers: version.WithUserAgentSuffix(internalhttp.MergeHeaders(map[string]string{
 			"Authorization": "Bearer " + config.APIKey,
 		}, config.Headers), version.ProviderUserAgent("revai")),

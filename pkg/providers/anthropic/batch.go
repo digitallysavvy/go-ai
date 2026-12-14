@@ -146,6 +146,7 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 		}
 
 		toolNames.add(textReq.ID, batchCustomToolNames(callOpts.Tools))
+		toolNames.addClash(textReq.ID, batchClientClash(callOpts.Tools))
 
 		body := lm.transformRequestBody(prepared.body, prepared.betas, false)
 		if err := validateAnthropicBatchBody(body, textReq.ID); err != nil {
@@ -282,16 +283,11 @@ func (b *Batch) DoGetBatchResults(ctx context.Context, opts provider.BatchV4Oper
 	// Config.BaseURL, which is empty for a default provider.
 	baseURL := b.provider.clientConfig.BaseURL
 	isTrusted := func(raw string) bool { return providerutils.IsSameOrigin(raw, baseURL) }
-	downloadOpts := fileutil.DefaultDownloadOptions()
-	downloadOpts.Timeout = fileutil.NoTimeout // TS getFromApi sets no timeout
-	downloadOpts.URLValidator = fileutil.TrustedURLValidator(isTrusted)
 	// The credentialed hop goes through the provider's own HTTP client
-	// transport (TS `fetch: this.options.config.fetch`).
-	var trustedTransport stdhttp.RoundTripper
-	if hc := b.provider.config.HTTPClient; hc != nil {
-		trustedTransport = hc.Transport
-	}
-	downloadOpts.Transport = fileutil.TrustRoutingTransport(isTrusted, trustedTransport, fileutil.SafeTransport())
+	// (TS `fetch: this.options.config.fetch`): its Transport, and its Timeout,
+	// Jar and CheckRedirect as for every other download of the provider's own
+	// origin (fileutil.TrustedOriginDownloadOptions).
+	downloadOpts := fileutil.TrustedOriginDownloadOptions(baseURL, b.provider.config.HTTPClient)
 	if err := downloadOpts.URLValidator(resultsURL); err != nil {
 		return nil, err
 	}
@@ -581,7 +577,7 @@ func validateAnthropicBatchBody(body map[string]interface{}, requestID string) e
 // independently of the start call's tool list.
 func findAliasedAnthropicProviderTool(tools []types.Tool, toolsetNames map[string]string) string {
 	for _, t := range tools {
-		if t.Type != types.ToolTypeProviderDefined {
+		if !providerutils.IsProviderToolType(t) {
 			continue
 		}
 		if mapped, ok := toolsetNames[t.Name]; ok && mapped != t.Name {
@@ -607,7 +603,7 @@ func findAliasedAnthropicProviderTool(tools []types.Tool, toolsetNames map[strin
 // ("anthropic.bash_20250124" sent as "bash").
 func batchCustomToolNames(tools []types.Tool) map[string]string {
 	var out map[string]string
-	for wire, name := range newAnthropicToolNames(tools).toCustom {
+	for wire, name := range newAnthropicToolNames(tools).customNames() {
 		if wire == name {
 			continue
 		}
@@ -626,6 +622,17 @@ func batchCustomToolNames(tools []types.Tool) map[string]string {
 type batchToolNames struct {
 	all       map[string]string
 	byRequest map[string]map[string]string
+	// clash holds, per request, the wire names a function tool of that request
+	// has as its exact name (client tool_use blocks keep them).
+	clash map[string]map[string]bool
+}
+
+// clashForRequest returns the function-tool clash set of custom_id, or nil.
+func (n *batchToolNames) clashForRequest(customID string) map[string]bool {
+	if n == nil {
+		return nil
+	}
+	return n.clash[customID]
 }
 
 // forRequest returns the wire name -> tool Name map for custom_id, or nil.
@@ -642,6 +649,7 @@ func (n *batchToolNames) forRequest(customID string) map[string]string {
 // batchToolNamesBuilder collects the custom tool names of a batch's
 // requests in DoStartBatch.
 type batchToolNamesBuilder struct {
+	clash     map[string]map[string]bool
 	requests  int
 	byRequest map[string]map[string]string
 	interned  map[string]map[string]string
@@ -649,6 +657,16 @@ type batchToolNamesBuilder struct {
 
 func newBatchToolNamesBuilder(requests int) *batchToolNamesBuilder {
 	return &batchToolNamesBuilder{requests: requests}
+}
+
+func (b *batchToolNamesBuilder) addClash(customID string, clash map[string]bool) {
+	if len(clash) == 0 {
+		return
+	}
+	if b.clash == nil {
+		b.clash = map[string]map[string]bool{}
+	}
+	b.clash[customID] = clash
 }
 
 func (b *batchToolNamesBuilder) add(customID string, names map[string]string) {
@@ -681,10 +699,10 @@ func (b *batchToolNamesBuilder) build() *batchToolNames {
 	}
 	if len(b.interned) == 1 && len(b.byRequest) == b.requests {
 		for _, names := range b.interned {
-			return &batchToolNames{all: names}
+			return &batchToolNames{all: names, clash: b.clash}
 		}
 	}
-	return &batchToolNames{byRequest: b.byRequest}
+	return &batchToolNames{byRequest: b.byRequest, clash: b.clash}
 }
 
 // maxRememberedBatchToolNames bounds the number of batches in
@@ -975,6 +993,7 @@ func (s *anthropicBatchResultsStream) convertResult(wire anthropicBatchResultLin
 			// Id-named provider tools of a batch this provider started come
 			// back under the tool's Name, as in DoGenerate.
 			customToolNames: s.toolNames.forRequest(wire.CustomID),
+			clientClash:     s.toolNames.clashForRequest(wire.CustomID),
 		})
 		return &provider.BatchV4ItemResult{
 			Type:       provider.BatchRequestTypeText,

@@ -23,10 +23,18 @@ func IsSameOrigin(a, b string) bool {
 // a provider response, mirroring TS getFromApi({validateUrl: true,
 // trustedOrigin}). Hops that are same-origin with trustedOrigin (the
 // developer-configured base URL, never response data) skip target validation
-// and use trustedTransport (nil means http.DefaultTransport); every other hop
-// is validated with ValidateDownloadURL and dialed through SafeTransport.
-// The request carries getFromApi's user-agent tag (UserAgentAPI).
-func TrustedOriginDownloadOptions(trustedOrigin string, trustedTransport http.RoundTripper) DownloadOptions {
+// and use the transport of client (nil client or nil Transport means
+// http.DefaultTransport); every other hop is validated with
+// ValidateDownloadURL and dialed through SafeTransport, never through the
+// caller's client. The caller's client also gives the request its Timeout and
+// Jar and a CheckRedirect that runs after the SDK's own (see
+// DownloadOptions.Client). The request carries getFromApi's user-agent tag
+// (UserAgentAPI).
+func TrustedOriginDownloadOptions(trustedOrigin string, client *http.Client) DownloadOptions {
+	var trustedTransport http.RoundTripper
+	if client != nil {
+		trustedTransport = client.Transport
+	}
 	opts := DefaultDownloadOptions()
 	// TS getFromApi sets no timeout; the caller's context bounds the request.
 	opts.Timeout = NoTimeout
@@ -41,6 +49,7 @@ func TrustedOriginDownloadOptions(trustedOrigin string, trustedTransport http.Ro
 		return ValidateDownloadURL(raw)
 	}
 	opts.Transport = originRoutingTransport{trustedOrigin: trustedOrigin, trusted: trustedTransport, safe: opts.Transport}
+	opts.Client = client
 	return opts
 }
 

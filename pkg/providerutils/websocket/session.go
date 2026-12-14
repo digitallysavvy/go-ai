@@ -159,11 +159,28 @@ func (s *Session[T]) Close() error {
 // SetErr records err as the stream's terminal error, keeping the first one
 // set (later calls are no-ops), mirroring every provider's former setErr.
 func (s *Session[T]) SetErr(err error) {
+	// err is often the caller's own: the error of its audio source, or the
+	// cause of its context. Its text and its Is / Unwrap methods are read here,
+	// before the lock is taken (a panic with the lock held would leave it held:
+	// the guard's done records the fault through SetErr again). A fault of them
+	// is the stream's error instead.
+	if err == nil {
+		return // nothing to record (s.err stays as it is)
+	}
+	// ctx Background: the session has no ctx at that point; keep-earlier-value:
+	// a fault of the read is the stream's error.
+	canceled, f := guard.Inspect(context.Background(), "stream error", err, func(e error) bool {
+		_ = e.Error()
+		return errors.Is(e, context.Canceled)
+	})
+	if f != nil {
+		err = f
+	}
 	s.mu.Lock()
 	// The consumer's own Close cancels the session context: that cancel is
 	// not a failure of the stream (stream contract: Err is nil after a clean
 	// consumer Close). A caller's ctx cancel before Close stays an error.
-	if s.err == nil && (!s.closed || !errors.Is(err, context.Canceled)) {
+	if s.err == nil && (!s.closed || !canceled) {
 		s.err = err
 	}
 	s.mu.Unlock()

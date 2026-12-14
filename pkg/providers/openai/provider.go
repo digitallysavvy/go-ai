@@ -54,7 +54,12 @@ type Config struct {
 	APIKeyDescription string
 
 	// NoAPIKey marks a wrapper that authenticates through its own Headers or
-	// HTTP transport (Azure, Vertex MaaS): no API key is loaded or required.
+	// HTTP transport (Azure, Vertex MaaS): no API key is loaded or required. It
+	// means "wrapper: no OpenAI environment or defaults": OPENAI_API_KEY and
+	// OPENAI_BASE_URL are never read and the default host is never used, so a
+	// Config with NoAPIKey MUST carry its own BaseURL (an empty one fails every
+	// request with an InvalidArgumentError on baseURL before anything is sent),
+	// and APIKeyEnvVar must not name OPENAI_API_KEY (any case; the request fails).
 	NoAPIKey bool
 
 	// HeadersFunc, when set on a NoAPIKey wrapper, resolves its credential
@@ -95,8 +100,18 @@ type Config struct {
 	// Defaults to "openai.chat".
 	ChatProviderName string
 
+	// Query contains query parameters added to the URL of every model request
+	// (TS openai-compatible `queryParams`, one setting for chat, completion,
+	// embedding and image URLs; here also the Responses model, which is the
+	// default language model, and the audio models). A per-kind field below
+	// (ChatQuery, CompletionQuery, EmbeddingQuery, ImageQuery, AudioQuery,
+	// ResponsesQuery) extends it key by key: for a key set in both, the
+	// per-kind value wins. The query is written with its keys sorted (TS keeps
+	// insertion order, which a Go map cannot).
+	Query map[string]string
+
 	// ChatQuery contains query parameters added to Chat Completions requests
-	// (Azure api-version).
+	// (Azure api-version); see Query for how it combines with the general one.
 	ChatQuery map[string]string
 
 	// AudioQuery contains query parameters added to speech and transcription
@@ -106,6 +121,11 @@ type Config struct {
 	// ImageQuery contains query parameters added to image generation and edit
 	// requests (Azure api-version).
 	ImageQuery map[string]string
+
+	// EmbeddingQuery contains query parameters added to embeddings requests
+	// (TS openai-compatible queryParams reach the embedding URL like every
+	// other model's).
+	EmbeddingQuery map[string]string
 
 	// CompletionProviderName overrides the provider identifier returned by
 	// CompletionModel. Defaults to "openai.completion".
@@ -259,7 +279,18 @@ type Config struct {
 // New creates a new OpenAI provider with the given configuration
 func New(cfg Config) *Provider {
 	baseURL := cfg.BaseURL
-	if baseURL == "" {
+	// A wrapper (NoAPIKey) never inherits the OpenAI endpoint (OPENAI_BASE_URL
+	// or the default host) nor the OpenAI key variable: without a BaseURL of its
+	// own every request fails before anything is sent.
+	var wrapperErr error
+	if cfg.NoAPIKey {
+		if baseURL == "" {
+			wrapperErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the OpenAI API URL or OPENAI_BASE_URL", nil)
+		}
+		if strings.EqualFold(cfg.APIKeyEnvVar, "OPENAI_API_KEY") { // case-insensitive: Windows environment lookups are
+			wrapperErr = providererrors.NewArgumentError("apiKeyEnvVar", "a wrapper provider (Config.NoAPIKey) must not name OPENAI_API_KEY as its key variable", nil)
+		}
+	} else if baseURL == "" {
 		baseURL = os.Getenv("OPENAI_BASE_URL")
 	}
 	// TS validateBaseURL(loadOptionalSetting(...)): a whitespace-only base
@@ -267,7 +298,14 @@ func New(cfg Config) *Provider {
 	// from the constructor; New keeps returning a provider (v0.5.2 accepted
 	// these values) and every request fails with that error instead.
 	baseURLErr := providerutils.ValidateBaseURL(baseURL)
-	if baseURL == "" {
+	// Go is stricter than TS: a base URL must name a host ("https://", "/" and a
+	// relative URL do not). The check runs on the value as given, before the
+	// trailing slash is removed, so a value like "/" can never become "".
+	hostErr := providerutils.ValidateBaseURLHost(baseURL)
+	// The ONE place the default host is used: here, for the plain provider only.
+	// Every other read of the base (realtime, uploads, polling, websocket URLs)
+	// uses the provider's resolved cfg.BaseURL and never DefaultBaseURL.
+	if baseURL == "" && !cfg.NoAPIKey {
 		baseURL = DefaultBaseURL
 	}
 	baseURL = providerutils.WithoutTrailingSlash(baseURL) // TS withoutTrailingSlash: one "/"
@@ -336,6 +374,10 @@ func New(cfg Config) *Provider {
 	}
 	if baseURLErr != nil {
 		clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, baseURLErr }
+	} else if hostErr != nil {
+		clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, hostErr }
+	} else if wrapperErr != nil {
+		clientCfg.HeadersFunc = func() (map[string]string, error) { return nil, wrapperErr }
 	}
 	client := http.NewClient(clientCfg)
 
@@ -388,16 +430,7 @@ func (p *Provider) responsesProviderName() string {
 	return "openai.responses"
 }
 
-func (p *Provider) responsesQuery() map[string]string {
-	if len(p.config.ResponsesQuery) == 0 {
-		return nil
-	}
-	query := make(map[string]string, len(p.config.ResponsesQuery))
-	for k, v := range p.config.ResponsesQuery {
-		query[k] = v
-	}
-	return query
-}
+func (p *Provider) responsesQuery() map[string]string { return p.query(p.config.ResponsesQuery) }
 
 func (p *Provider) responsesProviderOptionsName() string {
 	if p.config.ResponsesProviderOptionsName != "" {
@@ -419,16 +452,7 @@ func (p *Provider) completionProviderName() string {
 	return "openai.completion"
 }
 
-func (p *Provider) completionQuery() map[string]string {
-	if len(p.config.CompletionQuery) == 0 {
-		return nil
-	}
-	query := make(map[string]string, len(p.config.CompletionQuery))
-	for k, v := range p.config.CompletionQuery {
-		query[k] = v
-	}
-	return query
-}
+func (p *Provider) completionQuery() map[string]string { return p.query(p.config.CompletionQuery) }
 
 func (p *Provider) completionProviderOptionsName() string {
 	if p.config.CompletionProviderOptionsName != "" {
@@ -592,4 +616,20 @@ func (p *Provider) apiError(name string, err error) (*providererrors.ProviderErr
 		return p.config.CompatErrorStructure(name, err)
 	}
 	return nil, false
+}
+
+// query is the query of one model kind: the general Query with the per-kind
+// one over it, key by key. nil when both are empty. The result is a copy.
+func (p *Provider) query(kind map[string]string) map[string]string {
+	if len(p.config.Query) == 0 && len(kind) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(p.config.Query)+len(kind))
+	for k, v := range p.config.Query {
+		out[k] = v
+	}
+	for k, v := range kind {
+		out[k] = v
+	}
+	return out
 }

@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -196,6 +197,19 @@ var (
 		typed("compact_20260112"),
 	)
 
+	zMessageStartContent = zDisc(func() map[string]zodlite.Node {
+		blocks := map[string]zodlite.Node{
+			"tool_use": typed("tool_use", f("id", zString), f("name", zString), f("input", zUnknown),
+				f("caller", zOptional(zCaller)), f("toolset_name", zNullish(zString))),
+		}
+		for name, block := range zSharedBlocks {
+			if isServerToolResultBlock(name) {
+				blocks[name] = block
+			}
+		}
+		return blocks
+	}())
+
 	zAnthropicChunk = zDisc(map[string]zodlite.Node{
 		"message_start": typed("message_start", f("message", zObject(
 			f("id", zNullish(zString)), f("model", zNullish(zString)), f("role", zNullish(zString)),
@@ -205,9 +219,7 @@ var (
 				f("input_tokens", zNumber),
 				f("cache_creation_input_tokens", zNullish(zNumber)),
 				f("cache_read_input_tokens", zNullish(zNumber)))),
-			f("content", zNullish(zArray(typed("tool_use",
-				f("id", zString), f("name", zString), f("input", zUnknown),
-				f("caller", zOptional(zCaller)), f("toolset_name", zNullish(zString)))))),
+			f("content", zNullish(zArray(zMessageStartContent))),
 			f("stop_reason", zNullish(zString)),
 			f("input_transformations", zNullish(zArray(zInputTransformation))),
 			f("container", zNullish(zContainerIDExpiry)),
@@ -261,6 +273,10 @@ var (
 		"ping":         typed("ping"),
 	})
 )
+
+func isServerToolResultBlock(name string) bool {
+	return strings.HasSuffix(name, "_tool_result")
+}
 
 // withBlocks merges the shared block variants with the schema specific ones.
 func withBlocks(shared, own map[string]zodlite.Node) map[string]zodlite.Node {

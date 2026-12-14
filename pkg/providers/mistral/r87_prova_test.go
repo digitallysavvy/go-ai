@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -453,10 +455,23 @@ func TestR87provaRealtimeTranscriptionRejectsBeforeConnecting(t *testing.T) {
 // TS mistral-transcription-model.test.ts (b26902ea1a): the realtime-only
 // options warn on the REST endpoint and are not sent.
 func TestR87provaTranscribeWarnsRealtimeOnlyOptions(t *testing.T) {
+	// form is every part's name, file name and content, without the multipart
+	// framing: the boundary is random hex text, which "480" can match.
 	var form string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		form = string(b)
+		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil {
+			t.Errorf("content type: %v", err)
+		}
+		mr := multipart.NewReader(r.Body, params["boundary"])
+		for {
+			part, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			content, _ := io.ReadAll(part)
+			form += part.FormName() + "|" + part.FileName() + "|" + string(content) + "\n"
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"model":"voxtral-mini-latest","text":"hi"}`)
 	}))
@@ -482,6 +497,9 @@ func TestR87provaTranscribeWarnsRealtimeOnlyOptions(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("warnings = %v", got)
+	}
+	if !strings.Contains(form, "model|") || !strings.Contains(form, "voxtral-mini-latest") {
+		t.Fatalf("the form was not read: %q", form)
 	}
 	if strings.Contains(form, "480") || strings.Contains(form, "Jane") {
 		t.Fatalf("realtime options sent: %s", form)

@@ -80,7 +80,7 @@ func (m *ImageModel) doCompat(ctx context.Context, opts *provider.ImageGenerateO
 			ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaCompatImage),
 			Method:           http.MethodPost,
 			Path:             "/images/edits",
-			Query:            m.provider.config.ImageQuery,
+			Query:            m.provider.query(m.provider.config.ImageQuery),
 			Headers:          internalhttp.MergeHeaders(opts.Headers, map[string]string{"Content-Type": contentType}),
 			Body:             body,
 		}, &response)
@@ -102,7 +102,7 @@ func (m *ImageModel) doCompat(ctx context.Context, opts *provider.ImageGenerateO
 			ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaCompatImage),
 			Method:           http.MethodPost,
 			Path:             "/images/generations",
-			Query:            m.provider.config.ImageQuery,
+			Query:            m.provider.query(m.provider.config.ImageQuery),
 			Body:             body,
 			Headers:          opts.Headers,
 		}, &response)
@@ -141,7 +141,7 @@ func (m *ImageModel) doCompat(ctx context.Context, opts *provider.ImageGenerateO
 		if d.URL == nil {
 			return nil, providererrors.NewProviderError(m.Provider(), 0, "", "Expected url in the image response", nil)
 		}
-		dlOpts := fileutil.TrustedOriginDownloadOptions(m.provider.config.BaseURL, m.provider.client.HTTPClient().Transport)
+		dlOpts := fileutil.TrustedOriginDownloadOptions(m.provider.config.BaseURL, m.provider.client.HTTPClient())
 		// TS resolves config.headers() inside the call: an APIKeyFunc gets
 		// the caller's ctx, once per download, and its error fails the call.
 		providerHeaders, err := m.provider.client.RequestHeadersCtx(ctx)
@@ -249,7 +249,7 @@ func (m *ImageModel) buildCompatEditBody(ctx context.Context, opts *provider.Ima
 				if !ok {
 					return false, nil
 				}
-				return true, writeFormValue(writer, key, v)
+				return true, providerutils.WriteFormValue(writer, key, v, true)
 			}
 			if done, err := override("model"); err != nil {
 				return err
@@ -309,7 +309,7 @@ func (m *ImageModel) buildCompatEditBody(ctx context.Context, opts *provider.Ima
 			}
 			sort.Strings(keys)
 			for _, k := range keys {
-				if err := writeFormValue(writer, k, args[k]); err != nil {
+				if err := providerutils.WriteFormValue(writer, k, args[k], true); err != nil {
 					return err
 				}
 			}
@@ -322,28 +322,4 @@ func (m *ImageModel) buildCompatEditBody(ctx context.Context, opts *provider.Ima
 		_ = pw.Close()
 	}()
 	return pr, writer.FormDataContentType(), nil
-}
-
-// writeFormValue appends a form value like TS convertToFormData: a null
-// value is skipped, a single-element list keeps the bare key, a longer list
-// is repeated `key[]`, and each appended value is FormData.append's
-// String(value) (JS number text, "null", "[object Object]", nested lists
-// joined with ",").
-func writeFormValue(w *multipart.Writer, key string, v interface{}) error {
-	switch x := v.(type) {
-	case nil:
-		return nil
-	case []interface{}:
-		if len(x) == 1 {
-			return providerutils.WriteFormDataField(w, key, providerutils.JSString(x[0]))
-		}
-		for _, e := range x {
-			if err := providerutils.WriteFormDataField(w, key+"[]", providerutils.JSString(e)); err != nil {
-				return err
-			}
-		}
-		return nil
-	default:
-		return providerutils.WriteFormDataField(w, key, providerutils.JSString(x))
-	}
 }

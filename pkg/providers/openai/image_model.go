@@ -200,7 +200,7 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 		ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaOpenAIImage),
 		Method:           http.MethodPost,
 		Path:             "/images/generations",
-		Query:            m.provider.config.ImageQuery,
+		Query:            m.provider.query(m.provider.config.ImageQuery),
 		Body:             reqBody,
 		Headers:          opts.Headers,
 	}, &response)
@@ -377,7 +377,7 @@ func (m *ImageModel) doEdit(ctx context.Context, opts *provider.ImageGenerateOpt
 		ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaOpenAIImage),
 		Method:           http.MethodPost,
 		Path:             "/images/edits",
-		Query:            m.provider.config.ImageQuery,
+		Query:            m.provider.query(m.provider.config.ImageQuery),
 		Headers:          internalhttp.MergeHeaders(opts.Headers, map[string]string{"Content-Type": contentType}),
 		Body:             body,
 	}, &response)

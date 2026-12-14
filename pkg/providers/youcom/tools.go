@@ -141,7 +141,10 @@ func executeYouAPI(ctx context.Context, config YouToolsConfig, endpoint endpoint
 		return nil, errors.New("YDC_API_KEY is required. Set it in environment variables or pass it in config.") //nolint:staticcheck // matches TS SDK's exact error text
 	}
 
-	requestURL := resolveEndpointURL(config, endpoint)
+	requestURL, err := resolveEndpointURL(config, endpoint)
+	if err != nil {
+		return nil, err
+	}
 	client := config.HTTPClient
 	if client == nil {
 		client = http.DefaultClient
@@ -189,17 +192,31 @@ func executeYouAPI(ctx context.Context, config YouToolsConfig, endpoint endpoint
 	return result, nil
 }
 
-func resolveEndpointURL(config YouToolsConfig, endpoint endpointKind) string {
+func resolveEndpointURL(config YouToolsConfig, endpoint endpointKind) (string, error) {
+	// An explicitly configured endpoint (field or environment variable) that is
+	// invalid is an error, never a default host.
 	if config.BaseURL != "" {
+		if err := providerutils.CheckBaseURLField("baseURL", config.BaseURL); err != nil {
+			return "", err
+		}
 		switch endpoint {
 		case endpointSearch:
-			return config.BaseURL + "/search"
+			return config.BaseURL + "/search", nil
 		case endpointResearch:
-			return config.BaseURL + "/research"
+			return config.BaseURL + "/research", nil
 		case endpointContents:
-			return config.BaseURL + "/contents"
+			return config.BaseURL + "/contents", nil
 		}
 	}
+	field := map[endpointKind]string{endpointSearch: "searchURL", endpointResearch: "researchURL", endpointContents: "contentsURL"}[endpoint]
+	address := resolveEndpointURLRaw(config, endpoint)
+	if err := providerutils.CheckBaseURLField(field, address); err != nil {
+		return "", err
+	}
+	return address, nil
+}
+
+func resolveEndpointURLRaw(config YouToolsConfig, endpoint endpointKind) string {
 	switch endpoint {
 	case endpointSearch:
 		if config.SearchURL != "" {

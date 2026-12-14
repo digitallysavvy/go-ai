@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/verceloidc"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // VercelOIDCTokenError is the TS @vercel/oidc VercelOidcTokenError: the
@@ -71,6 +72,11 @@ type VercelOIDCTokenOptions struct {
 // cleared. The function is safe for concurrent use; concurrent refreshes are
 // serialized.
 func VercelOIDCTokenFunc(opts VercelOIDCTokenOptions) func(ctx context.Context) (string, error) {
+	// An invalid explicit APIBaseURL fails every token request, never the
+	// default Vercel API (the access token travels there).
+	if err := providerutils.CheckBaseURLField("apiBaseURL", opts.APIBaseURL); err != nil {
+		return func(context.Context) (string, error) { return "", err }
+	}
 	r := verceloidc.New(verceloidc.Options{
 		ProjectID: opts.ProjectID, TeamID: opts.TeamID, ExpirationBuffer: opts.ExpirationBuffer,
 		AccessToken: opts.AccessToken, HTTPClient: opts.HTTPClient, APIBaseURL: opts.APIBaseURL,

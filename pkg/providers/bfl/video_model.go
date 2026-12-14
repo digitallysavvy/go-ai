@@ -658,7 +658,7 @@ func (m *VideoModel) fetchStatusJSON(ctx context.Context, pollURL string, header
 	opts.Timeout = fileutil.NoTimeout      // TS getFromApi sets no timeout
 	opts.UserAgent = fileutil.UserAgentAPI // TS getFromApi: the runtime tag, not download()'s ai-sdk tag
 	opts.URLValidator = fileutil.TrustedURLValidator(isTrusted)
-	opts.Transport = fileutil.TrustRoutingTransport(isTrusted, nil, downloadTransport())
+	m.provider.routeThroughCallerClient(&opts, isTrusted)
 	if err := opts.URLValidator(pollURL); err != nil {
 		return nil, nil, err
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // TS 5a645e92d2 openai-responses-text-format-update.test.ts: the rows that
@@ -282,7 +283,7 @@ func TestR92provbCompatFormDataNumberText(t *testing.T) {
 	for v, want := range map[float64]string{1e-7: "1e-7", 1e21: "1e+21", 3: "3", 0.5: "0.5"} {
 		var buf strings.Builder
 		w := multipart.NewWriter(&buf)
-		if err := writeFormValue(w, "x", v); err != nil {
+		if err := providerutils.WriteFormValue(w, "x", v, true); err != nil {
 			t.Fatal(err)
 		}
 		_ = w.Close()
@@ -307,7 +308,7 @@ func TestR92provbCompatFormDataJSString(t *testing.T) {
 	for i, c := range cases {
 		var buf strings.Builder
 		w := multipart.NewWriter(&buf)
-		if err := writeFormValue(w, "x", c.v); err != nil {
+		if err := providerutils.WriteFormValue(w, "x", c.v, true); err != nil {
 			t.Fatal(err)
 		}
 		_ = w.Close()

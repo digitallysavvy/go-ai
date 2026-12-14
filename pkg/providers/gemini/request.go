@@ -120,7 +120,7 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 	providerName := m.cfg.ProviderName
 
 	for _, t := range opts.Tools {
-		if t.Type == "provider" && t.ProviderID == "google.vertex_rag_store" && !isVertex {
+		if providerutils.ProviderToolID(t) == "google.vertex_rag_store" && !isVertex {
 			warnings = append(warnings, otherWarning(fmt.Sprintf(
 				"The 'vertex_rag_store' tool is only supported with the Google Vertex provider and might not be supported or could behave unexpectedly with the current Google provider (%s).", providerName)))
 			break
@@ -229,6 +229,9 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 	}
 
 	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
 		return nil, nil, nil, err
 	}
 	prepared := prepareTools(opts.Tools, opts.ToolChoice, m.modelID, isVertex)
@@ -378,23 +381,10 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 	return body, headers, warnings, nil
 }
 
-// toolNameMapping maps provider tool names (e.g. "code_execution") to the
-// custom names the caller used for the provider tool (TS createToolNameMapping).
-type toolNameMapping map[string]string
-
-func newToolNameMapping(tools []types.Tool) toolNameMapping {
-	mapping := toolNameMapping{}
-	for _, t := range tools {
-		if t.Type == "provider" && t.ProviderID == "google.code_execution" && t.Name != "" {
-			mapping["code_execution"] = t.Name
-		}
-	}
-	return mapping
-}
-
-func (m toolNameMapping) toCustomToolName(providerToolName string) string {
-	if name, ok := m[providerToolName]; ok {
-		return name
-	}
-	return providerToolName
+// newToolNameMapping is TS createToolNameMapping with the Google
+// providerToolNames table (only google.code_execution has a name).
+func newToolNameMapping(tools []types.Tool) *providerutils.ToolNameMapping {
+	return providerutils.NewToolNameMapping(tools, func(id string) (string, bool) {
+		return "code_execution", id == "google.code_execution"
+	})
 }

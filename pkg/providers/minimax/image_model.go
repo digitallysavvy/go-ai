@@ -11,7 +11,6 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
-	"github.com/digitallysavvy/go-ai/pkg/internal/imageutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -142,6 +141,9 @@ type minimaxImageResponse struct {
 // edits them (POST /images/edits), then downloads every returned URL.
 // Mirrors TS MiniMaxImageModel.doGenerate.
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if m.prov.imageURLErr != nil {
+		return nil, m.prov.imageURLErr
+	}
 	var warnings []types.Warning
 	if opts.Seed != nil {
 		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "seed"})
@@ -185,7 +187,7 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 		path = "/images/edits"
 		images := make([]interface{}, 0, len(opts.Files))
 		for _, file := range opts.Files {
-			images = append(images, map[string]interface{}{"image_url": minimaxImageFileToDataURI(file)})
+			images = append(images, map[string]interface{}{"image_url": providerutils.ImageFileToDataURI(file)})
 		}
 		body["images"] = images
 	} else if v, ok := options["disablePromptEnhanced"]; ok {
@@ -252,7 +254,7 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 	for _, image := range successful {
 		// TS getFromApi({validateUrl: true, trustedOrigin: baseURL}) without
 		// headers: no credentials go to the image host.
-		result, err := fileutil.DownloadWithMetadata(ctx, *image.url, fileutil.TrustedOriginDownloadOptions(m.prov.imageBaseURL, nil))
+		result, err := fileutil.DownloadWithMetadata(ctx, *image.url, fileutil.TrustedOriginDownloadOptions(m.prov.imageBaseURL, m.prov.imageClient.HTTPClient()))
 		if err != nil {
 			// TS getFromApi handleFetchError: a network failure is the
 			// retryable "Cannot connect to API" error.
@@ -356,15 +358,6 @@ func pickKeys(v interface{}, path string, keys map[string][]string) interface{} 
 		out[key] = value
 	}
 	return out
-}
-
-// minimaxImageFileToDataURI is TS convertImageModelFileToDataUri: a URL is
-// passed through and inline data becomes a data URI.
-func minimaxImageFileToDataURI(file provider.ImageFile) string {
-	if file.Type == "url" {
-		return file.URL
-	}
-	return imageutil.ConvertToDataURI(file.Data, file.MediaType)
 }
 
 // minimaxImageErrorSchema is minimaxImageErrorSchema ({error: {message:

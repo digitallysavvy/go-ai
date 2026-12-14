@@ -523,6 +523,9 @@ func (m *ResponsesLanguageModel) buildRequestBody(opts *provider.GenerateOptions
 		if err := validateXAIResponsesToolArgs(opts.Tools); err != nil {
 			return nil, nil, err
 		}
+		if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+			return nil, nil, err
+		}
 		preparedTools, toolWarnings := prepareXAIResponsesToolsWithWarnings(opts.Tools)
 		warnings = append(warnings, toolWarnings...)
 		// TS sets tools only when at least one tool survived preparation.
@@ -967,11 +970,10 @@ func resolveProviderToolNames(tools []types.Tool) map[string]string {
 	}
 	names := make(map[string]string)
 	for _, t := range tools {
-		// TS-shaped tools are identified by ProviderID and carry their own
-		// SDK name; Go-style tools use the canonical id as Name.
-		id := t.ProviderID
-		if !knownIDs[id] {
-			id = t.Name
+		// The request builder's own lookup: only a Type "provider" tool has an id.
+		id, isProvider := xaiProviderToolID(t)
+		if !isProvider {
+			continue
 		}
 		// TS tools.find: the first tool with the id names it.
 		if _, seen := names[id]; knownIDs[id] && !seen {

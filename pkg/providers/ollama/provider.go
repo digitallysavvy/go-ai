@@ -2,6 +2,7 @@ package ollama
 
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	stdhttp "net/http"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -16,6 +17,11 @@ type Provider struct {
 
 // Config contains configuration for the Ollama provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (Go-only provider:
+	// no TS package; same option as every provider that has a TS `fetch`).
+	// Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// BaseURL is the base URL for the Ollama API (default: http://localhost:11434)
 	BaseURL string
 
@@ -31,7 +37,8 @@ func New(cfg Config) *Provider {
 	}
 
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 			"Content-Type": "application/json",
 		}, cfg.Headers), version.ProviderUserAgent("ollama")),

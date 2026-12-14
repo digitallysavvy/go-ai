@@ -913,10 +913,10 @@ func TestAWSSigner_DoubleEncodesOpaquePathForCanonicalRequest(t *testing.T) {
 func TestPrepareTools_FiltersUnsupportedWebToolsWithWarning(t *testing.T) {
 	// Anthropic provider tools are identified by a namespaced Name
 	// ("anthropic.<tool>"), matching pkg/providers/anthropic/tools's factories
-	// (e.g. anthropictools.AnthropicTools.WebSearch20250305(...)), not by
-	// Type/ProviderID.
+	// (e.g. anthropictools.AnthropicTools.WebSearch20250305(...)), by Type
+	// "provider" only.
 	tools := []types.Tool{
-		{Name: "anthropic.web_search_20250305", ProviderExecuted: true},
+		{Name: "anthropic.web_search_20250305", Type: types.ToolTypeProviderDefined, ProviderExecuted: true},
 		{Type: types.ToolTypeFunction, Name: "get_weather", Parameters: map[string]interface{}{"type": "object"}},
 	}
 	result := prepareBedrockTools(tools, types.ToolChoice{}, false, "anthropic.claude-3-5-sonnet-20241022-v2:0", "", nil, nil, false)
@@ -1001,7 +1001,7 @@ func TestPrepareTools_RejectsForcedToolUse(t *testing.T) {
 	// drops the (non-matching) provider tool entirely and sends only the
 	// named function tool with 'auto' tool choice.
 	t.Run("should drop provider tools that are not the named tool for tool choice 'tool'", func(t *testing.T) {
-		bashTool := types.Tool{Name: "anthropic.bash_20250124", ProviderExecuted: true}
+		bashTool := types.Tool{Name: "anthropic.bash_20250124", Type: types.ToolTypeProviderDefined, ProviderExecuted: true}
 		result := prepareBedrockTools([]types.Tool{weatherTool, bashTool}, types.ToolChoice{Type: types.ToolChoiceTool, ToolName: "getWeather"}, true, "us.anthropic.claude-opus-5-5", "", nil, nil, true)
 		if result.ToolConfig.ToolChoice == nil || result.ToolConfig.ToolChoice["auto"] == nil {
 			t.Fatalf("toolConfig.toolChoice = %#v, want {auto: {}}", result.ToolConfig.ToolChoice)
@@ -1022,7 +1022,7 @@ func TestPrepareTools_RejectsForcedToolUse(t *testing.T) {
 	// rejectsForcedToolUse and fall back to 'auto', not just the
 	// function-tool branch exercised by the subtests above.
 	t.Run("should forward rejectsForcedToolUse to the Anthropic provider tool path", func(t *testing.T) {
-		bashTool := types.Tool{Name: "anthropic.bash_20250124", ProviderExecuted: true}
+		bashTool := types.Tool{Name: "anthropic.bash_20250124", Type: types.ToolTypeProviderDefined, ProviderExecuted: true}
 		result := prepareBedrockTools([]types.Tool{bashTool}, types.ToolChoice{Type: types.ToolChoiceTool, ToolName: "bash"}, true, "us.anthropic.claude-opus-5-5", "", nil, nil, true)
 		toolChoiceField, ok := result.AdditionalTools["tool_choice"].(map[string]interface{})
 		if !ok || toolChoiceField["type"] != "auto" {
@@ -1124,7 +1124,7 @@ func TestPrepareTools_ToolSearchWireShape(t *testing.T) {
 		"required":   []string{"query"},
 	}
 	tools := []types.Tool{
-		{Name: "anthropic.tool_search_bm25_20251119", Parameters: schema, ProviderExecuted: true},
+		{Name: "anthropic.tool_search_bm25_20251119", Type: types.ToolTypeProviderDefined, Parameters: schema, ProviderExecuted: true},
 	}
 	result := prepareBedrockTools(tools, types.ToolChoice{}, false, "anthropic.claude-opus-5", "", nil, nil, false)
 	if len(result.ToolConfig.Tools) != 1 {
@@ -1164,7 +1164,7 @@ func TestPrepareTools_BuiltinToolsForwarded(t *testing.T) {
 		"required":   []string{"command"},
 	}
 	tools := []types.Tool{
-		{Name: "anthropic.bash_20250124", Parameters: schema, ProviderExecuted: true},
+		{Name: "anthropic.bash_20250124", Type: types.ToolTypeProviderDefined, Parameters: schema, ProviderExecuted: true},
 	}
 	result := prepareBedrockTools(tools, types.ToolChoice{}, false, "anthropic.claude-opus-5", "", nil, nil, false)
 	if len(result.Warnings) != 0 {
@@ -1199,7 +1199,7 @@ func TestPrepareTools_BuiltinToolsForwarded(t *testing.T) {
 // constructor's tool: TS finds its factory by id.
 func TestPrepareTools_UnrecognizedAnthropicToolWarns(t *testing.T) {
 	tools := []types.Tool{
-		{Name: "anthropic.unknown_tool_20990101", ProviderExecuted: true},
+		{Name: "anthropic.unknown_tool_20990101", Type: types.ToolTypeProviderDefined, ProviderExecuted: true},
 	}
 	result := prepareBedrockTools(tools, types.ToolChoice{}, false, "anthropic.claude-opus-5", "", nil, nil, false)
 	if len(result.ToolConfig.Tools) != 0 {
@@ -1210,7 +1210,7 @@ func TestPrepareTools_UnrecognizedAnthropicToolWarns(t *testing.T) {
 		t.Fatalf("warnings = %#v, want the provider-defined tool and tool warnings", result.Warnings)
 	}
 
-	literal := prepareBedrockTools([]types.Tool{{Name: "anthropic.computer_toolset_20260801", ProviderExecuted: true}}, types.ToolChoice{}, false, "anthropic.claude-opus-5", "", nil, nil, false)
+	literal := prepareBedrockTools([]types.Tool{{Name: "anthropic.computer_toolset_20260801", Type: types.ToolTypeProviderDefined, ProviderExecuted: true}}, types.ToolChoice{}, false, "anthropic.claude-opus-5", "", nil, nil, false)
 	if len(literal.Warnings) != 0 || len(literal.ToolConfig.Tools) != 1 {
 		t.Fatalf("literal toolset: tools %#v warnings %#v", literal.ToolConfig.Tools, literal.Warnings)
 	}

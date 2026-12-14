@@ -45,6 +45,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	vertexinternal "github.com/digitallysavvy/go-ai/pkg/providers/googlevertex/internal"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/version"
 	"golang.org/x/oauth2"
 )
@@ -124,6 +125,11 @@ func (p *Provider) resolve() (Config, *internalhttp.Client, error) {
 		return p.config, p.client, nil
 	}
 	cfg := p.raw
+
+	// An explicit base URL that is invalid is an error, never the derived endpoint.
+	if err := providerutils.CheckBaseURL(cfg.BaseURL); err != nil {
+		return Config{}, nil, err
+	}
 
 	// TS withoutTrailingSlash(options.baseURL).
 	baseURL := strings.TrimSuffix(cfg.BaseURL, "/")

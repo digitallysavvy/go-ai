@@ -38,6 +38,9 @@ func deserializeResponsesModel(serialized provider.SerializedModel) (provider.La
 	var cfg openai.Config
 	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
+	// An Azure model authenticates through its own headers: a restored config
+	// without Azure's name must never fall back to OPENAI_API_KEY.
+	cfg.NoAPIKey = true
 	return openai.NewResponsesLanguageModel(openai.New(cfg), serialized.ModelID), nil
 }
 
@@ -45,6 +48,7 @@ func deserializeCompletionModel(serialized provider.SerializedModel) (provider.L
 	var cfg openai.Config
 	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
+	cfg.NoAPIKey = true // see deserializeResponsesModel
 	return openai.NewCompletionModel(openai.New(cfg), serialized.ModelID), nil
 }
 

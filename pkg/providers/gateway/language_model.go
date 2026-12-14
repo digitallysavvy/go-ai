@@ -824,9 +824,9 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, streami
 		tools := make([]map[string]interface{}, 0, len(opts.Tools))
 		for _, tool := range opts.Tools {
 			toolMap := map[string]interface{}{"name": tool.Name}
-			if tool.Type == types.ToolTypeProviderDefined {
+			if providerutils.IsProviderToolType(tool) {
 				toolMap["type"] = types.ToolTypeProviderDefined
-				toolMap["id"] = tool.ProviderID
+				toolMap["id"] = providerutils.ProviderToolID(tool)
 				if tool.ProviderArgs != nil {
 					toolMap["args"] = tool.ProviderArgs
 				} else {

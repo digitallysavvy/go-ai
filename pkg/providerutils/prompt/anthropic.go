@@ -71,9 +71,9 @@ var anthropicProviderToolNames = map[string]string{
 
 // AnthropicProviderToolName maps an Anthropic provider tool id (for example
 // "anthropic.web_search_20250305", the Name the Go constructors give their
-// tools) to the Anthropic wire tool name. The Anthropic provider maps the
-// request's custom tool names by tool id first
-// (AnthropicPromptOptions.ToProviderToolName) and falls back to this table.
+// tools) to the Anthropic wire tool name. It is the providerToolNames table
+// only: whether a tool IS a provider tool is decided by its Type
+// (providerutils.IsProviderToolType), never by looking its name up here.
 // Unknown names are returned unchanged, like TS
 // ToolNameMapping.toProviderToolName.
 func AnthropicProviderToolName(toolName string) string {
@@ -91,11 +91,7 @@ func AnthropicProviderToolName(toolName string) string {
 func AnthropicToolsetNames(tools []types.Tool) map[string]string {
 	out := map[string]string{}
 	for _, t := range tools {
-		id := t.Name
-		if t.Type == types.ToolTypeProviderDefined && t.ProviderID != "" {
-			id = t.ProviderID
-		}
-		if id == "anthropic.computer_toolset_20260801" {
+		if providerutils.ProviderToolID(t) == "anthropic.computer_toolset_20260801" {
 			out[t.Name] = "computer"
 		}
 	}
@@ -221,8 +217,10 @@ type AnthropicPromptOptions struct {
 	// thinking / redacted_thinking blocks. nil means true (TS default).
 	SendReasoning *bool
 
-	// ToProviderToolName maps a custom tool name to the Anthropic tool name.
-	// nil uses AnthropicProviderToolName.
+	// ToProviderToolName maps a custom tool name to the Anthropic tool name
+	// (providerutils.ToolNameMapping.ToProviderToolName of the request's
+	// tools). nil maps nothing: a name in a history part selects no provider
+	// tool unless a tool of the request (Type "provider") says so.
 	ToProviderToolName func(toolName string) string
 
 	// ToolsetNames maps custom tool names of toolset tools to the Anthropic
@@ -311,7 +309,7 @@ func (c *anthropicConverter) toProviderToolName(name string) string {
 	if c.opts.ToProviderToolName != nil {
 		return c.opts.ToProviderToolName(name)
 	}
-	return AnthropicProviderToolName(name)
+	return name
 }
 
 // ConvertToAnthropicPrompt converts SDK messages to the Anthropic Messages API
@@ -614,7 +612,7 @@ func anthropicInlineTool(v interface{}) (types.Tool, bool) {
 // rejects inside a message (TS isComputerTool): it must be declared in the
 // tools option and added by reference.
 func isAnthropicComputerTool(tool types.Tool) bool {
-	return tool.Type == types.ToolTypeProviderDefined && strings.HasPrefix(tool.ProviderID, "anthropic.computer_")
+	return providerutils.IsProviderToolType(tool) && strings.HasPrefix(providerutils.ProviderToolID(tool), "anthropic.computer_")
 }
 
 // validateAnthropicSystemMessageOptions mirrors TS parseProviderOptions with

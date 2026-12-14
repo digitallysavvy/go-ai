@@ -2,6 +2,7 @@ package assemblyai
 
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	stdhttp "net/http"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -28,6 +29,10 @@ const DefaultStreamingBaseURL = "wss://streaming.assemblyai.com"
 
 // Config contains configuration for the AssemblyAI provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the AssemblyAI API key
 	APIKey string
 
@@ -65,28 +70,38 @@ func New(cfg Config) *Provider {
 		baseURL = "https://api.assemblyai.com/v2"
 	}
 
-	newClient := func(baseURL string) *http.Client {
+	// An explicit endpoint that is invalid is an error on every request that uses
+	// it (the raw value is kept: never a default host).
+	baseErr := providerutils.CheckBaseURLField("baseURL", cfg.BaseURL)
+	speechErr := providerutils.CheckBaseURLField("speechBaseURL", cfg.SpeechBaseURL)
+	newClient := func(baseURL string, urlErr error) *http.Client {
 		return http.NewClient(http.Config{
-			BaseURL: baseURL,
+			HTTPClient: cfg.HTTPClient,
+			BaseURL:    baseURL,
 			Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 				"Authorization": cfg.APIKey,
 				"Content-Type":  "application/json",
 			}, cfg.Headers), version.ProviderUserAgent("assemblyai")),
 			// TS loadApiKey runs per request: a missing key is a LoadAPIKeyError.
 			HeadersFunc: func() (map[string]string, error) {
+				if urlErr != nil {
+					return nil, urlErr
+				}
 				return providerutils.RequestAuthHeader(cfg.Headers, cfg.APIKey, "ASSEMBLYAI_API_KEY", "AssemblyAI", "Authorization", "")
 			},
 		})
 	}
 	speechBaseURL := providerutils.WithoutTrailingSlash(cfg.SpeechBaseURL)
-	if speechBaseURL == "" {
+	if speechErr != nil {
+		speechBaseURL = cfg.SpeechBaseURL
+	} else if speechBaseURL == "" {
 		speechBaseURL = DefaultSpeechBaseURL
 	}
 
 	return &Provider{
 		config:       cfg,
-		client:       newClient(baseURL),
-		speechClient: newClient(speechBaseURL),
+		client:       newClient(baseURL, baseErr),
+		speechClient: newClient(speechBaseURL, speechErr),
 	}
 }
 

@@ -3,6 +3,7 @@
 package gladia
 
 import (
+	stdhttp "net/http"
 	"strings"
 	"time"
 
@@ -16,6 +17,10 @@ import (
 
 // Config holds configuration for the Gladia provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// API key for authentication
 	APIKey string
 
@@ -74,7 +79,8 @@ func New(config Config) *Provider {
 	}
 
 	client := internalhttp.NewClient(internalhttp.Config{
-		BaseURL: config.BaseURL,
+		HTTPClient: config.HTTPClient,
+		BaseURL:    config.BaseURL,
 		// TS c8875b71a3: x-gladia-version goes out with the provider
 		// headers, before the caller's headers so a caller header wins.
 		Headers: version.WithUserAgentSuffix(mergeHeadersFold(map[string]string{

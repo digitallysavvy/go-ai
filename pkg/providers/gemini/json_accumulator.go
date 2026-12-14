@@ -125,12 +125,16 @@ func (g *GoogleJSONAccumulator) processPartialArgs(partialArgs []PartialArg) (ac
 	var failure error
 
 	for _, arg := range partialArgs {
-		// Vertex terminates an array with a value-less `$.path[]` entry. For
-		// an empty array, that terminator is the only entry sent for the path.
+		value, valueJSON, ok := resolvePartialArgValue(arg)
+		// A value-less `$.path{}` terminates an object. A value at that
+		// path makes the braces part of the key.
+		isObjectTerminator := !ok && strings.HasSuffix(arg.JSONPath, "{}")
 		isArrayTerminator := strings.HasSuffix(arg.JSONPath, "[]")
 		jsonPath := arg.JSONPath
 		if isArrayTerminator {
 			jsonPath = strings.TrimSuffix(jsonPath, "[]")
+		} else if isObjectTerminator {
+			jsonPath = strings.TrimSuffix(jsonPath, "{}")
 		}
 		rawPath := strings.TrimPrefix(jsonPath, "$.")
 		if rawPath == "" || rawPath == "$" {
@@ -172,15 +176,13 @@ func (g *GoogleJSONAccumulator) processPartialArgs(partialArgs []PartialArg) (ac
 			continue
 		}
 
-		value, valueJSON, ok := resolvePartialArgValue(arg)
 		if !ok {
 			// A value-less entry for a path without a value is an empty
 			// container (an empty container has no leaves to stream).
-			// Value-less entries for existing paths are string or array
-			// terminators: a string terminator closes the open string, an
-			// array terminator is ignored (TS 9f108f8a57).
+			// Array and object terminators leave existing values alone.
+			// A string terminator closes the open string.
 			if existingOK {
-				if _, isString := existingValue.(string); isString && (arg.WillContinue == nil || !*arg.WillContinue) {
+				if _, isString := existingValue.(string); !isObjectTerminator && isString && (arg.WillContinue == nil || !*arg.WillContinue) {
 					delta.WriteString(g.closeOpenString())
 				}
 				continue

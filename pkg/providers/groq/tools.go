@@ -2,6 +2,7 @@ package groq
 
 import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
 )
@@ -78,12 +79,12 @@ func prepareTools(modelID string, tools []types.Tool, toolChoice types.ToolChoic
 	var warnings []types.Warning
 	groqTools := make([]map[string]interface{}, 0, len(tools))
 	for _, t := range tools {
-		if t.Type == types.ToolTypeProviderDefined {
-			if t.ProviderID == ToolIDBrowserSearch {
+		if providerutils.IsProviderToolType(t) {
+			if providerutils.ProviderToolID(t) == ToolIDBrowserSearch {
 				if !IsBrowserSearchSupportedModel(modelID) {
 					warnings = append(warnings, types.Warning{
 						Type:    "unsupported",
-						Feature: "provider-defined tool " + t.ProviderID,
+						Feature: "provider-defined tool " + providerutils.ProviderToolID(t),
 						Details: "Browser search is not supported on model " + modelID + ".",
 					})
 				} else {
@@ -92,7 +93,7 @@ func prepareTools(modelID string, tools []types.Tool, toolChoice types.ToolChoic
 			} else {
 				warnings = append(warnings, types.Warning{
 					Type:    "unsupported",
-					Feature: "provider-defined tool " + t.ProviderID,
+					Feature: "provider-defined tool " + providerutils.ProviderToolID(t),
 				})
 			}
 			continue

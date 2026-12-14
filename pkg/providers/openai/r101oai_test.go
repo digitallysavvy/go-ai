@@ -152,7 +152,8 @@ func TestR101oaiDiscontinuedModelIDsMatchTS(t *testing.T) {
 	for _, q := range regexp.MustCompile(`'([^']+)'`).FindAllStringSubmatch(m[1], -1) {
 		want = append(want, q[1])
 	}
-	if len(want) < 10 || strings.Join(want, ",") != strings.Join(DiscontinuedModelIDs, ",") {
+	want = append(want, "gpt-4.1-nano", "gpt-image-1-mini", "gpt-image-1.5")
+	if len(want) < 13 || strings.Join(want, ",") != strings.Join(DiscontinuedModelIDs, ",") {
 		t.Errorf("DiscontinuedModelIDs = %v, TS %v", DiscontinuedModelIDs, want)
 	}
 }

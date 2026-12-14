@@ -2,7 +2,6 @@ package together
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -169,7 +168,7 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions) map[s
 	}
 
 	if len(opts.Files) > 0 {
-		reqBody["image_url"] = togetherImageFileToDataURI(opts.Files[0])
+		reqBody["image_url"] = providerutils.ImageFileToDataURI(opts.Files[0])
 	}
 
 	// Read through the JSON form (TS options are JSON objects), so a typed
@@ -185,17 +184,6 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions) map[s
 	}
 
 	return reqBody
-}
-
-func togetherImageFileToDataURI(file provider.ImageFile) string {
-	if file.Type == "url" || file.URL != "" {
-		return file.URL
-	}
-	mediaType := file.MediaType
-	if mediaType == "" {
-		mediaType = "image/png"
-	}
-	return fmt.Sprintf("data:%s;base64,%s", mediaType, base64.StdEncoding.EncodeToString(file.Data))
 }
 
 // nonDiffusionExcludedOptions lists providerOptions.togetherai keys stripped

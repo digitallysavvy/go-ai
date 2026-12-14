@@ -104,23 +104,28 @@ func r73provaStripIdentity(tl types.Tool) types.Tool {
 	return tl
 }
 
-// CR-3: the direct Anthropic request is unchanged by the provider identity:
-// each tool prepares to the same wire tool, betas and warnings as the same
-// tool without Type/ProviderID/ProviderArgs (the v0.5 shape).
+// CR-3: each constructor's tool prepares to one provider wire tool with no
+// warning; the same tool without Type/ProviderID/ProviderArgs is a plain
+// function tool under its own name (only Type "provider" selects a provider
+// tool, whatever the name looks like).
 func TestR73prova_DirectAnthropicToolsUnchanged(t *testing.T) {
 	for _, tl := range r73provaAllTools() {
 		got := prepareTools(prepareToolsOptions{tools: []types.Tool{tl}})
-		base := prepareTools(prepareToolsOptions{tools: []types.Tool{r73provaStripIdentity(tl)}})
-		if got.err != nil || base.err != nil {
-			t.Fatalf("%s: err %v / %v", tl.Name, got.err, base.err)
+		if got.err != nil {
+			t.Fatalf("%s: err %v", tl.Name, got.err)
 		}
 		if len(got.tools) != 1 || len(got.warnings) != 0 {
 			t.Errorf("%s: tools=%v warnings=%v", tl.Name, got.tools, got.warnings)
 		}
-		if r73provaJSON(t, got.tools) != r73provaJSON(t, base.tools) || !reflect.DeepEqual(got.betas, base.betas) ||
-			!reflect.DeepEqual(got.warnings, base.warnings) {
-			t.Errorf("%s:\n got  %s %v %v\n base %s %v %v", tl.Name, r73provaJSON(t, got.tools), got.betas, got.warnings,
-				r73provaJSON(t, base.tools), base.betas, base.warnings)
+		if _, isFunction := got.tools[0]["input_schema"]; isFunction {
+			t.Errorf("%s: sent as a function tool: %s", tl.Name, r73provaJSON(t, got.tools))
+		}
+		base := prepareTools(prepareToolsOptions{tools: []types.Tool{r73provaStripIdentity(tl)}})
+		if base.err != nil || len(base.tools) != 1 || len(base.warnings) != 0 || len(base.betas) != 0 {
+			t.Fatalf("%s stripped: err %v tools=%v warnings=%v betas=%v", tl.Name, base.err, base.tools, base.warnings, base.betas)
+		}
+		if _, isFunction := base.tools[0]["input_schema"]; !isFunction || base.tools[0]["name"] != tl.Name {
+			t.Errorf("%s stripped: want a function tool named %s, got %s", tl.Name, tl.Name, r73provaJSON(t, base.tools))
 		}
 	}
 }

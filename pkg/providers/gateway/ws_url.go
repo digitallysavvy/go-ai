@@ -5,6 +5,7 @@ import (
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // gatewayWebSocketURL is gatewayWebSocketURLChecked for the exported URL
@@ -29,6 +30,9 @@ func gatewayWebSocketURLChecked(baseURL, path, modelID string) (string, error) {
 	}
 	u, err := urlnorm.Parse(raw + path)
 	if err != nil {
+		return "", err
+	}
+	if err := providerutils.RequireRealtimeBaseURL(u.String()); err != nil {
 		return "", err
 	}
 	query := ""

@@ -9,6 +9,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 func unsupportedFilePart(functionality string) error {
@@ -298,10 +299,10 @@ func toolChoiceNamesTool(t types.Tool, name string) bool {
 	if t.Name == name {
 		return true
 	}
-	if t.ProviderID == "" && t.Type != types.ToolTypeProviderDefined {
+	if !providerutils.IsProviderToolType(t) {
 		return false
 	}
-	for _, id := range []string{t.ProviderID, t.Name} {
+	for _, id := range []string{providerutils.ProviderToolID(t), t.Name} {
 		if id == name {
 			return true
 		}

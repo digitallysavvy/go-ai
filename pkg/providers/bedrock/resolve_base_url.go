@@ -60,6 +60,11 @@ func ResolveAmazonBedrockBaseURL(opts ResolveBaseURLOptions) (string, error) {
 		resolved = os.Getenv("AWS_ENDPOINT_URL")
 	}
 	if resolved != "" {
+		// An endpoint that names no host would send the request (and its
+		// signature) to the first path segment as a host.
+		if err := providerutils.CheckBaseURL(resolved); err != nil {
+			return "", err
+		}
 		return strings.TrimSuffix(resolved, "/"), nil
 	}
 

@@ -71,6 +71,7 @@ func TestAnthropicEagerInputStreamingNotSetByDefault(t *testing.T) {
 func TestAnthropicUnrecognizedProviderToolWarnAndSkip(t *testing.T) {
 	tool := types.Tool{
 		Name:             "anthropic.unknown_tool_20990101",
+		Type:             types.ToolTypeProviderDefined,
 		ProviderExecuted: true,
 	}
 
@@ -94,7 +95,7 @@ func TestAnthropicUnrecognizedProviderToolWarnAndSkip(t *testing.T) {
 		t.Errorf("warnings = %#v, want an 'unsupported' warning for the unrecognized provider tool", req.warnings)
 	}
 
-	known := types.Tool{Name: "anthropic.web_search_20260209", ProviderExecuted: true}
+	known := types.Tool{Name: "anthropic.web_search_20260209", Type: types.ToolTypeProviderDefined, ProviderExecuted: true}
 	req, err = m.prepareRequest(&provider.GenerateOptions{Tools: []types.Tool{known}}, false)
 	if err != nil {
 		t.Fatalf("prepareRequest() error: %v", err)

@@ -962,7 +962,7 @@ func TestJSONResponseToolTextIsNotHTMLEscaped(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"functionCall":{"name":"json","args":{"html":"<b>&</b>"}}}]}}]}`), &resp); err != nil {
 		t.Fatal(err)
 	}
-	result := m.convertResponseFull(resp, toolNameMapping{}, "json", nil)
+	result := m.convertResponseFull(resp, nil, "json", nil)
 	if result.Text != `{"html":"<b>&</b>"}` {
 		t.Fatalf("text = %q", result.Text)
 	}
@@ -976,7 +976,7 @@ func TestProviderExecutedToolCallDoesNotMakeToolCallsFinish(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"executableCode":{"language":"PYTHON","code":"print(1)"}},{"codeExecutionResult":{"outcome":"OUTCOME_OK","output":"1"}}]}}]}`), &resp); err != nil {
 		t.Fatal(err)
 	}
-	result := m.convertResponseFull(resp, toolNameMapping{}, "", nil)
+	result := m.convertResponseFull(resp, nil, "", nil)
 	if len(result.ToolCalls) == 0 || !result.ToolCalls[0].ProviderExecuted {
 		t.Fatalf("expected a provider-executed tool call, got %#v", result.ToolCalls)
 	}
@@ -995,7 +995,7 @@ func TestConvertResponse_InlineDataCarriesItsThoughtSignature(t *testing.T) {
 		{"inlineData":{"mimeType":"image/jpeg","data":"aGk="},"thoughtSignature":"img_sig2"}]}}]}`), &resp); err != nil {
 		t.Fatal(err)
 	}
-	result := m.convertResponseFull(resp, toolNameMapping{}, "", nil)
+	result := m.convertResponseFull(resp, nil, "", nil)
 	rf, ok := result.Content[0].(types.ReasoningFileContent)
 	if !ok || !strings.Contains(string(rf.ProviderMetadata), `"thoughtSignature":"img_sig1"`) {
 		t.Fatalf("reasoning file = %#v", result.Content[0])
@@ -1015,7 +1015,7 @@ func TestConvertResponse_ToolInputKeepsKeyOrder(t *testing.T) {
 		{"executableCode":{"code":"print(1)","language":"PYTHON"}}]}}]}`), &resp); err != nil {
 		t.Fatal(err)
 	}
-	result := m.convertResponseFull(resp, toolNameMapping{}, "", nil)
+	result := m.convertResponseFull(resp, nil, "", nil)
 	if got := result.ToolCalls[0].RawArguments; got != `{"zeta":1,"alpha":{"y":2,"x":3}}` {
 		t.Fatalf("function call input = %s", got)
 	}
@@ -1059,7 +1059,7 @@ func TestAudioResponseModalities(t *testing.T) {
 		{"text":"Here is audio:"},{"inlineData":{"mimeType":"audio/wav","data":"YXVkaW8="}}]}}]}`), &resp); err != nil {
 		t.Fatal(err)
 	}
-	result := m.convertResponseFull(resp, toolNameMapping{}, "", nil)
+	result := m.convertResponseFull(resp, nil, "", nil)
 	f, ok := result.Content[1].(types.GeneratedFileContent)
 	if !ok || f.MediaType != "audio/wav" || string(f.Data) != "audio" {
 		t.Fatalf("file = %#v", result.Content[1])

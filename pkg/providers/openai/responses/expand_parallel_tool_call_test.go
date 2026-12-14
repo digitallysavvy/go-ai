@@ -25,7 +25,7 @@ func TestIsUndeclaredParallelToolCall_CollisionScopedToFunctionTools(t *testing.
 
 	t.Run("provider-executed tool named parallel does not suppress expansion", func(t *testing.T) {
 		tools := []types.Tool{
-			{Name: "parallel", ProviderExecuted: true},
+			{Name: "parallel", Type: types.ToolTypeProviderDefined, ProviderExecuted: true},
 		}
 		if !IsUndeclaredParallelToolCall("parallel", tools) {
 			t.Fatal("want the wrapper to still be treated as undeclared/expandable")

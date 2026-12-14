@@ -15,7 +15,7 @@ func TestBedrockProviderToolBetasMerged(t *testing.T) {
 	model := newBedrockModelWithID("us.anthropic.claude-sonnet-4-5-20250929-v1:0")
 	args, err := model.getArgs(&provider.GenerateOptions{
 		Prompt: types.Prompt{Text: "hi"},
-		Tools:  []types.Tool{{Name: "anthropic.bash_20250124", ProviderExecuted: true}},
+		Tools:  []types.Tool{{Name: "anthropic.bash_20250124", Type: types.ToolTypeProviderDefined, ProviderExecuted: true}},
 		ProviderOptions: map[string]interface{}{
 			"amazonBedrock": map[string]interface{}{"anthropicBeta": []string{"caller-beta"}},
 		},

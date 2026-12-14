@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -128,13 +129,9 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 			warnings = append(warnings, provider.BatchV4Warning{RequestID: textReq.ID, Warning: w})
 		}
 		for _, tool := range textReq.Options.Tools {
-			// Typed hosted tools (openaitool.*) carry the id in Name and are
-			// flagged ProviderExecuted instead of Type "provider".
-			toolID := tool.ProviderID
-			if toolID == "" {
-				toolID = tool.Name
-			}
-			if (tool.Type == types.ToolTypeProviderDefined || tool.ProviderExecuted || strings.HasPrefix(toolID, "openai.")) && !openAIBatchConvertibleProviderToolIDs[toolID] {
+			// Only a provider tool (Type "provider") has a hosted-tool id; a
+			// function tool is converted like any other, whatever its name.
+			if providerutils.IsProviderToolType(tool) && !openAIBatchConvertibleProviderToolIDs[providerutils.ProviderToolID(tool)] {
 				warnings = append(warnings, provider.BatchV4Warning{
 					RequestID: textReq.ID,
 					Warning: types.Warning{
@@ -751,7 +748,13 @@ func (s *openAIBatchResultsStream) Next() (*provider.BatchV4ItemResult, error) {
 
 		if !s.scanner.Scan() {
 			if err := s.scanner.Err(); err != nil {
-				err = providerutils.JSONLinesScanError(err, "/files/"+providerutils.EncodePathSegment(s.fileIDs[s.fileIdx-1])+"/content", s.maxLineBytes)
+				path := "/files/" + providerutils.EncodePathSegment(s.fileIDs[s.fileIdx-1]) + "/content"
+				downloadURL := path
+				if u, parseErr := url.Parse(s.batch.provider.config.BaseURL + path); parseErr == nil {
+					// Keep the resolved endpoint while omitting credentials, query and fragment.
+					downloadURL = (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path, RawPath: u.RawPath}).String()
+				}
+				err = providerutils.JSONLinesScanError(err, downloadURL, s.maxLineBytes)
 				s.closeBody()
 				return s.fail(err)
 			}

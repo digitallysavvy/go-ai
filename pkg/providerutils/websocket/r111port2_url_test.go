@@ -1,6 +1,11 @@
 package websocket
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+)
 
 // toWebSocketUrl is `new URL(url)` with `protocol` set to ws:/wss: for http:/
 // https:. The expected strings are the WHATWG URL results (parser, then the
@@ -26,7 +31,6 @@ func TestR111port2ToWebSocketURLWHATWG(t *testing.T) {
 		"http://h/a/../b":                "ws://h/b",
 		"http://h/..":                    "ws://h/",
 		"http://h/./a":                   "ws://h/a",
-		"ftp://h/x":                      "ftp://h/x",
 		"http://xn--bcher-kva.example/":  "ws://xn--bcher-kva.example/",
 		"http://Bücher.example/":         "ws://xn--bcher-kva.example/",
 		"http://0x7f.1/":                 "ws://127.0.0.1/",
@@ -39,6 +43,15 @@ func TestR111port2ToWebSocketURLWHATWG(t *testing.T) {
 	} {
 		if got, err := ToWebSocketURL(in); err != nil || got != want {
 			t.Errorf("%q: got %q, %v; want %q", in, got, err, want)
+		}
+	}
+	// Round 11: a websocket URL is only built from an http, https, ws or wss base
+	// URL that names a host (TS keeps other schemes; the Go builders refuse them
+	// before a dialer could read "wss:///x" as the local machine).
+	for _, in := range []string{"ftp://h/x", "unix:///run/api.sock", "x:/y", "file:///etc/passwd"} {
+		var iae *providererrors.InvalidArgumentError
+		if got, err := ToWebSocketURL(in); got != "" || !errors.As(err, &iae) || iae.Field != "baseURL" {
+			t.Errorf("%q: got %q, %v; want an InvalidArgumentError on baseURL", in, got, err)
 		}
 	}
 	for _, in := range []string{"", "h", "//h", "http://", "http://h:99999/", "http://h:abc/", "http://[::1", "http://a b/"} {

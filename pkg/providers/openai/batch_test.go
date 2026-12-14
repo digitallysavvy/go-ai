@@ -380,6 +380,7 @@ func TestOpenAIBatch_ListsAndNormalizesBatches(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/openai-batch.test.ts :: OpenAI batch service > omits the next cursor when there are no more batches
 func TestOpenAIBatch_OmitsNextCursorWhenNoMore(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -398,6 +399,7 @@ func TestOpenAIBatch_OmitsNextCursorWhenNoMore(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/openai-batch.test.ts :: OpenAI batch service > maps status %s to %s
 func TestOpenAIBatch_MapsStatuses(t *testing.T) {
 	cases := []struct {
 		raw  string

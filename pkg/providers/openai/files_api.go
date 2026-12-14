@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"math"
 	"strings"
@@ -163,7 +162,7 @@ func (f *FilesAPI) UploadFile(ctx context.Context, opts types.UploadFileOptions)
 	if opts.Data.Type == types.FileDataTypeStream {
 		content = opts.Data.Stream
 	} else {
-		fileBytes, ferr := inlineFileBytes(opts.Data)
+		fileBytes, ferr := providerutils.InlineFileBytes(opts.Data)
 		if ferr != nil {
 			return nil, ferr
 		}
@@ -403,27 +402,6 @@ func closeStreamOnError(data types.FileData) {
 	}
 	if closer, ok := data.Stream.(io.Closer); ok {
 		_ = closer.Close()
-	}
-}
-
-func inlineFileBytes(data types.FileData) ([]byte, error) {
-	switch data.Type {
-	case types.FileDataTypeData:
-		if data.DataString != "" {
-			return types.DecodeFileDataString(data.DataString)
-		}
-		return data.Data, nil
-	case types.FileDataTypeText:
-		return []byte(data.Text), nil
-	case types.FileDataTypeStream:
-		// TS convertInlineFileDataToUint8Array (skill files): the stream is
-		// cancelled and streaming upload is unsupported.
-		if closer, ok := data.Stream.(io.Closer); ok {
-			_ = closer.Close()
-		}
-		return nil, &providererrors.UnsupportedFunctionalityError{Functionality: "streaming file upload"}
-	default:
-		return nil, fmt.Errorf("unsupported file data type %q", data.Type)
 	}
 }
 

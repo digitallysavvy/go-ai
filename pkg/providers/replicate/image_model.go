@@ -17,7 +17,6 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
-	"github.com/digitallysavvy/go-ai/pkg/internal/imageutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -156,14 +155,6 @@ func (m *ImageModel) SupportsMaskInputs() *bool {
 		return &f
 	}
 	return nil
-}
-
-// imageFileToDataURI mirrors TS convertImageModelFileToDataUri.
-func imageFileToDataURI(f provider.ImageFile) string {
-	if f.Type == "url" {
-		return f.URL
-	}
-	return imageutil.ConvertToDataURI(f.Data, f.MediaType)
 }
 
 // DoGenerate performs image generation (TS ReplicateImageModel#doGenerate).
@@ -339,7 +330,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (map[stri
 				if i > 0 {
 					key = fmt.Sprintf("input_image_%d", i+1)
 				}
-				input[key] = imageFileToDataURI(opts.Files[i])
+				input[key] = providerutils.ImageFileToDataURI(opts.Files[i])
 			}
 			if len(opts.Files) > maxFlux2InputImages {
 				warnings = append(warnings, types.Warning{
@@ -348,7 +339,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (map[stri
 				})
 			}
 		} else {
-			input["image"] = imageFileToDataURI(opts.Files[0])
+			input["image"] = providerutils.ImageFileToDataURI(opts.Files[0])
 			if len(opts.Files) > 1 {
 				warnings = append(warnings, types.Warning{
 					Type:    "other",
@@ -365,7 +356,7 @@ func (m *ImageModel) buildRequest(opts *provider.ImageGenerateOptions) (map[stri
 				Message: "Flux-2 models do not support mask input. The mask will be ignored.",
 			})
 		} else {
-			input["mask"] = imageFileToDataURI(*opts.Mask)
+			input["mask"] = providerutils.ImageFileToDataURI(*opts.Mask)
 		}
 	}
 
@@ -496,7 +487,7 @@ func (m *ImageModel) pollImagePredictionOnce(ctx context.Context, current replic
 		}
 		pollURL = m.provider.baseURL() + "/predictions/" + providerutils.EncodePathSegment(current.ID)
 	}
-	dl := fileutil.TrustedOriginDownloadOptions(m.provider.baseURL(), m.provider.client.HTTPClient().Transport)
+	dl := fileutil.TrustedOriginDownloadOptions(m.provider.baseURL(), m.provider.client.HTTPClient())
 	dl.Headers = m.provider.credentialedHeaders(pollURL, callHeaders)
 	polled, err := fileutil.PollJSON(ctx, pollURL, dl, nil)
 	if err != nil {
@@ -633,7 +624,7 @@ func (m *ImageModel) convertResponse(ctx context.Context, prediction replicateIm
 // SSRF-validated (same-origin with the base URL exempt) and no credentials
 // are sent.
 func (m *ImageModel) downloadImage(ctx context.Context, url string) ([]byte, string, error) {
-	opts := fileutil.TrustedOriginDownloadOptions(m.provider.baseURL(), m.provider.client.HTTPClient().Transport)
+	opts := fileutil.TrustedOriginDownloadOptions(m.provider.baseURL(), m.provider.client.HTTPClient())
 	opts.Timeout = fileutil.NoTimeout // TS getFromApi sets no timeout
 	res, err := fileutil.DownloadWithMetadata(ctx, url, opts)
 	if err != nil {

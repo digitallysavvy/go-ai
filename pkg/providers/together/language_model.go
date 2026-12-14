@@ -369,9 +369,10 @@ func convertTogetherUsage(usage togetherUsage) types.Usage {
 	}
 
 	// Calculate cached tokens (cache read)
-	var cachedTokens int64
-	if usage.PromptTokensDetails != nil && usage.PromptTokensDetails.CachedTokens != nil {
-		cachedTokens = int64(*usage.PromptTokensDetails.CachedTokens)
+	var read, write *int
+	if usage.PromptTokensDetails != nil {
+		read = usage.PromptTokensDetails.CachedTokens
+		write = usage.PromptTokensDetails.CacheWriteTokens
 	}
 
 	// Extract text and image tokens
@@ -395,16 +396,9 @@ func convertTogetherUsage(usage togetherUsage) types.Usage {
 	}
 
 	// Set input token details
-	{
-		noCacheTokens := promptTokens - cachedTokens
-		result.InputDetails = &types.InputTokenDetails{
-			NoCacheTokens:    &noCacheTokens,
-			CacheReadTokens:  &cachedTokens,
-			CacheWriteTokens: nil,
-			TextTokens:       textTokens,
-			ImageTokens:      imageTokens,
-		}
-	}
+	result.InputDetails = providerutils.OpenAIChatInputTokenDetails(promptTokens, read, write)
+	result.InputDetails.TextTokens = textTokens
+	result.InputDetails.ImageTokens = imageTokens
 
 	// Set output token details
 	{
@@ -467,10 +461,11 @@ type togetherUsage struct {
 
 	// Detailed token breakdown (v6.0)
 	PromptTokensDetails *struct {
-		CachedTokens *int `json:"cached_tokens,omitempty"`
-		AudioTokens  *int `json:"audio_tokens,omitempty"`
-		TextTokens   *int `json:"text_tokens,omitempty"`
-		ImageTokens  *int `json:"image_tokens,omitempty"`
+		CachedTokens     *int `json:"cached_tokens,omitempty"`
+		CacheWriteTokens *int `json:"cache_write_tokens,omitempty"`
+		AudioTokens      *int `json:"audio_tokens,omitempty"`
+		TextTokens       *int `json:"text_tokens,omitempty"`
+		ImageTokens      *int `json:"image_tokens,omitempty"`
 	} `json:"prompt_tokens_details,omitempty"`
 
 	CompletionTokensDetails *struct {

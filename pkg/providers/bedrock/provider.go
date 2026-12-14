@@ -54,6 +54,10 @@ type sharedFileKey struct {
 
 // Config contains configuration for the AWS Bedrock provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey authenticates requests with Bedrock bearer token authentication.
 	// Defaults to AWS_BEARER_TOKEN_BEDROCK. When set, it takes precedence over SigV4 credentials.
 	APIKey string
@@ -126,7 +130,8 @@ func New(cfg Config) *Provider {
 	}
 
 	client := internalhttp.NewClient(internalhttp.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(internalhttp.MergeHeaders(map[string]string{
 			"Content-Type": "application/json",
 		}, cfg.Headers), version.ProviderUserAgent("amazon-bedrock")),

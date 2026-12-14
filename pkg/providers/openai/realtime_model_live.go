@@ -7,6 +7,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // knownLiveModelIDs lists OpenAI Realtime model IDs that route to the Live
@@ -115,13 +116,18 @@ func (m *OpenAIRealtimeModelLive) GetServerWebSocketConfig() (provider.WebSocket
 func (m *OpenAIRealtimeModelLive) serverWebSocketConfig(requestHeaders func() (map[string]string, error)) (provider.WebSocketConfig, error) {
 	base := m.provider.config.BaseURL
 	if base == "" {
-		base = DefaultBaseURL
+		// Never the default host: the constructor resolved the base (plain
+		// provider) or the gate refused it (wrapper).
+		return provider.WebSocketConfig{}, errNoResolvedBaseURL
 	}
 	// TS new URL(`${baseURL}/live/sessions`) with url.protocol set to ws:
 	// for http: and wss: otherwise (the base URL lost one trailing "/" in
 	// New).
 	u, err := urlnorm.Parse(base + "/live/sessions")
 	if err != nil {
+		return provider.WebSocketConfig{}, err
+	}
+	if err := providerutils.RequireRealtimeParts(u.Scheme, u.Host); err != nil {
 		return provider.WebSocketConfig{}, err
 	}
 	// The protocol setter: a port equal to the new scheme's default is

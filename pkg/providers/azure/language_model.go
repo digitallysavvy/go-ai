@@ -41,6 +41,7 @@ func (m *LanguageModel) delegate() *openai.LanguageModel {
 		}
 		chatProvider := openai.New(openai.Config{
 			Name:             "azure",
+			NoAPIKey:         true,
 			HeadersFuncCtx:   p.openaiHeadersFunc,
 			BaseURL:          p.responsesBaseURL(m.deploymentID),
 			Headers:          p.staticAuthHeaders(),

@@ -48,3 +48,19 @@ func TestToolCallTrackerTypeValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCallTrackerProcessDeltaPresentEmptyType(t *testing.T) {
+	tracker := NewStreamingToolCallTracker()
+	tracker.SetTypeValidation(TypeValidationIfPresent)
+	delta := ToolCallDelta{ID: "call_1", Name: "weather", TypePresent: true}
+	chunks, err := tracker.ProcessDelta(delta)
+	if len(chunks) != 0 || !providererrors.IsInvalidResponseDataError(err) || err.Error() != "Expected 'function' type." || tracker.Failed() {
+		t.Fatalf("present empty type: chunks=%+v err=%v failed=%t", chunks, err, tracker.Failed())
+	}
+
+	delta.TypePresent = false
+	chunks, err = tracker.ProcessDelta(delta)
+	if err != nil || len(chunks) != 1 || chunks[0].Type != provider.ChunkTypeToolInputStart || chunks[0].ToolCall.ID != delta.ID {
+		t.Fatalf("omitted type on retry: chunks=%+v err=%v", chunks, err)
+	}
+}

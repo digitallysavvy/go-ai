@@ -37,7 +37,7 @@ type LanguageModelCapabilities struct {
 	// MinThinkingBudget and MaxThinkingBudget bound a thinkingBudget.
 	MinThinkingBudget, MaxThinkingBudget int
 	// PenaltiesVertexOnly: presence and frequency penalties are supported
-	// on Vertex AI only (Gemini 2.5 models).
+	// on Vertex AI only.
 	PenaltiesVertexOnly bool
 	// SystemInstructionAsUser: the system prompt goes into the first user
 	// message instead of systemInstruction (Gemma).
@@ -104,17 +104,38 @@ func unlistedLanguageModelCapabilities(modelID string) LanguageModelCapabilities
 	return caps
 }
 
-// listedLanguageModelRows are the rows of listed language model IDs that
-// differ from the fallback; every other listed ID resolves to the fallback.
-// TestPortprovgLanguageCatalogMatchesTS compares every TS row.
-var listedLanguageModelRows = map[string]LanguageModelCapabilities{
-	// gemini-nano-banana-2.1 takes no function tools (TS functionTools:
-	// false), so none of the function tool combinations apply.
-	"gemini-nano-banana-2.1": {
-		ProviderTools:     true,
-		FileSearch:        true,
-		ThinkingLevels:    []string{"minimal", "low", "medium", "high"},
-		MaxThinkingBudget: 24576,
-		ExternalFileURLs:  true,
-	},
-}
+// listedLanguageModelRows contains the audited overrides for listed IDs.
+// Everything else, including unlisted IDs, keeps the pinned fallback.
+var listedLanguageModelRows = func() map[string]LanguageModelCapabilities {
+	rows := make(map[string]LanguageModelCapabilities)
+	for _, id := range []string{
+		"gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon",
+		"gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+		"gemini-3.1-pro-preview", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview",
+		"gemini-3-pro-image-preview", "gemini-3.1-flash-image-preview",
+	} {
+		caps := unlistedLanguageModelCapabilities(id)
+		caps.PenaltiesVertexOnly = true
+		switch id {
+		case "gemini-4-argon", "gemini-4-carbon":
+			caps.ThinkingLevels = []string{"low", "medium", "high"}
+		case "gemini-3-pro-image-preview", "gemini-3.1-flash-image-preview":
+			caps.Mixed = false
+			caps.WithResponseSchema = false
+			if id == "gemini-3.1-flash-image-preview" {
+				caps.ThinkingLevels = []string{"minimal", "high"}
+			}
+		}
+		rows[id] = caps
+	}
+	rows["gemini-nano-banana-2.1"] = LanguageModelCapabilities{
+		ProviderTools:       true,
+		FileSearch:          true,
+		FunctionTools:       true,
+		ThinkingLevels:      []string{"minimal", "medium", "high"},
+		MaxThinkingBudget:   24576,
+		PenaltiesVertexOnly: true,
+		ExternalFileURLs:    true,
+	}
+	return rows
+}()

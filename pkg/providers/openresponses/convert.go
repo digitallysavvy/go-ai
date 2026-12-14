@@ -548,7 +548,7 @@ func convertAssistantContent(content []types.ContentPart, providerName string, s
 			// (un-escaped) text rather than a JSON arguments string, mirroring
 			// TS's `customToolId != null && providerTool?.id === customToolId`
 			// branch in convertToOpenResponsesInput.
-			if opts.CustomToolID != "" && findToolByName(opts.Tools, p.ToolName).ProviderID == opts.CustomToolID {
+			if opts.CustomToolID != "" && providerutils.ProviderToolID(findToolByName(opts.Tools, p.ToolName)) == opts.CustomToolID {
 				custom := CustomToolCallItem{
 					Type:   "custom_tool_call",
 					CallID: p.ToolCallID,
@@ -652,10 +652,11 @@ func encodeProviderToolHistory(part types.ContentPart, toolName, partType string
 		return nil, false
 	}
 	tool := findToolByName(opts.Tools, toolName)
-	if tool.Type != "provider" || tool.ProviderID == "" {
+	toolID := providerutils.ProviderToolID(tool)
+	if toolID == "" {
 		return nil, false
 	}
-	ext := opts.Registry.ByProviderToolID[tool.ProviderID]
+	ext := opts.Registry.ByProviderToolID[toolID]
 	if ext == nil {
 		return nil, false
 	}
@@ -680,7 +681,7 @@ func encodeProviderToolHistory(part types.ContentPart, toolName, partType string
 	if items == nil && opts.Warnings != nil {
 		*opts.Warnings = append(*opts.Warnings, types.Warning{
 			Type:    "unsupported",
-			Feature: fmt.Sprintf("provider-defined tool %s %s history", tool.ProviderID, partType),
+			Feature: fmt.Sprintf("provider-defined tool %s %s history", toolID, partType),
 		})
 	}
 	return items, true
@@ -964,7 +965,7 @@ func convertToolResults(content []types.ContentPart, warnings *[]types.Warning, 
 					return nil, err
 				}
 
-				if opts.CustomToolID != "" && findToolByName(opts.Tools, toolResult.ToolName).ProviderID == opts.CustomToolID {
+				if opts.CustomToolID != "" && providerutils.ProviderToolID(findToolByName(opts.Tools, toolResult.ToolName)) == opts.CustomToolID {
 					results = append(results, CustomToolCallOutputItem{
 						Type:   "custom_tool_call_output",
 						CallID: toolResult.ToolCallID,

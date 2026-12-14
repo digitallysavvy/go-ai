@@ -268,7 +268,7 @@ func TestConversationPrepareToolsChoiceTool(t *testing.T) {
 	if !reflect.DeepEqual(tools, []map[string]interface{}{{"type": "web_search"}}) {
 		t.Errorf("custom-named tools = %v", tools)
 	}
-	_, _, warnings = prepareConversationTools([]types.Tool{{Name: "x", ProviderID: "other.tool", ProviderExecuted: true}}, types.ToolChoice{})
+	_, _, warnings = prepareConversationTools([]types.Tool{{Name: "x", Type: types.ToolTypeProviderDefined, ProviderID: "other.tool", ProviderExecuted: true}}, types.ToolChoice{})
 	if len(warnings) != 1 || warnings[0].Feature != "provider-defined tool other.tool" {
 		t.Errorf("warnings = %v", warnings)
 	}

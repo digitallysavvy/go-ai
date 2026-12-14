@@ -424,7 +424,7 @@ func GoogleHTTPErrorText(providerName string, status int, statusText string, hea
 }
 
 // convertResponse converts a Gemini API Response to a GenerateResult.
-func (m *LanguageModel) convertResponse(response Response, tnm toolNameMapping) *types.GenerateResult {
+func (m *LanguageModel) convertResponse(response Response, tnm *providerutils.ToolNameMapping) *types.GenerateResult {
 	return m.convertResponseFull(response, tnm, "", nil)
 }
 
@@ -434,7 +434,7 @@ func (m *LanguageModel) convertResponse(response Response, tnm toolNameMapping) 
 // text content. initialPromptTokenCount is set for a response assembled from
 // several continued long-decode requests (the first request's prompt token
 // count, exposed in provider metadata).
-func (m *LanguageModel) convertResponseFull(response Response, tnm toolNameMapping, jsonResponseToolName string, initialPromptTokenCount *int) *types.GenerateResult {
+func (m *LanguageModel) convertResponseFull(response Response, tnm *providerutils.ToolNameMapping, jsonResponseToolName string, initialPromptTokenCount *int) *types.GenerateResult {
 	return m.convertResponseWithGrounding(response, tnm, jsonResponseToolName, initialPromptTokenCount, nil)
 }
 
@@ -442,7 +442,7 @@ func (m *LanguageModel) convertResponseFull(response Response, tnm toolNameMappi
 // groundingMetadataPerRequest: for an automatically continued response, each
 // request's grounding snapshot in order (null for requests that returned
 // none). nil omits the provider metadata field.
-func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm toolNameMapping, jsonResponseToolName string, initialPromptTokenCount *int, groundingPerRequest []json.RawMessage) *types.GenerateResult {
+func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm *providerutils.ToolNameMapping, jsonResponseToolName string, initialPromptTokenCount *int, groundingPerRequest []json.RawMessage) *types.GenerateResult {
 	result := &types.GenerateResult{
 		Usage:       convertUsage(response.UsageMetadata),
 		RawResponse: response,
@@ -500,7 +500,7 @@ func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm tool
 			lastCodeExecID = toolCallID
 			addToolCall(types.ToolCall{
 				ID:               toolCallID,
-				ToolName:         tnm.toCustomToolName("code_execution"),
+				ToolName:         tnm.ToCustomToolName("code_execution"),
 				Arguments:        map[string]interface{}{"code": part.ExecutableCode.Code, "language": part.ExecutableCode.Language},
 				RawArguments:     executableCodeInput(part.ExecutableCode.Language, part.ExecutableCode.Code),
 				ProviderExecuted: true,
@@ -513,7 +513,7 @@ func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm tool
 			// and never falls through to the text branch.
 			result.Content = append(result.Content, types.ToolResultContent{
 				ToolCallID: lastCodeExecID,
-				ToolName:   tnm.toCustomToolName("code_execution"),
+				ToolName:   tnm.ToCustomToolName("code_execution"),
 				Result: map[string]interface{}{
 					"outcome": part.CodeExecutionResult.Outcome,
 					"output":  part.CodeExecutionResult.Output,

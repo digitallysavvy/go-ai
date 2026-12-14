@@ -338,6 +338,12 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 	if resolvedReasoningConfig != nil && resolvedReasoningConfig.BudgetTokens == nil {
 		toolsReasoningBudgetTokens = nil
 	}
+	// The names of the caller's tools (typed Anthropic tools are renamed on the
+	// wire and mapped back by name): a function tool sharing a name with
+	// another tool is ambiguous.
+	if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+		return nil, err
+	}
 	prepared := prepareBedrockTools(toolsForPrep, toolChoiceForPrep, hasToolChoice, m.modelID, m.modelFamily(), toolsReasoningBudgetTokens, disableParallelToolUse, caps.RejectsForcedToolUse)
 	if prepared.Err != nil {
 		return nil, prepared.Err

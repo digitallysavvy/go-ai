@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -19,7 +20,7 @@ import (
 // containerReference environment).
 func isOpenAIShellProviderExecuted(tools []types.Tool) bool {
 	for _, tool := range tools {
-		if tool.ProviderID != "openai.shell" {
+		if providerutils.ProviderToolID(tool) != "openai.shell" {
 			continue
 		}
 		if env, ok := tool.ProviderOptions.(*responses.ShellEnvironment); ok && env != nil {

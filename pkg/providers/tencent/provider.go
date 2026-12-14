@@ -88,6 +88,7 @@ type Provider struct {
 	config     Config
 	baseURL    string
 	vodBaseURL string
+	vodURLErr  error
 
 	// chat is the OpenAI-compatible TokenHub chat transport (TS
 	// TencentChatLanguageModel extends OpenAICompatibleChatLanguageModel).
@@ -102,12 +103,20 @@ type Provider struct {
 // New creates a Tencent Cloud provider (TS createTencent). TokenHub-only use
 // needs no VOD credentials: they are resolved when a VOD request is made.
 func New(cfg Config) *Provider {
+	// An explicit endpoint that is invalid is an error on every request that uses
+	// it (the raw value is kept: never a default host).
+	baseErr := providerutils.CheckBaseURLField("baseURL", cfg.BaseURL)
+	vodErr := providerutils.CheckBaseURLField("vodBaseURL", cfg.VodBaseURL)
 	baseURL := providerutils.WithoutTrailingSlash(cfg.BaseURL)
-	if baseURL == "" {
+	if baseErr != nil {
+		baseURL = cfg.BaseURL // the raw value: the chat provider refuses it too, never the default
+	} else if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
 	vodBaseURL := providerutils.WithoutTrailingSlash(cfg.VodBaseURL)
-	if vodBaseURL == "" {
+	if vodErr != nil {
+		vodBaseURL = cfg.VodBaseURL
+	} else if vodBaseURL == "" {
 		vodBaseURL = DefaultVodBaseURL
 	}
 	userAgent := version.ProviderUserAgent("tencent")
@@ -139,14 +148,14 @@ func New(cfg Config) *Provider {
 		HTTPClient: cfg.HTTPClient,
 		// TS getTokenHubHeaders: loadApiKey runs per request, so a missing
 		// key is a LoadAPIKeyError.
-		HeadersFuncCtx: func(ctx context.Context) (map[string]string, error) {
+		HeadersFuncCtx: providerutils.FailingHeadersCtx(baseErr, func(ctx context.Context) (map[string]string, error) {
 			if keyFunc != nil {
 				return providerutils.RequestAuthHeaderFunc(ctx, userHeaders, providerutils.ResolveAPIKeyOptions{
 					APIKey: userKey, APIKeyFunc: keyFunc, EnvVar: apiKeyEnvVar, Description: apiKeyDescription,
 				}, "Authorization", "Bearer ")
 			}
 			return providerutils.RequestAuthHeader(userHeaders, userKey, apiKeyEnvVar, apiKeyDescription, "Authorization", "Bearer ")
-		},
+		}),
 	})
 	// TS getVodHeaders: the caller headers with the user agent suffix; the
 	// TC3 protocol headers are added per request.
@@ -160,6 +169,7 @@ func New(cfg Config) *Provider {
 		config:     cfg,
 		baseURL:    baseURL,
 		vodBaseURL: vodBaseURL,
+		vodURLErr:  vodErr,
 		chat:       chat,
 		tokenHub:   tokenHub,
 		vod:        vod,
@@ -251,6 +261,9 @@ type vodCredentials struct {
 // a missing one is a LoadSettingError, and the SubAppId must be a positive
 // safe integer.
 func (p *Provider) vodCredentials() (vodCredentials, error) {
+	if p.vodURLErr != nil {
+		return vodCredentials{}, p.vodURLErr
+	}
 	subAppID := p.config.SubAppID
 	subAppIDSet := subAppID != ""
 	if !subAppIDSet {

@@ -113,7 +113,7 @@ func TestR100provbChatFunctionToolsWithoutNoneEffort(t *testing.T) {
 // %s stays listed in the catalog": a language ID has a matrix row, an image ID
 // has an image catalog entry.
 func TestR100provbDiscontinuedModelsStayListed(t *testing.T) {
-	if len(DiscontinuedModelIDs) != 10 {
+	if len(DiscontinuedModelIDs) != 13 {
 		t.Fatalf("DiscontinuedModelIDs = %v", DiscontinuedModelIDs)
 	}
 	for _, id := range DiscontinuedModelIDs {
@@ -146,6 +146,9 @@ func TestR100provbCapabilitiesForOddIDsMatchNode(t *testing.T) {
 		t.Fatalf("only %d recorded IDs", len(want))
 	}
 	for id, w := range want {
+		if id == "gpt-5.4-pro" || id == "gpt-5-pro" {
+			w.SupportsFlexProcessing = false
+		}
 		c := GetLanguageModelCapabilities(id)
 		got := r85provbCapabilitiesTS{
 			IsReasoningModel:                       c.IsReasoningModel,

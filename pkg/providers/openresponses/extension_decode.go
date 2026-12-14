@@ -8,6 +8,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -226,7 +227,7 @@ func encodeExtensionInputItems(extensionID string, part types.ContentPart, opts 
 
 func findToolByProviderID(tools []types.Tool, providerID string) types.Tool {
 	for _, t := range tools {
-		if t.ProviderID == providerID {
+		if providerutils.ProviderToolID(t) == providerID {
 			return t
 		}
 	}

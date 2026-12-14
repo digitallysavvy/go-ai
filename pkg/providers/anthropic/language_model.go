@@ -438,6 +438,9 @@ type convertOptions struct {
 	// used instead of the one derived from tools (batch results, which have
 	// no tool list; see batchToolNameStore).
 	customToolNames map[string]string
+	// clientClash: wire names a function tool of the batch request has as its
+	// exact name; client tool_use blocks keep them (batch results only).
+	clientClash map[string]bool
 }
 
 // textOrThinkingBlockTypes mirrors TS TEXT_OR_THINKING_BLOCK_TYPES.
@@ -484,6 +487,8 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 	if co.customToolNames != nil {
 		toolNameMap = co.customToolNames
 	}
+	clientNameMap := excludeToolNames(toolNameMap, functionToolNames(tools))
+	clientNameMap = excludeToolNames(clientNameMap, co.clientClash)
 
 	// byBlock collects the content parts each response block produced, so the
 	// final result.Content follows the order the model emitted them (TS builds
@@ -706,7 +711,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 			} else {
 				addToolCall(blockIdx, types.ToolCall{
 					ID:               content.ID,
-					ToolName:         mapAnthropicToolName(content.Name, toolNameMap),
+					ToolName:         mapAnthropicToolName(content.Name, clientNameMap),
 					Arguments:        content.Input,
 					RawArguments:     inputText(content.RawInput, content.Input),
 					ProviderMetadata: anthropicCallerMetadata(content.Caller),
@@ -944,6 +949,75 @@ func providerToolResultName(resultType string) string {
 // caller's tool names (TS toolNameMapping.toCustomToolName), by tool id.
 func anthropicProviderToolNameMap(tools []types.Tool) map[string]string {
 	return newAnthropicToolNames(tools).customNames()
+}
+
+// clientToolNameMap is the name map for CLIENT tool_use blocks. TS leaves
+// client tool_use names as the API sent them (toolName: part.name; only server
+// tool use and toolset calls go through toCustomToolName). A Go provider tool
+// keeps its constructor's id as its Name ("anthropic.bash_20250124") while the
+// model calls it by the wire name ("bash"), so Go still maps that name for the
+// provider tool that runs on the client; but a wire name that is also the exact
+// name of a function tool of the request (an MCP tool "bash" next to a typed
+// bash tool renamed "myBash") is that function tool's call: the exact name wins
+// and the call is never redirected to a provider tool.
+func clientToolNameMap(tools []types.Tool, full map[string]string) map[string]string {
+	return excludeToolNames(full, functionToolNames(tools))
+}
+
+// functionToolNames is the set of names of the tools of the request that are
+// not provider tools.
+func functionToolNames(tools []types.Tool) map[string]bool {
+	var out map[string]bool
+	for _, t := range tools {
+		if providerutils.IsProviderToolType(t) {
+			continue
+		}
+		if out == nil {
+			out = map[string]bool{}
+		}
+		out[t.Name] = true
+	}
+	return out
+}
+
+// excludeToolNames returns full without the wire names in exclude (full itself
+// when none is in it). The one place the "function tool wins" rule is applied,
+// for generate, stream and batch results.
+func excludeToolNames(full map[string]string, exclude map[string]bool) map[string]string {
+	var out map[string]string
+	for name := range exclude {
+		if _, clash := full[name]; !clash {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]string, len(full))
+			for k, v := range full {
+				out[k] = v
+			}
+		}
+		delete(out, name)
+	}
+	if out == nil {
+		return full
+	}
+	return out
+}
+
+// batchClientClash is the wire names of the provider tools of a batch request
+// that a function tool of that request has as its exact name (stored at start,
+// since results are read without the request's tool list).
+func batchClientClash(tools []types.Tool) map[string]bool {
+	var out map[string]bool
+	full := anthropicProviderToolNameMap(tools)
+	for name := range functionToolNames(tools) {
+		if _, clash := full[name]; clash {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[name] = true
+		}
+	}
+	return out
 }
 
 func mapAnthropicToolName(name string, providerToSDK map[string]string) string {
@@ -1760,6 +1834,9 @@ type anthropicStream struct {
 	// the corresponding *_tool_result block arrives (potentially in a later step).
 	serverToolCallNames map[string]string
 	toolNameMap         map[string]string
+	// clientToolNameMap is toolNameMap without the wire names of function
+	// tools of the request (see clientToolNameMap).
+	clientToolNameMap map[string]string
 	// mcpToolCalls maps mcp_tool_use tool_use_id -> its toolName/providerMetadata
 	// (TS mcpToolCalls[part.id]), so the paired mcp_tool_result can resolve the
 	// same toolName, set dynamic:true, and reuse the same providerMetadata.
@@ -1893,6 +1970,7 @@ func newAnthropicStreamWithWarnings(reader io.ReadCloser, usesJsonResponseTool b
 		mcpToolCalls:            make(map[string]mcpToolCallInfo),
 		usesJsonResponseTool:    usesJsonResponseTool,
 		toolNameMap:             anthropicProviderToolNameMap(tools),
+		clientToolNameMap:       clientToolNameMap(tools, anthropicProviderToolNameMap(tools)),
 	}
 }
 
@@ -1951,6 +2029,160 @@ func (s *anthropicStream) Next() (*provider.StreamChunk, error) {
 		return finish, nil
 	}
 	return chunk, err
+}
+
+type anthropicStreamContentBlock struct {
+	Type        string                 `json:"type"`
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	Input       json.RawMessage        `json:"input"` // non-empty for programmatic deferred tool calls
+	ToolsetName string                 `json:"toolset_name"`
+	Caller      map[string]interface{} `json:"caller"`
+	// mcp_tool_use fields
+	ServerName string `json:"server_name"`
+	// mcp_tool_result / web_search_tool_result / web_fetch_tool_result fields
+	ToolUseID string          `json:"tool_use_id"`
+	IsError   *bool           `json:"is_error"`
+	Content   json.RawMessage `json:"content"`
+	// compaction fields (nil when absent or null: TS != null)
+	Signature *string `json:"signature"`
+	// redacted_thinking field
+	Data string `json:"data"`
+	// fallback fields
+	From map[string]interface{} `json:"from"`
+	To   map[string]interface{} `json:"to"`
+}
+
+// serverToolResultChunks emits completed server tool results from either a
+// content_block_start or a resumed message_start.
+func (s *anthropicStream) serverToolResultChunks(index int, block anthropicStreamContentBlock) []*provider.StreamChunk {
+	switch block.Type {
+	case "mcp_tool_result":
+		// MCP tool results arrive in content_block_start. Emit as ChunkTypeToolResult
+		// so the SDK's pendingDeferredToolCalls map is cleared. Resolve
+		// toolName/providerMetadata from the paired mcp_tool_use call (TS:
+		// `mcpToolCalls[part.tool_use_id].toolName` / `.providerMetadata`) and
+		// mark the result dynamic like TS.
+		call := s.mcpToolCalls[block.ToolUseID]
+		tr := &types.ToolResult{
+			ToolCallID:       block.ToolUseID,
+			ToolName:         call.toolName,
+			Dynamic:          true,
+			ProviderMetadata: call.providerMetadata,
+		}
+		var mcpResultContent interface{}
+		if len(block.Content) > 0 {
+			jsonexact.Unmarshal(block.Content, &mcpResultContent) //nolint:errcheck
+		}
+		// TS: isError: part.is_error, result: part.content (both kept).
+		tr.IsError = block.IsError
+		tr.Result = mcpToolResultContentValue(mcpResultContent)
+		if isTrue(block.IsError) {
+			tr.Error = cycleguard.Errorf("mcp tool error: %v", mcpResultContent)
+		}
+		// Track so content_block_stop is a clean no-op.
+		s.contentBlocks[index] = &streamContentBlock{
+			blockType: "mcp-tool-result",
+		}
+		return []*provider.StreamChunk{{
+			Type:       provider.ChunkTypeToolResult,
+			ToolResult: tr,
+		}}
+
+	case "code_execution_tool_result", "bash_code_execution_tool_result",
+		"text_editor_code_execution_tool_result", "tool_search_tool_result", "advisor_tool_result":
+		// Provider-executed results arrive fully formed in
+		// content_block_start (TS emits a tool-result for each).
+		s.contentBlocks[index] = &streamContentBlock{blockType: "deferred-tool-result"}
+		dr, ok := convertDeferredToolResult(block.Type, block.Content, s.toolNameMap, s.serverToolProviderNames[block.ToolUseID])
+		if !ok {
+			return nil
+		}
+		tr := &types.ToolResult{
+			ToolCallID:       block.ToolUseID,
+			ToolName:         dr.ToolName,
+			Result:           dr.Result,
+			ProviderExecuted: block.Type == "advisor_tool_result",
+		}
+		if dr.IsError {
+			tr.Error = fmt.Errorf("%s", dr.ErrorCode)
+			tr.IsError = trueFlag()
+		}
+		return []*provider.StreamChunk{{
+			Type:       provider.ChunkTypeToolResult,
+			ToolResult: tr,
+		}}
+
+	case "web_fetch_tool_result":
+		// Live-streamed deferred tool result (TS anthropic-language-model.ts
+		// content_block_start "web_fetch_tool_result" case, ~line 2226).
+		// Resolve toolName from the paired server_tool_use block tracked in
+		// s.serverToolCallNames, remap snake_case wire fields to camelCase,
+		// and grow citationDocuments so a later page_location/char_location
+		// citation can resolve against this fetched document.
+		// TS toCustomToolName('web_fetch' / 'web_search'), whatever
+		// server tool the tool_use_id belongs to.
+		toolName := mapAnthropicToolName(providerToolResultName(block.Type), s.toolNameMap)
+		tr := &types.ToolResult{
+			ToolCallID:       block.ToolUseID,
+			ToolName:         toolName,
+			ProviderExecuted: true,
+			ProviderMetadata: anthropicCallerMetadata(block.Caller),
+		}
+		if errResult, ok := parseAnthropicWebToolResultError(block.Content, "web_fetch_tool_result_error", isTrue(block.IsError)); ok {
+			tr.Result = errResult
+			tr.Error = cycleguard.Errorf("%v", errResult["errorCode"])
+			tr.IsError = trueFlag()
+		} else if len(block.Content) > 0 {
+			tr.Result = convertWebFetchToolResult(block.Content)
+			if doc, ok := extractWebFetchCitationDocument(block.Content); ok {
+				s.citationDocuments = append(s.citationDocuments, doc)
+			}
+		}
+		s.contentBlocks[index] = &streamContentBlock{blockType: "web-fetch-tool-result"}
+		return []*provider.StreamChunk{{
+			Type:       provider.ChunkTypeToolResult,
+			ToolResult: tr,
+		}}
+
+	case "web_search_tool_result":
+		// Live-streamed deferred tool result (TS anthropic-language-model.ts
+		// content_block_start "web_search_tool_result" case, ~line 2272).
+		// Emits the tool-result chunk followed by a source chunk for each
+		// search result (TS enqueues 'source' parts after the 'tool-result').
+		// TS toCustomToolName('web_fetch' / 'web_search'), whatever
+		// server tool the tool_use_id belongs to.
+		toolName := mapAnthropicToolName(providerToolResultName(block.Type), s.toolNameMap)
+		tr := &types.ToolResult{
+			ToolCallID:       block.ToolUseID,
+			ToolName:         toolName,
+			ProviderExecuted: true,
+			ProviderMetadata: anthropicCallerMetadata(block.Caller),
+		}
+		var webSearchSources []types.SourceContent
+		if errResult, ok := parseAnthropicWebToolResultError(block.Content, "web_search_tool_result_error", isTrue(block.IsError)); ok {
+			tr.Result = errResult
+			tr.Error = cycleguard.Errorf("%v", errResult["errorCode"])
+			tr.IsError = trueFlag()
+		} else if len(block.Content) > 0 {
+			mapped, sources := convertWebSearchToolResult(block.Content, s.newID)
+			tr.Result = mapped
+			webSearchSources = sources
+			if len(sources) > 0 {
+				s.hasWebSearchResults = true
+			}
+		}
+		s.contentBlocks[index] = &streamContentBlock{blockType: "web-search-tool-result"}
+		chunks := []*provider.StreamChunk{{Type: provider.ChunkTypeToolResult, ToolResult: tr}}
+		for _, src := range webSearchSources {
+			chunks = append(chunks, &provider.StreamChunk{
+				Type:          provider.ChunkTypeSource,
+				SourceContent: &src,
+			})
+		}
+		return chunks
+	}
+	return nil
 }
 
 func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
@@ -2067,28 +2299,8 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 			// Parse the opening of a content block. Store tool_use, server_tool_use,
 			// and thinking blocks in s.contentBlocks for later accumulation/emission.
 			var start struct {
-				Index        int `json:"index"`
-				ContentBlock struct {
-					Type        string                 `json:"type"`
-					ID          string                 `json:"id"`
-					Name        string                 `json:"name"`
-					Input       json.RawMessage        `json:"input"` // non-empty for programmatic deferred tool calls
-					ToolsetName string                 `json:"toolset_name"`
-					Caller      map[string]interface{} `json:"caller"`
-					// mcp_tool_use fields
-					ServerName string `json:"server_name"`
-					// mcp_tool_result / web_search_tool_result / web_fetch_tool_result fields
-					ToolUseID string          `json:"tool_use_id"`
-					IsError   *bool           `json:"is_error"`
-					Content   json.RawMessage `json:"content"`
-					// compaction fields (nil when absent or null: TS != null)
-					Signature *string `json:"signature"`
-					// redacted_thinking field
-					Data string `json:"data"`
-					// fallback fields
-					From map[string]interface{} `json:"from"`
-					To   map[string]interface{} `json:"to"`
-				} `json:"content_block"`
+				Index        int                         `json:"index"`
+				ContentBlock anthropicStreamContentBlock `json:"content_block"`
 			}
 			if err := jsonexact.Unmarshal([]byte(event.Data), &start); err != nil {
 				// Malformed start event: skip gracefully
@@ -2101,6 +2313,14 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				if !textOrThinkingBlockTypes[start.ContentBlock.Type] {
 					s.heldBackText = nil
 				}
+			}
+			if isServerToolResultBlock(start.ContentBlock.Type) {
+				chunks := s.serverToolResultChunks(start.Index, start.ContentBlock)
+				if len(chunks) != 0 {
+					s.pending = append(s.pending, chunks[1:]...)
+					return chunks[0], nil
+				}
+				continue
 			}
 			switch start.ContentBlock.Type {
 			case "tool_use":
@@ -2129,7 +2349,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				block := &streamContentBlock{
 					blockType:    "tool-call",
 					toolCallID:   start.ContentBlock.ID,
-					toolName:     mapAnthropicToolName(start.ContentBlock.Name, s.toolNameMap),
+					toolName:     mapAnthropicToolName(start.ContentBlock.Name, s.clientToolNameMap),
 					firstDelta:   initialInput == "", // expect deltas only when no initial input
 					isCustomTool: true,               // user-defined function tool
 					caller:       anthropicCallerInfo(start.ContentBlock.Caller),
@@ -2290,62 +2510,6 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					},
 				}, nil
 
-			case "mcp_tool_result":
-				// MCP tool results arrive in content_block_start. Emit as ChunkTypeToolResult
-				// so the SDK's pendingDeferredToolCalls map is cleared. Resolve
-				// toolName/providerMetadata from the paired mcp_tool_use call (TS:
-				// `mcpToolCalls[part.tool_use_id].toolName` / `.providerMetadata`) and
-				// mark the result dynamic like TS.
-				call := s.mcpToolCalls[start.ContentBlock.ToolUseID]
-				tr := &types.ToolResult{
-					ToolCallID:       start.ContentBlock.ToolUseID,
-					ToolName:         call.toolName,
-					Dynamic:          true,
-					ProviderMetadata: call.providerMetadata,
-				}
-				var mcpResultContent interface{}
-				if len(start.ContentBlock.Content) > 0 {
-					jsonexact.Unmarshal(start.ContentBlock.Content, &mcpResultContent) //nolint:errcheck
-				}
-				// TS: isError: part.is_error, result: part.content (both kept).
-				tr.IsError = start.ContentBlock.IsError
-				tr.Result = mcpToolResultContentValue(mcpResultContent)
-				if isTrue(start.ContentBlock.IsError) {
-					tr.Error = cycleguard.Errorf("mcp tool error: %v", mcpResultContent)
-				}
-				// Track so content_block_stop is a clean no-op.
-				s.contentBlocks[start.Index] = &streamContentBlock{
-					blockType: "mcp-tool-result",
-				}
-				return &provider.StreamChunk{
-					Type:       provider.ChunkTypeToolResult,
-					ToolResult: tr,
-				}, nil
-
-			case "code_execution_tool_result", "bash_code_execution_tool_result",
-				"text_editor_code_execution_tool_result", "tool_search_tool_result", "advisor_tool_result":
-				// Provider-executed results arrive fully formed in
-				// content_block_start (TS emits a tool-result for each).
-				s.contentBlocks[start.Index] = &streamContentBlock{blockType: "deferred-tool-result"}
-				dr, ok := convertDeferredToolResult(start.ContentBlock.Type, start.ContentBlock.Content, s.toolNameMap, s.serverToolProviderNames[start.ContentBlock.ToolUseID])
-				if !ok {
-					continue
-				}
-				tr := &types.ToolResult{
-					ToolCallID:       start.ContentBlock.ToolUseID,
-					ToolName:         dr.ToolName,
-					Result:           dr.Result,
-					ProviderExecuted: start.ContentBlock.Type == "advisor_tool_result",
-				}
-				if dr.IsError {
-					tr.Error = fmt.Errorf("%s", dr.ErrorCode)
-					tr.IsError = trueFlag()
-				}
-				return &provider.StreamChunk{
-					Type:       provider.ChunkTypeToolResult,
-					ToolResult: tr,
-				}, nil
-
 			case "text":
 				// When a json response tool is used, the tool call is returned as
 				// text, so real "text" content blocks are ignored entirely (TS: `if
@@ -2396,78 +2560,6 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					}
 				}
 				return textStart, nil
-
-			case "web_fetch_tool_result":
-				// Live-streamed deferred tool result (TS anthropic-language-model.ts
-				// content_block_start "web_fetch_tool_result" case, ~line 2226).
-				// Resolve toolName from the paired server_tool_use block tracked in
-				// s.serverToolCallNames, remap snake_case wire fields to camelCase,
-				// and grow citationDocuments so a later page_location/char_location
-				// citation can resolve against this fetched document.
-				// TS toCustomToolName('web_fetch' / 'web_search'), whatever
-				// server tool the tool_use_id belongs to.
-				toolName := mapAnthropicToolName(providerToolResultName(start.ContentBlock.Type), s.toolNameMap)
-				tr := &types.ToolResult{
-					ToolCallID:       start.ContentBlock.ToolUseID,
-					ToolName:         toolName,
-					ProviderExecuted: true,
-					ProviderMetadata: anthropicCallerMetadata(start.ContentBlock.Caller),
-				}
-				if errResult, ok := parseAnthropicWebToolResultError(start.ContentBlock.Content, "web_fetch_tool_result_error", isTrue(start.ContentBlock.IsError)); ok {
-					tr.Result = errResult
-					tr.Error = cycleguard.Errorf("%v", errResult["errorCode"])
-					tr.IsError = trueFlag()
-				} else if len(start.ContentBlock.Content) > 0 {
-					tr.Result = convertWebFetchToolResult(start.ContentBlock.Content)
-					if doc, ok := extractWebFetchCitationDocument(start.ContentBlock.Content); ok {
-						s.citationDocuments = append(s.citationDocuments, doc)
-					}
-				}
-				s.contentBlocks[start.Index] = &streamContentBlock{blockType: "web-fetch-tool-result"}
-				return &provider.StreamChunk{
-					Type:       provider.ChunkTypeToolResult,
-					ToolResult: tr,
-				}, nil
-
-			case "web_search_tool_result":
-				// Live-streamed deferred tool result (TS anthropic-language-model.ts
-				// content_block_start "web_search_tool_result" case, ~line 2272).
-				// Emits the tool-result chunk followed by a source chunk for each
-				// search result (TS enqueues 'source' parts after the 'tool-result').
-				// TS toCustomToolName('web_fetch' / 'web_search'), whatever
-				// server tool the tool_use_id belongs to.
-				toolName := mapAnthropicToolName(providerToolResultName(start.ContentBlock.Type), s.toolNameMap)
-				tr := &types.ToolResult{
-					ToolCallID:       start.ContentBlock.ToolUseID,
-					ToolName:         toolName,
-					ProviderExecuted: true,
-					ProviderMetadata: anthropicCallerMetadata(start.ContentBlock.Caller),
-				}
-				var webSearchSources []types.SourceContent
-				if errResult, ok := parseAnthropicWebToolResultError(start.ContentBlock.Content, "web_search_tool_result_error", isTrue(start.ContentBlock.IsError)); ok {
-					tr.Result = errResult
-					tr.Error = cycleguard.Errorf("%v", errResult["errorCode"])
-					tr.IsError = trueFlag()
-				} else if len(start.ContentBlock.Content) > 0 {
-					mapped, sources := convertWebSearchToolResult(start.ContentBlock.Content, s.newID)
-					tr.Result = mapped
-					webSearchSources = sources
-					if len(sources) > 0 {
-						s.hasWebSearchResults = true
-					}
-				}
-				s.contentBlocks[start.Index] = &streamContentBlock{blockType: "web-search-tool-result"}
-				for _, src := range webSearchSources {
-					s2 := src
-					s.pending = append(s.pending, &provider.StreamChunk{
-						Type:          provider.ChunkTypeSource,
-						SourceContent: &s2,
-					})
-				}
-				return &provider.StreamChunk{
-					Type:       provider.ChunkTypeToolResult,
-					ToolResult: tr,
-				}, nil
 
 			case "fallback":
 				// Server-side model-hop marker, streamed as a single
@@ -2520,7 +2612,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 						Iterations               []UsageIteration `json:"iterations,omitempty"`
 					} `json:"usage"`
 					Container *anthropicContainerResponse `json:"container,omitempty"`
-					Content   []anthropicContent          `json:"content"`
+					Content   []json.RawMessage           `json:"content"`
 				} `json:"message"`
 			}
 			// TS z.number() usage counts: a fractional count is truncated
@@ -2624,11 +2716,16 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					s.container = &c
 				}
 
-				// Programmatic tool calling: pre-populated tool_use blocks. TS
-				// handles tool_use only here; other pre-populated blocks (mcp,
-				// web search, results) are ignored.
-				for _, part := range msg.Message.Content {
-					if part.Type != "tool_use" {
+				for index, raw := range msg.Message.Content {
+					if isServerToolResultBlock(anthropicChunkType(string(raw))) {
+						var block anthropicStreamContentBlock
+						if jsonexact.Unmarshal(raw, &block) == nil {
+							s.pending = append(s.pending, s.serverToolResultChunks(index, block)...)
+						}
+						continue
+					}
+					var part anthropicContent
+					if providerutils.UnmarshalChunk(raw, &part) != nil {
 						continue
 					}
 					args := part.Input
@@ -2637,10 +2734,9 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					}
 					// TS JSON.stringify(part.input ?? {}).
 					inputJSON := inputText(nonNullRaw(part.RawInput), args)
-					// Go maps provider tool names back to SDK names here as
-					// for streamed tool_use blocks (Known difference since
-					// r34; TS passes part.name through raw).
-					toolName := mapAnthropicToolName(part.Name, s.toolNameMap)
+					// A client tool_use name: see clientToolNameMap (as for
+					// streamed tool_use blocks).
+					toolName := mapAnthropicToolName(part.Name, s.clientToolNameMap)
 					s.pending = append(s.pending,
 						&provider.StreamChunk{Type: provider.ChunkTypeToolInputStart, ToolCall: &types.ToolCall{ID: part.ID, ToolName: toolName}},
 						&provider.StreamChunk{Type: provider.ChunkTypeToolInputDelta, ID: part.ID, Text: inputJSON},

@@ -121,6 +121,8 @@ func TestR74ProvbHostedToolSearchItemReferences(t *testing.T) {
 		},
 	}}}
 	input, _, err := responses.ConvertPromptToInputWithOptions(types.Prompt{Messages: msgs}, "system", responses.ConvertOptions{
+		ProviderToolNames: hostedNames,
+
 		Store: true, ProviderOptionsName: "openai", ToolSearchToolName: "tool_search",
 	})
 	if err != nil {

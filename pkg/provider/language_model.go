@@ -706,7 +706,8 @@ type ImageFile struct {
 	// URL for type="url"
 	URL string
 
-	// Data for type="file" (base64 or binary)
+	// Data for type="file": the raw bytes of the file (providers base64-encode
+	// them where the wire needs it; it is not an already-encoded string).
 	Data []byte
 
 	// MediaType for type="file" (e.g., "image/png")

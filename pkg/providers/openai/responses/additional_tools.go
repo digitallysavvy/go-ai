@@ -66,21 +66,7 @@ func unsupportedAdditionalToolWarning(feature, details string) types.Warning {
 // tool.type === 'function'): not a provider-defined tool and not an OpenAI
 // custom tool.
 func isAdditionalFunctionTool(t types.Tool) bool {
-	if t.Type == types.ToolTypeProviderDefined || isOpenAICustomTool(t) {
-		return false
-	}
-	id := t.ProviderID
-	if id == "" {
-		id = t.Name
-	}
-	switch id {
-	case "openai.local_shell", "openai.shell", "openai.apply_patch", "openai.computer",
-		"openai.code_interpreter", "openai.file_search", "openai.image_generation",
-		"openai.web_search", "openai.web_search_preview", "openai.mcp",
-		"openai.tool_search", "openai.programmatic_tool_calling":
-		return false
-	}
-	return true
+	return !providerutils.IsProviderToolType(t) && !isOpenAICustomTool(t)
 }
 
 // prepareAdditionalFunctionTool is TS prepareFunctionTool narrowed to the

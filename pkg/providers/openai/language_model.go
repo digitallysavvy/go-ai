@@ -143,7 +143,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	resp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
 		Method:           http.MethodPost,
 		Path:             "/chat/completions",
-		Query:            m.provider.config.ChatQuery,
+		Query:            m.provider.query(m.provider.config.ChatQuery),
 		Body:             reqBody,
 		Headers:          opts.Headers,
 		ValidateResponse: providerutils.ChatResponseValidator(m.Provider(), m.responseKind()),
@@ -288,7 +288,7 @@ func (m *LanguageModel) openChatStream(ctx context.Context, opts *provider.Gener
 	httpResp, err := m.provider.client.DoStream(ctx, internalhttp.Request{
 		Method:  http.MethodPost,
 		Path:    "/chat/completions",
-		Query:   m.provider.config.ChatQuery,
+		Query:   m.provider.query(m.provider.config.ChatQuery),
 		Body:    reqBody,
 		Headers: internalhttp.MergeHeaders(map[string]string{"Accept": "text/event-stream"}, opts.Headers),
 	})
@@ -322,8 +322,8 @@ func (m *LanguageModel) chatRequestURL() string {
 		return ""
 	}
 	u := m.provider.config.BaseURL + "/chat/completions"
-	if len(m.provider.config.ChatQuery) > 0 {
-		u += "?" + internalhttp.EncodeQuery(m.provider.config.ChatQuery)
+	if q := m.provider.query(m.provider.config.ChatQuery); len(q) > 0 {
+		u += "?" + internalhttp.EncodeQuery(q)
 	}
 	return u
 }
@@ -941,6 +941,9 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		if !m.provider.config.OpenAICompatible {
 			label = func(types.Tool) string { return "tool type: provider" }
 		}
+		if err := providerutils.ValidateUniqueToolNames(opts.Tools); err != nil {
+			return nil, nil, err
+		}
 		functionTools, droppedTools := tool.DropProviderDefinedTools(opts.Tools, label)
 		warnings = append(warnings, droppedTools...)
 		openaiTools := tool.ToOpenAIFormat(functionTools)
@@ -1016,7 +1019,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 // `tools?.some(tool => tool.type === 'function')`).
 func chatHasFunctionTool(tools []types.Tool) bool {
 	for _, t := range tools {
-		if t.Type != "provider" {
+		if !providerutils.IsProviderToolType(t) {
 			return true
 		}
 	}
@@ -1257,16 +1260,10 @@ func convertOpenAIUsage(usage openAIUsage) types.Usage {
 	}
 
 	// Calculate cached tokens (cache read)
-	var cachedTokens int64
-	if usage.PromptTokensDetails != nil && usage.PromptTokensDetails.CachedTokens != nil {
-		cachedTokens = int64(*usage.PromptTokensDetails.CachedTokens)
-	}
-
-	// Cache write tokens (b2b1bb9, GPT-5.6+ prompt caching).
-	var cacheWriteTokens *int64
-	if usage.PromptTokensDetails != nil && usage.PromptTokensDetails.CacheWriteTokens != nil {
-		v := int64(*usage.PromptTokensDetails.CacheWriteTokens)
-		cacheWriteTokens = &v
+	var read, write *int
+	if usage.PromptTokensDetails != nil {
+		read = usage.PromptTokensDetails.CachedTokens
+		write = usage.PromptTokensDetails.CacheWriteTokens
 	}
 
 	// Extract text and image tokens
@@ -1290,19 +1287,9 @@ func convertOpenAIUsage(usage openAIUsage) types.Usage {
 	}
 
 	// Set input token details
-	{
-		noCacheTokens := promptTokens - cachedTokens
-		if cacheWriteTokens != nil {
-			noCacheTokens -= *cacheWriteTokens
-		}
-		result.InputDetails = &types.InputTokenDetails{
-			NoCacheTokens:    &noCacheTokens,
-			CacheReadTokens:  &cachedTokens,
-			CacheWriteTokens: cacheWriteTokens,
-			TextTokens:       textTokens,
-			ImageTokens:      imageTokens,
-		}
-	}
+	result.InputDetails = providerutils.OpenAIChatInputTokenDetails(promptTokens, read, write)
+	result.InputDetails.TextTokens = textTokens
+	result.InputDetails.ImageTokens = imageTokens
 
 	// Set output token details
 	{
@@ -1336,18 +1323,10 @@ func convertOpenAIUsage(usage openAIUsage) types.Usage {
 	return result
 }
 
-// convertCompatUsage is convertOpenAIUsage with the openai-compatible
-// accounting (TS convertOpenAICompatibleChatUsage): cache_write_tokens is not
-// modeled, so noCache is prompt - cached, and usage.raw is the loose object.
+// convertCompatUsage preserves the loose usage object used by
+// convertOpenAICompatibleChatUsage.
 func convertCompatUsage(usage openAIUsage) types.Usage {
 	u := convertOpenAIUsage(usage)
-	if u.InputDetails != nil && u.InputTokens != nil {
-		u.InputDetails.CacheWriteTokens = nil
-		if u.InputDetails.CacheReadTokens != nil {
-			noCache := *u.InputTokens - *u.InputDetails.CacheReadTokens
-			u.InputDetails.NoCacheTokens = &noCache
-		}
-	}
 	if usage.rawFull != nil {
 		u.Raw = usage.rawFull
 	}

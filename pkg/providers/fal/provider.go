@@ -2,6 +2,7 @@ package fal
 
 import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 	"strings"
 
@@ -46,6 +47,10 @@ type Provider struct {
 
 // Config contains configuration for the Fal.ai provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Fal.ai API key. Falls back to the FAL_API_KEY
 	// environment variable, then to FAL_KEY, matching the TS SDK's
 	// loadFalApiKey (fal-provider.ts).
@@ -103,12 +108,14 @@ func New(cfg Config) *Provider {
 	}
 
 	client := http.NewClient(http.Config{
+		HTTPClient:  cfg.HTTPClient,
 		BaseURL:     baseURL,
 		Headers:     headers,
 		HeadersFunc: headersFunc,
 	})
 
 	absClient := http.NewClient(http.Config{
+		HTTPClient:  cfg.HTTPClient,
 		BaseURL:     "",
 		Headers:     headers,
 		HeadersFunc: headersFunc,

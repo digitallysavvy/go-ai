@@ -41,21 +41,10 @@ func prepareMoonshotTools(tools []types.Tool, toolChoice types.ToolChoice, hasTo
 
 	for _, tool := range tools {
 		// TS: tool.type === 'provider' (the typed provider-defined tool).
-		if tool.Type == "provider" {
-			id := tool.ProviderID
-			if id == "" {
-				id = tool.Name
-			}
+		if providerutils.IsProviderToolType(tool) {
 			warnings = append(warnings, types.Warning{
 				Type:    "unsupported",
-				Feature: "provider-defined tool " + id,
-			})
-			continue
-		}
-		if tool.ProviderExecuted {
-			warnings = append(warnings, types.Warning{
-				Type:    "unsupported",
-				Feature: "provider-defined tool " + tool.Name,
+				Feature: "provider-defined tool " + providerutils.ProviderToolID(tool),
 			})
 			continue
 		}

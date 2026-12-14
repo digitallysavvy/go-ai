@@ -364,7 +364,7 @@ func (m *ImageModel) buildEditMultipartBody(ctx context.Context, opts *provider.
 			fixed := []string{"model", "prompt", "image", "mask", "n", "size"}
 			for _, key := range fixed {
 				if value, overridden := options[key]; overridden {
-					if err := writeDeepInfraFormValue(writer, key, value); err != nil {
+					if err := providerutils.WriteFormValue(writer, key, value, false); err != nil {
 						return err
 					}
 					continue
@@ -408,7 +408,7 @@ func (m *ImageModel) buildEditMultipartBody(ctx context.Context, opts *provider.
 			}
 			sort.Strings(rest)
 			for _, key := range rest {
-				if err := writeDeepInfraFormValue(writer, key, options[key]); err != nil {
+				if err := providerutils.WriteFormValue(writer, key, options[key], false); err != nil {
 					return err
 				}
 			}
@@ -422,43 +422,6 @@ func (m *ImageModel) buildEditMultipartBody(ctx context.Context, opts *provider.
 	}()
 
 	return pr, writer.FormDataContentType(), nil
-}
-
-// writeDeepInfraFormValue appends a provider option like TS
-// convertToFormData: null is skipped, an array is appended element by
-// element under the same name, and other values use JS String(value).
-func writeDeepInfraFormValue(writer *multipart.Writer, key string, value interface{}) error {
-	switch v := value.(type) {
-	case nil:
-		return nil
-	case []interface{}:
-		for _, item := range v {
-			if err := providerutils.WriteFormDataField(writer, key, deepInfraFormString(item)); err != nil {
-				return err
-			}
-		}
-		return nil
-	case []string:
-		for _, item := range v {
-			if err := providerutils.WriteFormDataField(writer, key, item); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	return providerutils.WriteFormDataField(writer, key, deepInfraFormString(value))
-}
-
-func deepInfraFormString(value interface{}) string {
-	switch v := value.(type) {
-	case int:
-		return strconv.Itoa(v)
-	case int64:
-		return strconv.FormatInt(v, 10)
-	case float32:
-		return providerutils.JSNumberString(float64(v))
-	}
-	return providerutils.JSString(value)
 }
 
 // deepInfraBlob is the Blob TS fileToBlob resolves for an edit file.

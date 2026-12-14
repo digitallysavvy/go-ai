@@ -5,6 +5,7 @@ import (
 	"fmt"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 	"time"
 
@@ -43,6 +44,10 @@ func (p *Provider) pollWait(ctx context.Context, d time.Duration) error {
 
 // Config contains configuration for the Replicate provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Replicate API token
 	APIKey string
 
@@ -72,7 +77,8 @@ func New(cfg Config) *Provider {
 		cfg.APIKey = os.Getenv("REPLICATE_API_TOKEN")
 	}
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 			"Authorization": "Bearer " + cfg.APIKey,
 			"Content-Type":  "application/json",

@@ -24,7 +24,7 @@ func TestR74ProvbToolArgsTypeValidationText(t *testing.T) {
 		t.Fatalf("mcp refine err =\n%v\nwant\n%s", err, want)
 	}
 	// A hand-built tool (typed config only) reports its config as the value.
-	_, err = PrepareToolsWithError([]types.Tool{{Name: "openai.mcp", ProviderOptions: openaitool.MCPConfig{ServerLabel: "x"}}})
+	_, err = PrepareToolsWithError([]types.Tool{{Name: "openai.mcp", Type: types.ToolTypeProviderDefined, ProviderOptions: openaitool.MCPConfig{ServerLabel: "x"}}})
 	if err == nil || err.Error() != want {
 		t.Fatalf("hand-built mcp refine err =\n%v\nwant\n%s", err, want)
 	}

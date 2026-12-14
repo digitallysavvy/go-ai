@@ -1,8 +1,10 @@
 package bfl
 
 import (
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	stdhttp "net/http"
 	"os"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -18,6 +20,10 @@ type Provider struct {
 
 // Config contains configuration for the Black Forest Labs provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (TS `fetch`
+	// setting). Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Black Forest Labs API key
 	APIKey string
 
@@ -49,7 +55,8 @@ func New(cfg Config) *Provider {
 	}
 
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 			"X-Key":        cfg.APIKey,
 			"Content-Type": "application/json",
@@ -126,4 +133,22 @@ func (p *Provider) RerankingModel(modelID string) (provider.RerankingModel, erro
 // Client returns the HTTP client for making API requests
 func (p *Provider) Client() *http.Client {
 	return p.client
+}
+
+// routeThroughCallerClient (when the caller set an HTTPClient; without one the
+// plain transport serves the trusted hops as it always did) sends the hops to the provider's own configured
+// origin through the caller's HTTP client (TS `fetch`: its Transport, Timeout
+// and Jar, and its CheckRedirect after the SDK's rules). Every other hop keeps
+// the trust routing as before: a *.bfl.ai host uses the plain transport and any
+// other host is validated and dialed through the safe transport.
+func (p *Provider) routeThroughCallerClient(opts *fileutil.DownloadOptions, isTrusted func(rawURL string) bool) {
+	if p.config.HTTPClient == nil {
+		opts.Transport = fileutil.TrustRoutingTransport(isTrusted, nil, downloadTransport())
+		return
+	}
+	baseURL := p.baseURL()
+	caller := p.config.HTTPClient
+	others := fileutil.TrustRoutingTransport(isTrusted, nil, downloadTransport())
+	opts.Transport = fileutil.TrustRoutingTransport(func(raw string) bool { return fileutil.IsSameOrigin(raw, baseURL) }, caller.Transport, others)
+	opts.Client = caller
 }

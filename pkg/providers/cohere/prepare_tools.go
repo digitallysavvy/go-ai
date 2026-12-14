@@ -28,14 +28,10 @@ func prepareCohereTools(tools []types.Tool, toolChoice types.ToolChoice, hasTool
 	cohereTools := make([]map[string]interface{}, 0, len(tools))
 
 	for _, t := range tools {
-		if t.Type == types.ToolTypeProviderDefined {
-			id := t.ProviderID
-			if id == "" {
-				id = t.Name
-			}
+		if providerutils.IsProviderToolType(t) {
 			warnings = append(warnings, types.Warning{
 				Type:    "unsupported",
-				Feature: fmt.Sprintf("provider-defined tool %s", id),
+				Feature: fmt.Sprintf("provider-defined tool %s", providerutils.ProviderToolID(t)),
 			})
 			continue
 		}

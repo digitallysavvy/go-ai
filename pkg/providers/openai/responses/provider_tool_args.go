@@ -21,7 +21,7 @@ func toolConfig(t types.Tool, cfg interface{}) bool {
 	if setTypedConfig(t.ProviderOptions, cfg) {
 		return true
 	}
-	if t.Type != types.ToolTypeProviderDefined || t.ProviderArgs == nil {
+	if !providerutils.IsProviderToolType(t) || t.ProviderArgs == nil {
 		return false
 	}
 	b, err := jsonstr.StdMarshalOmittingUnsupported(t.ProviderArgs)
@@ -116,10 +116,13 @@ func setTypedConfig(options interface{}, cfg interface{}) bool {
 // openaitool.CustomTool in ProviderOptions (CustomTool.ToTool), or the TS
 // args of a TS-shaped "openai.custom" provider tool.
 func openAICustomToolConfig(t types.Tool) (openaitool.CustomTool, bool) {
+	if !providerutils.IsProviderToolType(t) {
+		return openaitool.CustomTool{}, false // a function tool, whatever its options
+	}
 	if ct, ok := t.ProviderOptions.(openaitool.CustomTool); ok {
 		return ct, true
 	}
-	if t.Type != types.ToolTypeProviderDefined || t.ProviderID != "openai.custom" {
+	if providerutils.ProviderToolID(t) != "openai.custom" {
 		return openaitool.CustomTool{}, false
 	}
 	var ct openaitool.CustomTool
@@ -394,7 +397,7 @@ func shellEnvironmentFromArgs(args map[string]interface{}) (*ShellEnvironment, e
 // openai.shell tool (no typed ShellEnvironment in ProviderOptions), mapped
 // from its args; nil for other tools.
 func tsShapedShellEnvironment(t types.Tool) (*ShellEnvironment, error) {
-	if t.Type != types.ToolTypeProviderDefined || t.ProviderID != "openai.shell" {
+	if providerutils.ProviderToolID(t) != "openai.shell" {
 		return nil, nil
 	}
 	switch t.ProviderOptions.(type) {
