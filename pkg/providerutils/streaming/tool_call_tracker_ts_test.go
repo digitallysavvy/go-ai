@@ -381,6 +381,27 @@ func TestStreamingToolCallTrackerTS(t *testing.T) {
 				{check: toolCalls, want: `[{"type":"tool-call","toolCallId":" spaced ","toolName":" same_tool ","input":"{\"value\":0}"},{"type":"tool-call","toolCallId":"spaced","toolName":" same_tool ","input":"{\"value\":1}"}]`},
 			}},
 		}},
+		// TS: provider-utils/src/streaming-tool-call-tracker.test.ts :: StreamingToolCallTracker > processDelta > should create bounded unique ids when generateId returns duplicates
+		{name: "should create bounded unique ids when generateId returns duplicates", variants: []trackerReplay{
+			{generate: []string{"generated-id"}, steps: []trackerReplayStep{
+				{delta: `{"index":0,"type":"function","function":{"name":"first","arguments":"{}"}}`},
+				{delta: `{"index":1,"type":"function","function":{"name":"second","arguments":"{}"}}`},
+				{delta: `{"index":2,"type":"function","function":{"name":"third","arguments":"{}"}}`},
+				{flush: true},
+				{check: generatorCount, want: `3`},
+				{check: callIDs, want: `["generated-id","generated-id-1","generated-id-2"]`},
+			}},
+		}},
+		// TS: provider-utils/src/streaming-tool-call-tracker.test.ts :: StreamingToolCallTracker > processDelta > should create usable ids when generateId returns blank values
+		{name: "should create usable ids when generateId returns blank values", variants: []trackerReplay{
+			{generate: []string{"   "}, steps: []trackerReplayStep{
+				{delta: `{"index":0,"type":"function","function":{"name":"first","arguments":"{}"}}`},
+				{delta: `{"index":1,"type":"function","function":{"name":"second","arguments":"{}"}}`},
+				{flush: true},
+				{check: generatorCount, want: `2`},
+				{check: callIDs, want: `["tool-call","tool-call-1"]`},
+			}},
+		}},
 		// TS: provider-utils/src/streaming-tool-call-tracker.test.ts :: StreamingToolCallTracker > processDelta > should ignore unattributable deltas when multiple calls are active
 		{name: "should ignore unattributable deltas when multiple calls are active", variants: []trackerReplay{
 			{steps: []trackerReplayStep{
@@ -575,17 +596,15 @@ func runTrackerReplay(t *testing.T, variant int, replay trackerReplay) {
 	for stepIndex, step := range replay.steps {
 		switch {
 		case step.delta != "":
-			chunks := tracker.TrackDelta(decodeTrackerReplayDelta(t, step.delta))
-			errs := chunksOfType(chunks, provider.ChunkTypeError)
+			chunks, err := tracker.ProcessDelta(decodeTrackerReplayDelta(t, step.delta))
 			if step.wantError != "" {
-				if len(chunks) != 1 || len(errs) != 1 || !providererrors.IsInvalidResponseDataError(errs[0].Err) || errs[0].Err.Error() != step.wantError {
-					t.Errorf("variant %d step %d: want only InvalidResponseDataError %q, got %+v", variant, stepIndex, step.wantError, chunks)
+				if len(chunks) != 0 || !providererrors.IsInvalidResponseDataError(err) || err.Error() != step.wantError {
+					t.Errorf("variant %d step %d: want only InvalidResponseDataError %q, got chunks=%+v err=%v", variant, stepIndex, step.wantError, chunks, err)
 				}
-				// TS throws synchronously and does not enqueue an error part.
 				continue
 			}
-			if len(errs) != 0 {
-				t.Errorf("variant %d step %d: unexpected error at processDelta: %v", variant, stepIndex, errs[0].Err)
+			if err != nil {
+				t.Errorf("variant %d step %d: unexpected error at processDelta: %v", variant, stepIndex, err)
 			}
 			if step.wantStart && (len(chunks) != 1 || chunks[0].Type != provider.ChunkTypeToolInputStart) {
 				t.Errorf("variant %d step %d: valid empty-argument call must emit one tool-input-start, got %+v", variant, stepIndex, chunks)

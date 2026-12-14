@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -122,8 +123,8 @@ const (
 )
 
 // SetTypeValidation sets how the type of a new tool call's first delta is
-// validated. A violation yields an error chunk (TS throws
-// InvalidResponseDataError "Expected 'function' type.") and creates no call.
+// validated. A violation returns InvalidResponseDataError from ProcessDelta
+// or an error chunk from TrackDelta and creates no call.
 func (t *StreamingToolCallTracker) SetTypeValidation(mode TypeValidation) {
 	if t != nil {
 		t.typeValidation = mode
@@ -197,8 +198,11 @@ type trackedToolCall struct {
 	args           string
 	argumentState  *StreamingToolCallArgumentState
 	hasFinished    bool
-	inputStarted   bool
-	metadata       map[string]interface{}
+	// Finished calls retain the completeness bit for labeled resolution
+	// after their argument buffer and parser state have been released.
+	finishedArgumentsComplete bool
+	inputStarted              bool
+	metadata                  map[string]interface{}
 }
 
 // pendingToolCall is a TS openai-compatible pendingToolCalls entry: the
@@ -246,10 +250,8 @@ type StreamingToolCallTracker struct {
 	nextGeneratedIDSuffixes map[string]int
 	generateIDFunc          func() string
 	typeValidation          TypeValidation
-	// failed is set once a delta raised an error TS throws from
-	// processDelta (a new call with an unexpected type, or with no
-	// function.name at all). The TS stream errors at that point, so the
-	// tracker accepts no further delta and Flush emits nothing.
+	// failed is set when stream processing rejects a delta. The stream
+	// then accepts no further deltas and Flush emits nothing.
 	failed bool
 	// bufferNamelessIndexed: see BufferNamelessIndexedCalls.
 	bufferNamelessIndexed bool
@@ -277,12 +279,10 @@ func (t *StreamingToolCallTracker) BufferNamelessIndexedCalls() {
 	}
 }
 
-// Failed reports whether a delta raised an error that TS throws from
-// processDelta: a new call whose type fails the TypeValidation mode, or
-// whose function name is absent (ToolCallDelta.NameAbsent). TS's transform
-// throws there, so the stream ends with that error: callers end the stream
-// after the returned error chunk without reading further events, flushing
-// tool calls or emitting a finish chunk.
+// Failed reports whether TrackDelta or buffered forwarding during Flush
+// encountered a terminal validation error. Stream callers end the stream
+// after the error chunk and omit the finish chunk. A recoverable error
+// returned directly by ProcessDelta leaves Failed false.
 func (t *StreamingToolCallTracker) Failed() bool {
 	return t != nil && t.failed
 }
@@ -321,10 +321,9 @@ func (t *StreamingToolCallTracker) Track(index *int, id, name, delta string) []T
 }
 
 // TrackDelta records a streaming tool call delta and preserves provider
-// metadata for the finalized tool call. It mirrors TS
-// StreamingToolCallTracker.processDelta exactly for well-formed streams,
-// and ports its correlation precedence for unreliable ones (see
-// resolveToolCall).
+// metadata for the finalized tool call. It applies the stream buffering
+// policy, if configured. Validation failure produces a terminal error chunk
+// and prevents further processing and finalization.
 func (t *StreamingToolCallTracker) TrackDelta(delta ToolCallDelta) []ToolCallChunk {
 	if t == nil || t.failed {
 		return nil
@@ -334,7 +333,7 @@ func (t *StreamingToolCallTracker) TrackDelta(delta ToolCallDelta) []ToolCallChu
 			return t.bufferPending(delta)
 		}
 	}
-	return t.processDelta(delta)
+	return t.trackDelta(delta)
 }
 
 // bufferPending is TS openai-compatible processToolCallDelta for a delta of
@@ -384,7 +383,7 @@ func (t *StreamingToolCallTracker) bufferPending(delta ToolCallDelta) []ToolCall
 	if nonBlank(delta.Name) == "" {
 		fwd.NameBlank = true
 	}
-	return t.processDelta(fwd)
+	return t.trackDelta(fwd)
 }
 
 func (t *StreamingToolCallTracker) removePending(index int) {
@@ -407,7 +406,7 @@ func (t *StreamingToolCallTracker) flushPending() []ToolCallChunk {
 	for _, index := range order {
 		p := pending[index]
 		idx := index
-		chunks = append(chunks, t.processDelta(ToolCallDelta{
+		chunks = append(chunks, t.trackDelta(ToolCallDelta{
 			Index:            &idx,
 			ID:               p.id,
 			ArgumentsDelta:   p.args,
@@ -421,8 +420,30 @@ func (t *StreamingToolCallTracker) flushPending() []ToolCallChunk {
 	return chunks
 }
 
-// processDelta is TS StreamingToolCallTracker.processDelta.
-func (t *StreamingToolCallTracker) processDelta(delta ToolCallDelta) []ToolCallChunk {
+// trackDelta applies terminal error handling to both direct and buffered
+// stream deltas.
+func (t *StreamingToolCallTracker) trackDelta(delta ToolCallDelta) []ToolCallChunk {
+	chunks, err := t.ProcessDelta(delta)
+	if err == nil {
+		return chunks
+	}
+	t.failed = true
+	return []ToolCallChunk{{Type: provider.ChunkTypeError, Text: err.Error(), Err: err}}
+}
+
+// ProcessDelta applies a delta immediately, following TS
+// StreamingToolCallTracker.processDelta. Validation errors leave the tracker
+// unchanged and allow the caller to submit another delta. Use TrackDelta for
+// stream buffering and terminal error handling. A tracker that has already
+// failed in stream mode rejects further deltas.
+func (t *StreamingToolCallTracker) ProcessDelta(delta ToolCallDelta) ([]ToolCallChunk, error) {
+	if t == nil {
+		return nil, nil
+	}
+	if t.failed {
+		return nil, fmt.Errorf("streaming tool call tracker has failed")
+	}
+
 	wireID := nonBlank(delta.ID)
 	name := nonBlank(delta.Name)
 	index := delta.Index
@@ -431,7 +452,7 @@ func (t *StreamingToolCallTracker) processDelta(delta ToolCallDelta) []ToolCallC
 
 	res := t.resolveToolCall(wireID, index, name, hasExplicitCallStart, hasEmptyArguments)
 	if res.kind == resolutionAmbiguous {
-		return nil
+		return nil, nil
 	}
 
 	var call *trackedToolCall
@@ -441,29 +462,17 @@ func (t *StreamingToolCallTracker) processDelta(delta ToolCallDelta) []ToolCallC
 		// TS: a present-but-blank name cannot start a usable call and is
 		// ignored outright -- never an error, even if nothing else succeeds.
 		if name == "" && delta.NameBlank {
-			return nil
+			return nil, nil
 		}
 		if (t.typeValidation == TypeValidationRequired && delta.Type != "function") ||
 			(t.typeValidation == TypeValidationIfPresent && delta.Type != "" && delta.Type != "function") {
-			const message = "Expected 'function' type."
-			t.failed = true
-			return []ToolCallChunk{{
-				Type: provider.ChunkTypeError,
-				Text: message,
-				Err:  providererrors.NewInvalidResponseDataError(delta, message),
-			}}
+			return nil, providererrors.NewInvalidResponseDataError(delta, "Expected 'function' type.")
 		}
 		if name == "" && delta.NameAbsent {
 			// TS processNewToolCall throws InvalidResponseDataError
 			// ({data: toolCallDelta}) at once for a missing function.name;
-			// no later delta can name the call.
-			const message = "Expected 'function.name' to be a string."
-			t.failed = true
-			return []ToolCallChunk{{
-				Type: provider.ChunkTypeError,
-				Text: message,
-				Err:  providererrors.NewInvalidResponseDataError(delta, message),
-			}}
+			// the rejected delta leaves no call to name.
+			return nil, providererrors.NewInvalidResponseDataError(delta, "Expected 'function.name' to be a string.")
 		}
 		call = t.processNewToolCall(delta, wireID, index, name)
 		if name != "" {
@@ -489,11 +498,13 @@ func (t *StreamingToolCallTracker) processDelta(delta ToolCallDelta) []ToolCallC
 		t.associateIndex(call, *index)
 	}
 
-	return chunks
+	return chunks, nil
 }
 
 // Flush finalizes any unfinished tool calls. Should be called during the
 // stream's flush handler to ensure all tool calls are properly completed.
+// It retains correlation labels for finished calls so late continuations
+// are ignored and repeated Flush calls emit nothing.
 func (t *StreamingToolCallTracker) Flush() []ToolCallChunk {
 	if t == nil || t.failed {
 		return nil
@@ -554,28 +565,49 @@ func (t *StreamingToolCallTracker) flushCalls() []ToolCallChunk {
 	// nothing else in the turn succeeded -- is the fatal path preserved.
 	hasNamedCall := false
 	for _, call := range calls {
-		if !call.hasFinished && call.name != "" {
+		if call.name != "" {
 			hasNamedCall = true
 			break
 		}
 	}
 
 	chunks := make([]ToolCallChunk, 0, len(calls))
+	hadNamelessCall := false
 	for _, call := range calls {
-		if call.hasFinished {
-			continue
+		if call.name == "" {
+			hadNamelessCall = true
 		}
-		if call.name == "" && hasNamedCall {
-			call.hasFinished = true
-			continue
+		if call.name != "" || !hasNamedCall {
+			chunks = append(chunks, t.finishToolCall(call)...)
 		}
-		chunks = append(chunks, t.finishToolCall(call)...)
-	}
 
+		// Keep the call's identity in the lookup maps for all aliases.
+		// Later matching needs only its name and argument completeness.
+		*call = trackedToolCall{
+			name:                      call.name,
+			hasFinished:               true,
+			finishedArgumentsComplete: call.argumentState.HasCompleteStructuredValue(),
+		}
+	}
 	t.toolCalls = nil
-	t.toolCallsByID = make(map[string][]*trackedToolCall)
-	t.toolCallsByIndex = make(map[int][]*trackedToolCall)
+	if hadNamelessCall {
+		// Legacy Go callers may create a pending call without a name.
+		// Such a call cannot participate in TS's finished-call matching.
+		removeNamelessCalls(t.toolCallsByID)
+		removeNamelessCalls(t.toolCallsByIndex)
+	}
 	return chunks
+}
+
+func removeNamelessCalls[K comparable](lookup map[K][]*trackedToolCall) {
+	for key, calls := range lookup {
+		named := slices.DeleteFunc(calls, func(call *trackedToolCall) bool { return call.name == "" })
+		if len(named) == 0 {
+			delete(lookup, key)
+		} else {
+			lookup[key] = named
+		}
+	}
 }
 
 // resolveToolCall implements the correlation precedence for streamed deltas,
@@ -659,13 +691,9 @@ func (t *StreamingToolCallTracker) resolveToolCall(wireID string, index *int, na
 		return resolution{kind: resolutionNew}
 	}
 
-	var unfinished []*trackedToolCall
-	for _, call := range t.toolCalls {
-		if !call.hasFinished {
-			unfinished = append(unfinished, call)
-		}
-	}
-	return resolveMatchingToolCall(unfinished, false)
+	// Flush removes finished calls from this slice but keeps their labels
+	// in the lookup maps. An unlabeled delta only considers active calls.
+	return resolveMatchingToolCall(t.toolCalls, false)
 }
 
 // filterByName narrows calls to those whose name matches, porting TS's
@@ -701,7 +729,11 @@ func resolveMatchingToolCall(calls []*trackedToolCall, hasExplicitCallStart bool
 	// only viable continuation target.
 	var continuable []*trackedToolCall
 	for _, call := range calls {
-		if !call.argumentState.HasCompleteStructuredValue() {
+		complete := call.finishedArgumentsComplete
+		if !call.hasFinished {
+			complete = call.argumentState.HasCompleteStructuredValue()
+		}
+		if !complete {
 			continuable = append(continuable, call)
 		}
 	}
@@ -825,7 +857,6 @@ func (t *StreamingToolCallTracker) finishToolCall(call *trackedToolCall) []ToolC
 		if call.id == "" {
 			call.id = t.generateIDFunc()
 		}
-		call.hasFinished = true
 		return []ToolCallChunk{
 			{
 				Type: provider.ChunkTypeError,
@@ -859,7 +890,6 @@ func (t *StreamingToolCallTracker) finishToolCall(call *trackedToolCall) []ToolC
 			ProviderMetadata: call.metadata,
 		},
 	})
-	call.hasFinished = true
 	return chunks
 }
 
