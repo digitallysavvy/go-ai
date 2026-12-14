@@ -3,10 +3,11 @@ package mistral
 import (
 	"encoding/base64"
 	"fmt"
+	"strings"
+
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
-	"strings"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -31,8 +32,8 @@ import (
 //   - Assistant "prefix": the last message in the prompt gets "prefix": true
 //     when it is an assistant message, matching Mistral's
 //     continuation/prefill mechanism.
-//   - Tool results are stringified per Mistral's rules (JSON.stringify for
-//     content/json outputs, the reason text for execution-denied, etc.).
+//   - Structured tool results become text, image, and PDF content chunks.
+//     Other output variants use Mistral's string representation.
 func ConvertToMistralChatMessages(messages []types.Message) []map[string]interface{} {
 	result, _ := ConvertToMistralChatMessagesWithError(messages)
 	return result
@@ -43,10 +44,16 @@ func ConvertToMistralChatMessages(messages []types.Message) []map[string]interfa
 // file parts: provider references, text file parts, and anything other than
 // images and PDFs (*errors.UnsupportedFunctionalityError).
 func ConvertToMistralChatMessagesWithError(messages []types.Message) ([]map[string]interface{}, error) {
+	result, _, err := convertMistralChatMessages(messages)
+	return result, err
+}
+
+func convertMistralChatMessages(messages []types.Message) ([]map[string]interface{}, []types.Warning, error) {
 	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	result := make([]map[string]interface{}, 0, len(messages))
+	var warnings []types.Warning
 	lastIndex := len(messages) - 1
 
 	for i, msg := range messages {
@@ -57,21 +64,26 @@ func ConvertToMistralChatMessagesWithError(messages []types.Message) ([]map[stri
 		case types.RoleUser:
 			converted, err := convertMistralUserMessage(msg)
 			if err != nil {
-				return result, err
+				return result, warnings, err
 			}
 			result = append(result, converted)
 		case types.RoleAssistant:
 			converted, err := convertMistralAssistantMessage(msg, isLastMessage)
 			if err != nil {
-				return result, err
+				return result, warnings, err
 			}
 			result = append(result, converted)
 		case types.RoleTool:
-			result = append(result, convertMistralToolMessages(msg)...)
+			converted, dropped, err := convertMistralToolMessages(msg)
+			if err != nil {
+				return result, warnings, err
+			}
+			result = append(result, converted...)
+			warnings = append(warnings, dropped...)
 		}
 	}
 
-	return result, nil
+	return result, warnings, nil
 }
 
 // convertMistralSystemMessage converts a system message. A single text part
@@ -285,8 +297,9 @@ func mistralToolCalls(toolCalls []types.ToolCall) []map[string]interface{} {
 // tool message per ToolResultContent part (mirrors TS, which emits one
 // message per toolResponse). tool-approval-response parts are skipped, as in
 // TS.
-func convertMistralToolMessages(msg types.Message) []map[string]interface{} {
+func convertMistralToolMessages(msg types.Message) ([]map[string]interface{}, []types.Warning, error) {
 	result := make([]map[string]interface{}, 0, len(msg.Content))
+	var warnings []types.Warning
 	for _, part := range msg.Content {
 		var tr types.ToolResultContent
 		switch p := part.(type) {
@@ -300,14 +313,53 @@ func convertMistralToolMessages(msg types.Message) []map[string]interface{} {
 		default:
 			continue
 		}
+		var content interface{}
+		if tr.Output != nil && tr.Output.Type == types.ToolResultOutputContent {
+			normalized, err := prompt.NormalizeToolResultContent(tr)
+			if err != nil {
+				return result, warnings, err
+			}
+			chunks := make([]map[string]interface{}, 0, len(normalized.Output.Content))
+			for _, block := range normalized.Output.Content {
+				chunk, err := convertMistralToolResultBlock(block)
+				if err != nil {
+					return result, warnings, err
+				}
+				if chunk == nil {
+					warnings = append(warnings, types.Warning{Type: "other", Message: "Mistral supports only text, image and PDF tool result content. An unsupported content part was omitted."})
+					continue
+				}
+				chunks = append(chunks, chunk)
+			}
+			content = chunks
+		} else {
+			content = mistralToolResultText(tr)
+		}
 		result = append(result, map[string]interface{}{
 			"role":         "tool",
 			"name":         tr.ToolName,
 			"tool_call_id": tr.ToolCallID,
-			"content":      mistralToolResultText(tr),
+			"content":      content,
 		})
 	}
-	return result
+	return result, warnings, nil
+}
+
+func convertMistralToolResultBlock(block types.ToolResultContentBlock) (map[string]interface{}, error) {
+	switch part := block.(type) {
+	case types.TextContentBlock:
+		return map[string]interface{}{"type": "text", "text": part.Text}, nil
+	case *types.TextContentBlock:
+		if part != nil {
+			return map[string]interface{}{"type": "text", "text": part.Text}, nil
+		}
+	case types.FileContentBlock:
+		if (part.FileData.Type == types.FileDataTypeURL || part.FileData.Type == types.FileDataTypeData) &&
+			(part.MediaType == "application/pdf" || part.MediaType == "image" || strings.HasPrefix(part.MediaType, "image/")) {
+			return convertMistralFilePart(types.FileContent{FileData: part.FileData, MediaType: part.MediaType})
+		}
+	}
+	return nil, nil
 }
 
 // mistralToolResultText stringifies a tool result the way Mistral expects:
