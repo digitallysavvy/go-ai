@@ -106,9 +106,10 @@ type r119hsChecked struct {
 }
 
 var (
-	r119hsOnce sync.Once
-	r119hsHits []r119hsHit
-	r119hsErr  error
+	r119hsOnce          sync.Once
+	r119hsHits          []r119hsHit
+	r119hsErr           error
+	r119hsDispatchFlags map[clientDispatchSite]int
 )
 
 // r119hsAreas: round 120 widened the scan from the harness side (harness,
@@ -205,7 +206,7 @@ func r119hsGoGuard(fn *types.Func) []int {
 	return nil
 }
 
-func r119hsScanAll(root string) ([]r119hsHit, error) {
+func r119hsScanAll(root string, flags map[clientDispatchSite]int) ([]r119hsHit, error) {
 	list, err := r119hsList(root)
 	if err != nil {
 		return nil, err
@@ -259,6 +260,13 @@ func r119hsScanAll(root string) ([]r119hsHit, error) {
 	s := &r119hsScan{root: root, decls: map[types.Object]*r119hsDecl{}}
 	for _, c := range checked {
 		for _, f := range c.files {
+			switch c.path {
+			case "github.com/digitallysavvy/go-ai/pkg/ai",
+				"github.com/digitallysavvy/go-ai/pkg/agent",
+				"github.com/digitallysavvy/go-ai/pkg/internal/aibridge":
+				rel, _ := s.rel(c, f.Pos())
+				collectClientDispatchFlags(rel, f, c.info, flags)
+			}
 			for _, d := range f.Decls {
 				if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
 					if obj := c.info.Defs[fd.Name]; obj != nil {
@@ -891,7 +899,8 @@ func r119hsIsFmtLiteral(e ast.Expr) bool {
 func r119hsHitsOnce(t *testing.T) []r119hsHit {
 	t.Helper()
 	r119hsOnce.Do(func() {
-		r119hsHits, r119hsErr = r119hsScanAll(rlRepo(t).root)
+		r119hsDispatchFlags = map[clientDispatchSite]int{}
+		r119hsHits, r119hsErr = r119hsScanAll(rlRepo(t).root, r119hsDispatchFlags)
 	})
 	if r119hsErr != nil {
 		t.Fatalf("caller sweep scan: %v", r119hsErr)
