@@ -114,7 +114,7 @@ func hostileCall(m interface{}) (panicked string, err error) {
 
 func isBaseURLArgError(err error) bool {
 	var iae *providererrors.InvalidArgumentError
-	return errors.As(err, &iae) && strings.HasSuffix(strings.ToLower(iae.Field), "baseurl")
+	return errors.As(err, &iae) && iae.Field == "baseURL"
 }
 
 // hostileTarget is one constructor: build returns the provider for a base URL

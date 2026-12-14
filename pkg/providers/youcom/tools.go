@@ -195,28 +195,28 @@ func executeYouAPI(ctx context.Context, config YouToolsConfig, endpoint endpoint
 func resolveEndpointURL(config YouToolsConfig, endpoint endpointKind) (string, error) {
 	// An explicitly configured endpoint (field or environment variable) that is
 	// invalid is an error, never a default host.
-	field := map[endpointKind]string{endpointSearch: "searchURL", endpointResearch: "researchURL", endpointContents: "contentsURL"}[endpoint]
-	check := resolveEndpointURLRaw(config, endpoint)
 	if config.BaseURL != "" {
-		field, check = "baseURL", config.BaseURL
+		if err := providerutils.CheckBaseURLField("baseURL", config.BaseURL); err != nil {
+			return "", err
+		}
+		switch endpoint {
+		case endpointSearch:
+			return config.BaseURL + "/search", nil
+		case endpointResearch:
+			return config.BaseURL + "/research", nil
+		case endpointContents:
+			return config.BaseURL + "/contents", nil
+		}
 	}
-	if err := providerutils.CheckBaseURLField(field, check); err != nil {
+	field := map[endpointKind]string{endpointSearch: "searchURL", endpointResearch: "researchURL", endpointContents: "contentsURL"}[endpoint]
+	address := resolveEndpointURLRaw(config, endpoint)
+	if err := providerutils.CheckBaseURLField(field, address); err != nil {
 		return "", err
 	}
-	return resolveEndpointURLRaw(config, endpoint), nil
+	return address, nil
 }
 
 func resolveEndpointURLRaw(config YouToolsConfig, endpoint endpointKind) string {
-	if config.BaseURL != "" {
-		switch endpoint {
-		case endpointSearch:
-			return config.BaseURL + "/search"
-		case endpointResearch:
-			return config.BaseURL + "/research"
-		case endpointContents:
-			return config.BaseURL + "/contents"
-		}
-	}
 	switch endpoint {
 	case endpointSearch:
 		if config.SearchURL != "" {

@@ -31,6 +31,14 @@ func argErrorOn(err error, field string) bool {
 // sent (the status path used to download from the default video host with the
 // key). The video and image fields of minimax.
 func TestMinimaxInvalidEndpointFieldFailsEveryPath(t *testing.T) {
+	const noHost = "baseURL must be an absolute URL that names a host (for example https://api.example.com/v1)"
+	messages := map[string]string{
+		"127.0.0.1:8080/v1": "Invalid URL", "https://api example.com/v1": "Invalid URL",
+		"http://[fe80::1%en0]:8080/v1": "Invalid URL", "http://[::1": "Invalid URL",
+		"   ":             "baseURL must be a non-empty string.",
+		"localhost:11434": noHost, "//": noHost, "https://": noHost, "https:///v1": noHost,
+		"https://:8080/v1": noHost, "/": noHost, "api.example.com/v1": noHost,
+	}
 	env := sweepHermetic(t)
 	env.rec.refuseUnaddressable = true
 	t.Setenv("MINIMAX_API_KEY", "")
@@ -38,6 +46,10 @@ func TestMinimaxInvalidEndpointFieldFailsEveryPath(t *testing.T) {
 	op, _ := json.Marshal(map[string]interface{}{"taskId": "t1", "task_id": "t1", "TaskID": "t1"})
 	ctx := context.Background()
 	for _, u := range hostileBaseURLs {
+		message, ok := messages[u]
+		if !ok {
+			t.Fatalf("missing expected MiniMax validation message for %q", u)
+		}
 		for _, field := range []string{"videoBaseURL", "imageBaseURL"} {
 			cfg := minimax.Config{APIKey: secret}
 			if field == "videoBaseURL" {
@@ -72,8 +84,9 @@ func TestMinimaxInvalidEndpointFieldFailsEveryPath(t *testing.T) {
 			}
 			for name, call := range calls {
 				err := call()
-				if !argErrorOn(err, field) {
-					t.Errorf("%s %q: err = %v, want an InvalidArgumentError on %s", name, u, err, field)
+				var argumentError *providererrors.InvalidArgumentError
+				if !errors.As(err, &argumentError) || argumentError.Field != field || argumentError.Message != message {
+					t.Errorf("%s %q: err = %v, want an InvalidArgumentError on %s with message %q", name, u, err, field, message)
 				}
 				if err != nil && strings.Contains(err.Error(), secret) {
 					t.Errorf("%s %q: the error carries the key", name, u)
@@ -89,14 +102,21 @@ func TestMinimaxInvalidEndpointFieldFailsEveryPath(t *testing.T) {
 // Every provider with more than one endpoint field: each field, set to each
 // hostile value while the others are valid, must never lead to a request to a
 // host other than the valid one (no default host, no first-segment host), and the
-// fields listed in endpointFieldsMustFail must fail a model call with an
-// InvalidArgumentError naming the field.
+// fields reached by this harness must fail with an InvalidArgumentError naming
+// the field for every hostile input.
 func TestEveryEndpointFieldRefusesAHostileValueNeverADefault(t *testing.T) {
 	env := sweepHermetic(t)
 	env.rec.refuseUnaddressable = true
 	const good = "https://api.sweep.test/v1"
-	var rows []string
-	hit := map[string]bool{}
+	noModelCoverage := map[string]bool{
+		"assemblyai.StreamingBaseURL":  false,
+		"azure.MaiBaseURL":             false,
+		"azure.SpeechBaseURL":          false,
+		"googlevertex.BaseURL":         false,
+		"googlevertex.CloudTTSBaseURL": false,
+		"tencent.VodBaseURL":           false,
+	}
+	var covered, rows int
 	for _, dir := range sortedCtorDirs() {
 		fields := endpointFields(confProviderCtors[dir])
 		if len(fields) < 2 {
@@ -104,9 +124,13 @@ func TestEveryEndpointFieldRefusesAHostileValueNeverADefault(t *testing.T) {
 		}
 		env.setEnv(t, dir, true)
 		for _, field := range fields {
+			row := dir + "." + field
+			_, noCoverage := noModelCoverage[row]
+			wantField := lowerFirst(field)
 			for _, u := range hostileBaseURLs {
+				rows++
 				env.rec.reset()
-				field, u := field, u
+				typedFailure := false
 				p, err := confBuildWith(dir, good, nil, func(cfg reflect.Value) {
 					if f := cfg.FieldByName(field); f.IsValid() && f.CanSet() && f.Kind() == reflect.String {
 						f.SetString(u)
@@ -116,21 +140,32 @@ func TestEveryEndpointFieldRefusesAHostileValueNeverADefault(t *testing.T) {
 					if strings.HasPrefix(err.Error(), "constructor panic") {
 						t.Errorf("%s.%s %q: the constructor panicked: %v", dir, field, u, err)
 					}
-					hit[dir+"."+field] = true
-					continue
+					typedFailure = argErrorOn(err, wantField)
+					if !typedFailure {
+						t.Errorf("%s %q: constructor error = %v, want an InvalidArgumentError on %s", row, u, err, wantField)
+					}
+				} else {
+					for _, kind := range confKinds {
+						m := confModel(p, dir, kind)
+						if m == nil {
+							continue
+						}
+						pnc, err := hostileCall(m)
+						if pnc != "" {
+							t.Errorf("%s %q %s: panic: %s", row, u, kind, pnc)
+						}
+						typedFailure = typedFailure || argErrorOn(err, wantField)
+					}
 				}
-				for _, kind := range confKinds {
-					m := confModel(p, dir, kind)
-					if m == nil {
-						continue
+				if noCoverage {
+					noModelCoverage[row] = true
+					if typedFailure {
+						t.Errorf("%s %q: typed validation is exercised, update the coverage list", row, u)
 					}
-					pnc, err := hostileCall(m)
-					if pnc != "" {
-						t.Errorf("%s.%s %q %s: panic: %s", dir, field, u, kind, pnc)
-					}
-					if err != nil && argErrorOn(err, lowerFirst(field)) {
-						hit[dir+"."+field] = true
-					}
+				} else if typedFailure {
+					covered++
+				} else {
+					t.Errorf("%s %q: no InvalidArgumentError on %s", row, u, wantField)
 				}
 				for _, q := range env.rec.snapshot() {
 					if q.host != "api.sweep.test" {
@@ -138,18 +173,20 @@ func TestEveryEndpointFieldRefusesAHostileValueNeverADefault(t *testing.T) {
 					}
 				}
 			}
-			rows = append(rows, dir+"."+field)
 		}
 	}
-	sort.Strings(rows)
-	var missed []string
-	for _, r := range rows {
-		if !hit[r] {
-			missed = append(missed, r)
+	var noDefaultHostOnly []string
+	for row, visited := range noModelCoverage {
+		if !visited {
+			t.Errorf("unknown endpoint coverage row %s", row)
 		}
+		noDefaultHostOnly = append(noDefaultHostOnly, row)
 	}
-	t.Logf("endpoint fields checked: %s", strings.Join(rows, " "))
-	t.Logf("fields with no model call reaching them (covered only by the no-default-host check): %s", strings.Join(missed, " "))
+	sort.Strings(noDefaultHostOnly)
+	if covered == 0 {
+		t.Error("no endpoint configuration produced a typed error")
+	}
+	t.Logf("typed validation observed in %d of %d endpoint configurations; only the host check ran for %s", covered, rows, strings.Join(noDefaultHostOnly, ", "))
 }
 
 func lowerFirst(s string) string { return strings.ToLower(s[:1]) + s[1:] }
@@ -288,17 +325,26 @@ func TestOpenResponsesConfigurationErrorsFailEveryRequest(t *testing.T) {
 		text  string
 	}{
 		"no base URL":    {openresponses.Config{APIKey: confSecret()}, "baseURL", "openresponses: baseURL is required"},
-		"bad extensions": {openresponses.Config{APIKey: confSecret(), BaseURL: "https://api.sweep.test/v1", Extensions: []openresponses.Extension{{ID: "nodot"}}}, "extensions", ""},
+		"bad extensions": {openresponses.Config{APIKey: confSecret(), BaseURL: "https://api.sweep.test/v1", Extensions: []openresponses.Extension{{ID: "nodot"}}}, "extensions", "openresponses: Open Responses extension ID nodot must use <implementor>.<extension> format."},
 	} {
 		env.rec.reset()
 		m, err := openresponses.New(c.cfg).LanguageModel("m")
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		_, err = m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
-		var iae *providererrors.InvalidArgumentError
-		if !errors.As(err, &iae) || iae.Field != c.field || (c.text != "" && iae.Message != c.text) || !strings.HasPrefix(iae.Message, "openresponses: ") {
-			t.Errorf("%s: err = %v, want an InvalidArgumentError on %s", name, err, c.field)
+		ctx := context.Background()
+		opts := &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}}
+		_, generateErr := m.DoGenerate(ctx, opts)
+		stream, streamErr := m.DoStream(ctx, opts)
+		if stream != nil {
+			_ = stream.Close()
+			t.Errorf("%s: DoStream returned a stream", name)
+		}
+		for method, err := range map[string]error{"DoGenerate": generateErr, "DoStream": streamErr} {
+			var iae *providererrors.InvalidArgumentError
+			if !errors.As(err, &iae) || iae.Field != c.field || iae.Message != c.text {
+				t.Errorf("%s %s: err = %v, want an InvalidArgumentError on %s with message %q", name, method, err, c.field, c.text)
+			}
 		}
 		if n := env.rec.count(); n != 0 {
 			t.Errorf("%s: %d request(s) were sent", name, n)
