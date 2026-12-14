@@ -30,6 +30,8 @@ go get github.com/digitallysavvy/go-ai@v0.6.0
 
 ## Highlights
 
+- `ai.GenerateVideoWithMetadata` preserves the provider's video metadata and original base64 even when decoding fails. Check `GeneratedVideoFile.Bytes()` before saving. [Video metadata](../docs/03-ai-sdk-core/38-video-generation.mdx#inspect-video-metadata-before-saving)
+
 - **Experimental steering.** `ai.NewSteering()` and the `ExperimentalSteering`
   option on `GenerateText`, `StreamText` and the agent let you inject messages
   into a running tool loop between steps. Injected messages are reported on
@@ -338,6 +340,10 @@ and to the pages that hold the entries. Entries marked
 - **The Detail fields of OpenAI Responses image parts are interface values** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#openai-responses-image-detail-interface)
 
 ### Behavior changes that can break callers
+
+- **Duplicate tool names are rejected.** Definitions sharing a name are allowed when every definition for that name has type `provider`. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#unique-tool-names)
+- **Streaming tool-call deltas now distinguish a missing type from a supplied empty type.** Custom providers should use keyed `ToolCallDelta` literals. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#tool-call-tracker-deltas)
+- **MCP request timeouts return `*mcp.MCPClientError` wrapping `*mcp.TimeoutError`.** An agent or workflow sends the timeout to the model as a tool error. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-request-timeout-tool-error)
 
 #### Core text and streaming
 

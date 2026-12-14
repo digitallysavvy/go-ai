@@ -63,10 +63,9 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### The Bash tool uses the invocation's sandbox {#bash-invocation-sandbox}
 
-- **What changed:** `toolbash.CreateBashTool` validates options and creates the tool. Working-directory setup happens inside the invocation's sandbox, so setup errors surface when the tool runs. The harness resolves dynamic tool descriptions using the same restricted session view it supplies to host tools.
-- **Am I affected?** Code that passes a sandbox to `toolbash.CreateBashTool` or checks for directory setup errors at construction.
-- **What to do:** Move `toolbash.Options.Sandbox` to `ExperimentalSandbox` on the execution or generation options. With a harness, supply the session via `harness.CreateSessionOptions.SandboxSession`. Handle setup errors from execution. See the [Bash tool reference](../07-reference/ai/tool-bash.mdx).
-- **Kind:** source and behavior change
+- **New in v0.6:** `toolbash.CreateBashTool` validates options and creates the tool. Working-directory setup happens inside the invocation's sandbox, so setup errors surface when the tool runs. The harness resolves dynamic tool descriptions using the same restricted session view it supplies to host tools.
+- **If you used a v0.6 prerelease:** Move `toolbash.Options.Sandbox` to `ExperimentalSandbox` on the execution or generation options. With a harness, supply the session via `harness.CreateSessionOptions.SandboxSession`. Handle setup errors from execution. See the [Bash tool reference](../07-reference/ai/tool-bash.mdx).
+- **Kind:** new API, with a prerelease source change
 
 ### An explicit MCP input schema is the tool's Parameters {#mcp-explicit-input-schema}
 

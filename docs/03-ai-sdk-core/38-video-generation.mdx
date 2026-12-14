@@ -359,7 +359,8 @@ provider's video metadata even if its base64 payload is invalid. The function
 takes the same `GenerateVideoOptions` as `GenerateVideo` and returns a
 `*GenerateVideoWithMetadataResult`. Each `*GeneratedVideoFile` exposes
 `MediaType` and `OriginalBase64()`. The latter returns the provider's original
-base64 string, or an empty string for a result without a base64 payload.
+base64 string. It returns an empty string for a result without a base64 payload
+and after a JSON round trip. JSON stores the decoded bytes and media type.
 
 The SDK attempts to decode the payload during generation and retains any
 decoding error on the file. `Bytes()` returns a copy of the decoded bytes or
@@ -377,6 +378,7 @@ func saveVideo(ctx context.Context, opts ai.GenerateVideoOptions, path string) e
         return fmt.Errorf("provider delivered %d video(s) directly to storage", result.UploadedVideos)
     }
 
+    fmt.Printf("Video media type: %s\n", result.Video.MediaType)
     videoBytes, err := result.Video.Bytes()
     if err != nil {
         return fmt.Errorf("decode %s video: %w", result.Video.MediaType, err)

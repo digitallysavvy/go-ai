@@ -686,12 +686,12 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   ```
 - **Kind:** wire/protocol change
 
-### Workflow UI chunk conversion uses core defaults {#workflow-ui-chunk-options}
+### New workflow UI chunk conversion uses core defaults {#workflow-ui-chunk-options}
 
-- **What changed:** The workflow converter forwards custom parts, file and tool metadata, preliminary results, provider execution flags, reasoning files and approval responses. Source chunks are opt-in, reasoning chunks are included by default, and stream errors display `An error occurred.`.
-- **Am I affected?** Code that builds UI streams from workflow model-call parts.
+- **What changed:** The new workflow converter forwards custom parts, file and tool metadata, preliminary results, provider execution flags, reasoning files and approval responses. Source chunks are opt-in, reasoning chunks are included by default, and stream errors display `An error occurred.`.
+- **If you used a v0.6 prerelease:** Set `SendSources` to include source chunks and `OnError` to choose how errors appear.
 - **What to do:** Pass `SendSources`, `SendReasoning`, `OnError` or `RedactToolErrors` to `workflow.ToUIMessageChunkWithOptions` or set them on `workflow.ModelCallToUIChunkTransformOptions`. For example, set `SendSources: &sendSources` with `sendSources := true` to include sources.
-- **Kind:** silent behavior change
+- **Kind:** new API, with prerelease default changes
 
 ## Telemetry and events {#telemetry-and-events}
 
