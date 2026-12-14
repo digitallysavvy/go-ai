@@ -95,6 +95,23 @@ func TestPortStreamUIChunkInvalidProviderExecutedCallUsesOnError(t *testing.T) {
 	}
 }
 
+func TestToUIMessageChunkApprovedResult(t *testing.T) {
+	result := &types.ToolResult{
+		ToolCallID: "call-1", ApprovalStatus: types.ToolApprovalStatusApproved,
+		ApprovalID: "approval-1", ProviderExecutedSet: true,
+	}
+	chunk := portstreamUIChunk(t, provider.StreamChunk{
+		Type: provider.ChunkTypeToolResult, ToolResult: result,
+	}, UIMessageStreamResultOptions{})
+	output, hasOutput := chunk["output"]
+	if chunk["type"] != "tool-output-available" || chunk["toolCallId"] != result.ToolCallID || !hasOutput || output != nil {
+		t.Fatalf("approved nil output chunk = %#v", chunk)
+	}
+	if _, exists := chunk["providerExecuted"]; exists {
+		t.Fatalf("approved local output carried the approval flag: %#v", chunk)
+	}
+}
+
 // TS 1a94af38c7 stream-text.test.ts "redactToolErrors: true" (toUIMessageStream,
 // toUIMessageStreamResponse, pipeUIMessageStreamToResponse) and the default.
 func TestPortStreamResultRedactToolErrors(t *testing.T) {

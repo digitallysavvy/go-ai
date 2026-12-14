@@ -349,6 +349,45 @@ func TestToUIMessageChunkToolOutputRetainsMetadata(t *testing.T) {
 	}
 }
 
+func TestWorkflowUITransformApprovedToolOutput(t *testing.T) {
+	toolMetadata := map[string]interface{}{"label": "fixture"}
+	providerMetadata := map[string]interface{}{"test": map[string]interface{}{"id": "output"}}
+	for _, tc := range []struct {
+		name, outputType, valueKey, value string
+		result                            interface{}
+		err                               error
+	}{
+		{name: "success", outputType: "tool-output-available", valueKey: "output", value: "done", result: "done"},
+		{name: "failure", outputType: "tool-output-error", valueKey: "errorText", value: "formatted: failed", err: errors.New("failed")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := runTransform(t, []ModelCallStreamPart{
+				{Type: provider.ChunkTypeToolApprovalRequest, ToolApprovalRequest: &types.ToolApprovalRequestContent{
+					ApprovalID: "approval-1", ToolCallID: "call-1", Signature: "signed-approval",
+				}},
+				{Type: provider.ChunkTypeToolApprovalResponse, ToolApprovalResponse: &types.ToolApprovalResponseContent{
+					ApprovalID: "approval-1", Approved: true, ProviderExecutedSet: true,
+				}},
+				{Type: provider.ChunkTypeToolResult, ToolResult: &types.ToolResult{
+					ToolCallID: "call-1", ApprovalID: "approval-1", ApprovalStatus: types.ToolApprovalStatusApproved,
+					ProviderExecutedSet: true, ToolMetadata: toolMetadata, ProviderMetadata: providerMetadata,
+					Result: tc.result, Error: tc.err,
+				}},
+			}, ModelCallToUIChunkTransformOptions{OnError: func(err error) string { return "formatted: " + err.Error() }})
+			want := []ai.UIMessageChunk{
+				uc("type", "start"), uc("type", "start-step"),
+				uc("type", "tool-approval-request", "approvalId", "approval-1", "toolCallId", "call-1", "signature", "signed-approval"),
+				uc("type", "tool-approval-response", "approvalId", "approval-1", "approved", true, "providerExecuted", false),
+				uc("type", tc.outputType, "toolCallId", "call-1", tc.valueKey, tc.value, "toolMetadata", toolMetadata, "providerMetadata", providerMetadata),
+				uc("type", "finish-step"), uc("type", "finish"),
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("chunks = %#v, want %#v", got, want)
+			}
+		})
+	}
+}
+
 func TestWorkflowUITransformOptions(t *testing.T) {
 	sendReasoning, sendSources := false, true
 	got := runTransform(t, []ModelCallStreamPart{
