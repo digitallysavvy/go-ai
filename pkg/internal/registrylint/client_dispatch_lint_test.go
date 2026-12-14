@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"testing"
 )
 
@@ -78,14 +79,24 @@ var clientDispatchRules = map[clientDispatchSite]clientDispatchRule{
 }
 
 func clientDispatchFlag(selection *types.Selection) string {
-	if selection == nil || selection.Obj().Name() != "ProviderExecuted" {
+	if selection == nil || selection.Kind() != types.FieldVal || selection.Obj().Name() != "ProviderExecuted" {
 		return ""
 	}
-	recv := types.Unalias(selection.Recv())
-	if ptr, ok := recv.(*types.Pointer); ok {
-		recv = types.Unalias(ptr.Elem())
+	// The last index selects the field from its declaring struct. Earlier
+	// indices follow embedded fields from the receiver to that struct.
+	owner := selection.Recv()
+	path := selection.Index()
+	for i, index := range path {
+		owner = types.Unalias(owner)
+		if ptr, ok := owner.Underlying().(*types.Pointer); ok {
+			owner = types.Unalias(ptr.Elem())
+		}
+		if i == len(path)-1 {
+			break
+		}
+		owner = owner.Underlying().(*types.Struct).Field(index).Type()
 	}
-	named, ok := recv.(*types.Named)
+	named, ok := owner.(*types.Named)
 	if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != clientDispatchTypesPath {
 		return ""
 	}
@@ -160,9 +171,25 @@ type ToolCall struct { ProviderExecuted bool }
 type Result struct { ProviderExecuted bool }
 type ToolAlias = Tool
 type CallAlias = ToolCall
+type PromotedTool struct { *ToolAlias }
+type PromotedCall struct { CallAlias }
+type CallPointer = *PromotedCall
+type NestedCall struct { Unused int; CallPointer }
+type PromotedResult struct { *Result }
+type Shadow struct { *Tool; ProviderExecuted bool }
+type OtherTool Tool
+type Method struct {}
+func (Method) ProviderExecuted() bool { return false }
 func definitionOnly(definition *ToolAlias) bool { return !definition.ProviderExecuted }
 func callOnly(call CallAlias) bool { return !call.ProviderExecuted }
+func promotedDefinition(w PromotedTool) bool { return !w.ProviderExecuted }
+func promotedCall(w *PromotedCall) bool { return !w.ProviderExecuted }
+func nestedCall(w *NestedCall) bool { return !w.ProviderExecuted }
 func render(result Result) bool { return result.ProviderExecuted }
+func promotedResult(w PromotedResult) bool { return w.ProviderExecuted }
+func shadowed(w Shadow) bool { return w.ProviderExecuted }
+func distinct(w OtherTool) bool { return w.ProviderExecuted }
+func sameNamedMethod(w Method) bool { return w.ProviderExecuted() }
 `
 	const file = "pkg/agent/dispatch_regression.go"
 	fset := token.NewFileSet()
@@ -177,10 +204,15 @@ func render(result Result) bool { return result.ProviderExecuted }
 	}
 	got := map[clientDispatchSite]int{}
 	collectClientDispatchFlags(file, parsed, info, got)
-	definition := clientDispatchSite{file, "definitionOnly", "definition"}
-	call := clientDispatchSite{file, "callOnly", "raw call flag"}
-	if len(got) != 2 || got[definition] != 1 || got[call] != 1 {
-		t.Fatalf("unexpected bypass inventory: %v", got)
+	want := map[clientDispatchSite]int{
+		{file, "definitionOnly", "definition"}:     1,
+		{file, "callOnly", "raw call flag"}:        1,
+		{file, "promotedDefinition", "definition"}: 1,
+		{file, "promotedCall", "raw call flag"}:    1,
+		{file, "nestedCall", "raw call flag"}:      1,
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("bypass inventory = %v, want %v", got, want)
 	}
 	for site := range got {
 		if clientDispatchRules[site].count != 0 {
