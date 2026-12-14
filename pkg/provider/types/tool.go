@@ -106,10 +106,11 @@ type Tool struct {
 	// Deprecated: use ToolApproval.
 	NeedsApproval interface{} `json:"-"`
 
-	// ProviderExecuted indicates whether this tool is executed by the provider (not locally)
-	// When true, the tool is executed by the LLM provider (e.g., Anthropic tool-search, xAI file-search)
-	// When false or unset, the tool is executed locally by the client using the Execute function
-	// This affects error handling and validation behavior
+	// ProviderExecuted marks a tool definition as provider-executed. The model
+	// call's ProviderExecuted flag controls local execution. A matching local
+	// executor can run a client call even when the definition sets this flag.
+	// For deferred results, the definition flag can apply when the tool has no
+	// executor and the model omits the call flag.
 	ProviderExecuted bool `json:"providerExecuted,omitempty"`
 
 	// SupportsDeferredResults indicates that this provider-executed tool may not

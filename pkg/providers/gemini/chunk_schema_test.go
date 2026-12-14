@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 
 // Frames the TS chunkSchema rejects must become error parts (stream goes on).
 func TestStreamSchemaMismatchIsErrorChunkAndStreamContinues(t *testing.T) {
+	const followingText = `{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`
 	bad := []string{
 		`[]`,
 		`"x"`,
@@ -26,14 +28,14 @@ func TestStreamSchemaMismatchIsErrorChunkAndStreamContinues(t *testing.T) {
 		`{"candidates":[{"safetyRatings":[{"blocked":"no"}]}]}`,
 		`{"candidates":[{"groundingMetadata":{"webSearchQueries":"q"}}]}`,
 		`{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"title":"t"}}]}}]}`,
-		`{"candidates":[{"urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"u"}]}}]}`,
+		`{"candidates":[{"urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"u","urlRetrievalStatus":5}]}}]}`,
 		`{"usageMetadata":{"promptTokenCount":"3"}}`,
 		`{"usageMetadata":{"promptTokensDetails":[{"modality":"TEXT"}]}}`,
 		`{"promptFeedback":"blocked"}`,
 		`{"responseId":3}`,
 	}
 	for _, b := range bad {
-		s := newTestStream(sseStream(b, `{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`))
+		s := newTestStream(sseStream(b, followingText))
 		var sawErr, sawText bool
 		for {
 			c, err := s.Next()
@@ -60,6 +62,33 @@ func TestStreamSchemaMismatchIsErrorChunkAndStreamContinues(t *testing.T) {
 			t.Errorf("%s: stream did not continue", b)
 		}
 	}
+	t.Run("missing URL retrieval status", func(t *testing.T) {
+		// Upstream 36df944722 accepts the frame without a status.
+		const frame = `{"candidates":[{"urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"u"}]}}]}`
+		s := newTestStream(sseStream(frame, followingText))
+		var text strings.Builder
+		for {
+			c, err := s.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch c.Type {
+			case provider.ChunkTypeError:
+				t.Fatalf("accepted frame produced an error chunk: %q", c.Text)
+			case provider.ChunkTypeText:
+				text.WriteString(c.Text)
+			}
+		}
+		if err := s.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if got := text.String(); got != "ok" {
+			t.Errorf("text after accepted frame = %q, want ok", got)
+		}
+	})
 }
 
 // Frames the TS chunkSchema accepts must not be rejected.
