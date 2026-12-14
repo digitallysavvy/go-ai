@@ -1572,6 +1572,13 @@ _ = out
 - **What to do:** No action; handle the returned error.
 - **Kind:** silent behavior change
 
+### Recovering JSON encoders safely report marshaler errors {#recovering-json-marshaler-errors}
+
+- **What changed:** `jsonstr.Marshal`, `jsonstr.StdMarshalRecovering` and `jsonstr.StdMarshalOmittingUnsupported` in `pkg/providerutils/jsonstr` return `*jsonstr.MarshalPanicError` when a panic occurs while inspecting a custom error from `MarshalJSON` or `MarshalText`. The SDK paths that use these helpers inherit that protection. v0.5.3 did not ship the `jsonstr` package and could pass caller values directly to `encoding/json`.
+- **Go version behavior:** When `encoding/json` uses JSONv2, as it does by default on Go 1.27, the encoder can inspect a marshaler's error internally. The SDK contains both panics and `runtime.Goexit` when encoding can invoke caller methods. With legacy `encoding/json`, the default on Go 1.26, the encoder skips that internal inspection. The SDK still protects its own inspection of returned errors from panics and `runtime.Goexit`. A panic of `http.ErrAbortHandler` is propagated.
+- **What to do:** Handle the returned error and use `errors.As` to detect `*jsonstr.MarshalPanicError` or a retained `*json.MarshalerError` wrapper. Custom causes can be replaced with an error containing their text. Matching the original error by identity or custom type with `errors.Is` or `errors.As` can therefore stop working. Ordinary `errors.New` causes retain their identity.
+- **Kind:** silent behavior change
+
 ### StreamText stream retries wait with exponential backoff {#stream-retries-backoff}
 
 - **What changed:** with `StreamRetries` set (or `OnErrorRetry` returning true), v0.5 called the model again right after a stream error part, so `n` retries were used up in milliseconds. v0.6 waits before each retry, as TS `streamText` does (TS a13a1daa1c): 2 s, 4 s, 8 s and so on (automatic retries and callback-directed retries count together), or the delay of a `retry-after-ms` or `retry-after` header (seconds or an HTTP date) when it is not negative and is under 60 s or under the backoff delay. The header is read from the error's `ProviderError.ResponseHeaders`, else from the failed stream's `ResponseHeaders()`. Cancelling the context, a step or total timeout, a steering interrupt (the step is made again at once) or `result.Close()` ends the wait at once; the model is not called again after a cancel, a timeout or `Close`. `Timeout.PerStep` also covers the wait.
