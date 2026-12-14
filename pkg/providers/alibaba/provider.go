@@ -83,12 +83,14 @@ func New(cfg Config) *Provider {
 	videoClient := http.NewClient(http.Config{
 		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        videoBaseURL,
+		BaseURLField:   "videoBaseURL",
 		Headers:        headers,
 		HeadersFuncCtx: providerutils.FailingHeadersCtx(videoErr, headersFunc),
 	})
 	embeddingClient := http.NewClient(http.Config{
 		HTTPClient:     cfg.HTTPClient,
 		BaseURL:        embeddingBaseURL,
+		BaseURLField:   "embeddingBaseURL",
 		Headers:        headers,
 		HeadersFuncCtx: providerutils.FailingHeadersCtx(embeddingErr, headersFunc),
 	})

@@ -74,10 +74,11 @@ func New(cfg Config) *Provider {
 	// it (the raw value is kept: never a default host).
 	baseErr := providerutils.CheckBaseURLField("baseURL", cfg.BaseURL)
 	speechErr := providerutils.CheckBaseURLField("speechBaseURL", cfg.SpeechBaseURL)
-	newClient := func(baseURL string, urlErr error) *http.Client {
+	newClient := func(baseURL, baseURLField string, urlErr error) *http.Client {
 		return http.NewClient(http.Config{
-			HTTPClient: cfg.HTTPClient,
-			BaseURL:    baseURL,
+			HTTPClient:   cfg.HTTPClient,
+			BaseURL:      baseURL,
+			BaseURLField: baseURLField,
 			Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 				"Authorization": cfg.APIKey,
 				"Content-Type":  "application/json",
@@ -100,8 +101,8 @@ func New(cfg Config) *Provider {
 
 	return &Provider{
 		config:       cfg,
-		client:       newClient(baseURL, baseErr),
-		speechClient: newClient(speechBaseURL, speechErr),
+		client:       newClient(baseURL, "baseURL", baseErr),
+		speechClient: newClient(speechBaseURL, "speechBaseURL", speechErr),
 	}
 }
 
