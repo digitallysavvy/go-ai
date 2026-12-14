@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ func runIn(t *testing.T, dir string, env []string, name string, args ...string) 
 	t.Helper()
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
+	cmd.WaitDelay = 5 * time.Second
 	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
 	code := 0
@@ -209,5 +211,78 @@ func TestAreasTableCoversTheTree(t *testing.T) {
 	out, code := runIn(t, root, nil, "/bin/bash", "scripts/gate.sh", "areas-check")
 	if code != 0 {
 		t.Fatalf("%s", out)
+	}
+}
+
+func TestGateOwnershipFailsOnGitErrors(t *testing.T) {
+	dir, env := ownershipRepo(t)
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	stub := `#!/bin/sh
+case "$1 ${2:-}" in
+  "$GATE_FAIL_GIT") exit 17 ;;
+esac
+exec "$GATE_REAL_GIT" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env = append(env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GATE_REAL_GIT="+gitPath)
+	for _, tc := range []struct {
+		name, command, want string
+	}{
+		{"tracked paths", "ls-files -co", `"name":"areas","exit":1`},
+		{"changed paths", "diff --name-only", `"name":"ownership","exit":1`},
+		{"untracked paths", "ls-files -o", `"name":"ownership","exit":1`},
+		{"tree status", "status --porcelain", `"clean_tree":false`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, code := gateOwnership(t, dir, append(env, "GATE_FAIL_GIT="+tc.command), "core")
+			if code != 1 || !strings.Contains(out, tc.want) || !strings.Contains(out, `"result":"FAIL"`) {
+				t.Fatalf("git %s: exit %d, want 1 with %s and FAIL: %s", tc.command, code, tc.want, out)
+			}
+		})
+	}
+}
+
+func TestGateOwnershipStopsWatchdog(t *testing.T) {
+	dir, env := ownershipRepo(t)
+	sleepPath, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	pidFile := filepath.Join(bin, "watchdog-sleep.pid")
+	stub := `#!/bin/sh
+if [ "$1" = 12345 ]; then
+  printf "%s\n" "$$" > "$GATE_SLEEP_PID_FILE"
+fi
+exec "$GATE_REAL_SLEEP" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "sleep"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env = append(env,
+		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"GATE_REAL_SLEEP="+sleepPath,
+		"GATE_SLEEP_PID_FILE="+pidFile,
+		"GATE_TOTAL_TIMEOUT=12345s",
+	)
+	if out, code := gateOwnership(t, dir, env, "core"); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	pidFileContents, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(pidFileContents)))
+	if err != nil || pid < 1 {
+		t.Fatalf("invalid watchdog sleep PID %q", pidFileContents)
+	}
+	if _, code := runIn(t, dir, nil, "/bin/bash", "-c", `kill -0 "$1"`, "bash", strconv.Itoa(pid)); code != 1 {
+		t.Fatalf("watchdog sleep %d still running (kill -0 exit %d)", pid, code)
 	}
 }

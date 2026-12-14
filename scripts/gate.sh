@@ -125,7 +125,7 @@ area_of_paths() {
 
 # areas_check: the table is well formed and covers every tracked or new path.
 areas_check() {
-  local bad st=0 a
+  local bad files st=0
   bad="$(awk -F'\t' -v valid="$valid_areas" '
     BEGIN { m = split(valid, v, " "); for (i = 1; i <= m; i++) ok[v[i]] = 1 }
     /^#/ || NF == 0 { next }
@@ -134,13 +134,14 @@ areas_check() {
     ($1 in seen) { print "line " NR ": duplicate prefix " $1 }
     { seen[$1] = 1 }' "$areas_file")"
   if [ -n "$bad" ]; then echo "areas.tsv is malformed:"; echo "$bad"; st=1; fi
-  bad="$(git ls-files -co --exclude-standard | area_of_paths | awk -F'\t' '$2 == "-" { print $1 }')"
+  files="$(git ls-files -co --exclude-standard)" || { echo "areas: git ls-files failed" >&2; return 1; }
+  bad="$(printf "%s" "$files" | area_of_paths | awk -F'\t' '$2 == "-" { print $1 }')"
   if [ -n "$bad" ]; then
     echo "paths with no row in scripts/areas.tsv (add a row for each new directory):"
     echo "$bad" | head -n 50
     st=1
   fi
-  [ "$st" = 0 ] && echo "areas: every path has an area ($(git ls-files -co --exclude-standard | wc -l | tr -d ' ') paths)"
+  [ "$st" = 0 ] && echo "areas: every path has an area ($(printf "%s" "$files" | awk 'END { print NR }') paths)"
   return $st
 }
 
@@ -216,16 +217,29 @@ fi
 # ---- total time limit ----------------------------------------------------------
 total_s=$(( $(echo "${GATE_TOTAL_TIMEOUT:-4h}" | sed -e 's/h$/*3600/' -e 's/m$/*60/' -e 's/s$//') ))
 gate_pid=$$
+watchdog_pid=
+finish() {
+  local pid="${watchdog_pid:-$!}"
+  if [ -n "$pid" ]; then
+    kill "$pid" 2> /dev/null
+    wait "$pid" 2> /dev/null
+  fi
+  if [ -n "${lock:-}" ]; then release_lock; fi
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
+trap 'echo "gate: GATE_TOTAL_TIMEOUT passed, stopping" >&2; exit 124' USR1
+# The timer must not hold the gate output open after its caller exits.
 (
-  end=$(( $(date +%s) + total_s ))
-  while kill -0 "$gate_pid" 2> /dev/null; do
-    if [ "$(date +%s)" -ge "$end" ]; then echo "gate: GATE_TOTAL_TIMEOUT passed, stopping" >&2; kill -TERM "$gate_pid"; exit 0; fi
-    sleep 20
-  done
-) &
+  trap 'if [ -n "$!" ]; then kill "$!" 2> /dev/null; wait "$!" 2> /dev/null; fi; exit 0' TERM
+  sleep "$total_s" &
+  wait "$!" || exit 0
+  kill -USR1 "$gate_pid" 2> /dev/null
+) > /dev/null 2>&1 &
+watchdog_pid=$!
 
 # ---- inputs ------------------------------------------------------------------
-head_sha="$(git rev-parse HEAD)"
+head_sha="$(git rev-parse HEAD)" || exit 2
 base_sha="$(resolve_base HEAD)" || exit 2
 module="$(go list -m)"
 logdir="$root/.scratch/gate/$(date +%Y%m%d-%H%M%S)-$$"
@@ -265,14 +279,17 @@ skipped() { # <name> <why>
 }
 
 # ---- what changed --------------------------------------------------------------
-changed_files() { { git diff --name-only "$base_sha" --; git ls-files -o --exclude-standard; } | sort -u; }
+changed_files() {
+  { git diff --name-only "$base_sha" -- && git ls-files -o --exclude-standard; } | sort -u ||
+    { echo "gate: could not list changed files" >&2; return 1; }
+}
 
 # changed_packages: import paths of the module's packages holding a changed file
 # (a file in testdata or a table counts for the nearest package above it).
 # Prints ALL when go.mod or go.sum changed.
 changed_packages() {
   local files
-  files="$(changed_files)"
+  files="$(changed_files)" || return 1
   if printf '%s\n' "$files" | grep -q -x -E 'go\.(mod|sum)'; then echo ALL; return; fi
   go list -f '{{.Dir}} {{.ImportPath}}' ./... | GATE_FILES="$files" awk -v root="$root" '
     { dir[$1] = $2 }
@@ -336,9 +353,10 @@ appended_only_table() { # <path>: matches the two tables and only grew at the en
 
 ownership() {
   if [ -z "$area" ]; then echo "ownership: GATE_AREA not set, not checked"; return 0; fi
+  local f files cand allowed=""
+  files="$(changed_files)" || return 1
   if [ "$area" = integrator ]; then echo "ownership: integrator, every path is allowed"; return 0; fi
-  local f cand allowed=""
-  cand="$(changed_files | area_of_paths | awk -F'\t' -v a="$area" '$2 != a { print $1 }')"
+  cand="$(printf "%s\n" "$files" | area_of_paths | awk -F'\t' -v a="$area" '$2 != a { print $1 }')"
   out_of_area=""
   while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -385,14 +403,24 @@ final_report() {
       "$(printf '%s\n' "$changed" | grep -v '^$' | rel | json_list)" "$(printf '%s' "$out_of_area" | json_list)"
   }
 
-  dirty="$(git status --porcelain | wc -l | tr -d ' ')"
+  local dirty=unknown status
+  if status="$(git status --porcelain)"; then
+    dirty="$(printf "%s" "$status" | awk 'END { print NR }')"
+  else
+    echo "gate: git status failed" >&2
+    overall=1
+  fi
   if [ "$mode" = handback ]; then
     [ "$dirty" = 0 ] || overall=1
     echo "=== GATE HANDBACK (paste this block) ==="
     echo "commit: $head_sha"
     echo "base: $base_sha"
     echo "area: $area"
-    if [ "$dirty" = 0 ]; then echo "tree: clean (git status --porcelain is empty)"; else echo "tree: DIRTY ($dirty entries)"; git status --porcelain | head -n 20; fi
+    case "$dirty" in
+      0) echo "tree: clean (git status --porcelain is empty)" ;;
+      unknown) echo "tree: unknown (git status failed)" ;;
+      *) echo "tree: DIRTY ($dirty entries)"; printf "%s\n" "$status" | head -n 20 ;;
+    esac
     echo "go: $(go version)"
     echo "trimpath: ${GATE_TRIMPATH:-0}"
     awk -F'\t' '{ printf "step %-18s exit=%-4s %-7s last: %s\n", $1, $2, $3, $4 }' "$summary"
@@ -410,7 +438,7 @@ final_report() {
 changed=""
 affected=""
 if [ "$mode" != ownership ]; then
-  changed="$(changed_packages)"
+  changed="$(changed_packages)" || exit 2
 fi
 if [ "$changed" = ALL ]; then
   all_pkgs="$(go list ./...)"
@@ -448,7 +476,8 @@ else
   step golangci-lint golangci-lint run $(printf '%s\n' "$changed" | grep -v '^$' | rel)
 fi
 
-if changed_files | grep -q '^\.github/scripts/'; then
+infra_files="$(changed_files)" || exit 2
+if printf "%s\n" "$infra_files" | grep -q '^\.github/scripts/'; then
   step ci-scripts-vet go vet ./.github/scripts/...
   step ci-scripts-test go test -count=1 -timeout "${GATE_TEST_TIMEOUT:-20m}" ./.github/scripts/...
 fi
