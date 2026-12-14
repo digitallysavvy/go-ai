@@ -134,10 +134,10 @@ d564034733d2	packages/ai/src/generate-text/generate-text-steering.test.ts	genera
 6983c53af4b4	packages/ai/src/generate-text/generate-text-steering.test.ts	generateText experimental_steering > queue > should not deliver a queued message when the response finished with %s	missing			
 b303f2ab7bbb	packages/ai/src/generate-text/generate-text-steering.test.ts	generateText experimental_steering > queue > should not deliver a queued message after the run finished	missing			
 292e305133cc	packages/ai/src/generate-text/generate-text-steering.test.ts	generateText experimental_steering > should throw when the steering object is used by two runs at once	missing			
-d5005e0fb547	packages/ai/src/generate-text/generate-text.test.ts	abort signal handling > should reject when the abort signal fires during tool execution	missing			
-c4aa5cd45fe1	packages/ai/src/generate-text/generate-text.test.ts	abort signal handling > should reject before another model call when a tool completes after cancellation	missing			
-fba86b35c6d1	packages/ai/src/generate-text/generate-text.test.ts	toolCallConcurrency > should execute tool calls concurrently by default	missing			
-dd3c9631015b	packages/ai/src/generate-text/generate-text.test.ts	toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1	missing			
+d5005e0fb547	packages/ai/src/generate-text/generate-text.test.ts	abort signal handling > should reject when the abort signal fires during tool execution	covered	pkg/ai/r87c_gen_test.go:TestR87cgenAbortDuringToolExecution	cite	
+c4aa5cd45fe1	packages/ai/src/generate-text/generate-text.test.ts	abort signal handling > should reject before another model call when a tool completes after cancellation	covered	pkg/ai/r87c_gen_test.go:TestR87cgenCompletedToolAfterCancellation	cite	
+fba86b35c6d1	packages/ai/src/generate-text/generate-text.test.ts	toolCallConcurrency > should execute tool calls concurrently by default	covered	pkg/ai/tool_call_concurrency_test.go:TestGenerateText_DefaultToolExecutionStartsInModelOrder	cite	
+dd3c9631015b	packages/ai/src/generate-text/generate-text.test.ts	toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1	covered	pkg/ai/tool_call_concurrency_test.go:TestGenerateText_QueuedToolWaitsForPreviousTool	cite	
 ecdbc8f07dbf	packages/ai/src/generate-text/generate-text.test.ts	toolCallConcurrency > should reject invalid concurrency before calling the model	covered	pkg/ai/tool_call_concurrency_test.go:TestGenerateText_ToolCallConcurrency	title	
 5db5e3b642d5	packages/ai/src/generate-text/generate-text.test.ts	experimental_toolCallers > late-binds local caller tools and hides local-only callees	missing			
 9f334e546b7c	packages/ai/src/generate-text/generate-text.test.ts	experimental_toolCallers > does not execute local-only callees emitted as direct model calls	missing			
@@ -154,7 +154,7 @@ bf40ca1f334f	packages/ai/src/generate-text/generate-text.test.ts	generateText > 
 1767a307eb59	packages/ai/src/generate-text/generate-text.test.ts	generateText > result.content > should include custom parts in content	missing			
 16b6389fbf71	packages/ai/src/generate-text/generate-text.test.ts	generateText > result.content > should include reasoning-file in content and exclude from files	missing			
 75a84c9956c2	packages/ai/src/generate-text/generate-text.test.ts	generateText > result.text > should generate text	missing			
-9c4255028ae0	packages/ai/src/generate-text/generate-text.test.ts	generateText > result.reasoningText > should contain reasoning string from model response	missing			
+9c4255028ae0	packages/ai/src/generate-text/generate-text.test.ts	generateText > result.reasoningText > should contain reasoning string from model response	covered	pkg/ai/r87c_gen_test.go:TestR87cgenResultReasoningText	cite	
 e1625cb3266e	packages/ai/src/generate-text/generate-text.test.ts	generateText > result.warnings > should contain warnings from all steps	missing			
 5d7974132371	packages/ai/src/generate-text/generate-text.test.ts	generateText > result.warnings > should send warnings from all steps to onFinish	missing			
 d1d39239af15	packages/ai/src/generate-text/generate-text.test.ts	generateText > result.sources > should contain sources	missing			
@@ -309,7 +309,7 @@ a2d5f76a989f	packages/ai/src/generate-text/generate-text.test.ts	generateText > 
 7927e5d7fb23	packages/ai/src/generate-text/generate-text.test.ts	generateText > options.repairToolCall > should not execute a repaired tool when aborted during input validation	missing			
 727e50dda451	packages/ai/src/generate-text/generate-text.test.ts	generateText > options.repairToolCall > should support the deprecated experimental_repairToolCall option	missing			
 ecaaedc1fcae	packages/ai/src/generate-text/generate-text.test.ts	generateText > options.activeTools > should filter available tools to only the ones in activeTools	missing			
-a4df2f4772df	packages/ai/src/generate-text/generate-text.test.ts	generateText > options.toolOrder > should order available tools before sending them to the model	missing			
+a4df2f4772df	packages/ai/src/generate-text/generate-text.test.ts	generateText > options.toolOrder > should order available tools before sending them to the model	covered	pkg/ai/generate_prepare_tools_test.go:TestGenerateText_ToolOrderAppendsUnlistedAlphabetically	cite	
 dddc4ddc37a9	packages/ai/src/generate-text/generate-text.test.ts	generateText > tool callbacks > should invoke callbacks in the correct order with the step tool context	missing			
 d2e9097da766	packages/ai/src/generate-text/generate-text.test.ts	generateText > tools with custom schema > should contain tool calls	missing			
 d3a92b917306	packages/ai/src/generate-text/generate-text.test.ts	generateText > provider-executed tools > two provider-executed tool calls and results > should include provider-executed tool calls and results in the content	missing			
@@ -999,8 +999,8 @@ e8c73d8acb85	packages/ai/src/generate-text/stream-text.test.ts	streamText > resu
 f1bff0e9a414	packages/ai/src/generate-text/stream-text.test.ts	streamText > result.steps > should measure output timing from tool input deltas and tool calls	missing			
 995fc226a59a	packages/ai/src/generate-text/stream-text.test.ts	streamText > result.toolCalls > should resolve with tool calls	missing			
 a224fc72509c	packages/ai/src/generate-text/stream-text.test.ts	streamText > result.toolCalls > should resolve with tool calls from all steps	missing			
-7fad64d98d2c	packages/ai/src/generate-text/stream-text.test.ts	streamText > toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1	missing			
-fe944a20322a	packages/ai/src/generate-text/stream-text.test.ts	streamText > toolCallConcurrency > should reject invalid concurrency synchronously	missing			
+7fad64d98d2c	packages/ai/src/generate-text/stream-text.test.ts	streamText > toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1	covered	pkg/ai/r87c_stream_test.go:TestR87cstreamToolCallConcurrencyOne	cite	
+fe944a20322a	packages/ai/src/generate-text/stream-text.test.ts	streamText > toolCallConcurrency > should reject invalid concurrency synchronously	covered	pkg/ai/r73_stream_test.go:TestR73StreamInvalidToolCallConcurrency	cite	
 72f3eb72734c	packages/ai/src/generate-text/stream-text.test.ts	streamText > result.toolResults > should resolve with tool results	missing			
 320a15bee558	packages/ai/src/generate-text/stream-text.test.ts	streamText > result.toolResults > should resolve with tool results from all steps	missing			
 b7ef27d4eb44	packages/ai/src/generate-text/stream-text.test.ts	streamText > options.onStart > should send correct information with text prompt	missing			
@@ -1195,7 +1195,7 @@ a410883930d2	packages/ai/src/generate-text/stream-text.test.ts	streamText > opti
 5f4009f15ece	packages/ai/src/generate-text/stream-text.test.ts	streamText > options.experimental_toolCallers > announces local caller tools in a message while preserving the caller definition	missing			
 e1265d27f283	packages/ai/src/generate-text/stream-text.test.ts	streamText > options.experimental_toolCallers > adds provider caller options while preserving direct access	missing			
 5a20604a3ba3	packages/ai/src/generate-text/stream-text.test.ts	streamText > options.activeTools > should filter available tools to only the ones in activeTools	missing			
-0f1ce30378f6	packages/ai/src/generate-text/stream-text.test.ts	streamText > options.toolOrder > should order available tools before sending them to the model	missing			
+0f1ce30378f6	packages/ai/src/generate-text/stream-text.test.ts	streamText > options.toolOrder > should order available tools before sending them to the model	covered	pkg/ai/stream_prepare_tools_test.go:TestStreamText_ToolOrderAppendsUnlistedAlphabetically	cite	
 f30d26f9bc13	packages/ai/src/generate-text/stream-text.test.ts	streamText > ping forwarding > should forward ping chunks without enabling raw chunks	missing			
 b115ff3d688c	packages/ai/src/generate-text/stream-text.test.ts	streamText > ping forwarding > does not hold heartbeats behind buffered tool input during retries	missing			
 c9c087a627bd	packages/ai/src/generate-text/stream-text.test.ts	streamText > ping forwarding > delivers a heartbeat once while discarding failed-attempt tool input and content	missing			
@@ -1225,9 +1225,9 @@ ad0fa964000d	packages/ai/src/generate-text/stream-text.test.ts	streamText > abor
 95aadd88ce0e	packages/ai/src/generate-text/stream-text.test.ts	streamText > abort signal > abort in 2nd step > should reject result promises when aborting after a completed step	missing			
 ea14fc0ed911	packages/ai/src/generate-text/stream-text.test.ts	streamText > abort signal > abort in 2nd step > should only stream initial chunks in full stream	missing			
 e24c30034f57	packages/ai/src/generate-text/stream-text.test.ts	streamText > abort signal > abort in 2nd step > should sent an abort chunk in the ui message stream	missing			
-db1d091c41df	packages/ai/src/generate-text/stream-text.test.ts	streamText > abort signal > abort during tool execution > should not call onError for abort errors	missing			
-27681aaf68f7	packages/ai/src/generate-text/stream-text.test.ts	streamText > abort signal > abort during tool execution > should call onAbort when the abort signal is triggered during tool call	missing			
-ee7a7c3bd45a	packages/ai/src/generate-text/stream-text.test.ts	streamText > abort signal > abort during tool execution > should end full stream with abort part	missing			
+db1d091c41df	packages/ai/src/generate-text/stream-text.test.ts	streamText > abort signal > abort during tool execution > should not call onError for abort errors	covered	pkg/ai/r87c_streamb_test.go:TestR87cstreambAbortDuringToolNoOnError	cite	
+27681aaf68f7	packages/ai/src/generate-text/stream-text.test.ts	streamText > abort signal > abort during tool execution > should call onAbort when the abort signal is triggered during tool call	covered	pkg/ai/r87c_streamb_test.go:TestR87cstreambAbortDuringToolOnAbort	cite	
+ee7a7c3bd45a	packages/ai/src/generate-text/stream-text.test.ts	streamText > abort signal > abort during tool execution > should end full stream with abort part	covered	pkg/ai/r73_stream_test.go:TestR73StreamAbortDuringToolExecutionFullStream	cite	
 02f50b450f67	packages/ai/src/generate-text/stream-text.test.ts	streamText > context > should send context to tool execution	missing			
 291dd5b1ea7a	packages/ai/src/generate-text/stream-text.test.ts	streamText > context > should pass sandbox to tool execution	missing			
 42d9e77dacf1	packages/ai/src/generate-text/stream-text.test.ts	streamText > context > should pass runtimeContext to prepareStep	missing			
