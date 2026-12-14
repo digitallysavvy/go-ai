@@ -890,7 +890,7 @@ for _, step := range result.Steps {
 
 ## Concurrency and Parallel Tool Execution
 
-The Go AI SDK executes all tool calls of a step concurrently by default, as the TypeScript AI SDK does, and returns the results in the order the model generated the calls. Set `ToolCallConcurrency` on `ai.GenerateTextOptions`, `ai.StreamTextOptions`, `agent.AgentConfig` or `agent.AgentGenerateOptions` to run them concurrently with a bound:
+The Go AI SDK runs local tool calls within a step concurrently by default. Use this default for independent tools and synchronize access to shared state. Set the `*int` field `ToolCallConcurrency` on the generation, stream, or agent options to cap the number of local calls that can run at once.
 
 ```go
 concurrency := 2 // at most two tool calls run at once; 1 means sequential, in model order
@@ -903,7 +903,11 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 })
 ```
 
-The value must be at least `1`; otherwise the call returns an `*errors.InvalidArgumentError` for `toolCallConcurrency` before the model is called. Results stay in model order whatever the finishing order. Queued calls are not started after the context is cancelled or a tool execution fails. This option limits SDK-executed (local) tool calls only; provider-executed tools and provider-side parallel tool call settings are unaffected. Approved tool calls resumed from message history run in model order and follow the same default and limit. Because tool `Execute` functions can run at the same time, they must be safe for concurrent use; set `ToolCallConcurrency` to `1` for side-effecting tools that need model order. The legacy `agent.ToolLoopAgent` loop (`Execute`, `GenerateAgent`) follows the same default and bound.
+A nil value leaves concurrency unlimited. A value below `1` returns an `InvalidArgumentError` for `toolCallConcurrency`. The limit applies only to SDK-executed calls, including local calls resumed after approval.
+
+The SDK issues tool execution start notifications in model-call order. With concurrent execution, any tool may take the first action or finish first. Set `one := 1` and `ToolCallConcurrency: &one` to run calls one at a time in model order when their side effects depend on that order.
+
+`GenerateText` returns local tool results in model-call order, and `WorkflowAgent` writes the step's final local results in that order. `StreamText` can publish a local result while other calls are still running. Its step result list follows the step content, and ordinary step tool messages in `ResponseMessages` retain model-call order. Match results to calls using `ToolCallID` on results and `ID` on calls, especially when consuming stream events.
 
 You can also implement your own parallel execution patterns:
 

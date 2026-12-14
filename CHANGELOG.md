@@ -19,6 +19,10 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 
 ### Added
 
+- `ai.GenerateVideoWithMetadata` returns video metadata and the provider's
+  original base64 payload even when decoding fails. Access the video bytes
+  with `GeneratedVideoFile.Bytes()`.
+
 - Typed tools: `ai.NewTool[In, Out]`, `ai.MustNewTool`, `ai.NewStreamingTool`,
   `ai.MustNewStreamingTool` and `ai.WithToolSchema`. `execute` receives its
   input decoded into a Go type; the schema is `ai.SchemaFor[In]()`.
@@ -158,8 +162,9 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 
 - `agent.AgentConfig.OnStepEnd` and `OnStepFinish` are deprecated; use
   `OnStepEndEvent`.
-- Tools in a step run concurrently by default, as TS `Promise.all`. Set
-  `ToolCallConcurrency: 1` for sequential execution.
+- Local tools in a step run concurrently by default. Start notifications
+  follow model-call order. Match streamed results by `ToolCallID`, and
+  set `ToolCallConcurrency: &one` (`one := 1`) for dependent side effects.
 - Errors are returned as is, without Go-added prefixes; match them with
   `errors.As` / `errors.Is`.
 - `StreamTextResult.Text()` is the final step's text; `OnFinishEvent`

@@ -65,13 +65,9 @@ for a `stop` finish or a non-`tool-calls` finish with text.
 
 ### Tool call concurrency
 
-`ToolCallConcurrency` (on `WorkflowAgent`, `WorkflowGenerateOptions` and `WorkflowStreamOptions`)
-bounds how many tool calls run at once, both within a model step and when a run resumes after a tool
-approval. The per-call value overrides the agent's. Leave it `nil` to run them all concurrently, or set it to `1` to run them one at a time in model order, for
-example when the tools have side effects that must not overlap. A value below 1 returns an
-`InvalidArgumentError`. Results and stream events always follow model order, whatever order the calls
-finish in, and queued calls are not started once the context is cancelled. Tool execution callbacks can
-run concurrently, so guard shared state with a mutex.
+`ToolCallConcurrency` is a `*int` on `WorkflowAgent`, `WorkflowGenerateOptions` and `WorkflowStreamOptions`. It bounds local calls within a step and when resuming approvals. The per-call value overrides the agent's. Leave it nil for concurrent execution. For dependent side effects, point it at `1` to execute calls one at a time in model order. Values below `1` return an `InvalidArgumentError`.
+
+The SDK sends execution start notifications and writes final local results in model-call order. With concurrent execution, any tool may take the first action or finish first. Guard shared state with a mutex and match results to calls by `ToolCallID`.
 
 ```go
 one := 1

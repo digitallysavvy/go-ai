@@ -381,12 +381,16 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What changed:** the tool calls of one step run concurrently by default,
   as TS `Promise.all`, in `GenerateText`, `StreamText`, `ToolLoopAgent`
   (including the legacy `Execute` / `GenerateAgent` loop), approval resumes
-  and `WorkflowAgent`. v0.5 ran them one after another. Results stay in call
-  order.
+  and `WorkflowAgent`. v0.5 ran them one after another. SDK execution start
+  notifications follow model-call order, but with concurrency any tool may
+  take the first action or finish first. `GenerateText` returns local results
+  in model-call order. Match live results to their calls by `ToolCallID`.
+  See [StreamText tool results](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx#streamtext-live-tool-results).
 - **Am I affected?** Tool `Execute` functions or tool callbacks that share
   state without locking, or that depend on running in order.
-- **What to do:** guard shared state with a mutex, or run tools one at a
-  time:
+- **What to do:** Guard shared state with a mutex. For side effects that
+  depend on model-call order, set the `*int` concurrency option to point
+  to `1`.
 
   ```go
   one := 1
@@ -394,6 +398,13 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   _ = opts
   ```
 
+- **Kind:** silent behavior change
+
+### Tool names must be unique {#unique-tool-names}
+
+- **What changed:** Text generation, streaming, the tool loop, approval resumption and text batches reject duplicate tool names with `InvalidArgumentError` on `tools`. Names are case-sensitive. Empty names are skipped, and duplicate names are allowed when every tool with that name has type `provider`.
+- **Am I affected?** Code that assembles tools from multiple sources or replaces the tool set in `PrepareStep`.
+- **What to do:** Give each local tool a unique name and update any named `ToolChoice` that refers to it.
 - **Kind:** silent behavior change
 
 ### An unset ToolChoice reaches the model as auto {#tool-choice-auto}
@@ -462,12 +473,12 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 - **What changed:** in `GenerateText`, `StreamText` and the legacy
   `ToolLoopAgent` loop, a call the provider marks `ProviderExecuted` no
-  longer runs a local tool of the same name, as TS runs only calls without
-  `providerExecuted`. v0.5 ran the local tool too and added a second result.
-- **Am I affected?** A local tool with the same name as a provider tool (web
-  search, code execution).
-- **What to do:** give the local tool a name the provider's tools do not
-  use.
+  longer runs a local executor. A client call with a matching executor runs locally
+  even if the tool definition sets `ProviderExecuted`. A deferred tool with
+  no executor can use the definition's flag when the model omits its call flag.
+  Text batch results retain the model's call flag and leave execution to the caller.
+- **Am I affected?** Code that sets `ProviderExecuted` on a definition with a local executor, or processes tool calls from a batch.
+- **What to do:** Read the model call's execution flag when processing batch results. For custom model implementations, set `ProviderExecuted` on calls the provider handled.
 - **Kind:** silent behavior change
 
 ### Provider tool results stay in the assistant message {#provider-tool-results-assistant}
