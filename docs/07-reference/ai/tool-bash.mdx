@@ -14,8 +14,8 @@ The TypeScript export is `createBashTool`, stable since `ai@7.0.187`
 
 ## Security model
 
-- The tool never runs anything itself. `Options.Sandbox` is required; there is
-  no local or default fallback, so commands run only where you configured them.
+- Each execution requires a sandbox session in `ExperimentalSandbox`.
+  The command runs inside that session.
 - You own the sandbox and its isolation. The `local` harness sandbox has no
   isolation and is for development and tests only. Use an isolated sandbox such
   as `pkg/harness/sandbox/vercel` for untrusted model output.
@@ -38,14 +38,21 @@ import "github.com/digitallysavvy/go-ai/pkg/toolbash"
 func CreateBashTool(ctx context.Context, opts Options) (types.Tool, error)
 ```
 
-Validates the options before touching the sandbox, creates
-`WorkingDirectory` in the sandbox if set, and returns a tool named `bash`
-whose input is `{ "command": string }`. Invalid options return
+Validates the options and returns a tool named `bash` whose input is
+`{ "command": string }`. Each invocation creates the configured
+`WorkingDirectory` in its sandbox before starting the command. Invalid
+options or a missing or incompatible sandbox return
 `*errors.InvalidArgumentError` (`pkg/provider/errors`).
+
+Pass the session in `ToolExecutionOptions.ExperimentalSandbox` when calling
+`Execute` directly, and in `GenerateTextOptions.ExperimentalSandbox`,
+`StreamTextOptions.ExperimentalSandbox` or the tool-loop options when using
+the SDK to execute calls. For the harness, supply the session when creating
+the agent session. The tool description can include the current sandbox's
+description. You own the sandbox lifecycle.
 
 ```go
 type Options struct {
-    Sandbox          providerutils.SandboxSession // required
     WorkingDirectory string                       // absolute; created if needed
     MaxOutputLength  *int                         // characters per stream, default 30,000
     TimeoutMs        *int                         // per command, 1 to 2,147,483,647
@@ -60,7 +67,6 @@ type Output struct {
 
 | Option | Behavior |
 | --- | --- |
-| `Sandbox` | Session used for commands. You own its lifecycle. Tools that share a session share its files. |
 | `WorkingDirectory` | Every command starts here. Empty uses the sandbox's default directory. A relative path is rejected before the sandbox is touched. |
 | `MaxOutputLength` | Stdout and stderr are each cut to this many characters, followed by `\n[Output truncated: N characters omitted.]`. Must be positive. |
 | `TimeoutMs` | Restarts for every command. A command that exceeds it is killed and reported with exit code `124` plus the output captured so far. |
@@ -81,7 +87,6 @@ process, so a full output pipe cannot keep it blocked and a process whose
 ```go
 timeoutMs := 5_000
 bash, err := toolbash.CreateBashTool(ctx, toolbash.Options{
-    Sandbox:   session.Restricted(),
     TimeoutMs: &timeoutMs,
 })
 if err != nil {
@@ -89,9 +94,10 @@ if err != nil {
 }
 
 result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
-    Model:  model,
-    Tools:  []types.Tool{bash},
-    Prompt: "Read notes.txt and write a summary to summary.txt.",
+    Model:               model,
+    Tools:               []types.Tool{bash},
+    Prompt:              "Read notes.txt and write a summary to summary.txt.",
+    ExperimentalSandbox: session.Restricted(),
 })
 ```
 

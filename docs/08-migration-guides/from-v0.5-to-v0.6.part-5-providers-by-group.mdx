@@ -373,6 +373,13 @@ _ = opts
 - **What to do:** treat the error chunk as the end of the stream.
 - **Kind:** silent behavior change
 
+#### Direct streaming tool-call deltas can be rejected individually {#tool-call-tracker-deltas}
+
+- **What changed:** `StreamingToolCallTracker.ProcessDelta` applies a delta immediately and returns validation errors without consuming the rejected delta. `TrackDelta` retains buffering and emits a terminal error chunk on rejection. After `Flush`, the tracker retains finished call identifiers so it can ignore late labeled continuations.
+- **Am I affected?** Custom provider code using `streaming.ToolCallDelta` or the tracker directly.
+- **What to do:** Convert unkeyed `ToolCallDelta` literals to keyed literals. Set `TypePresent: true` when the wire value is a non-null string. Under if-present type validation, an explicitly empty type on a delta starting a new call with a nonblank name is rejected with `Expected 'function' type.`. Omitted and null types are accepted under that policy. Continuations and deltas whose explicitly blank name prevents them from starting a call skip this type check. Use `ProcessDelta` to handle a rejected delta and continue with the next, or `TrackDelta` for a provider stream that ends on rejection. Scope each tracker to a stream or logical tool-call session.
+- **Kind:** source and behavior change
+
 #### An unknown tool choice type fails like TS {#unknown-tool-choice-type}
 
 - **What changed:** v0.5 sent a `types.ToolChoice{Type: X}` whose type is not

@@ -30,6 +30,8 @@ go get github.com/digitallysavvy/go-ai@v0.6.0
 
 ## Highlights
 
+- `ai.GenerateVideoWithMetadata` preserves the provider's video metadata and original base64 even when decoding fails. Check `GeneratedVideoFile.Bytes()` before saving. [Video metadata](../docs/03-ai-sdk-core/38-video-generation.mdx#inspect-video-metadata-before-saving)
+
 - **Experimental steering.** `ai.NewSteering()` and the `ExperimentalSteering`
   option on `GenerateText`, `StreamText` and the agent let you inject messages
   into a running tool loop between steps. Injected messages are reported on
@@ -114,7 +116,7 @@ Also new:
 - `ai.StreamTextLowMemory`: a single-consumer `StreamText` with a bounded
   buffer and backpressure.
 - Tools in a step run concurrently by default, as in TS (see
-  [Behavior changes](#behavior-changes)). Set `ToolCallConcurrency: 1` for
+  [Behavior changes](#behavior-changes)). Set `ToolCallConcurrency: &one` (`one := 1`) for
   sequential execution.
 - Image prompt input for the Claude Code, Codex, OpenCode, Deep Agents, ACP
   and GitHub Copilot harness adapters.
@@ -339,6 +341,10 @@ and to the pages that hold the entries. Entries marked
 
 ### Behavior changes that can break callers
 
+- **Duplicate tool names are rejected.** The duplicate-name check exempts names shared only by tools of type `provider`. Text batches still require matching provider-facing definitions within and across requests, and reject mismatches on `requests`. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#unique-tool-names)
+- **Streaming tool-call deltas now distinguish a missing type from a supplied empty type.** Custom providers should use keyed `ToolCallDelta` literals. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#tool-call-tracker-deltas)
+- **MCP request timeouts return `*mcp.MCPClientError` wrapping `*mcp.TimeoutError`.** An agent or workflow sends the timeout to the model as a tool error. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-request-timeout-tool-error)
+
 #### Core text and streaming
 
 - **StreamTextResult.Text() is the final step's text** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#streamtext-text-final-step)
@@ -392,9 +398,9 @@ and to the pages that hold the entries. Entries marked
 - **StreamText with an Output merges the first text block's deltas until the parsed partial changes, and a delta without metadata repeats the block's latest provider metadata** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-output-text-deltas)
 - **The SmoothStream prefix error names the match and the buffer, as TS** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#smooth-stream-prefix-error)
 - **jsonparser.FixJSON repairs a partial array start such as `[-` to `[]`** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#fix-json-array-start)
-- **StreamText streams each tool result when its execution settles (completion order with parallel tools; a result that settled before a cancel is kept)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#streamtext-live-tool-results)
+- **StreamText streams each tool result when its execution settles (concurrent results can arrive out of model-call order)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#streamtext-live-tool-results)
 - **StreamText step `ToolResults` follow the step content order (streamed provider results before local ones)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#streamtext-tool-results-content-order)
-- **StreamText reports resumed approved tool results in completion order, as TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-resume-completion-order)
+- **StreamText can report resumed approved tool results as they become available** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-resume-completion-order)
 - **StreamText forwards the tool-call part before an approval failure and the step's parts through finish-step before a ToModelOutput failure, as TS does** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-failure-part-order)
 - **A SmoothStream chunk detector failure ends the StreamText run with the error instead of an error part, as TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#smooth-stream-detector-error-ends-run)
 - **StreamObject reports the provider stream's request body** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#streamobject-request-body)
@@ -1631,7 +1637,7 @@ also listed, with a link to their migration entry, under
   `GenerateText`, `StreamText`, `ToolLoopAgent` (including the legacy
   `Execute`/`GenerateAgent` loop), approval resumes and `WorkflowAgent`.
   Tool `Execute` functions and callbacks must be safe to run concurrently.
-  Results stay in call order. Set `ToolCallConcurrency: 1` to run them one
+  Use `ToolCallID` to match streamed results. Set `ToolCallConcurrency: &one` (`one := 1`) to run them one
   at a time.
 - **Errors are returned as is**, without Go-added prefixes such as
   "... failed at step N:", "generation failed:", "output parsing failed:" or

@@ -1170,7 +1170,7 @@ _ = opts
 
 ### StreamText streams each tool result when it settles {#streamtext-live-tool-results}
 
-- **What changed:** v0.5 ran a step's tool calls and then emitted every `ChunkTypeToolResult` in call order once the last call returned; a cancel during the tools dropped them all. v0.6 streams each executed call's result as soon as it settles (TS `executeToolsFromStream`), so with the default unlimited `ToolCallConcurrency` parallel results arrive in completion order, the step's `Content` and `ToolResults` follow that order, and a result that settled before a cancel is still streamed before the `abort` part. The tool message in `ResponseMessages` keeps call order. `ToolCallConcurrency: 1` keeps call order. WorkflowAgent keeps writing a step's results in call order after all its calls settled (TS `writeToolResults`). Each result is streamed after the user and telemetry tool-end notifications, as TS.
+- **What changed:** v0.5 waited for the last local call to return before emitting tool results in model-call order. v0.6 can emit a result while other calls are running, after that call's user and telemetry tool-end notifications. Concurrent result order can vary. The step's `Content` and `ToolResults` reflect the emitted results, and results already emitted remain visible if the call is cancelled. The step's tool message in `ResponseMessages` keeps model-call order. `WorkflowAgent` writes final local step results in call order after execution.
 - **Am I affected?** Code that reads `ChunkTypeToolResult` from `Stream()` / `OnChunk` / the UI stream, or `step.Content` / `step.ToolResults`, and assumes call order; tests that pin it.
 - **What to do:** Match results by `ToolCallID`, or set `ToolCallConcurrency: &one` (`one := 1`) for sequential execution in call order.
 - **Kind:** silent behavior change
@@ -1182,9 +1182,9 @@ _ = opts
 - **What to do:** Match results by `ToolCallID`.
 - **Kind:** silent behavior change
 
-### StreamText resumed approvals stream in completion order {#stream-resume-completion-order}
+### StreamText can emit resumed approval results as they become available {#stream-resume-completion-order}
 
-- **What changed:** v0.5 StreamText emitted the results of approved tools resumed from history, and built the tool message before the first step, in call order. v0.6 uses completion order, as TS streamText does (each result is enqueued when its execution settles). GenerateText keeps call order.
+- **What changed:** v0.5 StreamText emitted the results of approved tools resumed from history, and built the tool message before the first step, in call order. In v0.6, each local result can be enqueued as it becomes available. With concurrent calls, the streamed results and initial tool message can differ from model-call order. `GenerateText` keeps call order.
 - **Am I affected?** `StreamText` with `ToolApproval` continuations of several approved tools; code reading the leading `ChunkTypeToolResult` chunks or `ResponseMessages()[0]` by position.
 - **What to do:** No action unless you index results by position; match by `ToolCallID`, or set `ToolCallConcurrency: &one` for call order.
 - **Kind:** silent behavior change
