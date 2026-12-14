@@ -49,8 +49,13 @@ func (s *r111ts2Sandbox) Run(ctx context.Context, opts providerutils.SandboxProc
 // PATH. The TS tests shadow stat with an exported shell function; the guard
 // scripts now run in a fresh shell with an empty environment (env -i keeps only
 // PATH), which drops exported functions, so the shadow is a program on PATH.
-func r111ts2StatShim(body string) string {
-	return `d=$(mktemp -d) && printf '#!/bin/sh\n%s\n' ` + ShellQuote(body) + ` > "$d/stat" && chmod +x "$d/stat" && PATH="$d:$PATH" && export PATH; `
+func r111ts2StatShim(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return "export PATH=" + ShellQuote(dir) + `:"$PATH"; `
 }
 
 func r111ts2Dir(t *testing.T) string {
@@ -218,7 +223,7 @@ func TestR111ts2SandboxMissingCaseVariants(t *testing.T) {
 // shadowed by a function that always fails), and malformed I records.
 func TestR111ts2SandboxIdentityFailureAndMalformedRecords(t *testing.T) {
 	workDir := r111ts2Dir(t)
-	sb := &r111ts2Sandbox{prefix: r111ts2StatShim("exit 1")}
+	sb := &r111ts2Sandbox{prefix: r111ts2StatShim(t, "exit 1")}
 	if !r111ts2Check(t, sb, workDir, []string{"ordinary.txt"}, []string{"config.json"}) {
 		t.Fatal("identity inspection failure must require approval")
 	}
@@ -240,7 +245,7 @@ func TestR111ts2SandboxIdentityFailureAndMalformedRecords(t *testing.T) {
 func TestR111ts2SandboxStatWithoutIdentities(t *testing.T) {
 	workDir := r111ts2Dir(t)
 	r111ts2Write(t, workDir+"/.agents/skills/test/SKILL.md", "---\nname: test\n---\n")
-	sb := &r111ts2Sandbox{prefix: r111ts2StatShim(`if [ "$1" = "--help" ]; then printf '%s\n' 'Usage: stat [OPTION]... FILE...' '  -c FORMAT ...'; exit 0; fi; exit 2`)}
+	sb := &r111ts2Sandbox{prefix: r111ts2StatShim(t, `if [ "$1" = "--help" ]; then printf '%s\n' 'Usage: stat [OPTION]... FILE...' '  -c FORMAT ...'; exit 0; fi; exit 2`)}
 	entries := []string{".agents/skills", ".pi"}
 	if r111ts2Check(t, sb, workDir, []string{"notes.md"}, entries) {
 		t.Error("notes.md must not be protected")

@@ -1364,6 +1364,18 @@ func TestR115guardNoByNameWrites(t *testing.T) {
 			t.Errorf("%s: %s", name, problem)
 		}
 	}
+	for name, want := range map[string]string{
+		"write": "set -C\nexec 3>\"./$tmp\"",
+		"probe": "set -C\npin \"$probe_dir\"",
+	} {
+		lines := strings.Split(scripts[name], "\n")
+		for i, line := range lines {
+			lines[i] = strings.TrimSpace(line)
+		}
+		if !strings.Contains("\n"+strings.Join(lines, "\n"), "\n"+want) {
+			t.Errorf("%s: missing noclobber before %q", name, want)
+		}
+	}
 	// the scan sees what it must: planted commands in every shape the verifier
 	// of round 10 found it blind to
 	for _, plant := range []string{
@@ -1378,6 +1390,7 @@ func TestR115guardNoByNameWrites(t *testing.T) {
 		"x=$(rm -rf x)",
 		"true &&\trm -rf x",
 		"echo | tee y",
+		`fd3_retry chmod "$(printf 777)" /dev/fd/3`,
 		"rm -f -- \"./$probe_tmp\" /etc/passwd",
 		"rm -f -- \"./$probe_tmp\" > .fx/s",
 		"eval 'rm -rf x'",

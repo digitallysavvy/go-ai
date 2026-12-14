@@ -67,6 +67,8 @@ func r126scriptOf(command string) string {
 	return strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(q, "'"), "'"), `'\''`, "'")
 }
 
+const r126ModeSubstitution = `$(printf '%o' $(( snap_mode & 511 )))`
+
 // r126AllowedCommands are the whole commands (words joined by single spaces,
 // trailing output redirections removed, see r126redirects) that may create,
 // change or remove a file, or run other code, anywhere in a guard script. Every
@@ -77,7 +79,6 @@ var r126AllowedCommands = map[string]bool{
 	`rm -f -- "./$probe_tmp"`:       true,
 	`rm -rf -- "$probe_dir"`:        true,
 	`chmod 751 /dev/fd/3`:           true,
-	`chmod "$(..)" /dev/fd/3`:       true,
 	`mv -fT -- f l`:                 true,
 	`mv -fT -- "$tmp" "./$base"`:    true,
 	`mkdir d`:                       true,
@@ -87,6 +88,8 @@ var r126AllowedCommands = map[string]bool{
 	`ln -s f lf`:                    true,
 	`ln -s nothing ld`:              true,
 	`find "$1" -mindepth 1 -print0`: true,
+
+	`chmod "` + r126ModeSubstitution + `" /dev/fd/3`:   true,
 	`find "$resolved" -prune -type f -links +1 -print`: true,
 }
 
@@ -119,10 +122,10 @@ var r126prefixWords = map[string]bool{
 }
 
 // r126commands splits a script into its simple commands: separators outside
-// single quotes are ; & | ( ) { } ` newline; spaces and tabs separate words. A
-// command substitution $( ... ) is replaced in its command by $(..) and its
-// content is scanned as commands of its own. A single-quoted string is data,
-// except the body of a trap, which is scanned too (r126ScanScript).
+// single quotes are ; & | ( ) { } ` newline; spaces and tabs separate words. The
+// contents of command substitutions are scanned separately. Only the mode
+// substitution is kept verbatim in its containing command. A single-quoted
+// string is data, except the body of a trap (see r126ScanScript).
 func r126commands(script string) []string {
 	var cmds []string
 	var cur strings.Builder
@@ -182,7 +185,12 @@ func r126commands(script string) []string {
 		case c == '$' && i+1 < len(rs) && rs[i+1] == '(' && (i+2 >= len(rs) || rs[i+2] != '('):
 			end := matching(i + 1)
 			cmds = append(cmds, r126commands(string(rs[i+2:end]))...)
-			cur.WriteString("$(..)")
+			substitution := string(rs[i : end+1])
+			if substitution == r126ModeSubstitution {
+				cur.WriteString(substitution)
+			} else {
+				cur.WriteString("$(..)")
+			}
 			i = end
 		case c == '$' && i+2 < len(rs) && rs[i+1] == '(' && rs[i+2] == '(':
 			end := matching(i + 1)

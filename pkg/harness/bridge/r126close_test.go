@@ -39,6 +39,7 @@ func (c *r126countConn) Send(d []byte) error {
 // safe against a concurrent Close.)
 func TestR126ConnCloseIsCalledOncePerConnection(t *testing.T) {
 	snap := gosnap.Take()
+	var initial []*r126countConn
 	for i := 0; i < 100; i++ {
 		var mu sync.Mutex
 		var conns []*r126countConn
@@ -55,6 +56,7 @@ func TestR126ConnCloseIsCalledOncePerConnection(t *testing.T) {
 		mustOpen(t, ch)
 		mu.Lock()
 		first := conns[0]
+		initial = append(initial, first)
 		mu.Unlock()
 		var wg sync.WaitGroup
 		wg.Add(3)
@@ -75,6 +77,11 @@ func TestR126ConnCloseIsCalledOncePerConnection(t *testing.T) {
 		}
 	}
 	snap.Settled(t)
+	for i, c := range initial {
+		if got := c.closes.Load(); got != 1 {
+			t.Fatalf("iteration %d: initial connection was closed %d times, want 1", i, got)
+		}
+	}
 }
 
 // drop ends the reader as a network drop does, sharing the once of Close (the
