@@ -155,8 +155,8 @@ func TestR91toolsMCPRedirectDropsCredentialHeaders(t *testing.T) {
 			t.Errorf("%s reached the other origin", h)
 		}
 	}
-	if got.Get("X-Other") != "kept" {
-		t.Error("other headers must be kept")
+	if got.Get("X-Other") != "" {
+		t.Error("a header outside the safelist reached the other origin")
 	}
 }
 

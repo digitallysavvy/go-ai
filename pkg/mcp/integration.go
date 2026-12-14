@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -171,7 +172,7 @@ func (c *MCPToolConverter) buildTool(mcpTool MCPTool, toolSchema *MCPToolSchema,
 			if err != nil {
 				return nil, err
 			}
-			if outputSchema != nil && !result.IsError {
+			if outputSchema != nil && !result.isErrorResult() {
 				return extractMCPStructuredOutput(*result, outputSchema, mcpTool.Name)
 			}
 			return result, nil
@@ -366,11 +367,22 @@ func (c *MCPToolConverter) convertToModelOutput(result interface{}) types.ToolRe
 			ok = true
 		}
 	}
+	if ok && mcpResult.isErrorResult() {
+		// The decoder supplies a text block for structured-only results.
+		// Error output should use the original structured value instead.
+		if mcpResult.rawFields != nil && mcpResult.structuredContentPresent && mcpResult.rawFields["content"] == nil {
+			mcpResult.Content = nil
+			mcpResult.contentPresent = false
+		}
+		if output, handled := genericMCPContentBlocks(mcpResult); handled &&
+			(output.Type == types.ToolResultOutputErrorText || output.Type == types.ToolResultOutputErrorJSON) {
+			return output
+		}
+		return types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON}
+	}
 	if !ok {
-		// TS converts any object with a content array, not only a typed
-		// CallToolResult (for example a map from an application wrapper).
-		if blocks, isContent := genericMCPContentBlocks(result); isContent {
-			return types.ToolResultOutput{Type: types.ToolResultOutputContent, Content: blocks}
+		if output, handled := genericMCPContentBlocks(result); handled {
+			return output
 		}
 	}
 	if !ok || mcpResult.Content == nil {
@@ -404,44 +416,73 @@ func convertMCPContentToModelOutputBlock(part ToolResultContent) types.ToolResul
 	return types.TextContentBlock{Text: marshalMCPContentForModelOutput(part)}
 }
 
-// genericMCPContentBlocks mirrors the TS duck-typed check
-// `'content' in output && Array.isArray(output.content)` for values that are
-// not a typed CallToolResult: maps and structs (or pointers to them) whose
-// JSON form is an object with a "content" array. Each part is converted with
-// the same rules as typed content; unknown parts keep their JSON text.
-func genericMCPContentBlocks(result interface{}) ([]types.ToolResultContentBlock, bool) {
+// genericMCPContentBlocks converts JSON-shaped envelopes, including those
+// supplied as maps or structs. Success content and error envelopes have
+// different precedence rules for content, structuredContent and toolResult.
+func genericMCPContentBlocks(result interface{}) (types.ToolResultOutput, bool) {
 	rv := reflect.ValueOf(result)
 	for n := 0; rv.IsValid() && rv.Kind() == reflect.Pointer; n++ {
 		// A chain longer than maxPointerChain (type P *P) is not a result.
 		if rv.IsNil() || n >= maxPointerChain {
-			return nil, false
+			return types.ToolResultOutput{}, false
 		}
 		rv = rv.Elem()
 	}
 	if !rv.IsValid() || (rv.Kind() != reflect.Map && rv.Kind() != reflect.Struct) {
-		return nil, false
+		return types.ToolResultOutput{}, false
 	}
 	data, err := jsonstr.Marshal(result)
 	if err != nil {
-		return nil, false
+		return types.ToolResultOutput{}, false
 	}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(data, &top); err != nil {
-		return nil, false
+		return types.ToolResultOutput{}, false
 	}
 	var parts []json.RawMessage
-	rawContent, has := top["content"]
-	if !has || len(bytes.TrimSpace(rawContent)) == 0 || bytes.TrimSpace(rawContent)[0] != '[' {
-		return nil, false
+	rawContent := bytes.TrimSpace(top["content"])
+	isContent := len(rawContent) > 0 && rawContent[0] == '['
+	if isContent {
+		if err := json.Unmarshal(rawContent, &parts); err != nil {
+			return types.ToolResultOutput{}, false
+		}
 	}
-	if err := json.Unmarshal(rawContent, &parts); err != nil {
-		return nil, false
+	if string(top["isError"]) == "true" && (isContent || top["structuredContent"] != nil || top["toolResult"] != nil) {
+		return mcpErrorToModelOutput(parts, top), true
+	}
+	if !isContent {
+		return types.ToolResultOutput{}, false
 	}
 	blocks := make([]types.ToolResultContentBlock, 0, len(parts))
 	for _, raw := range parts {
 		blocks = append(blocks, convertGenericMCPContentPart(raw))
 	}
-	return blocks, true
+	return types.ToolResultOutput{Type: types.ToolResultOutputContent, Content: blocks}, true
+}
+
+func mcpErrorToModelOutput(parts []json.RawMessage, envelope map[string]json.RawMessage) types.ToolResultOutput {
+	if len(parts) > 0 {
+		lines := make([]string, 0, len(parts))
+		for _, raw := range parts {
+			var part map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &part); err != nil {
+				return types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON, Value: parts}
+			}
+			partType, _ := rawString(part, "type")
+			text, hasText := rawString(part, "text")
+			if partType != "text" || !hasText {
+				return types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON, Value: parts}
+			}
+			lines = append(lines, text)
+		}
+		return types.ToolResultOutput{Type: types.ToolResultOutputErrorText, Value: strings.Join(lines, "\n")}
+	}
+	for _, key := range []string{"structuredContent", "toolResult"} {
+		if raw := envelope[key]; raw != nil {
+			return types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON, Value: raw}
+		}
+	}
+	return types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON}
 }
 
 func convertGenericMCPContentPart(raw json.RawMessage) types.ToolResultContentBlock {

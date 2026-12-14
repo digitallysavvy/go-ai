@@ -353,11 +353,11 @@ func NoTimeoutDownloadOptions() DownloadOptions {
 	return opts
 }
 
-// NewDownloadClient builds a per-download HTTP client using opts.Transport. Every redirect hop is
-// validated with opts.URLValidator before it is requested, and all caller
-// headers except User-Agent are dropped when a redirect crosses origin (TS
-// fetchWithValidatedRedirects): providers authenticate with custom headers
-// too, and nothing else stops them from riding to a foreign host.
+// NewDownloadClient builds a per-download HTTP client using opts.Transport.
+// When set, opts.URLValidator checks each redirect before it is requested.
+// Once the chain crosses an origin, StripCrossOriginRequestHeaders keeps
+// Accept, Accept-Encoding, Accept-Language and User-Agent. Content-Type also
+// survives on hops that resend the request body.
 func NewDownloadClient(rawURL string, opts DownloadOptions) *http.Client {
 	timeout := opts.Timeout
 	if timeout < 0 {
@@ -389,15 +389,7 @@ func NewDownloadClient(rawURL string, opts DownloadOptions) *http.Client {
 		// http.Client re-copies the ORIGINAL request's headers onto every hop,
 		// so once any hop in the chain has left the original origin, headers
 		// must stay stripped for the rest of the chain (TS keeps a sticky flag).
-		if len(via) > 0 && redirectChainCrossedOrigin(req, via) {
-			userAgent := req.Header.Get("User-Agent")
-			for k := range req.Header {
-				delete(req.Header, k)
-			}
-			if userAgent != "" {
-				req.Header.Set("User-Agent", userAgent)
-			}
-		}
+		StripCrossOriginRequestHeaders(req, via)
 		return nil
 	}
 	return client
@@ -439,12 +431,16 @@ func fetchRedirectURL(req *http.Request, via []*http.Request) (*neturl.URL, bool
 // redirectChainCrossedOrigin reports whether req or any earlier hop has a
 // different origin from the first request in the chain.
 func redirectChainCrossedOrigin(req *http.Request, via []*http.Request) bool {
+	// An incomplete chain (a nil hop or URL) fails closed.
+	if req == nil || req.URL == nil || via[0] == nil || via[0].URL == nil {
+		return true
+	}
 	origin := via[0].URL
 	if !sameOrigin(req.URL, origin) {
 		return true
 	}
 	for _, hop := range via[1:] {
-		if !sameOrigin(hop.URL, origin) {
+		if hop == nil || hop.URL == nil || !sameOrigin(hop.URL, origin) {
 			return true
 		}
 	}
