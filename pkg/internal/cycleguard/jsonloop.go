@@ -39,9 +39,12 @@ func FindJSONLoop(v any) error {
 	if budget := fastScanBudget; jsonShaped(v, 0, &budget) {
 		return nil
 	}
+	return findJSONLoop(reflect.ValueOf(v))
+}
+
+func findJSONLoop(rv reflect.Value) error {
 	var w cycleWalk
 	w.path, w.json, w.bound = &w.pathv, true, int(stepBound.Load())
-	rv := reflect.ValueOf(v)
 	if !w.walk(rv) {
 		return nil
 	}
@@ -63,6 +66,48 @@ func CheckEncode(v any) error {
 		return nil
 	}
 	return FindJSONLoop(v)
+}
+
+// CheckRecoveringEncode combines the Go 1.27 loop check with a conservative
+// answer about whether the encoder can invoke caller methods. The same fast
+// scan answers both questions for ordinary JSON-shaped input. Go 1.26 needs
+// neither check: its encoder handles loops and does not inspect marshaler
+// errors internally.
+func CheckRecoveringEncode(v any) (mayCall bool, err error) {
+	if !jsontag.StdV2 || v == nil {
+		return false, nil
+	}
+	if budget := fastScanBudget; jsonShaped(v, 0, &budget) {
+		return false, nil
+	}
+	t := reflect.TypeOf(v)
+	if loopCapable(t) {
+		if err := findJSONLoop(reflect.ValueOf(v)); err != nil {
+			return false, err
+		}
+	}
+	return encodeTypeMayCall(t), nil
+}
+
+var encodeMethodsCache sync.Map // reflect.Type -> bool
+
+// OmissionEncodeMayCall is the method check for the omission encoder, which
+// applies its own cycle and size checks.
+func OmissionEncodeMayCall(v any) bool {
+	if !jsontag.StdV2 || v == nil {
+		return false
+	}
+	budget := fastScanBudget
+	return !jsonShaped(v, 0, &budget) && encodeTypeMayCall(reflect.TypeOf(v))
+}
+
+func encodeTypeMayCall(t reflect.Type) bool {
+	if v, ok := encodeMethodsCache.Load(t); ok {
+		return v.(bool)
+	}
+	r := loopCapableWalk(t, map[reflect.Type]bool{}, 0, true)
+	encodeMethodsCache.Store(t, r)
+	return r
 }
 
 // CheckDecode is the check for a decode target the caller supplied (the
@@ -100,14 +145,14 @@ func loopCapable(t reflect.Type) bool {
 	if v, ok := loopCapableCache.Load(t); ok {
 		return v.(bool)
 	}
-	r := loopCapableWalk(t, map[reflect.Type]bool{}, 0)
+	r := loopCapableWalk(t, map[reflect.Type]bool{}, 0, false)
 	loopCapableCache.Store(t, r)
 	return r
 }
 
 var loopCapableCache sync.Map // reflect.Type -> bool
 
-func loopCapableWalk(t reflect.Type, seen map[reflect.Type]bool, depth int) bool {
+func loopCapableWalk(t reflect.Type, seen map[reflect.Type]bool, depth int, methods bool) bool {
 	if depth > 40 {
 		return true
 	}
@@ -115,7 +160,13 @@ func loopCapableWalk(t reflect.Type, seen map[reflect.Type]bool, depth int) bool
 		return false
 	}
 	seen[t] = true
-	if t.Kind() != reflect.Interface && (t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType)) &&
+	if methods {
+		// A method set is a conservative signal that covers JSON, text,
+		// and omitzero methods, including pointer-receiver and v2 methods.
+		if t.NumMethod() != 0 || reflect.PointerTo(t).NumMethod() != 0 {
+			return true
+		}
+	} else if t.Kind() != reflect.Interface && (t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType)) &&
 		t.Kind() != reflect.Struct {
 		return false
 	}
@@ -123,22 +174,32 @@ func loopCapableWalk(t reflect.Type, seen map[reflect.Type]bool, depth int) bool
 	case reflect.Interface:
 		return true
 	case reflect.Pointer:
-		if t.Name() != "" || t.Elem().Kind() == reflect.Pointer {
+		if !methods && (t.Name() != "" || t.Elem().Kind() == reflect.Pointer) {
 			return true
 		}
-		return loopCapableWalk(t.Elem(), seen, depth+1)
+		return loopCapableWalk(t.Elem(), seen, depth+1, methods)
 	case reflect.Slice, reflect.Array:
-		return loopCapableWalk(t.Elem(), seen, depth+1)
+		return loopCapableWalk(t.Elem(), seen, depth+1, methods)
 	case reflect.Map:
-		return loopCapableWalk(t.Key(), seen, depth+1) || loopCapableWalk(t.Elem(), seen, depth+1)
+		return loopCapableWalk(t.Key(), seen, depth+1, methods) || loopCapableWalk(t.Elem(), seen, depth+1, methods)
 	case reflect.Struct:
+		if methods {
+			// Include fields the standard encoder may ignore: an embedded
+			// field can also be reached by the SDK omission encoder.
+			for i := 0; i < t.NumField(); i++ {
+				if loopCapableWalk(t.Field(i).Type, seen, depth+1, methods) {
+					return true
+				}
+			}
+			return false
+		}
 		// a marshaler held by value: the encoder calls a value-receiver
 		// method but descends into the fields for a pointer-receiver one
 		if t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType) {
 			return false
 		}
 		for _, idx := range jsonFields(t) {
-			if loopCapableWalk(t.FieldByIndex(idx).Type, seen, depth+1) {
+			if loopCapableWalk(t.FieldByIndex(idx).Type, seen, depth+1, methods) {
 				return true
 			}
 		}

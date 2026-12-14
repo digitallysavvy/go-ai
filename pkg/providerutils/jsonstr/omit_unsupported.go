@@ -33,7 +33,7 @@ import (
 // must not discard the other options. Tool results and tool inputs keep the
 // error: use StdMarshalRecovering there.
 func StdMarshalOmittingUnsupported(v interface{}) ([]byte, error) {
-	return recovering(marshalOmitting, v)
+	return recovering(marshalOmitting, v, cycleguard.OmissionEncodeMayCall(v))
 }
 
 // ErrSharedValueTooLarge is the error for a value whose JSON form repeats shared
