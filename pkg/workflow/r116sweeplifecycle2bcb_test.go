@@ -2,13 +2,16 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cbcell"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
 // Round 116 sweep-lifecycle2b: callback cells of the workflow transports (the
@@ -77,8 +80,42 @@ func TestR116Sweep2bWorkflowTransportCells(t *testing.T) {
 	cbcell.Parent(t, r116wcbTable, "TestR116Sweep2bWorkflowTransportCellChild")
 }
 
+var r116wcbUIErrorTable = cbcell.Table{
+	"ToUIMessageChunkOptions": {Zero: ToUIMessageChunkOptions{}, Run: func(t *testing.T, plug func(interface{})) string {
+		o := ToUIMessageChunkOptions{}
+		plug(&o)
+		chunk, ok := ToUIMessageChunkWithOptions(provider.StreamChunk{Type: provider.ChunkTypeError, Err: errors.New("model failed")}, o)
+		if !ok || chunk["type"] != "error" || chunk["errorText"] != "An error occurred." {
+			t.Errorf("expected a fallback error chunk, got %v (ok = %t)", chunk, ok)
+		}
+		return fmt.Sprint(chunk)
+	}},
+	"ModelCallToUIChunkTransformOptions": {Zero: ModelCallToUIChunkTransformOptions{}, Run: func(t *testing.T, plug func(interface{})) string {
+		o := ModelCallToUIChunkTransformOptions{}
+		plug(&o)
+		transform, err := CreateModelCallToUIChunkTransform(o)
+		if err != nil {
+			t.Errorf("create transform: %v", err)
+			return err.Error()
+		}
+		chunks := transform.Transform(provider.StreamChunk{Type: provider.ChunkTypeError, Err: errors.New("model failed")})
+		if len(chunks) != 1 || chunks[0]["type"] != "error" || chunks[0]["errorText"] != "An error occurred." {
+			t.Errorf("expected one fallback error chunk, got %v", chunks)
+		}
+		return fmt.Sprint(chunks)
+	}},
+}
+
+func TestR116Sweep2bWorkflowUIErrorCellChild(t *testing.T) { cbcell.Child(t, r116wcbUIErrorTable) }
+
+func TestR116Sweep2bWorkflowUIErrorCells(t *testing.T) {
+	cbcell.Parent(t, r116wcbUIErrorTable, "TestR116Sweep2bWorkflowUIErrorCellChild")
+}
+
 func TestR116Sweep2bWorkflowCallbackLint(t *testing.T) {
-	cbcell.Lint(t, ".", r116wcbTable, map[string]string{
+	table := maps.Clone(r116wcbTable)
+	maps.Copy(table, r116wcbUIErrorTable)
+	cbcell.Lint(t, ".", table, map[string]string{
 		"WorkflowAgent":            "TestR116Sweep2bWorkflowCallbackPanic (reflection)",
 		"WorkflowGenerateOptions":  "TestR116Sweep2bWorkflowCallbackPanic (reflection)",
 		"WorkflowStreamOptions":    "TestR116Sweep2bWorkflowCallbackPanic (reflection)",
