@@ -794,10 +794,9 @@ func statusOK(code int) bool {
 // removes only Authorization (undici also Proxy-Authorization and Cookie) and
 // forwards a vendor key header such as X-Api-Key to the other origin: the SDK
 // never does. Same-origin redirects are unchanged. The client's own
-// CheckRedirect still runs afterwards (net/http's 10-hop limit when it has
-// none), so it can only be stricter. The caller's client is not modified. Code
-// that sends a credentialed request with its own http.Client uses it the same
-// way.
+// CheckRedirect runs after the SDK strips headers and can modify the request.
+// When no hook is set, the SDK applies net/http's 10-hop limit. The caller's
+// client is unchanged.
 func WithFetchRedirects(client *http.Client) *http.Client {
 	cp := *client
 	next := client.CheckRedirect

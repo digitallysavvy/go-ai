@@ -27,8 +27,11 @@ func TestTransport2ProviderKeyHeadersStayOffTheRedirectTarget(t *testing.T) {
 	key := transport2ProviderFakeKey("sk-", "FAKEredirectkeybody")
 	var mu sync.Mutex
 	var foreign []string
+	var first http.Header
+	var firstRequests, redirectedRequests int
 	b := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
+		redirectedRequests++
 		for k, vs := range r.Header {
 			for _, v := range vs {
 				if strings.Contains(v, key) {
@@ -41,6 +44,12 @@ func TestTransport2ProviderKeyHeadersStayOffTheRedirectTarget(t *testing.T) {
 	}))
 	defer b.Close()
 	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		if firstRequests == 0 {
+			first = r.Header.Clone()
+		}
+		firstRequests++
+		mu.Unlock()
 		http.Redirect(w, r, b.URL+r.URL.Path, http.StatusTemporaryRedirect)
 	}))
 	defer a.Close()
@@ -54,21 +63,23 @@ func TestTransport2ProviderKeyHeadersStayOffTheRedirectTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := []struct {
-		name string
-		lm   func() (provider.LanguageModel, error)
+		name   string
+		header string
+		value  string
+		lm     func() (provider.LanguageModel, error)
 	}{
-		{"openai", func() (provider.LanguageModel, error) {
+		{"openai", "Authorization", "Bearer " + key, func() (provider.LanguageModel, error) {
 			return openai.New(openai.Config{BaseURL: a.URL + "/v1", APIKey: key}).ChatModel("gpt-x")
 		}},
-		{"anthropic", func() (provider.LanguageModel, error) {
+		{"anthropic", "X-Api-Key", key, func() (provider.LanguageModel, error) {
 			return anthropic.New(anthropic.Config{BaseURL: a.URL + "/v1", APIKey: key}).LanguageModel("claude-x")
 		}},
-		{"anthropic-aws", func() (provider.LanguageModel, error) { return aws.LanguageModel("claude-x") }},
-		{"azure", func() (provider.LanguageModel, error) { return az.ChatModel("dep") }},
-		{"deepseek", func() (provider.LanguageModel, error) {
+		{"anthropic-aws", "X-Api-Key", key, func() (provider.LanguageModel, error) { return aws.LanguageModel("claude-x") }},
+		{"azure", "Api-Key", key, func() (provider.LanguageModel, error) { return az.ChatModel("dep") }},
+		{"deepseek", "Authorization", "Bearer " + key, func() (provider.LanguageModel, error) {
 			return deepseek.New(deepseek.Config{BaseURL: a.URL, APIKey: key}).LanguageModel("deepseek-chat")
 		}},
-		{"minimax", func() (provider.LanguageModel, error) {
+		{"minimax", "Authorization", "Bearer " + key, func() (provider.LanguageModel, error) {
 			return minimax.New(minimax.Config{BaseURL: a.URL + "/v1", APIKey: key}).LanguageModel("MiniMax-M2")
 		}},
 	}
@@ -76,6 +87,8 @@ func TestTransport2ProviderKeyHeadersStayOffTheRedirectTarget(t *testing.T) {
 		t.Run(r.name, func(t *testing.T) {
 			mu.Lock()
 			foreign = nil
+			first = nil
+			firstRequests, redirectedRequests = 0, 0
 			mu.Unlock()
 			lm, err := r.lm()
 			if err != nil {
@@ -84,10 +97,14 @@ func TestTransport2ProviderKeyHeadersStayOffTheRedirectTarget(t *testing.T) {
 			_, gerr := lm.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
 			mu.Lock()
 			defer mu.Unlock()
+			if firstRequests == 0 || redirectedRequests == 0 {
+				t.Fatalf("first server received %d requests, redirect target received %d requests: %v", firstRequests, redirectedRequests, gerr)
+			}
+			if first.Get(r.header) != r.value {
+				t.Errorf("first request did not carry the expected credential in %s", r.header)
+			}
 			if len(foreign) > 0 {
 				t.Errorf("key reached the redirect target (another origin) in header(s) %v", foreign)
-			} else {
-				t.Logf("clean (err %v)", gerr)
 			}
 		})
 	}

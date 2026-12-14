@@ -27,7 +27,7 @@ func TestTransport2BaseURLWithoutHostFailsBeforeSending(t *testing.T) {
 		{"http://127.0.0.1:8080", "127.0.0.1:8080"},
 		{"http://[::1]:1234/v1", "[::1]:1234"},
 		{"http://dotless/v1", "dotless"},
-		{"https://bücher.example/v1", "b\u00fccher.example"},
+		{"https://bücher.example/v1", "bücher.example"},
 		{"https://user:pw@api.example.com/v1", "api.example.com"},
 		{"https://api.example.com/v1?x=1", "api.example.com"},
 		{"https://api.example.com/v1#frag", "api.example.com"},
@@ -76,7 +76,7 @@ func TestTransport2BaseURLWithoutHostFailsBeforeSending(t *testing.T) {
 			t.Errorf("%q: %v", a.base, err)
 			continue
 		}
-		if len(sentTo) != 1 || !strings.EqualFold(sentTo[0], a.wantHost) && !strings.Contains(a.base, "ü") {
+		if len(sentTo) != 1 || !strings.EqualFold(sentTo[0], a.wantHost) {
 			t.Errorf("%q: sent to %v, want host %q", a.base, sentTo, a.wantHost)
 		}
 	}

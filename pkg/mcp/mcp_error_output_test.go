@@ -1,0 +1,69 @@
+package mcp
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+)
+
+func TestMCPIsErrorModelOutput(t *testing.T) {
+	tools, err := CreateMCPTools([]MCPTool{{Name: "charge", InputSchema: map[string]any{"type": "object"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, raw string
+		want      string
+	}{
+		{"single text", `{"content":[{"type":"text","text":"Card declined"}],"isError":true}`, `{"type":"error-text","value":"Card declined"}`},
+		{"ordered text including empty text", `{"content":[{"type":"text","text":""},{"type":"text","text":"Payment failed"},{"type":"text","text":"Card declined"}],"isError":true}`, `{"type":"error-text","value":"\nPayment failed\nCard declined"}`},
+		{"mixed content takes precedence", `{"content":[{"type":"text","text":"Render failed"},{"type":"image","data":"aGVsbG8=","mimeType":"image/png","extra":true}],"structuredContent":{"code":"FAIL"},"isError":true}`, `{"type":"error-json","value":[{"type":"text","text":"Render failed"},{"type":"image","data":"aGVsbG8=","mimeType":"image/png","extra":true}]}`},
+		{"empty content with structured value", `{"content":[],"structuredContent":{"code":"FAIL"},"isError":true}`, `{"type":"error-json","value":{"code":"FAIL"}}`},
+		{"empty content without structured value", `{"content":[],"isError":true}`, `{"type":"error-json","value":null}`},
+		{"structured value without content", `{"structuredContent":{"code":"FAIL"},"isError":true}`, `{"type":"error-json","value":{"code":"FAIL"}}`},
+		{"legacy toolResult", `{"toolResult":{"message":"Legacy failure"},"isError":true}`, `{"type":"error-json","value":{"message":"Legacy failure"}}`},
+		{"legacy toolResult with non-array content", `{"toolResult":"Legacy failure","content":"old shape","isError":true}`, `{"type":"error-json","value":"Legacy failure"}`},
+		{"false isError", `{"content":[{"type":"text","text":"Approved"}],"isError":false}`, `{"type":"content","value":[{"type":"text","text":"Approved"}]}`},
+	}
+	check := func(t *testing.T, input any, wantJSON string) {
+		t.Helper()
+		output, err := tools[0].ToModelOutput(t.Context(), types.ToModelOutputOptions{Output: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire, err := json.Marshal(output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got, want any
+		if err := json.Unmarshal(wire, &got); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(wantJSON), &want); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("model output = %s, want %s", wire, wantJSON)
+		}
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var typed CallToolResult
+			if err := json.Unmarshal([]byte(tc.raw), &typed); err != nil {
+				t.Fatal(err)
+			}
+			var generic map[string]any
+			if err := json.Unmarshal([]byte(tc.raw), &generic); err != nil {
+				t.Fatal(err)
+			}
+			t.Run("value", func(t *testing.T) { check(t, typed, tc.want) })
+			t.Run("pointer", func(t *testing.T) { check(t, &typed, tc.want) })
+			t.Run("map", func(t *testing.T) { check(t, generic, tc.want) })
+		})
+	}
+	t.Run("domain value", func(t *testing.T) {
+		check(t, map[string]any{"isError": true, "code": 42}, `{"type":"json","value":{"isError":true,"code":42}}`)
+	})
+}

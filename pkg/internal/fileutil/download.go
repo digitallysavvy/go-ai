@@ -353,11 +353,11 @@ func NoTimeoutDownloadOptions() DownloadOptions {
 	return opts
 }
 
-// NewDownloadClient builds a per-download HTTP client using opts.Transport. Every redirect hop is
-// validated with opts.URLValidator before it is requested, and all caller
-// headers except User-Agent are dropped when a redirect crosses origin (TS
-// fetchWithValidatedRedirects): providers authenticate with custom headers
-// too, and nothing else stops them from riding to a foreign host.
+// NewDownloadClient builds a per-download HTTP client using opts.Transport.
+// When set, opts.URLValidator checks each redirect before it is requested.
+// Once the chain crosses an origin, StripCrossOriginRequestHeaders keeps
+// Accept, Accept-Encoding, Accept-Language and User-Agent. Content-Type also
+// survives on hops that resend the request body.
 func NewDownloadClient(rawURL string, opts DownloadOptions) *http.Client {
 	timeout := opts.Timeout
 	if timeout < 0 {
