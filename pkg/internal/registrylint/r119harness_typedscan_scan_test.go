@@ -106,9 +106,11 @@ type r119hsChecked struct {
 }
 
 var (
-	r119hsOnce sync.Once
-	r119hsHits []r119hsHit
-	r119hsErr  error
+	r119hsOnce        sync.Once
+	r119hsHits        []r119hsHit
+	r119hsLoadOnce    sync.Once
+	r119hsCheckedPkgs []*r119hsChecked
+	r119hsLoadErr     error
 )
 
 // r119hsAreas: round 120 widened the scan from the harness side (harness,
@@ -133,13 +135,24 @@ func r119hsArea(path string) bool {
 	return false
 }
 
-func r119hsList(root string) ([]r119hsPkg, error) {
-	args := []string{"list", "-export", "-deps", "-json"}
+func r119hsList(repo *rlModule) ([]r119hsPkg, error) {
+	args := []string{"list", "-export", "-deps", "-json", "./cmd/..."}
 	for _, a := range r119hsAreas {
 		args = append(args, "./pkg/"+a+"/...")
 	}
+	// Promotion can originate in any package that defines a wrapper. The
+	// existing AST index finds its candidate directories across source files.
+	var paths []string
+	for dir := range repo.embeddingDirs {
+		if !r119hsArea("github.com/digitallysavvy/go-ai/" + dir) {
+			// A directory with only non-host files matches no packages.
+			paths = append(paths, "./"+dir+"/...")
+		}
+	}
+	sort.Strings(paths)
+	args = append(args, paths...)
 	cmd := exec.Command("go", args...)
-	cmd.Dir = root
+	cmd.Dir = repo.root
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -205,8 +218,8 @@ func r119hsGoGuard(fn *types.Func) []int {
 	return nil
 }
 
-func r119hsScanAll(root string) ([]r119hsHit, error) {
-	list, err := r119hsList(root)
+func r119hsLoad(repo *rlModule) ([]*r119hsChecked, error) {
+	list, err := r119hsList(repo)
 	if err != nil {
 		return nil, err
 	}
@@ -240,22 +253,47 @@ func r119hsScanAll(root string) ([]r119hsHit, error) {
 			c.files = append(c.files, af)
 			c.names = append(c.names, full)
 		}
-		c.info = &types.Info{
-			Types:      map[ast.Expr]types.TypeAndValue{},
-			Defs:       map[*ast.Ident]types.Object{},
-			Uses:       map[*ast.Ident]types.Object{},
-			Selections: map[*ast.SelectorExpr]*types.Selection{},
+		if err := r119hsCheck(c, imp); err != nil {
+			return nil, err
 		}
-		var terrs []error
-		conf := types.Config{Importer: imp, Error: func(e error) { terrs = append(terrs, e) }, FakeImportC: true}
-		tp, _ := conf.Check(p.ImportPath, fset, c.files, c.info)
-		if len(terrs) > 0 {
-			return nil, fmt.Errorf("type-check %s: %v (and %d more)", p.ImportPath, terrs[0], len(terrs)-1)
-		}
-		c.tpkg = tp
-		imp.checked[p.ImportPath] = tp
 		checked = append(checked, c)
 	}
+	return checked, nil
+}
+
+func r119hsCheck(c *r119hsChecked, imp *r119hsImporter) error {
+	c.info = &types.Info{
+		Types:      map[ast.Expr]types.TypeAndValue{},
+		Defs:       map[*ast.Ident]types.Object{},
+		Uses:       map[*ast.Ident]types.Object{},
+		Selections: map[*ast.SelectorExpr]*types.Selection{},
+	}
+	var terrs []error
+	conf := types.Config{Importer: imp, Error: func(e error) { terrs = append(terrs, e) }, FakeImportC: true}
+	tp, err := conf.Check(c.path, c.fset, c.files, c.info)
+	if len(terrs) > 0 {
+		return fmt.Errorf("type-check %s: %v (and %d more)", c.path, terrs[0], len(terrs)-1)
+	}
+	if err != nil {
+		return fmt.Errorf("type-check %s: %w", c.path, err)
+	}
+	c.tpkg = tp
+	imp.checked[c.path] = tp
+	return nil
+}
+
+func r119hsPackagesOnce(t *testing.T) []*r119hsChecked {
+	t.Helper()
+	r119hsLoadOnce.Do(func() {
+		r119hsCheckedPkgs, r119hsLoadErr = r119hsLoad(rlRepo(t))
+	})
+	if r119hsLoadErr != nil {
+		t.Fatalf("registrylint typed scan: %v", r119hsLoadErr)
+	}
+	return r119hsCheckedPkgs
+}
+
+func r119hsScanAll(root string, checked []*r119hsChecked) []r119hsHit {
 	s := &r119hsScan{root: root, decls: map[types.Object]*r119hsDecl{}}
 	for _, c := range checked {
 		for _, f := range c.files {
@@ -273,7 +311,7 @@ func r119hsScanAll(root string) ([]r119hsHit, error) {
 			s.pkgs = append(s.pkgs, c)
 		}
 	}
-	return s.run(), nil
+	return s.run()
 }
 
 type r119hsScan struct {
@@ -890,12 +928,10 @@ func r119hsIsFmtLiteral(e ast.Expr) bool {
 // r119hsHitsOnce scans once per test binary.
 func r119hsHitsOnce(t *testing.T) []r119hsHit {
 	t.Helper()
+	packages := r119hsPackagesOnce(t)
 	r119hsOnce.Do(func() {
-		r119hsHits, r119hsErr = r119hsScanAll(rlRepo(t).root)
+		r119hsHits = r119hsScanAll(rlRepo(t).root, packages)
 	})
-	if r119hsErr != nil {
-		t.Fatalf("caller sweep scan: %v", r119hsErr)
-	}
 	return r119hsHits
 }
 

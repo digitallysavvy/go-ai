@@ -5,8 +5,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -74,7 +74,7 @@ func TestGuardLaunchRegistry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	scanGuardPromotions(repo, got)
+	scanGuardPromotions(root, r119hsPackagesOnce(t), got)
 	for _, problem := range guardLaunchProblems(got, guardLaunchSites) {
 		t.Error(problem)
 	}
@@ -220,34 +220,34 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 
 // A wrapper must opt in directly so that its ordinary method overrides
 // cannot silently coexist with an inherited guard capability.
-func scanGuardPromotions(repo *rlModule, got map[guardLaunchKey]int) {
-	for _, ty := range repo.types {
-		if ty.kind != "struct" || len(ty.embeds) == 0 || ty.methods["RunGuardCommand"] {
-			continue
+func scanGuardPromotions(root string, packages []*r119hsChecked, got map[guardLaunchKey]int) {
+	for _, pkg := range packages {
+		scope := pkg.tpkg.Scope()
+		for _, name := range scope.Names() {
+			obj, ok := scope.Lookup(name).(*types.TypeName)
+			if !ok {
+				continue
+			}
+			base := types.Unalias(obj.Type())
+			if _, named := base.(*types.Named); obj.IsAlias() && named {
+				// The aliased named type declares its own wrapper, if any.
+				continue
+			}
+			if _, ok := base.Underlying().(*types.Struct); !ok {
+				continue
+			}
+			method := types.NewMethodSet(types.NewPointer(base)).Lookup(nil, "RunGuardCommand")
+			if method == nil || len(method.Index()) <= 1 {
+				continue
+			}
+			source := pkg.fset.Position(obj.Pos()).Filename
+			rel, err := filepath.Rel(root, source)
+			if err != nil {
+				rel = source
+			}
+			got[guardLaunchKey{filepath.ToSlash(rel) + ":" + name, "promoted adapter"}]++
 		}
-		if hasGuardCapability(repo, ty, map[string]bool{}) {
-			got[guardLaunchKey{ty.file + ":" + ty.name, "promoted adapter"}]++
-		}
 	}
-}
-
-func hasGuardCapability(repo *rlModule, ty *rlType, seen map[string]bool) bool {
-	if ty == nil || seen[ty.key] {
-		return false
-	}
-	seen[ty.key] = true
-	if ty.methods["RunGuardCommand"] {
-		return true
-	}
-	if ty.alias != nil {
-		return hasGuardCapability(repo, repo.types[ty.alias.dir+"."+ty.alias.name], seen)
-	}
-	for _, field := range ty.embeds {
-		if hasGuardCapability(repo, repo.types[field.dir+"."+field.name], seen) {
-			return true
-		}
-	}
-	return false
 }
 
 func ordinaryGuardMethod(name string) bool {
@@ -425,59 +425,63 @@ func TestGuardLaunchRegistryEmptyProtectionWrite(t *testing.T) {
 
 func TestGuardLaunchRegistryPromotedAdapter(t *testing.T) {
 	root := t.TempDir()
-	for name, src := range map[string]string{
-		"go.mod": "module fixture",
-		"pkg/adapter/session.go": `package adapter
+	fset := token.NewFileSet()
+	imp := &r119hsImporter{checked: map[string]*types.Package{}}
+	var packages []*r119hsChecked
+	for _, fixture := range []struct{ pkg, file, src string }{
+		{"fixture/pkg/adapter", "pkg/adapter/session.go", `package adapter
 type Session struct{}
 func (*Session) Run() {}
 func (*Session) RunGuardCommand() {}
-`,
-		"pkg/aliases/session.go": `package aliases
+`},
+		{"fixture/pkg/aliases", "pkg/aliases/session.go", `package aliases
 import base "fixture/pkg/adapter"
 type One = base.Session
 type Two = One
 type Uncapable struct{}
 type Ordinary = Uncapable
-`,
-		"pkg/wrapper/session.go": `package wrapper
+`},
+		{"fixture/pkg/wrapper", "pkg/wrapper/session.go", `package wrapper
 import base "fixture/pkg/adapter"
 import alias "fixture/pkg/aliases"
 type Gated struct { *base.Session }
 func (*Gated) Run() {}
 
-type Local = alias.Two
+type Local = (alias.Two)
 type ThroughAlias struct { *Local }
 func (*ThroughAlias) Run() {}
+
+type S struct{}
+type Alias = S
+func (*Alias) RunGuardCommand() {}
+type ThroughReceiverAlias struct { *S }
+func (*ThroughReceiverAlias) Run() {}
+
 type OrdinaryAlias struct { *alias.Ordinary }
 func (*OrdinaryAlias) Run() {}
 
 type Explicit struct { *base.Session }
 func (*Explicit) Run() {}
 func (*Explicit) RunGuardCommand() {}
-
-type Uncapable struct{}
-func (*Uncapable) Run() {}
-type Ordinary struct { *Uncapable }
-func (*Ordinary) Run() {}
-`,
+`},
 	} {
-		path := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		file := filepath.Join(root, fixture.file)
+		parsed, err := parser.ParseFile(fset, file, fixture.src, parser.SkipObjectResolution)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		pkg := &r119hsChecked{path: fixture.pkg, fset: fset, files: []*ast.File{parsed}}
+		if err := r119hsCheck(pkg, imp); err != nil {
 			t.Fatal(err)
 		}
-	}
-	module, err := rlScan(root)
-	if err != nil {
-		t.Fatal(err)
+		packages = append(packages, pkg)
 	}
 	got := map[guardLaunchKey]int{}
-	scanGuardPromotions(module, got)
+	scanGuardPromotions(root, packages, got)
 	want := map[guardLaunchKey]int{
-		{"pkg/wrapper/session.go:Gated", "promoted adapter"}:        1,
-		{"pkg/wrapper/session.go:ThroughAlias", "promoted adapter"}: 1,
+		{"pkg/wrapper/session.go:Gated", "promoted adapter"}:                1,
+		{"pkg/wrapper/session.go:ThroughAlias", "promoted adapter"}:         1,
+		{"pkg/wrapper/session.go:ThroughReceiverAlias", "promoted adapter"}: 1,
 	}
 	for _, problem := range guardLaunchProblems(got, want) {
 		t.Error(problem)

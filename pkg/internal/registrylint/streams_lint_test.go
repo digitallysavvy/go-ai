@@ -58,7 +58,6 @@ type rlType struct {
 	kind    string // "struct", "interface" or "other"
 	methods map[string]bool
 	embeds  []rlEmbed
-	alias   *rlEmbed
 }
 
 type rlEmbed struct{ dir, name string }
@@ -72,11 +71,12 @@ type rlFunc struct {
 }
 
 type rlModule struct {
-	root      string
-	types     map[string]*rlType
-	funcs     []rlFunc
-	dirs      map[string]bool     // directories holding production files
-	testFuncs map[string][]string // test function name -> files declaring it
+	root          string
+	types         map[string]*rlType
+	funcs         []rlFunc
+	dirs          map[string]bool     // directories holding production files
+	testFuncs     map[string][]string // test function name -> files declaring it
+	embeddingDirs map[string]bool     // directories with named structs containing embedded fields
 }
 
 var (
@@ -120,10 +120,11 @@ func rlRepo(t *testing.T) *rlModule {
 // function names of every _test.go file under root/pkg.
 func rlScan(root string) (*rlModule, error) {
 	m := &rlModule{
-		root:      root,
-		types:     map[string]*rlType{},
-		dirs:      map[string]bool{},
-		testFuncs: map[string][]string{},
+		root:          root,
+		types:         map[string]*rlType{},
+		dirs:          map[string]bool{},
+		testFuncs:     map[string][]string{},
+		embeddingDirs: map[string]bool{},
 	}
 	modPath, err := rlModulePath(root)
 	if err != nil {
@@ -186,6 +187,7 @@ func rlScan(root string) (*rlModule, error) {
 						ty.kind = "struct"
 						for _, fld := range x.Fields.List {
 							if len(fld.Names) == 0 {
+								m.embeddingDirs[dir] = true
 								if e, ok := rlEmbedOf(fld.Type, dir, imports); ok {
 									ty.embeds = append(ty.embeds, e)
 								}
@@ -203,11 +205,6 @@ func rlScan(root string) (*rlModule, error) {
 							for _, n := range fld.Names {
 								ty.methods[n.Name] = true
 							}
-						}
-					}
-					if ts.Assign.IsValid() {
-						if target, ok := rlEmbedOf(ts.Type, dir, imports); ok {
-							ty.alias = &target
 						}
 					}
 					m.types[ty.key] = ty
