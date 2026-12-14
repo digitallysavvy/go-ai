@@ -267,11 +267,19 @@ func scanBashSessionBoundaries(body *ast.BlockStmt, imports map[string]string, g
 		if !ok {
 			return true
 		}
-		params := callback.Type.Params.List
-		if len(params) != 2 || len(params[1].Names) != 1 {
+		wantParams := 2
+		if name.Name == "Execute" {
+			wantParams = 3
+		}
+		params := callback.Type.Params
+		if params.NumFields() != wantParams {
 			return false
 		}
-		options := params[1].Names[0].Name
+		names := params.List[len(params.List)-1].Names
+		if len(names) == 0 || names[len(names)-1].Name == "_" {
+			return false
+		}
+		options := names[len(names)-1].Name
 		for _, stmt := range callback.Body.List {
 			if branch, ok := stmt.(*ast.IfStmt); ok {
 				stmt = branch.Init
@@ -465,6 +473,7 @@ func guardLaunchQualifier(sel *ast.SelectorExpr, imports map[string]string) stri
 }
 
 func TestGuardLaunchRegistryPlants(t *testing.T) {
+	const bashSessionAssertion = "sandbox, ok := opts.ExperimentalSandbox.(pu.SandboxSession)"
 	for _, tc := range []struct{ name, file, source, kind string }{
 		{"new adapter", "pkg/new/session.go", "func (s S) RunGuardCommand(c C, text string) (R, error) { return R{}, nil }", "adapter"},
 		{"adapter delegating to ordinary run", "pkg/new/session.go", "func (s S) RunGuardCommand(c C, text string) (R, error) { return s.delegate.Run(c, text) }", "ordinary sandbox bypass"},
@@ -491,6 +500,39 @@ func TestGuardLaunchRegistryPlants(t *testing.T) {
 				}
 			}
 			t.Errorf("no unregistered %s reference in %v", tc.kind, got)
+		})
+	}
+
+	for _, tc := range []struct {
+		name, field, signature, body string
+		want                         int
+	}{
+		{"description", "DescriptionFunc", "(_ C, opts D) string", "if " + bashSessionAssertion + "; ok { return sandbox.Description() }; return \"\"", 1},
+		{"execution", "Execute", "(ctx C, input I, opts E) (any, error)", bashSessionAssertion + "; return sandbox, nil", 1},
+		{"grouped description", "DescriptionFunc", "(_, opts D) string", "if " + bashSessionAssertion + "; ok { return sandbox.Description() }; return \"\"", 1},
+		{"grouped execution leading parameters", "Execute", "(ctx, input C, opts E) (any, error)", bashSessionAssertion + "; return sandbox, nil", 1},
+		{"grouped execution trailing parameters", "Execute", "(ctx C, input, opts E) (any, error)", bashSessionAssertion + "; return sandbox, nil", 1},
+		{"execution wrong receiver", "Execute", "(ctx C, input, opts E) (any, error)", "sandbox, ok := input.ExperimentalSandbox.(pu.SandboxSession); return sandbox, nil", 0},
+		{"execution extra assertion", "Execute", "(ctx C, input I, opts E) (any, error)", bashSessionAssertion + "; if " + bashSessionAssertion + "; ok { return sandbox, nil }; return sandbox, nil", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file, _, _ := strings.Cut(bashToolSite, ":")
+			source := fmt.Sprintf(`package toolbash
+import pu "github.com/digitallysavvy/go-ai/pkg/providerutils"
+func CreateBashTool() Tool {
+	return Tool{%s: func%s { %s }}
+}
+`, tc.field, tc.signature, tc.body)
+			parsed, err := parser.ParseFile(token.NewFileSet(), file, source, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[guardLaunchKey]int{}
+			scanGuardLaunch(file, parsed, got)
+			want := map[guardLaunchKey]int{{bashToolSite + "." + tc.field, "session boundary"}: tc.want}
+			if problems := guardLaunchProblems(got, want); len(problems) != 0 {
+				t.Fatal(problems)
+			}
 		})
 	}
 }
