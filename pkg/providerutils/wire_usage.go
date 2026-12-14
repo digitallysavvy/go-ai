@@ -5,6 +5,23 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
+// OpenAIChatInputTokenDetails splits prompt tokens into uncached, cache-read,
+// and cache-write tokens. An omitted cache-write count remains unknown.
+func OpenAIChatInputTokenDetails(promptTokens int64, read, write *int) *types.InputTokenDetails {
+	var cachedTokens int64
+	if read != nil {
+		cachedTokens = int64(*read)
+	}
+	noCache := promptTokens - cachedTokens
+	details := &types.InputTokenDetails{NoCacheTokens: &noCache, CacheReadTokens: &cachedTokens}
+	if write != nil {
+		cacheWrite := int64(*write)
+		details.CacheWriteTokens = &cacheWrite
+		noCache -= cacheWrite
+	}
+	return details
+}
+
 // ApplyWireUsageRaw sets result.Usage.Raw to the response body's `usage`
 // object exactly as the API sent it. TS keeps the provider's usage payload
 // verbatim in usage.raw (including fields the SDK has no schema for, such as

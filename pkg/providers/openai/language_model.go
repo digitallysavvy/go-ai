@@ -1260,16 +1260,10 @@ func convertOpenAIUsage(usage openAIUsage) types.Usage {
 	}
 
 	// Calculate cached tokens (cache read)
-	var cachedTokens int64
-	if usage.PromptTokensDetails != nil && usage.PromptTokensDetails.CachedTokens != nil {
-		cachedTokens = int64(*usage.PromptTokensDetails.CachedTokens)
-	}
-
-	// Cache write tokens (b2b1bb9, GPT-5.6+ prompt caching).
-	var cacheWriteTokens *int64
-	if usage.PromptTokensDetails != nil && usage.PromptTokensDetails.CacheWriteTokens != nil {
-		v := int64(*usage.PromptTokensDetails.CacheWriteTokens)
-		cacheWriteTokens = &v
+	var read, write *int
+	if usage.PromptTokensDetails != nil {
+		read = usage.PromptTokensDetails.CachedTokens
+		write = usage.PromptTokensDetails.CacheWriteTokens
 	}
 
 	// Extract text and image tokens
@@ -1293,19 +1287,9 @@ func convertOpenAIUsage(usage openAIUsage) types.Usage {
 	}
 
 	// Set input token details
-	{
-		noCacheTokens := promptTokens - cachedTokens
-		if cacheWriteTokens != nil {
-			noCacheTokens -= *cacheWriteTokens
-		}
-		result.InputDetails = &types.InputTokenDetails{
-			NoCacheTokens:    &noCacheTokens,
-			CacheReadTokens:  &cachedTokens,
-			CacheWriteTokens: cacheWriteTokens,
-			TextTokens:       textTokens,
-			ImageTokens:      imageTokens,
-		}
-	}
+	result.InputDetails = providerutils.OpenAIChatInputTokenDetails(promptTokens, read, write)
+	result.InputDetails.TextTokens = textTokens
+	result.InputDetails.ImageTokens = imageTokens
 
 	// Set output token details
 	{
@@ -1339,18 +1323,10 @@ func convertOpenAIUsage(usage openAIUsage) types.Usage {
 	return result
 }
 
-// convertCompatUsage is convertOpenAIUsage with the openai-compatible
-// accounting (TS convertOpenAICompatibleChatUsage): cache_write_tokens is not
-// modeled, so noCache is prompt - cached, and usage.raw is the loose object.
+// convertCompatUsage preserves the loose usage object used by
+// convertOpenAICompatibleChatUsage.
 func convertCompatUsage(usage openAIUsage) types.Usage {
 	u := convertOpenAIUsage(usage)
-	if u.InputDetails != nil && u.InputTokens != nil {
-		u.InputDetails.CacheWriteTokens = nil
-		if u.InputDetails.CacheReadTokens != nil {
-			noCache := *u.InputTokens - *u.InputDetails.CacheReadTokens
-			u.InputDetails.NoCacheTokens = &noCache
-		}
-	}
 	if usage.rawFull != nil {
 		u.Raw = usage.rawFull
 	}

@@ -329,17 +329,13 @@ func convertGmicloudUsage(usage gmicloudUsage) types.Usage {
 		OutputTokens: &completionTokens,
 		TotalTokens:  &totalTokens,
 	}
-	var cachedTokens int64
-	if usage.PromptTokensDetails != nil && usage.PromptTokensDetails.CachedTokens != nil {
-		cachedTokens = int64(*usage.PromptTokensDetails.CachedTokens)
+	var read, write *int
+	if usage.PromptTokensDetails != nil {
+		read = usage.PromptTokensDetails.CachedTokens
+		write = usage.PromptTokensDetails.CacheWriteTokens
 	}
-	{
-		noCacheTokens := promptTokens - cachedTokens
-		result.InputDetails = &types.InputTokenDetails{
-			NoCacheTokens:   &noCacheTokens,
-			CacheReadTokens: &cachedTokens,
-		}
-	}
+
+	result.InputDetails = providerutils.OpenAIChatInputTokenDetails(promptTokens, read, write)
 	var reasoningTokens int64
 	if usage.CompletionTokensDetails != nil && usage.CompletionTokensDetails.ReasoningTokens != nil {
 		reasoningTokens = int64(*usage.CompletionTokensDetails.ReasoningTokens)
@@ -374,7 +370,8 @@ type gmicloudUsage struct {
 	CompletionTokens    int `json:"completion_tokens"`
 	TotalTokens         int `json:"total_tokens"`
 	PromptTokensDetails *struct {
-		CachedTokens *int `json:"cached_tokens,omitempty"`
+		CachedTokens     *int `json:"cached_tokens,omitempty"`
+		CacheWriteTokens *int `json:"cache_write_tokens,omitempty"`
 	} `json:"prompt_tokens_details,omitempty"`
 	CompletionTokensDetails *struct {
 		ReasoningTokens *int `json:"reasoning_tokens,omitempty"`

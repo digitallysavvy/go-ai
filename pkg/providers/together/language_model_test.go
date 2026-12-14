@@ -55,10 +55,11 @@ func TestLanguageModelBuildRequestBodyAndUsageConversion(t *testing.T) {
 		CompletionTokens: 6,
 		TotalTokens:      16,
 		PromptTokensDetails: &struct {
-			CachedTokens *int `json:"cached_tokens,omitempty"`
-			AudioTokens  *int `json:"audio_tokens,omitempty"`
-			TextTokens   *int `json:"text_tokens,omitempty"`
-			ImageTokens  *int `json:"image_tokens,omitempty"`
+			CachedTokens     *int `json:"cached_tokens,omitempty"`
+			CacheWriteTokens *int `json:"cache_write_tokens,omitempty"`
+			AudioTokens      *int `json:"audio_tokens,omitempty"`
+			TextTokens       *int `json:"text_tokens,omitempty"`
+			ImageTokens      *int `json:"image_tokens,omitempty"`
 		}{
 			CachedTokens: intPtr(3),
 			TextTokens:   intPtr(7),

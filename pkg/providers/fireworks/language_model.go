@@ -417,10 +417,12 @@ func convertFireworksUsage(usage fireworksUsage) types.Usage {
 		OutputTokens: &completionTokens,
 		TotalTokens:  &totalTokens,
 	}
-	var cachedTokens int64
-	if usage.PromptTokensDetails != nil && usage.PromptTokensDetails.CachedTokens != nil {
-		cachedTokens = int64(*usage.PromptTokensDetails.CachedTokens)
+	var read, write *int
+	if usage.PromptTokensDetails != nil {
+		read = usage.PromptTokensDetails.CachedTokens
+		write = usage.PromptTokensDetails.CacheWriteTokens
 	}
+
 	var textTokens *int64
 	var imageTokens *int64
 	if usage.PromptTokensDetails != nil {
@@ -437,16 +439,9 @@ func convertFireworksUsage(usage fireworksUsage) types.Usage {
 	if usage.CompletionTokensDetails != nil && usage.CompletionTokensDetails.ReasoningTokens != nil {
 		reasoningTokens = int64(*usage.CompletionTokensDetails.ReasoningTokens)
 	}
-	{
-		noCacheTokens := promptTokens - cachedTokens
-		result.InputDetails = &types.InputTokenDetails{
-			NoCacheTokens:    &noCacheTokens,
-			CacheReadTokens:  &cachedTokens,
-			CacheWriteTokens: nil,
-			TextTokens:       textTokens,
-			ImageTokens:      imageTokens,
-		}
-	}
+	result.InputDetails = providerutils.OpenAIChatInputTokenDetails(promptTokens, read, write)
+	result.InputDetails.TextTokens = textTokens
+	result.InputDetails.ImageTokens = imageTokens
 	{
 		textTokens := completionTokens - reasoningTokens
 		if textTokens < 0 {
@@ -502,10 +497,11 @@ type fireworksUsage struct {
 	CompletionTokens    int `json:"completion_tokens"`
 	TotalTokens         int `json:"total_tokens"`
 	PromptTokensDetails *struct {
-		CachedTokens *int `json:"cached_tokens,omitempty"`
-		AudioTokens  *int `json:"audio_tokens,omitempty"`
-		TextTokens   *int `json:"text_tokens,omitempty"`
-		ImageTokens  *int `json:"image_tokens,omitempty"`
+		CachedTokens     *int `json:"cached_tokens,omitempty"`
+		CacheWriteTokens *int `json:"cache_write_tokens,omitempty"`
+		AudioTokens      *int `json:"audio_tokens,omitempty"`
+		TextTokens       *int `json:"text_tokens,omitempty"`
+		ImageTokens      *int `json:"image_tokens,omitempty"`
 	} `json:"prompt_tokens_details,omitempty"`
 	CompletionTokensDetails *struct {
 		ReasoningTokens          *int `json:"reasoning_tokens,omitempty"`
