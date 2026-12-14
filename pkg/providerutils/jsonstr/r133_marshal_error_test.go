@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -151,5 +153,73 @@ func TestR133RecoveringEncodeBytesAndNonFinite(t *testing.T) {
 	}
 	if got, err := Marshal(record{Value: []any{"<&>", math.NaN()}}); string(got) != `{"Value":["<&>",null]}` || err != nil {
 		t.Errorf("got %s, %v; want the nonfinite value replaced with null", got, err)
+	}
+}
+
+type malformedMarshalerErrorKey int
+
+func (malformedMarshalerErrorKey) MarshalText() ([]byte, error) {
+	return nil, &json.MarshalerError{Type: reflect.TypeFor[int]()}
+}
+
+func TestR133MalformedMarshalerErrorFromOmittedMapKey(t *testing.T) {
+	fn := func() {}
+	input := map[malformedMarshalerErrorKey]any{1: fn}
+	if f := guard.CallIsolated(context.Background(), "test omission error inspection", func() {
+		got, err := StdMarshalOmittingUnsupported(input)
+		if err == nil {
+			t.Errorf("got %s, want a marshaler error", got)
+			return
+		}
+		message := err.Error()
+		var panicErr *MarshalPanicError
+		if !errors.As(err, &panicErr) || len(panicErr.Text) > maxPanicText+3 {
+			t.Errorf("got %T %q, want a bounded MarshalPanicError", err, message)
+		}
+	}, nil); f != nil {
+		t.Fatalf("fault escaped the omission encoder: %v", f)
+	}
+	if member, ok := input[1].(func()); len(input) != 1 || !ok || reflect.ValueOf(member).Pointer() != reflect.ValueOf(fn).Pointer() {
+		t.Fatalf("input map changed: %#v", input)
+	}
+}
+
+type wrapNonFiniteJSON struct{ F float64 }
+
+func (m wrapNonFiniteJSON) MarshalJSON() ([]byte, error) {
+	b, err := json.Marshal(m.F)
+	if err != nil {
+		return nil, fmt.Errorf("marshal F: %w", err)
+	}
+	return b, nil
+}
+
+func TestR133WrappedNonFiniteMarshalerErrorRetries(t *testing.T) {
+	input := wrapNonFiniteJSON{F: math.NaN()}
+	if got, err := Marshal(input); string(got) != "null" || err != nil {
+		t.Fatalf("got %s, %v; want null", got, err)
+	}
+	if !math.IsNaN(input.F) {
+		t.Fatalf("input changed: %v", input.F)
+	}
+}
+
+func TestR133MarshalerErrorSnapshotPreservesTextAndCauses(t *testing.T) {
+	original := &json.UnsupportedValueError{Value: reflect.ValueOf(math.Inf(1)), Str: "+Inf"}
+	nested := &json.MarshalerError{
+		Type: reflect.TypeFor[float64](),
+		Err:  errors.Join(fmt.Errorf("marshal field: %w", original), context.Canceled),
+	}
+	input := marshalErrorJSON{nested}
+	_, want := json.Marshal(input)
+	wantText := want.Error()
+	_, got := StdMarshalRecovering(input)
+	original.Str = "changed after return"
+	var snapshot *json.UnsupportedValueError
+	if !errors.As(got, &snapshot) || snapshot == nil || snapshot.Str != "+Inf" || !math.IsInf(snapshot.Value.Float(), 1) {
+		t.Fatalf("got %v, want the original unsupported float match", got)
+	}
+	if !errors.Is(got, context.Canceled) || got.Error() != wantText {
+		t.Fatalf("got %q, want %q and context.Canceled", got, wantText)
 	}
 }

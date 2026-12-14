@@ -119,7 +119,7 @@ func safeMarshalCause(err error) bool {
 // An arbitrary caller error cannot safely retain its methods after return:
 // even a successful read says nothing about its next invocation.
 func inspectMarshalError(err error) error {
-	if m, ok := err.(*json.MarshalerError); ok && m != nil && reflect.TypeOf(m.Type) == nativeType {
+	if m, ok := err.(*json.MarshalerError); ok && m != nil && m.Err != nil && reflect.TypeOf(m.Type) == nativeType {
 		out := *m
 		out.Err = inspectMarshalCause(m.Err)
 		return &out
@@ -132,12 +132,36 @@ func inspectMarshalCause(err error) error {
 		return err
 	}
 	// Keep detecting faults in the inspections callers of the recovering
-	// encoders have historically performed. Only the error text escapes.
+	// encoders have historically performed. Retain the match needed by
+	// the nonfinite retry without retaining the caller's wrapper.
 	var unsupported *json.UnsupportedValueError
-	_ = errors.As(err, &unsupported)
-	_ = errors.Is(err, context.Canceled)
-	return errors.New(err.Error())
+	var cause error
+	if errors.As(err, &unsupported) && unsupported != nil {
+		snapshot := *unsupported
+		cause = &snapshot
+	}
+	if errors.Is(err, context.Canceled) {
+		if cause == nil {
+			cause = context.Canceled
+		} else {
+			cause = errors.Join(cause, context.Canceled)
+		}
+	}
+	message := err.Error()
+	if cause == nil {
+		return errors.New(message)
+	}
+	return &inspectedMarshalCause{message: message, cause: cause}
 }
+
+type inspectedMarshalCause struct {
+	message string
+	cause   error
+}
+
+func (e *inspectedMarshalCause) Error() string { return e.message }
+
+func (e *inspectedMarshalCause) Unwrap() error { return e.cause }
 
 // panicError is the error for a panic r raised under an encoder call; it
 // re-panics http.ErrAbortHandler, which is not a property of the value.
