@@ -375,6 +375,10 @@ func scanGuardPromotions(root string, packages []*r119hsChecked, got map[guardLa
 // wrappers inside functions. For excluded files, inventory embeddings without
 // guessing whether a field promotes the capability.
 func scanGuardEmbeddingDecls(file string, parsed *ast.File, info *types.Info, typed map[string]bool, got map[guardLaunchKey]int) {
+	if info != nil {
+		// Anonymous structs use the file to distinguish typed coverage from excluded sources.
+		typed[file] = true
+	}
 	for _, decl := range parsed.Decls {
 		scope := "<package-level>"
 		if fn, ok := decl.(*ast.FuncDecl); ok {
@@ -398,12 +402,7 @@ func scanGuardEmbeddingDecls(file string, parsed *ast.File, info *types.Info, ty
 				}
 				if info == nil {
 					if inline && !typed[typeSite] {
-						for _, field := range st.Fields.List {
-							if len(field.Names) == 0 {
-								got[guardLaunchKey{typeSite, "unchecked embedding"}]++
-								break
-							}
-						}
+						inventoryUncheckedGuardEmbedding(typeSite, st, got)
 					}
 					return true
 				}
@@ -425,7 +424,13 @@ func scanGuardEmbeddingDecls(file string, parsed *ast.File, info *types.Info, ty
 					got[guardLaunchKey{typeSite, "promoted adapter"}]++
 				}
 			case *ast.StructType:
-				if named[n] || info == nil {
+				if named[n] {
+					return true
+				}
+				if info == nil {
+					if !typed[file] {
+						inventoryUncheckedGuardEmbedding(site, n, got)
+					}
 					return true
 				}
 				base := info.TypeOf(n)
@@ -446,6 +451,15 @@ func scanGuardEmbeddingDecls(file string, parsed *ast.File, info *types.Info, ty
 			}
 			return true
 		})
+	}
+}
+
+func inventoryUncheckedGuardEmbedding(site string, st *ast.StructType, got map[guardLaunchKey]int) {
+	for _, field := range st.Fields.List {
+		if len(field.Names) == 0 {
+			got[guardLaunchKey{site, "unchecked embedding"}]++
+			return
+		}
 	}
 }
 
@@ -754,6 +768,7 @@ type OrdinaryField struct { delegate *base.Session }
 func exerciseWindows() {
 	type LocalWrapper struct { *base.Session }
 	_ = LocalWrapper{}
+	_ = struct { *base.Session }{}
 }
 `, parser.SkipObjectResolution)
 	if err != nil {
@@ -763,6 +778,7 @@ func exerciseWindows() {
 
 	want := map[guardLaunchKey]int{
 		{"pkg/wrapper/session.go:<package-level>", "promoted anonymous adapter"}: 1,
+		{excluded + ":exerciseWindows", "unchecked embedding"}:                   1,
 		{excluded + ":exerciseWindows.LocalWrapper", "unchecked embedding"}:      1,
 		{"pkg/wrapper/session.go:exercise.LocalWrapper", "promoted adapter"}:     1,
 		{excluded + ":Gated", "unchecked embedding"}:                             1,
