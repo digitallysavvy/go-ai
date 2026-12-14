@@ -19,6 +19,11 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
+// TS: packages/openai/src/openai-batch.test.ts :: OpenAI batch service > applies the factory maxLineBytes setting of %s
+// TS: packages/openai/src/openai-batch.test.ts :: OpenAI batch service > incrementally parses Responses results across chunk boundaries
+// TS: packages/openai/src/openai-batch.test.ts :: OpenAI batch service > errors the result stream when a JSONL line is malformed
+// TS: packages/openai/src/openai-batch.test.ts :: OpenAI batch service > streams output and error files after retrieving fresh batch metadata
+// TS: packages/openai/src/openai-batch.test.ts :: OpenAI batch service > batch result lifecycle > fails an invalid item and continues with later results
 func TestOpenAIBatchRecordedResults(t *testing.T) {
 	const prefix = "OpenAI batch service > "
 	recordings := make(map[string]tsfixture.WireTest)

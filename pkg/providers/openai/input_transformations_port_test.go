@@ -133,7 +133,7 @@ func TestPortprovbInputTransformationsStream(t *testing.T) {
 	}
 }
 
-// TS 'returns the transformations of a response that fails after output starts'.
+// TS: packages/openai/src/responses/openai-responses-input-transformations.test.ts :: Responses input transformations (stream, failed response) > returns the transformations of a response that fails after output starts
 func TestPortprovbInputTransformationsFailedStream(t *testing.T) {
 	transformations := []interface{}{map[string]interface{}{"id": "rs_1", "type": "reasoning", "action": "removed", "reason": "prefix_mismatch"}}
 	failed, _ := json.Marshal(map[string]interface{}{"type": "response.failed", "sequence_number": 2, "response": map[string]interface{}{
