@@ -110,3 +110,31 @@ func TestBatchToolsAreParsedWithoutLocalExecution(t *testing.T) {
 		t.Fatalf("batch calls = %+v, local executions = %d", got, executions.Load())
 	}
 }
+
+func TestStreamedToolResultUsesCallDispatch(t *testing.T) {
+	tool := &types.Tool{ProviderExecuted: true, SupportsDeferredResults: true}
+	for _, tc := range []struct {
+		name      string
+		flag      bool
+		explicit  bool
+		fromModel bool
+		want      bool
+	}{
+		{name: "adapter explicitly client", explicit: true},
+		{name: "adapter falls back to deferred definition", want: true},
+		{name: "adapter hosted call", flag: true, want: true},
+		{name: "model result remains hosted", explicit: true, fromModel: true, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := enrichStreamedToolResultForModelOutput(
+				context.Background(), types.ToolResult{ToolCallID: "c", Result: "value"},
+				tc.fromModel,
+				[]types.ToolCall{{ID: "c", ToolName: "search", ProviderExecuted: tc.flag, ProviderExecutedSet: tc.explicit}},
+				map[string]*types.Tool{"search": tool}, nil,
+			)
+			if err != nil || result.ProviderExecuted != tc.want {
+				t.Fatalf("result = %+v, err = %v, want providerExecuted = %t", result, err, tc.want)
+			}
+		})
+	}
+}

@@ -133,7 +133,7 @@ func TestR100gen3AgentLoopStoppedByCountsOnlyUnresolvedClientCalls(t *testing.T)
 		{"resolved plus unresolved", types.StepResult{FinishReason: types.FinishReasonToolCalls, ToolCalls: []types.ToolCall{call, other}, Content: []types.ContentPart{result}}, ai.StoppedByToolWithoutExecute},
 		{"auto denied", types.StepResult{FinishReason: types.FinishReasonStop, ToolCalls: []types.ToolCall{call}, Content: []types.ContentPart{types.ToolApprovalRequestContent{ToolCallID: "c1", IsAutomatic: true}}}, ai.StoppedByModel},
 	} {
-		if got := agentLoopStoppedBy(tc.step); got != tc.want {
+		if got := agentLoopStoppedBy(tc.step, nil); got != tc.want {
 			t.Errorf("%s: stoppedBy = %q, want %q", tc.name, got, tc.want)
 		}
 	}

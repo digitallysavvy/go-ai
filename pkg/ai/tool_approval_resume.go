@@ -5,6 +5,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -138,7 +139,7 @@ func resumeToolApprovals(ctx context.Context, opts toolApprovalResumeOptions) (t
 	var executable []types.ToolCall
 	for _, approval := range validated.ApprovedToolApprovals {
 		tool := findToolForCall(approval.ToolCall, opts.tools)
-		if tool == nil || tool.Execute == nil || approval.ToolCall.ProviderExecuted {
+		if tool == nil || tool.Execute == nil || !aibridge.IsClientToolCall(approval.ToolCall, tool) {
 			continue
 		}
 		executable = append(executable, approval.ToolCall)

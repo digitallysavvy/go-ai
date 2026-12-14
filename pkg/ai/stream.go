@@ -4544,11 +4544,11 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 
 		// Deferred provider tool tracking, mirroring the TS SDK pendingDeferredToolCalls map.
 		// Add tool calls whose results haven't arrived yet.
-		// Note: check tool.ProviderExecuted on the definition because some providers
-		// (e.g. Anthropic) do not set ProviderExecuted on the ToolCall itself.
+		// Dispatch classification handles providers that omit the execution flag
+		// on deferred calls.
 		for _, call := range stepToolCalls {
 			tool := toolsByName[call.ToolName]
-			if tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults || isClientToolCall(call, tool) {
+			if tool == nil || !tool.ProviderExecuted || !tool.SupportsDeferredResults || aibridge.IsClientToolCall(call, tool) {
 				continue
 			}
 			if _, ok := streamedToolResults[call.ID]; !ok {
@@ -4948,7 +4948,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		// in-step, or when a deferred provider tool has not yet delivered its result.
 		hasLocalToolCalls := false
 		for _, call := range stepToolCalls {
-			if isClientToolCall(call, toolsByName[call.ToolName]) {
+			if aibridge.IsClientToolCall(call, toolsByName[call.ToolName]) {
 				hasLocalToolCalls = true
 				break
 			}
@@ -5407,11 +5407,7 @@ func enrichStreamedToolResultForModelOutput(ctx context.Context, result types.To
 			result.ToolMetadata = call.ToolMetadata
 		}
 		if !result.ProviderExecuted {
-			if tool := toolsByName[call.ToolName]; tool != nil && tool.ProviderExecuted {
-				result.ProviderExecuted = true
-			} else {
-				result.ProviderExecuted = call.ProviderExecuted
-			}
+			result.ProviderExecuted = !aibridge.IsClientToolCall(call, toolsByName[call.ToolName])
 		}
 	}
 	// TS stream-language-model-call.ts: every tool-result the model streams

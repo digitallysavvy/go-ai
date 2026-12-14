@@ -28,7 +28,7 @@ func TestR100genAgentLoopStoppedByFollowsFinishReason(t *testing.T) {
 		{"tool without execute but length", types.StepResult{FinishReason: types.FinishReasonLength, ToolCalls: []types.ToolCall{call}}, ai.StoppedByModel},
 		{"final answer", types.StepResult{FinishReason: types.FinishReasonStop}, ai.StoppedByModel},
 	} {
-		if got := agentLoopStoppedBy(tc.step); got != tc.want {
+		if got := agentLoopStoppedBy(tc.step, nil); got != tc.want {
 			t.Errorf("%s: stoppedBy = %q, want %q", tc.name, got, tc.want)
 		}
 	}
