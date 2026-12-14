@@ -1,12 +1,15 @@
 package ai
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // GenerateVideoOptions configures video generation
@@ -166,6 +169,84 @@ type GenerateVideoResult struct {
 
 	// ProviderMetadata contains provider-specific metadata
 	ProviderMetadata map[string]interface{} `json:"providerMetadata"`
+}
+
+// GenerateVideoWithMetadataResult contains generated videos whose metadata is
+// available even when a provider supplied malformed base64.
+type GenerateVideoWithMetadataResult struct {
+	// Video is the first video available to the SDK (Videos[0]). It is nil
+	// when every video was delivered directly to caller-managed storage
+	// (UploadedVideos > 0, Videos empty); TS throws NoVideoGeneratedError
+	// from its getter instead.
+	Video *GeneratedVideoFile `json:"video"`
+
+	// Videos contains all videos available to the SDK, excluding videos the
+	// provider uploaded to the caller's destination.
+	Videos []*GeneratedVideoFile `json:"videos"`
+
+	// UploadedVideos is the number of videos the provider delivered directly
+	// to caller-managed storage (for example xAI output.uploadUrl). They are
+	// not downloaded and not included in Videos (TS uploadedVideos).
+	UploadedVideos int `json:"uploadedVideos"`
+
+	// Warnings from the generation process
+	Warnings []types.Warning `json:"warnings"`
+
+	// Responses contains metadata for each API call
+	Responses []VideoModelResponseMetadata `json:"responses"`
+
+	// ProviderMetadata contains provider-specific metadata
+	ProviderMetadata map[string]interface{} `json:"providerMetadata"`
+}
+
+// GeneratedVideoFile contains metadata and checked bytes for a generated video.
+type GeneratedVideoFile struct {
+	// MediaType is the MIME type of the video.
+	MediaType string
+
+	data        []byte
+	mediaBase64 string
+	decodeErr   error
+}
+
+// OriginalBase64 returns the provider's original base64 body. It returns an
+// empty string if the provider did not return a base64 body or the file was
+// loaded from JSON.
+func (f GeneratedVideoFile) OriginalBase64() string {
+	return f.mediaBase64
+}
+
+// Bytes returns a copy of the video bytes or the base64 decode error.
+func (f GeneratedVideoFile) Bytes() ([]byte, error) {
+	if f.decodeErr != nil {
+		return nil, f.decodeErr
+	}
+	return bytes.Clone(f.data), nil
+}
+
+type generatedVideoFileJSON struct {
+	Data      []byte `json:"data,omitempty"`
+	MediaType string `json:"mediaType"`
+}
+
+// MarshalJSON encodes valid bytes in the same format as GeneratedFile. It
+// returns the base64 decode error if the video bytes are unavailable.
+func (f GeneratedVideoFile) MarshalJSON() ([]byte, error) {
+	if f.decodeErr != nil {
+		return nil, f.decodeErr
+	}
+	return jsonstr.Marshal(generatedVideoFileJSON{Data: f.data, MediaType: f.MediaType})
+}
+
+// UnmarshalJSON restores the bytes and media type from the file's JSON
+// representation. JSON stores canonical bytes and omits the original body.
+func (f *GeneratedVideoFile) UnmarshalJSON(data []byte) error {
+	var wire generatedVideoFileJSON
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*f = GeneratedVideoFile{data: wire.Data, MediaType: wire.MediaType}
+	return nil
 }
 
 // VideoModelResponseMetadata contains metadata for a video generation API call

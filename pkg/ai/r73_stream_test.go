@@ -702,6 +702,7 @@ func TestR73StreamFilesFromAllStepsToOnFinish(t *testing.T) {
 
 // TS 9571: toolCallConcurrency > should reject invalid concurrency
 // synchronously.
+// TS: ai/src/generate-text/stream-text.test.ts :: streamText > toolCallConcurrency > should reject invalid concurrency synchronously
 func TestR73StreamInvalidToolCallConcurrency(t *testing.T) {
 	zero := 0
 	_, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input", ToolCallConcurrency: &zero})
@@ -935,6 +936,7 @@ func TestR73StreamJSONOutputNullAndEmptyString(t *testing.T) {
 // TS 26308 (abort signal > abort during tool execution): the full stream ends
 // with start, start-step, the tool call and the abort part (no tool result,
 // no finish-step), onError is not called and onAbort has no steps.
+// TS: ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should end full stream with abort part
 func TestR73StreamAbortDuringToolExecutionFullStream(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -960,8 +962,23 @@ func TestR73StreamAbortDuringToolExecutionFullStream(t *testing.T) {
 		if err != nil {
 			break
 		}
+		if c.Type == provider.ChunkTypeToolCall {
+			if c.ToolCall == nil {
+				t.Fatal("tool-call part has no tool call")
+			}
+			if c.ToolCall.ProviderExecuted || c.ToolCall.ProviderExecutedSet {
+				t.Errorf("tool-call providerExecuted = %t, ProviderExecutedSet = %t; want omitted",
+					c.ToolCall.ProviderExecuted, c.ToolCall.ProviderExecutedSet)
+			}
+		}
 		parts = append(parts, *c)
 	}
+	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[
+		{"type":"start"},
+		{"type":"start-step","request":{},"warnings":[]},
+		{"type":"tool-call","toolCallId":"call-1","toolName":"tool1","input":{"value":"value"}},
+		{"type":"abort","reason":"AbortError: This operation was aborted"}
+	]`)
 	got := r73streamNames(parts)
 	want := []string{"start", "start-step", "tool-call:call-1:tool1", "abort"}
 	if !reflect.DeepEqual(got, want) {

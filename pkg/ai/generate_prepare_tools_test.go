@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -89,6 +90,35 @@ func TestGenerateText_ToolOrderAfterFilteringAndPrepareStep(t *testing.T) {
 	}
 	want := []string{"zebra", "alpha", "middle"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("tool order = %v, want %v", got, want)
+	}
+}
+
+// TS: ai/src/generate-text/generate-text.test.ts :: generateText > options.toolOrder > should order available tools before sending them to the model
+func TestGenerateText_ToolOrderAppendsUnlistedAlphabetically(t *testing.T) {
+	var got []string
+	model := &testutil.MockLanguageModel{
+		DoGenerateFunc: func(_ context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+			for _, tool := range opts.Tools {
+				got = append(got, tool.Name)
+			}
+			return &types.GenerateResult{Text: "Hello, world!", FinishReason: types.FinishReasonStop}, nil
+		},
+	}
+
+	_, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: model, Prompt: "test-input",
+		Tools: []types.Tool{
+			{Name: "zebra", Parameters: r87cgenSchema("value")},
+			{Name: "alpha", Parameters: r87cgenSchema("value")},
+			{Name: "middle", Parameters: r87cgenSchema("value")},
+		},
+		ToolOrder: []string{"middle"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"middle", "alpha", "zebra"}; !slices.Equal(got, want) {
 		t.Fatalf("tool order = %v, want %v", got, want)
 	}
 }

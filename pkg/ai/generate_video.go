@@ -27,6 +27,29 @@ import (
 // - Batch generation (multiple videos)
 // - Provider-specific options
 func GenerateVideo(ctx context.Context, opts GenerateVideoOptions) (*GenerateVideoResult, error) {
+	result, err := generateVideo(ctx, opts, convertVideoData)
+	return (*GenerateVideoResult)(result), err
+}
+
+// GenerateVideoWithMetadata generates videos and returns their metadata even if
+// a provider supplied malformed base64. Call Bytes on each file before writing it.
+func GenerateVideoWithMetadata(ctx context.Context, opts GenerateVideoOptions) (*GenerateVideoWithMetadataResult, error) {
+	result, err := generateVideo(ctx, opts, convertVideoDataWithMetadata)
+	return (*GenerateVideoWithMetadataResult)(result), err
+}
+
+type videoFileConverter[F any] func(context.Context, provider.VideoModelV3VideoData, URLDownloadFunction, URLDownloadWithMetadataFunction) (*F, error)
+
+type videoGenerationResult[F any] struct {
+	Video            *F                           `json:"video"`
+	Videos           []*F                         `json:"videos"`
+	UploadedVideos   int                          `json:"uploadedVideos"`
+	Warnings         []types.Warning              `json:"warnings"`
+	Responses        []VideoModelResponseMetadata `json:"responses"`
+	ProviderMetadata map[string]interface{}       `json:"providerMetadata"`
+}
+
+func generateVideo[F any](ctx context.Context, opts GenerateVideoOptions, convert videoFileConverter[F]) (*videoGenerationResult[F], error) {
 	// Validate options
 	if opts.Model == nil {
 		return nil, fmt.Errorf("model is required")
@@ -61,15 +84,15 @@ func GenerateVideo(ctx context.Context, opts GenerateVideoOptions) (*GenerateVid
 
 	// Execute parallel generation if multiple calls needed
 	if callCount > 1 {
-		return parallelGenerate(ctx, opts, maxPerCall, callCount)
+		return parallelGenerate(ctx, opts, maxPerCall, callCount, convert)
 	}
 
 	// Single API call
-	return singleGenerate(ctx, opts)
+	return singleGenerate(ctx, opts, convert)
 }
 
 // singleGenerate handles a single video generation API call
-func singleGenerate(ctx context.Context, opts GenerateVideoOptions) (*GenerateVideoResult, error) {
+func singleGenerate[F any](ctx context.Context, opts GenerateVideoOptions, convert videoFileConverter[F]) (*videoGenerationResult[F], error) {
 	normalized, err := normalizeVideoInputs(opts.Prompt, opts.FrameImages, opts.InputReferences)
 	if err != nil {
 		return nil, err
@@ -82,11 +105,11 @@ func singleGenerate(ctx context.Context, opts GenerateVideoOptions) (*GenerateVi
 	}
 	response.Warnings = append(append([]types.Warning{}, normalized.Warnings...), response.Warnings...)
 
-	return convertToGenerateVideoResult(ctx, response, opts.Model, opts.Download, opts.DownloadWithMetadata)
+	return convertToGenerateVideoResult(ctx, response, opts.Model, opts.Download, opts.DownloadWithMetadata, convert)
 }
 
 // parallelGenerate handles batch generation with multiple parallel API calls
-func parallelGenerate(ctx context.Context, opts GenerateVideoOptions, maxPerCall, callCount int) (*GenerateVideoResult, error) {
+func parallelGenerate[F any](ctx context.Context, opts GenerateVideoOptions, maxPerCall, callCount int, convert videoFileConverter[F]) (*videoGenerationResult[F], error) {
 	normalized, err := normalizeVideoInputs(opts.Prompt, opts.FrameImages, opts.InputReferences)
 	if err != nil {
 		return nil, err
@@ -139,7 +162,7 @@ func parallelGenerate(ctx context.Context, opts GenerateVideoOptions, maxPerCall
 		orderedResponses[result.index] = result.response
 	}
 
-	var videos []*types.GeneratedFile
+	var videos []*F
 	uploadedVideos := 0
 	warnings := append([]types.Warning{}, normalized.Warnings...)
 	var responses []VideoModelResponseMetadata
@@ -147,7 +170,7 @@ func parallelGenerate(ctx context.Context, opts GenerateVideoOptions, maxPerCall
 
 	for _, response := range orderedResponses {
 		// Convert video data
-		files, uploaded, err := convertVideoList(ctx, response.Videos, opts.Download, opts.DownloadWithMetadata)
+		files, uploaded, err := convertVideoList(ctx, response.Videos, opts.Download, opts.DownloadWithMetadata, convert)
 		if err != nil {
 			return nil, err
 		}
@@ -180,15 +203,15 @@ func parallelGenerate(ctx context.Context, opts GenerateVideoOptions, maxPerCall
 // newGenerateVideoResult builds the result; Video is the first video
 // available to the SDK, nil for an upload-only result (TS throws from the
 // video getter; known difference).
-func newGenerateVideoResult(videos []*types.GeneratedFile, uploaded int, warnings []types.Warning, responses []VideoModelResponseMetadata, providerMetadata map[string]interface{}) *GenerateVideoResult {
+func newGenerateVideoResult[F any](videos []*F, uploaded int, warnings []types.Warning, responses []VideoModelResponseMetadata, providerMetadata map[string]interface{}) *videoGenerationResult[F] {
 	if videos == nil {
-		videos = []*types.GeneratedFile{}
+		videos = []*F{}
 	}
-	var first *types.GeneratedFile
+	var first *F
 	if len(videos) > 0 {
 		first = videos[0]
 	}
-	return &GenerateVideoResult{
+	return &videoGenerationResult[F]{
 		Video:            first,
 		Videos:           videos,
 		UploadedVideos:   uploaded,
@@ -201,15 +224,15 @@ func newGenerateVideoResult(videos []*types.GeneratedFile, uploaded int, warning
 // convertVideoList converts the provider's videos, counting (not
 // downloading) those the provider delivered to the caller's upload
 // destination (type "uploaded").
-func convertVideoList(ctx context.Context, data []provider.VideoModelV3VideoData, download URLDownloadFunction, downloadWithMetadata URLDownloadWithMetadataFunction) ([]*types.GeneratedFile, int, error) {
-	files := make([]*types.GeneratedFile, 0, len(data))
+func convertVideoList[F any](ctx context.Context, data []provider.VideoModelV3VideoData, download URLDownloadFunction, downloadWithMetadata URLDownloadWithMetadataFunction, convert videoFileConverter[F]) ([]*F, int, error) {
+	files := make([]*F, 0, len(data))
 	uploaded := 0
 	for _, videoData := range data {
 		if videoData.Type == provider.VideoDataTypeUploaded {
 			uploaded++
 			continue
 		}
-		file, err := convertVideoData(ctx, videoData, download, downloadWithMetadata)
+		file, err := convert(ctx, videoData, download, downloadWithMetadata)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -929,6 +952,17 @@ func detectAnyFileMediaType(data []byte) string {
 
 // convertVideoData converts VideoModelV3VideoData to GeneratedFile.
 func convertVideoData(ctx context.Context, data provider.VideoModelV3VideoData, download URLDownloadFunction, downloadWithMetadata URLDownloadWithMetadataFunction) (*types.GeneratedFile, error) {
+	file, err := convertVideoDataWithMetadata(ctx, data, download, downloadWithMetadata)
+	if err != nil {
+		return nil, err
+	}
+	if file.decodeErr != nil {
+		return nil, file.decodeErr
+	}
+	return &types.GeneratedFile{Data: file.data, MediaType: file.MediaType}, nil
+}
+
+func convertVideoDataWithMetadata(ctx context.Context, data provider.VideoModelV3VideoData, download URLDownloadFunction, downloadWithMetadata URLDownloadWithMetadataFunction) (*GeneratedVideoFile, error) {
 	switch data.Type {
 	case "url":
 		videoBytes, downloadedMediaType, err := downloadVideoURL(ctx, data.URL, download, downloadWithMetadata)
@@ -947,23 +981,22 @@ func convertVideoData(ctx context.Context, data provider.VideoModelV3VideoData, 
 			mediaType = "video/mp4"
 		}
 
-		return &types.GeneratedFile{
-			Data:      videoBytes,
+		return &GeneratedVideoFile{
+			data:      videoBytes,
 			MediaType: mediaType,
 		}, nil
 
 	case "base64":
 		decoded, err := fileutil.ConvertBase64ToBytes(data.Data)
-		if err != nil {
-			return nil, err
-		}
 		mediaType := data.MediaType
 		if mediaType == "" {
 			mediaType = "video/mp4"
 		}
-		return &types.GeneratedFile{
-			Data:      decoded,
-			MediaType: mediaType,
+		return &GeneratedVideoFile{
+			data:        decoded,
+			mediaBase64: data.Data,
+			decodeErr:   err,
+			MediaType:   mediaType,
 		}, nil
 
 	case "binary":
@@ -975,8 +1008,8 @@ func convertVideoData(ctx context.Context, data provider.VideoModelV3VideoData, 
 			mediaType = "video/mp4"
 		}
 
-		return &types.GeneratedFile{
-			Data:      data.Binary,
+		return &GeneratedVideoFile{
+			data:      data.Binary,
 			MediaType: mediaType,
 		}, nil
 
@@ -986,13 +1019,13 @@ func convertVideoData(ctx context.Context, data provider.VideoModelV3VideoData, 
 }
 
 // convertToGenerateVideoResult converts provider response to GenerateVideoResult
-func convertToGenerateVideoResult(ctx context.Context, response *provider.VideoModelV3Response, model provider.VideoModelV3, download URLDownloadFunction, downloadWithMetadata URLDownloadWithMetadataFunction) (*GenerateVideoResult, error) {
+func convertToGenerateVideoResult[F any](ctx context.Context, response *provider.VideoModelV3Response, model provider.VideoModelV3, download URLDownloadFunction, downloadWithMetadata URLDownloadWithMetadataFunction, convert videoFileConverter[F]) (*videoGenerationResult[F], error) {
 	responses := []VideoModelResponseMetadata{convertResponseInfo(response.Response, response.ProviderMetadata, model)}
 	if len(response.Videos) == 0 {
 		return nil, &NoVideoGeneratedError{Responses: responses}
 	}
 
-	videos, uploaded, err := convertVideoList(ctx, response.Videos, download, downloadWithMetadata)
+	videos, uploaded, err := convertVideoList(ctx, response.Videos, download, downloadWithMetadata, convert)
 	if err != nil {
 		return nil, err
 	}

@@ -457,7 +457,7 @@ ffb0e4bbf78f	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages 
 adc236d2780e	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > invalid messages and parts > should report a tool part with an unknown state	missing			
 61dbc472ef3e	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > invalid messages and parts > should stop at the first invalid message	missing			
 3a8c3efe8504	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > invalid messages and parts > should stop at the first invalid part	missing			
-70e1450eed4e	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > invalid messages and parts > should stop at the first invalid steering message part	missing			
+70e1450eed4e	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > invalid messages and parts > should stop at the first invalid steering message part	covered	pkg/ai/validate_ui_messages_test.go:TestValidateUIMessages_FirstInvalidSteeringPartPath	cite	
 e4453a05bdbd	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > invalid messages and parts > should stop at the first invalid citation	missing			
 2f44be1b59a5	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > invalid messages and parts > should not grow the error with the number of invalid parts	missing			
 18f60c865280	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > valid JSON values in metadata > should not copy JSON values in provider metadata	missing			

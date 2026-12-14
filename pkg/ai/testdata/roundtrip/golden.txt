@@ -13,6 +13,11 @@ json: {"type":"file","mediaType":"sample mediatype","filename":"sample filename"
 goequal: yes
 unknown: dropped
 keycase: insensitive
+== pkg/ai.GeneratedVideoFile
+json: {"data":"AQID","mediaType":"video/mp4"}
+goequal: yes
+unknown: dropped
+keycase: insensitive
 == pkg/ai.ReasoningFileUIPart
 json: {"type":"reasoning-file","mediaType":"sample mediatype","url":"sample url","providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
 goequal: yes

@@ -3,14 +3,17 @@ package ai
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
+	"io"
+	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -564,7 +567,7 @@ func TestConvertToGenerateVideoResultNoVideos(t *testing.T) {
 		},
 		ProviderMetadata: map[string]interface{}{"mock": map[string]interface{}{"requestId": "req-1"}},
 	}
-	_, err := convertToGenerateVideoResult(context.Background(), response, model, nil, nil)
+	_, err := convertToGenerateVideoResult(context.Background(), response, model, nil, nil, convertVideoData)
 	var noVideo *NoVideoGeneratedError
 	if !errors.As(err, &noVideo) {
 		t.Fatalf("expected no video generated error, got %v", err)
@@ -635,5 +638,65 @@ func TestGenerateVideoNoVideosReturned(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected no-video error")
+	}
+}
+
+// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > URL video data > should throw DownloadError when fetch fails
+func TestGenerateVideo_URLDownloadNotFound(t *testing.T) {
+	const videoURL = "https://example.com/video.mp4"
+	restoreTransport, restoreValidator := downloadTransport, downloadURLValidator
+	t.Cleanup(func() { downloadTransport, downloadURLValidator = restoreTransport, restoreValidator })
+	downloadURLValidator = func(string) error { return nil }
+	downloadTransport = func() http.RoundTripper {
+		return r91genRoundTripper(func(req *http.Request) (*http.Response, error) {
+			if got := req.URL.String(); got != videoURL {
+				t.Errorf("download URL = %q, want %q", got, videoURL)
+			}
+			return &http.Response{
+				StatusCode: http.StatusNotFound, Status: "404 Not Found",
+				Body: io.NopCloser(strings.NewReader("")),
+			}, nil
+		})
+	}
+	model := &mockVideoModel{generateFn: func(context.Context, *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+		return &provider.VideoModelV3Response{Videos: []provider.VideoModelV3VideoData{
+			{Type: "url", URL: videoURL, MediaType: "video/mp4"},
+		}}, nil
+	}}
+	result, err := GenerateVideo(context.Background(), GenerateVideoOptions{
+		Model: model, Prompt: VideoPrompt{Text: "a cat walking on a beach"},
+	})
+	var downloadErr *providererrors.DownloadError
+	if result != nil || !errors.As(err, &downloadErr) || err.Error() != "Failed to download https://example.com/video.mp4: 404 Not Found" {
+		t.Fatalf("GenerateVideo() = %v, %v; want the 404 DownloadError", result, err)
+	}
+}
+
+// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > URL video data > should detect mediaType via signature when provider and download return application/octet-stream
+func TestGenerateVideo_URLDownloadDetectsMP4Signature(t *testing.T) {
+	const videoURL = "https://example.com/video"
+	mp4, err := base64.StdEncoding.DecodeString("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDE=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := &mockVideoModel{generateFn: func(context.Context, *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+		return &provider.VideoModelV3Response{Videos: []provider.VideoModelV3VideoData{
+			{Type: "url", URL: videoURL, MediaType: "application/octet-stream"},
+		}}, nil
+	}}
+	res, err := GenerateVideo(context.Background(), GenerateVideoOptions{
+		Model: model, Prompt: VideoPrompt{Text: "a cat walking on a beach"},
+		DownloadWithMetadata: func(_ context.Context, url string) (*DownloadResult, error) {
+			if url != videoURL {
+				t.Errorf("download URL = %q, want %q", url, videoURL)
+			}
+			return &DownloadResult{Data: mp4, MediaType: "application/octet-stream"}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Video == nil || res.Video.MediaType != "video/mp4" || !bytes.Equal(res.Video.Data, mp4) {
+		t.Fatalf("video = %+v, want MP4 data", res.Video)
 	}
 }

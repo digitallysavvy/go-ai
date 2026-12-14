@@ -309,6 +309,7 @@ var _ = fileutil.IsFullMediaType
 
 // TS generate-video.test.ts (2e44144812): uploaded video outcomes.
 func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
+	// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > returns upload confirmations without downloading or synthesizing files
 	t.Run("upload confirmations are counted, not downloaded", func(t *testing.T) {
 		downloads := 0
 		model := &mockVideoModel{generateFn: func(context.Context, *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
@@ -319,7 +320,7 @@ func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
 				Response:         provider.VideoModelV3ResponseInfo{ModelID: "mock-video"},
 			}, nil
 		}}
-		res, err := GenerateVideo(context.Background(), GenerateVideoOptions{Model: model, Prompt: VideoPrompt{Text: "a cat"},
+		res, err := GenerateVideo(context.Background(), GenerateVideoOptions{Model: model, Prompt: VideoPrompt{Text: parityVideoPrompt},
 			Download: func(context.Context, string) ([]byte, error) { downloads++; return nil, nil }})
 		if err != nil {
 			t.Fatal(err)
@@ -330,15 +331,19 @@ func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
 		if !reflect.DeepEqual(res.ProviderMetadata, map[string]interface{}{"testProvider": map[string]interface{}{"requestId": "uploaded-1"}}) {
 			t.Fatalf("metadata = %v", res.ProviderMetadata)
 		}
-		if len(res.Warnings) != 1 || res.Warnings[0].Message != "upload warning" {
+		if !reflect.DeepEqual(res.Warnings, []types.Warning{{Type: "other", Message: "upload warning"}}) {
 			t.Fatalf("warnings = %v", res.Warnings)
 		}
-		b, _ := json.Marshal(res)
+		b, err := json.Marshal(res)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if !strings.Contains(string(b), `"video":null,"videos":[],"uploadedVideos":1`) {
 			t.Fatalf("json = %s", b)
 		}
 	})
 
+	// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > counts uploads alongside downloadable videos across calls
 	t.Run("uploads alongside downloadable videos across calls", func(t *testing.T) {
 		one := 1
 		call := 0
@@ -348,18 +353,31 @@ func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
 			call++
 			n := call
 			mu.Unlock()
-			video := provider.VideoModelV3VideoData{Type: "binary", Binary: []byte("v"), MediaType: "video/mp4"}
+			video := provider.VideoModelV3VideoData{Type: "base64", Data: parityVideoMP4, MediaType: "video/mp4"}
 			if n == 1 {
 				video = provider.VideoModelV3VideoData{Type: provider.VideoDataTypeUploaded, MediaType: "video/mp4"}
 			}
 			return &provider.VideoModelV3Response{Videos: []provider.VideoModelV3VideoData{video}, Response: provider.VideoModelV3ResponseInfo{ModelID: "mock-video"}}, nil
 		}}
-		res, err := GenerateVideo(context.Background(), GenerateVideoOptions{Model: model, Prompt: VideoPrompt{Text: "a cat"}, N: 2})
+		res, err := GenerateVideo(context.Background(), GenerateVideoOptions{Model: model, Prompt: VideoPrompt{Text: parityVideoPrompt}, N: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.UploadedVideos != 1 || len(res.Videos) != 1 || res.Video != res.Videos[0] || len(res.Responses) != 2 {
+		if res.UploadedVideos != 1 || len(res.Videos) != 1 || res.Video != res.Videos[0] || res.Video == nil || res.Video.Base64() != parityVideoMP4 || len(res.Responses) != 2 {
 			t.Fatalf("result = %+v", res)
+		}
+		b, err := json.Marshal(res)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wire struct {
+			Video *types.GeneratedFile `json:"video"`
+		}
+		if err := json.Unmarshal(b, &wire); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(wire.Video, res.Video) {
+			t.Fatalf("JSON primary video = %+v, want %+v", wire.Video, res.Video)
 		}
 	})
 
@@ -368,14 +386,16 @@ func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
 		model := &mockVideoModel{maxPerCall: &one, generateFn: func(context.Context, *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
 			return &provider.VideoModelV3Response{Videos: []provider.VideoModelV3VideoData{{Type: provider.VideoDataTypeUploaded}}, Response: provider.VideoModelV3ResponseInfo{ModelID: "mock-video"}}, nil
 		}}
-		res, err := GenerateVideo(context.Background(), GenerateVideoOptions{Model: model, Prompt: VideoPrompt{Text: "a cat"}, N: 2})
+		res, err := GenerateVideo(context.Background(), GenerateVideoOptions{Model: model, Prompt: VideoPrompt{Text: parityVideoPrompt}, N: 2})
 		if err != nil || res.UploadedVideos != 2 || res.Video != nil || len(res.Videos) != 0 {
 			t.Fatalf("result = %+v, err = %v", res, err)
 		}
 	})
 
+	// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > accepts uploaded outcomes through the asynchronous start/status flow
 	t.Run("uploaded outcomes through the start/status flow", func(t *testing.T) {
 		zero := 0
+		downloads := 0
 		model := &mockAsyncVideoModel{
 			startFn: func(context.Context, *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
 				return &provider.VideoModelV3OperationStartResult{Operation: json.RawMessage(`{"requestId":"uploaded-1"}`), Response: defaultVideoResponseInfo()}, nil
@@ -388,11 +408,12 @@ func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
 				}, nil
 			},
 		}
-		res, err := GenerateVideo(context.Background(), GenerateVideoOptions{Model: model, Prompt: VideoPrompt{Text: "a cat"}, Poll: &VideoPollOptions{IntervalMs: &zero}})
+		res, err := GenerateVideo(context.Background(), GenerateVideoOptions{Model: model, Prompt: VideoPrompt{Text: parityVideoPrompt}, Poll: &VideoPollOptions{IntervalMs: &zero},
+			Download: func(context.Context, string) ([]byte, error) { downloads++; return nil, nil }})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.UploadedVideos != 1 || len(res.Videos) != 0 || res.Video != nil {
+		if res.UploadedVideos != 1 || len(res.Videos) != 0 || res.Videos == nil || res.Video != nil || downloads != 0 {
 			t.Fatalf("result = %+v", res)
 		}
 	})

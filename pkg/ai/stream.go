@@ -107,11 +107,11 @@ type StreamTextOptions struct {
 	// Conditions are evaluated OR -- first non-empty string stops the loop.
 	StopWhen []StopCondition
 
-	// ToolCallConcurrency is the maximum number of tool calls that may execute
-	// concurrently within a step. Set to 1 to execute tool calls sequentially
-	// in the order they were generated. Must be >= 1 when set. When unset, all
-	// tool calls of a step execute concurrently (results stay in call order).
-	// Mirrors TS toolCallConcurrency.
+	// ToolCallConcurrency is the maximum number of local tool calls that may
+	// execute concurrently within a step. Set it to a pointer to 1 to execute
+	// calls sequentially in model order. Values below 1 return an
+	// InvalidArgumentError. A nil value leaves concurrency unlimited. Match
+	// streamed results to calls by ToolCallID.
 	ToolCallConcurrency *int
 
 	// Response format (for structured output)

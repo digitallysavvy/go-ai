@@ -1372,6 +1372,7 @@ func TestR87cstreamResultToolResults(t *testing.T) {
 
 // stream-text.test.ts 9505: toolCallConcurrency > should execute tool calls
 // sequentially in model order with concurrency 1.
+// TS: ai/src/generate-text/stream-text.test.ts :: streamText > toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1
 func TestR87cstreamToolCallConcurrencyOne(t *testing.T) {
 	firstStarted, secondStarted, releaseFirst := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var order r71streamOrder

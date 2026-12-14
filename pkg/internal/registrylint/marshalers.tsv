@@ -216,3 +216,4 @@ pkg/schema.StructValidator	M	pkg/schema:TestJSONRoundTripAllTypes
 pkg/telemetry.SemConvPart	M	pkg/telemetry:TestJSONRoundTripAllTypes
 pkg/telemetry.SemConvSystemInstruction	M	pkg/telemetry:TestJSONRoundTripAllTypes
 pkg/workflow.SerializableToolDef	MU	pkg/workflow:TestJSONRoundTripAllTypes
+pkg/ai.GeneratedVideoFile	MU	pkg/ai:TestJSONRoundTripAllTypes

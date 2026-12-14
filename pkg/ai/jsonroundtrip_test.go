@@ -14,6 +14,9 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/ai.CustomContentUIPart", Type: reflect.TypeFor[CustomContentUIPart]()},
 		{Key: "pkg/ai.DataUIPart", Type: reflect.TypeFor[DataUIPart]()},
 		{Key: "pkg/ai.FileUIPart", Type: reflect.TypeFor[FileUIPart]()},
+		{Key: "pkg/ai.GeneratedVideoFile", Type: reflect.TypeFor[GeneratedVideoFile](), Make: func() any {
+			return &GeneratedVideoFile{MediaType: "video/mp4", data: []byte{1, 2, 3}}
+		}},
 		{Key: "pkg/ai.ReasoningFileUIPart", Type: reflect.TypeFor[ReasoningFileUIPart]()},
 		{Key: "pkg/ai.ReasoningUIPart", Type: reflect.TypeFor[ReasoningUIPart]()},
 		{Key: "pkg/ai.SourceDocumentUIPart", Type: reflect.TypeFor[SourceDocumentUIPart]()},
