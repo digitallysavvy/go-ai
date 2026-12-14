@@ -36,6 +36,15 @@ type r113symlinkSandbox struct {
 	protection int
 }
 
+func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+	// The file tools resolve paths through Run, including for approved writes.
+	// Resolve against the same real filesystem and shim as the guarded commands.
+	if strings.HasPrefix(opts.Command, "bash -o pipefail -c 'realpath -mz -- ") {
+		return s.runBash(ctx, opts.Command, opts.WorkingDirectory)
+	}
+	return s.fakeSandbox.Run(ctx, opts)
+}
+
 func (s *r113symlinkSandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	s.mu.Lock()
 	isDecision := strings.Contains(command, "__AI_SDK_WRITE_PROTECTION_FRAME__") && !strings.Contains(command, "guard_probe")
@@ -55,7 +64,12 @@ func (s *r113symlinkSandbox) RunGuardCommand(ctx context.Context, command string
 		s.decided = true
 	}
 	s.mu.Unlock()
+	return s.runBash(ctx, command, "")
+}
+
+func (s *r113symlinkSandbox) runBash(ctx context.Context, command, dir string) (providerutils.SandboxRunResult, error) {
 	cmd := exec.CommandContext(ctx, "bash", "-c", command)
+	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PATH="+s.shim+":"+os.Getenv("PATH"))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
