@@ -1885,7 +1885,6 @@ f030fa5a03e9	packages/ai/src/generate-text/validate-tool-approvals.test.ts
 1591b671d079	packages/ai/src/generate-text/validate-tool-context.test.ts
 393b8a024360	packages/ai/src/generate-text/validate-tool-context.test.ts
 fe43b7882919	packages/ai/src/generate-text/validate-tool-context.test.ts
-0a1fc8856065	packages/ai/src/generate-video/generate-video.test.ts
 0a58bd0c658f	packages/ai/src/generate-video/generate-video.test.ts
 0ef77e542137	packages/ai/src/generate-video/generate-video.test.ts
 13a09ac4ccba	packages/ai/src/generate-video/generate-video.test.ts
@@ -1894,7 +1893,6 @@ fe43b7882919	packages/ai/src/generate-text/validate-tool-context.test.ts
 30187f9069b0	packages/ai/src/generate-video/generate-video.test.ts
 328ebfe1f405	packages/ai/src/generate-video/generate-video.test.ts
 39df687493be	packages/ai/src/generate-video/generate-video.test.ts
-39e75ccdd442	packages/ai/src/generate-video/generate-video.test.ts
 42818b7867a4	packages/ai/src/generate-video/generate-video.test.ts
 53e4e791bd4a	packages/ai/src/generate-video/generate-video.test.ts
 57902b0026a2	packages/ai/src/generate-video/generate-video.test.ts
