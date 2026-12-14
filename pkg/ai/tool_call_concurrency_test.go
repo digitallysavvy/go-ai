@@ -205,6 +205,91 @@ func TestGenerateText_ToolCallConcurrency(t *testing.T) {
 	})
 }
 
+func TestGenerateText_ToolNotificationsResultsAndSideEffectsOrder(t *testing.T) {
+	one := 1
+	for _, tc := range []struct {
+		name        string
+		concurrency *int
+		wantActions []string
+		wantResults [2]string
+	}{
+		{"default concurrent tools", nil, []string{"second", "first"}, [2]string{"second", ""}},
+		{"sequential dependent tools", &one, []string{"first", "second"}, [2]string{"", "first"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			var mu sync.Mutex
+			var starts, actions []string
+			secondFinished := make(chan struct{})
+			tools := []types.Tool{
+				{Name: "first", Parameters: r87cgenSchema()},
+				{Name: "second", Parameters: r87cgenSchema()},
+			}
+			for i := range tools {
+				name := tools[i].Name
+				tools[i].Execute = func(ctx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+					// Let the second tool finish before the first records its action
+					// when no concurrency limit is configured.
+					if tc.concurrency == nil && name == "first" {
+						select {
+						case <-secondFinished:
+						case <-ctx.Done():
+							return nil, ctx.Err()
+						}
+					}
+
+					mu.Lock()
+					defer mu.Unlock()
+					var previous string
+					if len(actions) > 0 {
+						previous = actions[len(actions)-1]
+					}
+					actions = append(actions, name)
+					return previous, nil
+				}
+			}
+			result, err := GenerateText(ctx, GenerateTextOptions{
+				Model:               concurrencyGenerateModel("first", "second"),
+				Prompt:              "hi",
+				Tools:               tools,
+				ToolCallConcurrency: tc.concurrency,
+				OnToolExecutionStart: func(_ context.Context, event OnToolCallStartEvent) {
+					mu.Lock()
+					defer mu.Unlock()
+					starts = append(starts, event.ToolCall.ID)
+				},
+				OnToolExecutionEnd: func(_ context.Context, event OnToolCallFinishEvent) {
+					if event.ToolCall.ID == "call-2" {
+						close(secondFinished)
+					}
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			wantIDs := []string{"call-1", "call-2"}
+			if !reflect.DeepEqual(starts, wantIDs) {
+				t.Errorf("start notifications = %v, want %v", starts, wantIDs)
+			}
+			if !reflect.DeepEqual(actions, tc.wantActions) {
+				t.Errorf("actions = %v, want %v", actions, tc.wantActions)
+			}
+			if len(result.ToolResults) != len(wantIDs) {
+				t.Fatalf("results = %+v, want %d successful results", result.ToolResults, len(wantIDs))
+			}
+			for i, got := range result.ToolResults {
+				if got.ToolCallID != wantIDs[i] || got.Result != tc.wantResults[i] {
+					t.Errorf("result %d = %+v, want call %s with output %q", i, got, wantIDs[i], tc.wantResults[i])
+				}
+			}
+		})
+	}
+}
+
 // startGenerateToolConcurrencyCase starts two tools in model order and
 // exposes their execution events while the test controls when they can return.
 func startGenerateToolConcurrencyCase(ctx context.Context, concurrency *int, releaseFirst, releaseSecond <-chan struct{}) (<-chan string, <-chan error) {
