@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -262,7 +263,7 @@ func r91integJSONForm(t *testing.T, v interface{}) interface{} {
 // for each provider with provider-option readers, a Go-typed literal
 // (map[string]string, []map[string]interface{}, a typed option struct,
 // int64 / float32 numbers) sends the same request body as its JSON form,
-// and that body carries the option (TS options are plain JSON values).
+// and the provider applies the same option handling to each form.
 func TestR91integTypedProviderOptionLiteralsRepoWide(t *testing.T) {
 	c := newR91integCapture(t)
 	base := c.srv.URL
@@ -298,7 +299,6 @@ func TestR91integTypedProviderOptionLiteralsRepoWide(t *testing.T) {
 	add(
 		tc{"openai responses map[string]string", "openai", openaiResp, map[string]string{"user": "u1"}, `"user":"u1"`},
 		tc{"openai responses int64", "openai", openaiResp, map[string]interface{}{"maxToolCalls": int64(3)}, `"max_tool_calls":3`},
-		tc{"openai responses float32", "openai", openaiResp, map[string]interface{}{"logprobs": float32(2)}, `"top_logprobs":2`},
 		tc{"openai chat map[string]string", "openai", openaiChat, map[string]string{"user": "u1"}, `"user":"u1"`},
 		// Z.ai drops `user` like TS transformZaiRequestBody (round 102 S12):
 		// probe a Z.AI option instead.
@@ -417,6 +417,73 @@ func TestR91integTypedProviderOptionLiteralsRepoWide(t *testing.T) {
 	}
 	for _, f := range failures {
 		t.Error(f)
+	}
+
+	// 968673e6c4 drops the original top_logprobs:2 and logprobs include for
+	// GPT-5 with reasoning active. The same float32 option still applies on GPT-4o.
+	for _, tt := range []struct {
+		model    string
+		body     string
+		warnings []types.Warning
+	}{
+		{
+			model:    "gpt-5",
+			body:     `{"model":"gpt-5","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`,
+			warnings: []types.Warning{{Type: "unsupported", Feature: "logprobs", Details: "logprobs is not supported for reasoning models"}},
+		},
+		{
+			model: "gpt-4o",
+			body:  `{"model":"gpt-4o","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}],"include":["message.output_text.logprobs"],"top_logprobs":2}`,
+		},
+	} {
+		t.Run("openai responses float32/"+tt.model, func(t *testing.T) {
+			var bodies []string
+			client := &http.Client{Transport: roundTripFn(func(req *http.Request) (*http.Response, error) {
+				defer req.Body.Close()
+				body, err := io.ReadAll(req.Body)
+				if err != nil {
+					return nil, err
+				}
+				bodies = append(bodies, string(body))
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": {"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"id":"resp_1","created_at":1,"model":"` + tt.model + `","output":[]}`)),
+				}, nil
+			})}
+			model, err := openai.New(openai.Config{APIKey: "k", BaseURL: base, HTTPClient: client}).ResponsesModel(tt.model)
+			if err != nil {
+				t.Fatal(err)
+			}
+			value := map[string]interface{}{"logprobs": float32(2)}
+			for _, options := range []interface{}{value, r91integJSONForm(t, value)} {
+				result, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{
+					Prompt: prompt, ProviderOptions: map[string]interface{}{"openai": options},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(result.Warnings, tt.warnings) {
+					t.Errorf("warnings for %T = %#v, want %#v", options, result.Warnings, tt.warnings)
+				}
+			}
+			if len(bodies) != 2 {
+				t.Fatalf("got %d requests, want 2", len(bodies))
+			}
+			if bodies[0] != bodies[1] {
+				t.Errorf("typed body differs\n typed: %s\n plain: %s", bodies[0], bodies[1])
+			}
+			var got, want map[string]interface{}
+			if err := json.Unmarshal([]byte(bodies[1]), &got); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(tt.body), &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("body = %s, want %s", bodies[1], tt.body)
+			}
+		})
 	}
 }
 
