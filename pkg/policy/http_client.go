@@ -17,6 +17,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // maxPolicyResponseBytes caps the OPA REST API response body this client
@@ -57,7 +58,7 @@ func HTTPPolicyClient(baseURL string, opts ...HTTPClientOptions) PolicyClient {
 }
 
 func (c *httpPolicyClient) Evaluate(ctx context.Context, policyPath string, input any) (any, error) {
-	payload, err := json.Marshal(map[string]any{"input": input})
+	payload, err := jsonstr.StdMarshal(map[string]any{"input": input})
 	if err != nil {
 		return nil, err
 	}

@@ -38,6 +38,11 @@ func decodeJS(data []byte, v interface{}) error {
 	if cycleguard.HasSelfPointerType(reflect.TypeOf(v)) {
 		return errors.New("jsonexact: cannot decode into a type that holds a self-referencing pointer type")
 	}
+	// A target that reaches itself through pointers and interfaces (a *any
+	// that points at itself) does not end on Go 1.27's decoder either.
+	if err := cycleguard.CheckDecode(v); err != nil {
+		return err
+	}
 	err := json.Unmarshal(data, v)
 	if err == nil || !isOverflowError(err) {
 		return err

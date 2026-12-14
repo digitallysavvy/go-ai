@@ -22,6 +22,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Port of TS fx-transport.ts: the fetch the core's model requests go
@@ -565,7 +566,7 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	modelID := p.modelID(headers, prepared)
-	fpJSON, _ := jsstr.Marshal(p.fingerprint(original, headers, prepared))
+	fpJSON, _ := jsstr.MarshalCanonical(p.fingerprint(original, headers, prepared))
 	sum := sha256.Sum256(fpJSON)
 	fingerprint := hex.EncodeToString(sum[:])
 	t.o.onRequest(index, modelID)
@@ -734,7 +735,7 @@ func jsString(v any) string {
 	case string:
 		return s
 	}
-	b, _ := json.Marshal(v)
+	b, _ := jsonstr.StdMarshal(v)
 	return string(b)
 }
 

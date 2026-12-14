@@ -12,6 +12,8 @@ import (
 	"math/rand"
 	"reflect"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // Rung types (exported fields so encoding/json writes them).
@@ -231,9 +233,18 @@ func UnitsShift(v any, cap, shift int) (n int, ok bool) {
 	return n, ok
 }
 
+// marshalChecked is json.Marshal behind the loop check (a value that reaches
+// itself through pointers alone ends the Go 1.27 encoder in a fatal error).
+func marshalChecked(v any) ([]byte, error) {
+	if err := cycleguard.CheckEncode(v); err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
+}
+
 // EncodedLen is len(json.Marshal(v)) (-1 when it cannot be encoded).
 func EncodedLen(v any) int {
-	b, err := json.Marshal(v)
+	b, err := marshalChecked(v)
 	if err != nil {
 		return -1
 	}

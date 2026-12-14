@@ -1497,7 +1497,7 @@ func providerMetaRaw(signature *string, interactionID string) json.RawMessage {
 	if len(google) == 0 {
 		return nil
 	}
-	raw, _ := json.Marshal(map[string]interface{}{"google": google})
+	raw, _ := jsonstr.StdMarshal(map[string]interface{}{"google": google})
 	return raw
 }
 
@@ -1523,7 +1523,7 @@ func processingMeta(signature *string, interactionID, processingID, processingCa
 	if len(google) == 0 {
 		return nil
 	}
-	raw, _ := json.Marshal(map[string]interface{}{"google": google})
+	raw, _ := jsonstr.StdMarshal(map[string]interface{}{"google": google})
 	return raw
 }
 

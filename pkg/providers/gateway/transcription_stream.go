@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
@@ -350,7 +349,7 @@ func gatewayStreamServerError(payload interface{}, authMethod, streamLabel strin
 		errType, hasType := m["type"].(string)
 		if hasMsg && hasType {
 			if statusCode, known := gatewayServerErrorStatusCodes[errType]; known {
-				body, marshalErr := json.Marshal(map[string]interface{}{
+				body, marshalErr := jsonstr.StdMarshal(map[string]interface{}{
 					"error": map[string]interface{}{"message": msg, "type": errType},
 				})
 				if marshalErr == nil {

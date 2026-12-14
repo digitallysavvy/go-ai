@@ -51,7 +51,7 @@ func parseGrokBuildQuestionRequest(nativeRequest any) (*grokBuildQuestionRequest
 	if !validGrokBuildQuestionRequestShape(nativeRequest) {
 		return nil, false
 	}
-	data, err := json.Marshal(nativeRequest)
+	data, err := jsonstr.StdMarshal(nativeRequest)
 	if err != nil {
 		return nil, false
 	}
@@ -271,7 +271,7 @@ func questionFingerprint(raw any) string {
 }
 
 func fingerprintJSON(v any) string {
-	data, _ := json.Marshal(v)
+	data, _ := jsonstr.StdMarshal(v)
 	return string(data)
 }
 

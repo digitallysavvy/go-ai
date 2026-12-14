@@ -307,5 +307,5 @@ func wireContextManagement(cm *ContextManagement) (map[string]interface{}, error
 // strips an unknown one, while encoding/json would also fill a field from a
 // key that differs only in case.
 func unmarshalOptionsExact(data []byte, v interface{}) error {
-	return json.Unmarshal(jsonexact.Filter(data, v), v)
+	return jsonstr.StdUnmarshal(jsonexact.Filter(data, v), v)
 }

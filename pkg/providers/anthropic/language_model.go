@@ -606,7 +606,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 		case "thinking":
 			// TS: providerMetadata.anthropic.signature; Signature stays for
 			// existing Go callers.
-			sigMeta, _ := json.Marshal(map[string]interface{}{ //nolint:errcheck // string map always marshals
+			sigMeta, _ := jsonstr.StdMarshal(map[string]interface{}{ //nolint:errcheck // string map always marshals
 				"anthropic": map[string]interface{}{"signature": content.Signature},
 			})
 			byBlock[blockIdx] = append(byBlock[blockIdx], types.ReasoningContent{
@@ -616,7 +616,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 			})
 		case "redacted_thinking":
 			// Redacted blocks have no visible text — only the opaque data blob.
-			redactedMeta, _ := json.Marshal(map[string]interface{}{ //nolint:errcheck // string map always marshals
+			redactedMeta, _ := jsonstr.StdMarshal(map[string]interface{}{ //nolint:errcheck // string map always marshals
 				"anthropic": map[string]interface{}{"redactedData": content.Data},
 			})
 			byBlock[blockIdx] = append(byBlock[blockIdx], types.ReasoningContent{
@@ -632,7 +632,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 			// must be namespaced under "anthropic" like every other
 			// provider-metadata payload (see e.g. Google's CustomContent,
 			// which nests under "google"), not a flat {fileId} object.
-			metadata, _ := json.Marshal(map[string]interface{}{
+			metadata, _ := jsonstr.StdMarshal(map[string]interface{}{
 				"anthropic": map[string]interface{}{"fileId": content.FileID},
 			})
 			byBlock[blockIdx] = append(byBlock[blockIdx], types.CustomContent{
@@ -1070,7 +1070,7 @@ func anthropicCompactionMetadata(signature string, hasSignature bool) json.RawMe
 	if hasSignature {
 		meta["signature"] = signature
 	}
-	raw, err := json.Marshal(map[string]interface{}{"anthropic": meta})
+	raw, err := jsonstr.StdMarshal(map[string]interface{}{"anthropic": meta})
 	if err != nil {
 		return nil
 	}
@@ -2175,7 +2175,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				s.contentBlocks[start.Index] = &streamContentBlock{
 					blockType: "reasoning",
 				}
-				meta, _ := json.Marshal(map[string]interface{}{
+				meta, _ := jsonstr.StdMarshal(map[string]interface{}{
 					"anthropic": map[string]interface{}{"redactedData": start.ContentBlock.Data},
 				})
 				return &provider.StreamChunk{
@@ -2376,7 +2376,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				if start.ContentBlock.Signature != nil {
 					meta["signature"] = *start.ContentBlock.Signature
 				}
-				metaJSON, _ := json.Marshal(map[string]interface{}{"anthropic": meta})
+				metaJSON, _ := jsonstr.StdMarshal(map[string]interface{}{"anthropic": meta})
 				textStart := &provider.StreamChunk{
 					Type:             provider.ChunkTypeTextStart,
 					ID:               strconv.Itoa(start.Index),
@@ -2768,7 +2768,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				// causing unsigned thinking blocks to be replayed and rejected by
 				// Anthropic).
 				if s.lastBlockType == "thinking" {
-					metadata, _ := json.Marshal(map[string]interface{}{
+					metadata, _ := jsonstr.StdMarshal(map[string]interface{}{
 						"anthropic": map[string]interface{}{"signature": delta.Delta.Signature},
 					})
 					return &provider.StreamChunk{
@@ -3404,7 +3404,7 @@ func convertWebSearchToolResult(raw json.RawMessage, generateID func() string) (
 		if r.PageAge != nil {
 			pageAge = *r.PageAge
 		}
-		meta, _ := json.Marshal(map[string]interface{}{
+		meta, _ := jsonstr.StdMarshal(map[string]interface{}{
 			"anthropic": map[string]interface{}{
 				"pageAge": pageAge,
 			},

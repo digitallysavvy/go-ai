@@ -15,6 +15,7 @@ import (
 	"github.com/tetratelabs/wazero/sys"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // closeGrace is how long Close waits for the core to exit after stdin
@@ -449,7 +450,7 @@ func (e *Engine) handleCoreRequest(msg rpcMessage) {
 			result["contentType"] = "rich"
 		}
 		reply := map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": result}
-		if data, _ := json.Marshal(reply); len(data)+1 > MaxPromptFrameBytes {
+		if data, _ := jsonstr.StdMarshal(reply); len(data)+1 > MaxPromptFrameBytes {
 			reply["result"] = map[string]any{"content": "Host tool result exceeded the response frame limit", "isError": true}
 		}
 		_ = e.send(reply)
@@ -474,7 +475,7 @@ func (e *Engine) executeTool(ctx context.Context, name string, input json.RawMes
 
 // send writes one JSON-RPC frame to the core's stdin.
 func (e *Engine) send(msg any) error {
-	data, err := json.Marshal(msg)
+	data, err := jsonstr.StdMarshal(msg)
 	if err != nil {
 		return err
 	}

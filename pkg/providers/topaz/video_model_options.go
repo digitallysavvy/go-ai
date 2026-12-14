@@ -250,7 +250,7 @@ func buildFilter(modelID string, topazOpts *VideoModelOptions) (map[string]inter
 		return filter, nil
 	}
 
-	data, err := json.Marshal(topazOpts)
+	data, err := jsonstr.StdMarshal(topazOpts)
 	if err != nil {
 		return nil, err
 	}

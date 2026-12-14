@@ -181,7 +181,7 @@ type serializableToolDefJSON SerializableToolDef
 // MarshalJSON writes the definition with its schemas in their source key order.
 func (d SerializableToolDef) MarshalJSON() ([]byte, error) {
 	if d.parametersHint == nil && d.inputSchemaHint == nil {
-		return json.Marshal(serializableToolDefJSON(d))
+		return jsonstr.StdMarshal(serializableToolDefJSON(d))
 	}
 	aux := struct {
 		serializableToolDefJSON
@@ -195,7 +195,7 @@ func (d SerializableToolDef) MarshalJSON() ([]byte, error) {
 	if aux.InputSchema, err = marshalOrdered(d.InputSchema, d.inputSchemaHint); err != nil {
 		return nil, err
 	}
-	return json.Marshal(aux)
+	return jsonstr.StdMarshal(aux)
 }
 
 func marshalOrdered(m map[string]interface{}, hint interface{}) (json.RawMessage, error) {
@@ -552,7 +552,7 @@ func jsonValueOf(v interface{}) (out interface{}, err error) {
 	if b == nil {
 		return v, nil
 	}
-	if json.Unmarshal(b, &out) != nil {
+	if jsonstr.StdUnmarshal(b, &out) != nil {
 		return v, nil
 	}
 	return out, nil
@@ -572,7 +572,7 @@ func marshalRecovering(v interface{}) (b []byte, panicked bool) {
 // panicked. The panic http.ErrAbortHandler is how a handler ends its request
 // on purpose: it is not a failure of the value and goes on.
 func marshalCatching(v interface{}) (b []byte, panicked bool, err error) {
-	if f := guard.Call("MarshalJSON", func() { b, err = json.Marshal(v) }); f != nil {
+	if f := guard.Call("MarshalJSON", func() { b, err = jsonstr.StdMarshal(v) }); f != nil {
 		if f.ValueIs(http.ErrAbortHandler) {
 			panic(f.Value)
 		}
@@ -758,6 +758,11 @@ func stripSchemaFormats(v interface{}) interface{} {
 // validator calls them through ajvJSONString / ajvJSONEqual, which do, and the
 // input itself is checked by jsonValueOf before any of them runs.
 func jsonString(v interface{}) string {
+	// A value that reaches itself through pointers alone is an error from
+	// encoding/json up to Go 1.26; Go 1.27's encoder would not stop on it.
+	if err := cycleguard.CheckEncode(v); err != nil {
+		return cycleguard.Sprint(v)
+	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return cycleguard.Sprint(v)

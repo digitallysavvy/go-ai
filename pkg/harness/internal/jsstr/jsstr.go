@@ -12,6 +12,11 @@ import (
 // Marshal is JSON.stringify(value).
 func Marshal(v any) ([]byte, error) { return jsonstr.Marshal(v) }
 
+// MarshalCanonical is Marshal with one spelling of invalid UTF-8 on every Go
+// release (jsonstr.MarshalCanonical): for text that is hashed or compared
+// across processes.
+func MarshalCanonical(v any) ([]byte, error) { return jsonstr.MarshalCanonical(v) }
+
 // MarshalIndent is JSON.stringify(value, null, 2).
 func MarshalIndent(v any) ([]byte, error) {
 	b, err := jsonstr.Marshal(v)

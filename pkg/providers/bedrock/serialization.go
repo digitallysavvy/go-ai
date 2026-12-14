@@ -21,7 +21,7 @@ func (m *LanguageModel) Serialize() provider.SerializedModel {
 		cfg = map[string]interface{}{}
 	}
 	if m.options != nil {
-		data, _ := json.Marshal(m.options)
+		data, _ := jsonstr.StdMarshal(m.options)
 		var opts map[string]interface{}
 		_ = json.Unmarshal(data, &opts)
 		cfg["modelOptions"] = opts
@@ -31,7 +31,7 @@ func (m *LanguageModel) Serialize() provider.SerializedModel {
 
 func deserializeModel(serialized provider.SerializedModel) (provider.LanguageModel, error) {
 	var cfg Config
-	data, _ := json.Marshal(serialized.Config)
+	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
 	var opts *ModelOptions
 	if raw, ok := serialized.Config["modelOptions"]; ok {
@@ -60,7 +60,7 @@ func (m *EmbeddingModel) Serialize() provider.SerializedModel {
 
 func deserializeEmbeddingModel(serialized provider.SerializedModel) (provider.EmbeddingModel, error) {
 	var cfg Config
-	data, _ := json.Marshal(serialized.Config)
+	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
 	var opts *EmbeddingOptions
 	if raw, ok := serialized.Config["modelOptions"]; ok {
@@ -83,7 +83,7 @@ func (m *ImageModel) Serialize() provider.SerializedModel {
 
 func deserializeImageModel(serialized provider.SerializedModel) (provider.ImageModel, error) {
 	var cfg Config
-	data, _ := json.Marshal(serialized.Config)
+	data, _ := jsonstr.StdMarshal(serialized.Config)
 	_ = json.Unmarshal(data, &cfg)
 	return New(cfg).ImageModel(serialized.ModelID)
 }

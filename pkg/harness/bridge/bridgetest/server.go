@@ -13,6 +13,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // handshake records one accepted connection's inbound HTTP request headers,
@@ -358,7 +359,7 @@ func (s *Server) handleInbound(c *serverConn, raw []byte) {
 		if onStop != nil {
 			data = onStop()
 		}
-		body, _ := json.Marshal(data)
+		body, _ := jsonstr.StdMarshal(data)
 		if len(body) == 0 || string(body) == "null" {
 			body = []byte("{}")
 		}
@@ -377,7 +378,7 @@ func (s *Server) emit(frame map[string]any) {
 	s.seq++
 	seq := s.seq
 	frame["seq"] = seq
-	data, err := json.Marshal(frame)
+	data, err := jsonstr.StdMarshal(frame)
 	if err != nil {
 		s.mu.Unlock()
 		return

@@ -9,6 +9,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // chatProviderName is the provider ID of SubQ chat models (TS 'subquadratic.chat').
@@ -126,7 +127,7 @@ func withEncryptedContent(existing json.RawMessage, encrypted string) (json.RawM
 	}
 	merged["encryptedContent"] = encrypted
 	metadata["subquadratic"] = merged
-	return json.Marshal(metadata)
+	return jsonstr.StdMarshal(metadata)
 }
 
 // withEncryptedReasoningAsText is TS withEncryptedReasoningAsText: an

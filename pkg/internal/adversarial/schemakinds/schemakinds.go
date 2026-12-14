@@ -22,6 +22,7 @@ import (
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -138,6 +139,9 @@ func Kinds() []adversarial.Kind {
 }
 
 func mustJSON(v any) []byte {
+	if err := cycleguard.CheckEncode(v); err != nil {
+		panic(err)
+	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		panic(err)

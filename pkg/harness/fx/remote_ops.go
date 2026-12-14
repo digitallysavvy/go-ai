@@ -20,6 +20,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Port of TS fx-remote-ops.ts: the libfx runtime's built-in tools, run only
@@ -162,7 +163,7 @@ func (r *remoteOps) resolvePath(ctx context.Context, filePath string) (string, e
 }
 
 func decodeToolInput(input json.RawMessage, dst any) error {
-	if err := json.Unmarshal(input, dst); err != nil {
+	if err := jsonstr.StdUnmarshal(input, dst); err != nil {
 		return fmt.Errorf("invalid tool input: %w", err)
 	}
 	return nil

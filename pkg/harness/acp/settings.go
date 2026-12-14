@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -218,7 +219,7 @@ func (a Authentication) MarshalJSON() ([]byte, error) {
 	if a.ClientCapabilities != nil {
 		w.ClientCapabilities = &a.ClientCapabilities
 	}
-	return json.Marshal(w)
+	return jsonstr.StdMarshal(w)
 }
 
 // CredentialBrokering builds request transformations from resolved

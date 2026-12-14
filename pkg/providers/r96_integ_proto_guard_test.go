@@ -551,6 +551,9 @@ func r96integHoldsObject(t types.Type, seen map[types.Type]bool) bool {
 		return false
 	}
 	seen[t] = true
+	// json.RawMessage is an alias of jsontext.Value on Go 1.27: look at the
+	// type it names.
+	t = types.Unalias(t)
 	if _, ok := t.(*types.Named); ok {
 		if ms := types.NewMethodSet(types.NewPointer(t)); ms.Lookup(nil, "UnmarshalJSON") != nil {
 			return true

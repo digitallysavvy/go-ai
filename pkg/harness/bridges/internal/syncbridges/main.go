@@ -53,6 +53,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // adapterSpec describes how to sync one embedded adapter directory.
@@ -186,7 +188,7 @@ func main() {
 		adapters[spec.dirName] = info
 	}
 
-	data, err := json.MarshalIndent(manifest, "", "  ")
+	data, err := jsonstr.StdMarshalIndent(manifest, "", "  ")
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "syncbridges: marshal manifest: %v\n", err)
 		os.Exit(1)

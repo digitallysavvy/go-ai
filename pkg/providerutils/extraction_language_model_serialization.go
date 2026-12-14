@@ -6,6 +6,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // SerializeStrict implements provider.SerializableModelStrict. Mirrors TS
@@ -47,7 +48,7 @@ type extractionLanguageModelConfig struct {
 // "<name>.extraction" key.
 func DeserializeExtractionLanguageModel(serialized provider.SerializedModel) (provider.ExtractionModel, error) {
 	var cfg extractionLanguageModelConfig
-	data, err := json.Marshal(serialized.Config)
+	data, err := jsonstr.StdMarshal(serialized.Config)
 	if err != nil {
 		return nil, providererrors.NewSerializationError("providerutils: invalid extraction model config", err)
 	}

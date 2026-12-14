@@ -13,6 +13,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/fx/internal/libfx"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/mcp"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Port of TS fx-mcp.ts with libfx's createMcpAdapter (libfx mcp.js,
@@ -105,7 +106,7 @@ func parseFxMCPServerConfig(serverName string, raw any) (*fxMCPServerConfig, err
 	}
 	// Settings are Go values; read them as the JSON they stand for.
 	var config any
-	if b, err := json.Marshal(raw); err != nil || json.Unmarshal(b, &config) != nil {
+	if b, err := jsonstr.StdMarshal(raw); err != nil || json.Unmarshal(b, &config) != nil {
 		return nil, unsupported()
 	}
 	obj, ok := config.(map[string]any)

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -272,12 +273,17 @@ func TestR116verify4SnapshotDeepNesting(t *testing.T) {
 		for i := 0; i < depth; i++ {
 			in = []any{in}
 		}
-		if _, err := json.Marshal(in); err != nil {
-			t.Fatalf("setup %v", err)
+		_, merr := json.Marshal(in)
+		if merr != nil && !jsontag.StdV2 {
+			t.Fatalf("setup %v", merr)
 		}
-		if _, err := snapshotPolicyInput(map[string]any{"x": in}); err != nil {
+		_, err := snapshotPolicyInput(map[string]any{"x": in})
+		if merr == nil && err != nil {
 			t.Errorf("depth %d denied: %v", depth, err)
 		}
+		// Go 1.27's encoder stops at 10000 levels (merr != nil there): the
+		// snapshot is then only required not to crash, which it did by
+		// returning at all.
 	}
 }
 

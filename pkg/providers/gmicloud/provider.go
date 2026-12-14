@@ -15,6 +15,7 @@ import (
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/version"
 )
 
@@ -205,7 +206,7 @@ func (t gmicloudIncludeUsageTransport) roundTrip(req *stdhttp.Request) (*stdhttp
 		}
 		if stream, _ := payload["stream"].(bool); stream {
 			payload["stream_options"] = map[string]interface{}{"include_usage": true}
-			if transformed, err := json.Marshal(payload); err == nil {
+			if transformed, err := jsonstr.StdMarshal(payload); err == nil {
 				body = transformed
 			}
 		}

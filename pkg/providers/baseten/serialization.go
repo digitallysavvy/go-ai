@@ -5,6 +5,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 func init() {
@@ -28,7 +29,7 @@ func (m *DecisionModel) Serialize() provider.SerializedModel {
 
 func deserializeDecisionModel(serialized provider.SerializedModel) (provider.DecisionModel, error) {
 	var cfg Config
-	data, err := json.Marshal(serialized.Config)
+	data, err := jsonstr.StdMarshal(serialized.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +53,7 @@ func deserializeDecisionModel(serialized provider.SerializedModel) (provider.Dec
 // branch entirely.
 func deserializeModel(serialized provider.SerializedModel) (provider.LanguageModel, error) {
 	var cfg openai.Config
-	data, err := json.Marshal(serialized.Config)
+	data, err := jsonstr.StdMarshal(serialized.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +74,7 @@ func deserializeModel(serialized provider.SerializedModel) (provider.LanguageMod
 // transform, which is idempotent for an already-resolved "/sync/v1" URL.
 func deserializeEmbeddingModel(serialized provider.SerializedModel) (provider.EmbeddingModel, error) {
 	var cfg openai.Config
-	data, err := json.Marshal(serialized.Config)
+	data, err := jsonstr.StdMarshal(serialized.Config)
 	if err != nil {
 		return nil, err
 	}

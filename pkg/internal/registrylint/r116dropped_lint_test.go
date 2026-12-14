@@ -263,6 +263,16 @@ func (c *r116Ctx) calleeClass(call *ast.CallExpr) (class, name string) {
 		// package-qualified
 		if id, ok := fn.X.(*ast.Ident); ok {
 			if path, ok := c.imports[id.Name]; ok {
+				// The checked door of encoding/json (round 121): the same
+				// call as the std function it wraps, under the same row.
+				if path == c.idx.modPath+"/pkg/providerutils/jsonstr" {
+					switch sel {
+					case "StdMarshal", "StdMarshalIndent", "StdUnmarshal":
+						return "std", "encoding/json." + strings.TrimPrefix(sel, "Std")
+					case "StdEncode", "StdDecode":
+						return "std", "json." + strings.TrimPrefix(sel, "Std")
+					}
+				}
 				if names, ok := r116Std[path]; ok {
 					for _, n := range names {
 						if r116StdMatch(n, sel) {

@@ -1,7 +1,6 @@
 package adversarial
 
 import (
-	"encoding/json"
 	"fmt"
 	"math/rand"
 	"os"
@@ -378,7 +377,7 @@ func short(v any) string {
 	case string:
 		s = x
 	default:
-		b, err := json.Marshal(v)
+		b, err := marshal(v)
 		if err != nil {
 			b = []byte(reflect.TypeOf(v).String())
 		}

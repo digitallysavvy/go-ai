@@ -20,6 +20,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // This file ports the part of libfx's createFxEngine (fx-sdk.js:2252-3494)
@@ -507,7 +508,7 @@ func hostToolContent(v any) (string, bool, error) {
 	case nil:
 		return "null", false, nil
 	}
-	data, err := json.Marshal(v)
+	data, err := jsonstr.StdMarshal(v)
 	if err != nil {
 		return "null", false, nil
 	}
@@ -575,7 +576,7 @@ func normalizeHostTools(tools []Tool) ([]map[string]any, map[string]Tool, error)
 		if t.Execute == nil {
 			return nil, nil, fmt.Errorf("tool %s requires execute()", t.Name)
 		}
-		schema, err := json.Marshal(t.InputSchema)
+		schema, err := jsonstr.StdMarshal(t.InputSchema)
 		if err != nil || len(schema) == 0 || schema[0] != '{' {
 			return nil, nil, fmt.Errorf("tool %s requires an object inputSchema", t.Name)
 		}
@@ -594,7 +595,7 @@ func normalizeHostTools(tools []Tool) ([]map[string]any, map[string]Tool, error)
 func toolSchemaHash(descriptors []map[string]any) string {
 	sorted := append([]map[string]any(nil), descriptors...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i]["name"].(string) < sorted[j]["name"].(string) })
-	shape, _ := json.Marshal(sorted)
+	shape, _ := jsonstr.StdMarshal(sorted)
 	hash := uint32(0x811c9dc5)
 	for _, b := range shape {
 		hash = (hash ^ uint32(b)) * 0x01000193
@@ -1034,7 +1035,7 @@ func preparePrompt(blocks []PromptBlock) ([]map[string]any, [][]byte, error) {
 			return nil, nil, fmt.Errorf("unsupported prompt block type: %s", b.Type)
 		}
 	}
-	frame, _ := json.Marshal(map[string]any{"sessionId": "", "prompt": prompt})
+	frame, _ := jsonstr.StdMarshal(map[string]any{"sessionId": "", "prompt": prompt})
 	if len(frame)+total/3*4+256 > MaxPromptFrameBytes {
 		return nil, nil, fmt.Errorf("prompt exceeds the %d byte libfx frame limit", MaxPromptFrameBytes)
 	}

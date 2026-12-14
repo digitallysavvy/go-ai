@@ -1,7 +1,6 @@
 package vboracle
 
 import (
-	"encoding/json"
 	"math"
 	"math/rand"
 	"os"
@@ -134,7 +133,7 @@ func RunAcceptance(t *testing.T, e Entry, env Env, n int, seed int64) {
 }
 
 func short(v any) string {
-	b, err := json.Marshal(v)
+	b, err := marshalChecked(v)
 	s := string(b)
 	if err != nil {
 		s = "unencodable " + err.Error()

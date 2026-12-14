@@ -161,7 +161,7 @@ func citationString(c map[string]interface{}, key string) string {
 func createCitationSource(citation map[string]interface{}, citationDocuments []citationDocument, generateID func() string) (types.SourceContent, bool) {
 	switch citationType(citation) {
 	case "web_search_result_location":
-		meta, _ := json.Marshal(map[string]interface{}{
+		meta, _ := jsonstr.StdMarshal(map[string]interface{}{
 			"anthropic": map[string]interface{}{
 				"citedText":      citationString(citation, "cited_text"),
 				"encryptedIndex": citationString(citation, "encrypted_index"),

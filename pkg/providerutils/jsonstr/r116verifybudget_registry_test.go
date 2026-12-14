@@ -20,4 +20,9 @@ func TestR116verifybudgetRegistryLadders(t *testing.T) {
 var r116verifybudgetKnownHangs = map[string]string{
 	"providerutils/jsonstr.StdMarshalOmittingUnsupported": "ladder map",
 	"providerutils/jsonstr.replaceNonFinite":              "ladder map",
+	// the checked door (round 121) is encoding/json behind the loop check:
+	// the encoder writes a value shared twice at every level once per path
+	"providerutils/jsonstr.StdMarshal":       "ladder map",
+	"providerutils/jsonstr.StdMarshalIndent": "ladder map",
+	"providerutils/jsonstr.StdEncode":        "ladder map",
 }

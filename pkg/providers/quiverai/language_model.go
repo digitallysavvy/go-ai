@@ -11,6 +11,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // LanguageModel implements the Arrow 2 / Arrow 2 Telos QuiverAI language
@@ -128,7 +129,7 @@ func init() {
 
 func deserializeQuiverAIModel(serialized provider.SerializedModel) (provider.LanguageModel, error) {
 	var cfg Config
-	data, err := json.Marshal(serialized.Config)
+	data, err := jsonstr.StdMarshal(serialized.Config)
 	if err != nil {
 		return nil, providererrors.NewSerializationError(fmt.Sprintf("quiverai: failed to restore config: %v", err), err)
 	}

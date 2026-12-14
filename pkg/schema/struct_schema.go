@@ -11,9 +11,9 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 )
 
 // jsonSchemaDraft07 is the $schema TS zodSchema emits (zod v4 toJSONSchema
@@ -476,10 +476,7 @@ func jsonFields(t reflect.Type) []structField {
 				if tag == "-" {
 					continue
 				}
-				name, opts, _ := strings.Cut(tag, ",")
-				if !validJSONTagName(name) {
-					name = ""
-				}
+				name := jsontag.Name(tag)
 				index := make([]int, len(f.index)+1)
 				copy(index, f.index)
 				index[len(f.index)] = i
@@ -493,7 +490,7 @@ func jsonFields(t reflect.Type) []structField {
 						tagged:      name != "",
 						index:       index,
 						typ:         sf.Type,
-						quoted:      hasTagOption(opts, "string"),
+						quoted:      jsontag.HasOption(tag, "string"),
 						description: fieldDescription(sf.Tag),
 						tags:        parseValidateTag(sf.Tag.Get("validate")),
 					}
@@ -566,35 +563,6 @@ func dominantField(fields []structField) (structField, bool) {
 		return structField{}, false
 	}
 	return fields[0], true
-}
-
-func validJSONTagName(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, c := range s {
-		switch {
-		case strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", c):
-		case !isLetterOrDigit(c):
-			return false
-		}
-	}
-	return true
-}
-
-func isLetterOrDigit(c rune) bool {
-	return unicode.IsLetter(c) || unicode.IsDigit(c)
-}
-
-func hasTagOption(opts, want string) bool {
-	for opts != "" {
-		var o string
-		o, opts, _ = strings.Cut(opts, ",")
-		if o == want {
-			return true
-		}
-	}
-	return false
 }
 
 // fieldDescription reads jsonschema:"description=...", the

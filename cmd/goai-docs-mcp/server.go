@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/cmd/goai-docs-mcp/internal/docs"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // JSON-RPC and MCP constants.
@@ -79,7 +80,7 @@ func (s *Server) Serve(r io.Reader, w io.Writer) error {
 }
 
 func (s *Server) send(v any) {
-	b, err := json.Marshal(v)
+	b, err := jsonstr.StdMarshal(v)
 	if err != nil {
 		return
 	}

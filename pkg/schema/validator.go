@@ -13,6 +13,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // errCircularRef is wrapped into the error returned when a $ref cycle is
@@ -172,7 +173,7 @@ func validateDecodedIntoStruct(data interface{}, target reflect.Type) error {
 		return fmt.Errorf("$: %w", err)
 	}
 	value := reflect.New(target)
-	if err := json.Unmarshal(raw, value.Interface()); err != nil {
+	if err := jsonstr.StdUnmarshal(raw, value.Interface()); err != nil {
 		return fmt.Errorf("$: %w", err)
 	}
 	if target.Kind() != reflect.Struct {
@@ -565,6 +566,11 @@ func encodesItself(v interface{}) bool {
 // own MarshalJSON / MarshalText is an error (cycleguard.ErrMarshalPanic), not
 // a crash of the validation call.
 func marshalCaller(what string, v interface{}) ([]byte, error) {
+	// A value that reaches itself through pointers alone is an error from
+	// encoding/json up to Go 1.26; Go 1.27 would not stop (see cycleguard.CheckEncode).
+	if err := cycleguard.CheckEncode(v); err != nil {
+		return nil, err
+	}
 	return cycleguard.CatchMarshal(what, func() ([]byte, error) { return json.Marshal(v) })
 }
 

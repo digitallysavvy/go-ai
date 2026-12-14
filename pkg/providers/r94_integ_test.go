@@ -252,6 +252,9 @@ func TestR94integProviderResponsesDecodeCaseExact(t *testing.T) {
 		switch {
 		case obj.Pkg().Path() == "encoding/json" && obj.Name() == "Unmarshal" && len(call.Args) == 2:
 			return callJSON, 1, obj
+		case strings.HasSuffix(obj.Pkg().Path(), "/providerutils/jsonstr") && (obj.Name() == "StdUnmarshal" || obj.Name() == "StdDecode") && len(call.Args) == 2:
+			// the checked door of encoding/json (round 121): json.Unmarshal / Decode behind a loop check
+			return callJSON, 1, obj
 		case strings.HasSuffix(obj.Pkg().Path(), "/internal/jsonexact") && obj.Name() == "Decode" && len(call.Args) == 2:
 			// json.Unmarshal with JSON.parse's number range: lenient keys
 			// unless the bytes came from Filter for the same target.

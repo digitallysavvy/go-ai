@@ -683,10 +683,20 @@ func TestSchemaForFieldRules(t *testing.T) {
 
 	t.Run("invalid json tag name falls back to the Go field name", func(t *testing.T) {
 		props := sfSchemaDoc[sfBadTag](t)["properties"].(map[string]interface{})
-		if _, has := props["BadName"]; !has || len(props) != 2 {
-			t.Errorf("sfBadTag properties = %v, want BadName and good (encoding/json ignores an invalid tag name)", props)
-		}
 		raw, _ := json.Marshal(sfBadTag{BadName: "x", Good: "y"})
+		// The property is named as the running release's encoding/json
+		// names the member: up to Go 1.26 the invalid name `a\b` is ignored
+		// (the Go field name BadName); Go 1.27 reads the name up to the
+		// backslash ("a").
+		var members map[string]string
+		if err := json.Unmarshal(raw, &members); err != nil || len(members) != 2 || members["good"] != "y" {
+			t.Fatalf("encoding/json wrote %s (%v)", raw, err)
+		}
+		for name := range members {
+			if _, has := props[name]; !has || len(props) != 2 {
+				t.Errorf("sfBadTag properties = %v, want the members encoding/json writes (%s)", props, raw)
+			}
+		}
 		var doc interface{}
 		_ = json.Unmarshal(raw, &doc)
 		if err := ai.SchemaFor[sfBadTag]().Validator().Validate(doc); err != nil {

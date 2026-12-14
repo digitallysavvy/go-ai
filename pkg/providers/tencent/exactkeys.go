@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // unmarshalExactKeys decodes data into v like json.Unmarshal, except that
@@ -15,9 +17,9 @@ import (
 func unmarshalExactKeys(data []byte, v interface{}) error {
 	rt := reflect.TypeOf(v)
 	if rt == nil || rt.Kind() != reflect.Pointer {
-		return json.Unmarshal(data, v)
+		return jsonstr.StdUnmarshal(data, v)
 	}
-	return json.Unmarshal(exactKeysFilter(data, rt.Elem()), v)
+	return jsonstr.StdUnmarshal(exactKeysFilter(data, rt.Elem()), v)
 }
 
 var jsonUnmarshalerType = reflect.TypeOf((*json.Unmarshaler)(nil)).Elem()

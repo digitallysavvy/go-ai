@@ -1748,7 +1748,7 @@ func GenerateObjectInto(ctx context.Context, opts GenerateObjectOptions, target 
 		return fmt.Errorf("failed to marshal result: %w", err)
 	}
 
-	if err := json.Unmarshal(jsonBytes, target); err != nil {
+	if err := jsonstr.StdUnmarshal(jsonBytes, target); err != nil {
 		return fmt.Errorf("failed to unmarshal into target: %w", err)
 	}
 

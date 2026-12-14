@@ -5,6 +5,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 func init() {
@@ -18,7 +19,7 @@ func init() {
 // loaded again (Config.APIKey or TENCENT_TOKENHUB_API_KEY).
 func deserializeModel(serialized provider.SerializedModel) (provider.LanguageModel, error) {
 	var cfg openai.Config
-	data, err := json.Marshal(serialized.Config)
+	data, err := jsonstr.StdMarshal(serialized.Config)
 	if err != nil {
 		return nil, err
 	}

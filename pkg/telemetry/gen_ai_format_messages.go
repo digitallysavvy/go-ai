@@ -87,7 +87,7 @@ func (p SemConvPart) marshalJSON() (_ []byte, err error) {
 		out = append(out, bytes.TrimRight(buf.Bytes(), "\n")...)
 		out = append(out, ':')
 		buf.Reset()
-		if err := enc.Encode(p[k]); err != nil {
+		if err := jsonstr.StdEncode(enc, p[k]); err != nil {
 			return nil, err
 		}
 		out = append(out, bytes.TrimRight(buf.Bytes(), "\n")...)

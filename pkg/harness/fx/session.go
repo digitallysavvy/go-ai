@@ -369,7 +369,7 @@ func (s *libfxSession) turnSignature(settings harness.TurnSettings, responseForm
 		MCPServerOrder []string                      `json:"mcpServerOrder,omitempty"`
 	}{settings.Model, settings.Skills, settings.Instructions, settings.Tools, responseFormat, s.start.BuiltinToolFiltering,
 		s.start.PermissionMode, s.h.settings.MCPServers, s.h.settings.Effort, fast, ultrafast, s.mcpServerOrder()}
-	data, _ := jsstr.Marshal(sig)
+	data, _ := jsstr.MarshalCanonical(sig)
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }

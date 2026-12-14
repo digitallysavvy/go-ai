@@ -30,7 +30,7 @@ func toolConfig(t types.Tool, cfg interface{}) bool {
 	}
 	// zod-parsed args match keys exactly: a key spelled in another case is an
 	// unknown arg, not the config field.
-	return json.Unmarshal(jsonexact.Filter(b, cfg), cfg) == nil
+	return jsonstr.StdUnmarshal(jsonexact.Filter(b, cfg), cfg) == nil
 }
 
 // setTypedConfig copies options into cfg when options is the config type

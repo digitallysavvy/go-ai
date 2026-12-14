@@ -1,10 +1,10 @@
-package cycleguard
+package cycleguard_test
 
 import (
-	"reflect"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // The done memo of cycleWalk: a shared DAG is walked once per node. The CPU
@@ -13,15 +13,7 @@ import (
 func TestR112a2miscWalkVisitsASharedDAGOncePerNode(t *testing.T) {
 	// views: the json view (check), the fmt view, the validator view
 	// (tags) and the container view (plain).
-	views := []struct {
-		name string
-		mk   func() *cycleWalk
-	}{
-		{"json", func() *cycleWalk { return &cycleWalk{path: New(), done: map[Ref]struct{}{}, json: true} }},
-		{"fmt", func() *cycleWalk { return &cycleWalk{path: New(), done: map[Ref]struct{}{}} }},
-		{"tags", func() *cycleWalk { return &cycleWalk{path: New(), done: map[Ref]struct{}{}, tags: true} }},
-		{"plain", func() *cycleWalk { return &cycleWalk{path: New(), done: map[Ref]struct{}{}, plain: true} }},
-	}
+	views := []struct{ name string }{{"json"}, {"fmt"}, {"tags"}, {"plain"}}
 	// Steps measured with the memo at 12 levels (round 112): map 53, slice 53,
 	// pointer 57, struct 56 (the same in every view that reaches them); the
 	// caps are about twice that.
@@ -42,11 +34,11 @@ func TestR112a2miscWalkVisitsASharedDAGOncePerNode(t *testing.T) {
 			l, v := l, v
 			t.Run(v.name+"/"+l.Name, func(t *testing.T) {
 				adversarial.AssertLinearSteps(t, "cycleguard.cycleWalk.walk ("+v.name+" view)", l.Name, 12, caps[l.Name], func(levels int) int {
-					w := v.mk()
-					if w.walk(reflect.ValueOf(l.Build(levels))) {
-						t.Fatalf("ladder of %d levels reported a cycle: %v", levels, w.err)
+					steps, err := cycleguard.WalkSteps(v.name, l.Build(levels))
+					if err != nil {
+						t.Fatalf("ladder of %d levels reported a cycle: %v", levels, err)
 					}
-					return w.steps
+					return steps
 				})
 			})
 		}

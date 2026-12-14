@@ -2362,7 +2362,7 @@ func decodeToolOutputJSON(value interface{}, target interface{}) bool {
 	if err != nil {
 		return false
 	}
-	return json.Unmarshal(data, target) == nil
+	return jsonstr.StdUnmarshal(data, target) == nil
 }
 
 func isExecutionDeniedOutput(output *types.ToolResultOutput) bool {

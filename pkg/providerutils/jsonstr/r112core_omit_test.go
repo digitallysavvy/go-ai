@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -113,16 +114,27 @@ func TestR112omitDifferentialWithEncodingJSON(t *testing.T) {
 			t.Errorf("%s:\n got %s (%v)\nwant %s (%v)", name, got, gerr, want, werr)
 		}
 	}
-	// errors agree with encoding/json's for NaN / Inf / complex / bad keys.
+	// errors agree with encoding/json's for NaN / Inf / complex / bad keys:
+	// what the running release encodes is encoded byte for byte, what it
+	// rejects is rejected with its error type. (Go 1.27 writes a float key
+	// and an interface key holding an integer, and rejects a bool or struct
+	// key only in a map that has one; up to Go 1.26 every one of them fails.)
 	for name, v := range map[string]interface{}{
 		"nan": map[string]interface{}{"x": math.NaN()}, "inf": []interface{}{math.Inf(1)},
 		"nan struct": struct{ X float64 }{math.NaN()}, "complex": map[string]interface{}{"c": complex(1, 2)},
 		"bad key": map[interface{}]int{1: 1}, "float key": map[float64]int{1: 1},
+		"bool key": map[bool]int{true: 1}, "struct key": map[struct{ A int }]int{{1}: 1},
+		"empty bool-key map": map[bool]int{}, "nil chan-key map": map[chan int]int(nil),
+		"nan key": map[float64]int{math.NaN(): 1}, "iface nil key": map[interface{}]int{nil: 1},
+		"iface float key": map[interface{}]int{1.5: 1}, "iface string key": map[interface{}]int{"a": 1},
 	} {
-		_, werr := json.Marshal(v)
-		_, gerr := StdMarshalOmittingUnsupported(v)
-		if werr == nil || gerr == nil {
-			t.Errorf("%s: json err %v, ours %v: both must fail", name, werr, gerr)
+		want, werr := json.Marshal(v)
+		got, gerr := StdMarshalOmittingUnsupported(v)
+		if (werr == nil) != (gerr == nil) || string(want) != string(got) {
+			t.Errorf("%s: json %s (%v), ours %s (%v)", name, want, werr, got, gerr)
+		}
+		if werr != nil && gerr != nil && reflect.TypeOf(werr) != reflect.TypeOf(gerr) {
+			t.Errorf("%s: error type %T, ours %T", name, werr, gerr)
 		}
 	}
 }

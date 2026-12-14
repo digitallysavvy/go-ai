@@ -7,6 +7,8 @@ import (
 	"math"
 	"strings"
 	"sync"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // Group names a family of kinds; an Entry lists the groups it accepts.
@@ -46,7 +48,7 @@ func Oracle(v any) (verdict Verdict) {
 			verdict = VerdictPanic
 		}
 	}()
-	_, err := json.Marshal(v)
+	_, err := marshal(v)
 	switch {
 	case err == nil:
 		return VerdictOK
@@ -126,13 +128,23 @@ type OuterValueEmbed struct {
 type HiddenCycle struct{ V any }
 
 // MarshalJSON implements json.Marshaler.
-func (h HiddenCycle) MarshalJSON() ([]byte, error) { return json.Marshal(h.V) }
+func (h HiddenCycle) MarshalJSON() ([]byte, error) {
+	if err := cycleguard.CheckEncode(h.V); err != nil {
+		return nil, err
+	}
+	return json.Marshal(h.V)
+}
 
 // PtrHiddenCycle is HiddenCycle with a pointer receiver.
 type PtrHiddenCycle struct{ V any }
 
 // MarshalJSON implements json.Marshaler.
-func (h *PtrHiddenCycle) MarshalJSON() ([]byte, error) { return json.Marshal(h.V) }
+func (h *PtrHiddenCycle) MarshalJSON() ([]byte, error) {
+	if err := cycleguard.CheckEncode(h.V); err != nil {
+		return nil, err
+	}
+	return json.Marshal(h.V)
+}
 
 // SelfPtr is a named pointer type that can point to itself.
 type SelfPtr *SelfPtr
@@ -396,6 +408,16 @@ func k(name, group string, cyclic bool, build func() any, note string) Kind {
 	return Kind{Name: name, Group: group, Cyclic: cyclic, JSON: v, Build: build, Note: note}
 }
 
+// pastNestingLimit is kd for a value nested past the 10000 levels
+// encoding/json encodes where it has a limit (see stdLimitsNesting): there
+// json.Marshal reports an error for it, elsewhere it succeeds.
+func pastNestingLimit(kd Kind) Kind {
+	if stdLimitsNesting {
+		kd.JSON = VerdictUnsupported
+	}
+	return kd
+}
+
 func unsupported(kd Kind) Kind { kd.JSON = VerdictUnsupported; return kd }
 func heavy(kd Kind) Kind       { kd.Heavy = true; return kd }
 
@@ -477,7 +499,7 @@ var baseKinds = []Kind{
 	k("deep-chain-map-10k", GroupDeep, false, func() any { return chainMap(10000) }, "nesting at the guard cap"),
 	k("deep-chain-slice-10k", GroupDeep, false, func() any { return chainSlice(10000) }, "slice nesting at the guard cap"),
 	k("deep-chain-ptr-10k", GroupDeep, false, func() any { return chainPtr(10000) }, "pointer chain at the guard cap"),
-	k("deep-chain-map-20k", GroupDeep, false, func() any { return chainMap(20000) }, "nesting past the guard cap (error allowed, crash not)"),
+	pastNestingLimit(k("deep-chain-map-20k", GroupDeep, false, func() any { return chainMap(20000) }, "nesting past the guard cap (error allowed, crash not)")),
 	k("shared-pointer-twice", GroupShared, false, func() any { n := &Node{Name: "s"}; return []any{n, n} }, "same pointer twice: shared, not cyclic"),
 	k("shared-map-twice", GroupShared, false, func() any { m := map[string]any{"a": 1}; return map[string]any{"x": m, "y": m} }, "same map twice"),
 	k("shared-slice-twice", GroupShared, false, func() any { s := []any{1}; return []any{s, s} }, "same slice twice"),

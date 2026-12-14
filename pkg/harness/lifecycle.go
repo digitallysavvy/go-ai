@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Lifecycle state discriminators.
@@ -68,7 +70,7 @@ func (s TurnSettings) MarshalJSON() ([]byte, error) {
 	if a.Tools == nil {
 		a.Tools = []ToolSpec{}
 	}
-	return json.Marshal(a)
+	return jsonstr.StdMarshal(a)
 }
 
 // ResumeSessionState is the opaque payload returned by between-turn lifecycle
@@ -133,7 +135,7 @@ func marshalData(data any) (json.RawMessage, error) {
 		}
 		return raw, nil
 	}
-	raw, err := json.Marshal(data)
+	raw, err := jsonstr.StdMarshal(data)
 	if err != nil {
 		return nil, fmt.Errorf("harness: lifecycle data is not JSON-serializable: %w", err)
 	}
@@ -163,7 +165,7 @@ func (s ContinueTurnState) MarshalJSON() ([]byte, error) {
 	if a.Data == nil {
 		a.Data = json.RawMessage("null")
 	}
-	return json.Marshal(a)
+	return jsonstr.StdMarshal(a)
 }
 
 // Validate checks the structural invariants of a resume-session state.

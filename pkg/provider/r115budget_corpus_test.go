@@ -18,7 +18,7 @@ func TestR115budgetCorpusMatchesRound113(t *testing.T) {
 		c := SerializableConfig(map[string]interface{}{"c": p, "model": "m"})
 		d := SerializableConfig(p.(map[string]interface{}))
 		lines = append(lines, fmt.Sprintf("%d wrapped %s root %s plain %s plainroot %s", seed,
-			adversarial.CorpusDigest(a, nil), adversarial.CorpusDigest(b, nil), adversarial.CorpusDigest(c, nil), adversarial.CorpusDigest(d, nil)))
+			adversarial.CorpusDigestEscapedUTF8(a, nil), adversarial.CorpusDigestEscapedUTF8(b, nil), adversarial.CorpusDigestEscapedUTF8(c, nil), adversarial.CorpusDigestEscapedUTF8(d, nil)))
 	}
 	adversarial.CorpusGolden(t, "r115budget_provider.golden", lines)
 }

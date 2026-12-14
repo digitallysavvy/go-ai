@@ -3,7 +3,6 @@ package workflow
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -584,7 +583,7 @@ func (t *WorkflowRunMultiplexer) ServeHTTP(w http.ResponseWriter, r *http.Reques
 	go func() {
 		t.appendEvent(runID, "start", fmt.Sprintf(`{"runId":%q}`, runID))
 		time.Sleep(5 * time.Millisecond)
-		payload, _ := json.Marshal(map[string]interface{}{"status": "running"})
+		payload, _ := jsonstr.StdMarshal(map[string]interface{}{"status": "running"})
 		t.appendEvent(runID, "progress", string(payload))
 		time.Sleep(5 * time.Millisecond)
 		t.appendEvent(runID, "finish", `{"status":"done"}`)

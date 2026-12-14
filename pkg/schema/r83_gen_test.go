@@ -101,8 +101,27 @@ func TestR83genStructSchemaInvalidTagName(t *testing.T) {
 		Café  int `json:"café"`
 	}
 	got := r82integSchemaJSON(t, v{})
-	if !strings.Contains(got, `"Price":`) || !strings.Contains(got, `"café":`) {
+	// The names are the ones the running release's encoding/json writes: up
+	// to Go 1.26 "price€" is not a valid tag name (the Go name Price is
+	// used); Go 1.27 accepts it.
+	raw, err := json.Marshal(v{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members map[string]int
+	if err := json.Unmarshal(raw, &members); err != nil || len(members) != 2 {
+		t.Fatalf("encoding/json wrote %s (%v)", raw, err)
+	}
+	for name := range members {
+		if !strings.Contains(got, `"`+name+`":`) {
+			t.Fatalf("encoding/json writes member %q, the schema has none: %s", name, got)
+		}
+	}
+	if !strings.Contains(got, `"café":`) {
 		t.Fatalf("got %s", got)
+	}
+	if _, v1Name := members["Price"]; v1Name != strings.Contains(got, `"Price":`) {
+		t.Fatalf("Price member: encoding/json %v, schema %s", v1Name, got)
 	}
 }
 

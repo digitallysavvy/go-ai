@@ -1,0 +1,84 @@
+# r121 death cells: package <TAB> test-package:TestName/CellName, or a tracked open or pending reason.
+cmd/goai-docs-mcp	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/ai	pkg/ai:TestR121JSONDoorDeathCore/GenerateObjectInto-self-target
+pkg/codemode	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness	pkg/ai:TestR121JSONDoorDeathHarnessAndModels/harness-MarshalTagged-StartFrame-toolschema-self
+pkg/harness/acp	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/bridge	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/bridge/bridgetest	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/bridges/internal/syncbridges	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/claudecode	pending: the shared harness cell needs separate proof of the StartFrame result
+pkg/harness/codex	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/deepagents	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/fx	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/fx/internal/libfx	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/grokbuild	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/harnessutil	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/harness/opencode	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/internal/jsonorder	pkg/internal/jsonorder:TestR121JSONOrderDeath/Hinted-MarshalJSON-pointer-loop
+pkg/mcp	pkg/ai:TestR121JSONDoorDeathCore/mcp-RegisterOAuthClient-jwks-self
+pkg/policy	pkg/ai:TestR121JSONDoorDeathHarnessAndModels/policy-HTTPPolicyClient-Evaluate-self
+pkg/provider	pkg/provider:TestR121ProviderJSONDoor/decision-state-json-value
+pkg/provider/errors	pkg/provider/errors:TestR121ProviderErrorJSONDoor/invalid-response-data-error
+pkg/providers/alibaba	pkg/providers:TestR121ProviderRestoreJSONDoor/alibaba-language
+pkg/providers/anthropic	pkg/ai:TestR121JSONDoorDeathHarnessAndModels/anthropic-Serialize-thinking-self
+pkg/providers/anthropicaws	pkg/providers:TestR121ProviderRestoreJSONDoor/anthropicaws-language
+pkg/providers/assemblyai	pkg/providers:TestR121ProviderRestoreJSONDoor/assemblyai-transcription
+pkg/providers/azure	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/baseten	pkg/providers:TestR121ProviderRestoreJSONDoor/baseten-language
+pkg/providers/bedrock	pkg/ai:TestR121JSONDoorDeathCore/bedrock-Serialize-self
+pkg/providers/bfl	pkg/providers:TestR121ProviderRestoreJSONDoor/bfl-image
+pkg/providers/bytedance	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/cartesia	pkg/providers:TestR121ProviderRestoreJSONDoor/cartesia-speech
+pkg/providers/cerebras	pkg/providers:TestR121ProviderRestoreJSONDoor/cerebras-language
+pkg/providers/cohere	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/deepgram	pkg/providers:TestR121ProviderRestoreJSONDoor/deepgram-speech
+pkg/providers/deepinfra	pkg/providers:TestR121ProviderRestoreJSONDoor/deepinfra-language
+pkg/providers/deepseek	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/elevenlabs	pkg/providers:TestR121ProviderRestoreJSONDoor/elevenlabs-speech
+pkg/providers/fal	pkg/providers:TestR121ProviderRestoreJSONDoor/fal-image
+pkg/providers/fireworks	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/fishaudio	pkg/providers:TestR121ProviderRestoreJSONDoor/fishaudio-speech
+pkg/providers/gateway	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/gemini	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/gladia	pkg/providers:TestR121ProviderRestoreJSONDoor/gladia-transcription
+pkg/providers/gmicloud	pkg/providers:TestR121ProviderRestoreJSONDoor/gmicloud-language
+pkg/providers/google	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/googlevertex	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/googlevertex/anthropic	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/googlevertex/xai	pkg/providers:TestR121ProviderRestoreJSONDoor/googlevertex-xai-language
+pkg/providers/groq	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/heygen	pkg/providers:TestR121ProviderRestoreJSONDoor/heygen-video
+pkg/providers/huggingface	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/hume	pkg/providers:TestR121ProviderRestoreJSONDoor/hume-speech
+pkg/providers/klingai	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/liquid	pkg/providers:TestR121ProviderRestoreJSONDoor/liquid-decision
+pkg/providers/lmnt	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/luma	pkg/providers:TestR121ProviderRestoreJSONDoor/luma-image
+pkg/providers/minimax	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/mistral	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/moonshot	pkg/providers:TestR121ProviderRestoreJSONDoor/moonshot-language
+pkg/providers/openai	pkg/ai:TestR121JSONDoorDeathCore/openai-toolparams-self
+pkg/providers/openai/responses	pkg/providers:TestR121ProviderOptionsJSONDoor/openai-responses-function-parameters
+pkg/providers/openai/tool	pkg/providers:TestR121ProviderOptionsJSONDoor/openai-tool-code-interpreter
+pkg/providers/openresponses	pkg/providers:TestR121ProviderOptionsJSONDoor/open-responses-provider-options
+pkg/providers/perplexity	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/prodia	pkg/providers:TestR121ProviderRestoreJSONDoor/prodia-language
+pkg/providers/quiverai	pkg/providers:TestR121ProviderRestoreJSONDoor/quiverai-image
+pkg/providers/replicate	pkg/providers:TestR121ProviderRestoreJSONDoor/replicate-image
+pkg/providers/revai	pkg/providers:TestR121ProviderRestoreJSONDoor/revai-transcription
+pkg/providers/scaledown	pkg/providers:TestR121ProviderRestoreJSONDoor/scaledown-decision
+pkg/providers/subquadratic	pkg/providers:TestR121ProviderRestoreJSONDoor/subquadratic-language
+pkg/providers/tencent	pkg/providers:TestR121ProviderRestoreJSONDoor/tencent-language
+pkg/providers/together	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/topaz	pkg/providers:TestR121ProviderRestoreJSONDoor/topaz-image
+pkg/providers/typesafeai	pkg/providers:TestR121ProviderRestoreJSONDoor/typesafeai-decision
+pkg/providers/voyage	pkg/providers:TestR121ProviderRestoreJSONDoor/voyage-embedding
+pkg/providers/xai	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/providers/zai	pkg/providers:TestR121ProviderRestoreJSONDoor/zai-language
+pkg/providerutils	pkg/providerutils:TestR121ProviderUtilsJSONDoor/deserialize-extraction-language-model
+pkg/providerutils/prompt	pkg/providerutils/prompt:TestR121PromptJSONDoor/json-stringify
+pkg/schema	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/telemetry	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/tui	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/workflow	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell

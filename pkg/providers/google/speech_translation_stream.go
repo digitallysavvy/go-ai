@@ -18,6 +18,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	wsutil "github.com/digitallysavvy/go-ai/pkg/providerutils/websocket"
 	"golang.org/x/net/websocket"
 )
@@ -61,7 +62,7 @@ func newGoogleLiveSpeechTranslationStream(parentCtx context.Context, cfg googleL
 func (s *googleLiveSpeechTranslationStream) pumpAudio(conn *websocket.Conn, audio provider.AudioStream, setupComplete <-chan struct{}, rate int, audioEnded chan<- struct{}, errCh chan<- error) {
 	wsutil.PumpAudioAfterReady(s.Context(), setupComplete, audio,
 		func(chunk []byte) error {
-			msg, marshalErr := json.Marshal(map[string]interface{}{
+			msg, marshalErr := jsonstr.StdMarshal(map[string]interface{}{
 				"realtimeInput": map[string]interface{}{
 					"audio": map[string]interface{}{
 						"data":     base64.StdEncoding.EncodeToString(chunk),

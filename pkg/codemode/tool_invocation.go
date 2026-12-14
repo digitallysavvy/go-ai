@@ -16,6 +16,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -364,7 +365,7 @@ func sameRecordedCall(pending PendingInterruption, toolName, inputJSON string) b
 	if want != nil {
 		// The recorded input went through a JSON round trip already when the
 		// continuation was encoded; normalize Go-side values the same way.
-		if data, err := json.Marshal(want); err == nil {
+		if data, err := jsonstr.StdMarshal(want); err == nil {
 			want = nil
 			if uerr := json.Unmarshal(data, &want); uerr != nil {
 				return false

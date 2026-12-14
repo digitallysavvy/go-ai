@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // The ACP bridge validates the `start` frame (and the persisted
@@ -93,7 +94,7 @@ func (m *OutputSchemaMapping) UnmarshalJSON(data []byte) error {
 // `session-config-option` carries `configId` and a string or boolean `value`.
 func (t PermissionModeTarget) MarshalJSON() ([]byte, error) {
 	if t.Type == PermissionTargetSessionConfigOption {
-		return json.Marshal(struct {
+		return jsonstr.StdMarshal(struct {
 			Type     PermissionModeTargetType `json:"type"`
 			ConfigID string                   `json:"configId"`
 			Value    any                      `json:"value"`
