@@ -464,14 +464,16 @@ func mcpErrorToModelOutput(parts []json.RawMessage, envelope map[string]json.Raw
 	if len(parts) > 0 {
 		lines := make([]string, 0, len(parts))
 		for _, raw := range parts {
-			var part struct {
-				Type string  `json:"type"`
-				Text *string `json:"text"`
-			}
-			if err := jsonexact.UnmarshalPlain(raw, &part); err != nil || part.Type != "text" || part.Text == nil {
+			var part map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &part); err != nil {
 				return types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON, Value: parts}
 			}
-			lines = append(lines, *part.Text)
+			partType, _ := rawString(part, "type")
+			text, hasText := rawString(part, "text")
+			if partType != "text" || !hasText {
+				return types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON, Value: parts}
+			}
+			lines = append(lines, text)
 		}
 		return types.ToolResultOutput{Type: types.ToolResultOutputErrorText, Value: strings.Join(lines, "\n")}
 	}
