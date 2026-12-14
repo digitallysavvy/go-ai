@@ -14,29 +14,40 @@ import (
 )
 
 const (
-	guardLaunchDir    = "pkg/internal/guardlaunch"
-	guardLaunchImport = "github.com/digitallysavvy/go-ai/" + guardLaunchDir
-	guardSiteDir      = "pkg/harness/harnessutil/"
-	guardSiteFile     = guardSiteDir + "write_protected_guard.go"
-	guardBuildSite    = guardSiteFile + ":guardedWriteBashCommand"
-	guardRunSite      = guardSiteFile + ":guardedWriteRun"
-	guardDispatchSite = guardLaunchDir + "/launch.go:Run"
+	guardLaunchDir          = "pkg/internal/guardlaunch"
+	guardLaunchImport       = "github.com/digitallysavvy/go-ai/" + guardLaunchDir
+	guardSiteDir            = "pkg/harness/harnessutil/"
+	guardSiteFile           = guardSiteDir + "write_protected_guard.go"
+	guardBuildSite          = guardSiteFile + ":guardedWriteBashCommand"
+	guardRunSite            = guardSiteFile + ":guardedWriteRun"
+	guardDispatchSite       = guardLaunchDir + "/launch.go:Run"
+	guardLocalAdapter       = "pkg/harness/sandbox/local/local.go:"
+	guardDeferredAdapter    = "pkg/harness/deferred_sandbox.go:"
+	guardNetworkForwardSite = guardDeferredAdapter + "withOptionalNetworkMethods"
 )
 
 type guardLaunchKey struct{ site, kind string }
 
-// The five existing command producers remain inventoried during staging. The
-// migration changes the shared forwarding site from legacy to dispatch and
-// registers each first-party adapter under "adapter".
+// The five command producers share one deadline wrapper. Adapters and their
+// forwarding calls are counted separately so a new capability cannot silently
+// bypass the setup or restricted delegate.
 var guardLaunchSites = map[guardLaunchKey]int{
-	{guardSiteDir + "write_protected_path.go:runWriteProtectionScript", "prepared"}: 1,
-	{guardSiteFile + ":GuardedWriteFileSize", "prepared"}:                           1,
-	{guardSiteFile + ":GuardedWriteSupported", "prepared"}:                          1,
-	{guardSiteFile + ":guardedWriteTextFile", "prepared"}:                           1,
-	{guardSiteFile + ":GuardedWriteReplaceable", "prepared"}:                        1,
-	{guardBuildSite, "launch prelude"}:                                              1,
-	{guardRunSite, "legacy"}:                                                        1,
-	{guardDispatchSite, "capability call"}:                                          1,
+	{guardSiteDir + "write_protected_path.go:runWriteProtectionScript", "prepared"}:      1,
+	{guardSiteFile + ":GuardedWriteFileSize", "prepared"}:                                1,
+	{guardSiteFile + ":GuardedWriteSupported", "prepared"}:                               1,
+	{guardSiteFile + ":guardedWriteTextFile", "prepared"}:                                1,
+	{guardSiteFile + ":GuardedWriteReplaceable", "prepared"}:                             1,
+	{guardBuildSite, "launch prelude"}:                                                   1,
+	{guardRunSite, "dispatch"}:                                                           1,
+	{guardLocalAdapter + "Session.RunGuardCommand", "adapter"}:                           1,
+	{guardLocalAdapter + "restricted.RunGuardCommand", "adapter"}:                        1,
+	{guardLocalAdapter + "restricted.RunGuardCommand", "dispatch"}:                       1,
+	{guardDeferredAdapter + "gatedSandboxSession.RunGuardCommand", "adapter"}:            1,
+	{guardDeferredAdapter + "gatedSandboxSession.RunGuardCommand", "dispatch"}:           1,
+	{guardDeferredAdapter + "deferredNetworkSandboxSession.RunGuardCommand", "adapter"}:  1,
+	{guardDeferredAdapter + "deferredNetworkSandboxSession.RunGuardCommand", "dispatch"}: 1,
+	{guardNetworkForwardSite, "promoted gated network adapter"}:                          15,
+	{guardDispatchSite, "capability call"}:                                               1,
 }
 
 func TestGuardLaunchRegistry(t *testing.T) {
@@ -175,12 +186,6 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 						hit("capability call")
 						allowed[fn] = true
 					}
-					if fn.Sel.Name == "Run" && site == guardRunSite {
-						if guardLegacyCall(fn, x) {
-							hit("legacy")
-							allowed[fn] = true
-						}
-					}
 				}
 			case *ast.SelectorExpr:
 				allowed[x.Sel] = true
@@ -225,6 +230,7 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 func scanGuardPromotions(root string, packages []*r119hsChecked, got map[guardLaunchKey]int) map[string]bool {
 	typed := map[string]bool{}
 	for _, pkg := range packages {
+		scanAnonymousGuardPromotions(root, pkg, got)
 		scope := pkg.tpkg.Scope()
 		for _, name := range scope.Names() {
 			obj, ok := scope.Lookup(name).(*types.TypeName)
@@ -253,6 +259,54 @@ func scanGuardPromotions(root string, packages []*r119hsChecked, got map[guardLa
 		}
 	}
 	return typed
+}
+
+// The optional network views embed the already gated adapter and add only
+// network methods. Check the actual promoted method, including anonymous types
+// that have no name in the package scope.
+func scanAnonymousGuardPromotions(root string, pkg *r119hsChecked, got map[guardLaunchKey]int) {
+	for _, file := range pkg.files {
+		source := pkg.fset.PositionFor(file.Pos(), false).Filename
+		rel, err := filepath.Rel(root, source)
+		if err != nil {
+			rel = source
+		}
+		for _, decl := range file.Decls {
+			scope := "<package-level>"
+			if f, ok := decl.(*ast.FuncDecl); ok {
+				scope = f.Name.Name
+				if f.Recv != nil {
+					scope = rlRecvName(f.Recv.List[0].Type) + "." + scope
+				}
+			}
+			site := filepath.ToSlash(rel) + ":" + scope
+			named := map[*ast.StructType]bool{}
+			ast.Inspect(decl, func(node ast.Node) bool {
+				switch n := node.(type) {
+				case *ast.TypeSpec:
+					if st, ok := ast.Unparen(n.Type).(*ast.StructType); ok {
+						named[st] = true
+					}
+				case *ast.StructType:
+					base := pkg.info.TypeOf(n)
+					if named[n] || base == nil {
+						return true
+					}
+					method := types.NewMethodSet(types.NewPointer(base)).Lookup(nil, "RunGuardCommand")
+					if method == nil {
+						return true
+					}
+					kind := "promoted anonymous adapter"
+					if site == guardNetworkForwardSite && len(method.Index()) == 2 &&
+						method.Obj().(*types.Func).FullName() == "(*github.com/digitallysavvy/go-ai/pkg/harness.deferredNetworkSandboxSession).RunGuardCommand" {
+						kind = "promoted gated network adapter"
+					}
+					got[guardLaunchKey{site, kind}]++
+				}
+				return true
+			})
+		}
+	}
 }
 
 // Outside the selected Go build, an embedded field may promote a capability
@@ -336,28 +390,6 @@ func guardOptionField(expr ast.Expr, field string) bool {
 	return ok && id.Name == "opts"
 }
 
-func guardLegacyCall(fn *ast.SelectorExpr, call *ast.CallExpr) bool {
-	id, ok := ast.Unparen(fn.X).(*ast.Ident)
-	if !ok || id.Name != "sandbox" || len(call.Args) != 2 {
-		return false
-	}
-	ctx, ok := ast.Unparen(call.Args[0]).(*ast.Ident)
-	if !ok || ctx.Name != "ctx" {
-		return false
-	}
-	opts, ok := ast.Unparen(call.Args[1]).(*ast.CompositeLit)
-	if !ok || len(opts.Elts) != 1 {
-		return false
-	}
-	field, ok := opts.Elts[0].(*ast.KeyValueExpr)
-	if !ok {
-		return false
-	}
-	key, keyOK := field.Key.(*ast.Ident)
-	value, valueOK := ast.Unparen(field.Value).(*ast.Ident)
-	return keyOK && key.Name == "Command" && valueOK && value.Name == "command"
-}
-
 func guardLaunchArgs(call *ast.CallExpr, names ...string) bool {
 	if len(call.Args) != len(names) {
 		return false
@@ -383,6 +415,7 @@ func TestGuardLaunchRegistryPlants(t *testing.T) {
 		{"new adapter", "pkg/new/session.go", "func (s S) RunGuardCommand(c C, text string) (R, error) { return R{}, nil }", "adapter"},
 		{"adapter delegating to ordinary run", "pkg/new/session.go", "func (s S) RunGuardCommand(c C, text string) (R, error) { return s.delegate.Run(c, text) }", "ordinary sandbox bypass"},
 		{"new prepared site", "pkg/new/site.go", "func f() { guardedWriteRun(ctx, s, guardedWriteBashCommand(body), limit) }", "prepared"},
+		{"legacy helper bypass", guardSiteFile, "func guardedWriteRun() { sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: command}) }", "ordinary sandbox bypass"},
 		{"ordinary direct bypass", guardSiteFile, "func GuardedWriteFileSize() { sandbox.Run(ctx, guardedWriteBashCommand(body)) }", "ordinary sandbox bypass"},
 		{"case using builder as a value", "pkg/new/site.go", "var build = guardedWriteBashCommand", "unrouted prepared command"},
 		{"case using launch prelude directly", "pkg/new/site.go", "func f() { sandbox.Spawn(ctx, guardedWriteLaunch + script) }", "launch prelude"},
@@ -477,6 +510,7 @@ import base "fixture/pkg/adapter"
 import alias "fixture/pkg/aliases"
 type Gated struct { *base.Session }
 func (*Gated) Run() {}
+var _ = struct { *base.Session }{}
 
 type Local = (alias.Two)
 type ThroughAlias struct { *Local }
@@ -533,10 +567,11 @@ type OrdinaryField struct { delegate *base.Session }
 	scanUncheckedGuardEmbeddings(excluded, windowsFile, typed, got)
 
 	want := map[guardLaunchKey]int{
-		{excluded + ":Gated", "unchecked embedding"}:                        1,
-		{"pkg/wrapper/session.go:Gated", "promoted adapter"}:                1,
-		{"pkg/wrapper/session.go:ThroughAlias", "promoted adapter"}:         1,
-		{"pkg/wrapper/session.go:ThroughReceiverAlias", "promoted adapter"}: 1,
+		{"pkg/wrapper/session.go:<package-level>", "promoted anonymous adapter"}: 1,
+		{excluded + ":Gated", "unchecked embedding"}:                             1,
+		{"pkg/wrapper/session.go:Gated", "promoted adapter"}:                     1,
+		{"pkg/wrapper/session.go:ThroughAlias", "promoted adapter"}:              1,
+		{"pkg/wrapper/session.go:ThroughReceiverAlias", "promoted adapter"}:      1,
 	}
 	for _, problem := range guardLaunchProblems(got, want) {
 		t.Error(problem)
