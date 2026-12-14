@@ -525,6 +525,8 @@ func TestStreamingToolCallTrackerPreservesNonblankIDsAndNamesExactly(t *testing.
 
 // ports "should create bounded unique ids when generateId returns
 // duplicates".
+//
+// TS: provider-utils/src/streaming-tool-call-tracker.test.ts :: StreamingToolCallTracker > processDelta > should create bounded unique ids when generateId returns duplicates
 func TestStreamingToolCallTrackerCreatesBoundedUniqueIDsOnDuplicates(t *testing.T) {
 	calls := 0
 	tracker := NewStreamingToolCallTrackerWithIDGenerator(func() string {
@@ -532,9 +534,9 @@ func TestStreamingToolCallTrackerCreatesBoundedUniqueIDsOnDuplicates(t *testing.
 		return "generated-id"
 	})
 
-	tracker.Track(intPtr(0), "", "first", `{}`)
-	tracker.Track(intPtr(1), "", "second", `{}`)
-	tracker.Track(intPtr(2), "", "third", `{}`)
+	tracker.TrackWireWithType(intPtr(0), "", WireName{Value: "first", Present: true}, "function", `{}`)
+	tracker.TrackWireWithType(intPtr(1), "", WireName{Value: "second", Present: true}, "function", `{}`)
+	tracker.TrackWireWithType(intPtr(2), "", WireName{Value: "third", Present: true}, "function", `{}`)
 
 	chunks := tracker.Flush()
 	if calls != 3 {
@@ -546,6 +548,8 @@ func TestStreamingToolCallTrackerCreatesBoundedUniqueIDsOnDuplicates(t *testing.
 }
 
 // ports "should create usable ids when generateId returns blank values".
+//
+// TS: provider-utils/src/streaming-tool-call-tracker.test.ts :: StreamingToolCallTracker > processDelta > should create usable ids when generateId returns blank values
 func TestStreamingToolCallTrackerCreatesUsableIDsForBlankGenerated(t *testing.T) {
 	calls := 0
 	tracker := NewStreamingToolCallTrackerWithIDGenerator(func() string {
@@ -553,8 +557,8 @@ func TestStreamingToolCallTrackerCreatesUsableIDsForBlankGenerated(t *testing.T)
 		return "   "
 	})
 
-	tracker.Track(intPtr(0), "", "first", `{}`)
-	tracker.Track(intPtr(1), "", "second", `{}`)
+	tracker.TrackWireWithType(intPtr(0), "", WireName{Value: "first", Present: true}, "function", `{}`)
+	tracker.TrackWireWithType(intPtr(1), "", WireName{Value: "second", Present: true}, "function", `{}`)
 
 	chunks := tracker.Flush()
 	if calls != 2 {
