@@ -25,7 +25,7 @@
 # every changed file outside the area, using the table scripts/areas.tsv. The one
 # exception: rows appended to pkg/internal/registrylint/*.tsv and
 # pkg/internal/guard/isolated_sites.tsv (the base content stays a prefix of the
-# file). handback requires GATE_AREA. After the human block it prints one line
+# file). handback and ownership require GATE_AREA. After the human block it prints one line
 # "GATE_JSON {...}" with the commit, the clean flag, each step's exit code, the
 # changed packages and the out-of-area files.
 #
@@ -63,9 +63,12 @@ cd "$root" || exit 2
 # Every external command of this script runs through heartbeat.sh: stdin from
 # /dev/null, a time limit, a beat file. git and go are wrapped as functions, so
 # the calls below need no change; their result line is printed only on failure.
-hb() { local n="$1"; shift; HEARTBEAT_QUIET=1 HEARTBEAT_TIMEOUT="${HB_TIMEOUT:-5m}" "$here/heartbeat.sh" "$n" -- "$@"; }
-git() { hb gate-aux git "$@"; }
-go() { hb gate-aux go "$@"; }
+hb() {
+  local n="$1"; shift
+  HEARTBEAT_DEADLINE="${gate_deadline:-}" "$here/heartbeat.sh" "$n" -- "$@"
+}
+git() { HEARTBEAT_QUIET=1 HEARTBEAT_TIMEOUT="${HB_TIMEOUT:-5m}" hb gate-aux git "$@"; }
+go() { HEARTBEAT_QUIET=1 HEARTBEAT_TIMEOUT="${HB_TIMEOUT:-5m}" hb gate-aux go "$@"; }
 step_timeout() { # <kind>
   if [ "$1" = test ]; then echo "${GATE_TEST_STEP_TIMEOUT:-60m}"; else echo "${GATE_STEP_TIMEOUT:-30m}"; fi
 }
@@ -74,14 +77,21 @@ default_refs="${GATE_BASE_REFS:-origin/catchup-7.0.140 catchup-7.0.140 oct14-int
 
 # resolve_base <head>: prints the base commit; the reason goes to stderr.
 resolve_base() {
-  local head="$1" x ref
+  local head="$1" x ref code
   if [ -n "${GATE_BASE:-}" ]; then
     x="$(git rev-parse --verify --quiet "${GATE_BASE}^{commit}")" || { echo "gate: GATE_BASE=$GATE_BASE is not a commit" >&2; return 1; }
     echo "base $x (GATE_BASE / workflow_dispatch input)" >&2
     echo "$x"; return 0
   fi
   # A "Ci-Base: <sha>" trailer in the head commit's message.
-  x="$(git log -1 --format=%B "$head" | git interpret-trailers --parse | sed -n 's/^Ci-Base:[[:space:]]*//p' | tail -n 1)"
+  x="$(git log -1 --format='%(trailers:key=Ci-Base,only,unfold)' "$head" --)" ||
+    { echo "gate: could not read Ci-Base trailer from $head" >&2; return 1; }
+  if [ -n "$x" ]; then
+    x="${x##*$'\n'}"
+    x="${x#*:}"
+    x="${x#"${x%%[![:space:]]*}"}"
+    [ -n "$x" ] || { echo "gate: empty Ci-Base trailer on $head" >&2; return 1; }
+  fi
   if [ -n "$x" ]; then
     x="$(git rev-parse --verify --quiet "${x}^{commit}")" || { echo "gate: the Ci-Base trailer of $head does not name a commit here" >&2; return 1; }
     echo "base $x (Ci-Base trailer of $head)" >&2
@@ -89,9 +99,13 @@ resolve_base() {
   fi
   for ref in $default_refs; do
     if git rev-parse --verify --quiet "${ref}^{commit}" > /dev/null; then
-      x="$(git merge-base "$head" "$ref")" || continue
+      x="$(git merge-base "$head" "$ref")" ||
+        { echo "gate: could not resolve merge base of $head with $ref" >&2; return 1; }
       echo "base $x (merge base of $head with $ref)" >&2
       echo "$x"; return 0
+    else
+      code=$?
+      [ "$code" = 1 ] || { echo "gate: could not resolve $ref" >&2; return 1; }
     fi
   done
   echo "gate: none of [$default_refs] exists here; set GATE_BASE=<rev>" >&2
@@ -159,12 +173,11 @@ if [ -n "$area" ] && [ "$area" != integrator ]; then
     *) echo "gate: GATE_AREA=$area is not one of: $valid_areas integrator" >&2; exit 2 ;;
   esac
 fi
-if [ "$mode" = handback ] && [ -z "$area" ]; then
-  echo "gate: handback needs GATE_AREA=<$valid_areas|integrator> (ownership is checked mechanically)" >&2
+if { [ "$mode" = handback ] || [ "$mode" = ownership ]; } && [ -z "$area" ]; then
+  echo "gate: $mode needs GATE_AREA=<$valid_areas|integrator> (ownership is checked mechanically)" >&2
   exit 2
 fi
 
-export PATH="$PATH:$(go env GOPATH)/bin"
 export GOTMPDIR="$root/.scratch/gotmp"
 mkdir -p "$GOTMPDIR"
 if [ "${GATE_TRIMPATH:-}" = 1 ]; then
@@ -184,31 +197,44 @@ if [ -z "${GATE_NO_LOCK:-}" ] && [ "$mode" != ownership ]; then
   lock="$lockdir/heavy.lock"
   started="$(ps -o lstart= -p $$ | sed 's/^ *//')"
   take_lock() {
-    if mkdir "$lock" 2> /dev/null; then
-      printf '%s\n%s\n%s\n%s\n' "$$" "$started" "$root" "$mode" > "$lock/info"
-      return 0
-    fi
-    return 1
-  }
-  tries=0
-  until take_lock; do
-    hpid="$(sed -n 1p "$lock/info" 2> /dev/null)"
-    hstart="$(sed -n 2p "$lock/info" 2> /dev/null)"
-    alive=0
-    if [ -n "$hpid" ] && kill -0 "$hpid" 2> /dev/null; then
-      # Same pid and same start time: the holder. A reused pid has another start time.
-      now="$(ps -o lstart= -p "$hpid" 2> /dev/null | sed 's/^ *//')"
-      [ "$now" = "$hstart" ] && alive=1
-    fi
-    if [ "$alive" = 1 ]; then
-      echo "gate: another heavy run holds $lock (pid $hpid, $(sed -n 3p "$lock/info"), mode $(sed -n 4p "$lock/info")). Not starting a second one." >&2
+    mkdir "$lock" 2> /dev/null || return 1
+    if ! printf '%s\n%s\n%s\n%s\n' "$$" "$started" "$root" "$mode" > "$lock/info.tmp" ||
+       ! mv "$lock/info.tmp" "$lock/info"; then
+      rm -f "$lock/info.tmp"
+      rmdir "$lock"
+      echo "gate: cannot publish lock holder in $lock" >&2
       exit 75
     fi
-    # Stale, or the holder is still writing its info file: give a live writer a moment.
-    if [ ! -s "$lock/info" ] && [ "$tries" -lt 3 ]; then tries=$((tries + 1)); sleep 1; continue; fi
-    echo "gate: removing the stale lock of pid ${hpid:-unknown}" >&2
-    rm -f "$lock/info"; rmdir "$lock" 2> /dev/null || { echo "gate: cannot remove the stale lock $lock" >&2; exit 75; }
-  done
+  }
+  reap_lock() {
+    [ -d "$lock" ] || return 0
+    hpid="$(sed -n 1p "$lock/info" 2> /dev/null)"
+    hstart="$(sed -n 2p "$lock/info" 2> /dev/null)"
+    case "$hpid" in
+      ''|*[!0-9]*|0) echo "gate: lock holder unavailable: $lock" >&2; exit 75 ;;
+    esac
+    [ -n "$hstart" ] || { echo "gate: lock holder start time unavailable: $lock" >&2; exit 75; }
+    if kill -0 "$hpid" 2> /dev/null; then
+      now="$(ps -o lstart= -p "$hpid" 2> /dev/null | sed 's/^ *//')"
+      if [ -z "$now" ] || [ "$now" = "$hstart" ]; then
+        echo "gate: another heavy run holds $lock (pid $hpid, $(sed -n 3p "$lock/info"), mode $(sed -n 4p "$lock/info")). Not starting a second one." >&2
+        exit 75
+      fi
+    fi
+    # No other process can acquire the lock while this claim is held.
+    [ -d "$lock" ] || return 0
+    echo "gate: removing the stale lock of pid $hpid" >&2
+    rm -f "$lock/info" && rmdir "$lock" 2> /dev/null ||
+      { echo "gate: cannot remove the stale lock $lock" >&2; exit 75; }
+  }
+  acquire_lock() (
+    # Serialize both acquisition and reclamation. The claim protects the
+    # holder check and removal as one operation.
+    mkdir "$lock.reap" 2> /dev/null || { echo "gate: lock reclamation is busy: $lock.reap" >&2; exit 75; }
+    trap 'rmdir "$lock.reap"' EXIT
+    take_lock || { reap_lock && take_lock; }
+  )
+  acquire_lock || exit 75
   release_lock() { rm -f "$lock/info"; rmdir "$lock" 2> /dev/null; }
   trap release_lock EXIT
   trap 'exit 130' INT TERM
@@ -216,6 +242,7 @@ fi
 
 # ---- total time limit ----------------------------------------------------------
 total_s=$(( $(echo "${GATE_TOTAL_TIMEOUT:-4h}" | sed -e 's/h$/*3600/' -e 's/m$/*60/' -e 's/s$//') ))
+gate_deadline=$(( $(date +%s) + total_s ))
 gate_pid=$$
 watchdog_pid=
 finish() {
@@ -241,7 +268,12 @@ watchdog_pid=$!
 # ---- inputs ------------------------------------------------------------------
 head_sha="$(git rev-parse HEAD)" || exit 2
 base_sha="$(resolve_base HEAD)" || exit 2
-module="$(go list -m)"
+module=
+if [ "$mode" != ownership ]; then
+  gopath="$(go env GOPATH)" || exit 2
+  export PATH="$PATH:$gopath/bin"
+  module="$(go list -m)" || exit 2
+fi
 logdir="$root/.scratch/gate/$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$logdir"
 summary="$logdir/summary.tsv"
@@ -262,12 +294,12 @@ step() {
   if [ "$(type -t "$1")" = function ] && [ "$1" != go ] && [ "$1" != git ]; then
     "$@" > "$log" 2>&1
   else
-    HEARTBEAT_TIMEOUT="$(step_timeout "$kind")" "$here/heartbeat.sh" "gate-$name" -- "$@" > "$log" 2>&1
+    HEARTBEAT_TIMEOUT="$(step_timeout "$kind")" hb "gate-$name" -- "$@" > "$log" 2>&1
   fi
   code=$?
   last="$(grep -v '^[[:space:]]*$' "$log" | grep -v '^heartbeat: ' | tail -n 1 | tr '\t' ' ' | cut -c1-300)"
   [ -n "$last" ] || last="(no output)"
-  [ "$code" != 124 ] || last="timed out after $(step_timeout "$kind") (killed)"
+  [ "$code" != 124 ] || last="time limit reached (command stopped)"
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$code" "$(( $(date +%s) - t0 ))s" "$last" "$log" >> "$summary"
   echo "   exit $code, $(( $(date +%s) - t0 ))s: $last" >&2
   [ "$code" = 0 ] || overall=1
@@ -280,7 +312,7 @@ skipped() { # <name> <why>
 
 # ---- what changed --------------------------------------------------------------
 changed_files() {
-  { git diff --name-only "$base_sha" -- && git ls-files -o --exclude-standard; } | sort -u ||
+  { git diff --name-only --no-renames "$base_sha" -- && git ls-files -o --exclude-standard; } | sort -u ||
     { echo "gate: could not list changed files" >&2; return 1; }
 }
 
@@ -342,13 +374,26 @@ appended_only_table() { # <path>: matches the two tables and only grew at the en
     pkg/internal/registrylint/*.tsv|pkg/internal/guard/isolated_sites.tsv) ;;
     *) return 1 ;;
   esac
-  [ -f "$1" ] || return 1
-  git cat-file -e "$base_sha:$1" 2> /dev/null || return 1
-  local old="$logdir/appended-base.tmp" sz
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  local old="$logdir/appended-base.tmp" entry sz
+  entry="$(git ls-tree "$base_sha" -- "$1")" || return 1
+  case "${entry%% *}" in
+    100644) [ ! -x "$1" ] || return 1 ;;
+    100755) [ -x "$1" ] || return 1 ;;
+    *) return 1 ;;
+  esac
   git show "$base_sha:$1" > "$old" || return 1
-  sz="$(wc -c < "$old" | tr -d ' ')"
-  [ "$(wc -c < "$1" | tr -d ' ')" -ge "$sz" ] || return 1
-  head -c "$sz" "$1" | cmp -s - "$old"
+  sz="$(wc -c < "$old" | tr -d ' ')" || return 1
+  [ "$(wc -c < "$1" | tr -d ' ')" -gt "$sz" ] || return 1
+  head -c "$sz" "$1" | cmp -s - "$old" || return 1
+  # The old content must end at a row boundary, and every appended line must
+  # be a complete TSV row. The table's own lint checks the specific columns.
+  if [ "$sz" -gt 0 ]; then
+    [ "$(tail -c 1 "$old" | od -An -tu1 | tr -d ' ')" = 10 ] || return 1
+  fi
+  [ "$(tail -c 1 "$1" | od -An -tu1 | tr -d ' ')" = 10 ] || return 1
+  tail -c "+$((sz + 1))" "$1" |
+    awk -F '\t' 'NF < 2 || $1 ~ /^[[:space:]]*(#|$)/ || $0 ~ /\r/ { bad=1 } END { exit bad }'
 }
 
 ownership() {
@@ -489,7 +534,7 @@ shards="$(awk -F"'" '/^  SHARDS:/ { print $2; exit }' .github/workflows/ci.yml)"
 partition_checks() {
   local st=0
   go list ./... | grep -v -x "$module/pkg/providers" | .github/scripts/shard-packages.sh --check "$shards" | tail -n 1 || st=1
-  .github/scripts/test-splits.sh --check | tail -n 1 || st=1
+  HEARTBEAT_TIMEOUT="$(step_timeout other)" hb gate-test-splits .github/scripts/test-splits.sh --check | tail -n 1 || st=1
   .github/scripts/norace.sh --check | tail -n 1 || st=1
   return $st
 }

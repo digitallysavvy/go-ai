@@ -15,6 +15,7 @@
 #
 # Environment:
 #   HEARTBEAT_TIMEOUT  seconds, or a number with s, m or h (default 45m)
+#   HEARTBEAT_DEADLINE optional absolute deadline in epoch seconds
 #   HEARTBEAT_QUIET    1: print the result line only for a non-zero exit
 #   HEARTBEAT_DIR      the beat directory (default: <user cache dir>/go-ai-gate/heartbeat,
 #                      ~/Library/Caches on macOS, $XDG_CACHE_HOME or ~/.cache elsewhere)
@@ -75,6 +76,15 @@ limit="$(to_seconds "${HEARTBEAT_TIMEOUT:-45m}")" || exit 2
 mkdir -p "$dir" || exit 2
 file="$dir/$name"
 start="$(date +%s)"
+if [ -n "${HEARTBEAT_DEADLINE:-}" ]; then
+  case "$HEARTBEAT_DEADLINE" in *[!0-9]*) exit 2 ;; esac
+  remaining=$(( HEARTBEAT_DEADLINE - start ))
+  if [ "$remaining" -le 0 ]; then
+    echo "heartbeat: $name: total deadline already passed" >&2
+    exit 124
+  fi
+  if [ "$remaining" -lt "$limit" ]; then limit="$remaining"; fi
+fi
 timedout=0
 
 # Job control gives the command its own process group, so a timeout can end

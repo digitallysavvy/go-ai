@@ -203,6 +203,9 @@ func TestGateOwnership(t *testing.T) {
 	if _, code = gateOwnership(t, dir, env, "nonsense"); code != 2 {
 		t.Fatalf("unknown area exit %d", code)
 	}
+	if out, code = gateOwnership(t, dir, env, ""); code != 2 || !strings.Contains(out, "ownership needs GATE_AREA") {
+		t.Fatalf("missing area: exit %d: %s", code, out)
+	}
 }
 
 // The real table covers every path of this tree.
@@ -284,5 +287,126 @@ exec "$GATE_REAL_SLEEP" "$@"
 	}
 	if _, code := runIn(t, dir, nil, "/bin/bash", "-c", `kill -0 "$1"`, "bash", strconv.Itoa(pid)); code != 1 {
 		t.Fatalf("watchdog sleep %d still running (kill -0 exit %d)", pid, code)
+	}
+}
+
+func TestGateBaseTrailer(t *testing.T) {
+	dir, env := ownershipRepo(t)
+	base, code := runIn(t, dir, env, "git", "rev-parse", "HEAD")
+	if code != 0 {
+		t.Fatal(base)
+	}
+	base = strings.TrimSpace(base)
+	for _, tc := range []struct {
+		trailer, want string
+		code          int
+	}{
+		{base, base, 0},
+		{"does-not-exist", "does not name a commit", 1},
+		{"", "empty Ci-Base trailer", 1},
+	} {
+		out, code := runIn(t, dir, env, "git", "commit", "--allow-empty", "--no-gpg-sign", "-m", "head", "-m", "Ci-Base: "+tc.trailer)
+		if code != 0 {
+			t.Fatal(out)
+		}
+		out, code = runIn(t, dir, append(env, "GATE_BASE=", "GATE_BASE_REFS=HEAD"), "/bin/bash", "scripts/gate.sh", "base")
+		if code != tc.code || !strings.Contains(out, tc.want) {
+			t.Fatalf("trailer %q: exit %d: %s", tc.trailer, code, out)
+		}
+	}
+}
+
+func TestGateOwnershipRejectsNonRowChanges(t *testing.T) {
+	const table = "pkg/internal/registrylint/t.tsv"
+	for _, tc := range []struct {
+		name, contents string
+		mode           os.FileMode
+		symlink        bool
+	}{
+		{"mode only", "a\t1\nb\t2\n", 0o755, false},
+		{"row and mode", "a\t1\nb\t2\nc\t3\n", 0o755, false},
+		{"symlink", "a\t1\nb\t2\nc\t3\n", 0o644, true},
+		{"comment", "a\t1\nb\t2\n# c\t3\n", 0o644, false},
+		{"blank line", "a\t1\nb\t2\n\nc\t3\n", 0o644, false},
+		{"missing tab", "a\t1\nb\t2\nc 3\n", 0o644, false},
+		{"incomplete row", "a\t1\nb\t2\nc\t3", 0o644, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, env := ownershipRepo(t)
+			path := filepath.Join(dir, table)
+			if tc.symlink {
+				target := filepath.Join(t.TempDir(), "table.tsv")
+				if err := os.WriteFile(target, []byte(tc.contents), tc.mode); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, path); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := os.WriteFile(path, []byte(tc.contents), tc.mode); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path, tc.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out, code := gateOwnership(t, dir, env, "core")
+			if code != 1 || !strings.Contains(out, `"out_of_area":["`+table+`"]`) {
+				t.Fatalf("exit %d: %s", code, out)
+			}
+		})
+	}
+}
+
+func TestGateOwnershipChecksBothRenamePaths(t *testing.T) {
+	dir, env := ownershipRepo(t)
+	old := "pkg/internal/registrylint/t.tsv"
+	if out, code := runIn(t, dir, env, "git", "mv", old, "pkg/ai/t.tsv"); code != 0 {
+		t.Fatal(out)
+	}
+	out, code := gateOwnership(t, dir, env, "core")
+	if code != 1 || !strings.Contains(out, `"out_of_area":["`+old+`"]`) {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+}
+
+func TestGateDoesNotReapClaimedLock(t *testing.T) {
+	dir, env := ownershipRepo(t)
+	lockDir := t.TempDir()
+	lock := filepath.Join(lockDir, "heavy.lock")
+	for _, path := range []string{lock, lock + ".reap"} {
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	info := []byte("999999\nold start time\nold worktree\nquick\n")
+	infoPath := filepath.Join(lock, "info")
+	if err := os.WriteFile(infoPath, info, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := runIn(t, dir, append(env, "GATE_NO_LOCK=", "GATE_LOCK_DIR="+lockDir),
+		"/bin/bash", "scripts/gate.sh", "quick")
+	if code != 75 || !strings.Contains(out, "lock reclamation is busy") {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if got, err := os.ReadFile(infoPath); err != nil || string(got) != string(info) {
+		t.Fatalf("claimed lock changed: %q, %v", got, err)
+	}
+}
+
+func TestHeartbeatHonorsEarlierDeadline(t *testing.T) {
+	root := repoRoot(t)
+	env := []string{
+		"HEARTBEAT_DIR=" + t.TempDir(),
+		"HEARTBEAT_TIMEOUT=60s",
+		"HEARTBEAT_DEADLINE=" + strconv.FormatInt(time.Now().Add(3*time.Second).Unix(), 10),
+	}
+	start := time.Now()
+	out, code := runIn(t, root, env, "/bin/bash", "scripts/heartbeat.sh", "deadline", "--", "sleep", "60")
+	if code != 124 || !strings.Contains(out, "killing it") || time.Since(start) > 12*time.Second {
+		t.Fatalf("exit %d after %v: %s", code, time.Since(start), out)
 	}
 }
