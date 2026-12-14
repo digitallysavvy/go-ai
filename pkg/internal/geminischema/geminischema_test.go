@@ -62,6 +62,9 @@ var frameCases = []frameCase{
 	both("usage with details", `{"usageMetadata":{"cachedContentTokenCount":1,"thoughtsTokenCount":2,"toolUsePromptTokenCount":3,"trafficType":"ON_DEMAND","serviceTier":"standard","promptTokensDetails":[{"modality":"TEXT","tokenCount":3,"extra":true}],"cacheTokensDetails":null,"candidatesTokensDetails":[],"toolUsePromptTokensDetails":[{"modality":"IMAGE","tokenCount":0}],"unknown":1}}`, true),
 	both("prompt feedback", `{"promptFeedback":{"blockReason":"SAFETY","safetyRatings":[{"category":"c"}]}}`, true),
 	both("url context metadata", `{"candidates":[{"urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"https://a.example","urlRetrievalStatus":"URL_RETRIEVAL_STATUS_SUCCESS"}]}}]}`, true),
+	// 36df944722 (#25816): failed retrievals may omit the status or return null.
+	both("urlMetadata missing status", `{"candidates":[{"content":{"parts":[{"text":"Unable to retrieve the page."}]},"finishReason":"STOP","urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"https://example.com/weather"}]}}]}`, true),
+	both("urlMetadata null status", `{"candidates":[{"urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"https://example.com/weather","urlRetrievalStatus":null}]}}]}`, true),
 	both("url context metadata null list", `{"candidates":[{"urlContextMetadata":{"urlMetadata":null}}]}`, true),
 	both("full grounding metadata", `{"candidates":[{"groundingMetadata":{"webSearchQueries":["a"],"imageSearchQueries":null,"retrievalQueries":[],"searchEntryPoint":{"renderedContent":"<div/>"},"groundingChunks":[{"web":{"uri":"https://a.example","title":null}},{"image":{"sourceUri":"s","imageUri":"i","title":"t","domain":"d"}},{"retrievedContext":{"uri":null,"text":"x","fileSearchStore":"fs","customMetadata":[{"key":"k","stringValue":"v","numericValue":1.5,"stringListValue":{"values":["a","b"]}},{"key":"k2","stringListValue":{"values":null}}]}},{"maps":{"uri":"u","title":"t","text":"x","placeId":"p"}},{}],"groundingSupports":[{"segment":{"startIndex":0,"endIndex":5,"text":"hello"},"segment_text":"hello","groundingChunkIndices":[0,1],"supportChunkIndices":[0],"confidenceScores":[0.5],"confidenceScore":[0.7]},{}],"retrievalMetadata":{"webDynamicRetrievalScore":0.3}}}]}`, true),
 	both("retrievalMetadata any object", `{"candidates":[{"groundingMetadata":{"retrievalMetadata":{"webDynamicRetrievalScore":"high","other":1}}}]}`, true),
@@ -103,7 +106,7 @@ var frameCases = []frameCase{
 	both("trafficType number", `{"usageMetadata":{"trafficType":1}}`, false),
 	both("promptFeedback blockReason number", `{"promptFeedback":{"blockReason":1}}`, false),
 	both("promptFeedback not an object", `{"promptFeedback":"x"}`, false),
-	both("urlMetadata missing status", `{"candidates":[{"urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"u"}]}}]}`, false),
+	both("urlMetadata status number", `{"candidates":[{"urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"u","urlRetrievalStatus":1}]}}]}`, false),
 	both("urlMetadata missing url", `{"candidates":[{"urlContextMetadata":{"urlMetadata":[{"urlRetrievalStatus":"s"}]}}]}`, false),
 	both("grounding web missing uri", `{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"title":"t"}}]}}]}`, false),
 	both("grounding image missing imageUri", `{"candidates":[{"groundingMetadata":{"groundingChunks":[{"image":{"sourceUri":"s"}}]}}]}`, false),
