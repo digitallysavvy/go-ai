@@ -520,6 +520,64 @@ func TestAgent_HostToolExecution(t *testing.T) {
 	}
 }
 
+func TestAgent_ResolvesDynamicToolDescriptionsWithRestrictedSession(t *testing.T) {
+	ctx := context.Background()
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{
+				&StreamStartPart{},
+				&ToolCallPart{ToolCallID: "call_1", ToolName: "dynamic", Input: "{}"},
+				&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonToolCalls}, Usage: stringUsage(1, 1)},
+				&ToolResultPart{ToolCallID: "call_1", ToolName: "dynamic", Result: "done"},
+				&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonStop}, Usage: stringUsage(1, 1)},
+				&FinishPart{FinishReason: FinishReason{Unified: FinishReasonStop}, TotalUsage: stringUsage(2, 2)},
+			}
+		},
+	})
+	var describedSandbox, executionSandbox any
+	a, err := NewAgent(AgentSettings{
+		Harness: mock.harness,
+		UserTools: map[string]types.Tool{"dynamic": {
+			Parameters: map[string]any{"type": "object"},
+			DescriptionFunc: func(_ context.Context, options types.ToolDescriptionOptions) string {
+				describedSandbox = options.ExperimentalSandbox
+				contextText, _ := options.Context.(string)
+				return "dynamic " + contextText
+			},
+			Execute: func(_ context.Context, _ map[string]any, options types.ToolExecutionOptions) (any, error) {
+				executionSandbox = options.ExperimentalSandbox
+				return "done", nil
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, contextText := range []string{"first", "second"} {
+		sandbox := &mockNetworkSandbox{mockSandbox: newMockSandbox()}
+		session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: sandbox})
+		if err != nil {
+			t.Fatal(err)
+		}
+		restricted := GetRestrictedSandboxSession(session.GetSandboxSession())
+		if _, ok := restricted.(NetworkSandboxSession); ok {
+			t.Fatal("restricted fixture exposes network methods")
+		}
+		_, err = a.Generate(ctx, agent.AgentGenerateOptions{
+			Prompt: "go", HarnessSession: session, ToolsContext: map[string]any{"dynamic": contextText},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mock.turnSettings[i].Tools; len(got) != 1 || got[0].Description != "dynamic "+contextText {
+			t.Fatalf("session %d tool specs = %+v", i, got)
+		}
+		if describedSandbox != restricted || executionSandbox != restricted {
+			t.Fatalf("session %d received sandbox %T for description and %T for execution, want restricted view %T", i, describedSandbox, executionSandbox, restricted)
+		}
+	}
+}
+
 // TestAgent_CustomToolApprovalPauseAndContinue ports the pause/continue
 // approval flow for a host tool configured to require approval.
 func TestAgent_CustomToolApprovalPauseAndContinue(t *testing.T) {

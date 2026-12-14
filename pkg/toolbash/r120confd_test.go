@@ -45,11 +45,11 @@ func (s r120confDWaitFaultSandbox) Spawn(ctx context.Context, o providerutils.Sa
 func TestR120confDWaitFaultKillsTheRunningProcess(t *testing.T) {
 	sb, _ := newSandbox(t)
 	var kills atomic.Int32
-	tool, err := CreateBashTool(context.Background(), Options{Sandbox: r120confDWaitFaultSandbox{sb, &kills}})
+	tool, err := CreateBashTool(context.Background(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = tool.Execute(context.Background(), map[string]interface{}{"command": "sleep 30"}, types.ToolExecutionOptions{ToolCallID: "c"})
+	_, err = tool.Execute(context.Background(), map[string]interface{}{"command": "sleep 30"}, types.ToolExecutionOptions{ToolCallID: "c", ExperimentalSandbox: r120confDWaitFaultSandbox{sb, &kills}})
 	if err == nil {
 		t.Fatal("no error")
 	}

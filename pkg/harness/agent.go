@@ -764,7 +764,7 @@ func (a *Agent) startTurn(ctx context.Context, session *AgentSession, opts agent
 	// Wire-format projection of *active user* tools only: harness builtins
 	// are executed by the runtime and the adapter already knows about them
 	// (never re-declared over the wire), and inactive user tools are
-	// excluded too — mirrors TS `_toToolSpecs(toolFiltering.activeUserTools)`.
+	// excluded too — mirrors TS `_toToolSpecs`.
 	toolSpecs := make([]ToolSpec, 0, len(activeTools))
 	for name, t := range activeTools {
 		toolSpecs = append(toolSpecs, ToolSpec{Name: name, Description: t.Description, InputSchema: toolSpecInputSchema(t)})
@@ -774,6 +774,16 @@ func (a *Agent) startTurn(ctx context.Context, session *AgentSession, opts agent
 	// fingerprint, ACP's lossy-rerun tool-catalog check), so a stable order
 	// keeps a resumed turn from looking like a changed tool catalog.
 	sort.Slice(toolSpecs, func(i, j int) bool { return toolSpecs[i].Name < toolSpecs[j].Name })
+
+	toolSandbox := GetRestrictedSandboxSession(session.sandboxSession)
+	for i := range toolSpecs {
+		name := toolSpecs[i].Name
+		if describe := activeTools[name].DescriptionFunc; describe != nil {
+			toolSpecs[i].Description = describe(ctx, types.ToolDescriptionOptions{
+				Context: toolsContext[name], ExperimentalSandbox: toolSandbox,
+			})
+		}
+	}
 
 	// Resolve the turn's settings. A fresh prompt persists them on the
 	// session; a continuation reuses the unfinished turn's (rebuilding them
@@ -812,7 +822,7 @@ func (a *Agent) startTurn(ctx context.Context, session *AgentSession, opts agent
 		Model: model, Skills: skills, Instructions: instructions,
 		Tools: tools, ToolsContext: toolsContext, ActiveTools: activeTools, ToolSpecs: toolSpecs,
 		BuiltinToolFiltering: active.builtinToolFiltering,
-		SandboxSession:       session.sandboxSession, SessionWorkDir: session.sessionWorkDir,
+		SandboxSession:       toolSandbox, SessionWorkDir: session.sessionWorkDir,
 		ResponseFormat: responseFormat, Output: a.settings.Output, Telemetry: a.settings.Telemetry,
 		Callbacks: a.turnCallbacks(opts, mode), StopConditions: a.stopConditions, ToolApproval: a.settings.ToolApproval, ToolApprovalReasons: a.settings.ToolApprovalReasons,
 		PendingToolApprovals: pendingApprovals, PendingToolResults: pendingResults,

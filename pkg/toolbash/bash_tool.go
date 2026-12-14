@@ -40,11 +40,6 @@ const (
 
 // Options configures CreateBashTool.
 type Options struct {
-	// Sandbox is the session used for commands and file operations. Required.
-	// The caller owns its lifecycle; tools using the same session share its
-	// files. Available commands and persistence depend on the sandbox.
-	Sandbox providerutils.SandboxSession
-
 	// WorkingDirectory is an optional absolute starting directory for every
 	// command, created if needed. When empty, the sandbox's default
 	// directory is used.
@@ -69,17 +64,18 @@ type Output struct {
 	ExitCode int    `json:"exitCode"`
 }
 
-// CreateBashTool creates a provider-independent bash tool backed by
-// opts.Sandbox. It validates the options before touching the sandbox, then
-// creates opts.WorkingDirectory in the sandbox when set.
+// CreateBashTool creates a provider-independent bash tool. Each invocation
+// uses ToolExecutionOptions.ExperimentalSandbox and creates opts.WorkingDirectory
+// in that session when set. The caller owns the sandbox lifecycle.
+//
+// Pass ExperimentalSandbox to generation or direct tool execution instead of
+// supplying a sandbox when creating the tool. Harness agents supply their
+// restricted session automatically.
 //
 // It is the stable counterpart of TS `createBashTool` (@ai-sdk/tool-bash);
 // the TS `experimental_createBashTool` alias is deprecated and has no Go
 // equivalent.
-func CreateBashTool(ctx context.Context, opts Options) (types.Tool, error) {
-	if opts.Sandbox == nil {
-		return types.Tool{}, &providerrors.InvalidArgumentError{Field: "sandbox", Message: "A sandbox session is required."}
-	}
+func CreateBashTool(_ context.Context, opts Options) (types.Tool, error) {
 	if opts.TimeoutMs != nil && (*opts.TimeoutMs < 1 || *opts.TimeoutMs > MaxTimeoutMs) {
 		return types.Tool{}, &providerrors.InvalidArgumentError{
 			Field:   "timeout",
@@ -100,35 +96,31 @@ func CreateBashTool(ctx context.Context, opts Options) (types.Tool, error) {
 			return types.Tool{}, &providerrors.InvalidArgumentError{Field: "workingDirectory", Value: workingDirectory, Message: "Must be an absolute path in the sandbox."}
 		}
 		workingDirectory = normalizePosix(workingDirectory)
-
-		result, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{
-			Command: "mkdir -p -- '" + strings.ReplaceAll(workingDirectory, "'", `'\''`) + "'",
-		})
-		if err != nil {
-			return types.Tool{}, err
-		}
-		if result.ExitCode != 0 {
-			return types.Tool{}, fmt.Errorf("Failed to create working directory: %s", result.Stderr) //nolint:staticcheck // matches TS SDK's exact error text
-		}
 	}
 
 	var timeout time.Duration
 	if opts.TimeoutMs != nil {
 		timeout = time.Duration(*opts.TimeoutMs) * time.Millisecond
 	}
-	b := &bashTool{sandbox: opts.Sandbox, workingDirectory: workingDirectory, maxOutput: maxOutput, timeout: timeout}
+	b := &bashTool{workingDirectory: workingDirectory, maxOutput: maxOutput, timeout: timeout}
 
 	startsIn := "Commands run in the sandbox's default working directory. "
 	if workingDirectory != "" {
 		startsIn = "Every command starts in " + workingDirectory + ". "
 	}
+	description := "Run Bash commands in the sandbox. " + startsIn +
+		"Use ls to discover files and commands such as cat, grep, sort, awk, " +
+		"and jq to inspect and transform them. Pipes and redirections are supported. " +
+		"Returns stdout, stderr, and exitCode; long output is truncated."
 	return types.Tool{
-		Name: ToolName,
-		Description: "Run Bash commands in the sandbox. " + startsIn +
-			"Use ls to discover files and commands such as cat, grep, sort, awk, " +
-			"and jq to inspect and transform them. Pipes and redirections are supported. " +
-			"Returns stdout, stderr, and exitCode; long output is truncated.\n" +
-			opts.Sandbox.Description(),
+		Name:        ToolName,
+		Description: description,
+		DescriptionFunc: func(_ context.Context, options types.ToolDescriptionOptions) string {
+			if sandbox, ok := options.ExperimentalSandbox.(providerutils.SandboxSession); ok && sandbox != nil {
+				return description + "\n" + sandbox.Description()
+			}
+			return description
+		},
 		Parameters: map[string]interface{}{
 			"type": "object",
 			"properties": map[string]interface{}{
@@ -150,12 +142,18 @@ func CreateBashTool(ctx context.Context, opts Options) (types.Tool, error) {
 			"required":             []string{"stdout", "stderr", "exitCode"},
 			"additionalProperties": false,
 		},
-		Execute: func(ctx context.Context, input map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+		Execute: func(ctx context.Context, input map[string]interface{}, options types.ToolExecutionOptions) (interface{}, error) {
 			command, ok := input["command"].(string)
 			if !ok {
 				return nil, fmt.Errorf("bash: input.command must be a string")
 			}
-			return b.execute(ctx, command)
+			sandbox, ok := options.ExperimentalSandbox.(providerutils.SandboxSession)
+			if !ok || sandbox == nil {
+				return nil, &providerrors.InvalidArgumentError{
+					Field: "ExperimentalSandbox", Message: "Bash tool requires a sandbox. Pass ExperimentalSandbox to the agent or generation call.",
+				}
+			}
+			return b.execute(ctx, sandbox, command)
 		},
 	}, nil
 }
@@ -171,17 +169,30 @@ func normalizePosix(p string) string {
 }
 
 type bashTool struct {
-	sandbox          providerutils.SandboxSession
 	workingDirectory string
 	maxOutput        int
 	timeout          time.Duration
 }
 
-func (b *bashTool) execute(ctx context.Context, command string) (Output, error) {
+func (b *bashTool) execute(ctx context.Context, sandbox providerutils.SandboxSession, command string) (Output, error) {
 	// TS passes the abort signal to sandbox.run, which rejects with the
 	// abort reason (throwIfAborted, or the aborted command).
 	if ctx.Err() != nil {
 		return Output{}, context.Cause(ctx)
+	}
+	if b.workingDirectory != "" {
+		result, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{
+			Command: "mkdir -p -- '" + strings.ReplaceAll(b.workingDirectory, "'", `'\''`) + "'",
+		})
+		if ctx.Err() != nil {
+			return Output{}, context.Cause(ctx)
+		}
+		if err != nil {
+			return Output{}, err
+		}
+		if result.ExitCode != 0 {
+			return Output{}, fmt.Errorf("Failed to create working directory: %s", result.Stderr) //nolint:staticcheck // matches TS SDK's exact error text
+		}
 	}
 	runCtx := ctx
 	if b.timeout > 0 {
@@ -190,7 +201,7 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 		defer cancel()
 	}
 
-	proc, err := b.sandbox.Spawn(runCtx, providerutils.SandboxProcessOptions{
+	proc, err := sandbox.Spawn(runCtx, providerutils.SandboxProcessOptions{
 		Command:          command,
 		WorkingDirectory: b.workingDirectory,
 	})

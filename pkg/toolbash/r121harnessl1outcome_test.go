@@ -85,12 +85,11 @@ func (s r121sb) Spawn(ctx context.Context, o providerutils.SandboxProcessOptions
 
 func r121exec(t *testing.T, sb providerutils.SandboxSession, opts Options, ctx context.Context, cmd string) (Output, error) {
 	t.Helper()
-	opts.Sandbox = sb
 	tool, err := CreateBashTool(context.Background(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, xerr := tool.Execute(ctx, map[string]interface{}{"command": cmd}, types.ToolExecutionOptions{ToolCallID: "c"})
+	v, xerr := tool.Execute(ctx, map[string]interface{}{"command": cmd}, types.ToolExecutionOptions{ToolCallID: "c", ExperimentalSandbox: sb})
 	out, _ := v.(Output)
 	return out, xerr
 }

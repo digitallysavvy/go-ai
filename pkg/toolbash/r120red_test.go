@@ -89,11 +89,11 @@ func TestR120redBashToolSandboxFaultsAreTheToolsError(t *testing.T) {
 			where, k := where, k
 			cells = append(cells, faultcell.Cell{Name: where + "-" + k.Name, Run: func(t *testing.T) {
 				sb, _ := newSandbox(t)
-				tool, err := CreateBashTool(context.Background(), Options{Sandbox: r120redFaultSandbox{SandboxSession: sb, where: where, fire: k.Fire}})
+				tool, err := CreateBashTool(context.Background(), Options{})
 				if err != nil {
 					t.Fatal(err)
 				}
-				_, err = tool.Execute(context.Background(), map[string]interface{}{"command": "echo hi"}, types.ToolExecutionOptions{ToolCallID: "c"})
+				_, err = tool.Execute(context.Background(), map[string]interface{}{"command": "echo hi"}, types.ToolExecutionOptions{ToolCallID: "c", ExperimentalSandbox: r120redFaultSandbox{SandboxSession: sb, where: where, fire: k.Fire}})
 				if err == nil {
 					t.Fatal("Execute returned no error for a faulting sandbox")
 				}

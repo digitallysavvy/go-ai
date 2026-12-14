@@ -45,10 +45,12 @@ func newSandbox(t *testing.T) (providerutils.SandboxSession, string) {
 // recordingSandbox records the calls the tool makes.
 type recordingSandbox struct {
 	providerutils.SandboxSession
-	mu     sync.Mutex
-	runs   []providerutils.SandboxProcessOptions
-	spawns []providerutils.SandboxProcessOptions
-	runFn  func(providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error)
+	description string
+	mount       string
+	mu          sync.Mutex
+	runs        []providerutils.SandboxProcessOptions
+	spawns      []providerutils.SandboxProcessOptions
+	runFn       func(providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error)
 }
 
 func (r *recordingSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
@@ -59,6 +61,9 @@ func (r *recordingSandbox) Run(ctx context.Context, opts providerutils.SandboxPr
 	if fn != nil {
 		return fn(opts)
 	}
+	if r.mount != "" {
+		opts.Command = strings.Replace(opts.Command, "/isolated", r.mount+"/isolated", 1)
+	}
 	return r.SandboxSession.Run(ctx, opts)
 }
 
@@ -66,16 +71,22 @@ func (r *recordingSandbox) Spawn(ctx context.Context, opts providerutils.Sandbox
 	r.mu.Lock()
 	r.spawns = append(r.spawns, opts)
 	r.mu.Unlock()
+	if r.mount != "" {
+		opts.WorkingDirectory = r.mount + opts.WorkingDirectory
+	}
 	return r.SandboxSession.Spawn(ctx, opts)
 }
 
 func (r *recordingSandbox) Description() string {
+	if r.description != "" {
+		return r.description
+	}
 	return "Custom sandbox with Python and network access."
 }
 
-func execBash(t *testing.T, tool types.Tool, command string) Output {
+func execBash(t *testing.T, tool types.Tool, sandbox providerutils.SandboxSession, command string) Output {
 	t.Helper()
-	out, err := tool.Execute(context.Background(), map[string]interface{}{"command": command}, types.ToolExecutionOptions{ToolCallID: "test-call"})
+	out, err := tool.Execute(context.Background(), map[string]interface{}{"command": command}, types.ToolExecutionOptions{ToolCallID: "test-call", ExperimentalSandbox: sandbox})
 	if err != nil {
 		t.Fatalf("execute %q: %v", command, err)
 	}
@@ -85,17 +96,18 @@ func execBash(t *testing.T, tool types.Tool, command string) Output {
 func TestBashToolUsesSandboxDefaultWithoutSetupCommands(t *testing.T) {
 	sb, workDir := newSandbox(t)
 	rec := &recordingSandbox{SandboxSession: sb}
-	tool, err := CreateBashTool(context.Background(), Options{Sandbox: rec})
+	tool, err := CreateBashTool(context.Background(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rec.runs)+len(rec.spawns) != 0 {
 		t.Fatalf("setup commands ran: %v %v", rec.runs, rec.spawns)
 	}
-	if tool.Name != "bash" || !strings.Contains(tool.Description, "sandbox's default working directory") || !strings.Contains(tool.Description, rec.Description()) {
-		t.Fatalf("tool = %q / %q", tool.Name, tool.Description)
+	description := tool.DescriptionFunc(context.Background(), types.ToolDescriptionOptions{ExperimentalSandbox: rec})
+	if tool.Name != "bash" || !strings.Contains(description, "sandbox's default working directory") || !strings.Contains(description, rec.Description()) {
+		t.Fatalf("tool = %q / %q", tool.Name, description)
 	}
-	if got := execBash(t, tool, "pwd"); got != (Output{Stdout: workDir + "\n"}) {
+	if got := execBash(t, tool, rec, "pwd"); got != (Output{Stdout: workDir + "\n"}) {
 		t.Fatalf("pwd = %+v", got)
 	}
 	if len(rec.spawns) != 1 || rec.spawns[0].Command != "pwd" || rec.spawns[0].WorkingDirectory != "" {
@@ -103,10 +115,54 @@ func TestBashToolUsesSandboxDefaultWithoutSetupCommands(t *testing.T) {
 	}
 }
 
+func TestBashToolUsesExecutionSandbox(t *testing.T) {
+	ctx := context.Background()
+	firstSandbox, firstRoot := newSandbox(t)
+	secondSandbox, secondRoot := newSandbox(t)
+	first := &recordingSandbox{SandboxSession: firstSandbox, description: "first sandbox", mount: firstRoot}
+	second := &recordingSandbox{SandboxSession: secondSandbox, description: "second sandbox", mount: secondRoot}
+	tool, err := CreateBashTool(ctx, Options{WorkingDirectory: "/isolated"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sandbox := range []*recordingSandbox{first, second} {
+		if len(sandbox.runs)+len(sandbox.spawns) != 0 {
+			t.Fatalf("%s accessed before execution", sandbox.description)
+		}
+		description := tool.DescriptionFunc(ctx, types.ToolDescriptionOptions{ExperimentalSandbox: sandbox})
+		if !strings.HasSuffix(description, "\n"+sandbox.description) {
+			t.Fatalf("description = %q", description)
+		}
+	}
+	if got := execBash(t, tool, first, "echo first > marker"); got != (Output{}) {
+		t.Fatalf("write in first sandbox: %+v", got)
+	}
+	if got := execBash(t, tool, second, "test ! -e marker && echo second > marker"); got != (Output{}) {
+		t.Fatalf("write in second sandbox: %+v", got)
+	}
+	for _, tc := range []struct {
+		sandbox *recordingSandbox
+		want    string
+	}{{first, "first\n"}, {second, "second\n"}} {
+		if got := execBash(t, tool, tc.sandbox, "cat marker"); got != (Output{Stdout: tc.want}) {
+			t.Fatalf("read in %s: %+v", tc.sandbox.description, got)
+		}
+		if len(tc.sandbox.runs) != 2 || len(tc.sandbox.spawns) != 2 || tc.sandbox.spawns[1].WorkingDirectory != "/isolated" {
+			t.Fatalf("%s setup/command calls = %v / %v", tc.sandbox.description, tc.sandbox.runs, tc.sandbox.spawns)
+		}
+	}
+}
+
 func TestBashToolRequiresSandbox(t *testing.T) {
-	_, err := CreateBashTool(context.Background(), Options{})
-	if !providerrors.IsInvalidArgumentError(err) {
-		t.Fatalf("err = %v", err)
+	tool, err := CreateBashTool(context.Background(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sandbox := range []any{nil, struct{}{}} {
+		_, err := tool.Execute(context.Background(), map[string]interface{}{"command": "true"}, types.ToolExecutionOptions{ExperimentalSandbox: sandbox})
+		if !providerrors.IsInvalidArgumentError(err) || !strings.Contains(err.Error(), "Pass ExperimentalSandbox") {
+			t.Fatalf("sandbox %T: err = %v", sandbox, err)
+		}
 	}
 }
 
@@ -122,20 +178,24 @@ func TestBashToolWorkingDirectory(t *testing.T) {
 			if suffix != "" {
 				dir = base + "/" + suffix
 			}
-			tool, err := CreateBashTool(context.Background(), Options{Sandbox: sb, WorkingDirectory: dir})
+			tool, err := CreateBashTool(context.Background(), Options{WorkingDirectory: dir})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(tool.Description, "Every command starts in "+normalizePosix(dir)+". ") {
-				t.Fatalf("description = %q", tool.Description)
+			description := tool.DescriptionFunc(context.Background(), types.ToolDescriptionOptions{ExperimentalSandbox: sb})
+			if !strings.Contains(description, "Every command starts in "+normalizePosix(dir)+". ") {
+				t.Fatalf("description = %q", description)
 			}
 			if suffix == "" {
 				return
 			}
+			if got := execBash(t, tool, sb, "test -d ."); got != (Output{}) {
+				t.Fatalf("working directory setup: %+v", got)
+			}
 			if err := sb.WriteTextFile(context.Background(), providerutils.SandboxWriteTextFileOptions{Path: dir + "/input.txt", Content: "hello"}); err != nil {
 				t.Fatal(err)
 			}
-			if got := execBash(t, tool, "cat input.txt"); got != (Output{Stdout: "hello"}) {
+			if got := execBash(t, tool, sb, "cat input.txt"); got != (Output{Stdout: "hello"}) {
 				t.Fatalf("cat = %+v", got)
 			}
 		})
@@ -147,7 +207,6 @@ func TestBashToolRejectsInvalidOptionsBeforeChangingTheSession(t *testing.T) {
 	rec := &recordingSandbox{SandboxSession: sb}
 	check := func(name string, opts Options, field string) {
 		t.Helper()
-		opts.Sandbox = rec
 		_, err := CreateBashTool(context.Background(), opts)
 		var invalid *providerrors.InvalidArgumentError
 		if !errors.As(err, &invalid) || invalid.Field != field {
@@ -166,7 +225,7 @@ func TestBashToolRejectsInvalidOptionsBeforeChangingTheSession(t *testing.T) {
 		timeouts = append(timeouts, int(tooLong))
 		lengths = append(lengths, int(unsafe))
 		safe := maxSafeInteger
-		if _, err := CreateBashTool(context.Background(), Options{Sandbox: rec, MaxOutputLength: intPtr(int(safe))}); err != nil {
+		if _, err := CreateBashTool(context.Background(), Options{MaxOutputLength: intPtr(int(safe))}); err != nil {
 			t.Fatalf("MAX_SAFE_INTEGER maxOutputLength rejected: %v", err)
 		}
 	}
@@ -176,7 +235,7 @@ func TestBashToolRejectsInvalidOptionsBeforeChangingTheSession(t *testing.T) {
 	for _, v := range lengths {
 		check("maxOutputLength "+strconv.Itoa(v), Options{MaxOutputLength: intPtr(v)}, "maxOutputLength")
 	}
-	if _, err := CreateBashTool(context.Background(), Options{Sandbox: rec, TimeoutMs: intPtr(2_147_483_647)}); err != nil {
+	if _, err := CreateBashTool(context.Background(), Options{TimeoutMs: intPtr(2_147_483_647)}); err != nil {
 		t.Fatalf("max timeout rejected: %v", err)
 	}
 }
@@ -186,7 +245,14 @@ func TestBashToolFailsWhenWorkingDirectoryCannotBeCreated(t *testing.T) {
 	rec := &recordingSandbox{SandboxSession: sb, runFn: func(providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
 		return providerutils.SandboxRunResult{ExitCode: 1, Stderr: "Permission denied"}, nil
 	}}
-	_, err := CreateBashTool(context.Background(), Options{Sandbox: rec, WorkingDirectory: "/app"})
+	tool, err := CreateBashTool(context.Background(), Options{WorkingDirectory: "/app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tool.Execute(context.Background(), map[string]interface{}{"command": "true"}, types.ToolExecutionOptions{ExperimentalSandbox: rec})
+	if len(rec.runs) != 1 || len(rec.spawns) != 0 {
+		t.Fatalf("setup/command calls = %v / %v", rec.runs, rec.spawns)
+	}
 	if err == nil || !strings.Contains(err.Error(), "Failed to create working directory: Permission denied") {
 		t.Fatalf("err = %v", err)
 	}
@@ -197,18 +263,18 @@ func TestBashToolSharesFilesAndResetsShellState(t *testing.T) {
 	if err := sb.WriteTextFile(context.Background(), providerutils.SandboxWriteTextFileOptions{Path: "data/words.txt", Content: "pear\napple\npear\n"}); err != nil {
 		t.Fatal(err)
 	}
-	first, _ := CreateBashTool(context.Background(), Options{Sandbox: sb})
-	second, _ := CreateBashTool(context.Background(), Options{Sandbox: sb})
+	first, _ := CreateBashTool(context.Background(), Options{})
+	second, _ := CreateBashTool(context.Background(), Options{})
 
-	if got := execBash(t, first, "cat data/words.txt | sort | uniq > report.txt"); got != (Output{}) {
+	if got := execBash(t, first, sb, "cat data/words.txt | sort | uniq > report.txt"); got != (Output{}) {
 		t.Fatalf("pipeline = %+v", got)
 	}
-	if got := execBash(t, second, "cat report.txt"); got != (Output{Stdout: "apple\npear\n"}) {
+	if got := execBash(t, second, sb, "cat report.txt"); got != (Output{Stdout: "apple\npear\n"}) {
 		t.Fatalf("second tool sees %+v", got)
 	}
 	// Shell state does not persist between calls; files do.
-	execBash(t, first, "mkdir subdir; cd subdir; export NAME=value; touch saved")
-	got := execBash(t, first, `printf "name=%s\n" "$NAME"; test -f subdir/saved`)
+	execBash(t, first, sb, "mkdir subdir; cd subdir; export NAME=value; touch saved")
+	got := execBash(t, first, sb, `printf "name=%s\n" "$NAME"; test -f subdir/saved`)
 	if got != (Output{Stdout: "name=\n"}) {
 		t.Fatalf("state = %+v", got)
 	}
@@ -216,8 +282,8 @@ func TestBashToolSharesFilesAndResetsShellState(t *testing.T) {
 
 func TestBashToolPreservesStderrAndExitCode(t *testing.T) {
 	sb, _ := newSandbox(t)
-	tool, _ := CreateBashTool(context.Background(), Options{Sandbox: sb})
-	got := execBash(t, tool, "echo partial; echo failure >&2; exit 7")
+	tool, _ := CreateBashTool(context.Background(), Options{})
+	got := execBash(t, tool, sb, "echo partial; echo failure >&2; exit 7")
 	if got != (Output{Stdout: "partial\n", Stderr: "failure\n", ExitCode: 7}) {
 		t.Fatalf("got %+v", got)
 	}
@@ -225,23 +291,23 @@ func TestBashToolPreservesStderrAndExitCode(t *testing.T) {
 
 func TestBashToolOutputLimit(t *testing.T) {
 	sb, _ := newSandbox(t)
-	small, _ := CreateBashTool(context.Background(), Options{Sandbox: sb, MaxOutputLength: intPtr(4)})
-	if got := execBash(t, small, "printf 123456789; printf abcdefghi >&2"); got != (Output{
+	small, _ := CreateBashTool(context.Background(), Options{MaxOutputLength: intPtr(4)})
+	if got := execBash(t, small, sb, "printf 123456789; printf abcdefghi >&2"); got != (Output{
 		Stdout: "1234\n[Output truncated: 5 characters omitted.]",
 		Stderr: "abcd\n[Output truncated: 5 characters omitted.]",
 	}) {
 		t.Fatalf("got %+v", got)
 	}
-	if got := execBash(t, small, "printf 1234"); got != (Output{Stdout: "1234"}) {
+	if got := execBash(t, small, sb, "printf 1234"); got != (Output{Stdout: "1234"}) {
 		t.Fatalf("at the limit: %+v", got)
 	}
-	if got := execBash(t, small, "printf 'héllo wörld'"); got.Stdout != "héll\n[Output truncated: 7 characters omitted.]" {
+	if got := execBash(t, small, sb, "printf 'héllo wörld'"); got.Stdout != "héll\n[Output truncated: 7 characters omitted.]" {
 		t.Fatalf("multibyte: %+v", got)
 	}
 
-	def, _ := CreateBashTool(context.Background(), Options{Sandbox: sb})
+	def, _ := CreateBashTool(context.Background(), Options{})
 	want := strings.Repeat("x", 30_000) + "\n[Output truncated: 1 characters omitted.]"
-	if got := execBash(t, def, "head -c 30001 /dev/zero | tr '\\0' x"); got.Stdout != want {
+	if got := execBash(t, def, sb, "head -c 30001 /dev/zero | tr '\\0' x"); got.Stdout != want {
 		t.Fatalf("default limit: len=%d", len(got.Stdout))
 	}
 }
@@ -249,8 +315,8 @@ func TestBashToolOutputLimit(t *testing.T) {
 // Output is bounded while it streams, not after it has been buffered.
 func TestBashToolDiscardsOutputBeyondTheLimitWhileStreaming(t *testing.T) {
 	sb, _ := newSandbox(t)
-	tool, _ := CreateBashTool(context.Background(), Options{Sandbox: sb, MaxOutputLength: intPtr(100)})
-	got := execBash(t, tool, "head -c 50000000 /dev/zero | tr '\\0' y")
+	tool, _ := CreateBashTool(context.Background(), Options{MaxOutputLength: intPtr(100)})
+	got := execBash(t, tool, sb, "head -c 50000000 /dev/zero | tr '\\0' y")
 	if want := strings.Repeat("y", 100) + "\n[Output truncated: 49999900 characters omitted.]"; got.Stdout != want {
 		t.Fatalf("stdout = %.60q... (len %d)", got.Stdout, len(got.Stdout))
 	}
@@ -262,7 +328,7 @@ func TestBashToolTimeout(t *testing.T) {
 			sb, workDir := newSandbox(t)
 			// 1 s leaves a loaded machine time to start the shell and print
 			// "before" before the timeout; the command would run 20 s.
-			tool, err := CreateBashTool(context.Background(), Options{Sandbox: sb, TimeoutMs: intPtr(1000)})
+			tool, err := CreateBashTool(context.Background(), Options{TimeoutMs: intPtr(1000)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -273,7 +339,7 @@ func TestBashToolTimeout(t *testing.T) {
 				defer cancel()
 			}
 			start := time.Now()
-			out, err := tool.Execute(ctx, map[string]interface{}{"command": "echo before; sleep 20; echo finished > marker.txt"}, types.ToolExecutionOptions{})
+			out, err := tool.Execute(ctx, map[string]interface{}{"command": "echo before; sleep 20; echo finished > marker.txt"}, types.ToolExecutionOptions{ExperimentalSandbox: sb})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -290,7 +356,7 @@ func TestBashToolTimeout(t *testing.T) {
 				t.Fatal("the caller's context was cancelled by the tool")
 			}
 			// Each execution gets a fresh timeout, even after one expired.
-			if got := execBash(t, tool, "echo hello"); got != (Output{Stdout: "hello\n"}) {
+			if got := execBash(t, tool, sb, "echo hello"); got != (Output{Stdout: "hello\n"}) {
 				t.Fatalf("after timeout: %+v", got)
 			}
 		})
@@ -300,8 +366,8 @@ func TestBashToolTimeout(t *testing.T) {
 // The timeout kills the whole process group, not just the shell.
 func TestBashToolTimeoutKillsTheWholeProcessGroup(t *testing.T) {
 	sb, workDir := newSandbox(t)
-	tool, _ := CreateBashTool(context.Background(), Options{Sandbox: sb, TimeoutMs: intPtr(300)})
-	out := execBash(t, tool, "sleep 60 & echo $! > child.pid; wait")
+	tool, _ := CreateBashTool(context.Background(), Options{TimeoutMs: intPtr(300)})
+	out := execBash(t, tool, sb, "sleep 60 & echo $! > child.pid; wait")
 	if out.ExitCode != TimeoutExitCode {
 		t.Fatalf("got %+v", out)
 	}
@@ -329,18 +395,18 @@ func TestBashToolTimeoutKillsTheWholeProcessGroup(t *testing.T) {
 func TestBashToolPropagatesCallerCancellation(t *testing.T) {
 	sb, _ := newSandbox(t)
 	for _, timeoutMs := range []*int{nil, intPtr(10_000)} {
-		tool, _ := CreateBashTool(context.Background(), Options{Sandbox: sb, TimeoutMs: timeoutMs})
+		tool, _ := CreateBashTool(context.Background(), Options{TimeoutMs: timeoutMs})
 
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		if _, err := tool.Execute(ctx, map[string]interface{}{"command": "echo hello"}, types.ToolExecutionOptions{}); !errors.Is(err, context.Canceled) {
+		if _, err := tool.Execute(ctx, map[string]interface{}{"command": "echo hello"}, types.ToolExecutionOptions{ExperimentalSandbox: sb}); !errors.Is(err, context.Canceled) {
 			t.Fatalf("already cancelled: err = %v", err)
 		}
 
 		ctx, cancel = context.WithCancel(context.Background())
 		time.AfterFunc(100*time.Millisecond, cancel)
 		start := time.Now()
-		_, err := tool.Execute(ctx, map[string]interface{}{"command": "sleep 5"}, types.ToolExecutionOptions{})
+		_, err := tool.Execute(ctx, map[string]interface{}{"command": "sleep 5"}, types.ToolExecutionOptions{ExperimentalSandbox: sb})
 		if !errors.Is(err, context.Canceled) || time.Since(start) > 4*time.Second {
 			t.Fatalf("cancelled mid-command: err = %v after %v", err, time.Since(start))
 		}
@@ -349,8 +415,8 @@ func TestBashToolPropagatesCallerCancellation(t *testing.T) {
 
 func TestBashToolRejectsNonStringCommand(t *testing.T) {
 	sb, _ := newSandbox(t)
-	tool, _ := CreateBashTool(context.Background(), Options{Sandbox: sb})
-	if _, err := tool.Execute(context.Background(), map[string]interface{}{"command": 5}, types.ToolExecutionOptions{}); err == nil {
+	tool, _ := CreateBashTool(context.Background(), Options{})
+	if _, err := tool.Execute(context.Background(), map[string]interface{}{"command": 5}, types.ToolExecutionOptions{ExperimentalSandbox: sb}); err == nil {
 		t.Fatal("expected an error")
 	}
 }

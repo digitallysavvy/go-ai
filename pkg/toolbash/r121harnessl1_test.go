@@ -67,12 +67,12 @@ func TestR121harnessL1WaitErrorFaultMatrix(t *testing.T) {
 			f, m := f, m
 			cells = append(cells, faultcell.Cell{Name: f.Name + "/" + m, Run: func(t *testing.T) {
 				sb, _ := newSandbox(t)
-				tool, err := CreateBashTool(context.Background(), Options{Sandbox: r121waitErrSandbox{sb, &r121waitErr{method: m, fire: f.Fire}}})
+				tool, err := CreateBashTool(context.Background(), Options{})
 				if err != nil {
 					t.Fatal(err)
 				}
 				faultcell.Within(t, "Execute", func() {
-					_, err = tool.Execute(context.Background(), map[string]interface{}{"command": "true"}, types.ToolExecutionOptions{ToolCallID: "c"})
+					_, err = tool.Execute(context.Background(), map[string]interface{}{"command": "true"}, types.ToolExecutionOptions{ToolCallID: "c", ExperimentalSandbox: r121waitErrSandbox{sb, &r121waitErr{method: m, fire: f.Fire}}})
 				})
 				if err == nil {
 					t.Fatal("no error for a failed Wait")
