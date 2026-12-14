@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	stdhttp "net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -93,6 +94,90 @@ func TestTransport2BaseURLWithoutHostFailsBeforeSending(t *testing.T) {
 	sent.Store(0)
 	if err := do(c, 0); err == nil || sent.Load() != 0 {
 		t.Errorf("SetBaseURL(\"https://\"): err = %v, sent %d", err, sent.Load())
+	}
+}
+
+func TestBaseURLFieldPreflight(t *testing.T) {
+	const validBase = "https://configured.example/v1/"
+	const noHostMessage = "baseURL must be an absolute URL that names a host (for example https://api.example.com/v1)"
+	for _, tc := range []struct {
+		name, field, base, wantField, wantMessage string
+		setBaseURL, wantParseCause                bool
+	}{
+		{name: "default", base: "https://", wantField: "baseURL", wantMessage: noHostMessage},
+		{name: "named", field: "videoBaseURL", base: "https://", wantField: "videoBaseURL", wantMessage: noHostMessage},
+		{name: "parse cause", field: "modelURL", base: "http://[::1", wantField: "modelURL", wantMessage: "Invalid URL", wantParseCause: true},
+		{name: "updated", field: "speechBaseURL", base: "https://", wantField: "speechBaseURL", wantMessage: noHostMessage, setBaseURL: true},
+		{name: "valid", field: "embeddingBaseURL", base: validBase},
+	} {
+		for _, stream := range []bool{false, true} {
+			mode := "/request"
+			if stream {
+				mode = "/stream"
+			}
+			t.Run(tc.name+mode, func(t *testing.T) {
+				var headers, credentials, sent int
+				cfg := Config{
+					BaseURL:      tc.base,
+					BaseURLField: tc.field,
+					HeadersFunc: func() (map[string]string, error) {
+						headers++
+						return nil, nil
+					},
+					HeadersFuncCtx: func(context.Context) (map[string]string, error) {
+						credentials++
+						return nil, nil
+					},
+					HTTPClient: &stdhttp.Client{Transport: roundTripFunc(func(r *stdhttp.Request) (*stdhttp.Response, error) {
+						sent++
+						if r.URL.String() != validBase+"api/x" {
+							return nil, errors.New("unexpected request URL")
+						}
+						return &stdhttp.Response{StatusCode: 200, Body: stdhttp.NoBody}, nil
+					})},
+				}
+				if tc.setBaseURL {
+					cfg.BaseURL = validBase
+				}
+				c := NewClient(cfg)
+				if tc.setBaseURL {
+					c.SetBaseURL(tc.base)
+				}
+				ctx := context.Background()
+				req := Request{Method: stdhttp.MethodGet, Path: "api/x"}
+				var err error
+				if stream {
+					var resp *stdhttp.Response
+					resp, err = c.DoStream(ctx, req)
+					if resp != nil {
+						_ = resp.Body.Close()
+					}
+				} else {
+					_, err = c.Do(ctx, req)
+				}
+				if tc.wantField == "" {
+					if err != nil || headers != 1 || credentials != 1 || sent != 1 {
+						t.Fatalf("valid request: err = %v, headers = %d, credentials = %d, sent = %d", err, headers, credentials, sent)
+					}
+					return
+				}
+				if headers != 0 || credentials != 0 || sent != 0 {
+					t.Errorf("invalid request reached callbacks: headers = %d, credentials = %d, sent = %d", headers, credentials, sent)
+				}
+				var arg *providererrors.InvalidArgumentError
+				if !errors.As(err, &arg) || arg.Field != tc.wantField || arg.Message != tc.wantMessage || err.Error() != tc.wantMessage {
+					t.Fatalf("err = %v (%#v), want InvalidArgumentError on %q with message %q", err, arg, tc.wantField, tc.wantMessage)
+				}
+				if tc.wantParseCause {
+					var parseErr *url.Error
+					if !errors.As(arg, &parseErr) || parseErr.URL != tc.base {
+						t.Fatalf("cause = %v, want parse error for %q", arg.Cause, tc.base)
+					}
+				} else if arg.Cause != nil {
+					t.Errorf("cause = %v, want nil", arg.Cause)
+				}
+			})
+		}
 	}
 }
 

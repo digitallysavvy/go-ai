@@ -74,9 +74,10 @@ var DefaultHTTPClient = &http.Client{
 // request goroutine); without synchronization that is a fatal, unrecoverable
 // concurrent map read/write that crashes the process, not a catchable panic.
 type Client struct {
-	client  *http.Client
-	baseURL string
-	headers map[string]string
+	client       *http.Client
+	baseURL      string
+	baseURLField string
+	headers      map[string]string
 
 	headersFunc  func() (map[string]string, error)
 	headersCtx   func(ctx context.Context) (map[string]string, error)
@@ -89,6 +90,10 @@ type Client struct {
 type Config struct {
 	// BaseURL is the base URL for all requests
 	BaseURL string
+
+	// BaseURLField names the option that supplied BaseURL in validation errors.
+	// It defaults to "baseURL".
+	BaseURLField string
 
 	// Headers are default headers to send with all requests
 	Headers map[string]string
@@ -165,9 +170,10 @@ func NewClient(cfg Config) *Client {
 	}
 
 	return &Client{
-		client:  client,
-		baseURL: cfg.BaseURL,
-		headers: cfg.Headers,
+		client:       client,
+		baseURL:      cfg.BaseURL,
+		baseURLField: cfg.BaseURLField,
+		headers:      cfg.Headers,
 
 		headersFunc:  cfg.HeadersFunc,
 		headersCtx:   cfg.HeadersFuncCtx,
@@ -379,7 +385,11 @@ func (c *Client) requestDefaults(ctx context.Context) (string, map[string]string
 	// sent (a form like "https://" + "api/x" would address host "api" with the
 	// provider's credential). One rule: urlnorm.CheckBaseURLHost.
 	if p := urlnorm.CheckBaseURLHost(baseURL); p != nil {
-		return "", nil, providererrors.NewArgumentError("baseURL", p.Message, p.Cause)
+		field := c.baseURLField
+		if field == "" {
+			field = "baseURL"
+		}
+		return "", nil, providererrors.NewArgumentError(field, p.Message, p.Cause)
 	}
 	if err := c.overlayRequestHeaders(ctx, headers); err != nil {
 		// TS resolves the config headers (a key or token function) before
