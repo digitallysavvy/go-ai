@@ -1167,26 +1167,28 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 				if !needsApproval && a.permissionMode() == harness.PermissionModeAllowEdits && kind == harness.BuiltinToolUseKindEdit {
 					execCtx = withFxWriteGuard(execCtx)
 				}
-				output, execErr := callHostTool(impl, execCtx, value)
-				if errors.Is(execErr, harnessutil.ErrWriteProtectionViolation) {
-					// A write landed in a protected location: a security
-					// event, the turn fails loudly with the path.
-					a.cancel(execErr)
-				}
-				if execErr != nil {
+				output, failure := callHostTool(impl, execCtx, value)
+				if failure != nil {
+					if failure.protected {
+						// A write landed in a protected location: a security
+						// event, the turn fails loudly with the path. The cause
+						// carries the text read once under the guard; the caller's
+						// error stays reachable through Unwrap (errors.Is), but its
+						// Error is not called again.
+						a.cancel(protectedCause(failure))
+					}
 					if aerr := a.abortErr(); aerr != nil {
 						return nil, aerr
 					}
 				}
 				s.mu.Lock()
-				var richErr *libfx.ToolResultError
-				if execErr != nil && errors.As(execErr, &richErr) {
+				if failure != nil && failure.rich != nil {
 					// A failure carrying a rich result (TS error.toolResult).
-					current.Result = fromTypedResult(richErr.Result)
+					current.Result = fromTypedResult(failure.rich.Result)
 					current.Result.IsError = boolPtr(true)
 					current.Output = jsonValue(current.Result.Text)
-				} else if execErr != nil {
-					current.Result = &fxToolResult{Type: "libfx.tool-result", Text: execErr.Error(), Images: []fxToolImage{}, IsError: boolPtr(true)}
+				} else if failure != nil {
+					current.Result = &fxToolResult{Type: "libfx.tool-result", Text: failure.text, Images: []fxToolImage{}, IsError: boolPtr(true)}
 					current.Output = jsonValue(current.Result.Text)
 				} else if rich, ok := output.(*libfx.TypedToolResult); ok && rich != nil && rich.Type == "libfx.tool-result" {
 					current.Result = fromTypedResult(*rich)
@@ -1239,11 +1241,82 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 // waiting for good (round 118): the call runs isolated and waits for the tool
 // (once per tool call; ctx never ends: an abort is the tool's own business, as
 // it was).
-func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (v any, err error) {
-	if f := guard.CallIsolated(context.Background(), "host tool", func() { v, err = impl(ctx, value) }, nil); f != nil {
-		return nil, callerFaultError("host tool", f)
+func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (v any, failure *hostToolFailure) {
+	// The tool itself runs isolated and is waited for (an abort is its own business).
+	var returned error
+	if f := guard.CallIsolated(context.Background(), "host tool", func() { v, returned = impl(ctx, value) }, nil); f != nil {
+		err := callerFaultError("host tool", f)
+		return nil, &hostToolFailure{err: err, text: err.Error()}
 	}
-	return v, err
+	if returned == nil {
+		return v, nil
+	}
+	return nil, inspectHostToolError(ctx, returned)
+}
+
+// inspectHostToolError reads the error the caller's tool returned (Is, As,
+// Unwrap, Error: caller code) through guard.Inspect, which waits on the TURN's
+// context: an Is that blocks, or an Unwrap that returns itself, ends with the
+// turn instead of holding it for good. The write-protection decision is its own
+// call and fails closed: when it cannot be made (a fault of any kind, or the
+// turn's context ending) the call counts as a protection violation, with a fixed
+// text that holds no caller value.
+func inspectHostToolError(ctx context.Context, err error) *hostToolFailure {
+	protected, f := guard.ErrorIs(ctx, "host tool error", err, harnessutil.ErrWriteProtectionViolation)
+	if f != nil {
+		return &hostToolFailure{err: errToolErrorUninspectable, text: errToolErrorUninspectable.Error(), protected: true}
+	}
+	type toolErrRead struct {
+		rich *libfx.ToolResultError
+		text string
+	}
+	r, f := guard.Inspect(ctx, "host tool error text", err, func(e error) toolErrRead {
+		var rich *libfx.ToolResultError
+		if errors.As(e, &rich) {
+			return toolErrRead{rich: rich}
+		}
+		return toolErrRead{text: e.Error()}
+	})
+	out := &hostToolFailure{err: err, protected: protected, rich: r.rich, text: r.text}
+	if f != nil {
+		out.text = errToolErrorUninspectable.Error()
+	}
+	return out
+}
+
+// protectedCause is the turn's cancel cause for a host tool failure that counts
+// as a write-protection violation: the text was read under the guard.
+func protectedCause(f *hostToolFailure) error {
+	if f.err == errToolErrorUninspectable {
+		return f.err
+	}
+	text := f.text
+	if text == "" {
+		text = errToolErrorUninspectable.Error()
+	}
+	return &guardedToolError{text: text, cause: f.err}
+}
+
+// guardedToolError is a caller's tool error with its text already read.
+type guardedToolError struct {
+	text  string
+	cause error
+}
+
+func (e *guardedToolError) Error() string { return e.text }
+func (e *guardedToolError) Unwrap() error { return e.cause }
+
+// errToolErrorUninspectable is the turn's error for a host tool whose error
+// could not be read (its Is, As, Unwrap or Error faulted, or the turn ended while
+// it read): it is treated as a write-protection violation.
+var errToolErrorUninspectable = errors.New("the host tool's error could not be inspected: it is treated as a write-protection violation")
+
+// hostToolFailure is a failed host tool: its error and what the turn reads of it.
+type hostToolFailure struct {
+	err       error
+	text      string                 // err.Error(), when there is no rich result
+	rich      *libfx.ToolResultError // a failure carrying a rich result (TS error.toolResult)
+	protected bool                   // a write landed in a protected location
 }
 
 // callerFault marks the error of a caller function that panicked or ended

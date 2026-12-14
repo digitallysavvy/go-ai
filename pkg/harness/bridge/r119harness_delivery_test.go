@@ -2,6 +2,8 @@ package bridge
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"math/rand"
 	"runtime"
 	"sync"
@@ -36,19 +38,14 @@ func TestR119harnessDeliveryModel(t *testing.T) {
 	if testing.Short() {
 		schedules = 500
 	}
-	base := runtime.NumGoroutine()
+	snap := gosnap.Take() // by identity: a count of all goroutines flaked on CI (4 -> 5)
 	for seed := 0; seed < schedules; seed++ {
 		r119hdSchedule(t, int64(seed))
 		if t.Failed() {
 			t.Fatalf("seed %d failed", seed)
 		}
 	}
-	for i := 0; i < 5000 && runtime.NumGoroutine() > base; i++ {
-		runtime.Gosched()
-	}
-	if n := runtime.NumGoroutine(); n > base {
-		t.Fatalf("goroutines %d -> %d after %d schedules", base, n, schedules)
-	}
+	snap.Settled(t)
 	t.Logf("r119harness delivery model: %d schedules", schedules)
 }
 
@@ -173,7 +170,7 @@ func r119hdSchedule(t *testing.T, seed int64) {
 	wg.Wait()
 	drained := make(chan struct{})
 	d.Step(func() { close(drained) })
-	<-drained
+	testwait.Recv(t, drained)
 	sealedAny := sealReturned.Load() != 0 || d.Sealed()
 	d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) {})
 
@@ -234,7 +231,7 @@ func TestR119harnessDeliveryBackpressure(t *testing.T) {
 	d := NewDelivery(ch)
 	gate, entered := make(chan struct{}), make(chan struct{})
 	go d.Part(func(harness.StreamPart) { close(entered); <-gate }, &harness.TextDeltaPart{})
-	<-entered
+	testwait.Recv(t, entered)
 	var pushed atomic.Int64
 	done := make(chan struct{})
 	var got []int
@@ -256,10 +253,10 @@ func TestR119harnessDeliveryBackpressure(t *testing.T) {
 		t.Fatalf("%d parts queued behind a blocked Emit, bound %d", queued, maxQueuedParts)
 	}
 	close(gate)
-	<-done
+	testwait.Recv(t, done)
 	drained := make(chan struct{})
 	d.Step(func() { close(drained) })
-	<-drained
+	testwait.Recv(t, drained)
 	if len(got) != 100000 {
 		t.Fatalf("delivered %d of 100000", len(got))
 	}
@@ -288,7 +285,7 @@ func TestR119harnessDeliverySealFromInsideEmit(t *testing.T) {
 		if f {
 			d.Part(func(harness.StreamPart) { after++ }, &harness.TextDeltaPart{}) // queued behind this Emit
 			d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(done) })
-			<-done // waits for "Done" from inside itself
+			testwait.Recv(t, done) // waits for "Done" from inside itself
 		}
 	}
 	d.Part(emit, &harness.TextDeltaPart{})

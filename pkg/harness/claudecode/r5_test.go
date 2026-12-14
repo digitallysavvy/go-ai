@@ -2,6 +2,7 @@ package claudecode_test
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -85,7 +86,7 @@ func TestDoPromptTurn_ForwardsDebugConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitDone(t, c)
-	start := <-captured
+	start, _ := testwait.Recv(t, captured)
 	dbg, _ := start["debug"].(map[string]any)
 	if dbg["enabled"] != true || dbg["level"] != "debug" {
 		t.Fatalf("start.debug = %v", start["debug"])

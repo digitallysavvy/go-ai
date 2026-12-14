@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -225,7 +226,7 @@ var (
 	r116revguardBuiltins = map[string]bool{
 		"[": true, "]": true, ":": true, "true": true, "false": true, "exit": true, "return": true, "cd": true, "pwd": true,
 		"set": true, "exec": true, "trap": true, "printf": true, "echo": true, "read": true, "export": true, "local": true,
-		"shift": true, "unset": true, "test": true, "eval": true, "break": true, "continue": true, "type": true, "ulimit": true,
+		"shift": true, "unset": true, "shopt": true, "test": true, "eval": true, "break": true, "continue": true, "type": true, "ulimit": true,
 	}
 	r116revguardWord  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.+-]*$`)
 	r116revguardFuncs = regexp.MustCompile(`(?m)^\s*([A-Za-z_][A-Za-z0-9_]*)\(\)\s*\{`)
@@ -236,7 +237,7 @@ var (
 // reads the first word of every simple command (after ; & | ( { $( && ||
 // newline and the keywords then / do / else).
 func r116revguardCommandWords(script string) []string {
-	script = strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(script, "bash -c '"), "'"), `'\''`, "'")
+	script = r126scriptOf(script)
 	funcs := map[string]bool{}
 	for _, m := range r116revguardFuncs.FindAllStringSubmatch(script, -1) {
 		funcs[m[1]] = true
@@ -407,9 +408,9 @@ type r116revguardRewrite struct {
 	from, to string
 }
 
-func (r r116revguardRewrite) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	opts.Command = strings.ReplaceAll(opts.Command, r.from, r.to)
-	return r.SandboxSession.Run(ctx, opts)
+func (r r116revguardRewrite) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	command = strings.ReplaceAll(command, r.from, r.to)
+	return guardlaunch.Run(ctx, r.SandboxSession, command)
 }
 
 // A file that is a mount point (a single-file bind mount) cannot be renamed

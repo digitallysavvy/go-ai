@@ -354,6 +354,7 @@ func TestR88carryIdempotentBridgeAlwaysGetsPendingStart(t *testing.T) {
 			t.Fatal(err)
 		}
 		pc := control.(*promptControl)
+		r88carryAsIfReconnected(pc)
 		pc.retryStartAfterReconnect()
 		starts := conn.frames("start")
 		if len(starts) != 2 || starts[0]["startId"] != starts[1]["startId"] {
@@ -368,10 +369,20 @@ func TestR88carryIdempotentBridgeAlwaysGetsPendingStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	r88carryAsIfReconnected(control.(*promptControl))
 	control.(*promptControl).retryStartAfterReconnect()
 	if n := len(conn.frames("start")); n != 1 {
 		t.Fatalf("starts = %d", n)
 	}
+}
+
+// r88carryAsIfReconnected makes the start look written to an older connection
+// than the channel's current one, as it is when the handler runs after a
+// reconnect (these tests call the handler directly, without one).
+func r88carryAsIfReconnected(pc *promptControl) {
+	pc.mu.Lock()
+	defer pc.mu.Unlock()
+	pc.startGen = 0
 }
 
 func r88carryFloat(v float64) *float64 { return &v }

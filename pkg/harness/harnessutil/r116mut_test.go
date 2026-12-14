@@ -81,7 +81,7 @@ type r116mutSandbox struct {
 	wrote        providerutils.SandboxWriteTextFileOptions
 }
 
-func (s *r116mutSandbox) Run(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *r116mutSandbox) RunGuardCommand(context.Context, string) (providerutils.SandboxRunResult, error) {
 	s.runs++
 	return providerutils.SandboxRunResult{}, s.runErr
 }

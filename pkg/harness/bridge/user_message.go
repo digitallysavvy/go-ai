@@ -74,10 +74,18 @@ func NewChannelUserMessageSubmitter(ch *Channel) *ExperimentalUserMessageSubmitt
 // Submit sends text as a new user message and blocks until the bridge
 // accepts it (nil), rejects it, the submitter closes, or ctx ends.
 func (s *ExperimentalUserMessageSubmitter) Submit(ctx context.Context, text string) error {
+	// Go-only: TS submit(text) takes no signal and always sends. A message whose
+	// ctx is already done is not sent (nothing is pending, so a reconnect sends
+	// nothing either). A closed submitter wins over a done ctx: it is the more
+	// specific fact.
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return ErrUserMessagesClosed
+	}
+	if ctx.Err() != nil {
+		s.mu.Unlock()
+		return context.Cause(ctx)
 	}
 	entry := &pendingUserMessage{
 		request: UserMessageCommand{MessageID: newUUID(), Text: text},
@@ -87,6 +95,9 @@ func (s *ExperimentalUserMessageSubmitter) Submit(ctx context.Context, text stri
 	s.order = append(s.order, entry.request.MessageID)
 	s.mu.Unlock()
 
+	if testHookSubmitPending != nil {
+		testHookSubmitPending()
+	}
 	s.send(entry.request)
 
 	select {
@@ -99,6 +110,10 @@ func (s *ExperimentalUserMessageSubmitter) Submit(ctx context.Context, text stri
 		return context.Cause(ctx)
 	}
 }
+
+// testHookSubmitPending is a test seam: called by Submit after the message is
+// pending and before it is sent (nil in production).
+var testHookSubmitPending func()
 
 // Close rejects pending and future messages with err (default
 // ErrUserMessageTurnDone for pending ones) and unsubscribes.

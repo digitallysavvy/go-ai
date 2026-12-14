@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"strings"
 	"testing"
 	"time"
@@ -42,8 +43,8 @@ func TestDoPromptTurn_StartCarriesDebugConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-c.Done()
-	start := <-captured
+	testwait.Recv(t, c.Done())
+	start, _ := testwait.Recv(t, captured)
 	dbg, _ := start["debug"].(map[string]any)
 	if dbg["enabled"] != true || dbg["level"] != "debug" {
 		t.Fatalf("start.debug = %v", start["debug"])
@@ -86,7 +87,7 @@ func TestDoPromptTurn_AbortSettlesOnBridgeFinish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn := <-started
+	turn, _ := testwait.Recv(t, started)
 	cancel()
 	select {
 	case <-aborted:
@@ -115,9 +116,9 @@ func TestDoPromptTurn_AbortSettlesOnBridgeFinish(t *testing.T) {
 	if err != nil {
 		t.Fatalf("next prompt: %v", err)
 	}
-	t2 := <-started
+	t2, _ := testwait.Recv(t, started)
 	t2.Emit(finishFrame())
-	<-next.Done()
+	testwait.Recv(t, next.Done())
 }
 
 // TS: a pre-aborted signal rejects before any `start` is sent.

@@ -3,6 +3,7 @@
 package codemode
 
 import (
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"runtime"
 	"testing"
 	"time"
@@ -23,7 +24,7 @@ func TestThreadMeterCountsCPUNotSleep(t *testing.T) {
 		spun := m() - a
 		done <- [2]time.Duration{slept, spun}
 	}()
-	r := <-done
+	r, _ := testwait.Recv(t, done)
 	t.Logf("slept %v, spun %v", r[0], r[1])
 	if r[0] > 30*time.Millisecond {
 		t.Fatalf("sleeping counted as CPU: %v", r[0])
@@ -42,9 +43,9 @@ func TestThreadMeterReadsPinnedThreadFromOtherGoroutine(t *testing.T) {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		meterc <- newSandboxMeter()
-		<-release
+		testwait.Recv(t, release)
 	}()
-	m := <-meterc
+	m, _ := testwait.Recv(t, meterc)
 	defer close(release)
 	a := m()
 	// This goroutine burns CPU on its own thread while the sandbox thread

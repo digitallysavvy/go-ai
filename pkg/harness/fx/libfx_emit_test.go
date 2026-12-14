@@ -2,6 +2,7 @@ package fx
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"reflect"
 	"testing"
 	"time"
@@ -150,7 +151,7 @@ func TestLibfxEmitMayStartNextTurnOnFinish(t *testing.T) {
 	if nextErr != nil {
 		t.Fatal(nextErr)
 	}
-	c := <-next
+	c, _ := testwait.Recv(t, next)
 	if err := waitDone(t, c); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +221,7 @@ func TestLibfxEmitMaySubmitToolResultSynchronously(t *testing.T) {
 	events := &partLog{}
 	events.on = func(p harness.StreamPart) {
 		if p.PartType() == harness.PartTypeToolCall {
-			<-ready
+			testwait.Recv(t, ready)
 			submitErr = control.SubmitToolResult(ctx, harness.ToolResultSubmission{ToolCallID: "submit-id", Output: "ok"})
 		}
 	}

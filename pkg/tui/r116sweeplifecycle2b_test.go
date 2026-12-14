@@ -8,13 +8,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -286,7 +286,7 @@ func TestR116Sweep2bRendererPromptAndApprovalExits(t *testing.T) {
 			t.Fatal("blocked after ctx cancel")
 		}
 	}
-	before := runtime.NumGoroutine()
+	snap := gosnap.Take()
 	t.Run("ReadPrompt-ctx-cancel", func(t *testing.T) {
 		r := newR(newTestKeyInput())
 		ctxCancel(t, func(ctx context.Context) error {
@@ -323,13 +323,7 @@ func TestR116Sweep2bRendererPromptAndApprovalExits(t *testing.T) {
 			t.Error("a resize watcher was started for a buffer")
 		}
 	})
-	deadline := time.Now().Add(3 * time.Second)
-	for runtime.NumGoroutine() > before+3 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if n := runtime.NumGoroutine(); n > before+3 {
-		t.Errorf("goroutines %d -> %d: a blink goroutine outlived its prompt", before, n)
-	}
+	snap.Settled(t) // by identity: a blink goroutine that outlived its prompt
 }
 
 type r116tuiEOF struct{}

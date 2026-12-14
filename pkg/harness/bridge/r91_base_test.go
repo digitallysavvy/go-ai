@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"net/http/httptest"
 	"regexp"
 	"strings"
@@ -296,7 +297,7 @@ func TestR91baseDialSendsOnlyTheProofBeforeHello(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent := <-got
+	sent, _ := testwait.Recv(t, got)
 	_ = conn.Close()
 	if len(sent) != 1 || !bridge.VerifyBridgeAuthProof(pub, r91Challenge, []byte(sent[0]), false) {
 		t.Fatalf("host sent %q", sent)

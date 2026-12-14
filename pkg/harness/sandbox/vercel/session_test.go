@@ -7,6 +7,7 @@ package vercel
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
 	"strings"
 	"testing"
@@ -227,8 +228,8 @@ func TestSessionSpawnStreamsStdoutStderrAndResolvesWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stdout := <-stdoutCh
-	stderr := <-stderrCh
+	stdout, _ := testwait.Recv(t, stdoutCh)
+	stderr, _ := testwait.Recv(t, stderrCh)
 	if string(stdout) != "out\n" {
 		t.Fatalf("expected 'out\\n', got %q", stdout)
 	}

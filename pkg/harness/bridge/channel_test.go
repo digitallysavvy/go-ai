@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -482,7 +483,7 @@ func TestChannelSuspendFreezesCursor(t *testing.T) {
 		return len(text) == 2
 	})
 
-	cursor := <-ch.Suspend()
+	cursor, _ := testwait.Recv(t, ch.Suspend())
 	mu.Lock()
 	if cursor != 2 {
 		t.Fatalf("cursor = %v, want 2", cursor)
@@ -563,7 +564,7 @@ func TestChannelSuspendsFromPinnedCheckpoint(t *testing.T) {
 		t.Fatalf("sent = %v, want none", got)
 	}
 
-	cursor := <-ch.Suspend()
+	cursor, _ := testwait.Recv(t, ch.Suspend())
 	if cursor != 1 {
 		t.Fatalf("cursor = %v, want 1 (pinned)", cursor)
 	}
@@ -597,7 +598,7 @@ func TestChannelReturnsToLatestCursorAfterRelease(t *testing.T) {
 	}
 	release()
 
-	cursor := <-ch.Suspend()
+	cursor, _ := testwait.Recv(t, ch.Suspend())
 	if cursor != 2 {
 		t.Fatalf("cursor = %v, want 2", cursor)
 	}
@@ -626,7 +627,7 @@ func TestChannelPinCheckpointFreezesCurrentCursor(t *testing.T) {
 	c.current().deliver(map[string]any{"type": "text-delta", "id": "a", "delta": "two"}, 2)
 	waitFor(t, time.Second, func() bool { return ch.LastSeenEventID() == 2 })
 
-	cursor := <-ch.Suspend()
+	cursor, _ := testwait.Recv(t, ch.Suspend())
 	if cursor != 1 {
 		t.Fatalf("cursor = %v, want 1 (pinned)", cursor)
 	}
@@ -666,7 +667,7 @@ func TestCheckpointRecorderPinsRecordedSeqNotLiveCursor(t *testing.T) {
 	}
 	defer release()
 
-	cursor := <-ch.Suspend()
+	cursor, _ := testwait.Recv(t, ch.Suspend())
 	if cursor != 1 {
 		t.Fatalf("cursor = %v, want 1 (the recorded finish-step seq, not the live cursor of 3)", cursor)
 	}
@@ -694,7 +695,7 @@ func TestCheckpointRecorderReleaseReturnsToLatestCursor(t *testing.T) {
 	}
 	release()
 
-	cursor := <-ch.Suspend()
+	cursor, _ := testwait.Recv(t, ch.Suspend())
 	if cursor != 2 {
 		t.Fatalf("cursor = %v, want 2", cursor)
 	}
@@ -721,7 +722,7 @@ func TestCheckpointRecorderFallsBackToLiveCursorWithoutRecord(t *testing.T) {
 	}
 	defer release()
 
-	cursor := <-ch.Suspend()
+	cursor, _ := testwait.Recv(t, ch.Suspend())
 	if cursor != 1 {
 		t.Fatalf("cursor = %v, want 1 (fallback to live cursor)", cursor)
 	}
@@ -862,7 +863,7 @@ func TestChannelQueuesSendsWhileDisconnected(t *testing.T) {
 			first = false
 			mu.Unlock()
 			if !isFirst {
-				<-gate
+				testwait.Recv(t, gate)
 			}
 			return c.connect(ctx)
 		},

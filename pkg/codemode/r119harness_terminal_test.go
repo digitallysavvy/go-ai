@@ -2,6 +2,7 @@ package codemode
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"runtime"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ func TestR119harnessRaceAgainstAbortFaultIsNeverSuccess(t *testing.T) {
 				started := make(chan struct{})
 				fn := func() (string, error) {
 					close(started)
-					<-release
+					testwait.Recv(t, release)
 					defer f() // the fault comes after the work, with a value ready
 					return "result", nil
 				}
@@ -46,7 +47,7 @@ func TestR119harnessRaceAgainstAbortFaultIsNeverSuccess(t *testing.T) {
 					go run()
 				} else {
 					go run()
-					<-started
+					testwait.Wait(t, started)
 					close(release)
 				}
 				select {

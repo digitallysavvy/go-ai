@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/chanseam"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/startgate"
 	"math"
 	"slices"
 	"sort"
@@ -196,7 +198,19 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	if ctx.Err() != nil {
 		return control, nil
 	}
-	if err := s.opts.channel.Send(frame); err != nil {
+	// the "still wanted" check and the write are one step with respect to the abort
+	if f := chanseam.StartPending.Get(); f != nil {
+		f()
+	}
+	if _, err := control.gate.Start(func() error {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if f := chanseam.BeforeStartWrite.Get(); f != nil {
+			f()
+		}
+		return s.opts.channel.Send(frame)
+	}); err != nil {
 		control.settleError(err)
 		return nil, err
 	}
@@ -223,11 +237,20 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 	s.mu.Unlock()
 	if rerun {
 		frame := s.buildStartFrame(harnessutil.PromptContent{Text: "Continue."}, opts.TurnSettings, opts.ResponseFormat, restartThread, false)
-		if ctx.Err() == nil {
-			if err := s.opts.channel.Send(frame); err != nil {
-				control.settleError(err)
-				return nil, err
+		if f := chanseam.StartPending.Get(); f != nil {
+			f()
+		}
+		if _, err := control.gate.Start(func() error {
+			if ctx.Err() != nil {
+				return nil
 			}
+			if f := chanseam.BeforeStartWrite.Get(); f != nil {
+				f()
+			}
+			return s.opts.channel.Send(frame)
+		}); err != nil {
+			control.settleError(err)
+			return nil, err
 		}
 	}
 	return control, nil
@@ -515,7 +538,7 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 	}))
 
 	go bridge.WatchAbort(ctx, pc.done, func() {
-		_ = s.opts.channel.Send(bridge.AbortCommand{})
+		pc.gate.Abort(func() { _ = s.opts.channel.Send(bridge.AbortCommand{}) })
 		pc.settleError(context.Cause(ctx))
 	})
 
@@ -525,6 +548,8 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 // promptControl implements harness.PromptControl + ToolApprovalSubmitter +
 // UserMessageSubmitter.
 type promptControl struct {
+	// gate orders the start before / after the abort (startgate).
+	gate         startgate.Gate
 	channel      *bridge.Channel
 	emit         harness.EmitFunc
 	d            *bridge.Delivery

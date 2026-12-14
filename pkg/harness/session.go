@@ -225,6 +225,15 @@ func (s *AgentSession) requireContinuableTurnLocked() error {
 	}
 }
 
+// needsContinuationToolSpecs identifies a resumed turn without saved specs.
+// The caller can prepare fallback specs outside the mutex. startTrackedTurn
+// still checks the state and selects the settings atomically.
+func (s *AgentSession) needsContinuationToolSpecs() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.activeTurn == nil && s.turnSettings == nil && s.requireContinuableTurnLocked() == nil
+}
+
 // startTrackedTurn atomically checks that the session may accept this turn
 // (requirePromptableTurnLocked for a fresh prompt, requireContinuableTurnLocked
 // for a continuation — selected by mode == "continue") and, only if the guard

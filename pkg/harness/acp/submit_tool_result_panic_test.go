@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +51,7 @@ func TestSubmitToolResultToNativeResponsePanicIsReturnedAsError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn := <-started
+	turn, _ := testwait.Recv(t, started)
 	turn.Emit(map[string]any{"type": "acp-question-request", "requestId": "request-1", "nativeRequest": map[string]any{}})
 	select {
 	case <-questionSeen: // the question is now active

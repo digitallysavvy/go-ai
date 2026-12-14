@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -337,14 +338,14 @@ type r116vgLeaky struct {
 	done  chan struct{}
 }
 
-func (s *r116vgLeaky) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *r116vgLeaky) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	type out struct {
 		res providerutils.SandboxRunResult
 		err error
 	}
 	ch := make(chan out, 1)
 	go func() {
-		r, err := s.inner.Run(context.Background(), opts)
+		r, err := s.inner.RunGuardCommand(context.Background(), command)
 		ch <- out{r, err}
 		close(s.done)
 	}()
@@ -441,7 +442,7 @@ func TestR116verifyguardCallerDeadlineWins(t *testing.T) {
 
 type r116vgBlocking struct{ providerutils.SandboxSession }
 
-func (r116vgBlocking) Run(ctx context.Context, _ providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (r116vgBlocking) RunGuardCommand(ctx context.Context, _ string) (providerutils.SandboxRunResult, error) {
 	<-ctx.Done()
 	return providerutils.SandboxRunResult{}, ctx.Err()
 }
@@ -738,7 +739,7 @@ func r116vgForwarded(t *testing.T, cmdline string, lay *gmLayout, tools string) 
 	}
 	close(stop)
 	_, _ = reqF.WriteString("\n")
-	<-finished
+	testwait.Recv(t, finished)
 	mu.Lock()
 	defer mu.Unlock()
 	return got
@@ -798,7 +799,7 @@ func r116vgTraced(t *testing.T, sb providerutils.SandboxSession) (providerutils.
 	t.Cleanup(func() {
 		close(stop)
 		_, _ = reqF.WriteString("\n")
-		<-finished
+		testwait.Recv(t, finished)
 		_ = reqF.Close()
 		_ = ackF.Close()
 	})
@@ -1025,7 +1026,7 @@ func TestR116verifyguardConcurrentGuardedWrites(t *testing.T) {
 				start := make(chan struct{})
 				for k, rel := range targets {
 					go func() {
-						<-start
+						testwait.Recv(t, start)
 						err := guardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: e.sb, WorkDir: e.f.work, Path: e.f.p(rel), Content: contents[k], WriteProtectedPaths: r113symlinkEntries}, false)
 						ch <- res{k, err}
 					}()
@@ -1033,7 +1034,7 @@ func TestR116verifyguardConcurrentGuardedWrites(t *testing.T) {
 				close(start)
 				ok := map[string]bool{}
 				for i := 0; i < 2; i++ {
-					r := <-ch
+					r, _ := testwait.Recv(t, ch)
 					// "could not be verified" is the typed outcome of a writer whose
 					// file another writer replaced.
 					if r.err != nil && !errors.Is(r.err, ErrWriteProtectedPath) && !strings.Contains(r.err.Error(), "could not be verified") {

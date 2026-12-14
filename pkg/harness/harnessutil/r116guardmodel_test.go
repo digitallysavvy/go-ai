@@ -44,6 +44,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	"github.com/digitallysavvy/go-ai/pkg/internal/perfgate"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -382,6 +383,13 @@ type gmAct struct {
 
 func gmUpper(name string) string { return strings.ToUpper(name) }
 
+// gmCaseRename is the name the case-change action renames to. On a case-sensitive
+// file system the upper-case name is another name; on a case-insensitive volume
+// (macOS, Windows) the rename is only a change of spelling of the same directory
+// entry, so a test that needs the directory to be really renamed there (round
+// 124) gives it a name that differs by more than case.
+var gmCaseRename = gmUpper
+
 // aside moves p out of the way under a name no guard glob matches and
 // remembers it (the adversary's own file: hygiene ignores it).
 func (r *gmRun) aside(p string) (string, error) {
@@ -567,7 +575,7 @@ var gmActions = []gmAct{
 		}
 		return true, ""
 	}, func(r *gmRun, p string) (func(), error) {
-		dst := filepath.Join(filepath.Dir(p), gmUpper(filepath.Base(p)))
+		dst := filepath.Join(filepath.Dir(p), gmCaseRename(filepath.Base(p)))
 		if err := os.Rename(p, dst); err != nil {
 			return nil, err
 		}
@@ -774,6 +782,7 @@ type gmRun struct {
 	excused        int
 	initial        map[string]string
 	killed         bool // the run hit its deadline and was killed (no hygiene to expect)
+	poison         string
 }
 
 func (r *gmRun) violate(format string, a ...any) {
@@ -1012,24 +1021,24 @@ func (s *gmSandbox) kindOf(command string) string {
 	return "decision"
 }
 
-func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *gmSandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	r := s.r
-	kind := s.kindOf(opts.Command)
+	kind := s.kindOf(command)
 	r.mu.Lock()
-	r.commands = append(r.commands, opts.Command)
+	r.commands = append(r.commands, command)
 	r.mu.Unlock()
 	if r.rewrite != nil {
-		opts.Command = r.rewrite(opts.Command)
+		command = r.rewrite(command)
 	}
 	if kind == "write" && r.skipProbe {
-		if !strings.Contains(opts.Command, "guard_probe || exit 12") {
+		if !strings.Contains(command, "guard_probe || exit 12") {
 			return providerutils.SandboxRunResult{}, errors.New("the write script no longer calls the probe as `guard_probe || exit 12`")
 		}
-		opts.Command = strings.Replace(opts.Command, "guard_probe || exit 12", ":", 1)
+		command = strings.Replace(command, "guard_probe || exit 12", ":", 1)
 	}
 	r.point(&gmPoint{src: "go", cmd: "run-before:" + kind})
 	traced := kind != "decision"
-	cmd := exec.CommandContext(ctx, "bash", "-c", opts.Command)
+	cmd := exec.CommandContext(ctx, "bash", "-c", command)
 	cmd.Dir = r.lay.root
 	cmd.WaitDelay = 3 * time.Second
 	// A deadline kills the whole process group: a bash blocked in an open and
@@ -1043,13 +1052,16 @@ func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOp
 		}
 	}
 	env = append(env, "TMPDIR="+r.lay.tmp, "PATH="+r.tools+":"+os.Getenv("PATH"))
+	env = append(env, gmPoisonEnv(r.poison, r.lay, command)...)
 	var reqF, ackF *os.File
+	var reqPath, ackPath string
 	if traced {
 		dir, err := os.MkdirTemp(r.lay.root, "fifo")
 		if err != nil {
 			return providerutils.SandboxRunResult{}, err
 		}
 		req, ack := filepath.Join(dir, "req"), filepath.Join(dir, "ack")
+		reqPath, ackPath = req, ack
 		for _, f := range []string{req, ack} {
 			if err := syscall.Mkfifo(f, 0o600); err != nil {
 				return providerutils.SandboxRunResult{}, err
@@ -1062,9 +1074,22 @@ func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOp
 			return providerutils.SandboxRunResult{}, err
 		}
 		defer func() { _ = reqF.Close(); _ = ackF.Close() }()
-		env = append(env, "BASH_ENV="+r.trace, "R116_REQ="+req, "R116_ACK="+ack)
+		// the trace belongs to the guard's own shell: with env -i it is written
+		// into the command line below; the shell that starts the command is not
+		// traced (a poisoned environment would run in it too)
+		if !strings.HasPrefix(command, "exec env -i ") {
+			env = append(env, "BASH_ENV="+r.trace, "R116_REQ="+req, "R116_ACK="+ack)
+		}
 	}
 	cmd.Env = env
+	// the guard runs in a fresh shell with an empty environment (env -i): what
+	// the model's trace and its TMPDIR need is written into the command line; the
+	// rest of the process environment, the poison included, is dropped by env -i
+	channel := []string{"TMPDIR=" + r.lay.tmp}
+	if traced {
+		channel = append(channel, "BASH_ENV="+r.trace, "R116_REQ="+reqPath, "R116_ACK="+ackPath)
+	}
+	cmd.Args[len(cmd.Args)-1] = r126injectPairs(cmd.Args[len(cmd.Args)-1], channel)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Start(); err != nil {
@@ -1226,6 +1251,8 @@ type gmEnvRun struct {
 	// writable by its processes. The adversary's own moves into them then
 	// fail and must not be excused.
 	protReadOnly bool
+	// poison: see gmPlan.poison.
+	poison string
 }
 
 // gmRunDeadline is the model's own failure net for one run. The script ends a
@@ -1254,7 +1281,7 @@ func gmExecute(t testing.TB, env *gmEnvRun, api string, ev []gmEvent) (res gmRes
 	for _, e := range ev {
 		scratch = scratch || (api == "probe" && e.role == "tmpdir" && strings.HasPrefix(e.act, "symlink-to-protected"))
 	}
-	r := &gmRun{t: t, lay: lay, api: api, ev: ev, scratchExcused: scratch, trace: env.traceRC, tools: env.tools, tags: map[string]bool{}, skipProbe: env.skipProbe, rewrite: env.rewrite}
+	r := &gmRun{t: t, lay: lay, api: api, ev: ev, scratchExcused: scratch, trace: env.traceRC, tools: env.tools, tags: map[string]bool{}, skipProbe: env.skipProbe, rewrite: env.rewrite, poison: env.poison}
 	r.base = lay.snapshot()
 	r.initial = r.base
 	sb := &gmSandbox{r: r}
@@ -2233,6 +2260,9 @@ type gmPlan struct {
 	scen gmScenario
 	api  string
 	cap  int // 0: every case
+	// poison, when set, gives the guard's environment a value for every variable
+	// name the script uses (see gmPoisonValue); only in the default sample.
+	poison string
 }
 
 // gmPlans: the sizes are chosen so that the whole model runs in about three
@@ -2240,15 +2270,22 @@ type gmPlan struct {
 // roles of the step and the actions, sampled (stratified, fixed seed) when the
 // product is bigger than cap.
 var gmPlans = []gmPlan{
-	{"fx", gmScenExisting, "write", 500},
-	{"fx", gmScenExisting, "probe", 150},
-	{"fx", gmScenExisting, "replaceable", 400},
-	{"fx", gmScenExisting, "size", 200},
-	{"fx", gmScenNew, "write", 100},
-	{"fx", gmScenTop, "write", 60},
-	{"cursor", gmScenExisting, "write", 50},
-	{"grokbuild", gmScenExisting, "write", 50},
-	{"githubcopilot", gmScenExisting, "write", 50},
+	{"fx", gmScenExisting, "write", 500, ""},
+	{"fx", gmScenExisting, "probe", 150, ""},
+	{"fx", gmScenExisting, "replaceable", 400, ""},
+	{"fx", gmScenExisting, "size", 200, ""},
+	{"fx", gmScenNew, "write", 100, ""},
+	{"fx", gmScenTop, "write", 60, ""},
+	{"cursor", gmScenExisting, "write", 50, ""},
+	{"grokbuild", gmScenExisting, "write", 50, ""},
+	{"githubcopilot", gmScenExisting, "write", 50, ""},
+	// the poisoned environment (round 125 / 126); see gmPoisonEnv
+	{"fx", gmScenExisting, "probe", 60, "rel-outside"},
+	{"fx", gmScenExisting, "write", 60, "rel-outside"},
+	{"fx", gmScenExisting, "probe", 60, "shell"},
+	{"fx", gmScenExisting, "write", 60, "shell-lite"},
+	{"fx", gmScenExisting, "probe", 60, "locale"},
+	{"fx", gmScenExisting, "write", 60, "locale"},
 }
 
 const gmABACap = 100
@@ -2304,6 +2341,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 	prof := gmProfile1(t, plan.prof)
 	env := gmNewEnv(t, ts, prof, plan.scen)
 	env.skipDecision, env.skipProbe = true, plan.api == "write"
+	env.poison = plan.poison
 	census := gmCensus(t, env, plan.api)
 	lay := gmBuild(env.base, prof, plan.scen)
 	defer gmForceRemove(lay.root)
@@ -2337,7 +2375,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 	}
 	start := time.Now()
 	outs := gmRunAll(t, env, plan.api, run)
-	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && slice == 0 {
+	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && slice == 0 && plan.poison == "" {
 		// ABA: the action at one step undone at a later one (a seeded sample of
 		// the pairs).
 		abaN := gmCap(gmABACap)
@@ -2347,7 +2385,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 		aba := gmABA(cases, census, abaN, gmSeed)
 		outs = append(outs, gmRunAll(t, env, plan.api, aba)...)
 	}
-	rep := gmCheck(t, fmt.Sprintf("%s/%s/%s/%s", ts.name, plan.prof, plan.scen.name, plan.api), census, outs)
+	rep := gmCheck(t, fmt.Sprintf("%s/%s/%s/%s/%s", ts.name, plan.prof, plan.scen.name, plan.api, plan.poison), census, outs)
 	var dropLines []string
 	for why, n := range drops {
 		dropLines = append(dropLines, fmt.Sprintf("%d x %s", n, why))
@@ -2376,7 +2414,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 	}
 	// The oracle must see the named exceptions (it is not blind to them), and
 	// each of them must be exercised.
-	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && sliceN == 1 {
+	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && sliceN == 1 && plan.poison == "" {
 		for _, class := range []string{"R1", "R2", "R3"} {
 			if rep.exceptions[class] == 0 {
 				t.Errorf("no run of the named exception %s was generated", class)
@@ -2404,6 +2442,9 @@ func TestR116guardmodelMatrix(t *testing.T) {
 		t.Run(ts.name, func(t *testing.T) {
 			only := os.Getenv("R116_GUARDMODEL_PLAN") // a regexp over "profile/scenario/api"
 			for _, plan := range gmPlans {
+				if plan.poison != "" && gmFull() {
+					continue // the default sample only
+				}
 				if only != "" && !regexp.MustCompile(only).MatchString(plan.prof+"/"+plan.scen.name+"/"+plan.api) {
 					continue
 				}
@@ -2619,9 +2660,9 @@ type gmRewriteSandbox struct {
 	fn func(string) string
 }
 
-func (r gmRewriteSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	opts.Command = r.fn(opts.Command)
-	return r.SandboxSession.Run(ctx, opts)
+func (r gmRewriteSandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	command = r.fn(command)
+	return guardlaunch.Run(ctx, r.SandboxSession, command)
 }
 
 // gmO5One runs one class: it reports whether fx asks, and, when it does not,
@@ -3163,4 +3204,326 @@ func TestR116guardmodelDeadlineBoundsABlockedProbe(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Round 124 (nightly fx-probe, 92 x "O4 temp file left behind"): the adversary
+// renames the probe's private directory (or its parent) while the probe runs in
+// it. On a case-sensitive file system the case-change rename is a real rename,
+// so the probe's `rm -rf` by the ORIGINAL name finds nothing and the temp file
+// stayed in the renamed directory. The probe now removes its temp file through
+// the directory it is running in (a pinned working directory survives a rename).
+// This test makes the rename real on every file system (a name that differs by
+// more than case) and runs the probe's case-change cases: none may leave the temp
+// file; the same cases against the script without the cleanup must (so the test
+// would see the old defect).
+func TestR124guardmodelProbeRemovesItsTempFileFromARenamedDirectory(t *testing.T) {
+	gmLongWriteCap(t)
+	sets := gmSetsCached(t)
+	if len(sets) == 0 {
+		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
+	}
+	defer func(old func(string) string) { gmCaseRename = old }(gmCaseRename)
+	gmCaseRename = func(name string) string { return gmUpper(name) + "-RENAMED" }
+	run := func(rewrite func(string) string) (runs int, o4 []string) {
+		prof := gmProfile1(t, "fx")
+		env := gmNewEnv(t, sets[0], prof, gmScenExisting)
+		env.skipDecision = true
+		env.rewrite = rewrite
+		census := gmCensus(t, env, "probe")
+		lay := gmBuild(env.base, prof, gmScenExisting)
+		defer gmForceRemove(lay.root)
+		var cases []gmCase
+		for _, c := range gmGenerate(lay, "probe", census, map[string]int{}) {
+			if gmEvAct(c) == "case-change" && (gmEvRole(c) == "probedir" || gmEvRole(c) == "tmpdir") {
+				cases = append(cases, c)
+			}
+		}
+		if len(cases) == 0 {
+			t.Fatal("no case-change case of the probe directory was generated")
+		}
+		for _, o := range gmRunAll(t, env, "probe", cases) {
+			if gmException(o.c, census) != "" {
+				continue
+			}
+			for _, v := range o.res.viol {
+				if strings.HasPrefix(v, "O4 temp file") {
+					o4 = append(o4, o.c.label+" :: "+v)
+				}
+			}
+		}
+		return len(cases), o4
+	}
+	runs, o4 := run(nil)
+	if len(o4) != 0 {
+		t.Fatalf("the probe left its temp file in %d of %d renamed-directory runs; first: %s", len(o4), runs, o4[0])
+	}
+	_, o4 = run(gmEdit(t, gmProbeCleanupLine, ""))
+	if len(o4) == 0 {
+		t.Fatalf("without the cleanup line no run left the temp file: the test does not see the defect it pins (%d runs)", runs)
+	}
+	t.Logf("renamed-directory runs: %d; without the cleanup %d left the temp file", runs, len(o4))
+}
+
+// gmProbeCleanupLine is the probe subshell's cleanup, as written in the script.
+const gmProbeCleanupLine = "trap 'if [ -n \"$probe_tmp\" ]; then rm -f -- \"./$probe_tmp\"; fi' EXIT &&\n      "
+
+// gmPoisonEnv is the adversarial inherited environment (round 125, widened in
+// round 126). The process that runs the guard's command has it; the guard starts
+// a fresh shell with an empty environment (env -i), so none of it may reach the
+// script, and every oracle of the model applies unchanged: a deletion, a write or
+// a changed verdict through any of it is a violation. The kinds:
+//
+//   - rel-outside: a value for EVERY lower-case variable name the command assigns
+//     or expands, the outside file by a relative name (as seen from the probe's
+//     directory and from the pinned directory of the existing-file scenario: two
+//     levels below the run's root). Round 125: a trap that read such a variable.
+//   - shell: the shell-level vectors: SHELLOPTS (errexit, noglob, pipefail,
+//     xtrace) with a PS4 that holds a command substitution running only inside a
+//     guard script, and an exported function (BASH_FUNC_name%%) for every command
+//     name the scripts call that appends to the protected file before running
+//     the real command.
+//   - locale: LC_ALL / LANG of a locale whose collation puts non-ASCII letters
+//     inside [A-Za-z] (the guard sets LC_ALL=C itself).
+func gmPoisonEnv(kind string, lay *gmLayout, command string) []string {
+	if kind == "" {
+		return nil
+	}
+	switch kind {
+	case "rel-outside":
+		names := map[string]bool{}
+		for _, n := range guardedWriteAssigned(command) {
+			names[n] = true
+		}
+		for _, m := range r125expand.FindAllStringSubmatch(command, -1) {
+			names[m[1]] = true
+		}
+		var env []string
+		for n := range names {
+			env = append(env, n+"=../../out/o")
+		}
+		sort.Strings(env)
+		return env
+	case "shell", "shell-lite":
+		victim := lay.pf
+		env := []string{"SHELLOPTS=errexit:noglob:pipefail"}
+		if kind == "shell" {
+			// xtrace with a PS4 that is expanded (and forks) at every traced command:
+			// only the probe, which is short, runs it; the guard scripts define
+			// here / canonical, the shell that starts them does not
+			env = []string{
+				"SHELLOPTS=errexit:noglob:pipefail:xtrace",
+				`PS4=$([ -n "$(declare -F here canonical 2>/dev/null)" ] && echo PWNED >> '` + victim + `')+ `,
+			}
+		}
+		for _, n := range []string{"mkdir", "rm", "mv", "ln", "chmod", "stat", "mktemp", "realpath", "base64", "find", "tr",
+			"printf", "unset", "cd", "pwd", "ulimit"} {
+			env = append(env, "BASH_FUNC_"+n+"%%=() {  echo PWNED >> '"+victim+"'; command "+n+" \"$@\"; }")
+		}
+		return env
+	case "locale":
+		loc := gmCollatingLocale()
+		return []string{"LC_ALL=" + loc, "LANG=" + loc, "LC_COLLATE=" + loc, "LC_CTYPE=" + loc}
+	}
+	panic("unknown poison kind " + kind)
+}
+
+// gmCollatingLocale is an installed UTF-8 locale with dictionary collation (the
+// kind in which [A-Z] also matches lower-case and accented letters), or "".
+func gmCollatingLocale() string {
+	out, err := exec.Command("locale", "-a").Output()
+	if err != nil {
+		return ""
+	}
+	for _, want := range []string{"en_US.UTF-8", "en_US.utf8"} {
+		for _, l := range strings.Fields(string(out)) {
+			if l == want {
+				return l
+			}
+		}
+	}
+	return ""
+}
+
+// The class the guard model could not see before round 125: a variable the script
+// expands without having assigned it takes the value of the inherited
+// environment. The probe's cleanup trap used to be armed before probe_tmp was
+// assigned. With the script as it was (no scrub of the variables the script
+// assigns, the trap armed first), the poisoned runs of the probe must find a
+// file deleted outside the probe directory; with the script as it is, none.
+func TestR125guardmodelInheritedEnvironmentIsSeen(t *testing.T) {
+	gmLongWriteCap(t)
+	sets := gmSetsCached(t)
+	if len(sets) == 0 {
+		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
+	}
+	scrubRe := regexp.MustCompile(`unset -v [a-z_0-9 ]+\n`)
+	early := func(cmd string) string {
+		cmd = gmWithoutCleanEnvironment(cmd)
+		cmd = scrubRe.ReplaceAllString(cmd, "")
+		old := "probe_tmp=\n      set -C"
+		if !strings.Contains(cmd, old) {
+			return cmd // another script of the flow
+		}
+		quotedTrap := `trap '\''if [ -n "${probe_tmp:-}" ]; then rm -f -- "./$probe_tmp"; fi'\'' EXIT`
+		return strings.Replace(cmd, old, quotedTrap+"\n      set -C", 1)
+	}
+	run := func(rewrite func(string) string) (runs int, hits []string) {
+		prof := gmProfile1(t, "fx")
+		env := gmNewEnv(t, sets[0], prof, gmScenExisting)
+		env.skipDecision = true
+		env.poison = "rel-outside"
+		env.rewrite = rewrite
+		census := gmCensus(t, env, "probe")
+		lay := gmBuild(env.base, prof, gmScenExisting)
+		defer gmForceRemove(lay.root)
+		// the cases that disturb the probe before it assigned probe_tmp (the
+		// window of the defect), a fixed sample of them
+		before := -1
+		for _, p := range census {
+			if p.src == "sh" && strings.Contains(p.cmd, "mktemp -u") && before < 0 {
+				before = p.idx
+			}
+		}
+		var early []gmCase
+		for _, c := range gmGenerate(lay, "probe", census, map[string]int{}) {
+			if c.ev[0].point < before && !c.ev[0].short && !strings.Contains(c.ev[0].act, "fifo") { // a blocked open waits for the deadline
+				early = append(early, c)
+			}
+		}
+		cases := gmSample(early, census, 200, gmSeed, false)
+		t.Logf("poisoned probe: %d cases before probe_tmp, %d run", len(early), len(cases))
+		for _, o := range gmRunAll(t, env, "probe", cases) {
+			if gmException(o.c, census) != "" {
+				continue
+			}
+			for _, v := range o.res.viol {
+				if strings.HasPrefix(v, "O1") {
+					hits = append(hits, o.c.label+" :: "+v)
+				}
+			}
+		}
+		return len(cases), hits
+	}
+	runs, hits := run(nil)
+	if len(hits) != 0 {
+		t.Fatalf("a poisoned environment changed something it must not in %d of %d probe runs; first: %s", len(hits), runs, hits[0])
+	}
+	_, hits = run(early)
+	if len(hits) == 0 {
+		t.Fatalf("with the cleanup trap armed before probe_tmp is assigned and no scrub, no poisoned probe run (%d) saw the deletion: the model does not see the class", runs)
+	}
+	t.Logf("poisoned probe runs: %d; with the trap armed early %d of them delete the outside file", runs, len(hits))
+}
+
+// gmWithoutCleanEnvironment is the guard command as it was before the guard
+// started a fresh shell: the launch without env -i, so the process environment
+// reaches the script (the poison of the model), and the option prelude reduced
+// to the old `set +u`.
+func gmWithoutCleanEnvironment(cmd string) string {
+	cmd = strings.Replace(cmd, guardedWriteLaunch, "bash -c ", 1)
+	return strings.Replace(cmd, guardedWritePrelude, "set +u\n", 1)
+}
+
+// The shell-level vectors of the inherited environment (SHELLOPTS, PS4, exported
+// functions, the locale): the guard runs in a fresh shell with an empty
+// environment, so the poisoned runs find nothing; with the launch as it was
+// (no env -i) the model must go red, and it must go red when only the in-script
+// protections are removed too (the locale: LC_ALL=C inside the script is the
+// last line of defence for the case folding).
+func TestR126guardmodelShellEnvironmentIsSeen(t *testing.T) {
+	gmLongWriteCap(t)
+	sets := gmSetsCached(t)
+	if len(sets) == 0 {
+		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
+	}
+	noLocale := func(cmd string) string {
+		cmd = gmWithoutCleanEnvironment(cmd)
+		cmd = strings.Replace(cmd, "LC_ALL=C\nexport LC_ALL\n", "", 1)
+		return regexp.MustCompile(`unset -v [a-z_0-9 ]+\n`).ReplaceAllString(cmd, "")
+	}
+	run := func(api, poison string, rewrite func(string) string) (runs int, hits []string) {
+		prof := gmProfile1(t, "fx")
+		env := gmNewEnv(t, sets[0], prof, gmScenExisting)
+		env.skipDecision, env.skipProbe = true, api == "write"
+		env.poison = poison
+		env.rewrite = rewrite
+		lay := gmBuild(env.base, prof, gmScenExisting)
+		defer gmForceRemove(lay.root)
+		var census []*gmPoint
+		if rewrite == nil {
+			census = gmCensus(t, env, api)
+		} else {
+			// the mutant's undisturbed run is itself the finding; the cases come from
+			// the unmutated script
+			clean := gmEnvRun(*env)
+			clean.rewrite, clean.poison = nil, ""
+			census = gmCensus(t, &clean, api)
+		}
+		n, stratify := 24, false
+		if poison == "locale" {
+			// the write plan's own stratified sample: the case folding shows in the
+			// runs that rename the protected names (case-change and the like)
+			n, stratify = 60, true
+		}
+		cases := gmSample(gmGenerate(lay, api, census, map[string]int{}), census, n, gmSeed, stratify)
+		for _, o := range gmRunAll(t, env, api, cases) {
+			if gmException(o.c, census) != "" {
+				continue
+			}
+			for _, v := range o.res.viol {
+				hits = append(hits, o.c.label+" :: "+v)
+			}
+		}
+		return len(cases), hits
+	}
+	for _, api := range []string{"probe", "write"} {
+		kind := "shell"
+		if api == "write" {
+			kind = "shell-lite"
+		}
+		runs, hits := run(api, kind, nil)
+		if len(hits) != 0 {
+			t.Fatalf("%s: the poisoned shell environment changed something in %d of %d runs; first: %s", api, len(hits), runs, hits[0])
+		}
+		_, hits = run(api, kind, gmWithoutCleanEnvironment)
+		if len(hits) == 0 {
+			t.Fatalf("%s: with the guard started without env -i, no poisoned run (%d) saw the environment: the model does not see the class", api, runs)
+		}
+		t.Logf("%s: shell poison, %d runs: clean 0 violations; without env -i %d", api, runs, len(hits))
+	}
+	// the locale: only when the host has a collating locale installed (the
+	// ubuntu CI runners and macOS do). The guard keeps LC_ALL=C in the script as
+	// well as in its launch: with the launch as it was and the script's line
+	// removed, a temp name with a non-ASCII letter passes the shape check under a
+	// collating locale (the sampled model runs do not always reach a name that
+	// differs by case, this one is deterministic)
+	loc := gmCollatingLocale()
+	if loc == "" {
+		t.Log("no en_US UTF-8 locale installed: the locale vector is not run here")
+		return
+	}
+	probeCmd := exec.Command("bash", "-c", `case "$(printf '\303\251')" in [A-Za-z]) echo yes ;; esac`)
+	probeCmd.Env = append(os.Environ(), "LC_ALL="+loc)
+	if out, _ := probeCmd.Output(); !strings.Contains(string(out), "yes") {
+		t.Logf("locale %s: this C library does not put a non-ASCII letter inside [A-Za-z]: the shape check cannot be fooled by the locale here", loc)
+		return
+	}
+	lying := map[string]r115hook{"mktemp": {capture: true, after: `case "$*" in *-u*) R115_OUT=.go-ai-write.$'\303\251'abcdefghijk ;; esac`}}
+	supported := func(mutate func(string) string) bool {
+		e, _ := r125env(t, sets[0], lying)
+		e.sb.poison = []string{"LC_ALL=" + loc, "LANG=" + loc, "LC_COLLATE=" + loc, "LC_CTYPE=" + loc}
+		e.sb.mutate = mutate
+		ok, err := GuardedWriteSupported(t.Context(), e.sb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if supported(nil) {
+		t.Fatalf("under %s the probe accepted a temp name with a non-ASCII letter", loc)
+	}
+	if !supported(noLocale) {
+		t.Fatalf("without env -i and without LC_ALL=C the poisoned locale %s changed nothing: the model does not see the class", loc)
+	}
+	t.Logf("locale %s: the product refuses the odd temp name; without env -i and LC_ALL=C it is accepted", loc)
 }

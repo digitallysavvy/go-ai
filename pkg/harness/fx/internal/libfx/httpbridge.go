@@ -110,6 +110,12 @@ func NewAllowlistFetch(client *http.Client, origins []string) (FetchFunc, error)
 type chunkResult struct {
 	data []byte
 	err  error
+	// eof says err is the end of the body (io.EOF). The pump decides it, on its
+	// own rooted goroutine and under the guard: err is the caller's error, and
+	// inspecting it (errors.Is calls its Is and Unwrap) in the host function
+	// would run caller code inside wazero on the guest goroutine, where a fault
+	// aborts the whole engine instead of failing the stream.
+	eof bool
 }
 
 // stream is one fx_http_stream_open fetch. The fetch and body pump run on
@@ -254,8 +260,15 @@ func (st *stream) run(fetch FetchFunc, method, rawURL string, headers, body []by
 			if st.ctx.Err() != nil {
 				rerr = st.ctx.Err()
 			}
+			// A panic of the caller's error methods leaves eof false: the read
+			// failed. A runtime.Goexit ends this goroutine; the guard's done
+			// publishes the end of the pump and the guest's next fails the stream.
+			eof := false
+			if st.ctx.Err() == nil {
+				_ = guard.Call("fx runtime: response body error", func() { eof = errors.Is(rerr, io.EOF) })
+			}
 			select {
-			case st.chunks <- chunkResult{err: rerr}:
+			case st.chunks <- chunkResult{err: rerr, eof: eof}:
 			case <-st.ctx.Done():
 			}
 			return
@@ -381,7 +394,7 @@ func streamNext(ctx context.Context, mod api.Module, s []uint64) {
 			return 0, false
 		}
 		if r.err != nil {
-			if errors.Is(r.err, io.EOF) {
+			if r.eof {
 				st.eof = true
 				return 0, true
 			}

@@ -5,11 +5,14 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -56,11 +59,14 @@ import (
 // is not an access control. (2) The pinned directory itself being renamed
 // into a protected location between the last check and the rename: detected
 // afterwards (the created file is removed; an overwritten file is NOT
-// restored; ErrWriteProtectionViolation). (3) The honesty of the sandbox's
-// tools, PATH, BASH_ENV and bash: a process that can replace them already
-// acts as the sandbox user. (4) Symlinks planted inside a protected
-// directory (the decision script scans them; the guarded script does not).
-// (5) Atomicity of the pre-write decision (an advisory Run before the script).
+// restored; ErrWriteProtectionViolation). (3) The honesty of the PATH the
+// guard is started with and of the binaries it resolves (env, bash and the
+// tools): a process that can replace them already acts as the sandbox user.
+// The sandbox must provide a clean launch before the first shell starts, and
+// every script also runs in a fresh shell with only PATH and LC_ALL=C.
+// (4) Symlinks planted inside a protected directory (the decision script scans
+// them; the guarded script does not).
+// (5) Atomicity of the pre-write decision (an advisory guard command before the script).
 // (6) Preservation of ACLs, xattrs, mtime, birth time, file watches on the old
 // inode, and the identity of a hard link: a file that has other hard links,
 // is not a regular file, is read-only, belongs to another user or group, or
@@ -97,29 +103,83 @@ func guardedWriteScriptSeconds() int {
 	return n
 }
 
-// guardedWriteRun runs one guard command in the sandbox under a deadline of
-// cap (or the caller's, when earlier). It needs a sandbox whose Run honors the
-// context, as every Run of this SDK must.
-// guardedWriteBashCommand is the command line every guard script runs under.
-// The script is written for a shell without nounset (an empty array expands
-// to nothing); a caller's SHELLOPTS=nounset or a BASH_ENV file that runs
-// set -u would make it refuse on bash 3.2. The first statement turns the
-// option off, so the guard behaves the same whatever the caller's shell
-// options say.
+// guardedWriteLaunch starts every guard script as a FRESH shell with an empty
+// environment built here: env -i passes only PATH (the sandbox's own, the one
+// documented assumption: an honest PATH, and the env and bash binaries it
+// resolves) and LC_ALL=C. Nothing else of the process environment reaches the
+// script: no SHELLOPTS, BASHOPTS, BASH_ENV, ENV, PS4, BASH_FUNC_* (exported
+// functions that shadow a command or a builtin), TMPDIR, IFS, CDPATH,
+// GLOBIGNORE, POSIXLY_CORRECT or locale variables. This is a second layer of
+// isolation after the sandbox starts the first shell with a clean environment.
+//
+// The scripts use mktemp -d for the probe's private directory: with no TMPDIR it
+// is /tmp, which is the guard's own choice, not the caller's.
+const guardedWriteLaunch = `exec env -i PATH="${PATH:-/usr/local/bin:/usr/bin:/bin}" LC_ALL=C bash --noprofile --norc -c `
+
+// guardedWritePrelude sets, first thing in every script, the shell options the
+// scripts rely on, explicitly (the empty environment already gives bash's
+// defaults; this makes the scripts independent of them): no errexit, nounset,
+// xtrace, noglob, allexport, noclobber, pipefail or POSIX mode, and none of the
+// shopt options the patterns and the unquoted word splitting could depend on.
+// The probe's and the write script's own `set -C` / `set +C` come after it.
+const guardedWritePrelude = "set +e +u +x +f +a +C +o pipefail +o posix\nshopt -u extglob nocasematch nocaseglob nullglob failglob dotglob expand_aliases 2>/dev/null\n"
+
+// guardedWriteBashCommand is the command line every guard script runs under:
+// guardedWriteLaunch and the script as the one argument of bash -c. The script
+// begins with the option prelude, then unsets every variable the script assigns
+// (guardedWriteScrub): defence in depth for a variable the script expands before
+// it assigns it, which in a fresh shell is empty anyway.
 func guardedWriteBashCommand(script string) string {
-	return "bash -c " + ShellQuote("set +u\n"+script)
+	return guardedWriteLaunch + ShellQuote(guardedWritePrelude+guardedWriteScrub(script)+script)
 }
 
+var (
+	// a name the script assigns: `name=`, `name+=`, `for name in`, `read ... name`
+	guardedWriteAssignRe = regexp.MustCompile(`(?:^|[\s;&|(){])([a-z_][a-z0-9_]*)\+?=`)
+	guardedWriteForRe    = regexp.MustCompile(`\bfor\s+([a-z_][a-z0-9_]*)\s+in\b`)
+	guardedWriteReadRe   = regexp.MustCompile(`\bread((?:\s+-[a-zA-Z]+(?:\s+'')?)*)\s+([a-z_][a-z0-9_]*)`)
+)
+
+// guardedWriteAssigned lists the lower-case variable names a script assigns
+// (every variable of the guard scripts is lower case; the upper-case names are
+// bash's own or the caller's inputs: PATH, TMPDIR, SECONDS, IFS, LC_ALL).
+func guardedWriteAssigned(script string) []string {
+	seen := map[string]bool{}
+	var names []string
+	add := func(n string) {
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	for _, m := range guardedWriteAssignRe.FindAllStringSubmatch(script, -1) {
+		add(m[1])
+	}
+	for _, m := range guardedWriteForRe.FindAllStringSubmatch(script, -1) {
+		add(m[1])
+	}
+	for _, m := range guardedWriteReadRe.FindAllStringSubmatch(script, -1) {
+		add(m[2])
+	}
+	sort.Strings(names)
+	return names
+}
+
+// guardedWriteScrub is the statement that unsets them (empty when none).
+func guardedWriteScrub(script string) string {
+	names := guardedWriteAssigned(script)
+	if len(names) == 0 {
+		return ""
+	}
+	return "unset -v " + strings.Join(names, " ") + "\n"
+}
+
+// guardedWriteRun runs one guard command in the sandbox under a deadline of
+// limit or the caller's deadline, whichever is earlier.
 func guardedWriteRun(ctx context.Context, sandbox providerutils.SandboxSession, command string, limit time.Duration) (providerutils.SandboxRunResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: command})
-	if err == nil && ctx.Err() != nil {
-		// The sandbox returned a result although the deadline passed: it
-		// cannot be trusted to be the whole command's outcome.
-		return res, fmt.Errorf("write-protected path: the guard command exceeded its %v deadline: %w", limit, ctx.Err())
-	}
-	return res, err
+	return guardlaunch.Run(ctx, sandbox, command)
 }
 
 // Exit codes of the guarded write script.
@@ -306,6 +366,15 @@ pin() {
 // refers to), stat of /dev/fd/3 against a name (the inode the descriptor
 // refers to), the size of /dev/fd/3, base64 -d, realpath through a symlink.
 //
+// The probe subshell removes its temp file on exit through the directory it
+// runs in (its pinned working directory), not through the directory's name: a
+// directory renamed while the probe runs (on a case-sensitive file system a
+// change of case is a rename) is no longer at the name the final rm -rf uses.
+// The trap is armed only after the name was generated and checked to be the
+// prefix plus 12 letters and digits (no separator), and probe_tmp is assigned
+// empty first thing in the subshell: the trap never removes a name that did not
+// pass the check, whatever the environment held.
+//
 // Every command that reads or changes the descriptor through /dev/fd/3 runs
 // again (fd3_retry, up to 5 runs in all, round 119) when a run FAILS (the retry never follows a
 // comparison that came out different, only a command that reported an error):
@@ -325,6 +394,7 @@ guard_probe() {
   if canonical "$probe_parent"; then
     probe_expect=${canonical_path%/}/${probe_dir##*/}
     (
+      probe_tmp=
       set -C
       pin "$probe_dir" "$probe_expect" &&
       mkdir d && : > f && ln -s d l && ln -s f lf && ln -s nothing ld &&
@@ -334,8 +404,10 @@ guard_probe() {
       ! ( exec 5>./f ) && ! ( exec 5>./lf ) && ! ( exec 5>./ld ) &&
       [ ! -e nothing ] && [ ! -L nothing ] &&
       mv -fT -- f l && [ -f l ] && [ ! -L l ] &&
-      probe_tmp=$(mktemp -u -- ".go-ai-write.XXXXXXXXXXXX") &&
-      case "$probe_tmp" in .go-ai-write.????????????) ;; *) false ;; esac &&
+      probe_name=$(mktemp -u -- ".go-ai-write.XXXXXXXXXXXX") &&
+      case "$probe_name" in .go-ai-write.*[!A-Za-z0-9]*) false ;; .go-ai-write.????????????) ;; *) false ;; esac &&
+      probe_tmp=$probe_name &&
+      trap 'if [ -n "$probe_tmp" ]; then rm -f -- "./$probe_tmp"; fi' EXIT &&
       [ ! -e "$probe_tmp" ] && [ ! -L "$probe_tmp" ] &&
       exec 3>"./$probe_tmp" && [ -f "./$probe_tmp" ] && [ ! -L "./$probe_tmp" ] &&
       set -- $(stat -c '%f %h %u %g' -- "./$probe_tmp") && [ $# = 4 ] &&
@@ -359,7 +431,7 @@ const guardedWriteProbeScript = guardedWriteBaseFunctions + guardedWriteProbeFun
 // GuardedWriteSupported reports whether the sandbox userland can run
 // GuardedWriteTextFile. A failed or odd run reports false with a nil error
 // (the caller then asks for approval); only a failure to run the probe at all
-// (the Run error, a canceled context) is returned as an error.
+// (unsupported launch, transport failure, or canceled context) returns an error.
 func GuardedWriteSupported(ctx context.Context, sandbox providerutils.SandboxSession) (bool, error) {
 	res, err := guardedWriteRun(ctx, sandbox, guardedWriteBashCommand(guardedWriteProbeScript), guardedWriteCapProbe)
 	if err != nil {
@@ -602,7 +674,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		// random name and written through the open descriptor, never through
 		// its name again; its identity is checked on the descriptor.
 		`tmp=$(mktemp -u -- ".go-ai-write.XXXXXXXXXXXX") || exit 16`,
-		`case "$tmp" in .go-ai-write.????????????) ;; *) exit 16 ;; esac`,
+		`case "$tmp" in .go-ai-write.*[!A-Za-z0-9]*) exit 16 ;; .go-ai-write.????????????) ;; *) exit 16 ;; esac`,
 		`trap 'rm -f -- "./$tmp"' EXIT`,
 		`set -C`,
 		`exec 3>"./$tmp" || exit 17`,

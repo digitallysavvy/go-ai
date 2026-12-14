@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -108,6 +109,14 @@ func (s *gatedSandboxSession) Run(ctx context.Context, opts providerutils.Sandbo
 		return providerutils.SandboxRunResult{}, err
 	}
 	return target.Run(ctx, opts)
+}
+
+func (s *gatedSandboxSession) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	target, err := s.resolve(ctx)
+	if err != nil {
+		return providerutils.SandboxRunResult{}, err
+	}
+	return guardlaunch.Run(ctx, target, command)
 }
 
 func (s *gatedSandboxSession) Spawn(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxProcess, error) {
@@ -249,6 +258,9 @@ var _ NetworkSandboxSession = (*deferredNetworkSandboxSession)(nil)
 func (s *deferredNetworkSandboxSession) ID() string { return s.original.ID() }
 func (s *deferredNetworkSandboxSession) DefaultWorkingDirectory() string {
 	return s.original.DefaultWorkingDirectory()
+}
+func (s *deferredNetworkSandboxSession) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	return guardlaunch.Run(ctx, s.gatedSandboxSession, command)
 }
 func (s *deferredNetworkSandboxSession) Ports() []int { return s.original.Ports() }
 func (s *deferredNetworkSandboxSession) GetPortEndpoint(ctx context.Context, opts PortEndpointOptions) (PortEndpoint, error) {

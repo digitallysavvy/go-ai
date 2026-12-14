@@ -38,6 +38,9 @@ type r87carryFrame struct {
 	Leg     int
 	Type    string
 	StartID string
+	// MessageID of a user-message frame
+	MessageID string
+	Text      string
 }
 
 type r87carryConn struct {
@@ -141,10 +144,11 @@ func (b *r87carryBridge) handle(ws *websocket.Conn) {
 			Type      string `json:"type"`
 			StartID   string `json:"startId"`
 			MessageID string `json:"messageId"`
+			Text      string `json:"text"`
 		}
 		_ = json.Unmarshal([]byte(raw), &msg)
 		b.mu.Lock()
-		b.frames = append(b.frames, r87carryFrame{Leg: leg, Type: msg.Type, StartID: msg.StartID})
+		b.frames = append(b.frames, r87carryFrame{Leg: leg, Type: msg.Type, StartID: msg.StartID, MessageID: msg.MessageID, Text: msg.Text})
 		anyAccepted := len(b.accepted) > 0
 		b.mu.Unlock()
 		switch msg.Type {
@@ -340,6 +344,33 @@ func r87carryTypes(frames []r87carryFrame, leg int) []string {
 	return out
 }
 
+// r87carryTypesOnce is r87carryTypes with a user message that was written twice
+// under the same messageId counted once: a reconnect that lands between the
+// moment the submitter holds the message as pending and the moment it sends it
+// replays the message, and the sender then sends it too (same id, same text; the
+// receiving bridge deduplicates by messageId, as TS does for a queued message
+// that is flushed and replayed: TestR123UserMessageDuplicateWindowSendsTheSameMessageId).
+func r87carryTypesOnce(frames []r87carryFrame, leg int) []string {
+	var out []string
+	var first r87carryFrame
+	replayed := false
+	for _, f := range frames {
+		if leg != 0 && f.Leg != leg {
+			continue
+		}
+		if f.Type == "user-message" && f.MessageID != "" {
+			if first.MessageID == "" {
+				first = f
+			} else if f == first && !replayed {
+				replayed = true
+				continue
+			}
+		}
+		out = append(out, f.Type)
+	}
+	return out
+}
+
 func r87carryStarts(frames []r87carryFrame) []r87carryFrame {
 	var out []r87carryFrame
 	for _, f := range frames {
@@ -358,8 +389,8 @@ func TestR87carryRetriesLostStartBeforePendingUserMessage(t *testing.T) {
 		turn := r87carryStartTurn(t, opts)
 		turn.mustFinish(t)
 		frames, accepted := turn.bridge.snapshot()
-		if got := r87carryTypes(frames, 2); !reflect.DeepEqual(got, []string{"resume", "start", "user-message"}) {
-			t.Fatalf("%+v: leg 2 frames = %q", opts, got)
+		if got := r87carryTypesOnce(frames, 2); !reflect.DeepEqual(got, []string{"resume", "start", "user-message"}) {
+			t.Fatalf("%+v: frames = %+v", opts, frames)
 		}
 		if accepted != 1 {
 			t.Fatalf("%+v: accepted = %d", opts, accepted)
@@ -406,14 +437,8 @@ func TestR87carryQueuedStartBeforeUserMessages(t *testing.T) {
 		turn := r87carryStartTurn(t, r87carryTurnOpts{startDuringReconnect: true, submitDuringReconnect: true, notIdempotent: notIdempotent})
 		turn.mustFinish(t)
 		frames, _ := turn.bridge.snapshot()
-		types := r87carryTypes(frames, 0)
-		if len(types) < 3 || !reflect.DeepEqual(types[:3], []string{"resume", "start", "user-message"}) || len(r87carryStarts(frames)) != 1 {
-			t.Fatalf("notIdempotent=%v: frames = %q", notIdempotent, types)
-		}
-		for _, typ := range types {
-			if typ == "abort" {
-				t.Fatalf("notIdempotent=%v: an abort was sent: %q", notIdempotent, types)
-			}
+		if got := r87carryTypesOnce(frames, 0); !reflect.DeepEqual(got, []string{"resume", "start", "user-message"}) {
+			t.Fatalf("notIdempotent=%v: frames = %+v", notIdempotent, frames)
 		}
 	}
 }
@@ -469,7 +494,7 @@ func TestR87carryDoesNotDuplicateAcceptedTurn(t *testing.T) {
 				ids[s.StartID] = true
 			}
 			if len(starts) != want || len(ids) != 1 || accepted != 1 {
-				t.Fatalf("finished=%v notIdempotent=%v: starts = %+v, accepted = %d", finished, notIdempotent, starts, accepted)
+				t.Fatalf("finished=%v notIdempotent=%v: starts = %+v, accepted = %d, all frames = %+v", finished, notIdempotent, starts, accepted, frames)
 			}
 		}
 	}

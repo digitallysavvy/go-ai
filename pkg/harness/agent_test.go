@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -519,12 +520,75 @@ func TestAgent_HostToolExecution(t *testing.T) {
 	}
 }
 
+func TestAgent_ResolvesDynamicToolDescriptionsWithRestrictedSession(t *testing.T) {
+	ctx := context.Background()
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{
+				&StreamStartPart{},
+				&ToolCallPart{ToolCallID: "call_1", ToolName: "dynamic", Input: "{}"},
+				&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonToolCalls}, Usage: stringUsage(1, 1)},
+				&ToolResultPart{ToolCallID: "call_1", ToolName: "dynamic", Result: "done"},
+				&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonStop}, Usage: stringUsage(1, 1)},
+				&FinishPart{FinishReason: FinishReason{Unified: FinishReasonStop}, TotalUsage: stringUsage(2, 2)},
+			}
+		},
+	})
+	var describedSandbox, executionSandbox any
+	a, err := NewAgent(AgentSettings{
+		Harness: mock.harness,
+		UserTools: map[string]types.Tool{"dynamic": {
+			Parameters: map[string]any{"type": "object"},
+			DescriptionFunc: func(_ context.Context, options types.ToolDescriptionOptions) string {
+				describedSandbox = options.ExperimentalSandbox
+				contextText, _ := options.Context.(string)
+				return "dynamic " + contextText
+			},
+			Execute: func(_ context.Context, _ map[string]any, options types.ToolExecutionOptions) (any, error) {
+				executionSandbox = options.ExperimentalSandbox
+				return "done", nil
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, contextText := range []string{"first", "second"} {
+		sandbox := &mockNetworkSandbox{mockSandbox: newMockSandbox()}
+		session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: sandbox})
+		if err != nil {
+			t.Fatal(err)
+		}
+		restricted := GetRestrictedSandboxSession(session.GetSandboxSession())
+		if _, ok := restricted.(NetworkSandboxSession); ok {
+			t.Fatal("restricted fixture exposes network methods")
+		}
+		_, err = a.Generate(ctx, agent.AgentGenerateOptions{
+			Prompt: "go", HarnessSession: session, ToolsContext: map[string]any{"dynamic": contextText},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mock.turnSettings[i].Tools; len(got) != 1 || got[0].Description != "dynamic "+contextText {
+			t.Fatalf("session %d tool specs = %+v", i, got)
+		}
+		if describedSandbox != restricted || executionSandbox != restricted {
+			t.Fatalf("session %d received sandbox %T for description and %T for execution, want restricted view %T", i, describedSandbox, executionSandbox, restricted)
+		}
+	}
+}
+
 // TestAgent_CustomToolApprovalPauseAndContinue ports the pause/continue
 // approval flow for a host tool configured to require approval.
 func TestAgent_CustomToolApprovalPauseAndContinue(t *testing.T) {
 	var executed bool
+	var descriptions int
 	sensitiveTool := types.Tool{
-		Name: "deleteFile", Description: "deletes a file", Parameters: map[string]any{"type": "object"},
+		Name: "deleteFile", Parameters: map[string]any{"type": "object"},
+		DescriptionFunc: func(_ context.Context, opts types.ToolDescriptionOptions) string {
+			descriptions++
+			return "deletes " + opts.Context.(string)
+		},
 		Execute: func(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
 			executed = true
 			return "deleted", nil
@@ -554,13 +618,19 @@ func TestAgent_CustomToolApprovalPauseAndContinue(t *testing.T) {
 	a, session := newTestAgent(t, mock, map[string]types.Tool{"deleteFile": sensitiveTool}, Callbacks{}, toolApproval)
 
 	result, err := a.Stream(context.Background(), agent.AgentStreamOptions{
-		AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "delete it", HarnessSession: session},
+		AgentGenerateOptions: agent.AgentGenerateOptions{
+			Prompt: "delete it", HarnessSession: session,
+			ToolsContext: map[string]any{"deleteFile": "a file"},
+		},
 	})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
 	if err := result.Err(); err != nil {
 		t.Fatalf("Err() = %v", err)
+	}
+	if got := mock.turnSettings[0].Tools; len(got) != 1 || got[0].Description != "deletes a file" {
+		t.Fatalf("tool specs = %+v", got)
 	}
 	if executed {
 		t.Fatal("tool must not execute before approval")
@@ -580,6 +650,9 @@ func TestAgent_CustomToolApprovalPauseAndContinue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ContinueGenerate: %v", err)
 	}
+	if descriptions != 1 {
+		t.Fatalf("description callback called %d times, want 1", descriptions)
+	}
 	if !executed {
 		t.Fatal("tool should have executed after approval")
 	}
@@ -588,6 +661,64 @@ func TestAgent_CustomToolApprovalPauseAndContinue(t *testing.T) {
 	}
 	if session.HasUnfinishedTurn() {
 		t.Fatal("session should be idle after the turn finishes")
+	}
+}
+
+func TestAgent_ResumeUsesSavedToolDescriptions(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		saved *TurnSettings
+		want  string
+		calls int
+	}{
+		{name: "saved specs", saved: &TurnSettings{Tools: []ToolSpec{{Name: "dynamic", Description: "saved description"}}}, want: "saved description"},
+		{name: "missing specs", want: "rebound description", calls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			mock := newMockHarness(mockHarnessOptions{
+				continueScript: func(func(string, interface{})) []StreamPart { return finishStepParts() },
+			})
+			adapterSession := mock.session.(*mockSession)
+			continueTurn := adapterSession.doContinueTurn
+			var specs []ToolSpec
+			adapterSession.doContinueTurn = func(ctx context.Context, opts ContinueTurnOptions) (PromptControl, error) {
+				specs = opts.Tools
+				return continueTurn(ctx, opts)
+			}
+			descriptions := 0
+			a, err := NewAgent(AgentSettings{
+				Harness: mock.harness,
+				UserTools: map[string]types.Tool{"dynamic": {
+					Parameters: map[string]any{"type": "object"},
+					DescriptionFunc: func(_ context.Context, opts types.ToolDescriptionOptions) string {
+						descriptions++
+						return opts.Context.(string)
+					},
+				}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			continueFrom, err := NewContinueTurnState(mock.harness.HarnessID(), map[string]any{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			continueFrom.TurnSettings = tc.saved
+			session, err := a.CreateSession(ctx, CreateSessionOptions{
+				SandboxSession: testSandbox(), ContinueFrom: continueFrom,
+				ToolsContext: map[string]any{"dynamic": "rebound description"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: session}, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if len(specs) != 1 || specs[0].Description != tc.want || descriptions != tc.calls {
+				t.Fatalf("tool specs = %+v, description calls = %d, want one spec with %q and %d calls", specs, descriptions, tc.want, tc.calls)
+			}
+		})
 	}
 }
 
@@ -1166,7 +1297,7 @@ func TestAgent_StopWhenReleasesCheckpointPinOnAbort(t *testing.T) {
 	uiChunks, errs := ai.ToUIMessageStream(context.Background(), result.Stream())
 	for range uiChunks {
 	}
-	<-errs
+	_, _ = testwait.Recv(t, errs)
 
 	if ctrl == nil {
 		t.Fatal("onControl was never called")
@@ -1865,7 +1996,7 @@ func TestAgent_ConcurrentStream_SecondCallerRejected(t *testing.T) {
 		Harness: mock.harness,
 		PrepareCall: func(ctx context.Context, opts PrepareCallOptions) (PrepareCallResult, error) {
 			atomic.AddInt32(&prepareCalls, 1)
-			<-gate
+			testwait.Recv(t, gate)
 			return PrepareCallResult{}, nil
 		},
 	})
@@ -1904,8 +2035,8 @@ func TestAgent_ConcurrentStream_SecondCallerRejected(t *testing.T) {
 	}
 	close(gate)
 
-	r1 := <-results
-	r2 := <-results
+	r1, _ := testwait.Recv(t, results)
+	r2, _ := testwait.Recv(t, results)
 	close(turnHold)
 
 	var succeeded, failed []callResult

@@ -231,7 +231,7 @@ type r117wppScript struct {
 	calls   int
 }
 
-func (s *r117wppScript) Run(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *r117wppScript) RunGuardCommand(context.Context, string) (providerutils.SandboxRunResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls++

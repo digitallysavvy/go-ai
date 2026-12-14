@@ -3,6 +3,7 @@ package claudecode_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"reflect"
 	"regexp"
 	"strings"
@@ -471,7 +472,7 @@ func TestTSReplay_RerunContinuationCarriesEnvAndContinue(t *testing.T) {
 	if _, err := sess.DoContinueTurn(context.Background(), harness.ContinueTurnOptions{Emit: func(harness.StreamPart) {}}); err != nil {
 		t.Fatal(err)
 	}
-	start := <-ch
+	start, _ := testwait.Recv(t, ch)
 	if env, _ := start["env"].(map[string]any); env["DEPLOYMENT_ENV"] != "staging" || start["continue"] != true || start["prompt"] != "Continue." {
 		t.Fatalf("start = %v", start)
 	}
@@ -692,7 +693,7 @@ func TestTSReplay_InstructionsTransport(t *testing.T) {
 		if _, err := sess.DoContinueTurn(context.Background(), harness.ContinueTurnOptions{TurnSettings: harness.TurnSettings{Instructions: instructions}, Emit: func(harness.StreamPart) {}}); err != nil {
 			t.Fatal(err)
 		}
-		start := <-ch
+		start, _ := testwait.Recv(t, ch)
 		if start["prompt"] != "Continue." || start["instructions"] != instructions || start["continue"] != true {
 			t.Fatalf("start = %v", start)
 		}
@@ -724,7 +725,7 @@ func TestTSReplay_AttachedContinuationDeliversReplayInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-c.Done()
+	testwait.Recv(t, c.Done())
 	// A fresh process attaches to the still-running bridge at cursor 0.
 	cont, _ := harness.NewContinueTurnState(claudecode.HarnessID, map[string]any{
 		"bridge": map[string]any{"port": 4319, "privateKey": claudecode.R91carryTestKeys.PrivateKey, "lastSeenEventId": 0},

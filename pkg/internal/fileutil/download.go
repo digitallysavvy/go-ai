@@ -409,7 +409,7 @@ func NewDownloadClient(rawURL string, opts DownloadOptions) *http.Client {
 		// so once any hop in the chain has left the original origin, headers
 		// must stay stripped for the rest of the chain (TS keeps a sticky flag).
 		StripCrossOriginRequestHeaders(req, via)
-	// The caller's own rule runs last: it can refuse a hop the SDK allows,
+		// The caller's own rule runs last: it can refuse a hop the SDK allows,
 		// never allow one the SDK refused.
 		if callerCheck != nil {
 			return callerCheck(req, via)
