@@ -198,6 +198,9 @@ type tencentCloudResult struct {
 // headers are the caller headers; a name that matches a signed protocol
 // header (any case) is dropped so the request never carries two values.
 func (p *Provider) postTencentCloudAPI(ctx context.Context, service, action, apiVersion string, creds vodCredentials, body *jsonorder.Object, responseSchema zodlite.Node, headers map[string]string, timestamp int64) (*tencentCloudResult, error) {
+	if p.vodURLErr != nil {
+		return nil, p.vodURLErr
+	}
 	payload, err := jsonstr.Marshal(body)
 	if err != nil {
 		return nil, err

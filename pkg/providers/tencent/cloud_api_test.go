@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -109,6 +110,28 @@ func cloudBody() *jsonorder.Object {
 }
 
 var cloudCreds = vodCredentials{secretID: "AKIDEXAMPLEEXAMPLEEXAMPLE", secretKey: "EXAMPLESECRETKEYEXAMPLESECRETKEY"}
+
+func TestInvalidVodBaseURLFailsBeforeCredentialsOrSigning(t *testing.T) {
+	t.Setenv(subAppIDEnvVar, "")
+	p := New(Config{
+		VodBaseURL: "/",
+		HTTPClient: &http.Client{Transport: &http.Transport{
+			DialContext: func(context.Context, string, string) (net.Conn, error) {
+				t.Error("invalid VOD endpoint attempted a connection")
+				return nil, errors.New("unexpected connection")
+			},
+		}},
+	})
+	_, credentialsErr := p.vodCredentials()
+	_, postErr := p.postTencentCloudAPI(t.Context(), vodService, "CreateAigcVideoTask", vodVersion, cloudCreds,
+		cloudBody(), vodCreateTaskResponseSchema, nil, 1794120000)
+	for operation, err := range map[string]error{"credentials": credentialsErr, "signed request": postErr} {
+		var argumentError *providererrors.InvalidArgumentError
+		if !errors.As(err, &argumentError) || argumentError.Field != "vodBaseURL" {
+			t.Errorf("%s: error = %v, want an InvalidArgumentError on vodBaseURL", operation, err)
+		}
+	}
+}
 
 func TestPostTencentCloudAPISendsTheSignedPayloadAndProtocolHeaders(t *testing.T) {
 	srv, calls := cloudServer(t, `{"Response":{"TaskId":"task-1","RequestId":"req-1"}}`)

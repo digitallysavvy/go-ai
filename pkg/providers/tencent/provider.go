@@ -88,6 +88,7 @@ type Provider struct {
 	config     Config
 	baseURL    string
 	vodBaseURL string
+	vodURLErr  error
 
 	// chat is the OpenAI-compatible TokenHub chat transport (TS
 	// TencentChatLanguageModel extends OpenAICompatibleChatLanguageModel).
@@ -158,20 +159,17 @@ func New(cfg Config) *Provider {
 	})
 	// TS getVodHeaders: the caller headers with the user agent suffix; the
 	// TC3 protocol headers are added per request.
-	vodCfg := internalhttp.Config{
+	vod := internalhttp.NewClient(internalhttp.Config{
 		BaseURL:    vodBaseURL,
 		Headers:    version.WithUserAgentSuffix(internalhttp.MergeHeaders(cfg.Headers), userAgent),
 		HTTPClient: cfg.HTTPClient,
-	}
-	if vodErr != nil {
-		vodCfg.HeadersFunc = func() (map[string]string, error) { return nil, vodErr }
-	}
-	vod := internalhttp.NewClient(vodCfg)
+	})
 
 	return &Provider{
 		config:     cfg,
 		baseURL:    baseURL,
 		vodBaseURL: vodBaseURL,
+		vodURLErr:  vodErr,
 		chat:       chat,
 		tokenHub:   tokenHub,
 		vod:        vod,
@@ -263,6 +261,9 @@ type vodCredentials struct {
 // a missing one is a LoadSettingError, and the SubAppId must be a positive
 // safe integer.
 func (p *Provider) vodCredentials() (vodCredentials, error) {
+	if p.vodURLErr != nil {
+		return vodCredentials{}, p.vodURLErr
+	}
 	subAppID := p.config.SubAppID
 	subAppIDSet := subAppID != ""
 	if !subAppIDSet {

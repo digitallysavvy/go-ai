@@ -401,11 +401,10 @@ func dialWrapped(ctx context.Context, config *websocket.Config, wrap func(net.Co
 	}
 }
 
-// ToWebSocketURL is TS provider-utils toWebSocketUrl: `new URL(url)` with an
-// http: protocol set to ws: and https: to wss: (other schemes are kept). The
-// result is the WHATWG serialization (host lower-cased, a default port left
-// out, the path normalized); input the WHATWG parser rejects is the TypeError
-// "Invalid URL".
+// ToWebSocketURL converts http to ws and https to wss after WHATWG URL
+// parsing. It accepts existing ws and wss URLs and requires a host.
+// Other schemes or a missing host produce an InvalidArgumentError on baseURL.
+// An input rejected by the parser returns "Invalid URL".
 func ToWebSocketURL(rawURL string) (string, error) {
 	u, err := urlnorm.Parse(rawURL)
 	if err != nil {
