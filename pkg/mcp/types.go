@@ -793,16 +793,12 @@ func jsonObjectFieldOrder(data []byte) []string {
 }
 
 func unmarshalStringField(raw map[string]json.RawMessage, key string, target *string) (present bool, stringPresent bool) {
-	value, ok := raw[key]
-	if !ok {
-		return false, false
-	}
-	var decoded string
-	if err := json.Unmarshal(value, &decoded); err == nil {
+	_, present = raw[key]
+	if decoded, ok := rawString(raw, key); ok {
 		*target = decoded
 		return true, true
 	}
-	return true, false
+	return present, false
 }
 
 // objectWriter builds a JSON object from known fields and the raw fields the
