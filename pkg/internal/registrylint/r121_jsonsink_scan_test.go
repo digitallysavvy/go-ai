@@ -65,11 +65,13 @@ type r121Ref struct {
 }
 
 type r121Pkg struct {
-	ImportPath string
-	Dir        string
-	Export     string
-	GoFiles    []string
-	Standard   bool
+	ImportPath   string
+	Dir          string
+	Export       string
+	GoFiles      []string
+	TestGoFiles  []string
+	XTestGoFiles []string
+	Standard     bool
 }
 
 func r121List(root, overlay string) ([]r121Pkg, error) {
@@ -149,6 +151,18 @@ func r121Scan(root string, virtual map[string]string) ([]r121Ref, error) {
 	list, err := r121List(root, overlayFile)
 	if err != nil {
 		return nil, err
+	}
+	if len(virtual) == 0 {
+		r121ProofPackages = make(map[string][]string)
+		for _, pkg := range list {
+			if dir, ok := strings.CutPrefix(pkg.ImportPath, r121Mod); ok {
+				for _, files := range [][]string{pkg.TestGoFiles, pkg.XTestGoFiles} {
+					for _, name := range files {
+						r121ProofPackages[dir] = append(r121ProofPackages[dir], filepath.Join(pkg.Dir, name))
+					}
+				}
+			}
+		}
 	}
 	exports := map[string]string{}
 	for _, p := range list {
@@ -679,61 +693,4 @@ func TestR121JSONSinks(t *testing.T) {
 	if len(stale) > 0 {
 		t.Errorf("%d stale row(s):\n%s", len(stale), strings.Join(stale, "\n"))
 	}
-}
-
-// --- death cells ---
-
-const r121CellsTable = "r121_cells.tsv"
-
-// TestR121EveryDoorPackageHasADeathCellRow: each package whose code calls a
-// door function (so a caller value can reach it) has a row in r121_cells.tsv:
-// the child-process test (pkg/ai/r121_jsondoor_death*_test.go) that hands that
-// package's API a pointer-loop value, or "open" with the reason none exists
-// yet. The package list is computed from the scan; a new package that calls
-// the door fails until it has a row.
-func TestR121EveryDoorPackageHasADeathCellRow(t *testing.T) {
-	r121All(t) // fills r121DoorCallers
-	b, err := os.ReadFile(r121CellsTable)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows := map[string]string{}
-	for i, line := range strings.Split(string(b), "\n") {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		c := strings.Split(line, "\t")
-		if len(c) < 2 || strings.TrimSpace(c[1]) == "" {
-			t.Errorf("%s:%d: want package<TAB>cell (a test name, or open: reason)", r121CellsTable, i+1)
-			continue
-		}
-		rows[c[0]] = c[1]
-	}
-	rlRequireAtLeast(t, "r121 cells", "door package", len(r121DoorCallers), 5)
-	var missing, stale []string
-	for pkg := range r121DoorCallers {
-		if _, ok := rows[pkg]; !ok {
-			missing = append(missing, pkg)
-		}
-	}
-	for pkg := range rows {
-		if r121DoorCallers[pkg] == 0 {
-			stale = append(stale, pkg)
-		}
-	}
-	sort.Strings(missing)
-	sort.Strings(stale)
-	if len(missing) > 0 {
-		t.Errorf("%d package(s) call the jsonstr door and have no row in %s:\n%s", len(missing), r121CellsTable, strings.Join(missing, "\n"))
-	}
-	if len(stale) > 0 {
-		t.Errorf("%d row(s) of %s name a package that no longer calls the door:\n%s", len(stale), r121CellsTable, strings.Join(stale, "\n"))
-	}
-	open := 0
-	for _, c := range rows {
-		if strings.HasPrefix(c, "open") {
-			open++
-		}
-	}
-	t.Logf("%d door packages, %d without a death cell (open)", len(rows), open)
 }
