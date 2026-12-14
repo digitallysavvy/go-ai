@@ -6,41 +6,73 @@ on:
       - 'v*.*.*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  verify:
+    name: Verify Go ${{ matrix.go }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.26', '1.27']
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          check-latest: true
+
+      - name: Run tests
+        run: go test -v -timeout 40m ./...
+
+      - name: Build
+        run: go build -v ./...
+
   release:
     name: Create Release
+    needs: verify
+    if: ${{ needs.verify.result == 'success' }}
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: '1.26'
-
-      - name: Run tests
-        run: go test -v ./...
-
-      - name: Build
-        run: go build -v ./...
-
-      - name: Generate changelog
-        id: changelog
+      - name: Prepare release body
         run: |
-          echo "## What's Changed" > CHANGELOG.md
-          git log --pretty=format:"* %s (%h)" $(git describe --tags --abbrev=0 HEAD^)..HEAD >> CHANGELOG.md
-          echo "" >> CHANGELOG.md
-          echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/$(git describe --tags --abbrev=0 HEAD^)...${{ github.ref_name }}" >> CHANGELOG.md
+          repository_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          commit=$(git rev-parse HEAD)
+          version=${GITHUB_REF_NAME#v}
+          notes="release_notes/RELEASE_NOTES_V${version}.md"
+          {
+            if [[ "$version" =~ ^[[:alnum:].+-]+$ && -f "$notes" ]]; then
+              printf '[Release notes](%s/blob/%s/%s)\n\n' "$repository_url" "$commit" "$notes"
+            fi
+            printf '[Changelog](%s/blob/%s/CHANGELOG.md)\n' "$repository_url" "$commit"
+            if previous=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null); then
+              previous_commit=$(git rev-parse "refs/tags/$previous^{commit}")
+              printf '\n[Full Changelog](%s/compare/%s...%s)\n' "$repository_url" "$previous_commit" "$commit"
+            fi
+          } > "$RUNNER_TEMP/release-body.md"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          body_path: CHANGELOG.md
+          body_path: ${{ runner.temp }}/release-body.md
           draft: false
           prerelease: false
         env:
