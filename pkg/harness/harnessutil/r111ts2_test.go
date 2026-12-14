@@ -27,11 +27,11 @@ type r111ts2Sandbox struct {
 	result *providerutils.SandboxRunResult
 }
 
-func (s *r111ts2Sandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *r111ts2Sandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	if s.result != nil {
 		return *s.result, nil
 	}
-	cmd := exec.CommandContext(ctx, "bash", "-c", s.prefix+opts.Command)
+	cmd := exec.CommandContext(ctx, "bash", "-c", s.prefix+command)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

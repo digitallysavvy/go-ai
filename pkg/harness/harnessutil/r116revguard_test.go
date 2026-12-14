@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -407,9 +408,9 @@ type r116revguardRewrite struct {
 	from, to string
 }
 
-func (r r116revguardRewrite) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	opts.Command = strings.ReplaceAll(opts.Command, r.from, r.to)
-	return r.SandboxSession.Run(ctx, opts)
+func (r r116revguardRewrite) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	command = strings.ReplaceAll(command, r.from, r.to)
+	return guardlaunch.Run(ctx, r.SandboxSession, command)
 }
 
 // A file that is a mount point (a single-file bind mount) cannot be renamed

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -61,13 +62,11 @@ import (
 // restored; ErrWriteProtectionViolation). (3) The honesty of the PATH the
 // guard is started with and of the binaries it resolves (env, bash and the
 // tools): a process that can replace them already acts as the sandbox user.
-// This is the ONLY thing the guard trusts from its process: every script runs
-// in a fresh shell with an empty environment (guardedWriteLaunch: env -i with
-// PATH and LC_ALL=C), so SHELLOPTS, BASHOPTS, BASH_ENV, ENV, PS4, exported
-// functions (BASH_FUNC_*), TMPDIR, IFS, CDPATH, GLOBIGNORE, POSIXLY_CORRECT and
-// locale variables of the caller do not exist for it. (4) Symlinks planted inside a protected
-// directory (the decision script scans them; the guarded script does not).
-// (5) Atomicity of the pre-write decision (an advisory Run before the script).
+// The sandbox must provide a clean launch before the first shell starts, and
+// every script also runs in a fresh shell with only PATH and LC_ALL=C.
+// (4) Symlinks planted inside a protected directory (the decision script scans
+// them; the guarded script does not).
+// (5) Atomicity of the pre-write decision (an advisory guard command before the script).
 // (6) Preservation of ACLs, xattrs, mtime, birth time, file watches on the old
 // inode, and the identity of a hard link: a file that has other hard links,
 // is not a regular file, is read-only, belongs to another user or group, or
@@ -110,10 +109,8 @@ func guardedWriteScriptSeconds() int {
 // resolves) and LC_ALL=C. Nothing else of the process environment reaches the
 // script: no SHELLOPTS, BASHOPTS, BASH_ENV, ENV, PS4, BASH_FUNC_* (exported
 // functions that shadow a command or a builtin), TMPDIR, IFS, CDPATH,
-// GLOBIGNORE, POSIXLY_CORRECT or locale variables. The sandbox interface only
-// ADDS per-command variables (SandboxProcessOptions.Env), it cannot clear them,
-// so the clearing is part of the command line. bash runs with --noprofile
-// --norc (BASH_ENV does not exist in the empty environment).
+// GLOBIGNORE, POSIXLY_CORRECT or locale variables. This is a second layer of
+// isolation after the sandbox starts the first shell with a clean environment.
 //
 // The scripts use mktemp -d for the probe's private directory: with no TMPDIR it
 // is /tmp, which is the guard's own choice, not the caller's.
@@ -178,18 +175,11 @@ func guardedWriteScrub(script string) string {
 }
 
 // guardedWriteRun runs one guard command in the sandbox under a deadline of
-// cap (or the caller's, when earlier). It needs a sandbox whose Run honors the
-// context, as every Run of this SDK must.
+// limit or the caller's deadline, whichever is earlier.
 func guardedWriteRun(ctx context.Context, sandbox providerutils.SandboxSession, command string, limit time.Duration) (providerutils.SandboxRunResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: command})
-	if err == nil && ctx.Err() != nil {
-		// The sandbox returned a result although the deadline passed: it
-		// cannot be trusted to be the whole command's outcome.
-		return res, fmt.Errorf("write-protected path: the guard command exceeded its %v deadline: %w", limit, ctx.Err())
-	}
-	return res, err
+	return guardlaunch.Run(ctx, sandbox, command)
 }
 
 // Exit codes of the guarded write script.
@@ -441,7 +431,7 @@ const guardedWriteProbeScript = guardedWriteBaseFunctions + guardedWriteProbeFun
 // GuardedWriteSupported reports whether the sandbox userland can run
 // GuardedWriteTextFile. A failed or odd run reports false with a nil error
 // (the caller then asks for approval); only a failure to run the probe at all
-// (the Run error, a canceled context) is returned as an error.
+// (unsupported launch, transport failure, or canceled context) returns an error.
 func GuardedWriteSupported(ctx context.Context, sandbox providerutils.SandboxSession) (bool, error) {
 	res, err := guardedWriteRun(ctx, sandbox, guardedWriteBashCommand(guardedWriteProbeScript), guardedWriteCapProbe)
 	if err != nil {

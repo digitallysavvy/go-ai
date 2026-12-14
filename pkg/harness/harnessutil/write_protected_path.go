@@ -345,8 +345,8 @@ type IsSandboxWriteProtectedPathOptions struct {
 // IsSandboxWriteProtectedPath reports whether writing to any of opts.Paths
 // touches a write-protected path and therefore requires the host's approval.
 // It runs on the host and inspects the sandbox filesystem through
-// Sandbox.Run, with one command for the common case and one more per round of
-// symlinked directories to scan. Mirrors TS isSandboxWriteProtectedPath
+// the sandbox's clean guard launch, with one command for the common case and
+// one more per round of symlinked directories to scan. Mirrors TS isSandboxWriteProtectedPath
 // (71bef690f9).
 //
 // A path matches when its canonical location is a protected path, lies inside

@@ -26,12 +26,12 @@ type porttoolsSandbox struct {
 	result *providerutils.SandboxRunResult
 }
 
-func (s *porttoolsSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *porttoolsSandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	s.runs.Add(1)
 	if s.result != nil {
 		return *s.result, nil
 	}
-	cmd := exec.CommandContext(ctx, "bash", "-c", opts.Command)
+	cmd := exec.CommandContext(ctx, "bash", "-c", command)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

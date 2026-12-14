@@ -36,13 +36,9 @@ type r113symlinkSandbox struct {
 	protection int
 }
 
-func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	real := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") || strings.Contains(opts.Command, "realpath") || strings.Contains(opts.Command, "guard_probe") || strings.Contains(opts.Command, "go-ai-guarded-write-replaceable") || strings.Contains(opts.Command, "go-ai-size:")
-	if !real {
-		return s.fakeSandbox.Run(ctx, opts) // the fx state store's own commands
-	}
+func (s *r113symlinkSandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	s.mu.Lock()
-	isDecision := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") && !strings.Contains(opts.Command, "guard_probe")
+	isDecision := strings.Contains(command, "__AI_SDK_WRITE_PROTECTION_FRAME__") && !strings.Contains(command, "guard_probe")
 	if isDecision {
 		s.protection++
 	}
@@ -50,7 +46,7 @@ func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.Sandbox
 	// concurrent process swaps the path.
 	// The approval-time capability probe and replaceability check are part of
 	// the decision; the swap happens at the first call after them.
-	approvalTime := strings.Contains(opts.Command, harnessutil.GuardedWriteProbeOutput) || strings.Contains(opts.Command, "go-ai-guarded-write-replaceable") || strings.Contains(opts.Command, "go-ai-size:")
+	approvalTime := strings.Contains(command, harnessutil.GuardedWriteProbeOutput) || strings.Contains(command, "go-ai-guarded-write-replaceable") || strings.Contains(command, "go-ai-size:")
 	if s.decided && !s.swapped && !approvalTime {
 		s.swapped = true
 		s.swap()
@@ -59,7 +55,7 @@ func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.Sandbox
 		s.decided = true
 	}
 	s.mu.Unlock()
-	cmd := exec.CommandContext(ctx, "bash", "-c", opts.Command)
+	cmd := exec.CommandContext(ctx, "bash", "-c", command)
 	cmd.Env = append(os.Environ(), "PATH="+s.shim+":"+os.Getenv("PATH"))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

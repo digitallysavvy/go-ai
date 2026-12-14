@@ -48,16 +48,16 @@ type r113symlinkSandbox struct {
 	writes []string
 }
 
-func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *r113symlinkSandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	s.mu.Lock()
 	index := s.runs
 	s.runs++
 	hook := s.beforeRun
 	s.mu.Unlock()
 	if hook != nil {
-		hook(index, opts.Command)
+		hook(index, command)
 	}
-	cmd := exec.CommandContext(ctx, "bash", "-c", r126injectPairs(r126inject(s.mutated(opts.Command), s.env), s.inner))
+	cmd := exec.CommandContext(ctx, "bash", "-c", r126injectPairs(r126inject(s.mutated(command), s.env), s.inner))
 	// Round 116: a canceled command is killed with its whole process group and
 	// does not wait for a child that keeps the pipes open.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

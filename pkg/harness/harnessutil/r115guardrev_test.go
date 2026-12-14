@@ -220,11 +220,11 @@ func r115guardrevNoFind(t *testing.T, ts r115guardTools) {
 // as a C string does (Go's exec refuses a NUL, other backends truncate).
 type r115guardrevNulCut struct{ *r113symlinkSandbox }
 
-func (s r115guardrevNulCut) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	if i := strings.IndexByte(opts.Command, 0); i >= 0 {
-		opts.Command = opts.Command[:i]
+func (s r115guardrevNulCut) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	if i := strings.IndexByte(command, 0); i >= 0 {
+		command = command[:i]
 	}
-	return s.r113symlinkSandbox.Run(ctx, opts)
+	return s.r113symlinkSandbox.RunGuardCommand(ctx, command)
 }
 
 // A NUL in a path truncates the script on a transport that cuts at NUL: the

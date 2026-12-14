@@ -1126,9 +1126,9 @@ type r115guardFake struct {
 	writes atomic.Int32
 }
 
-func (s *r115guardFake) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *r115guardFake) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	s.runs.Add(1)
-	return s.run(ctx, opts.Command)
+	return s.run(ctx, command)
 }
 
 func (s *r115guardFake) WriteTextFile(context.Context, providerutils.SandboxWriteTextFileOptions) error {

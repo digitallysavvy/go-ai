@@ -68,6 +68,10 @@ func (f *fakeSandbox) Run(ctx context.Context, opts providerutils.SandboxProcess
 	return providerutils.SandboxRunResult{}, nil
 }
 
+func (f *fakeSandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	return f.Run(ctx, providerutils.SandboxProcessOptions{Command: command})
+}
+
 func (f *fakeSandbox) Spawn(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxProcess, error) {
 	return nil, errors.New("spawn is not supported")
 }

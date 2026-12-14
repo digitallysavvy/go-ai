@@ -44,6 +44,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	"github.com/digitallysavvy/go-ai/pkg/internal/perfgate"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -1020,24 +1021,24 @@ func (s *gmSandbox) kindOf(command string) string {
 	return "decision"
 }
 
-func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *gmSandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	r := s.r
-	kind := s.kindOf(opts.Command)
+	kind := s.kindOf(command)
 	r.mu.Lock()
-	r.commands = append(r.commands, opts.Command)
+	r.commands = append(r.commands, command)
 	r.mu.Unlock()
 	if r.rewrite != nil {
-		opts.Command = r.rewrite(opts.Command)
+		command = r.rewrite(command)
 	}
 	if kind == "write" && r.skipProbe {
-		if !strings.Contains(opts.Command, "guard_probe || exit 12") {
+		if !strings.Contains(command, "guard_probe || exit 12") {
 			return providerutils.SandboxRunResult{}, errors.New("the write script no longer calls the probe as `guard_probe || exit 12`")
 		}
-		opts.Command = strings.Replace(opts.Command, "guard_probe || exit 12", ":", 1)
+		command = strings.Replace(command, "guard_probe || exit 12", ":", 1)
 	}
 	r.point(&gmPoint{src: "go", cmd: "run-before:" + kind})
 	traced := kind != "decision"
-	cmd := exec.CommandContext(ctx, "bash", "-c", opts.Command)
+	cmd := exec.CommandContext(ctx, "bash", "-c", command)
 	cmd.Dir = r.lay.root
 	cmd.WaitDelay = 3 * time.Second
 	// A deadline kills the whole process group: a bash blocked in an open and
@@ -1051,7 +1052,7 @@ func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOp
 		}
 	}
 	env = append(env, "TMPDIR="+r.lay.tmp, "PATH="+r.tools+":"+os.Getenv("PATH"))
-	env = append(env, gmPoisonEnv(r.poison, r.lay, opts.Command)...)
+	env = append(env, gmPoisonEnv(r.poison, r.lay, command)...)
 	var reqF, ackF *os.File
 	var reqPath, ackPath string
 	if traced {
@@ -1076,7 +1077,7 @@ func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOp
 		// the trace belongs to the guard's own shell: with env -i it is written
 		// into the command line below; the shell that starts the command is not
 		// traced (a poisoned environment would run in it too)
-		if !strings.HasPrefix(opts.Command, "exec env -i ") {
+		if !strings.HasPrefix(command, "exec env -i ") {
 			env = append(env, "BASH_ENV="+r.trace, "R116_REQ="+req, "R116_ACK="+ack)
 		}
 	}
@@ -2659,9 +2660,9 @@ type gmRewriteSandbox struct {
 	fn func(string) string
 }
 
-func (r gmRewriteSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	opts.Command = r.fn(opts.Command)
-	return r.SandboxSession.Run(ctx, opts)
+func (r gmRewriteSandbox) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	command = r.fn(command)
+	return guardlaunch.Run(ctx, r.SandboxSession, command)
 }
 
 // gmO5One runs one class: it reports whether fx asks, and, when it does not,

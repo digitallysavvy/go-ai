@@ -47,7 +47,9 @@ func (s *Session) Description() string {
 		"Filesystem changes persist for the lifetime of the sandbox."
 }
 
-// Run runs opts.Command via `bash -c`, blocking until it exits.
+// Run runs opts.Command via `bash -c`, blocking until it exits. The remote
+// command API does not guarantee a clean environment before shell startup,
+// so Session and its network view do not implement the guard launch capability.
 //
 // On error, the returned result still carries whatever stdout/stderr
 // RunCommand had already accumulated (mirrors the local sandbox's Session.Run,

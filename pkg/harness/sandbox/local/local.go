@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -61,7 +62,8 @@ type Options struct {
 	// each session gets an isolated HOME under its session directory.
 	HomeDir string
 
-	// Shell runs commands. Defaults to /bin/sh.
+	// Shell runs ordinary commands. Defaults to /bin/sh. The guard launch
+	// is supported only with /bin/sh or /bin/bash configured.
 	Shell string
 
 	// HostEnv limits which host environment variables commands inherit. Nil
@@ -338,23 +340,31 @@ func (s *Session) environment(extra map[string]string) []string {
 // the shell is reaped as soon as it exits, so a child that outlives it is out of
 // reach (signalling -pgid after the reap could hit an unrelated group).
 func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxProcess, error) {
-	return s.spawn(ctx, opts, nil)
+	return s.spawn(ctx, opts, nil, false)
 }
 
 // spawn is Spawn. A non-nil gate holds the reap of the shell (its zombie keeps
 // the group id reserved and the group reachable) until gate is closed: Run
 // closes it after it drained the output, so a stop that comes while a child the
 // shell left behind holds the pipes still ends the whole group.
-func (s *Session) spawn(ctx context.Context, opts providerutils.SandboxProcessOptions, gate <-chan struct{}) (providerutils.SandboxProcess, error) {
+func (s *Session) spawn(ctx context.Context, opts providerutils.SandboxProcessOptions, gate <-chan struct{}, cleanGuard bool) (providerutils.SandboxProcess, error) {
 	s.mu.Lock()
 	stopped := s.stopped
 	s.mu.Unlock()
 	if stopped {
 		return nil, errors.New("local sandbox: session is stopped")
 	}
-	cmd := exec.Command(s.shell, "-c", opts.Command)
+	shell, args := s.shell, []string{"-c", opts.Command}
+	var env []string
+	if cleanGuard {
+		shell, args = guardShell, []string{"--noprofile", "--norc", "-c", opts.Command}
+		env = []string{"PATH=/usr/bin:/bin", "LC_ALL=C"}
+	} else {
+		env = s.environment(opts.Env)
+	}
+	cmd := exec.Command(shell, args...)
 	cmd.Dir = s.resolve(opts.WorkingDirectory)
-	cmd.Env = s.environment(opts.Env)
+	cmd.Env = env
 	// os.Pipe (not StdoutPipe): Wait runs concurrently with readers and must
 	// not close the read ends before all output is consumed.
 	stdoutR, stdoutW, err := os.Pipe()
@@ -423,8 +433,31 @@ const pipeGrace = 500 * time.Millisecond
 
 // Run runs a command to completion and collects its output.
 func (s *Session) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	if opts.MaxOutputLength != 0 {
-		if _, err := providerutils.NewTextOutputCapture(opts.MaxOutputLength); err != nil {
+	return s.run(ctx, opts, false)
+}
+
+const guardShell = "/bin/bash"
+
+// RunGuardCommand starts the prepared command with a trusted shell and tools
+// from the system directories. A configured shell wrapper can impose policy
+// on commands, so it makes clean guard execution unsupported.
+func (s *Session) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	if s.shell != "/bin/sh" && s.shell != guardShell {
+		return providerutils.SandboxRunResult{}, fmt.Errorf("%w: local session uses a custom shell", guardlaunch.ErrUnsupported)
+	}
+	if !filepath.IsAbs(guardShell) {
+		return providerutils.SandboxRunResult{}, guardlaunch.ErrUnsupported
+	}
+	if _, err := os.Stat(guardShell); err != nil {
+		return providerutils.SandboxRunResult{}, fmt.Errorf("%w: %w", guardlaunch.ErrUnsupported, err)
+	}
+	return s.run(ctx, providerutils.SandboxProcessOptions{Command: command}, true)
+}
+
+func (s *Session) run(ctx context.Context, opts providerutils.SandboxProcessOptions, cleanGuard bool) (providerutils.SandboxRunResult, error) {
+	maxOutputLength := opts.MaxOutputLength
+	if maxOutputLength != 0 {
+		if _, err := providerutils.NewTextOutputCapture(maxOutputLength); err != nil {
 			return providerutils.SandboxRunResult{}, err
 		}
 	}
@@ -432,14 +465,14 @@ func (s *Session) Run(ctx context.Context, opts providerutils.SandboxProcessOpti
 	// leave a command that reads it waiting forever.
 	opts.Stdin = false
 	gate := make(chan struct{})
-	handle, err := s.spawn(ctx, opts, gate)
+	handle, err := s.spawn(ctx, opts, gate, cleanGuard)
 	if err != nil {
 		return providerutils.SandboxRunResult{}, err
 	}
 	proc := handle.(*process)
-	if opts.MaxOutputLength != 0 {
-		stdout, _ := providerutils.NewTextOutputCapture(opts.MaxOutputLength)
-		stderr, _ := providerutils.NewTextOutputCapture(opts.MaxOutputLength)
+	if maxOutputLength != 0 {
+		stdout, _ := providerutils.NewTextOutputCapture(maxOutputLength)
+		stderr, _ := providerutils.NewTextOutputCapture(maxOutputLength)
 		result, err := s.drain(ctx, proc, gate, stdout, stderr)
 		return providerutils.SandboxRunResult{
 			Stdout: stdout.Text(), Stderr: stderr.Text(), ExitCode: result.ExitCode,
@@ -651,6 +684,9 @@ type restricted struct{ s *Session }
 func (r restricted) Description() string { return r.s.Description() }
 func (r restricted) Run(ctx context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
 	return r.s.Run(ctx, o)
+}
+func (r restricted) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
+	return guardlaunch.Run(ctx, r.s, command)
 }
 func (r restricted) Spawn(ctx context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxProcess, error) {
 	return r.s.Spawn(ctx, o)

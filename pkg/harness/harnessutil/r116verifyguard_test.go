@@ -338,14 +338,14 @@ type r116vgLeaky struct {
 	done  chan struct{}
 }
 
-func (s *r116vgLeaky) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (s *r116vgLeaky) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	type out struct {
 		res providerutils.SandboxRunResult
 		err error
 	}
 	ch := make(chan out, 1)
 	go func() {
-		r, err := s.inner.Run(context.Background(), opts)
+		r, err := s.inner.RunGuardCommand(context.Background(), command)
 		ch <- out{r, err}
 		close(s.done)
 	}()
@@ -442,7 +442,7 @@ func TestR116verifyguardCallerDeadlineWins(t *testing.T) {
 
 type r116vgBlocking struct{ providerutils.SandboxSession }
 
-func (r116vgBlocking) Run(ctx context.Context, _ providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+func (r116vgBlocking) RunGuardCommand(ctx context.Context, _ string) (providerutils.SandboxRunResult, error) {
 	<-ctx.Done()
 	return providerutils.SandboxRunResult{}, ctx.Err()
 }
