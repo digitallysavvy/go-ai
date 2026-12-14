@@ -50,7 +50,9 @@ var guardLaunchSites = map[guardLaunchKey]int{
 	{guardNetworkForwardSite, "promoted gated network adapter"}:                          15,
 	{guardDispatchSite, "capability call"}:                                               1,
 	{guardDispatchSite, "presence check"}:                                                1,
+	{bashToolSite + ".DescriptionFunc", "presence check"}:                                1,
 	{bashToolSite + ".DescriptionFunc", "session boundary"}:                              1,
+	{bashToolSite + ".Execute", "presence check"}:                                        1,
 	{bashToolSite + ".Execute", "session boundary"}:                                      1,
 }
 
@@ -251,8 +253,7 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 	}
 }
 
-// The Bash callbacks resolve the session per invocation. Inventory their
-// assertions here while the callbacks await migration to Present.
+// The Bash callbacks resolve and check the session per invocation.
 func scanBashSessionBoundaries(body *ast.BlockStmt, imports map[string]string, got map[guardLaunchKey]int) {
 	ast.Inspect(body, func(node ast.Node) bool {
 		field, ok := node.(*ast.KeyValueExpr)
@@ -280,9 +281,11 @@ func scanBashSessionBoundaries(body *ast.BlockStmt, imports map[string]string, g
 			return false
 		}
 		options := names[len(names)-1].Name
-		for _, stmt := range callback.Body.List {
-			if branch, ok := stmt.(*ast.IfStmt); ok {
-				stmt = branch.Init
+		stmts := callback.Body.List
+		for i, stmt := range stmts {
+			assertionBranch, _ := stmt.(*ast.IfStmt)
+			if assertionBranch != nil {
+				stmt = assertionBranch.Init
 			}
 			assign, ok := stmt.(*ast.AssignStmt)
 			if !ok || assign.Tok != token.DEFINE || len(assign.Lhs) != 2 || len(assign.Rhs) != 1 {
@@ -293,13 +296,62 @@ func scanBashSessionBoundaries(body *ast.BlockStmt, imports map[string]string, g
 				continue
 			}
 			session, ok := ast.Unparen(assertion.Type).(*ast.SelectorExpr)
-			if ok && session.Sel.Name == "SandboxSession" &&
-				guardLaunchQualifier(session, imports) == "github.com/digitallysavvy/go-ai/pkg/providerutils" {
-				got[guardLaunchKey{bashToolSite + "." + name.Name, "session boundary"}]++
+			if !ok || session.Sel.Name != "SandboxSession" ||
+				guardLaunchQualifier(session, imports) != "github.com/digitallysavvy/go-ai/pkg/providerutils" {
+				continue
+			}
+			site := bashToolSite + "." + name.Name
+			got[guardLaunchKey{site, "session boundary"}]++
+			if name.Name == "DescriptionFunc" {
+				if assertionBranch != nil && bashPresenceCondition(assertionBranch.Cond, assign, imports, token.LAND) {
+					got[guardLaunchKey{site, "presence check"}]++
+				}
+				continue
+			}
+			if assertionBranch != nil || i+1 == len(stmts) {
+				continue
+			}
+			branch, ok := stmts[i+1].(*ast.IfStmt)
+			if !ok || branch.Init != nil || branch.Else != nil || len(branch.Body.List) != 1 {
+				continue
+			}
+			if ret, ok := branch.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) == 2 &&
+				bashPresenceCondition(branch.Cond, assign, imports, token.LOR) {
+				got[guardLaunchKey{site, "presence check"}]++
 			}
 		}
 		return false
 	})
+}
+
+func bashPresenceCondition(cond ast.Expr, assign *ast.AssignStmt, imports map[string]string, op token.Token) bool {
+	session, sessionOK := assign.Lhs[0].(*ast.Ident)
+	success, successOK := assign.Lhs[1].(*ast.Ident)
+	binary, ok := ast.Unparen(cond).(*ast.BinaryExpr)
+	if !ok || binary.Op != op || !sessionOK || session.Name == "_" || !successOK || success.Name == "_" {
+		return false
+	}
+	left, right := ast.Unparen(binary.X), ast.Unparen(binary.Y)
+	if op == token.LOR {
+		notSuccess, lhsOK := left.(*ast.UnaryExpr)
+		notPresent, rhsOK := right.(*ast.UnaryExpr)
+		if !lhsOK || notSuccess.Op != token.NOT || !rhsOK || notPresent.Op != token.NOT {
+			return false
+		}
+		left, right = ast.Unparen(notSuccess.X), ast.Unparen(notPresent.X)
+	}
+	id, ok := left.(*ast.Ident)
+	call, calls := right.(*ast.CallExpr)
+	if !ok || id.Name != success.Name || !calls || !guardLaunchArgs(call, session.Name) {
+		return false
+	}
+	switch fn := ast.Unparen(call.Fun).(type) {
+	case *ast.SelectorExpr:
+		return fn.Sel.Name == "Present" && guardLaunchQualifier(fn, imports) == guardLaunchImport
+	case *ast.Ident:
+		return fn.Name == "Present" && imports["."] == guardLaunchImport
+	}
+	return false
 }
 
 // A wrapper must opt in directly so that its ordinary method overrides
@@ -474,6 +526,8 @@ func guardLaunchQualifier(sel *ast.SelectorExpr, imports map[string]string) stri
 
 func TestGuardLaunchRegistryPlants(t *testing.T) {
 	const bashSessionAssertion = "sandbox, ok := opts.ExperimentalSandbox.(pu.SandboxSession)"
+	const descriptionGuard = "if " + bashSessionAssertion + "; ok && launch.Present(sandbox) { return sandbox.Description() }; return \"\""
+	const executionGuard = bashSessionAssertion + "; if !ok || !launch.Present(sandbox) { return nil, err }; return sandbox, nil"
 	for _, tc := range []struct{ name, file, source, kind string }{
 		{"new adapter", "pkg/new/session.go", "func (s S) RunGuardCommand(c C, text string) (R, error) { return R{}, nil }", "adapter"},
 		{"adapter delegating to ordinary run", "pkg/new/session.go", "func (s S) RunGuardCommand(c C, text string) (R, error) { return s.delegate.Run(c, text) }", "ordinary sandbox bypass"},
@@ -505,31 +559,40 @@ func TestGuardLaunchRegistryPlants(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, field, signature, body string
-		want                         int
+		boundaries, checks           int
 	}{
-		{"description", "DescriptionFunc", "(_ C, opts D) string", "if " + bashSessionAssertion + "; ok { return sandbox.Description() }; return \"\"", 1},
-		{"execution", "Execute", "(ctx C, input I, opts E) (any, error)", bashSessionAssertion + "; return sandbox, nil", 1},
-		{"grouped description", "DescriptionFunc", "(_, opts D) string", "if " + bashSessionAssertion + "; ok { return sandbox.Description() }; return \"\"", 1},
-		{"grouped execution leading parameters", "Execute", "(ctx, input C, opts E) (any, error)", bashSessionAssertion + "; return sandbox, nil", 1},
-		{"grouped execution trailing parameters", "Execute", "(ctx C, input, opts E) (any, error)", bashSessionAssertion + "; return sandbox, nil", 1},
-		{"execution wrong receiver", "Execute", "(ctx C, input, opts E) (any, error)", "sandbox, ok := input.ExperimentalSandbox.(pu.SandboxSession); return sandbox, nil", 0},
-		{"execution extra assertion", "Execute", "(ctx C, input I, opts E) (any, error)", bashSessionAssertion + "; if " + bashSessionAssertion + "; ok { return sandbox, nil }; return sandbox, nil", 2},
+		{"description", "DescriptionFunc", "(_ C, opts D) string", descriptionGuard, 1, 1},
+		{"execution", "Execute", "(ctx C, input I, opts E) (any, error)", executionGuard, 1, 1},
+		{"grouped description", "DescriptionFunc", "(_, opts D) string", descriptionGuard, 1, 1},
+		{"grouped execution leading parameters", "Execute", "(ctx, input C, opts E) (any, error)", executionGuard, 1, 1},
+		{"grouped execution trailing parameters", "Execute", "(ctx C, input, opts E) (any, error)", executionGuard, 1, 1},
+		{"description missing presence check", "DescriptionFunc", "(_ C, opts D) string", "if " + bashSessionAssertion + "; ok { return sandbox.Description() }; return \"\"", 1, 0},
+		{"execution missing presence check", "Execute", "(ctx C, input I, opts E) (any, error)", bashSessionAssertion + "; if !ok { return nil, err }; return sandbox, nil", 1, 0},
+		{"execution missing early return", "Execute", "(ctx C, input I, opts E) (any, error)", bashSessionAssertion + "; if !ok || !launch.Present(sandbox) { log(err) }; return sandbox, nil", 1, 0},
+		{"execution wrong presence argument", "Execute", "(ctx C, input I, opts E) (any, error)", bashSessionAssertion + "; if !ok || !launch.Present(input) { return nil, err }; return sandbox, nil", 1, 0},
+		{"execution wrong receiver", "Execute", "(ctx C, input, opts E) (any, error)", "sandbox, ok := input.ExperimentalSandbox.(pu.SandboxSession); return sandbox, nil", 0, 0},
+		{"execution extra assertion", "Execute", "(ctx C, input I, opts E) (any, error)", bashSessionAssertion + "; if " + bashSessionAssertion + "; ok { return sandbox, nil }; return sandbox, nil", 2, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file, _, _ := strings.Cut(bashToolSite, ":")
 			source := fmt.Sprintf(`package toolbash
 import pu "github.com/digitallysavvy/go-ai/pkg/providerutils"
+import launch "%s"
 func CreateBashTool() Tool {
 	return Tool{%s: func%s { %s }}
 }
-`, tc.field, tc.signature, tc.body)
+`, guardLaunchImport, tc.field, tc.signature, tc.body)
 			parsed, err := parser.ParseFile(token.NewFileSet(), file, source, parser.SkipObjectResolution)
 			if err != nil {
 				t.Fatal(err)
 			}
 			got := map[guardLaunchKey]int{}
 			scanGuardLaunch(file, parsed, got)
-			want := map[guardLaunchKey]int{{bashToolSite + "." + tc.field, "session boundary"}: tc.want}
+			site := bashToolSite + "." + tc.field
+			want := map[guardLaunchKey]int{
+				{site, "session boundary"}: tc.boundaries,
+				{site, "presence check"}:   tc.checks,
+			}
 			if problems := guardLaunchProblems(got, want); len(problems) != 0 {
 				t.Fatal(problems)
 			}
