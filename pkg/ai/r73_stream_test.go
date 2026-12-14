@@ -962,6 +962,15 @@ func TestR73StreamAbortDuringToolExecutionFullStream(t *testing.T) {
 		if err != nil {
 			break
 		}
+		if c.Type == provider.ChunkTypeToolCall {
+			if c.ToolCall == nil {
+				t.Fatal("tool-call part has no tool call")
+			}
+			if c.ToolCall.ProviderExecuted || c.ToolCall.ProviderExecutedSet {
+				t.Errorf("tool-call providerExecuted = %t, ProviderExecutedSet = %t; want omitted",
+					c.ToolCall.ProviderExecuted, c.ToolCall.ProviderExecutedSet)
+			}
+		}
 		parts = append(parts, *c)
 	}
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[
