@@ -1,0 +1,62 @@
+# Path prefix -> area (flow v3 section 1). Columns: prefix<TAB>area.
+# The longest matching prefix wins. A prefix ending in "/" matches the
+# directory tree; any other prefix matches that exact file (or directory).
+# Every tracked or new file must match a row: `scripts/gate.sh areas-check`
+# (a step of quick and handback) fails on a path that matches none, so a new
+# directory gets a row here in the same change.
+# Areas: core providers transport harness platform infra docs.
+# The decisions beyond the flow_v3 table: pkg/internal/ is platform unless a
+# longer row says otherwise; internal/fileutil (the SSRF-guarded download) is
+# transport; pkg/core, pkg/observability and pkg/version go with core;
+# pkg/modelcatalog with providers; pkg/testutil with platform; cmd/, builds/
+# and the dot files with infra; skills/, website/ and the root text files with docs.
+pkg/ai/	core
+pkg/agent/	core
+pkg/workflow/	core
+pkg/policy/	core
+pkg/telemetry/	core
+pkg/middleware/	core
+pkg/schema/	core
+pkg/jsonparser/	core
+pkg/langchain/	core
+pkg/llamaindex/	core
+pkg/core/	core
+pkg/observability/	core
+pkg/version/	core
+pkg/providers/	providers
+pkg/providerutils/	providers
+pkg/provider/	providers
+pkg/registry/	providers
+pkg/modelcatalog/	providers
+pkg/mcp/	transport
+pkg/toolwebfetch/	transport
+pkg/internal/http/	transport
+pkg/internal/urlnorm/	transport
+pkg/internal/fileutil/	transport
+pkg/internal/wsguard/	transport
+pkg/harness/	harness
+pkg/codemode/	harness
+pkg/toolbash/	harness
+pkg/tui/	harness
+pkg/internal/	platform
+pkg/testutil/	platform
+.github/	infra
+scripts/	infra
+Makefile	infra
+go.mod	infra
+go.sum	infra
+examples/	infra
+AGENTS.md	infra
+cmd/	infra
+builds/	infra
+.gitignore	infra
+.golangci.yml	infra
+docs/	docs
+CHANGELOG.md	docs
+README.md	docs
+release_notes/	docs
+skills/	docs
+website/	docs
+LICENSE	docs
+CODE_OF_CONDUCT.md	docs
+CONTRIBUTING.md	docs
