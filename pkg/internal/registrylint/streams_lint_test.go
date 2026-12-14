@@ -58,6 +58,7 @@ type rlType struct {
 	kind    string // "struct", "interface" or "other"
 	methods map[string]bool
 	embeds  []rlEmbed
+	alias   *rlEmbed
 }
 
 type rlEmbed struct{ dir, name string }
@@ -202,6 +203,11 @@ func rlScan(root string) (*rlModule, error) {
 							for _, n := range fld.Names {
 								ty.methods[n.Name] = true
 							}
+						}
+					}
+					if ts.Assign.IsValid() {
+						if target, ok := rlEmbedOf(ts.Type, dir, imports); ok {
+							ty.alias = &target
 						}
 					}
 					m.types[ty.key] = ty

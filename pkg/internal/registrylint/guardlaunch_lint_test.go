@@ -225,11 +225,29 @@ func scanGuardPromotions(repo *rlModule, got map[guardLaunchKey]int) {
 		if ty.kind != "struct" || len(ty.embeds) == 0 || ty.methods["RunGuardCommand"] {
 			continue
 		}
-		_, promoted := repo.methodSet(ty)
-		if promoted["RunGuardCommand"] {
+		if hasGuardCapability(repo, ty, map[string]bool{}) {
 			got[guardLaunchKey{ty.file + ":" + ty.name, "promoted adapter"}]++
 		}
 	}
+}
+
+func hasGuardCapability(repo *rlModule, ty *rlType, seen map[string]bool) bool {
+	if ty == nil || seen[ty.key] {
+		return false
+	}
+	seen[ty.key] = true
+	if ty.methods["RunGuardCommand"] {
+		return true
+	}
+	if ty.alias != nil {
+		return hasGuardCapability(repo, repo.types[ty.alias.dir+"."+ty.alias.name], seen)
+	}
+	for _, field := range ty.embeds {
+		if hasGuardCapability(repo, repo.types[field.dir+"."+field.name], seen) {
+			return true
+		}
+	}
+	return false
 }
 
 func ordinaryGuardMethod(name string) bool {
@@ -414,10 +432,24 @@ type Session struct{}
 func (*Session) Run() {}
 func (*Session) RunGuardCommand() {}
 `,
+		"pkg/aliases/session.go": `package aliases
+import base "fixture/pkg/adapter"
+type One = base.Session
+type Two = One
+type Uncapable struct{}
+type Ordinary = Uncapable
+`,
 		"pkg/wrapper/session.go": `package wrapper
 import base "fixture/pkg/adapter"
+import alias "fixture/pkg/aliases"
 type Gated struct { *base.Session }
 func (*Gated) Run() {}
+
+type Local = alias.Two
+type ThroughAlias struct { *Local }
+func (*ThroughAlias) Run() {}
+type OrdinaryAlias struct { *alias.Ordinary }
+func (*OrdinaryAlias) Run() {}
 
 type Explicit struct { *base.Session }
 func (*Explicit) Run() {}
@@ -443,7 +475,11 @@ func (*Ordinary) Run() {}
 	}
 	got := map[guardLaunchKey]int{}
 	scanGuardPromotions(module, got)
-	if len(got) != 1 || got[guardLaunchKey{"pkg/wrapper/session.go:Gated", "promoted adapter"}] != 1 {
-		t.Errorf("promoted adapters = %v, want only Gated", got)
+	want := map[guardLaunchKey]int{
+		{"pkg/wrapper/session.go:Gated", "promoted adapter"}:        1,
+		{"pkg/wrapper/session.go:ThroughAlias", "promoted adapter"}: 1,
+	}
+	for _, problem := range guardLaunchProblems(got, want) {
+		t.Error(problem)
 	}
 }
