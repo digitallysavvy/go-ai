@@ -88,7 +88,9 @@ func New(cfg Config) *Provider {
 	// and embedding providers refuse it too).
 	baseErr := providerutils.CheckBaseURLField("baseURL", cfg.BaseURL)
 	modelErr := providerutils.CheckBaseURLField("modelURL", cfg.ModelURL)
+	decisionBaseURLField := "baseURL"
 	if modelErr != nil {
+		decisionBaseURLField = "modelURL"
 		baseURL = cfg.ModelURL
 		baseErr = modelErr
 	}
@@ -141,7 +143,12 @@ func New(cfg Config) *Provider {
 		apiKey:          cfg.APIKey,
 		headers:         cfg.Headers,
 		decisionBaseURL: decisionBaseURL,
-		decisionClient:  internalhttp.NewClient(internalhttp.Config{BaseURL: decisionBaseURL, HTTPClient: cfg.HTTPClient, HeadersFunc: failingHeaders(baseErr)}),
+		decisionClient: internalhttp.NewClient(internalhttp.Config{
+			BaseURL:      decisionBaseURL,
+			BaseURLField: decisionBaseURLField,
+			HTTPClient:   cfg.HTTPClient,
+			HeadersFunc:  failingHeaders(baseErr),
+		}),
 	}
 
 	if cfg.ModelURL != "" && strings.Contains(cfg.ModelURL, "/sync") {
