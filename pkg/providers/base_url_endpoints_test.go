@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"reflect"
 	"sort"
 	"strings"
@@ -23,6 +24,43 @@ import (
 func argErrorOn(err error, field string) bool {
 	var iae *providererrors.InvalidArgumentError
 	return errors.As(err, &iae) && iae.Field == field
+}
+
+func TestEndpointFieldPreservesInvalidArgument(t *testing.T) {
+	const good = "https://api.sweep.test/v1"
+	for _, row := range []struct{ dir, kind, field string }{
+		{"alibaba", "embedding", "EmbeddingBaseURL"},
+		{"alibaba", "video", "VideoBaseURL"},
+		{"assemblyai", "speech", "SpeechBaseURL"},
+		{"baseten", "decision", "ModelURL"},
+		{"minimax", "image", "ImageBaseURL"},
+		{"minimax", "video", "VideoBaseURL"},
+	} {
+		t.Run(row.dir+"."+row.field, func(t *testing.T) {
+			for _, u := range hostileBaseURLs {
+				rec := &sweepRecorder{}
+				p, err := confBuildWith(row.dir, good, nil, func(cfg reflect.Value) {
+					cfg.FieldByName("HTTPClient").Set(reflect.ValueOf(&http.Client{Transport: rec}))
+					cfg.FieldByName(row.field).SetString(u)
+				})
+				if err != nil {
+					t.Fatalf("%q: building provider: %v", u, err)
+				}
+				m := confModel(p, row.dir, row.kind)
+				if m == nil {
+					t.Fatalf("%q: no %s model", u, row.kind)
+				}
+				if pnc, err := hostileCall(m); pnc != "" {
+					t.Errorf("%q: model call panicked: %s", u, pnc)
+				} else if field := lowerFirst(row.field); !argErrorOn(err, field) {
+					t.Errorf("%q: err = %v, want an InvalidArgumentError on %s", u, err, field)
+				}
+				if n := rec.count(); n != 0 {
+					t.Errorf("%q: %d request(s) were sent (to %v)", u, n, rec.snapshot())
+				}
+			}
+		})
+	}
 }
 
 // An explicitly configured base URL that is invalid is NEVER replaced by a

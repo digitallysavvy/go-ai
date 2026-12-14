@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
-	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	bedrockanthropic "github.com/digitallysavvy/go-ai/pkg/providers/bedrock/anthropic"
 	vertexanthropic "github.com/digitallysavvy/go-ai/pkg/providers/googlevertex/anthropic"
 )
@@ -37,60 +36,40 @@ var hostileBaseURLs = []string{
 
 // hostileValidators are the providers whose base-URL check is complete (every
 // client the provider builds): the failure must be an InvalidArgumentError on
-// baseURL, and nothing is sent.
+// the configured endpoint field, and nothing is sent.
 var hostileValidators = map[string]bool{
 	"openai": true, "anthropic": true, "anthropicaws": true, "minimax": true, "deepseek": true,
 	"bedrock": true, "bedrock/anthropic": true, "googlevertex/anthropic": true,
 }
 
 // hostileUnvalidated lists the providers that still send a request (or let one
-// succeed) for some hostile base URL, with the reason. They never panic (the
-// class of this test); the request side is the shared request in the report:
-// pkg/internal/http.NewClient does not refuse a BaseURL without a host, and these
-// providers build clients from it (or from a derived URL) without their own
-// check. A row that no longer applies fails: remove it.
-const hostileSharedReason = "the shared client (pkg/internal/http.NewClient) accepts a BaseURL without a host and the provider adds no check of its own: shared request to the transport owner"
+// succeed) for some hostile base URL. The shared HTTP client's request check
+// rejects malformed base URLs it receives. A provider may transform an input
+// before passing it to that client or use another request path. A row that no
+// longer applies fails: remove it.
+const hostileSharedReason = "at least one request path still accepts a hostile endpoint configuration"
 
 var hostileUnvalidated = map[string]string{
-	"bfl":           hostileSharedReason,
-	"bytedance":     hostileSharedReason,
-	"cartesia":      hostileSharedReason,
-	"cohere":        hostileSharedReason,
-	"deepgram":      hostileSharedReason,
-	"deepinfra":     hostileSharedReason,
-	"elevenlabs":    hostileSharedReason,
-	"fal":           hostileSharedReason,
-	"fireworks":     hostileSharedReason,
-	"fishaudio":     hostileSharedReason,
-	"gateway":       hostileSharedReason,
-	"gladia":        hostileSharedReason,
-	"gmicloud":      hostileSharedReason,
-	"google":        hostileSharedReason,
-	"groq":          hostileSharedReason,
-	"heygen":        hostileSharedReason,
-	"huggingface":   hostileSharedReason,
-	"hume":          hostileSharedReason,
-	"liquid":        hostileSharedReason,
-	"lmnt":          hostileSharedReason,
-	"luma":          hostileSharedReason,
-	"mistral":       hostileSharedReason,
-	"moonshot":      hostileSharedReason,
-	"ollama":        hostileSharedReason,
-	"openresponses": hostileSharedReason,
-	"parallel":      hostileSharedReason,
-	"perplexity":    hostileSharedReason,
-	"prodia":        hostileSharedReason,
-	"quiverai":      hostileSharedReason,
-	"replicate":     hostileSharedReason,
-	"revai":         hostileSharedReason,
-	"scaledown":     hostileSharedReason,
-	"stability":     hostileSharedReason,
-	"subquadratic":  hostileSharedReason,
-	"together":      hostileSharedReason,
-	"typesafeai":    hostileSharedReason,
-	"voyage":        hostileSharedReason,
-	"xai":           hostileSharedReason,
-	"zai":           hostileSharedReason,
+	"bfl":          hostileSharedReason,
+	"bytedance":    hostileSharedReason,
+	"cohere":       hostileSharedReason,
+	"fal":          hostileSharedReason,
+	"fishaudio":    hostileSharedReason,
+	"gmicloud":     hostileSharedReason,
+	"heygen":       hostileSharedReason,
+	"huggingface":  hostileSharedReason,
+	"liquid":       hostileSharedReason,
+	"lmnt":         hostileSharedReason,
+	"luma":         hostileSharedReason,
+	"parallel":     hostileSharedReason,
+	"perplexity":   hostileSharedReason,
+	"prodia":       hostileSharedReason,
+	"quiverai":     hostileSharedReason,
+	"replicate":    hostileSharedReason,
+	"scaledown":    hostileSharedReason,
+	"subquadratic": hostileSharedReason,
+	"typesafeai":   hostileSharedReason,
+	"voyage":       hostileSharedReason,
 }
 
 func hostileCall(m interface{}) (panicked string, err error) {
@@ -110,11 +89,6 @@ func hostileCall(m interface{}) (panicked string, err error) {
 		return "", errors.New(hang)
 	}
 	return pnc, err
-}
-
-func isBaseURLArgError(err error) bool {
-	var iae *providererrors.InvalidArgumentError
-	return errors.As(err, &iae) && iae.Field == "baseURL"
 }
 
 // hostileTarget is one constructor: build returns the provider for a base URL
@@ -169,7 +143,7 @@ func TestNoProviderConstructorPanicsOnAHostileBaseURL(t *testing.T) {
 				if strings.HasPrefix(err.Error(), "constructor panic") {
 					t.Errorf("%s: the constructor panicked on the base URL %q: %v", tg.name, u, err)
 				}
-				if hostileValidators[tg.name] && !isBaseURLArgError(err) {
+				if hostileValidators[tg.name] && !argErrorOn(err, "baseURL") {
 					problems[tg.name] = append(problems[tg.name], fmt.Sprintf("base URL %q: constructor error %.120v is not an InvalidArgumentError on baseURL", u, err))
 				}
 				continue
@@ -187,8 +161,20 @@ func TestNoProviderConstructorPanicsOnAHostileBaseURL(t *testing.T) {
 				}
 				if err == nil {
 					problems[tg.name] = append(problems[tg.name], fmt.Sprintf("%s: a request with the base URL %q succeeded", kind, u))
-				} else if hostileValidators[tg.name] && !isBaseURLArgError(err) {
-					problems[tg.name] = append(problems[tg.name], fmt.Sprintf("%s: base URL %q: error %.120v is not an InvalidArgumentError on baseURL", kind, u, err))
+				} else if hostileValidators[tg.name] {
+					field := "baseURL"
+					// confBuild puts u into every endpoint override in the config.
+					if tg.name == "minimax" {
+						switch kind {
+						case "image":
+							field = "imageBaseURL"
+						case "video":
+							field = "videoBaseURL"
+						}
+					}
+					if !argErrorOn(err, field) {
+						problems[tg.name] = append(problems[tg.name], fmt.Sprintf("%s: base URL %q: error %.120v is not an InvalidArgumentError on %s", kind, u, err, field))
+					}
 				}
 			}
 			if n := env.rec.count(); n != 0 {
