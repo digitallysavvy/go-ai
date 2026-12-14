@@ -272,7 +272,7 @@ step() {
   if [ "$(type -t "$1")" = function ] && [ "$1" != go ] && [ "$1" != git ]; then
     "$@" > "$log" 2>&1
   else
-    HEARTBEAT_TIMEOUT="$(step_timeout "$kind")" hb "gate-$name" -- "$@" > "$log" 2>&1
+    HEARTBEAT_TIMEOUT="$(step_timeout "$kind")" hb "gate-$name" "$@" > "$log" 2>&1
   fi
   code=$?
   last="$(grep -v '^[[:space:]]*$' "$log" | grep -v '^heartbeat: ' | tail -n 1 | tr '\t' ' ' | cut -c1-300)"
