@@ -341,7 +341,7 @@ and to the pages that hold the entries. Entries marked
 
 ### Behavior changes that can break callers
 
-- **Duplicate tool names are rejected.** Definitions sharing a name are allowed when every definition for that name has type `provider`. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#unique-tool-names)
+- **Duplicate tool names are rejected.** The duplicate-name check exempts names shared only by tools of type `provider`. Text batches still require matching provider-facing definitions within and across requests, and reject mismatches on `requests`. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#unique-tool-names)
 - **Streaming tool-call deltas now distinguish a missing type from a supplied empty type.** Custom providers should use keyed `ToolCallDelta` literals. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#tool-call-tracker-deltas)
 - **MCP request timeouts return `*mcp.MCPClientError` wrapping `*mcp.TimeoutError`.** An agent or workflow sends the timeout to the model as a tool error. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-request-timeout-tool-error)
 

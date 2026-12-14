@@ -402,7 +402,7 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Tool names must be unique {#unique-tool-names}
 
-- **What changed:** Text generation, streaming, the tool loop, approval resumption and text batches reject duplicate tool names with `InvalidArgumentError` on `tools`. Names are case-sensitive. Empty names are skipped, and duplicate names are allowed when every tool with that name has type `provider`.
+- **What changed:** Text generation, streaming, the tool loop, approval resumption and text batches reject duplicate tool names with `InvalidArgumentError` on `tools`. Names are case-sensitive. The duplicate-name check skips empty names and exempts a shared name when every tool with that name has type `provider`. Text batches also require matching provider-facing definitions for each shared name, both within a request and across requests. A definition mismatch returns `InvalidArgumentError` on `requests`.
 - **Am I affected?** Code that assembles tools from multiple sources or replaces the tool set in `PrepareStep`.
 - **What to do:** Give each local tool a unique name and update any named `ToolChoice` that refers to it.
 - **Kind:** silent behavior change
