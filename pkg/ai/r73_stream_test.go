@@ -702,6 +702,7 @@ func TestR73StreamFilesFromAllStepsToOnFinish(t *testing.T) {
 
 // TS 9571: toolCallConcurrency > should reject invalid concurrency
 // synchronously.
+// TS: ai/src/generate-text/stream-text.test.ts :: streamText > toolCallConcurrency > should reject invalid concurrency synchronously
 func TestR73StreamInvalidToolCallConcurrency(t *testing.T) {
 	zero := 0
 	_, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input", ToolCallConcurrency: &zero})
