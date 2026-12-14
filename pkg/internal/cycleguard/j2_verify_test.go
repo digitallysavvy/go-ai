@@ -3,6 +3,8 @@ package cycleguard
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 )
 
 type vPtrRecv struct{ X any }
@@ -99,3 +101,28 @@ func TestJ2JSONShapedValuesAreCheapAndStillChecked(t *testing.T) {
 		t.Error("a pointer loop inside a JSON-shaped map passed")
 	}
 }
+
+type encodeMethodProbe int
+
+func (*encodeMethodProbe) IsZero() bool { return true }
+
+func TestR133RecoveringEncodeMethodCheck(t *testing.T) {
+	var plain any = struct{ Numbers []int }{[]int{1, 2, 3}}
+	if mayCall, err := CheckRecoveringEncode(plain); mayCall || err != nil {
+		t.Fatalf("plain record: mayCall = %v, err = %v", mayCall, err)
+	}
+	if n := testing.AllocsPerRun(200, func() { _, _ = CheckRecoveringEncode(plain) }); n != 0 {
+		t.Fatalf("plain record method check allocated %v times per call", n)
+	}
+	for _, v := range []any{
+		[]encodeMethodProbe{0},
+		map[any]bool{encodeMethodProbe(0): true},
+		struct{ Value any }{Value: &encodeMethodProbeValue},
+	} {
+		if mayCall, err := CheckRecoveringEncode(v); mayCall != jsontag.StdV2 || err != nil {
+			t.Errorf("%T: mayCall = %v, err = %v", v, mayCall, err)
+		}
+	}
+}
+
+var encodeMethodProbeValue encodeMethodProbe

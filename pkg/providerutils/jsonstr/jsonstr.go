@@ -19,11 +19,10 @@ import (
 // maxPanicText bounds the panic value quoted in a MarshalPanicError.
 const maxPanicText = 200
 
-// MarshalPanicError is the error of a value whose own MarshalJSON or
-// MarshalText method panicked while it was being encoded.
+// MarshalPanicError reports a fault in a marshaler method or in an
+// inspection of the error it returned.
 type MarshalPanicError struct {
-	// Text is the panic value, printed through cycleguard.Sprint and cut to
-	// a bounded length.
+	// Text is a bounded description of the panic or runtime.Goexit.
 	Text string
 }
 
@@ -35,45 +34,134 @@ func (e *MarshalPanicError) Error() string {
 // sentinel every recovering encoder of the SDK reports.
 func (e *MarshalPanicError) Unwrap() error { return cycleguard.ErrMarshalPanic }
 
-// StdMarshalRecovering is json.Marshal that returns a panic raised by a value's
-// own MarshalJSON / MarshalText method as a *MarshalPanicError. encoding/json
-// runs nothing but the encoded values' methods and its own code, so the
-// recover covers exactly the caller's methods. It is the form of Marshal for
-// the option walkers, which read typed option values through encoding/json
-// (HTML escaping, a NaN is an error).
+// StdMarshalRecovering is json.Marshal with marshaler panics returned as
+// *MarshalPanicError. On Go 1.27, when the encoder can invoke caller methods,
+// it also turns runtime.Goexit into that error. It keeps standard JSON
+// semantics (HTML escaping, a NaN is an error).
 func StdMarshalRecovering(v interface{}) ([]byte, error) {
-	if err := cycleguard.CheckEncode(v); err != nil {
+	mayCall, err := cycleguard.CheckRecoveringEncode(v)
+	if err != nil {
 		return nil, err
 	}
-	return recovering(json.Marshal, v)
+	return recovering(json.Marshal, v, mayCall)
 }
 
-func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []byte, err error) {
+func recovering(marshal func(interface{}) ([]byte, error), v interface{}, mayCall bool) (b []byte, err error) {
+	if mayCall {
+		return recoveringIsolated(marshal, v)
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			b, err = nil, panicError(r)
 		}
 	}()
 	b, err = marshal(v)
-	if err != nil {
-		// encoding/json hands back the error a value's own MarshalJSON /
-		// MarshalText method returned (wrapped in a *json.MarshalerError): its
-		// Error, Is, As or Unwrap method is caller code, so it is read once
-		// here, isolated, and a fault of the read is the encoder's error.
-		// Error path only; ctx Background: the encoder has no ctx.
-		_, f := guard.Inspect(context.Background(), "error returned by a marshaler method", err, func(e error) struct{} {
-			var unsupported *json.UnsupportedValueError
-			_ = e.Error()
-			_ = errors.As(e, &unsupported)
-			_ = errors.Is(e, context.Canceled)
-			return struct{}{}
+	if err != nil && !safeMarshalCause(err) {
+		safe, f := guard.Inspect(context.Background(), "error returned by a marshaler method", err, func(e error) error {
+			return inspectMarshalError(e)
 		})
 		if f != nil {
-			err = &MarshalPanicError{Text: boundText("the error a marshaler method returned panicked when inspected: " + f.Text)}
+			return nil, marshalFault(f)
 		}
+		err = safe
 	}
 	return b, err
 }
+
+func recoveringIsolated(marshal func(interface{}) ([]byte, error), v interface{}) (b []byte, err error) {
+	// On Go 1.27, encoding/json may itself call Is or Unwrap on an
+	// error returned by a marshaler. The encoder has no cancellation
+	// contract, so the caller waits for the whole call to finish.
+	f := guard.CallIsolated(context.Background(), "encode JSON", func() {
+		b, err = marshal(v)
+		if err != nil {
+			err = inspectMarshalError(err)
+		}
+	}, nil)
+	if f != nil {
+		return nil, marshalFault(f)
+	}
+	return b, err
+}
+
+func marshalFault(f *guard.Fault) error {
+	if f.ValueIs(http.ErrAbortHandler) {
+		panic(http.ErrAbortHandler)
+	}
+	if f.Kind == guard.Panic {
+		return &MarshalPanicError{Text: boundText(f.Text)}
+	}
+	return &MarshalPanicError{Text: boundText(f.Error())}
+}
+
+var (
+	plainErrorType = reflect.TypeOf(errors.New(""))
+	nativeType     = reflect.TypeOf(reflect.TypeFor[int]())
+)
+
+func safeMarshalCause(err error) bool {
+	switch e := err.(type) {
+	case *json.SyntaxError:
+		return e != nil
+	case *json.UnsupportedTypeError:
+		return e != nil && reflect.TypeOf(e.Type) == nativeType
+	case *json.UnsupportedValueError:
+		return e != nil
+	case *MarshalPanicError:
+		return e != nil
+	}
+	return reflect.TypeOf(err) == plainErrorType && !reflect.ValueOf(err).IsNil() ||
+		err == context.DeadlineExceeded
+}
+
+// inspectMarshalError runs only under a guard. Preserve the stdlib error
+// wrapper, including its original method name, and immutable leaf causes.
+// An arbitrary caller error cannot safely retain its methods after return:
+// even a successful read says nothing about its next invocation.
+func inspectMarshalError(err error) error {
+	if m, ok := err.(*json.MarshalerError); ok && m != nil && m.Err != nil && reflect.TypeOf(m.Type) == nativeType {
+		out := *m
+		out.Err = inspectMarshalCause(m.Err)
+		return &out
+	}
+	return inspectMarshalCause(err)
+}
+
+func inspectMarshalCause(err error) error {
+	if err == nil || safeMarshalCause(err) {
+		return err
+	}
+	// Keep detecting faults in the inspections callers of the recovering
+	// encoders have historically performed. Retain the match needed by
+	// the nonfinite retry without retaining the caller's wrapper.
+	var unsupported *json.UnsupportedValueError
+	var cause error
+	if errors.As(err, &unsupported) && unsupported != nil {
+		snapshot := *unsupported
+		cause = &snapshot
+	}
+	if errors.Is(err, context.Canceled) {
+		if cause == nil {
+			cause = context.Canceled
+		} else {
+			cause = errors.Join(cause, context.Canceled)
+		}
+	}
+	message := err.Error()
+	if cause == nil {
+		return errors.New(message)
+	}
+	return &inspectedMarshalCause{message: message, cause: cause}
+}
+
+type inspectedMarshalCause struct {
+	message string
+	cause   error
+}
+
+func (e *inspectedMarshalCause) Error() string { return e.message }
+
+func (e *inspectedMarshalCause) Unwrap() error { return e.cause }
 
 // panicError is the error for a panic r raised under an encoder call; it
 // re-panics http.ErrAbortHandler, which is not a property of the value.
@@ -104,9 +192,8 @@ func boundText(t string) string {
 // whole value with an UnsupportedValueError. A negative-zero float is
 // written as 0, as JSON.stringify writes -0.
 //
-// A panic raised by a value's own MarshalJSON / MarshalText method is returned
-// as a *MarshalPanicError, never raised to the caller, except
-// http.ErrAbortHandler, which is re-panicked.
+// A fault in a marshaler or its error inspection is reported in the same
+// way as StdMarshalRecovering. A panic of http.ErrAbortHandler is re-raised.
 func Marshal(v interface{}) ([]byte, error) {
 	return marshalNullable(v)
 }
@@ -117,7 +204,7 @@ func marshalNullable(v interface{}) ([]byte, error) {
 		return b, nil
 	}
 	var unsupported *json.UnsupportedValueError
-	if !errors.As(err, &unsupported) || !unsupported.Value.IsValid() {
+	if !errors.As(err, &unsupported) || unsupported == nil || !unsupported.Value.IsValid() {
 		return nil, err
 	}
 	switch unsupported.Value.Kind() {
@@ -138,13 +225,14 @@ func marshalNullable(v interface{}) ([]byte, error) {
 func marshal(v interface{}) ([]byte, error) {
 	// A value that reaches itself through pointers alone is an error from
 	// encoding/json up to Go 1.26; on Go 1.27 it would not stop (see cycleguard.CheckEncode).
-	if err := cycleguard.CheckEncode(v); err != nil {
+	mayCall, err := cycleguard.CheckRecoveringEncode(v)
+	if err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if _, err := recovering(func(v interface{}) ([]byte, error) { return nil, enc.Encode(v) }, v); err != nil {
+	if _, err := recovering(func(v interface{}) ([]byte, error) { return nil, enc.Encode(v) }, v, mayCall); err != nil {
 		return nil, err
 	}
 	return positiveZero(unescapeLineSeparators(bytes.TrimRight(buf.Bytes(), "\n"))), nil

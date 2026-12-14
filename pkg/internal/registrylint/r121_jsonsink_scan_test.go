@@ -315,7 +315,7 @@ func (s *r121Scanner) pkg(c *r121Checked) []r121Ref {
 				if call, ok := n.(*ast.CallExpr); ok {
 					if fn := r121Func(c, call.Fun); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == r121Mod+"pkg/internal/cycleguard" {
 						switch fn.Name() {
-						case "CheckEncode", "FindJSONLoop", "CheckDecode", "Check":
+						case "CheckEncode", "CheckRecoveringEncode", "FindJSONLoop", "CheckDecode", "Check":
 							doors = append(doors, call.Pos())
 						}
 					}
