@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -39,7 +40,8 @@ var guardLaunchSites = map[guardLaunchKey]int{
 }
 
 func TestGuardLaunchRegistry(t *testing.T) {
-	root := rlRepo(t).root
+	repo := rlRepo(t)
+	root := repo.root
 	fset := token.NewFileSet()
 	got := map[guardLaunchKey]int{}
 	for _, top := range []string{"pkg", "cmd"} {
@@ -72,6 +74,7 @@ func TestGuardLaunchRegistry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	scanGuardPromotions(repo, got)
 	for _, problem := range guardLaunchProblems(got, guardLaunchSites) {
 		t.Error(problem)
 	}
@@ -106,6 +109,7 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 		site := file + ":<package-level>"
 		scope := ast.Node(decl)
 		adapter := false
+		allowed := map[ast.Node]bool{}
 		if fn, ok := decl.(*ast.FuncDecl); ok {
 			site = file + ":" + fn.Name.Name
 			if fn.Recv != nil {
@@ -119,11 +123,18 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 				continue
 			}
 			scope = fn.Body
+			if site == guardSiteFile+":guardedWriteTextFile" {
+				for _, stmt := range fn.Body.List {
+					if site := unprotectedGuardWrite(stmt); site != nil {
+						allowed[site] = true
+					}
+				}
+			}
 		}
 		// Track permitted selector/identifier nodes by identity. Taking a
 		// method or function value is therefore visible even through aliases.
-		allowed := map[ast.Node]bool{}
-		protected := adapter || site == guardDispatchSite || site == guardRunSite || guardLaunchSites[guardLaunchKey{site, "prepared"}] != 0
+		protected := adapter || site == guardDispatchSite || site == guardRunSite ||
+			site == guardSiteFile+":GuardedWriteTextFile" || guardLaunchSites[guardLaunchKey{site, "prepared"}] != 0
 		hit := func(kind string) { got[guardLaunchKey{site, kind}]++ }
 		ast.Inspect(scope, func(node ast.Node) bool {
 			switch x := node.(type) {
@@ -183,7 +194,7 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 					hit("direct capability bypass")
 				case x.Sel.Name == "Run" && guardLaunchQualifier(x, imports) == guardLaunchImport:
 					hit("dispatch value")
-				case protected && (x.Sel.Name == "Run" || x.Sel.Name == "Spawn" || x.Sel.Name == "WriteTextFile") &&
+				case protected && (ordinaryGuardMethod(x.Sel.Name)) &&
 					guardLaunchQualifier(x, imports) != "github.com/digitallysavvy/go-ai/pkg/internal/procgroup":
 					hit("ordinary sandbox bypass")
 				}
@@ -205,6 +216,75 @@ func scanGuardLaunch(file string, parsed *ast.File, got map[guardLaunchKey]int) 
 			return true
 		})
 	}
+}
+
+// A wrapper must opt in directly so that its ordinary method overrides
+// cannot silently coexist with an inherited guard capability.
+func scanGuardPromotions(repo *rlModule, got map[guardLaunchKey]int) {
+	for _, ty := range repo.types {
+		if ty.kind != "struct" || len(ty.embeds) == 0 || ty.methods["RunGuardCommand"] {
+			continue
+		}
+		_, promoted := repo.methodSet(ty)
+		if promoted["RunGuardCommand"] {
+			got[guardLaunchKey{ty.file + ":" + ty.name, "promoted adapter"}]++
+		}
+	}
+}
+
+func ordinaryGuardMethod(name string) bool {
+	switch name {
+	case "Run", "Spawn", "WriteTextFile", "WriteBinaryFile", "WriteFile":
+		return true
+	}
+	return false
+}
+
+// Only the direct text write returned by the top-level empty-protection
+// branch is ordinary. Its condition and sole statement are both checked.
+func unprotectedGuardWrite(stmt ast.Stmt) *ast.SelectorExpr {
+	branch, ok := stmt.(*ast.IfStmt)
+	if !ok || branch.Init != nil || branch.Else != nil || len(branch.Body.List) != 1 {
+		return nil
+	}
+	cond, ok := ast.Unparen(branch.Cond).(*ast.BinaryExpr)
+	if !ok || cond.Op != token.EQL {
+		return nil
+	}
+	zero, ok := ast.Unparen(cond.Y).(*ast.BasicLit)
+	if !ok || zero.Kind != token.INT || zero.Value != "0" {
+		return nil
+	}
+	length, ok := ast.Unparen(cond.X).(*ast.CallExpr)
+	if !ok || len(length.Args) != 1 || length.Ellipsis.IsValid() {
+		return nil
+	}
+	name, ok := ast.Unparen(length.Fun).(*ast.Ident)
+	if !ok || name.Name != "len" || !guardOptionField(length.Args[0], "WriteProtectedPaths") {
+		return nil
+	}
+	ret, ok := branch.Body.List[0].(*ast.ReturnStmt)
+	if !ok || len(ret.Results) != 1 {
+		return nil
+	}
+	call, ok := ast.Unparen(ret.Results[0]).(*ast.CallExpr)
+	if !ok {
+		return nil
+	}
+	method, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok || method.Sel.Name != "WriteTextFile" || !guardOptionField(method.X, "Sandbox") {
+		return nil
+	}
+	return method
+}
+
+func guardOptionField(expr ast.Expr, field string) bool {
+	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != field {
+		return false
+	}
+	id, ok := ast.Unparen(sel.X).(*ast.Ident)
+	return ok && id.Name == "opts"
 }
 
 func guardLegacyCall(fn *ast.SelectorExpr, call *ast.CallExpr) bool {
@@ -290,5 +370,80 @@ func TestGuardLaunchRegistryRequiresEachPath(t *testing.T) {
 		if len(problems) != 1 || !strings.Contains(problems[0], missing.site) {
 			t.Errorf("missing %v: got problems %v", missing, problems)
 		}
+	}
+}
+
+func TestGuardLaunchRegistryEmptyProtectionWrite(t *testing.T) {
+	const call = "return opts.Sandbox.WriteTextFile(ctx, options)"
+	for _, tc := range []struct {
+		name, body string
+		bypasses   int
+	}{
+		{"empty", "if len(opts.WriteProtectedPaths) == 0 { " + call + " }", 0},
+		{"nonempty", "if len(opts.WriteProtectedPaths) != 0 { " + call + " }", 1},
+		{"alternate condition", "if len(opts.WriteProtectedPaths) == 0 || approved { " + call + " }", 1},
+		{"else", "if len(opts.WriteProtectedPaths) == 0 {} else { " + call + " }", 1},
+		{"both branches", "if len(opts.WriteProtectedPaths) == 0 { " + call + " } else { " + call + " }", 2},
+		{"mutated options", "if len(opts.WriteProtectedPaths) == 0 { opts = other; " + call + " }", 1},
+		{"wrong receiver", "if len(opts.WriteProtectedPaths) == 0 { return other.WriteTextFile(ctx, options) }", 1},
+		{"function value", "write := opts.Sandbox.WriteTextFile; if len(opts.WriteProtectedPaths) == 0 { return write(ctx, options) }", 1},
+		{"binary fallback", "return opts.Sandbox.WriteBinaryFile(ctx, options)", 1},
+		{"write fallback", "return opts.Sandbox.WriteFile(ctx, options)", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package p; func guardedWriteTextFile() error { " + tc.body + " }"
+			parsed, err := parser.ParseFile(token.NewFileSet(), guardSiteFile, src, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[guardLaunchKey]int{}
+			scanGuardLaunch(guardSiteFile, parsed, got)
+			if n := got[guardLaunchKey{guardSiteFile + ":guardedWriteTextFile", "ordinary sandbox bypass"}]; n != tc.bypasses {
+				t.Errorf("ordinary bypasses = %d, want %d", n, tc.bypasses)
+			}
+		})
+	}
+}
+
+func TestGuardLaunchRegistryPromotedAdapter(t *testing.T) {
+	root := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod": "module fixture",
+		"pkg/adapter/session.go": `package adapter
+type Session struct{}
+func (*Session) Run() {}
+func (*Session) RunGuardCommand() {}
+`,
+		"pkg/wrapper/session.go": `package wrapper
+import base "fixture/pkg/adapter"
+type Gated struct { *base.Session }
+func (*Gated) Run() {}
+
+type Explicit struct { *base.Session }
+func (*Explicit) Run() {}
+func (*Explicit) RunGuardCommand() {}
+
+type Uncapable struct{}
+func (*Uncapable) Run() {}
+type Ordinary struct { *Uncapable }
+func (*Ordinary) Run() {}
+`,
+	} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	module, err := rlScan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[guardLaunchKey]int{}
+	scanGuardPromotions(module, got)
+	if len(got) != 1 || got[guardLaunchKey{"pkg/wrapper/session.go:Gated", "promoted adapter"}] != 1 {
+		t.Errorf("promoted adapters = %v, want only Gated", got)
 	}
 }
