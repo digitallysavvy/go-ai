@@ -418,6 +418,10 @@ func TestR91integTypedProviderOptionLiteralsRepoWide(t *testing.T) {
 	for _, f := range failures {
 		t.Error(f)
 	}
+}
+
+func TestR91integOpenAIResponsesFloat32Logprobs(t *testing.T) {
+	prompt := types.Prompt{Messages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "hi"}}}}}
 
 	// 968673e6c4 drops the original top_logprobs:2 and logprobs include for
 	// GPT-5 with reasoning active. The same float32 option still applies on GPT-4o.
@@ -436,13 +440,16 @@ func TestR91integTypedProviderOptionLiteralsRepoWide(t *testing.T) {
 			body:  `{"model":"gpt-4o","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}],"include":["message.output_text.logprobs"],"top_logprobs":2}`,
 		},
 	} {
-		t.Run("openai responses float32/"+tt.model, func(t *testing.T) {
+		t.Run(tt.model, func(t *testing.T) {
 			var bodies []string
 			client := &http.Client{Transport: roundTripFn(func(req *http.Request) (*http.Response, error) {
-				defer req.Body.Close()
 				body, err := io.ReadAll(req.Body)
+				closeErr := req.Body.Close()
 				if err != nil {
 					return nil, err
+				}
+				if closeErr != nil {
+					return nil, closeErr
 				}
 				bodies = append(bodies, string(body))
 				return &http.Response{
@@ -451,7 +458,11 @@ func TestR91integTypedProviderOptionLiteralsRepoWide(t *testing.T) {
 					Body:       io.NopCloser(strings.NewReader(`{"id":"resp_1","created_at":1,"model":"` + tt.model + `","output":[]}`)),
 				}, nil
 			})}
-			model, err := openai.New(openai.Config{APIKey: "k", BaseURL: base, HTTPClient: client}).ResponsesModel(tt.model)
+			model, err := openai.New(openai.Config{
+				APIKey:     r114integFakeSecret("sk-", "FAKEr91responses"),
+				BaseURL:    "https://example.invalid",
+				HTTPClient: client,
+			}).ResponsesModel(tt.model)
 			if err != nil {
 				t.Fatal(err)
 			}
