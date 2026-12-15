@@ -848,12 +848,8 @@ func TestCredentialBrokering(t *testing.T) {
 	})
 }
 
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > maps an HTTPS base URL to a request transformation
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > omits a root path matcher
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > preserves the protocol-independent host and path match
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > does not include the base URL port in the domain matcher
 func TestCreateCredentialRequestTransformation(t *testing.T) {
-	mk := func(u string, match, transform map[string]string) string {
+	mk := func(t *testing.T, u string, match, transform map[string]string) string {
 		rt, err := CreateCredentialRequestTransformation(CreateCredentialRequestTransformationOptions{MatchURL: u, MatchHeaders: match, TransformHeaders: transform})
 		if err != nil {
 			t.Fatal(err)
@@ -864,17 +860,37 @@ func TestCreateCredentialRequestTransformation(t *testing.T) {
 	auth := map[string]string{"Authorization": "Bearer sandbox-secret"}
 	real := map[string]string{"Authorization": "Bearer real-secret"}
 	want := `{"match":{"host":"api.example.com","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"Authorization"},"value":{"exact":"Bearer sandbox-secret"}}]},"transform":{"headers":{"Authorization":"Bearer real-secret"}}}`
-	for _, u := range []string{"https://api.example.com/v1", "http://api.example.com/v1", "https://api.example.com:8443/v1"} {
-		if got := mk(u, auth, real); got != want {
-			t.Errorf("%s => %s", u, got)
+	rows := []struct {
+		name             string
+		url              string
+		match, transform map[string]string
+		want             string
+	}{
+		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > maps an HTTPS base URL to a request transformation
+		{"maps an HTTPS base URL to a request transformation", "https://api.example.com/v1", auth, real, want},
+		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > omits a root path matcher
+		{"omits a root path matcher", "https://api.example.com/", map[string]string{"x-api-key": "sandbox-secret"}, map[string]string{"x-api-key": "real-secret"},
+			`{"match":{"host":"api.example.com","headers":[{"key":{"exact":"x-api-key"},"value":{"exact":"sandbox-secret"}}]},"transform":{"headers":{"x-api-key":"real-secret"}}}`},
+		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > preserves the protocol-independent host and path match
+		{"preserves the protocol-independent host and path match", "http://api.example.com/v1", auth, real, want},
+		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > does not include the base URL port in the domain matcher
+		{"does not include the base URL port in the domain matcher", "https://api.example.com:8443/v1", auth, real, want},
+		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > matches explicit sandbox headers exactly
+		{"matches explicit sandbox headers exactly", "https://api.example.com/v1", map[string]string{"Authorization": "Bearer aisdkhc_placeholder"}, real,
+			`{"match":{"host":"api.example.com","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"Authorization"},"value":{"exact":"Bearer aisdkhc_placeholder"}}]},"transform":{"headers":{"Authorization":"Bearer real-secret"}}}`},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			if got := mk(t, r.url, r.match, r.transform); got != r.want {
+				t.Fatalf("%s => %s", r.url, got)
+			}
+		})
+	}
+	t.Run("invalid URL errors (Go-only)", func(t *testing.T) {
+		if _, err := CreateCredentialRequestTransformation(CreateCredentialRequestTransformationOptions{MatchURL: "not a url"}); err == nil {
+			t.Fatal("invalid URL must error")
 		}
-	}
-	if got := mk("https://api.example.com/", map[string]string{"x-api-key": "sandbox-secret"}, map[string]string{"x-api-key": "real-secret"}); got != `{"match":{"host":"api.example.com","headers":[{"key":{"exact":"x-api-key"},"value":{"exact":"sandbox-secret"}}]},"transform":{"headers":{"x-api-key":"real-secret"}}}` {
-		t.Fatal(got)
-	}
-	if _, err := CreateCredentialRequestTransformation(CreateCredentialRequestTransformationOptions{MatchURL: "not a url"}); err == nil {
-		t.Fatal("invalid URL must error")
-	}
+	})
 }
 
 // TS: packages/harness/src/utils/oauth-access-token.test.ts :: isAccessTokenExpiringSoon > uses an inclusive five minute refresh window
