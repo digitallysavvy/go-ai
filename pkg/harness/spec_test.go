@@ -261,6 +261,9 @@ func TestBuiltinTools(t *testing.T) {
 	CommonTool(BuiltinToolEdit, CommonToolOptions{NativeName: "Edit", InputSchema: map[string]any{"properties": map[string]any{"file_path": map[string]any{}}}})
 }
 
+// TS: packages/harness/src/v1/harness-v1-questions-tool.test.ts :: askUserQuestions schemas > accepts the canonical question input
+// TS: packages/harness/src/v1/harness-v1-questions-tool.test.ts :: askUserQuestions schemas > requires the partial answer capability
+// TS: packages/harness/src/v1/harness-v1-questions-tool.test.ts :: askUserQuestions schemas > accepts $action output
 func TestQuestionsTool(t *testing.T) {
 	canonicalInput := `{"allowPartialAnswers":true,"questions":[{"id":"framework","question":"Which framework?","header":"Framework","options":[{"id":"react","label":"React","description":"Use React.","preview":"<App />"}],"allowMultiple":false,"allowFreeForm":{"secret":true}}]}`
 	in, err := ParseQuestionsToolInput([]byte(canonicalInput))
@@ -308,6 +311,8 @@ func TestQuestionsTool(t *testing.T) {
 	}
 }
 
+// Go idiom: a nested authentication object is rejected when the setting is decoded (there is no separate predicate that throws); the error text is the TS message.
+// TS: packages/harness/src/utils/authentication-environment.test.ts :: isHarnessAuthenticationEnvironment > rejects nested authentication objects
 func TestAuthenticationJSON(t *testing.T) {
 	var a Authentication
 	if err := json.Unmarshal([]byte(`"ai-gateway"`), &a); err != nil || a.Mode != AuthModeAIGateway || a.IsEnvironment() {
