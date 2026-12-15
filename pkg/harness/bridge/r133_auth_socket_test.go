@@ -14,7 +14,10 @@ import (
 	"golang.org/x/net/websocket"
 )
 
-// Socket-level port of bridge-auth.test.ts `authenticateBridgeConnection`.
+// Socket-level test of the in-process bridge double (bridgetest.Server), written
+// from bridge-auth.test.ts `authenticateBridgeConnection`. It tests the DOUBLE,
+// not product code (Go ships no bridge server), so it carries no TS directive;
+// the product decision is TestR91baseVerifyBridgeAuthProof.
 // TS drives a fake socket against authenticateBridgeConnection; Go's bridge
 // side of that handshake is bridgetest.Server.authenticate (the in-process
 // bridge used across the package), driven here over a real local socket.
@@ -100,7 +103,6 @@ func TestR133AuthenticateBridgeConnectionSocket(t *testing.T) {
 		return r91proof(t, k, challengeFrame)
 	}
 
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > accepts a valid proof for the current challenge
 	t.Run("accepts a valid proof for the current challenge", func(t *testing.T) {
 		srv := newSrv(t, 0)
 		c := dialAuthClient(t, srv)
@@ -111,7 +113,6 @@ func TestR133AuthenticateBridgeConnectionSocket(t *testing.T) {
 		c.wantAccepted(t, srv)
 	})
 
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > sends a fresh challenge for every connection
 	t.Run("sends a fresh challenge for every connection", func(t *testing.T) {
 		srv := newSrv(t, 0)
 		first, second := dialAuthClient(t, srv).challenge(t), dialAuthClient(t, srv).challenge(t)
@@ -120,7 +121,6 @@ func TestR133AuthenticateBridgeConnectionSocket(t *testing.T) {
 		}
 	})
 
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects a proof replayed from another challenge
 	t.Run("rejects a proof replayed from another challenge", func(t *testing.T) {
 		srv := newSrv(t, 0)
 		first, second := dialAuthClient(t, srv), dialAuthClient(t, srv)
@@ -132,7 +132,6 @@ func TestR133AuthenticateBridgeConnectionSocket(t *testing.T) {
 		second.wantRejected(t, srv)
 	})
 
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects a proof signed by another key
 	t.Run("rejects a proof signed by another key", func(t *testing.T) {
 		srv := newSrv(t, 0)
 		c := dialAuthClient(t, srv)
@@ -147,15 +146,12 @@ func TestR133AuthenticateBridgeConnectionSocket(t *testing.T) {
 		name string
 		send func(c *authClient, valid string) error
 	}{
-		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
 		{"binary frames", func(c *authClient, valid string) error {
 			return websocket.Message.Send(c.ws, []byte(valid))
 		}},
-		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
 		{"oversized frames", func(c *authClient, _ string) error {
 			return websocket.Message.Send(c.ws, strings.Repeat("a", 1025))
 		}},
-		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
 		{"commands", func(c *authClient, _ string) error {
 			return websocket.Message.Send(c.ws, `{"type":"start"}`)
 		}},
@@ -171,7 +167,6 @@ func TestR133AuthenticateBridgeConnectionSocket(t *testing.T) {
 		})
 	}
 
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > terminates connections that do not authenticate in time
 	t.Run("terminates connections that do not authenticate in time", func(t *testing.T) {
 		srv := newSrv(t, 100*time.Millisecond)
 		c := dialAuthClient(t, srv)

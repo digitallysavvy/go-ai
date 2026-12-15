@@ -167,9 +167,12 @@ func TestR91baseBridgeAuthProtocol(t *testing.T) {
 	})
 }
 
-// The pure accept/reject decision, bridge.VerifyBridgeAuthProof. The TS
-// authenticateBridgeConnection cases (close code 1008, onAuthenticated, the
-// timeout) are ported at socket level in r133_auth_socket_test.go.
+// The bridge-side accept/reject decision, bridge.VerifyBridgeAuthProof, the
+// only product counterpart of TS authenticateBridgeConnection (Go ships no
+// bridge server: the bridge runs the upstream JS in the sandbox). The TS
+// assertions about the socket (close code 1008, onAuthenticated, the timeout)
+// are not made here; they belong to the server, which Go only has as the
+// bridgetest double (r133_auth_socket_test.go).
 func TestR91baseVerifyBridgeAuthProof(t *testing.T) {
 	kp := bridge.CreateBridgeAuthKeyPair()
 	pub := r91publicKey(t, kp)
@@ -177,11 +180,13 @@ func TestR91baseVerifyBridgeAuthProof(t *testing.T) {
 	proofFor := func(k bridge.BridgeAuthKeyPair, challenge string) []byte {
 		return []byte(r91proof(t, k, bridge.SerializeBridgeAuthChallengeFrame(challenge)))
 	}
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > accepts a valid proof for the current challenge
 	t.Run("accepts a valid proof for the current challenge", func(t *testing.T) {
 		if !bridge.VerifyBridgeAuthProof(pub, first, proofFor(kp, first), false) {
 			t.Fatal("valid proof rejected")
 		}
 	})
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > sends a fresh challenge for every connection
 	t.Run("sends a fresh challenge for every connection", func(t *testing.T) {
 		if first == second || !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(first) {
 			t.Fatalf("challenges %q %q", first, second)
@@ -190,31 +195,37 @@ func TestR91baseVerifyBridgeAuthProof(t *testing.T) {
 			t.Fatalf("challenge frame %s", f)
 		}
 	})
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects a proof replayed from another challenge
 	t.Run("rejects a proof replayed from another challenge", func(t *testing.T) {
 		if bridge.VerifyBridgeAuthProof(pub, second, proofFor(kp, first), false) {
 			t.Fatal("accepted")
 		}
 	})
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects a proof signed by another key
 	t.Run("rejects a proof signed by another key", func(t *testing.T) {
 		if bridge.VerifyBridgeAuthProof(pub, first, proofFor(bridge.CreateBridgeAuthKeyPair(), first), false) {
 			t.Fatal("accepted")
 		}
 	})
-	t.Run("rejects binary frames, oversized frames and commands", func(t *testing.T) {
-		proof := proofFor(kp, first)
-		for name, tc := range map[string]struct {
-			frame  []byte
-			binary bool
-		}{
-			"binary frames":    {proof, true},
-			"oversized frames": {[]byte(strings.Repeat("a", 1025)), false},
-			"commands":         {[]byte(`{"type":"start"}`), false},
-		} {
+	proof := proofFor(kp, first)
+	for _, tc := range []struct {
+		name   string
+		frame  []byte
+		binary bool
+	}{
+		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
+		{"binary frames", proof, true},
+		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
+		{"oversized frames", []byte(strings.Repeat("a", 1025)), false},
+		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
+		{"commands", []byte(`{"type":"start"}`), false},
+	} {
+		t.Run("rejects "+tc.name, func(t *testing.T) {
 			if bridge.VerifyBridgeAuthProof(pub, first, tc.frame, tc.binary) {
-				t.Fatalf("%s: accepted", name)
+				t.Fatal("accepted")
 			}
-		}
-	})
+		})
+	}
 	t.Run("short and padded signatures are rejected (Go-only)", func(t *testing.T) {
 		sig85 := `{"type":"bridge-auth-proof","signature":"` + strings.Repeat("A", 85) + `"}`
 		for name, frame := range map[string][]byte{
