@@ -436,6 +436,10 @@ func TestVertexAnthropicReportsImageInputSupportForVertexModelIDs(t *testing.T) 
 	}
 }
 
+// TS: packages/google-vertex/src/anthropic/google-vertex-anthropic-provider.test.ts :: google-vertex-anthropic-provider > should not support URL sources to force base64 conversion
+//
+// Cited: matches the TS assertions that the model exposes supportedUrls (the
+// SupportedURLs method) and that it returns an empty map.
 // Ports the "supportedUrls returns empty object to force base64 conversion"
 // assertion in google-vertex-anthropic-provider.test.ts (ai@7.0.113):
 // Vertex-Anthropic never passes image/PDF URLs through directly.
