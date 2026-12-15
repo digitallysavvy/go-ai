@@ -174,10 +174,12 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	// unconditionally, never null, even when tool calls are present and no
 	// text was generated.
 	toOpenAIMessagesOpts := prompt.ToOpenAIMessagesOptions{AssistantToolCallContentMode: prompt.AssistantToolCallContentText, ReasoningKey: "reasoning", FileParts: prompt.FilePartsGroq}
+	var messageWarnings []types.Warning
 	if opts.Prompt.IsMessages() {
-		body["messages"] = prompt.ToOpenAIMessages(opts.Prompt.Messages, toOpenAIMessagesOpts)
+		// A conversion error was already returned by ValidateOpenAIFileParts.
+		body["messages"], messageWarnings, _ = prompt.ToOpenAIMessagesWithWarnings(opts.Prompt.Messages, toOpenAIMessagesOpts)
 	} else if opts.Prompt.IsSimple() {
-		body["messages"] = prompt.ToOpenAIMessages(prompt.SimpleTextToMessages(opts.Prompt.Text), toOpenAIMessagesOpts)
+		body["messages"], messageWarnings, _ = prompt.ToOpenAIMessagesWithWarnings(prompt.SimpleTextToMessages(opts.Prompt.Text), toOpenAIMessagesOpts)
 	}
 	if opts.Prompt.System != "" {
 		messages, _ := body["messages"].([]map[string]interface{})
@@ -311,7 +313,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		body["reasoning_format"] = reasoningFormat
 	}
 	// TS: warnings: [...warnings, ...toolWarnings].
-	return body, append(warnings, toolPrepWarnings...)
+	return body, append(append(messageWarnings, warnings...), toolPrepWarnings...)
 }
 
 // jsonResponseToolName returns the name of the synthetic JSON response tool

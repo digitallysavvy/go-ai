@@ -580,7 +580,12 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		warnings = append(warnings, messageWarnings...)
 		body["messages"] = converted
 	} else if opts.Prompt.IsSimple() {
-		body["messages"] = prompt.ToOpenAIMessages(prompt.SimpleTextToMessages(opts.Prompt.Text), toOpenAIMessagesOpts)
+		converted, messageWarnings, convErr := prompt.ToOpenAIMessagesWithWarnings(prompt.SimpleTextToMessages(opts.Prompt.Text), toOpenAIMessagesOpts)
+		if convErr != nil {
+			return nil, nil, convErr
+		}
+		warnings = append(warnings, messageWarnings...)
+		body["messages"] = converted
 	}
 
 	// Add system message if present.
