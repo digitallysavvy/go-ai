@@ -70,11 +70,11 @@ func TestTSHarnessAgentAllowsQuestionToolNameWithoutHarnessQuestionTool(t *testi
 	}
 }
 
-// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > passes the configured model to each turn
-// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > passes an undefined model to a turn when no model is configured
 func TestTSHarnessAgentPassesModelToEachTurn(t *testing.T) {
 	for _, tc := range []struct{ name, model string }{
+		// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > passes the configured model to each turn
 		{"passes the configured model to each turn", "harness-specific-model"},
+		// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > passes an undefined model to a turn when no model is configured
 		{"passes an undefined model to a turn when no model is configured", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -945,10 +945,29 @@ func TestTSHarnessAgentKeepsTurnUnfinishedWhenSuspensionClosesStreamMidStep(t *t
 	}
 }
 
+// tsHAAbortedStream streams one turn whose signal is already aborted and
+// returns the part types of the result's full stream.
+func tsHAAbortedStream(t *testing.T, a *Agent, session *AgentSession) []string {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the signal is already aborted when the turn starts
+	aborted, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "abort", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types_ []string
+	for {
+		c, err := aborted.FullStream().Next()
+		if err != nil {
+			break
+		}
+		types_ = append(types_, string(c.Type))
+	}
+	return types_
+}
+
 // TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > settles an aborted turn with an abort part and releases the session for the next turn
-// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > does not log a bridge error to stderr for a turn the caller aborted
-func TestTSHarnessAgentAbortedTurnSettlesAndIsNotLogged(t *testing.T) {
-	logs := captureTurnLogs(t)
+func TestTSHarnessAgentAbortedTurnSettlesAndReleasesSession(t *testing.T) {
 	var mu sync.Mutex
 	turn := 0
 	mock := newMockHarness(mockHarnessOptions{
@@ -971,20 +990,7 @@ func TestTSHarnessAgentAbortedTurnSettlesAndIsNotLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = session.Destroy(context.Background()) }()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // the signal is already aborted when the turn starts
-	aborted, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "abort", HarnessSession: session}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var types_ []string
-	for {
-		c, err := aborted.FullStream().Next()
-		if err != nil {
-			break
-		}
-		types_ = append(types_, string(c.Type))
-	}
+	types_ := tsHAAbortedStream(t, a, session)
 	sawAbort, sawError := false, false
 	for _, ty := range types_ {
 		sawAbort = sawAbort || ty == "abort"
@@ -996,13 +1002,34 @@ func TestTSHarnessAgentAbortedTurnSettlesAndIsNotLogged(t *testing.T) {
 	if session.HasUnfinishedTurn() {
 		t.Fatal("session still has an unfinished turn")
 	}
+	if _, err := a.Generate(context.Background(), agent.AgentGenerateOptions{Prompt: "recover", HarnessSession: session}); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > does not log a bridge error to stderr for a turn the caller aborted
+// Go idiom: the turn log capture (captureTurnLogs) replaces spying on process.stderr.
+func TestTSHarnessAgentAbortedTurnIsNotLogged(t *testing.T) {
+	logs := captureTurnLogs(t)
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&ErrorPart{Error: "AbortError: This operation was aborted"}}
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	_ = tsHAAbortedStream(t, a, session)
 	for _, l := range logs() {
 		if strings.Contains(l, "harness stream error") {
 			t.Fatalf("aborted turn logged %q", l)
 		}
-	}
-	if _, err := a.Generate(context.Background(), agent.AgentGenerateOptions{Prompt: "recover", HarnessSession: session}); err != nil {
-		t.Fatalf("recover: %v", err)
 	}
 }
 
@@ -1547,17 +1574,51 @@ func TestTSHarnessAgentSessionDetachFailureKeepsLocalHandleActive(t *testing.T) 
 }
 
 // TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.stop() saves state and stops the sandbox
-// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.stop() does not stop a caller-owned sandbox
-// Go: only the caller-owned branch is observable with testSandbox (it has no
-// stop/destroy); the adapter-session counts are asserted for both.
-func TestTSHarnessAgentSessionStopSavesStateWithoutStoppingCallerOwnedSandbox(t *testing.T) {
-	_, session, ls, state := tsHALifecycle(t)
-	got, err := session.Stop(context.Background())
+// The sandbox is created by the agent's provider, so the agent owns it.
+// Go: mockNetworkSandbox aliases Destroy to Stop, so "destroy not called" is
+// asserted as exactly one stop in total (a Stop plus a Destroy would count 2).
+func TestTSHarnessAgentSessionStopSavesStateAndStopsSandbox(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
+	state, err := NewResumeSessionState("mock", map[string]any{"value": "saved"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := &tsHALifecycleSession{mockSession: mock.session.(*mockSession), detachState: state, stopState: state}
+	adapter := mock.harness.(*mockHarnessAdapter)
+	adapter.session = ls
+	net := tsHANewNet()
+	a, err := NewAgent(AgentSettings{Harness: adapter, Sandbox: &tsHAResumeProvider{session: net}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := session.Stop(ctx)
 	if err != nil || !reflect.DeepEqual(got, state) {
 		t.Fatalf("Stop = %+v, %v; want %+v", got, err, state)
 	}
-	if ls.detaches != 0 || ls.stops != 1 || ls.destroys != 0 {
-		t.Fatalf("detaches=%d stops=%d destroys=%d, want 0/1/0", ls.detaches, ls.stops, ls.destroys)
+	net.mu.Lock()
+	defer net.mu.Unlock()
+	if ls.detaches != 0 || ls.stops != 1 || ls.destroys != 0 || net.stops != 1 {
+		t.Fatalf("doDetach=%d doStop=%d doDestroy=%d sandboxStop=%d, want 0/1/0/1", ls.detaches, ls.stops, ls.destroys, net.stops)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.stop() does not stop a caller-owned sandbox
+// Go: the caller-owned sandbox here (testSandbox) has no stop/destroy to
+// count, so only doStop is asserted; "sandboxStop/sandboxDestroy not called"
+// is therefore NOT asserted by this test (the owned-sandbox test above shows
+// the stop path that the caller-owned path skips).
+func TestTSHarnessAgentSessionStopDoesNotStopCallerOwnedSandbox(t *testing.T) {
+	_, session, ls, _ := tsHALifecycle(t)
+	if _, err := session.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if ls.stops != 1 {
+		t.Fatalf("doStop = %d, want 1", ls.stops)
 	}
 }
 
@@ -1842,8 +1903,6 @@ func TestTSHarnessAgentDefaultsToEmptyRuntimeContextWhenPrepareCallClearsIt(t *t
 	}
 }
 
-// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > preserves prepared runtime context during an in-memory continuation
-// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > uses $name after recreating a suspended turn without serializing runtime context
 func TestTSHarnessAgentPreparedRuntimeContextAcrossContinuation(t *testing.T) {
 	prepared := map[string]interface{}{"requestId": "prepared"}
 	setup := func(t *testing.T) (*Agent, *int, *mockHarnessResult) {
@@ -1868,6 +1927,7 @@ func TestTSHarnessAgentPreparedRuntimeContextAcrossContinuation(t *testing.T) {
 		return a, &calls, mock
 	}
 	ctx := context.Background()
+	// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > preserves prepared runtime context during an in-memory continuation
 	t.Run("in-memory continuation", func(t *testing.T) {
 		a, calls, _ := setup(t)
 		session, first := tsHAGenerate(t, a, CreateSessionOptions{}, "go")
@@ -1884,7 +1944,12 @@ func TestTSHarnessAgentPreparedRuntimeContextAcrossContinuation(t *testing.T) {
 		name   string
 		rebind bool
 		want   string
-	}{{"rebound context", true, "prepared"}, {"constructor fallback", false, "default"}} {
+	}{
+		// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > uses $name after recreating a suspended turn without serializing runtime context
+		{"rebound context", true, "prepared"},
+		// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > uses $name after recreating a suspended turn without serializing runtime context
+		{"constructor fallback", false, "default"},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, calls, _ := setup(t)
 			sandbox := testSandbox()
