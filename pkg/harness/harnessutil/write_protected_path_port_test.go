@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -265,7 +266,8 @@ func tsWPPCheck(t *testing.T, workDir string, paths, entries []string) bool {
 
 // Go idiom: like TS, the case-variant tests depend on the filesystem under the
 // temp directory; TS skips them when the filesystem is not case-insensitive
-// (and the sibling test when it is), so does this.
+// (and the sibling test when it is). Here the skip is by GOOS and a filesystem
+// probe ends the test early (logged) otherwise.
 // TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > compares existing case variants using filesystem identity
 func TestTSIsSandboxWriteProtectedPathComparesExistingCaseVariantsByIdentity(t *testing.T) {
 	workDir := t.TempDir()
@@ -274,8 +276,12 @@ func TestTSIsSandboxWriteProtectedPathComparesExistingCaseVariantsByIdentity(t *
 	exact, err := os.Stat(filepath.Join(workDir, ".github/mcp.json"))
 	porttoolsMust(t, err)
 	variant, err := os.Stat(filepath.Join(workDir, ".GITHUB/MCP.JSON"))
+	if runtime.GOOS == "linux" {
+		t.Skip("case-sensitive filesystem")
+	}
 	if err != nil || !os.SameFile(exact, variant) {
-		t.Skip("the temp filesystem is case-sensitive; TS skips this case there too")
+		t.Log("the temp filesystem is case-sensitive; TS skips this case there too")
+		return
 	}
 	for _, tc := range []struct{ paths, entries []string }{
 		{[]string{".GITHUB/MCP.JSON"}, []string{".github/mcp.json"}},
@@ -301,8 +307,12 @@ func TestTSIsSandboxWriteProtectedPathComparesExistingCaseVariantsByIdentity(t *
 func TestTSIsSandboxWriteProtectedPathDistinguishesCaseVariantsOnCaseSensitiveFS(t *testing.T) {
 	workDir := t.TempDir()
 	porttoolsMust(t, os.Mkdir(filepath.Join(workDir, ".github"), 0o755))
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		t.Skip("case-insensitive filesystem")
+	}
 	if _, err := os.Stat(filepath.Join(workDir, ".GITHUB")); err == nil {
-		t.Skip("the temp filesystem is case-insensitive; TS skips this case there too")
+		t.Log("the temp filesystem is case-insensitive; TS skips this case there too")
+		return
 	}
 	porttoolsMust(t, os.Mkdir(filepath.Join(workDir, ".GITHUB"), 0o755))
 	porttoolsWrite(t, workDir, ".github/mcp.json", "{}")
