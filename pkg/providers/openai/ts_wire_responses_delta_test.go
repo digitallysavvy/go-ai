@@ -34,40 +34,51 @@ func loadOpenAIResponsesWirePin(t *testing.T, file string) []tsfixture.WireTest 
 	return tsfixture.LoadWire(t, file)
 }
 
-func prepareOpenAIResponsesWire(t *testing.T, suite tsfixture.WireSuite) tsfixture.WireSuite {
+// openAIResponsesWirePrep applies the two approved request deltas to the
+// responses recording while it is replayed (PrepareTest and Language are
+// fields of the suite literal in TestTSWire).
+type openAIResponsesWirePrep struct {
+	t        *testing.T
+	deltas   map[string]responsesWireExpectation
+	title    string
+	wantBody map[string]interface{}
+}
+
+func newOpenAIResponsesWirePrep(t *testing.T) *openAIResponsesWirePrep {
 	t.Helper()
 	// Validate both approved cases even when -run selects a single replay.
 	deltas, err := openAIResponsesWireDelta(loadOpenAIResponsesWirePin(t, openAIResponsesWirePath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var title string
-	var wantBody map[string]interface{}
-	suite.PrepareTest = func(w *tsfixture.WireTest) {
-		// RunWire invokes PrepareTest before each synchronous replay.
-		title, wantBody = "", nil
-		if delta, ok := deltas[w.Test]; ok {
-			if !reflect.DeepEqual(*w, delta.original) {
-				t.Errorf("%s: replayed wire record differs from the validated pin", w.Test)
-				return
-			}
-			title, wantBody = w.Test, delta.body
-			w.HTTP[0].BodyB64 = delta.bodyB64
-			w.Calls[0].Result = delta.result
+	return &openAIResponsesWirePrep{t: t, deltas: deltas}
+}
+
+func (p *openAIResponsesWirePrep) prepareTest(w *tsfixture.WireTest) {
+	// RunWire invokes PrepareTest before each synchronous replay.
+	p.title, p.wantBody = "", nil
+	if delta, ok := p.deltas[w.Test]; ok {
+		if !reflect.DeepEqual(*w, delta.original) {
+			p.t.Errorf("%s: replayed wire record differs from the validated pin", w.Test)
+			return
 		}
+		p.title, p.wantBody = w.Test, delta.body
+		w.HTTP[0].BodyB64 = delta.bodyB64
+		w.Calls[0].Result = delta.result
 	}
-	makeLanguage := suite.Language
-	suite.Language = func(p provider.Provider, cls, id string) (provider.LanguageModel, error) {
-		m, err := makeLanguage(p, cls, id)
-		if err != nil || wantBody == nil {
+}
+
+func (p *openAIResponsesWirePrep) language(makeLanguage func(provider.Provider, string, string) (provider.LanguageModel, error)) func(provider.Provider, string, string) (provider.LanguageModel, error) {
+	return func(pr provider.Provider, cls, id string) (provider.LanguageModel, error) {
+		m, err := makeLanguage(pr, cls, id)
+		if err != nil || p.wantBody == nil {
 			return m, err
 		}
-		op := p.(*Provider)
+		op := pr.(*Provider)
 		// The wire provider allocates a client per replay with its loopback
 		// guard installed. Keep that transport as the delegate.
-		return checkResponsesReplay(t, title, op.config.BaseURL, m, op.client.HTTPClient(), wantBody), nil
+		return checkResponsesReplay(p.t, p.title, op.config.BaseURL, m, op.client.HTTPClient(), p.wantBody), nil
 	}
-	return suite
 }
 
 // Commit 968673e6c4 removed these request keys when reasoning is active.
