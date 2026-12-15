@@ -139,7 +139,8 @@ var wireSuites = map[string]tsfixture.WireSuite{
 		return cohere.New(cohere.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},
 	"mistral": {
-		LanguageResults: true,
+		LanguageResults:    true,
+		ReplayNoHTTPErrors: true,
 		Skip: map[string]string{
 			"doGenerate > should inject JSON schema when structured outputs are disabled": "the injected schema text keeps TS object key order, which a Go map cannot",
 			"~should use a custom base URL":                                               "Go mistral.Config.BaseURL is the host root and the provider adds /v1 (kept from v0.5.2); TS baseURL carries the version, so a TS /v2 base has no Go equivalent",
