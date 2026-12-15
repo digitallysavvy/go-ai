@@ -8906,4 +8906,62 @@ func TestTSPortCore12_ProcessUIMessageStream(t *testing.T) {
  }
 ]`})
 	})
+
+	// The TS cases also assert that Object.prototype has no own text / providerMetadata
+	// / input key afterwards; Go has no prototype to pollute, so only the thrown
+	// error is asserted.
+	// TS: packages/ai/src/ui/process-ui-message-stream.test.ts :: processUIMessageStream > malformed stream errors > should not read Object.prototype for missing text part ids
+	t.Run("processUIMessageStream > malformed stream errors > should not read Object.prototype for missing text part ids", func(t *testing.T) {
+		tsPC12ProcessUI(t, tsPC12UICase{Kind: "checks", MessageID: "msg-123", LastMessage: "", Chunks: `[
+ {
+  "type": "start",
+  "messageId": "msg-123"
+ },
+ {
+  "type": "start-step"
+ },
+ {
+  "type": "text-delta",
+  "id": "__proto__",
+  "delta": "Hello"
+ }
+]`, Throws: "Received text-delta for missing text part with ID \"__proto__\". Ensure a \"text-start\" chunk is sent before any \"text-delta\" chunks.", Checks: []tsPC12Check{}})
+	})
+
+	// TS: packages/ai/src/ui/process-ui-message-stream.test.ts :: processUIMessageStream > malformed stream errors > should not read Object.prototype for missing reasoning part ids
+	t.Run("processUIMessageStream > malformed stream errors > should not read Object.prototype for missing reasoning part ids", func(t *testing.T) {
+		tsPC12ProcessUI(t, tsPC12UICase{Kind: "checks", MessageID: "msg-123", LastMessage: "", Chunks: `[
+ {
+  "type": "start",
+  "messageId": "msg-123"
+ },
+ {
+  "type": "start-step"
+ },
+ {
+  "type": "reasoning-delta",
+  "id": "__proto__",
+  "delta": "Thinking..."
+ }
+]`, Throws: "Received reasoning-delta for missing reasoning part with ID \"__proto__\". Ensure a \"reasoning-start\" chunk is sent before any \"reasoning-delta\" chunks.", Checks: []tsPC12Check{}})
+	})
+
+	// TS: packages/ai/src/ui/process-ui-message-stream.test.ts :: processUIMessageStream > malformed stream errors > should not read Object.prototype for missing partial tool call ids
+	t.Run("processUIMessageStream > malformed stream errors > should not read Object.prototype for missing partial tool call ids", func(t *testing.T) {
+		tsPC12ProcessUI(t, tsPC12UICase{Kind: "checks", MessageID: "msg-123", LastMessage: "", Chunks: `[
+ {
+  "type": "start",
+  "messageId": "msg-123"
+ },
+ {
+  "type": "start-step"
+ },
+ {
+  "type": "tool-input-delta",
+  "toolCallId": "__proto__",
+  "inputTextDelta": "{\"key\":"
+ }
+]`, Throws: "Received tool-input-delta for missing tool call with ID \"__proto__\". Ensure a \"tool-input-start\" chunk is sent before any \"tool-input-delta\" chunks.", Checks: []tsPC12Check{}})
+	})
+
 }
