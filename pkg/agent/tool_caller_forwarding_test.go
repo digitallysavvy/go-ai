@@ -53,6 +53,7 @@ func getInventoryTool() types.Tool {
 	}
 }
 
+// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > generate > should forward experimental_toolCallers to generateText
 func TestToolLoopAgent_ForwardsExperimentalToolCallersToGenerate(t *testing.T) {
 	mock := &mockLanguageModel{}
 	agent := NewToolLoopAgent(AgentConfig{
@@ -80,6 +81,7 @@ func TestToolLoopAgent_ForwardsExperimentalToolCallersToGenerate(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > stream > should forward experimental_toolCallers to streamText
 func TestToolLoopAgent_ForwardsExperimentalToolCallersToStream(t *testing.T) {
 	var gotTools []types.Tool
 	model := &functionalAgentLanguageModel{
