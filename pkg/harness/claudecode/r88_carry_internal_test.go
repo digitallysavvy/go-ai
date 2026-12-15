@@ -506,7 +506,8 @@ func TestR88carryAPIKeyHelperPlatformShell(t *testing.T) {
 		}
 	})
 	for _, status := range []int{1, 127} {
-		t.Run("does not retry a helper that exits with a status", func(t *testing.T) {
+		// TS: packages/harness-claude-code/src/claude-code-auth.test.ts :: default apiKeyHelper reader > does not retry a helper that exits with status %s
+		t.Run("does not retry a helper that exits with status "+strconv.Itoa(status), func(t *testing.T) {
 			r88carryHelperHome(t, "exit "+strconv.Itoa(status))
 			runs := r88carryRecordHelperRuns(t, func(*exec.Cmd) ([]byte, error) {
 				return nil, &exec.ExitError{}

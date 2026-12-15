@@ -120,10 +120,14 @@ func TestTSReplay_ResolveAuthenticationEnvironment(t *testing.T) {
 			t.Fatalf("got %v, %v", got, err)
 		}
 	})
-	t.Run("authentication mode", func(t *testing.T) {
+	// TS: packages/harness-claude-code/src/claude-code-auth.test.ts :: resolveClaudeCodeAuthenticationMode > preserves direct auth despite ambient Gateway credentials
+	t.Run("preserves direct auth despite ambient Gateway credentials", func(t *testing.T) {
 		if m := resolveAuthenticationMode(harness.Authentication{Mode: harness.AuthModeDirect}, map[string]string{"AI_GATEWAY_API_KEY": "gateway-key"}); m != AuthModeDirect {
 			t.Fatalf("direct despite ambient gateway: %v", m)
 		}
+	})
+	// TS: packages/harness-claude-code/src/claude-code-auth.test.ts :: resolveClaudeCodeAuthenticationMode > resolves ambient Gateway credentials to Gateway auth
+	t.Run("resolves ambient Gateway credentials to Gateway auth", func(t *testing.T) {
 		if m := resolveAuthenticationMode(harness.Authentication{}, map[string]string{"VERCEL_OIDC_TOKEN": "oidc-token"}); m != AuthModeAIGateway {
 			t.Fatalf("ambient OIDC: %v", m)
 		}
@@ -133,27 +137,34 @@ func TestTSReplay_ResolveAuthenticationEnvironment(t *testing.T) {
 // TS createClaudeCodeRequestTransformations cases, compared as JSON.
 func TestTSReplay_RequestTransformations(t *testing.T) {
 	toJSON := func(v any) string { b, _ := json.Marshal(v); return string(b) }
-	got, err := requestTransformations(
-		map[string]string{"ANTHROPIC_API_KEY": "api-secret", "ANTHROPIC_AUTH_TOKEN": "token-secret", "ANTHROPIC_BASE_URL": "https://anthropic.example/v1"},
-		map[string]string{"ANTHROPIC_API_KEY": "sandbox-api-secret", "ANTHROPIC_AUTH_TOKEN": "sandbox-token-secret"},
-		AuthModeDirect)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := `[{"match":{"host":"anthropic.example","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"x-api-key"},"value":{"exact":"sandbox-api-secret"}}]},"transform":{"headers":{"x-api-key":"api-secret"}}},` +
-		`{"match":{"host":"anthropic.example","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"Authorization"},"value":{"exact":"Bearer sandbox-token-secret"}}]},"transform":{"headers":{"Authorization":"Bearer token-secret"}}}]`
-	if toJSON(got) != want {
-		t.Fatalf("direct:\n got %s\nwant %s", toJSON(got), want)
-	}
+	// TS: packages/harness-claude-code/src/claude-code-auth.test.ts :: createClaudeCodeRequestTransformations > injects Anthropic API key and auth token headers at the configured endpoint
+	t.Run("injects Anthropic API key and auth token headers at the configured endpoint", func(t *testing.T) {
+		got, err := requestTransformations(
+			map[string]string{"ANTHROPIC_API_KEY": "api-secret", "ANTHROPIC_AUTH_TOKEN": "token-secret", "ANTHROPIC_BASE_URL": "https://anthropic.example/v1"},
+			map[string]string{"ANTHROPIC_API_KEY": "sandbox-api-secret", "ANTHROPIC_AUTH_TOKEN": "sandbox-token-secret"},
+			AuthModeDirect)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `[{"match":{"host":"anthropic.example","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"x-api-key"},"value":{"exact":"sandbox-api-secret"}}]},"transform":{"headers":{"x-api-key":"api-secret"}}},` +
+			`{"match":{"host":"anthropic.example","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"Authorization"},"value":{"exact":"Bearer sandbox-token-secret"}}]},"transform":{"headers":{"Authorization":"Bearer token-secret"}}}]`
+		if toJSON(got) != want {
+			t.Fatalf("direct:\n got %s\nwant %s", toJSON(got), want)
+		}
+	})
 
-	got, err = requestTransformations(
-		map[string]string{"ANTHROPIC_API_KEY": "gateway-secret", "ANTHROPIC_BASE_URL": "https://gateway.example"},
-		map[string]string{"ANTHROPIC_API_KEY": "sandbox-gateway-secret"}, AuthModeAIGateway)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want = `[{"match":{"host":"gateway.example","headers":[{"key":{"exact":"x-api-key"},"value":{"exact":"sandbox-gateway-secret"}}]},"transform":{"headers":{"x-api-key":"gateway-secret"}}}]`
-	if toJSON(got) != want {
-		t.Fatalf("gateway:\n got %s\nwant %s", toJSON(got), want)
-	}
+	// TS: packages/harness-claude-code/src/claude-code-auth.test.ts :: createClaudeCodeRequestTransformations > uses the resolved Gateway route
+	t.Run("uses the resolved Gateway route", func(t *testing.T) {
+
+		got, err := requestTransformations(
+			map[string]string{"ANTHROPIC_API_KEY": "gateway-secret", "ANTHROPIC_BASE_URL": "https://gateway.example"},
+			map[string]string{"ANTHROPIC_API_KEY": "sandbox-gateway-secret"}, AuthModeAIGateway)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `[{"match":{"host":"gateway.example","headers":[{"key":{"exact":"x-api-key"},"value":{"exact":"sandbox-gateway-secret"}}]},"transform":{"headers":{"x-api-key":"gateway-secret"}}}]`
+		if toJSON(got) != want {
+			t.Fatalf("gateway:\n got %s\nwant %s", toJSON(got), want)
+		}
+	})
 }
