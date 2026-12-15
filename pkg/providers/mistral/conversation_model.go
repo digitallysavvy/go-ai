@@ -489,6 +489,12 @@ type conversationActive struct {
 // RequestBody implements provider.StreamRequestBody.
 func (s *conversationStream) RequestBody() interface{} { return s.requestBody }
 
+// ResponseHeaders implements provider.StreamResponseHeaders: TS doStream
+// returns response.headers beside the stream, whatever events follow (the
+// response-metadata chunk carries them only once conversation.response.started
+// arrives).
+func (s *conversationStream) ResponseHeaders() map[string]string { return s.headers }
+
 func (s *conversationStream) Close() error { return s.reader.Close() }
 
 func (s *conversationStream) Err() error {
