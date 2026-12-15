@@ -82,6 +82,7 @@ func r85toolsIsCapabilityError(err error) bool {
 	return errors.As(err, &ce)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-response-rules.test.ts :: Vercel network policy response rules > %s rejects response rules supplied in the current policy without updating
 func TestR85toolsRejectsResponseRulesInCurrentPolicy(t *testing.T) {
 	for _, op := range r85toolsOperations {
 		sb := &r85toolsSandbox{fakeSandbox: fakeSandbox{policy: r85toolsPolicy(t, r85toolsRequestedPolicy)}, metadata: json.RawMessage(r85toolsCreateResponse)}
@@ -91,6 +92,10 @@ func TestR85toolsRejectsResponseRulesInCurrentPolicy(t *testing.T) {
 		}
 		if sb.callCount() != 0 || sb.metadataHits != 0 {
 			t.Fatalf("%s: updates = %d, metadata reads = %d; want 0, 0", op, sb.callCount(), sb.metadataHits)
+		}
+		// TS: the policy passed in is not mutated (toEqual(requestedPolicy)).
+		if !sb.CurrentNetworkPolicy().Equal(r85toolsPolicy(t, r85toolsRequestedPolicy)) {
+			t.Fatalf("%s: the current policy was mutated: %+v", op, sb.CurrentNetworkPolicy())
 		}
 	}
 	// The rule survives a decode/encode round trip.
@@ -104,6 +109,7 @@ func TestR85toolsRejectsResponseRulesInCurrentPolicy(t *testing.T) {
 // comes from a real API response whose networkPolicy is the API shape, the
 // manager lists the sessions (two pages: another session, then the current
 // one) and no mutation is sent: every request is a GET.
+// TS: packages/sandbox-vercel/src/vercel-network-policy-response-rules.test.ts :: Vercel network policy response rules > %s rejects response rules omitted by native SDK readback
 func TestR85toolsRejectsResponseRulesOmittedByReadback(t *testing.T) {
 	sessionMetadata := `"memory":2048,"vcpus":1,"region":"iad1","timeout":120000,"status":"running","requestedAt":1,"createdAt":1,"updatedAt":1,"cwd":"/vercel/sandbox","networkPolicy":` + r85toolsCreateResponse
 	var mu sync.Mutex
@@ -178,6 +184,7 @@ func TestR85toolsRejectsUninspectableSessionPolicy(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-response-rules.test.ts :: Vercel network policy response rules > rejects an unrecognized response-rules representation
 func TestR85toolsRejectsUnrecognizedResponseRules(t *testing.T) {
 	sb := &r85toolsSandbox{fakeSandbox: fakeSandbox{policy: r85toolsPolicy(t, `{"allow":["registry.npmjs.org","example.com"]}`)}, metadata: json.RawMessage(`{"mode":"custom","responseRules":{}}`)}
 	err := NewPolicyManager(sb).AddRequestTransformations(context.Background(), r85toolsTransformations)
@@ -186,6 +193,7 @@ func TestR85toolsRejectsUnrecognizedResponseRules(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-response-rules.test.ts :: Vercel network policy response rules > does not commit state when inspection fails and allows a safe retry
 func TestR85toolsInspectionFailureDoesNotCommitAndRetries(t *testing.T) {
 	sb := &r85toolsSandbox{
 		fakeSandbox: fakeSandbox{policy: r85toolsPolicy(t, `{"allow":["registry.npmjs.org","example.com"]}`)},
