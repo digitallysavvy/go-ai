@@ -23,9 +23,9 @@ func TestR78integValidateUIMessagesDataPartRequiresData(t *testing.T) {
 		name, part string
 		wantErr    string
 	}{
-		{"missing data", `{"type":"data-weather","id":"a"}`, "[0].parts[0]: Invalid input: expected nonoptional, received undefined for data"},
-		{"missing data and id", `{"type":"data-weather"}`, "[0].parts[0]: Invalid input: expected nonoptional, received undefined for data"},
-		{"bad id first", `{"type":"data-weather","id":1}`, "[0].parts[0]: Invalid input: expected string for id"},
+		{"missing data", `{"type":"data-weather","id":"a"}`, "[0].parts[0].data: Invalid input: expected nonoptional, received undefined"},
+		{"missing data and id", `{"type":"data-weather"}`, "[0].parts[0].data: Invalid input: expected nonoptional, received undefined"},
+		{"bad id first", `{"type":"data-weather","id":1}`, "[0].parts[0].id: Invalid input: expected string, received number\n[0].parts[0].data: Invalid input: expected nonoptional, received undefined"},
 		{"null data", `{"type":"data-weather","data":null}`, ""},
 		{"object data", `{"type":"data-weather","id":"a","data":{"city":"Tokyo"}}`, ""},
 	} {

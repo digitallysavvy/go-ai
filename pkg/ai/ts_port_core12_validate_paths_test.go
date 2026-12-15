@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -12,10 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Findings (low): Go's validation error names the part, not the failing leaf
-// (text, citations[0].source) and lists one issue per message where TS lists
-// every issue of the first invalid message. Run with -tags tsportred.
-func TestTSPortCore12_ValidateIssuePathsRed(t *testing.T) {
+// The issue list names the failing leaf (text, citations[0].source) and lists
+// every issue of the first invalid message, as TS does.
+func TestTSPortCore12_ValidateIssuePaths(t *testing.T) {
 	// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > invalid messages and parts > should only report the issues of the schema for the part type
 	t.Run("should only report the issues of the schema for the part type", func(t *testing.T) {
 		issues := r100stream3Issues(t, `[{"id":"1","role":"user","parts":[{"type":"text"}]}]`)
@@ -43,9 +40,8 @@ func TestTSPortCore12_ValidateIssuePathsRed(t *testing.T) {
 	})
 }
 
-// Findings (low): Go rejects a non-finite number (1e999) anywhere in the messages as
-// one path-less issue, and fails on one inside an unknown property that TS
-// ignores. TS reports the path of the invalid value.
+// A non-finite number (1e999) in a value TS validates is reported with the path
+// of the number; one inside an unknown property is ignored.
 // TS builds the non-finite number with JSON.parse('1e999') (Infinity); Go's
 // nearest input is the JSON text 1e999 (json.Number) in the message values,
 // which only becomes a float64 inside the product code. The TS inline
