@@ -1357,3 +1357,101 @@ func TestTSHarnessAgentCollectsClientSideToolResultFromMessages(t *testing.T) {
 		t.Fatal("session still has an unfinished turn")
 	}
 }
+
+func tsHAFilteringTools() (types.Tool, types.Tool) {
+	mk := func(name string) types.Tool {
+		return types.Tool{Name: name, Parameters: map[string]any{"type": "object"},
+			Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				return "ran", nil
+			}}
+	}
+	return mk("echo"), mk("hidden")
+}
+
+func tsHAFilteringRun(t *testing.T, settings AgentSettings) *mockHarnessResult {
+	t.Helper()
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "hidden", Input: `{"value":"ping"}`}}, tsHAFinishParts()...)
+	}})
+	echo, hidden := tsHAFilteringTools()
+	settings.Harness = mock.harness
+	settings.UserTools = map[string]types.Tool{"echo": echo, "hidden": hidden}
+	a, err := NewAgent(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, _ := tsHAGenerate(t, a, CreateSessionOptions{}, "go")
+	_ = session.Destroy(context.Background())
+	if len(mock.turnSettings) != 1 || len(mock.turnSettings[0].Tools) != 1 || mock.turnSettings[0].Tools[0].Name != "echo" {
+		t.Fatalf("tool specs = %+v, want [echo]", mock.turnSettings)
+	}
+	if len(mock.toolResults) != 1 || mock.toolResults[0].ToolCallID != "c1" {
+		t.Fatalf("toolResults = %+v", mock.toolResults)
+	}
+	return mock
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > activeTools filters custom tool specs and blocks inactive custom execution
+func TestTSHarnessAgentActiveToolsFiltersSpecsAndBlocksInactiveExecution(t *testing.T) {
+	mock := tsHAFilteringRun(t, AgentSettings{ActiveTools: []string{"echo"}})
+	got := mock.toolResults[0]
+	want := map[string]interface{}{"type": "execution-denied", "reason": "Tool 'hidden' is inactive due to the HarnessAgent tool filtering policy."}
+	if !reflect.DeepEqual(got.Output, want) {
+		t.Fatalf("Output = %#v, want %#v", got.Output, want)
+	}
+	tr, ok := got.ToolResult.(*ModelToolResult)
+	if !ok || tr.Type != "tool-result" || tr.ToolCallID != "c1" || tr.ToolName != "hidden" ||
+		tr.Output.Type != "execution-denied" || tr.Output.Reason != want["reason"] {
+		t.Fatalf("ToolResult = %#v", got.ToolResult)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > inactiveTools filters custom tool specs and blocks inactive custom execution
+func TestTSHarnessAgentInactiveToolsFiltersSpecsAndBlocksInactiveExecution(t *testing.T) {
+	mock := tsHAFilteringRun(t, AgentSettings{InactiveTools: []string{"hidden"}})
+	out, ok := mock.toolResults[0].Output.(map[string]interface{})
+	if !ok || out["type"] != "execution-denied" {
+		t.Fatalf("Output = %#v, want an execution-denied output", mock.toolResults[0].Output)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > auto-denies inactive builtin approvals without approval stream parts
+func TestTSHarnessAgentAutoDeniesInactiveBuiltinApprovalsWithoutApprovalStreamParts(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{
+		builtinTools:     map[string]BuiltinTool{"bash": {Tool: types.Tool{Name: "bash"}}},
+		supportsApproval: true,
+		script: func(func(string, interface{})) []StreamPart {
+			return append([]StreamPart{
+				&ToolCallPart{ToolCallID: "b1", ToolName: "bash", Input: `{"command":"pwd"}`, ProviderExecuted: true},
+				&ToolApprovalRequestPart{ApprovalID: "b1", ToolCallID: "b1"},
+			}, tsHAFinishParts()...)
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, InactiveTools: []string{"bash"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(ctx) }()
+	result, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "go", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		c, err := result.FullStream().Next()
+		if err != nil {
+			break
+		}
+		if c.Type == "tool-approval-request" || c.Type == "tool-approval-response" {
+			t.Fatalf("stream carries a %s part", c.Type)
+		}
+	}
+	want := recordedApproval{ApprovalID: "b1", Approved: false, Reason: "Tool 'bash' is inactive due to the HarnessAgent tool filtering policy."}
+	if len(mock.toolApprovals) != 1 || !reflect.DeepEqual(mock.toolApprovals[0], want) {
+		t.Fatalf("toolApprovals = %+v, want [%+v]", mock.toolApprovals, want)
+	}
+}
