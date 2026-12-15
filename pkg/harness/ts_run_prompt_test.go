@@ -1241,3 +1241,542 @@ func TestTSRunPromptKeepsUnsupportedHostCallbackOutputStrict(t *testing.T) {
 		t.Fatalf("submission = %#v, want error output containing %q", sub, "Harnesses support only text and inline images")
 	}
 }
+
+// tsRPHost runs one scripted prompt turn (TS runHostToolScript) and returns
+// the run output, its drained chunks and the harness mock for submissions.
+func tsRPHost(t *testing.T, tools map[string]types.Tool, mod func(*runPromptInput), parts ...StreamPart) (*runPromptOutput, []provider.StreamChunk, *mockHarnessResult) {
+	t.Helper()
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return parts }})
+	in := runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools, SessionWorkDir: "/vercel/sandbox/claude-code-abc123",
+	}
+	if mod != nil {
+		mod(&in)
+	}
+	out := runPrompt(context.Background(), in)
+	return out, drainRunPrompt(t, out), mock
+}
+
+// tsRPSubmitted renders submissions as {toolCallId, output, isError} triples.
+func tsRPSubmitted(m *mockHarnessResult) []recordedToolResult {
+	var out []recordedToolResult
+	for _, s := range m.toolResults {
+		s.ToolResult = nil
+		out = append(out, s)
+	}
+	return out
+}
+
+func tsRPInvalidSubmission(id string) recordedToolResult {
+	return recordedToolResult{ToolCallID: id, Output: map[string]interface{}{"error": "Tool input validation failed."}, IsError: true}
+}
+
+// tsRPValidatedTool builds a host tool with a JSON schema and an optional
+// ValidateInput (the Go analog of a zod transform/refine).
+func tsRPValidatedTool(name string, params map[string]interface{}, validate func(any) (any, error), execute types.ToolExecutor) types.Tool {
+	return types.Tool{Name: name, Parameters: params, ValidateInput: validate, Execute: execute}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > rejects %s before executing or requesting approval
+func TestTSRunPromptHostToolInputValidationRejectsBeforeExecutingOrRequestingApproval(t *testing.T) {
+	schema := map[string]interface{}{
+		"type": "object", "required": []interface{}{"city", "mode", "values"},
+		"properties": map[string]interface{}{
+			"city":   map[string]interface{}{"type": "string", "minLength": float64(3)},
+			"mode":   map[string]interface{}{"type": "string", "enum": []interface{}{"read"}},
+			"values": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "number"}, "maxItems": float64(2)},
+		},
+	}
+	for _, tc := range []struct{ name, input string }{
+		{"wrong primitive type", `{"city":1,"mode":"read","values":[1]}`},
+		{"rejected enum", `{"city":"Paris","mode":"write","values":[1]}`},
+		{"short string", `{"city":"X","mode":"read","values":[1]}`},
+		{"long array", `{"city":"Paris","mode":"read","values":[1,2,3]}`},
+		{"malformed JSON", `{"city":`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			executed := false
+			restricted := tsRPValidatedTool("restricted", schema, nil, func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				executed = true
+				return "not reached", nil
+			})
+			_, chunks, mock := tsRPHost(t, map[string]types.Tool{"restricted": restricted}, func(in *runPromptInput) {
+				in.ToolApproval = ToolApprovalConfiguration{"restricted": ai.ToolApprovalStatusUserApproval}
+			},
+				&ToolCallPart{ToolCallID: "c1", ToolName: "restricted", Input: tc.input},
+				&ToolApprovalRequestPart{ApprovalID: "a1", ToolCallID: "c1"},
+				tsRPFinishEvents()[0], tsRPFinishEvents()[1])
+			if executed {
+				t.Fatal("tool executed")
+			}
+			calls := chunksOfType(chunks, provider.ChunkTypeToolCall)
+			if len(calls) != 1 || calls[0].ToolCall.ID != "c1" || !calls[0].ToolCall.Invalid {
+				t.Fatalf("tool-call chunks = %+v, want one invalid c1", calls)
+			}
+			results := chunksOfType(chunks, provider.ChunkTypeToolResult)
+			if len(results) != 1 || results[0].ToolResult.ToolCallID != "c1" || results[0].ToolResult.Error == nil || results[0].ToolResult.Error.Error() != "Tool input validation failed." {
+				t.Fatalf("tool outcomes = %+v, want exactly one tool-error 'Tool input validation failed.'", results)
+			}
+			if n := len(chunksOfType(chunks, provider.ChunkTypeToolApprovalRequest)); n != 0 {
+				t.Fatalf("tool-approval-request chunks = %d, want 0", n)
+			}
+			if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{tsRPInvalidSubmission("c1")}) {
+				t.Fatalf("submitted = %#v", got)
+			}
+		})
+	}
+}
+
+// tsRPDrainUIStream returns the UI chunks of a result with the TS
+// `onError: () => 'Tool failed'`.
+func tsRPUIChunks(t *testing.T, out *runPromptOutput) []map[string]interface{} {
+	t.Helper()
+	chunks, _ := out.Result.ToUIMessageStream(context.Background(), ai.UIMessageStreamResultOptions{OnError: func(error) string { return "Tool failed" }}) //nolint:staticcheck // only UI stream entry point
+	var got []map[string]interface{}
+	for c := range chunks {
+		got = append(got, c)
+	}
+	return got
+}
+
+func tsRPExpectRejectedUI(t *testing.T, ui []map[string]interface{}) {
+	t.Helper()
+	var inputErrors int
+	for _, c := range ui {
+		switch c["type"] {
+		case "tool-input-error":
+			inputErrors++
+			if c["toolCallId"] != "c1" || c["errorText"] != "Tool failed" {
+				t.Fatalf("tool-input-error = %+v", c)
+			}
+		case "tool-output-error", "tool-output-available":
+			t.Fatalf("unexpected UI chunk %+v", c)
+		}
+	}
+	if inputErrors != 1 {
+		t.Fatalf("tool-input-error chunks = %d, want 1 (%+v)", inputErrors, ui)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > reports a rejected host call without an adapter echo in the step and UI stream
+func TestTSRunPromptReportsRejectedHostCallWithoutAdapterEchoInStepAndUIStream(t *testing.T) {
+	executed := false
+	restricted := tsRPValidatedTool("restricted", tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"}), nil,
+		func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			executed = true
+			return "not reached", nil
+		})
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "restricted", Input: `{"city":42}`}}, tsRPFinishEvents()...)
+	}})
+	tools := map[string]types.Tool{"restricted": restricted}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools,
+	})
+	var ui []map[string]interface{}
+	uiDone := make(chan struct{})
+	go func() { defer close(uiDone); ui = tsRPUIChunks(t, out) }()
+	chunks := drainRunPrompt(t, out)
+	testwait.Recv(t, uiDone)
+
+	if executed {
+		t.Fatal("tool executed")
+	}
+	results := chunksOfType(chunks, provider.ChunkTypeToolResult)
+	if len(results) != 1 || results[0].ToolResult.ToolCallID != "c1" || results[0].ToolResult.Error == nil || results[0].ToolResult.Error.Error() != "Tool input validation failed." {
+		t.Fatalf("tool outcomes = %+v, want exactly one tool-error", results)
+	}
+	steps := out.Result.Steps()
+	if len(steps) == 0 || !reflect.DeepEqual(tsRPContentTypesFiltered(steps[0], "tool-error"), []string{"tool-error"}) {
+		t.Fatalf("step content = %v, want a tool-error", func() []string {
+			if len(steps) == 0 {
+				return nil
+			}
+			return tsRPContentTypes(steps[0])
+		}())
+	}
+	if tr := out.Result.ToolResults(); len(tr) != 0 {
+		t.Fatalf("result.toolResults = %+v, want none", tr)
+	}
+	tsRPExpectRejectedUI(t, ui)
+}
+
+func tsRPContentTypesFiltered(step types.StepResult, only string) []string {
+	var got []string
+	for _, ty := range tsRPContentTypes(step) {
+		if ty == only {
+			got = append(got, ty)
+		}
+	}
+	return got
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > surfaces an echoed rejected host result as a tool error when isError is %s
+func TestTSRunPromptSurfacesEchoedRejectedHostResultAsToolError(t *testing.T) {
+	for _, isError := range []bool{true, false} {
+		t.Run(fmt.Sprintf("isError=%v", isError), func(t *testing.T) {
+			executed := false
+			restricted := tsRPValidatedTool("restricted", tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"}), nil,
+				func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					executed = true
+					return "not reached", nil
+				})
+			mock := newScriptedHarness(
+				func(emit func(StreamPart)) {
+					emit(&ToolCallPart{ToolCallID: "c1", ToolName: "restricted", Input: `{"city":42}`})
+				},
+				func(sub ToolResultSubmission, emit func(StreamPart)) {
+					echo := &ToolResultPart{ToolCallID: sub.ToolCallID, ToolName: "restricted", Result: sub.Output, IsError: isError}
+					emit(echo)
+					emit(echo)
+					for _, e := range tsRPFinishEvents() {
+						emit(e)
+					}
+				})
+			tools := map[string]types.Tool{"restricted": restricted}
+			out := runPrompt(context.Background(), runPromptInput{
+				Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+				Tools: tools, ActiveTools: tools,
+			})
+			var ui []map[string]interface{}
+			uiDone := make(chan struct{})
+			go func() { defer close(uiDone); ui = tsRPUIChunks(t, out) }()
+			chunks := drainRunPrompt(t, out)
+			testwait.Recv(t, uiDone)
+
+			if executed {
+				t.Fatal("tool executed")
+			}
+			if got := tsRPSubmitted(mock.mockHarnessResult); !reflect.DeepEqual(got, []recordedToolResult{tsRPInvalidSubmission("c1")}) {
+				t.Fatalf("submitted = %#v, want one invalid-input error", got)
+			}
+			calls := chunksOfType(chunks, provider.ChunkTypeToolCall)
+			if len(calls) != 1 || calls[0].ToolCall.ID != "c1" || !calls[0].ToolCall.Invalid {
+				t.Fatalf("tool-call chunks = %+v, want one invalid c1", calls)
+			}
+			results := chunksOfType(chunks, provider.ChunkTypeToolResult)
+			if len(results) != 1 || results[0].ToolResult.Error == nil || results[0].ToolResult.Error.Error() != "Tool input validation failed." {
+				t.Fatalf("tool outcomes = %+v, want exactly one tool-error and no tool-result", results)
+			}
+			steps := out.Result.Steps()
+			if len(steps) == 0 || len(tsRPContentTypesFiltered(steps[0], "tool-error")) != 1 {
+				t.Fatalf("steps = %+v, want one tool-error in step 0", steps)
+			}
+			tsRPExpectRejectedUI(t, ui)
+		})
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > reports a rejected host call once when the turn is suspending
+func TestTSRunPromptReportsRejectedHostCallOnceWhenTurnIsSuspending(t *testing.T) {
+	executed := false
+	restricted := tsRPValidatedTool("restricted", tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"}), nil,
+		func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			executed = true
+			return "not reached", nil
+		})
+	var pending []PendingToolResult
+	out, chunks, _ := tsRPHost(t, map[string]types.Tool{"restricted": restricted}, func(in *runPromptInput) {
+		in.IsTurnSuspending = func() bool { return true }
+		in.OnPendingToolResult = func(p PendingToolResult) { pending = append(pending, p) }
+	}, append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "restricted", Input: `{"city":42}`}}, tsRPFinishEvents()...)...)
+	if executed {
+		t.Fatal("tool executed")
+	}
+	if len(pending) != 1 || pending[0].ToolCallID != "c1" || pending[0].CompletedResult == nil ||
+		!reflect.DeepEqual(pending[0].CompletedResult.Output, map[string]interface{}{"error": "Tool input validation failed."}) ||
+		pending[0].CompletedResult.IsError == nil || !*pending[0].CompletedResult.IsError {
+		t.Fatalf("pending = %+v, want one completed error result for c1", pending)
+	}
+	results := chunksOfType(chunks, provider.ChunkTypeToolResult)
+	if len(results) != 1 || results[0].ToolResult.ToolCallID != "c1" || results[0].ToolResult.Error == nil {
+		t.Fatalf("tool-error chunks = %+v, want exactly one for c1", results)
+	}
+	steps := out.Result.Steps()
+	if len(steps) == 0 || len(tsRPContentTypesFiltered(steps[0], "tool-error")) != 1 {
+		t.Fatalf("steps = %+v, want a tool-error in step 0", steps)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > executes with defaults and transformations from the schema
+func TestTSRunPromptHostToolExecutesWithDefaultsAndTransformationsFromSchema(t *testing.T) {
+	var calls []map[string]interface{}
+	// zod: city = string.trim().toUpperCase(); unit = enum default 'metric'.
+	weather := tsRPValidatedTool("weather",
+		map[string]interface{}{"type": "object", "required": []interface{}{"city"}, "properties": map[string]interface{}{
+			"city": map[string]interface{}{"type": "string"},
+			"unit": map[string]interface{}{"type": "string", "enum": []interface{}{"metric", "imperial"}, "default": "metric"},
+		}},
+		func(in any) (any, error) {
+			m := in.(map[string]interface{})
+			city, ok := m["city"].(string)
+			if !ok {
+				return nil, errors.New("city must be a string")
+			}
+			unit := "metric"
+			if u, ok := m["unit"].(string); ok {
+				unit = u
+			}
+			return map[string]interface{}{"city": strings.ToUpper(strings.TrimSpace(city)), "unit": unit}, nil
+		},
+		func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			calls = append(calls, in)
+			return in, nil
+		})
+	_, chunks, mock := tsRPHost(t, map[string]types.Tool{"weather": weather}, nil,
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":" Paris "}`}}, tsRPFinishEvents()...)...)
+	want := map[string]interface{}{"city": "PARIS", "unit": "metric"}
+	if len(calls) != 1 || !reflect.DeepEqual(calls[0], want) {
+		t.Fatalf("execute calls = %#v, want one with %v", calls, want)
+	}
+	found := false
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolCall) {
+		found = found || (c.ToolCall.ID == "c1" && reflect.DeepEqual(c.ToolCall.Arguments, want))
+	}
+	if !found {
+		t.Fatalf("no tool-call chunk c1 with input %v in %+v", want, chunksOfType(chunks, provider.ChunkTypeToolCall))
+	}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{{ToolCallID: "c1", Output: want}}) {
+		t.Fatalf("submitted = %#v", got)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > validates empty input as an object
+func TestTSRunPromptHostToolValidatesEmptyInputAsObject(t *testing.T) {
+	var calls []map[string]interface{}
+	empty := tsRPValidatedTool("empty", map[string]interface{}{"type": "object", "properties": map[string]interface{}{}}, nil,
+		func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			calls = append(calls, in)
+			return in, nil
+		})
+	_, _, mock := tsRPHost(t, map[string]types.Tool{"empty": empty}, nil,
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "empty", Input: ""}}, tsRPFinishEvents()...)...)
+	if len(calls) != 1 || len(calls[0]) != 0 {
+		t.Fatalf("execute calls = %#v, want one with {}", calls)
+	}
+	got := tsRPSubmitted(mock)
+	if len(got) != 1 || got[0].ToolCallID != "c1" || got[0].IsError || !tsRPJSONEqual(t, got[0].Output, `{}`) {
+		t.Fatalf("submitted = %#v, want [{c1 {}}]", got)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > awaits asynchronous validation for accepted and rejected inputs
+func TestTSRunPromptHostToolAwaitsAsynchronousValidationForAcceptedAndRejectedInputs(t *testing.T) {
+	var calls []map[string]interface{}
+	weather := tsRPValidatedTool("weather", tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"}),
+		func(in any) (any, error) {
+			// zod async refine: awaits a tick, then rejects 'rejected'.
+			done := make(chan struct{})
+			go func() { time.Sleep(time.Millisecond); close(done) }()
+			<-done
+			if in.(map[string]interface{})["city"] == "rejected" {
+				return nil, errors.New("refine failed")
+			}
+			return in, nil
+		},
+		func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			calls = append(calls, in)
+			return in, nil
+		})
+	_, _, mock := tsRPHost(t, map[string]types.Tool{"weather": weather}, nil,
+		append([]StreamPart{
+			&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"rejected"}`},
+			&ToolCallPart{ToolCallID: "c2", ToolName: "weather", Input: `{"city":"accepted"}`},
+		}, tsRPFinishEvents()...)...)
+	if len(calls) != 1 || !reflect.DeepEqual(calls[0], map[string]interface{}{"city": "accepted"}) {
+		t.Fatalf("execute calls = %#v, want one with accepted", calls)
+	}
+	want := []recordedToolResult{tsRPInvalidSubmission("c1"), {ToolCallID: "c2", Output: map[string]interface{}{"city": "accepted"}}}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, want) {
+		t.Fatalf("submitted = %#v, want %#v", got, want)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > validates raw paths while keeping the stream input relative
+func TestTSRunPromptHostToolValidatesRawPathsWhileKeepingStreamInputRelative(t *testing.T) {
+	const workDir = "/vercel/sandbox/claude-code-abc123"
+	var calls []map[string]interface{}
+	readFile := tsRPValidatedTool("readFile",
+		map[string]interface{}{"type": "object", "required": []interface{}{"path"}, "properties": map[string]interface{}{
+			"path": map[string]interface{}{"type": "string", "pattern": "^" + workDir},
+		}}, nil,
+		func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			calls = append(calls, in)
+			return in, nil
+		})
+	_, chunks, _ := tsRPHost(t, map[string]types.Tool{"readFile": readFile}, nil,
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "readFile", Input: `{"path":"` + workDir + `/src/foo.ts"}`}}, tsRPFinishEvents()...)...)
+	if len(calls) != 1 || !reflect.DeepEqual(calls[0], map[string]interface{}{"path": workDir + "/src/foo.ts"}) {
+		t.Fatalf("execute calls = %#v", calls)
+	}
+	found := false
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolCall) {
+		found = found || reflect.DeepEqual(c.ToolCall.Arguments, map[string]interface{}{"path": "src/foo.ts"})
+	}
+	if !found {
+		t.Fatalf("no tool-call chunk with input {path: src/foo.ts}: %+v", chunksOfType(chunks, provider.ChunkTypeToolCall))
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > rejects raw paths that only satisfy the schema after display stripping
+func TestTSRunPromptHostToolRejectsRawPathsThatOnlySatisfySchemaAfterDisplayStripping(t *testing.T) {
+	const workDir = "/vercel/sandbox/claude-code-abc123"
+	executed := false
+	readFile := tsRPValidatedTool("readFile",
+		map[string]interface{}{"type": "object", "required": []interface{}{"path"}, "properties": map[string]interface{}{
+			"path": map[string]interface{}{"type": "string", "pattern": "^src/"},
+		}}, nil,
+		func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			executed = true
+			return "not reached", nil
+		})
+	_, chunks, mock := tsRPHost(t, map[string]types.Tool{"readFile": readFile}, nil,
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "readFile", Input: `{"path":"` + workDir + `/src/foo.ts"}`}}, tsRPFinishEvents()...)...)
+	if executed {
+		t.Fatal("tool executed")
+	}
+	calls := chunksOfType(chunks, provider.ChunkTypeToolCall)
+	if len(calls) != 1 {
+		t.Fatalf("tool-call chunks = %+v", calls)
+	}
+	tc := calls[0].ToolCall
+	if tc.ID != "c1" || !tc.Invalid || !reflect.DeepEqual(tc.Arguments, map[string]interface{}{"path": "src/foo.ts"}) || tc.Error == nil || tc.Error.Error() != "Tool input validation failed." {
+		t.Fatalf("tool-call = %+v (err %v), want invalid c1 input {path: src/foo.ts} 'Tool input validation failed.'", tc, tc.Error)
+	}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{tsRPInvalidSubmission("c1")}) {
+		t.Fatalf("submitted = %#v", got)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > keeps concurrent calls with identical input isolated by toolCallId
+func TestTSRunPromptHostToolKeepsConcurrentCallsWithIdenticalInputIsolatedByToolCallID(t *testing.T) {
+	var mu sync.Mutex
+	got := map[string]map[string]interface{}{}
+	invalidExecuted := false
+	rec := func(name string) types.ToolExecutor {
+		return func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			mu.Lock()
+			got[name] = in
+			mu.Unlock()
+			return in, nil
+		}
+	}
+	xform := func(f func(string) string) func(any) (any, error) {
+		return func(in any) (any, error) {
+			return map[string]interface{}{"city": f(in.(map[string]interface{})["city"].(string))}, nil
+		}
+	}
+	str := tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"})
+	tools := map[string]types.Tool{
+		"upper": tsRPValidatedTool("upper", str, xform(strings.ToUpper), rec("upper")),
+		"lower": tsRPValidatedTool("lower", str, xform(strings.ToLower), rec("lower")),
+		"invalid": tsRPValidatedTool("invalid", tsRPObjectSchema([]string{"city"}, map[string]string{"city": "number"}), nil,
+			func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				invalidExecuted = true
+				return "not reached", nil
+			}),
+	}
+	_, _, mock := tsRPHost(t, tools, nil, append([]StreamPart{
+		&ToolCallPart{ToolCallID: "c1", ToolName: "upper", Input: `{"city":"Paris"}`},
+		&ToolCallPart{ToolCallID: "c2", ToolName: "lower", Input: `{"city":"Paris"}`},
+		&ToolCallPart{ToolCallID: "c3", ToolName: "invalid", Input: `{"city":"Paris"}`},
+	}, tsRPFinishEvents()...)...)
+	if !reflect.DeepEqual(got["upper"], map[string]interface{}{"city": "PARIS"}) || !reflect.DeepEqual(got["lower"], map[string]interface{}{"city": "paris"}) {
+		t.Fatalf("execute inputs = %#v", got)
+	}
+	if invalidExecuted {
+		t.Fatal("invalid tool executed")
+	}
+	found := false
+	for _, s := range tsRPSubmitted(mock) {
+		found = found || reflect.DeepEqual(s, tsRPInvalidSubmission("c3"))
+	}
+	if !found {
+		t.Fatalf("submitted = %#v, want to contain the c3 invalid-input error", tsRPSubmitted(mock))
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > preserves generator results with transformed input
+func TestTSRunPromptHostToolPreservesGeneratorResultsWithTransformedInput(t *testing.T) {
+	weather := tsRPValidatedTool("weather", tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"}),
+		func(in any) (any, error) {
+			return map[string]interface{}{"city": strings.ToUpper(in.(map[string]interface{})["city"].(string))}, nil
+		},
+		types.StreamingExecutor(func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
+			return func(yield func(interface{}, error) bool) {
+				if !yield(map[string]interface{}{"city": in["city"], "state": "loading"}, nil) {
+					return
+				}
+				yield(map[string]interface{}{"city": in["city"], "state": "done"}, nil)
+			}
+		}))
+	_, chunks, mock := tsRPHost(t, map[string]types.Tool{"weather": weather}, nil,
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"Paris"}`}}, tsRPFinishEvents()...)...)
+	var outputs []interface{}
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolResult) {
+		if !c.ToolResult.Preliminary {
+			t.Fatalf("tool-result %+v is not preliminary", c.ToolResult)
+		}
+		outputs = append(outputs, c.ToolResult.Result)
+	}
+	want := []interface{}{map[string]interface{}{"city": "PARIS", "state": "loading"}, map[string]interface{}{"city": "PARIS", "state": "done"}}
+	if !reflect.DeepEqual(outputs, want) {
+		t.Fatalf("tool-result outputs = %#v, want %#v", outputs, want)
+	}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{{ToolCallID: "c1", Output: map[string]interface{}{"city": "PARIS", "state": "done"}}}) {
+		t.Fatalf("submitted = %#v", got)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > revalidates %s approved continuation input
+func TestTSRunPromptHostToolRevalidatesApprovedContinuationInput(t *testing.T) {
+	for _, tc := range []struct {
+		name, input string
+		valid       bool
+	}{{"valid", `{"city":" Paris "}`, true}, {"invalid", `{"city":42}`, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []map[string]interface{}
+			weather := tsRPValidatedTool("weather", tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"}),
+				func(in any) (any, error) {
+					city, ok := in.(map[string]interface{})["city"].(string)
+					if !ok {
+						return nil, errors.New("city must be a string")
+					}
+					return map[string]interface{}{"city": strings.ToUpper(strings.TrimSpace(city))}, nil
+				},
+				func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+					calls = append(calls, in)
+					return in, nil
+				})
+			mock := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart { return tsRPFinishEvents() }})
+			tools := map[string]types.Tool{"weather": weather}
+			out := runPrompt(context.Background(), runPromptInput{
+				Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox(), Tools: tools, ActiveTools: tools,
+				PendingToolApprovals:      []PendingToolApproval{{ApprovalID: "a1", ToolCallID: "c1", ToolName: "weather", Input: tc.input, Kind: PendingToolApprovalCustom}},
+				ToolApprovalContinuations: []types.ToolApprovalResponseContent{{ApprovalID: "a1", ToolCallID: "c1", Approved: true}},
+			})
+			chunks := drainRunPrompt(t, out)
+			wantCalls := 0
+			want := tsRPInvalidSubmission("c1")
+			if tc.valid {
+				wantCalls = 1
+				want = recordedToolResult{ToolCallID: "c1", Output: map[string]interface{}{"city": "PARIS"}}
+			}
+			if len(calls) != wantCalls {
+				t.Fatalf("execute calls = %d, want %d", len(calls), wantCalls)
+			}
+			if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{want}) {
+				t.Fatalf("submitted = %#v, want %#v", got, want)
+			}
+			ok := false
+			for _, c := range chunksOfType(chunks, provider.ChunkTypeToolResult) {
+				ok = ok || (c.ToolResult.ToolCallID == "c1" && (c.ToolResult.Error == nil) == tc.valid)
+			}
+			if !ok {
+				t.Fatalf("no c1 %s chunk in %+v", map[bool]string{true: "tool-result", false: "tool-error"}[tc.valid], chunksOfType(chunks, provider.ChunkTypeToolResult))
+			}
+		})
+	}
+}
