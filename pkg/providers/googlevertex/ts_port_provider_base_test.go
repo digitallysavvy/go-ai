@@ -72,7 +72,7 @@ func tsvbProvider(t *testing.T, cfg Config) (*Provider, *tsvbTransport) {
 	t.Setenv("GOOGLE_VERTEX_LOCATION", "")
 	tr := &tsvbTransport{}
 	cfg.HTTPClient = &http.Client{Transport: tr}
-	if cfg.APIKey == "" && cfg.AccessToken == "" {
+	if cfg.APIKey == "" && cfg.AccessToken == "" && cfg.AuthToken == nil && cfg.TokenSource == nil {
 		cfg.AccessToken = "test-token"
 	}
 	p, err := New(cfg)
