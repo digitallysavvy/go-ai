@@ -19,6 +19,7 @@ import (
 // metadata case x data kind x (user part | tool result) in the generateContent
 // request body (the Go port covered only the Interactions twin plus the PDF
 // case over HTTP).
+// TS: packages/google/src/google-file-inspection.test.ts :: file inspection in tool results: %s > $name > serializes GenerateContent $name
 func TestR100provg4GenerateContentFileInspectionSerializes(t *testing.T) {
 	type metaCase struct {
 		name, mediaType string
@@ -47,7 +48,7 @@ func TestR100provg4GenerateContentFileInspectionSerializes(t *testing.T) {
 	}
 	dataCases := []dataCase{
 		{"bytes", types.FileData{Type: types.FileDataTypeData, Data: []byte{1, 2, 3}}, true},
-		{"base64", types.FileData{Type: types.FileDataTypeData, Data: []byte{1, 2, 3}}, true},
+		{"base64", types.FileData{Type: types.FileDataTypeData, DataString: "AQID"}, true},
 		{"uploaded URL", types.FileData{Type: types.FileDataTypeURL, URL: portprovgInspectionURI}, false},
 		{"provider reference", types.FileData{Type: types.FileDataTypeReference, Reference: types.ProviderReference{"google": portprovgInspectionURI}}, false},
 	}

@@ -751,6 +751,7 @@ func portprovgConvertInteractions(t *testing.T, messages []types.Message, opts G
 	return steps, warnings, err
 }
 
+// TS: packages/google/src/google-file-inspection.test.ts :: file inspection in tool results: %s > $name > serializes Interactions $name
 func TestPortprovgInteractionsFileInspectionSerializes(t *testing.T) {
 	type dataCase struct {
 		name   string
