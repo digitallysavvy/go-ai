@@ -8,6 +8,7 @@ import (
 )
 
 // TS passes 'bedrock-mantle' as the SigV4 service for Mantle requests.
+// TS: packages/amazon-bedrock/src/amazon-bedrock-sigv4-fetch.test.ts :: createSigV4FetchFunction > should use custom service name when service parameter is provided
 func TestBedrockMantleSigV4UsesBedrockMantleService(t *testing.T) {
 	var signed *http.Request
 	base := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
