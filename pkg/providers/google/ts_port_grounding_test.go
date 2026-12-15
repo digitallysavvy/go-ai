@@ -286,3 +286,49 @@ func TestTSPortUrlContextValidatesEmptyObjectWithoutUrlmetadataKey(t *testing.T)
 		t.Fatalf("urlContextMetadata missing: %v", md)
 	}
 }
+
+// Async headers handling (google-language-model.test.ts). Go has no async or
+// Promise-valued header config: Config.Headers is a static map, so the TS
+// `async () => ({...})` becomes the same map. The TS inline snapshot lists the
+// complete header set sent by the test server; a Go request also carries
+// user-agent and x-goog-api-key, so the assertions here are on the listed
+// headers and their values (the exact-set comparison is not made).
+
+func tsHeadersGenerate(t *testing.T, cfgHeaders map[string]string, reqHeaders map[string]string) http.Header {
+	t.Helper()
+	c := &providerCapture{body: `{"candidates":[{"content":{"parts":[{"text":""}],"role":"model"},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":2,"totalTokenCount":3}}`}
+	p := New(Config{APIKey: "test-api-key", Headers: cfgHeaders, HTTPClient: &http.Client{Transport: c}})
+	m, _ := p.LanguageModel("gemini-pro")
+	if _, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "Hello"}, Headers: reqHeaders}); err != nil {
+		t.Fatal(err)
+	}
+	return c.first(t).Header
+}
+
+func tsWantHeaders(t *testing.T, got http.Header, want map[string]string) {
+	t.Helper()
+	for k, v := range want {
+		if g := got.Get(k); g != v {
+			t.Fatalf("header %s = %q, want %q (all: %v)", k, g, v, got)
+		}
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: doGenerate > async headers handling > merges async config headers with sync request headers
+func TestTSPortAsyncHeadersMerge(t *testing.T) {
+	h := tsHeadersGenerate(t, map[string]string{"X-Async-Config": "async-config-value", "X-Common": "config-value"},
+		map[string]string{"X-Sync-Request": "sync-request-value", "X-Common": "request-value"})
+	tsWantHeaders(t, h, map[string]string{"content-type": "application/json", "x-async-config": "async-config-value", "x-common": "request-value", "x-sync-request": "sync-request-value"})
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: doGenerate > async headers handling > handles Promise-based headers
+func TestTSPortAsyncHeadersPromise(t *testing.T) {
+	h := tsHeadersGenerate(t, map[string]string{"X-Promise-Header": "promise-value"}, nil)
+	tsWantHeaders(t, h, map[string]string{"content-type": "application/json", "x-promise-header": "promise-value"})
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: doGenerate > async headers handling > handles async function headers from config
+func TestTSPortAsyncHeadersFunction(t *testing.T) {
+	h := tsHeadersGenerate(t, map[string]string{"X-Async-Header": "async-value"}, nil)
+	tsWantHeaders(t, h, map[string]string{"content-type": "application/json", "x-async-header": "async-value"})
+}
