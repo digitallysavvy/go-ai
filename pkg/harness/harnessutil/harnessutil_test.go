@@ -752,6 +752,14 @@ func TestResolveSandboxCredentialEnvironment(t *testing.T) {
 	})
 }
 
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > does not warn when credential forwarding replaces all credentials
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > warns when credential forwarding preserves a credential
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > warns when a forwarded credential contains an original credential
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > does not warn when no original credentials are present
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: maskSandboxCredentials > replaces credential values with same-name placeholders
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: maskSandboxCredentials > does not add an absent credential variable
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: sandbox credential placeholders > generates recognizable random values
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: sandbox credential placeholders > rejects values outside the complete placeholder format
 func TestCredentialBrokering(t *testing.T) {
 	var warnings []string
 	orig := Warn
@@ -796,6 +804,10 @@ func TestCredentialBrokering(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > maps an HTTPS base URL to a request transformation
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > omits a root path matcher
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > preserves the protocol-independent host and path match
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > does not include the base URL port in the domain matcher
 func TestCreateCredentialRequestTransformation(t *testing.T) {
 	mk := func(u string, match, transform map[string]string) string {
 		rt, err := CreateCredentialRequestTransformation(CreateCredentialRequestTransformationOptions{MatchURL: u, MatchHeaders: match, TransformHeaders: transform})
@@ -899,5 +911,22 @@ func TestReadBoundedResponseCapsAt1MiB(t *testing.T) {
 	}
 	if len(got) != 1<<20 {
 		t.Fatalf("read %d bytes, want %d", len(got), 1<<20)
+	}
+}
+
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > matches explicit sandbox headers exactly
+func TestCreateCredentialRequestTransformationMatchesExplicitSandboxHeadersExactly(t *testing.T) {
+	rt, err := CreateCredentialRequestTransformation(CreateCredentialRequestTransformationOptions{
+		MatchURL:         "https://api.example.com/v1",
+		MatchHeaders:     map[string]string{"Authorization": "Bearer aisdkhc_placeholder"},
+		TransformHeaders: map[string]string{"Authorization": "Bearer real-secret"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(rt)
+	want := `{"match":{"host":"api.example.com","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"Authorization"},"value":{"exact":"Bearer aisdkhc_placeholder"}}]},"transform":{"headers":{"Authorization":"Bearer real-secret"}}}`
+	if string(b) != want {
+		t.Fatalf("got %s\nwant %s", b, want)
 	}
 }
