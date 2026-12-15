@@ -31,7 +31,8 @@ const tsFilesBase = "https://api.anthropic.com/v1"
 
 type tsFilesCall struct {
 	Method string
-	URL    string // scheme://host + escaped path (+ query)
+	URL    string // scheme://host + escaped path
+	Query  string // raw query
 	Header http.Header
 	Body   []byte
 }
@@ -52,7 +53,7 @@ func (f *tsFilesFake) RoundTrip(r *http.Request) (*http.Response, error) {
 		body, _ = io.ReadAll(r.Body)
 	}
 	f.mu.Lock()
-	f.calls = append(f.calls, tsFilesCall{Method: r.Method, URL: r.URL.Scheme + "://" + r.URL.Host + r.URL.EscapedPath(), Header: r.Header.Clone(), Body: body})
+	f.calls = append(f.calls, tsFilesCall{Method: r.Method, URL: r.URL.Scheme + "://" + r.URL.Host + r.URL.EscapedPath(), Query: r.URL.RawQuery, Header: r.Header.Clone(), Body: body})
 	f.mu.Unlock()
 	status, h, b := f.respond(r)
 	if h == nil {
