@@ -21,14 +21,20 @@ import (
 // "expect.any(Function)" members of the TS config have no Go counterpart.
 
 type providerCapture struct {
-	mu   sync.Mutex
-	reqs []*http.Request
-	body string // response body, "" means an empty 200 JSON object
+	mu     sync.Mutex
+	reqs   []*http.Request
+	bodies [][]byte
+	body   string // response body, "" means an empty 200 JSON object
 }
 
 func (c *providerCapture) RoundTrip(r *http.Request) (*http.Response, error) {
+	var sent []byte
+	if r.Body != nil {
+		sent, _ = io.ReadAll(r.Body)
+	}
 	c.mu.Lock()
 	c.reqs = append(c.reqs, r)
+	c.bodies = append(c.bodies, sent)
 	c.mu.Unlock()
 	body := c.body
 	if body == "" {
