@@ -96,8 +96,12 @@ func TestTSPortImageIncludesInputImagesForEditing(t *testing.T) {
 }
 
 // Mask half of the TS case "should reject unsupported URL editing input and
-// masks" (the URL half is TestTSPortImageRejectsURLEditingInputRed under the
-// tsportred tag). No TS directive: the TS case is not settled by this test.
+// masks". The URL half is NOT made: TS rejects a URL file without a media
+// type (media type "image/*" not passed as inline bytes), Go infers the media
+// type from the URL path (deliberate, pinned by
+// TestR66IntegratorVertexImageURLMediaTypeFromPath), so a URL input is sent
+// as fileData. Documented difference, proposed N/A for the URL half.
+// TS: packages/google-vertex/src/google-vertex-image-model.test.ts :: GoogleVertexImageModel > doGenerate > should reject unsupported URL editing input and masks
 func TestTSPortImageRejectsMask(t *testing.T) {
 	m, tr := tsiModel(t, "gemini-2.5-flash-image")
 	_, err := m.DoGenerate(context.Background(), &provider.ImageGenerateOptions{
