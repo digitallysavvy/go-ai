@@ -1210,3 +1210,34 @@ func TestTSRunPromptSubmitsCallbackFailureAsToolErrorWithoutReExecution(t *testi
 		t.Fatalf("submissions = %#v, want %#v", mock.toolResults, want)
 	}
 }
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > keeps unsupported host callback output strict
+func TestTSRunPromptKeepsUnsupportedHostCallbackOutputStrict(t *testing.T) {
+	unsupported := tsRPDecodeOutput(t, `{"type":"content","value":[`+tsRPUnsupportedParts[0]+`]}`)
+	visualize := types.Tool{
+		Name: "visualize", Parameters: map[string]interface{}{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return map[string]interface{}{"ok": true}, nil
+		},
+		ToModelOutput: func(context.Context, types.ToModelOutputOptions) (*types.ToolResultOutput, error) {
+			return &unsupported, nil
+		},
+	}
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "visualize", Input: "{}"}}, tsRPFinishEvents()...)
+	}})
+	tools := map[string]types.Tool{"visualize": visualize}
+	drainRunPrompt(t, runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools,
+	}))
+	if len(mock.toolResults) != 1 {
+		t.Fatalf("submissions = %#v, want exactly one", mock.toolResults)
+	}
+	sub := mock.toolResults[0]
+	m, _ := sub.Output.(map[string]interface{})
+	msg, _ := m["error"].(string)
+	if sub.ToolCallID != "c1" || !sub.IsError || len(m) != 1 || !strings.Contains(msg, "Harnesses support only text and inline images") {
+		t.Fatalf("submission = %#v, want error output containing %q", sub, "Harnesses support only text and inline images")
+	}
+}
