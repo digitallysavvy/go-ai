@@ -48,6 +48,7 @@ func toolCallIDs(parts []harness.StreamPart) []string {
 // TestLibfxRealCoreLaterCustomResultPersistsBeforeCallback mirrors TS
 // "persists a later custom result before its callback and consumes it on
 // cold continuation".
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: parallel fx approvals > persists a later custom result before its callback and consumes it on cold continuation
 func TestLibfxRealCoreLaterCustomResultPersistsBeforeCallback(t *testing.T) {
 	h, gw, sb, _, _ := parallelContext(t, "custom")
 	ctx := context.Background()
@@ -143,6 +144,7 @@ func TestLibfxRealCoreLaterCustomResultPersistsBeforeCallback(t *testing.T) {
 
 // TestLibfxRealCoreBuiltinApprovalsAndLaterDenial mirrors TS "collects both
 // built-in approvals and persists a later denial before cold continuation".
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: parallel fx approvals > collects both built-in approvals and persists a later denial before cold continuation
 func TestLibfxRealCoreBuiltinApprovalsAndLaterDenial(t *testing.T) {
 	h, gw, sb, effects, mu := parallelContext(t, "builtin")
 	ctx := context.Background()
@@ -187,14 +189,31 @@ func TestLibfxRealCoreBuiltinApprovalsAndLaterDenial(t *testing.T) {
 	if err := control.(harness.ToolApprovalSubmitter).SubmitToolApproval(ctx, harness.ToolApprovalSubmission{ApprovalID: approvals[1].ApprovalID, Approved: false, Reason: "Tokyo denied"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(sb.allFiles(), "Tokyo denied") {
-		t.Fatal("denial was not persisted")
-	}
 	continueFrom, err := session.DoSuspendTurn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = waitDone(t, control)
+	// TS: sessionStateOf(continueFrom).turn.tools.map(tool => tool.approval)
+	// equals [undefined, { approved: false, reason: 'Tokyo denied' }].
+	_, storedDenial := sb.stateFile(t)
+	var denial struct {
+		Turn struct {
+			Tools []struct {
+				Approval *struct {
+					Approved bool    `json:"approved"`
+					Reason   *string `json:"reason"`
+				} `json:"approval"`
+			} `json:"tools"`
+		} `json:"turn"`
+	}
+	if err := json.Unmarshal([]byte(storedDenial), &denial); err != nil {
+		t.Fatal(err)
+	}
+	if tools := denial.Turn.Tools; len(tools) != 2 || tools[0].Approval != nil ||
+		tools[1].Approval == nil || tools[1].Approval.Approved || tools[1].Approval.Reason == nil || *tools[1].Approval.Reason != "Tokyo denied" {
+		t.Fatalf("stored approvals = %s", storedDenial)
+	}
 	resumed, err := h.DoStart(ctx, harness.StartOptions{SandboxSession: sb, SessionID: start.SessionID, SessionWorkDir: start.SessionWorkDir, ContinueFrom: continueFrom, PermissionMode: start.PermissionMode})
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +242,8 @@ func TestLibfxRealCoreBuiltinApprovalsAndLaterDenial(t *testing.T) {
 		t.Errorf("continuation re-emitted %d calls/approvals", n)
 	}
 	results := after.ofType(harness.PartTypeToolResult)
-	if len(results) != 2 || results[0].(*harness.ToolResultPart).IsError || !results[1].(*harness.ToolResultPart).IsError {
+	if len(results) != 2 || results[0].(*harness.ToolResultPart).IsError || !results[1].(*harness.ToolResultPart).IsError ||
+		results[0].(*harness.ToolResultPart).ToolName != "bash" || results[1].(*harness.ToolResultPart).ToolName != "bash" {
 		t.Errorf("continued results = %+v", results)
 	}
 }
@@ -369,6 +389,7 @@ func readGatewayFixture(t *testing.T) []byte {
 // gateway refused, and the core reported HostStreamFailed (CI run
 // 46335361378, attempt 1). TestLibfxRealCoreParsedOutputColdReplayTruncatedRecord
 // pins the other outcome on purpose.
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: stable fx continuation > maps parsed %s output and usage without repeating text on cold replay
 func TestLibfxRealCoreParsedOutputColdReplay(t *testing.T) {
 	data := readGatewayFixture(t)
 	gw := &gatewayServer{t: t}

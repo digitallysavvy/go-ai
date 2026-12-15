@@ -33,15 +33,17 @@ func weatherTool(mu *sync.Mutex, calls *int, celsius int) types.Tool {
 }
 
 // countToolResultChunks drains a stream and counts its tool-result parts
-// (TS: part.type === 'tool-result').
-func countToolResultChunks(t *testing.T, r *ai.StreamTextResult) int {
+// (TS: part.type === 'tool-result'). It also returns the approval-request
+// chunks the stream carried (TS: part.type === 'tool-approval-request').
+func countToolResultChunks(t *testing.T, r *ai.StreamTextResult) (int, []*types.ToolApprovalRequestContent) {
 	t.Helper()
 	stream := r.Stream()
 	n := 0
+	var approvals []*types.ToolApprovalRequestContent
 	for {
 		chunk, err := stream.Next()
 		if errors.Is(err, io.EOF) {
-			return n
+			return n, approvals
 		}
 		if err != nil {
 			t.Fatalf("stream: %v", err)
@@ -49,9 +51,13 @@ func countToolResultChunks(t *testing.T, r *ai.StreamTextResult) int {
 		if chunk.Type == provider.ChunkTypeToolResult {
 			n++
 		}
+		if chunk.Type == provider.ChunkTypeToolApprovalRequest && chunk.ToolApprovalRequest != nil {
+			approvals = append(approvals, chunk.ToolApprovalRequest)
+		}
 	}
 }
 
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: parallel fx approvals > settles automatic custom-tool decisions without an approval pause (%s)
 func TestLibfxAgentSettlesAutomaticCustomDecisions(t *testing.T) {
 	for _, decision := range []ai.ToolApprovalStatus{ai.ToolApprovalStatusApproved, ai.ToolApprovalStatusDenied} {
 		t.Run(string(decision), func(t *testing.T) {
@@ -76,9 +82,14 @@ func TestLibfxAgentSettlesAutomaticCustomDecisions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			results := countToolResultChunks(t, result)
+			results, requests := countToolResultChunks(t, result)
 			if err := result.Err(); err != nil {
 				t.Fatal(err)
+			}
+			for _, r := range requests {
+				if !r.IsAutomatic {
+					t.Errorf("approval request %s is not automatic", r.ApprovalID)
+				}
 			}
 			want := 0
 			if decision == ai.ToolApprovalStatusApproved {
@@ -102,6 +113,7 @@ func TestLibfxAgentSettlesAutomaticCustomDecisions(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: parallel fx approvals > exposes both custom approvals before either is approved
 func TestLibfxAgentExposesBothCustomApprovals(t *testing.T) {
 	h, gw, sb, _, _ := parallelContext(t, "custom")
 	var mu sync.Mutex
@@ -154,9 +166,12 @@ func TestLibfxAgentExposesBothCustomApprovals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	results := countToolResultChunks(t, second)
+	results, secondRequests := countToolResultChunks(t, second)
 	if err := second.Err(); err != nil {
 		t.Fatal(err)
+	}
+	if len(secondRequests) != 0 {
+		t.Errorf("continuation stream carried %d approval requests", len(secondRequests))
 	}
 	for _, part := range second.Content() {
 		if _, ok := part.(types.ToolApprovalRequestContent); ok {
@@ -176,6 +191,7 @@ func TestLibfxAgentExposesBothCustomApprovals(t *testing.T) {
 // TestLibfxAgentEchoesAutomaticResultPastPendingCall mirrors TS "echoes an
 // automatic custom result past an earlier pending call", for allow-all and
 // allow-edits, across a detach and resume.
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: parallel fx approvals > echoes an automatic custom result past an earlier pending call with %s
 func TestLibfxAgentEchoesAutomaticResultPastPendingCall(t *testing.T) {
 	for _, mode := range []harness.PermissionMode{harness.PermissionModeAllowAll, harness.PermissionModeAllowEdits} {
 		t.Run(string(mode), func(t *testing.T) {
@@ -255,7 +271,9 @@ func TestLibfxAgentEchoesAutomaticResultPastPendingCall(t *testing.T) {
 				t.Fatal(err)
 			}
 			var secondResults []string
-			collectResults(t, second, &secondResults)
+			if n := collectResults(t, second, &secondResults); n != 0 {
+				t.Errorf("continuation stream carried %d approval requests", n)
+			}
 			if err := second.Err(); err != nil {
 				t.Fatal(err)
 			}
@@ -283,19 +301,25 @@ func TestLibfxAgentEchoesAutomaticResultPastPendingCall(t *testing.T) {
 	}
 }
 
-func collectResults(t *testing.T, r *ai.StreamTextResult, names *[]string) {
+// collectResults appends the tool name of every tool-result chunk and returns
+// how many tool-approval-request chunks the stream carried.
+func collectResults(t *testing.T, r *ai.StreamTextResult, names *[]string) int {
 	t.Helper()
 	stream := r.Stream()
+	approvals := 0
 	for {
 		chunk, err := stream.Next()
 		if errors.Is(err, io.EOF) {
-			return
+			return approvals
 		}
 		if err != nil {
 			t.Fatalf("stream: %v", err)
 		}
 		if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil {
 			*names = append(*names, chunk.ToolResult.ToolName)
+		}
+		if chunk.Type == provider.ChunkTypeToolApprovalRequest {
+			approvals++
 		}
 	}
 }
