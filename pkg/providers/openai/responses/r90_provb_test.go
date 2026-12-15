@@ -72,6 +72,7 @@ func r90provbJSON(v interface{}) string {
 // TestR90provbCompactParallelMetadataRoundTrips ports "round-trips
 // serialized metadata" (TS 22b8158276): a group whose siblings omit the
 // wrapper input is regrouped, in either result order.
+// TS: packages/openai/src/responses/convert-to-openai-responses-input.test.ts :: convertToOpenAIResponsesInput > compact parallel tool metadata > round-trips serialized metadata with %j
 func TestR90provbCompactParallelMetadataRoundTrips(t *testing.T) {
 	for _, tc := range []struct{ hasConversation, reverse bool }{{true, false}, {false, false}, {true, true}, {false, true}} {
 		prompt := r90provbRoundTripOptions(r90provbParallelPrompt(true))
@@ -101,6 +102,7 @@ func TestR90provbCompactParallelMetadataRoundTrips(t *testing.T) {
 
 // TestR90provbParallelMissingOrConflictingInput ports "keeps child calls
 // separate when wrapper input is missing / conflicting" (TS 22b8158276).
+// TS: packages/openai/src/responses/convert-to-openai-responses-input.test.ts :: convertToOpenAIResponsesInput > compact parallel tool metadata > keeps child calls separate when wrapper input is %s
 func TestR90provbParallelMissingOrConflictingInput(t *testing.T) {
 	for _, kind := range []string{"missing", "conflicting"} {
 		prompt := r90provbParallelPrompt(true)
