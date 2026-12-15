@@ -4,6 +4,8 @@ import "testing"
 
 // Ports TS startsWithStructuredValue tests
 // (provider-utils/src/streaming-tool-call-argument-state.test.ts).
+// TS: packages/provider-utils/src/streaming-tool-call-argument-state.test.ts :: startsWithStructuredValue > returns true for %j
+// TS: packages/provider-utils/src/streaming-tool-call-argument-state.test.ts :: startsWithStructuredValue > returns false for %j
 func TestStartsWithStructuredValue(t *testing.T) {
 	trueCases := []string{"{}", "  {", "[]", "\n["}
 	for _, v := range trueCases {
@@ -22,6 +24,7 @@ func TestStartsWithStructuredValue(t *testing.T) {
 
 // Ports TS StreamingToolCallArgumentState tests
 // (provider-utils/src/streaming-tool-call-argument-state.test.ts).
+// TS: packages/provider-utils/src/streaming-tool-call-argument-state.test.ts :: StreamingToolCallArgumentState > tracks a structured value across deltas
 func TestStreamingToolCallArgumentState_TracksStructuredValueAcrossDeltas(t *testing.T) {
 	state := NewStreamingToolCallArgumentState(`  {"value":`)
 	if state.HasCompleteStructuredValue() {
@@ -33,6 +36,7 @@ func TestStreamingToolCallArgumentState_TracksStructuredValueAcrossDeltas(t *tes
 	}
 }
 
+// TS: packages/provider-utils/src/streaming-tool-call-argument-state.test.ts :: StreamingToolCallArgumentState > tracks nested objects and arrays
 func TestStreamingToolCallArgumentState_TracksNestedObjectsAndArrays(t *testing.T) {
 	state := NewStreamingToolCallArgumentState(`[{"value":{"items":[1,2]}}]`)
 	if !state.HasCompleteStructuredValue() {
@@ -40,6 +44,7 @@ func TestStreamingToolCallArgumentState_TracksNestedObjectsAndArrays(t *testing.
 	}
 }
 
+// TS: packages/provider-utils/src/streaming-tool-call-argument-state.test.ts :: StreamingToolCallArgumentState > ignores structural characters inside strings
 func TestStreamingToolCallArgumentState_IgnoresStructuralCharsInsideStrings(t *testing.T) {
 	state := NewStreamingToolCallArgumentState(`{"value":"braces: } ] { ["}`)
 	if !state.HasCompleteStructuredValue() {
@@ -47,6 +52,7 @@ func TestStreamingToolCallArgumentState_IgnoresStructuralCharsInsideStrings(t *t
 	}
 }
 
+// TS: packages/provider-utils/src/streaming-tool-call-argument-state.test.ts :: StreamingToolCallArgumentState > handles escaped quotes across deltas
 func TestStreamingToolCallArgumentState_HandlesEscapedQuotesAcrossDeltas(t *testing.T) {
 	state := NewStreamingToolCallArgumentState(`{"value":"escaped quote: \"`)
 	if state.HasCompleteStructuredValue() {
@@ -58,6 +64,7 @@ func TestStreamingToolCallArgumentState_HandlesEscapedQuotesAcrossDeltas(t *test
 	}
 }
 
+// TS: packages/provider-utils/src/streaming-tool-call-argument-state.test.ts :: StreamingToolCallArgumentState > can begin after an empty or whitespace-only delta
 func TestStreamingToolCallArgumentState_CanBeginAfterWhitespaceOnlyDelta(t *testing.T) {
 	state := NewStreamingToolCallArgumentState("  ")
 	state.Append("[")
@@ -70,6 +77,7 @@ func TestStreamingToolCallArgumentState_CanBeginAfterWhitespaceOnlyDelta(t *test
 	}
 }
 
+// TS: packages/provider-utils/src/streaming-tool-call-argument-state.test.ts :: StreamingToolCallArgumentState > does not treat scalar arguments as a complete structured value
 func TestStreamingToolCallArgumentState_ScalarIsNeverComplete(t *testing.T) {
 	state := NewStreamingToolCallArgumentState("12")
 	if state.HasCompleteStructuredValue() {
@@ -77,6 +85,7 @@ func TestStreamingToolCallArgumentState_ScalarIsNeverComplete(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/streaming-tool-call-argument-state.test.ts :: StreamingToolCallArgumentState > does not recover mismatched structures as complete
 func TestStreamingToolCallArgumentState_MismatchedStructureNeverRecoversAsComplete(t *testing.T) {
 	state := NewStreamingToolCallArgumentState(`{"value":]`)
 	state.Append("}")
