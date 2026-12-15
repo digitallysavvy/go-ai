@@ -924,6 +924,7 @@ type r73genRecordID struct{}
 
 func (r73genRecordID) MarshalJSON() ([]byte, error) { return []byte(`"507f1f77bcf86cd799439011"`), nil }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.responseMessages should JSON serialize object tool outputs
 // generate-text.test.ts 6375 'result.responseMessages should JSON serialize
 // object tool outputs'.
 func TestR73Gen_ResponseMessagesJSONSerializeToolOutputs(t *testing.T) {

@@ -1143,6 +1143,7 @@ func TestR72GenConvert_ProviderMetadataAndFiles(t *testing.T) {
 		{"type":"tool-result","toolCallId":"call-1","toolName":"web_search","output":{"type":"json","value":{"r":1}},"providerExecuted":true,"providerOptions":{"testProvider":{"signature":"1234567890"}}}]}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > doGenerate should be called with the correct arguments
 // generate-text.test.ts 7135 '2 steps: initial, tool-result with prepareStep
 // > doGenerate should be called with the correct arguments': prepareStep's
 // model, tool choice, instructions, messages and active tools apply to their

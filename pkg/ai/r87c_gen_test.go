@@ -988,6 +988,17 @@ func r87cgenSprintf(format string, args ...interface{}) string {
 	return out
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > onFinishResult.usage should sum token usage and finalStep should contain final step usage
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.text should return text from last step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.toolCalls should contain tool calls from all steps
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.toolCalls should return empty tool calls from last step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.toolResults should return empty tool results from last step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.responseMessages should contain response messages from all steps
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.totalUsage should sum token usage
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.usage should sum token usage
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.usage should contain token usage from final step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.steps should contain all steps
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > callbacks > onStepFinish should be called for each step
 // Rows: generate-text.test.ts 6347 / 6351 / 6357 / 6361 / 6367 / 6371 / 6469 / 6488 / 6507 / 6527 / 6547 / 6556.
 // generate-text.test.ts 'options.stopWhen' > '2 steps: initial,
 // tool-result' (the shared beforeEach: the first call gets tool1, tool choice
@@ -1068,6 +1079,19 @@ func TestR87cgenStopWhenTwoSteps(t *testing.T) {
 
 func r87cgenStr(s string) *string { return &s }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > should contain all prepareStep calls
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.text should return text from last step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.toolCalls should contain tool calls from all steps
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.toolCalls should return empty tool calls from last step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.toolResults should return empty tool results from last step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.responseMessages should contain response messages from all steps
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.totalUsage should sum token usage
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.usage should sum token usage
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.usage should contain token usage from final step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.steps should contain all steps
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > onStepFinish should be called for each step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.content should contain content from all steps
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.content should contain content from the final step
 // Rows: generate-text.test.ts 6709 / 7237 / 7241 / 7247 / 7251 / 7257 / 7261 / 7265 / 7284 / 7303 / 7323 / 7327 / 7331 / 7363.
 // generate-text.test.ts 'options.stopWhen' > '2 steps: initial, tool-result
 // with prepareStep' (the shared beforeEach: modelWithFiles is replaced by
@@ -1166,6 +1190,7 @@ func TestR87cgenStopWhenTwoStepsWithPrepareStep(t *testing.T) {
 	r87cgenCheck(t, "7363 finalStep.content", r87cgenContentView(t, res.FinalStep.Content), `[{"text":"Hello, world!","type":"text"}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > should complete tool loop with isLoopFinished()
 // generate-text.test.ts 7693 'options.stopWhen' > 'should complete tool loop
 // with isLoopFinished()'.
 func TestR87cgenIsLoopFinished(t *testing.T) {
