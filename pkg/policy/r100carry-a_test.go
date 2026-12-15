@@ -94,6 +94,7 @@ func TestR100carryaZeroCapacityConcurrentRunsDoNotShare(t *testing.T) {
 // ---- TS opa-policy.test.ts: tool call IDs that repeat (0b8cbfadb8) ----
 
 // 'counts earlier tool calls when a response repeats a completed response'.
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > counts earlier tool calls when a response repeats a completed response
 func TestR100carryaRepeatedCompletedResponseCountsEarlierCalls(t *testing.T) {
 	approval := OPAPolicy(portcarryBudget(100, false), OPAPolicyOptions{Path: "p"})
 	conversation := append(portcarryMessages(),
@@ -113,6 +114,7 @@ func TestR100carryaRepeatedCompletedResponseCountsEarlierCalls(t *testing.T) {
 }
 
 // 'counts an earlier tool call whose ID an unanswered tool call already used'.
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > counts an earlier tool call whose ID an unanswered tool call already used
 func TestR100carryaUnansweredToolCallIDIsNotAReEvaluation(t *testing.T) {
 	approval := OPAPolicy(portcarryBudget(100, false), OPAPolicyOptions{Path: "p"})
 	conversation := append(portcarryMessages(),
@@ -130,6 +132,7 @@ func TestR100carryaUnansweredToolCallIDIsNotAReEvaluation(t *testing.T) {
 
 // 'counts an earlier tool call whose ID an approved tool call without a result
 // already used'.
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > counts an earlier tool call whose ID an approved tool call without a result already used
 func TestR100carryaApprovedWithoutResultToolCallIDIsNotAReEvaluation(t *testing.T) {
 	approval := OPAPolicy(portcarryBudget(100, false), OPAPolicyOptions{Path: "p"})
 	conversation := append(portcarryMessages(),
