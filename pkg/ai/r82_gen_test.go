@@ -149,58 +149,90 @@ func r82genResult(id string, output r71genObj) r71genObj {
 	return r71genObj{"type": "tool-result", "toolCallId": id, "toolName": "tool1", "output": output}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should only execute 1 step when the tool needs approval
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should have tool-calls finish reason
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should add a tool approval request to the content
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should include tool approval request in response messages
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should only execute 1 step when the tool needs approval
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should have tool-calls finish reason
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should add a tool approval request to the content
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should include tool approval request in response messages
 // generate-text.test.ts 'tool execution approval' > 'when a single tool needs
 // approval (user-defined)' 12201 / 12205 / 12209 / 12242 and '(tool-defined)'
 // 12307 / 12311 / 12315 / 12348: one step, finish reason tool-calls, the
 // content is the call and its approval request id-1, and the response message
 // is the assistant call plus the request (no tool message).
 func TestR82genSingleToolNeedsApproval(t *testing.T) {
-	for _, tc := range []struct {
-		name         string
-		toolApproval interface{}
-		toolDefined  interface{}
-	}{
-		{"user-defined", map[string]types.ToolApprovalValue{"tool1": types.ToolApprovalStatusUserApproval}, nil},
-		{"tool-defined", nil, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var prompts [][]types.Message
-			var executed int32
-			tool := r82genValueTool(&executed, func(map[string]interface{}) interface{} { return "result1" })
-			tool.ToolApproval = tc.toolDefined
-			opts := GenerateTextOptions{
-				Model:    r82genApprovalModel(&prompts, "value"),
-				Tools:    []types.Tool{tool},
-				StopWhen: []StopCondition{IsStepCount(3)},
-				Prompt:   "test-input",
-				Internal: &InternalOptions{GenerateID: r82genMockID()},
+	run := func(t *testing.T, toolApproval interface{}, toolDefined interface{}) (*GenerateTextResult, int32) {
+		t.Helper()
+		var prompts [][]types.Message
+		var executed int32
+		tool := r82genValueTool(&executed, func(map[string]interface{}) interface{} { return "result1" })
+		tool.ToolApproval = toolDefined
+		opts := GenerateTextOptions{
+			Model:    r82genApprovalModel(&prompts, "value"),
+			Tools:    []types.Tool{tool},
+			StopWhen: []StopCondition{IsStepCount(3)},
+			Prompt:   "test-input",
+			Internal: &InternalOptions{GenerateID: r82genMockID()},
+		}
+		if toolApproval != nil {
+			opts.ToolApproval = toolApproval
+		}
+		res, err := GenerateText(context.Background(), opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res, executed
+	}
+	t.Run("user-defined", func(t *testing.T) {
+		res, executed := run(t, map[string]types.ToolApprovalValue{"tool1": types.ToolApprovalStatusUserApproval}, nil)
+		_, _ = res, executed
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should only execute 1 step when the tool needs approval
+		t.Run("1 step", func(t *testing.T) {
+			if len(res.Steps) != 1 || executed != 0 {
+				t.Fatalf("steps=%d executed=%d", len(res.Steps), executed)
 			}
-			if tc.toolApproval != nil {
-				opts.ToolApproval = tc.toolApproval
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should have tool-calls finish reason
+		t.Run("finish reason", func(t *testing.T) {
+			if res.FinishReason != types.FinishReasonToolCalls {
+				t.Fatalf("finish=%s", res.FinishReason)
 			}
-			res, err := GenerateText(context.Background(), opts)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(res.Steps) != 1 || res.FinishReason != types.FinishReasonToolCalls || executed != 0 {
-				t.Fatalf("steps=%d finish=%s executed=%d", len(res.Steps), res.FinishReason, executed)
-			}
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should add a tool approval request to the content
+		t.Run("content", func(t *testing.T) {
 			if got := r63ContentShape(res.Content); got != "call:call-1 request:call-1:id-1:auto=false" {
 				t.Errorf("content = %s", got)
 			}
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should include tool approval request in response messages
+		t.Run("response message", func(t *testing.T) {
 			r71genCheckJSON(t, "responseMessages", r71genJSON(t, res.ResponseMessages), []interface{}{
 				r71genObj{"role": "assistant", "content": []interface{}{r82genCall("call-1", "value"), r82genRequest("call-1", "id-1", false)}},
 			})
 		})
-	}
+	})
+	t.Run("tool-defined", func(t *testing.T) {
+		res, executed := run(t, nil, true)
+		_, _ = res, executed
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should only execute 1 step when the tool needs approval
+		t.Run("1 step", func(t *testing.T) {
+			if len(res.Steps) != 1 || executed != 0 {
+				t.Fatalf("steps=%d executed=%d", len(res.Steps), executed)
+			}
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should have tool-calls finish reason
+		t.Run("finish reason", func(t *testing.T) {
+			if res.FinishReason != types.FinishReasonToolCalls {
+				t.Fatalf("finish=%s", res.FinishReason)
+			}
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should add a tool approval request to the content
+		t.Run("content", func(t *testing.T) {
+			if got := r63ContentShape(res.Content); got != "call:call-1 request:call-1:id-1:auto=false" {
+				t.Errorf("content = %s", got)
+			}
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should include tool approval request in response messages
+		t.Run("response message", func(t *testing.T) {
+			r71genCheckJSON(t, "responseMessages", r71genJSON(t, res.ResponseMessages), []interface{}{
+				r71genObj{"role": "assistant", "content": []interface{}{r82genCall("call-1", "value"), r82genRequest("call-1", "id-1", false)}},
+			})
+		})
+	})
 }
 
 // TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should only execute 1 step when the tool needs approval
