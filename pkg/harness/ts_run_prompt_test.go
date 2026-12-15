@@ -1780,3 +1780,72 @@ func TestTSRunPromptHostToolRevalidatesApprovedContinuationInput(t *testing.T) {
 		})
 	}
 }
+
+// tsRPDrainBounded drains a run like drainRunPrompt but fails instead of
+// hanging when the run never settles (spinning goroutines die with the
+// test process).
+func tsRPDrainBounded(t *testing.T, out *runPromptOutput) []provider.StreamChunk {
+	t.Helper()
+	var chunks []provider.StreamChunk
+	done := make(chan struct{})
+	go func() { defer close(done); chunks = drainRunPrompt(t, out) }()
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("runPrompt did not settle within 15s")
+	}
+	return chunks
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > executes cyclic schema output while projecting a separate cyclic display input
+func TestTSRunPromptHostToolExecutesCyclicSchemaOutputWhileProjectingSeparateCyclicDisplayInput(t *testing.T) {
+	const workDir = "/vercel/sandbox/claude-code-abc123"
+	var executed []map[string]interface{}
+	inspect := tsRPValidatedTool("inspect", tsRPObjectSchema([]string{"path"}, map[string]string{"path": "string"}),
+		func(in any) (any, error) {
+			value := map[string]interface{}{"path": in.(map[string]interface{})["path"]}
+			value["self"] = value
+			return value, nil
+		},
+		func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			executed = append(executed, in)
+			return "done", nil
+		})
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "inspect", Input: `{"path":"` + workDir + `/cyclic.ts"}`}}, tsRPFinishEvents()...)
+	}})
+	tools := map[string]types.Tool{"inspect": inspect}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools, SessionWorkDir: workDir,
+	})
+	chunks := tsRPDrainBounded(t, out)
+	if len(executed) != 1 {
+		t.Fatalf("execute calls = %d, want 1 (turn error: %v)", len(executed), out.Result.Err())
+	}
+	var displayed map[string]interface{}
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolCall) {
+		displayed = c.ToolCall.Arguments
+	}
+	ex := executed[0]
+	if ex["path"] != workDir+"/cyclic.ts" || !tsRPSameMap(ex["self"], ex) {
+		t.Fatalf("executed input = %v, want path %q and self == itself", ex["path"], workDir+"/cyclic.ts")
+	}
+	// The display projection's cycle identity (`displayed.self === displayed`)
+	// is asserted in ts_run_prompt_red_test.go (finding).
+	if displayed == nil || displayed["path"] != "cyclic.ts" || tsRPSameMap(displayed, ex) {
+		t.Fatalf("displayed input = path %v sameAsExecuted=%v: want cyclic.ts, distinct from the executed input", displayed["path"], tsRPSameMap(displayed, ex))
+	}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{{ToolCallID: "c1", Output: "done"}}) {
+		t.Fatalf("submitted = %#v", got)
+	}
+	if chunks[len(chunks)-1].Type != provider.ChunkTypeFinish {
+		t.Fatalf("last chunk = %s, want finish", chunks[len(chunks)-1].Type)
+	}
+}
+
+// tsRPSameMap reports whether v is the very map m (reference identity).
+func tsRPSameMap(v any, m map[string]interface{}) bool {
+	vm, ok := v.(map[string]interface{})
+	return ok && reflect.ValueOf(vm).Pointer() == reflect.ValueOf(m).Pointer()
+}

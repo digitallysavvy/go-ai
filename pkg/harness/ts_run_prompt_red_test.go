@@ -4,11 +4,13 @@ package harness
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -105,4 +107,85 @@ func TestTSRunPromptConvertsOnceResponseMessagesCarryModelOutputOnEarlyEcho(t *t
 		}
 	}
 	t.Fatalf("response messages carry no tool-result with the model output %s: %+v", wantOut, out.Result.ResponseMessages())
+}
+
+// Failing TS port (finding, low): Go rejects the 12000-deep tool input (encoding/json
+// nesting limit is 10000), so the tool call is invalid and never executes; TS
+// JSON.parse accepts it.
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > executes deeply nested validated input without recursively projecting it
+func TestTSRunPromptHostToolExecutesDeeplyNestedValidatedInputWithoutRecursivelyProjectingIt(t *testing.T) {
+	const depth = 12000
+	const workDir = "/vercel/sandbox/claude-code-abc123"
+	var executed []map[string]interface{}
+	inspect := tsRPValidatedTool("inspect", map[string]interface{}{}, nil,
+		func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			executed = append(executed, in)
+			return "done", nil
+		})
+	input := strings.Repeat(`{"next":`, depth) + `{"path":"` + workDir + `/deep.ts"}` + strings.Repeat("}", depth)
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "inspect", Input: input}}, tsRPFinishEvents()...)
+	}})
+	tools := map[string]types.Tool{"inspect": inspect}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools, SessionWorkDir: workDir,
+	})
+	chunks := tsRPDrainBounded(t, out)
+	if len(executed) != 1 {
+		t.Fatalf("execute calls = %d, want 1 (turn error: %v)", len(executed), out.Result.Err())
+	}
+	var call *types.ToolCall
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolCall) {
+		call = c.ToolCall
+	}
+	if call == nil {
+		t.Fatal("no tool-call chunk")
+	}
+	var original, displayed interface{} = executed[0], call.Arguments
+	for i := 0; i < depth; i++ {
+		original = original.(map[string]interface{})["next"]
+		displayed = displayed.(map[string]interface{})["next"]
+	}
+	if !reflect.DeepEqual(original, map[string]interface{}{"path": workDir + "/deep.ts"}) || !reflect.DeepEqual(displayed, map[string]interface{}{"path": "deep.ts"}) {
+		t.Fatalf("original=%v displayed=%v", original, displayed)
+	}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{{ToolCallID: "c1", Output: "done"}}) {
+		t.Fatalf("submitted = %#v", got)
+	}
+	if chunks[len(chunks)-1].Type != provider.ChunkTypeFinish {
+		t.Fatalf("last chunk = %s, want finish", chunks[len(chunks)-1].Type)
+	}
+}
+
+// Failing TS assertion (finding, low) of: runPrompt host tool input validation >
+// executes cyclic schema output while projecting a separate cyclic display input.
+// The display projection of a cyclic input is a finite copy in Go, not a cycle:
+// `displayed.self === displayed` does not hold.
+func TestTSRunPromptHostToolCyclicDisplayInputKeepsCycleIdentity(t *testing.T) {
+	const workDir = "/vercel/sandbox/claude-code-abc123"
+	inspect := tsRPValidatedTool("inspect", tsRPObjectSchema([]string{"path"}, map[string]string{"path": "string"}),
+		func(in any) (any, error) {
+			value := map[string]interface{}{"path": in.(map[string]interface{})["path"]}
+			value["self"] = value
+			return value, nil
+		},
+		func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return "done", nil
+		})
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "inspect", Input: `{"path":"` + workDir + `/cyclic.ts"}`}}, tsRPFinishEvents()...)
+	}})
+	tools := map[string]types.Tool{"inspect": inspect}
+	chunks := tsRPDrainBounded(t, runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools, SessionWorkDir: workDir,
+	}))
+	var displayed map[string]interface{}
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolCall) {
+		displayed = c.ToolCall.Arguments
+	}
+	if displayed == nil || !tsRPSameMap(displayed["self"], displayed) {
+		t.Fatalf("displayed.self is not displayed itself (displayed nil: %v)", displayed == nil)
+	}
 }
