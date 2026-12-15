@@ -51,3 +51,22 @@ func TestTSPortChatMessagesWrapsToolErrors(t *testing.T) {
 		})
 	}
 }
+
+// Shared-but-not-cyclic half of the TS "preserves shared tool argument objects
+// while replacing real cycles" case (the cycle half is the tsportred finding in
+// ts_port_chat_messages_red_test.go): the same object referenced twice encodes
+// normally. Not a directive: the TS case is not credited until the cycle half
+// passes.
+func TestChatMessagesSharedToolArgumentsWithoutCycle(t *testing.T) {
+	shared := map[string]interface{}{"value": float64(42)}
+	input := map[string]interface{}{"a": shared, "b": shared}
+	msgs := tsChatMessages(t, types.Message{Role: types.RoleAssistant, Content: []types.ContentPart{types.ToolCallContent{ToolCallID: "call_shared", ToolName: "inspect", Arguments: input}}})
+	calls, _ := msgs[0]["tool_calls"].([]map[string]interface{})
+	if len(calls) != 1 {
+		t.Fatalf("messages = %#v", msgs)
+	}
+	fn, _ := calls[0]["function"].(map[string]interface{})
+	if want := `{"a":{"value":42},"b":{"value":42}}`; fn["arguments"] != want {
+		t.Fatalf("arguments = %v, want %s", fn["arguments"], want)
+	}
+}
