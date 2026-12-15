@@ -1350,9 +1350,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				InitialInstructions:          &initialInstructions,
 				InstructionMessages:          cloneInstructionMessages(stepInstructionMessages),
 				InitialInstructionMessages:   cloneInstructionMessages(instructionMessages),
-				Messages:                     append([]types.Message(nil), stepMessages...),
-				InitialMessages:              append([]types.Message(nil), initialMessages...),
-				ResponseMessages:             accumulatedResponseMessages,
+				Messages:                     CloneModelMessages(stepMessages),
+				InitialMessages:              CloneModelMessages(initialMessages),
+				ResponseMessages:             CloneModelMessages(accumulatedResponseMessages),
 				UserContext:                  runtimeContext,
 				RuntimeContext:               runtimeContext,
 				ToolsContext:                 toolsContext,
@@ -1526,7 +1526,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			Instructions:        stepSystem,
 			InstructionMessages: stepInstructionMessages,
 			System:              stepSystem,
-			Messages:            stepMessages,
+			Messages:            CloneModelMessages(stepMessages),
 			// TS stepStartEvent.tools: the call's tools ("the tools available
 			// for this generation"); ActiveTools narrows them for the step.
 			Tools:               opts.Tools,
@@ -2053,7 +2053,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			// of stepMessages would drop it after one step.
 			currentMessages = append(append([]types.Message(nil), stepMessages...), stepResponseMsgs...)
 			stepResult.ResponseMessages = stepResponseMsgs
-			stepResult.Response.Messages = stepResponseMsgs
+			stepResult.Response.Messages = CloneModelMessages(stepResponseMsgs)
 		} else {
 			stepResult.Performance = finishStepPerformanceAt(stepResult.Performance, stepStart, genNow(), nil)
 			// No more tool calls, we're done
@@ -2092,8 +2092,8 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			// a tool-call-less step, e.g. a pending deferred provider tool).
 			currentMessages = append(append([]types.Message(nil), stepMessages...), finalMsgs...)
 			stepResult.ResponseMessages = finalMsgs
-			stepResult.Response.Messages = finalMsgs
-			result.Response.Messages = finalMsgs
+			stepResult.Response.Messages = CloneModelMessages(finalMsgs)
+			result.Response.Messages = CloneModelMessages(finalMsgs)
 
 		}
 
@@ -2159,7 +2159,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		result.Sources = append(result.Sources, stepResult.Sources...)
 		result.Files = append(result.Files, stepResult.Files...)
 		result.Warnings = append(result.Warnings, stepResult.Warnings...)
-		result.ResponseMessages = responseMessagesWithInitial(initialResponseMessages, result.Steps)
+		result.ResponseMessages = CloneModelMessages(responseMessagesWithInitial(initialResponseMessages, result.Steps))
 		result.FinalStep = stepResult
 
 		openStep = nil
@@ -2207,7 +2207,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				Timestamp: stepResult.Response.Timestamp,
 				ModelID:   stepResult.Response.ModelID,
 				Headers:   stepResult.Response.Headers,
-				Messages:  stepResult.ResponseMessages,
+				Messages:  CloneModelMessages(stepResult.ResponseMessages),
 				Body:      stepResult.Response.Body,
 			},
 			ExperimentalContext: runtimeContext,
@@ -2328,7 +2328,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		if len(stopConditions) > 0 {
 			state := StopConditionState{
 				Steps:    result.Steps,
-				Messages: currentMessages,
+				Messages: CloneModelMessages(currentMessages),
 				Usage:    result.Usage,
 			}
 			if reason := EvaluateStopConditions(stopConditions, state); reason != "" {
@@ -2357,7 +2357,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	// Populate TotalUsage and final shortcuts before finish callbacks observe the result.
 	result.TotalUsage = result.Usage
 	if len(result.Steps) > 0 {
-		result.FinalStep = result.Steps[len(result.Steps)-1]
+		result.FinalStep = cloneStepResultMessages(result.Steps[len(result.Steps)-1])
 		// Final-step shortcuts always reflect the last step (TS
 		// DefaultGenerateTextResult getters), also when the loop ended after a
 		// step with tool calls.
@@ -2369,8 +2369,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		result.ProviderMetadata = result.FinalStep.ProviderMetadata
 		result.Request = result.FinalStep.Request
 		result.Response = result.FinalStep.Response
+		result.Response.Messages = CloneModelMessages(result.Response.Messages)
 		result.ResponseHeaders = lastResponseHeaders
-		result.ResponseMessages = responseMessagesWithInitial(initialResponseMessages, result.Steps)
+		result.ResponseMessages = CloneModelMessages(responseMessagesWithInitial(initialResponseMessages, result.Steps))
 		result.RawRequest = result.Request.Body
 		result.RawResponse = result.Response.Body
 	}
@@ -3655,4 +3656,13 @@ func stepWarningsWithPrompt(prompt, model []types.Warning) []types.Warning {
 	out := make([]types.Warning, 0, len(prompt)+len(model))
 	out = append(out, prompt...)
 	return append(out, model...)
+}
+
+// cloneStepResultMessages returns step with its response messages copied
+// (Response.Messages and the deprecated ResponseMessages), so two holders of the
+// same step never share a message.
+func cloneStepResultMessages(step types.StepResult) types.StepResult {
+	step.ResponseMessages = CloneModelMessages(step.ResponseMessages)
+	step.Response.Messages = CloneModelMessages(step.Response.Messages)
+	return step
 }

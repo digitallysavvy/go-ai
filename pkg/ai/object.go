@@ -182,51 +182,59 @@ func orderedArrayResponseSchema(element schema.Schema, minItems, maxItems *int) 
 }
 
 // cloneSchemaMap deep-copies a JSON schema map. A map or slice that contains
-// itself (or is nested past cycleguard.MaxDepth) is kept as the caller's own
-// value at that point, so the copy ends there instead of recursing forever and
-// the schema's own encoding reports the cycle.
+// itself becomes a map or slice of the copy that contains the copy, and a value
+// nested past cycleguard.MaxDepth is kept as the caller's own value at that
+// depth, so the copy ends instead of recursing forever.
 func cloneSchemaMap(in map[string]interface{}) map[string]interface{} {
-	return cloneSchemaMapPath(in, cycleguard.New())
+	return cloneSchemaMapPath(in, newCloneCtx())
 }
 
-func cloneSchemaMapPath(in map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
+func cloneSchemaMapPath(in map[string]interface{}, c *cloneCtx) map[string]interface{} {
 	if in == nil {
 		return nil
 	}
-	if done, ok := cycleguard.CopyOf(path.Copies(), in); ok {
+	if own, ok := pendingCopy(c, in); ok {
+		return own
+	}
+	if done, ok := cycleguard.CopyOf(c.Copies(), in); ok {
 		return done
 	}
-	ref, err := path.Enter(in)
+	ref, err := c.Enter(in)
 	if err != nil {
 		return in
 	}
-	defer path.Leave(ref)
+	defer c.Leave(ref)
 	out := make(map[string]interface{}, len(in))
+	defer c.begin(in, out)()
 	for key, value := range in {
-		out[key] = cloneSchemaValue(value, path)
+		out[key] = cloneSchemaValue(value, c)
 	}
-	cycleguard.RecordCopy(path.Copies(), in, out)
+	cycleguard.RecordCopy(c.Copies(), in, out)
 	return out
 }
 
-func cloneSchemaValue(value interface{}, path *cycleguard.Path) interface{} {
+func cloneSchemaValue(value interface{}, c *cloneCtx) interface{} {
 	switch v := value.(type) {
 	case map[string]interface{}:
-		return cloneSchemaMapPath(v, path)
+		return cloneSchemaMapPath(v, c)
 	case []interface{}:
-		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+		if own, ok := pendingCopy(c, v); ok {
+			return own
+		}
+		if done, ok := cycleguard.CopyOf(c.Copies(), v); ok {
 			return done
 		}
-		ref, err := path.Enter(v)
+		ref, err := c.Enter(v)
 		if err != nil {
 			return v
 		}
-		defer path.Leave(ref)
+		defer c.Leave(ref)
 		out := make([]interface{}, len(v))
+		defer c.begin(v, out)()
 		for i, item := range v {
-			out[i] = cloneSchemaValue(item, path)
+			out[i] = cloneSchemaValue(item, c)
 		}
-		cycleguard.RecordCopy(path.Copies(), v, out)
+		cycleguard.RecordCopy(c.Copies(), v, out)
 		return out
 	case []string:
 		out := make([]string, len(v))

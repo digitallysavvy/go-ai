@@ -203,12 +203,13 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 					// not fail validation. Mirrors TS, which does not
 					// reassign toolPart.output with the defaulted value
 					// either (validateTypes's result here is discarded).
+					outputField := fmt.Sprintf("messages[%d].parts[%d].output", msgIdx, partIdx)
 					defaultedOutput, err := applyDefaultsForValidator(toolPart.Output, validator)
-					if err == nil {
-						err = validator.Validate(defaultedOutput)
-					}
 					if err != nil {
-						return fail(uiValidationError(toolPart.Output, err, fmt.Sprintf("messages[%d].parts[%d].output", msgIdx, partIdx), toolName, toolPart.ToolCallID))
+						return fail(uiValidationError(toolPart.Output, err, outputField, toolName, toolPart.ToolCallID))
+					}
+					if verr := validator.Validate(defaultedOutput); verr != nil {
+						return fail(uiValidationError(toolPart.Output, verr, outputField, toolName, toolPart.ToolCallID))
 					}
 				}
 			}
@@ -318,11 +319,11 @@ func applyDefaultsForValidator(value interface{}, validator schema.Validator) (i
 // is a type validation error carrying field, entity name and entity id.
 func validateUIDataValue(dataSchema schema.Schema, data interface{}, field, entityName, entityID string) (interface{}, error) {
 	defaulted, err := schema.ApplyDefaultsErr(data, dataSchema)
-	if err == nil {
-		err = dataSchema.Validator().Validate(defaulted)
-	}
 	if err != nil {
 		return nil, uiValidationError(data, err, field, entityName, entityID)
+	}
+	if verr := dataSchema.Validator().Validate(defaulted); verr != nil {
+		return nil, uiValidationError(data, verr, field, entityName, entityID)
 	}
 	return defaulted, nil
 }
@@ -427,7 +428,10 @@ func uiNumbersToFloat(v interface{}) interface{} {
 	switch x := v.(type) {
 	case json.Number:
 		f, err := strconv.ParseFloat(string(x), 64)
-		if err != nil && math.IsInf(f, 0) {
+		if err != nil {
+			// Only a range error is possible for a number the JSON decoder
+			// accepted (+-Inf); any other failure is not a finite number
+			// either, so it is reported as an invalid value instead of 0.
 			return uiNonFiniteValue{}
 		}
 		return f

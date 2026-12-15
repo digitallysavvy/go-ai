@@ -9,6 +9,7 @@ pkg/ai/stream.go	StreamTextResult.ChunksContext	1	safe: watcher closes the SDK's
 pkg/ai/stream.go	StreamTextResult.ChunksContext	2	safe: reads the SDK's own chunk buffer (chunkBufferReader), not a caller stream
 pkg/ai/stream_interrupt.go	stepInterrupt.wrap	1	safe: waits on SDK channels only
 pkg/ai/stream_iter.go	StreamTextResult.rangeSharedCursor	1	safe: watcher closes the SDK's own cursor
+pkg/ai/stream_partial_iter.go	StreamTextResult.allPartialOutputs	1	safe: wakes the SDK's own partial log on a closed signal; no caller function
 pkg/ai/stream_speech.go	StreamSpeechResult.consumeStream	1	safe: drains the SDK's own channel
 pkg/ai/stream_transcribe.go	StreamTranscriptionResult.consumeStream	1	safe: drains the SDK's own channel
 pkg/ai/stream_translate.go	StreamSpeechTranslationResult.consumeStream	1	safe: drains the SDK's own channel

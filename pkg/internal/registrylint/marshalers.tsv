@@ -217,3 +217,4 @@ pkg/telemetry.SemConvPart	M	pkg/telemetry:TestJSONRoundTripAllTypes
 pkg/telemetry.SemConvSystemInstruction	M	pkg/telemetry:TestJSONRoundTripAllTypes
 pkg/workflow.SerializableToolDef	MU	pkg/workflow:TestJSONRoundTripAllTypes
 pkg/ai.GeneratedVideoFile	MU	pkg/ai:TestJSONRoundTripAllTypes
+pkg/ai.uiNonFiniteValue	M	pkg/ai:TestUINonFiniteValueMarshalsAsNull	# pkg/ai/validate_ui_schema.go: marshals as null like JSON.stringify of Infinity; no unmarshal side (decoded trees only)

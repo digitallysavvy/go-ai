@@ -1396,9 +1396,9 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 				InstructionMessages:          cloneInstructionMessages(stepInstructionMessages),
 				InitialInstructionMessages:   cloneInstructionMessages(instructionMessages),
 				ExperimentalSteeringMessages: append([]types.Message(nil), steeringMessages...),
-				Messages:                     append([]types.Message(nil), stepMessages...),
-				InitialMessages:              append([]types.Message(nil), prompt.Messages...),
-				ResponseMessages:             responseMessagesWithInitial(initialResponseMessages, nil),
+				Messages:                     CloneModelMessages(stepMessages),
+				InitialMessages:              CloneModelMessages(prompt.Messages),
+				ResponseMessages:             CloneModelMessages(responseMessagesWithInitial(initialResponseMessages, nil)),
 				UserContext:                  runtimeContext,
 				RuntimeContext:               runtimeContext,
 				ToolsContext:                 toolsContext,
@@ -1595,7 +1595,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		Instructions:        stepSystem,
 		InstructionMessages: stepInstructionMessages,
 		System:              stepSystem,
-		Messages:            stepMessages,
+		Messages:            CloneModelMessages(stepMessages),
 		Tools:               opts.Tools, // TS stepStartEvent.tools: the call's tools
 		ToolChoice:          stepToolChoice,
 		ActiveTools:         stepActiveTools,
@@ -2613,9 +2613,9 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 					InstructionMessages:          cloneInstructionMessages(nextInstructionMessages),
 					InitialInstructionMessages:   cloneInstructionMessages(r.cbInitialInstructionMessages),
 					ExperimentalSteeringMessages: append([]types.Message(nil), nextSteering...),
-					Messages:                     append([]types.Message(nil), nextMessages...),
-					InitialMessages:              append([]types.Message(nil), r.cbInitialMessages...),
-					ResponseMessages:             responseMessagesWithInitial(r.initialResponseMessages, allSteps),
+					Messages:                     CloneModelMessages(nextMessages),
+					InitialMessages:              CloneModelMessages(r.cbInitialMessages),
+					ResponseMessages:             CloneModelMessages(responseMessagesWithInitial(r.initialResponseMessages, allSteps)),
 					UserContext:                  r.cbRuntimeCtx,
 					RuntimeContext:               r.cbRuntimeCtx,
 					ToolsContext:                 r.cbToolsCtx,
@@ -2802,7 +2802,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			Instructions:        nextSystem,
 			InstructionMessages: nextInstructionMessages,
 			System:              nextSystem,
-			Messages:            nextMessages,
+			Messages:            CloneModelMessages(nextMessages),
 			Tools:               opts.Tools, // TS stepStartEvent.tools: the call's tools
 			ToolChoice:          nextToolChoice,
 			ActiveTools:         nextActiveTools,
@@ -4888,7 +4888,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		// with a caller's slice (a PrepareStep result, the prompt messages).
 		currentMessages = append(append([]types.Message(nil), currentMessages...), stepResponseMsgs...)
 		allSteps[len(allSteps)-1].ResponseMessages = stepResponseMsgs
-		allSteps[len(allSteps)-1].Response.Messages = stepResponseMsgs
+		allSteps[len(allSteps)-1].Response.Messages = CloneModelMessages(stepResponseMsgs)
 		stepWarnings := append([]types.Warning(nil), stepResult.Warnings...)
 		stepResult = allSteps[len(allSteps)-1]
 		r.mu.Lock()
@@ -4933,7 +4933,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				Timestamp: stepResult.Response.Timestamp,
 				ModelID:   stepResult.Response.ModelID,
 				Headers:   stepHeaders,
-				Messages:  stepResult.ResponseMessages,
+				Messages:  CloneModelMessages(stepResult.ResponseMessages),
 				Body:      stepResult.Response.Body,
 			},
 			ExperimentalContext: r.cbRuntimeCtx,
@@ -5019,7 +5019,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		if len(stopConditions) > 0 {
 			state := StopConditionState{
 				Steps:    allSteps,
-				Messages: currentMessages,
+				Messages: CloneModelMessages(currentMessages),
 				Usage:    r.usage,
 			}
 			if reason := EvaluateStopConditions(stopConditions, state); reason != "" {

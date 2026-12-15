@@ -2784,72 +2784,84 @@ func reportMissingApproval(onError func(error) string, approvalID string) {
 }
 
 func cloneUIMessageChunk(in UIMessageChunk) UIMessageChunk {
-	return cloneUIMessageChunkPath(in, cycleguard.New())
+	return cloneUIMessageChunkPath(in, newCloneCtx())
 }
 
 // cloneUIMessageChunkPath deep-copies a chunk. A map or slice that contains
-// itself (or is nested past cycleguard.MaxDepth) stays the caller's own value
-// at that point: the copy ends there instead of recursing forever, and the
-// chunk's encoding reports the cycle where it is written out.
-func cloneUIMessageChunkPath(in UIMessageChunk, path *cycleguard.Path) UIMessageChunk {
+// itself becomes a map or slice of the copy that contains the copy (the copy
+// never points back into the caller's value); a value nested past
+// cycleguard.MaxDepth stays the caller's own value at that depth.
+func cloneUIMessageChunkPath(in UIMessageChunk, c *cloneCtx) UIMessageChunk {
 	if in == nil {
 		return nil
 	}
-	if done, ok := cycleguard.CopyOf(path.Copies(), in); ok {
+	if own, ok := pendingCopy(c, in); ok {
+		return own
+	}
+	if done, ok := cycleguard.CopyOf(c.Copies(), in); ok {
 		return done
 	}
-	ref, err := path.Enter(in)
+	ref, err := c.Enter(in)
 	if err != nil {
 		return in
 	}
-	defer path.Leave(ref)
+	defer c.Leave(ref)
 	out := make(UIMessageChunk, len(in))
+	defer c.begin(in, out)()
 	for key, value := range in {
-		out[key] = cloneUIValuePath(value, path)
+		out[key] = cloneUIValuePath(value, c)
 	}
-	cycleguard.RecordCopy(path.Copies(), in, out)
+	cycleguard.RecordCopy(c.Copies(), in, out)
 	return out
 }
 
 func cloneUIValue(value interface{}) interface{} {
-	return cloneUIValuePath(value, cycleguard.New())
+	return cloneUIValuePath(value, newCloneCtx())
 }
 
-func cloneUIValuePath(value interface{}, path *cycleguard.Path) interface{} {
+func cloneUIValuePath(value interface{}, c *cloneCtx) interface{} {
 	switch v := value.(type) {
 	case UIMessageChunk:
-		return cloneUIMessageChunkPath(v, path)
+		return cloneUIMessageChunkPath(v, c)
 	case map[string]interface{}:
-		return cloneUIMessageChunkPath(UIMessageChunk(v), path)
+		return cloneUIMessageChunkPath(UIMessageChunk(v), c)
 	case []UIMessageChunk:
-		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+		if own, ok := pendingCopy(c, v); ok {
+			return own
+		}
+		if done, ok := cycleguard.CopyOf(c.Copies(), v); ok {
 			return done
 		}
-		ref, err := path.Enter(v)
+		ref, err := c.Enter(v)
 		if err != nil {
 			return v
 		}
-		defer path.Leave(ref)
+		defer c.Leave(ref)
 		out := make([]UIMessageChunk, len(v))
+		defer c.begin(v, out)()
 		for i, item := range v {
-			out[i] = cloneUIMessageChunkPath(item, path)
+			out[i] = cloneUIMessageChunkPath(item, c)
 		}
-		cycleguard.RecordCopy(path.Copies(), v, out)
+		cycleguard.RecordCopy(c.Copies(), v, out)
 		return out
 	case []interface{}:
-		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+		if own, ok := pendingCopy(c, v); ok {
+			return own
+		}
+		if done, ok := cycleguard.CopyOf(c.Copies(), v); ok {
 			return done
 		}
-		ref, err := path.Enter(v)
+		ref, err := c.Enter(v)
 		if err != nil {
 			return v
 		}
-		defer path.Leave(ref)
+		defer c.Leave(ref)
 		out := make([]interface{}, len(v))
+		defer c.begin(v, out)()
 		for i, item := range v {
-			out[i] = cloneUIValuePath(item, path)
+			out[i] = cloneUIValuePath(item, c)
 		}
-		cycleguard.RecordCopy(path.Copies(), v, out)
+		cycleguard.RecordCopy(c.Copies(), v, out)
 		return out
 	default:
 		return v
@@ -2868,7 +2880,7 @@ func asUIMap(value interface{}) (map[string]interface{}, bool) {
 }
 
 func mergeUIMaps(base, incoming map[string]interface{}) map[string]interface{} {
-	return mergeUIMapsPath(base, incoming, cycleguard.New())
+	return mergeUIMapsPath(base, incoming, newCloneCtx())
 }
 
 // mergesIntoObject reports whether incoming holds an object under key and the
@@ -2892,7 +2904,7 @@ func mergesIntoObject(key string, base interface{}, incoming map[string]interfac
 // incoming object contains itself (or is nested past cycleguard.MaxDepth) is
 // not merged further: the incoming value replaces the base one, kept as the
 // caller's own value, so the merge ends instead of recursing forever.
-func mergeUIMapsPath(base, incoming map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
+func mergeUIMapsPath(base, incoming map[string]interface{}, path *cloneCtx) map[string]interface{} {
 	// the same pair met again (a shared object on both sides) is merged once
 	if done, ok := cycleguard.PairOf(path.Copies(), base, incoming); ok {
 		return done

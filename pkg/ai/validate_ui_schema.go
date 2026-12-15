@@ -690,13 +690,22 @@ func uiApprovalIssues(v interface{}, exists bool, kind string, optional bool) ui
 		reason = uiField{key: "reason", kind: uiOptString}
 		approved = uiField{key: "approved", kind: uiCustom, custom: func(v interface{}, exists bool) uiIssues {
 			b, isBool := v.(bool)
-			switch {
-			case kind == "granted" && !(isBool && b):
-				return uiIssues{{message: "Invalid input: expected true"}}
-			case kind == "denied" && !(isBool && !b):
-				return uiIssues{{message: "Invalid input: expected false"}}
-			case !isBool:
-				return uiIssues{{message: "Invalid input: expected boolean, received " + uiReceived(v, exists)}}
+			switch kind {
+			case "granted":
+				if !(isBool && b) {
+					return uiIssues{{message: "Invalid input: expected true"}}
+				}
+			case "denied":
+				if !(isBool && !b) {
+					return uiIssues{{message: "Invalid input: expected false"}}
+				}
+			case "responded":
+				if !isBool {
+					return uiIssues{{message: "Invalid input: expected boolean, received " + uiReceived(v, exists)}}
+				}
+			default:
+				// An approval kind this validator does not know accepts nothing.
+				return uiIssues{{message: "Invalid input: unknown approval kind " + kind}}
 			}
 			return nil
 		}}
