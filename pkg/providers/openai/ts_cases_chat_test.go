@@ -131,7 +131,7 @@ func TestTSCasesResponses(t *testing.T) {
 	tsfixture.ProviderToolHook = tsProviderTool
 	cases := loadResponsesCaseDelta(t)
 	tsfixture.EvalPathSnapshots(t)
-	tsfixture.Run(t, cases, func(base, id string) provider.LanguageModel {
+	runResponsesCaseDelta(t, cases, func(base, id string) provider.LanguageModel {
 		if id == "" {
 			id = "gpt-4o"
 		}

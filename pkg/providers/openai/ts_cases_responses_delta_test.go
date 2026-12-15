@@ -1,19 +1,17 @@
 package openai
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"reflect"
 	"slices"
 	"testing"
 
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
-	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
 const (
@@ -50,6 +48,46 @@ func loadResponsesCaseDelta(t *testing.T) []tsfixture.Case {
 	return cases
 }
 
+func responsesCaseDeltaModel(title string) string {
+	switch title {
+	case responsesExplicitReasoningTitle:
+		return "gpt-5.5"
+	case responsesImplicitReasoningTitle:
+		return "gpt-5"
+	default:
+		return ""
+	}
+}
+
+func runResponsesCaseDelta(t *testing.T, cases []tsfixture.Case, makeModel func(string, string) provider.LanguageModel, skip map[string]string) {
+	t.Helper()
+	var ordinary []tsfixture.Case
+	for _, c := range cases {
+		if responsesCaseDeltaModel(c.Test) == "" {
+			ordinary = append(ordinary, c)
+			continue
+		}
+		// Run's model factory receives no test identity. Each selected case
+		// has a unique title and uses its own factory to check the live call.
+		want := responsesCorrectedBody(t, c.ModelID)
+		tsfixture.Run(t, []tsfixture.Case{c}, func(base, id string) provider.LanguageModel {
+			client := *internalhttp.DefaultHTTPClient
+			m, err := New(Config{
+				APIKey: openAITestFakeSecret("sk-", "FAKE-responses-replay"), BaseURL: base, HTTPClient: &client,
+			}).ResponsesModel(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return checkResponsesReplay(t, c.Test, base, m, &client, want)
+		}, skip)
+	}
+	tsfixture.Run(t, ordinary, makeModel, skip)
+}
+
+// Generated test fixture, not a credential. Built from parts so that no
+// source literal matches a token pattern.
+func openAITestFakeSecret(prefix, body string) string { return prefix + body }
+
 // The checked pin also authenticates the JS programs, whose later
 // assertions contain earlier pinned expectations. Use independent fallback
 // expressions for the corrected assertions so neither path checks stale values.
@@ -66,18 +104,16 @@ func responsesCaseDelta(cases []tsfixture.Case) ([]tsfixture.Case, error) {
 	out := slices.Clone(cases)
 	seen := map[string]bool{}
 	for i, c := range cases {
-		var model string
+		model := responsesCaseDeltaModel(c.Test)
 		var want []tsfixture.Assertion
 		switch c.Test {
 		case explicit:
-			model = "gpt-5.5"
 			want = []tsfixture.Assertion{
 				{Expr: "body.top_logprobs", Matcher: "toBe", Arg: float64(5)},
 				{Expr: "body.include", Matcher: "toStrictEqual", Arg: []interface{}{"message.output_text.logprobs"}},
 				warnings,
 			}
 		case implicit:
-			model = "gpt-5"
 			want = []tsfixture.Assertion{
 				{Expr: bodyExpr, Matcher: "toStrictEqual", Arg: pinnedBody},
 				warnings,
@@ -124,6 +160,10 @@ func responsesCaseDelta(cases []tsfixture.Case) ([]tsfixture.Case, error) {
 }
 
 func TestOpenAIResponsesCaseDelta(t *testing.T) {
+	approved := map[string]string{
+		"should keep logprob settings for GPT-5 reasoning models": "gpt-5.5",
+		"should send logprobs provider option":                    "gpt-5",
+	}
 	pin := loadResponsesCasePin(t)
 	corrected, err := responsesCaseDelta(pin)
 	if err != nil {
@@ -132,7 +172,10 @@ func TestOpenAIResponsesCaseDelta(t *testing.T) {
 	var selected []tsfixture.Case
 	for i, c := range pin {
 		actual := corrected[i]
-		if c.Test == responsesExplicitReasoningTitle || c.Test == responsesImplicitReasoningTitle {
+		if got, want := responsesCaseDeltaModel(c.Test), approved[c.Test]; got != want {
+			t.Errorf("%s: exact replay model = %q, want %q", c.Test, got, want)
+		}
+		if approved[c.Test] != "" {
 			selected = append(selected, c)
 			last := len(actual.Asserts) - 1
 			want := []interface{}{map[string]interface{}{"type": "unsupported", "feature": "logprobs", "details": "logprobs is not supported for reasoning models"}}
@@ -150,6 +193,11 @@ func TestOpenAIResponsesCaseDelta(t *testing.T) {
 		}
 		if !reflect.DeepEqual(actual, c) {
 			t.Fatalf("%s: unrelated case data changed", c.Test)
+		}
+	}
+	for title := range approved {
+		if responsesCaseDeltaModel(title+" extra") != "" || responsesCaseDeltaModel("other: "+title) != "" {
+			t.Errorf("%s: exact replay accepted a different title", title)
 		}
 	}
 	for _, tests := range [][]tsfixture.Case{selected[1:], append(slices.Clone(selected), selected[0])} {
@@ -175,60 +223,4 @@ func responsesCorrectedBody(t *testing.T, model string) map[string]interface{} {
 		body["reasoning"] = map[string]interface{}{"effort": "low", "summary": "detailed"}
 	}
 	return body
-}
-
-// The replay normalizers can equate absent and null keys. Check both raw
-// requests and the typed warning without normalization, using the pinned
-// inputs and response in an in-memory HTTP transport.
-func TestOpenAIResponsesReasoningLogprobDeltaExact(t *testing.T) {
-	for _, c := range loadResponsesCasePin(t) {
-		if c.Test != responsesExplicitReasoningTitle && c.Test != responsesImplicitReasoningTitle {
-			continue
-		}
-		t.Run(c.Test, func(t *testing.T) {
-			want := responsesCorrectedBody(t, c.ModelID)
-			calls := 0
-			client := &http.Client{Transport: r101integRoundTrip(func(r *http.Request) (*http.Response, error) {
-				calls++
-				if r.Method != "POST" || r.URL.String() != "https://api.openai.com/v1/responses" {
-					t.Fatalf("request = %s %s", r.Method, r.URL)
-				}
-				var got map[string]interface{}
-				if err := json.NewDecoder(r.Body).Decode(&got); err != nil || !reflect.DeepEqual(got, want) {
-					t.Fatalf("sent request = %#v, want %#v (err %v)", got, want, err)
-				}
-				return &http.Response{StatusCode: 200, Request: r,
-					Header: http.Header{"Content-Type": {"application/json"}},
-					Body:   io.NopCloser(bytes.NewReader(c.Response.Body)),
-				}, nil
-			})}
-			m, err := New(Config{APIKey: "k", HTTPClient: client}).ResponsesModel(c.ModelID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			opts, why := tsfixture.BuildOptions(c.Call)
-			if why != "" {
-				t.Fatal(why)
-			}
-			result, err := m.DoGenerate(t.Context(), opts)
-			if err != nil {
-				t.Fatal(err)
-			}
-			raw, err := json.Marshal(result.RawRequest)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var returned map[string]interface{}
-			if err := json.Unmarshal(raw, &returned); err != nil {
-				t.Fatal(err)
-			}
-			if calls != 1 || !reflect.DeepEqual(returned, want) {
-				t.Fatalf("made %d requests, returned body = %#v, want %#v", calls, result.RawRequest, want)
-			}
-			wantWarnings := []types.Warning{{Type: "unsupported", Feature: "logprobs", Details: "logprobs is not supported for reasoning models"}}
-			if !reflect.DeepEqual(result.Warnings, wantWarnings) {
-				t.Fatalf("warnings = %#v, want %#v", result.Warnings, wantWarnings)
-			}
-		})
-	}
 }

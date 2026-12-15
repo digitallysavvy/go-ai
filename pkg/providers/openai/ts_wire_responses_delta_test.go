@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
 const (
@@ -21,6 +22,7 @@ const (
 )
 
 type responsesWireExpectation struct {
+	body    map[string]interface{}
 	bodyB64 string
 	result  map[string]interface{}
 }
@@ -31,19 +33,36 @@ func loadOpenAIResponsesWirePin(t *testing.T, file string) []tsfixture.WireTest 
 	return tsfixture.LoadWire(t, file)
 }
 
-func prepareOpenAIResponsesWire(t *testing.T) func(*tsfixture.WireTest) {
+func prepareOpenAIResponsesWire(t *testing.T, suite tsfixture.WireSuite) tsfixture.WireSuite {
 	t.Helper()
 	// Validate both approved cases even when -run selects a single replay.
 	deltas, err := openAIResponsesWireDelta(loadOpenAIResponsesWirePin(t, openAIResponsesWirePath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func(w *tsfixture.WireTest) {
+	var title string
+	var wantBody map[string]interface{}
+	suite.PrepareTest = func(w *tsfixture.WireTest) {
+		// RunWire invokes PrepareTest before each synchronous replay.
+		title, wantBody = "", nil
 		if delta, ok := deltas[w.Test]; ok {
+			title, wantBody = w.Test, delta.body
 			w.HTTP[0].BodyB64 = delta.bodyB64
 			w.Calls[0].Result = delta.result
 		}
 	}
+	makeLanguage := suite.Language
+	suite.Language = func(p provider.Provider, cls, id string) (provider.LanguageModel, error) {
+		m, err := makeLanguage(p, cls, id)
+		if err != nil || wantBody == nil {
+			return m, err
+		}
+		op := p.(*Provider)
+		// The wire provider allocates a client per replay with its loopback
+		// guard installed. Keep that transport as the delegate.
+		return checkResponsesReplay(t, title, op.config.BaseURL, m, op.client.HTTPClient(), wantBody), nil
+	}
+	return suite
 }
 
 // Commit 968673e6c4 removed these request keys when reasoning is active.
@@ -100,6 +119,7 @@ func openAIResponsesWireDelta(tests []tsfixture.WireTest) (map[string]responsesW
 			"details": responsesLogprobWarningDetails,
 		}}
 		deltas[w.Test] = responsesWireExpectation{
+			body:    pinnedBody,
 			bodyB64: base64.StdEncoding.EncodeToString([]byte(start + reasoning + "}")),
 			result:  result,
 		}
@@ -111,6 +131,10 @@ func openAIResponsesWireDelta(tests []tsfixture.WireTest) (map[string]responsesW
 }
 
 func TestOpenAIResponsesWireDelta(t *testing.T) {
+	approved := map[string]string{
+		"OpenAIResponsesLanguageModel > doGenerate > basic text response > should keep logprob settings for GPT-5 reasoning models": "gpt-5.5",
+		"OpenAIResponsesLanguageModel > doGenerate > basic text response > should send logprobs provider option":                    "gpt-5",
+	}
 	tests := loadOpenAIResponsesWirePin(t, openAIResponsesWirePath)
 	deltas, err := openAIResponsesWireDelta(tests)
 	if err != nil {
@@ -119,8 +143,14 @@ func TestOpenAIResponsesWireDelta(t *testing.T) {
 	var selected []tsfixture.WireTest
 	for _, w := range tests {
 		delta, ok := deltas[w.Test]
+		if ok != (approved[w.Test] != "") {
+			t.Fatalf("%s: unexpected exact replay selection", w.Test)
+		}
 		if !ok {
 			continue
+		}
+		if model := w.Calls[0].Model.ModelID; model != approved[w.Test] {
+			t.Fatalf("%s: exact replay model = %q, want %q", w.Test, model, approved[w.Test])
 		}
 		selected = append(selected, w)
 		got, err := base64.StdEncoding.DecodeString(delta.bodyB64)
@@ -139,8 +169,17 @@ func TestOpenAIResponsesWireDelta(t *testing.T) {
 		want["warnings"] = []interface{}{map[string]interface{}{
 			"type": "unsupported", "feature": "logprobs", "details": responsesLogprobWarningDetails,
 		}}
-		if !reflect.DeepEqual(body, original) || !reflect.DeepEqual(delta.result, want) {
+		if !reflect.DeepEqual(body, original) || !reflect.DeepEqual(delta.body, original) || !reflect.DeepEqual(delta.result, want) {
 			t.Fatalf("%s: corrected wire expectations differ", w.Test)
+		}
+	}
+	for _, w := range selected {
+		for _, title := range []string{w.Test + " extra", "other: " + w.Test} {
+			other := w
+			other.Test = title
+			if _, err := openAIResponsesWireDelta(append(slices.Clone(selected), other)); err != nil {
+				t.Fatalf("different title affected the exact replay set: %v", err)
+			}
 		}
 	}
 	for _, bad := range [][]tsfixture.WireTest{selected[1:], append(slices.Clone(selected), selected[0])} {
