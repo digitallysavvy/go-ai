@@ -476,4 +476,3 @@ func TestTSHarnessAgentToUIMessageStreamEmitsStartChunkCarryingPersistenceModeMe
 		t.Fatalf("first chunk = %+v", all)
 	}
 }
-
