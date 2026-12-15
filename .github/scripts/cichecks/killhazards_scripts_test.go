@@ -145,3 +145,51 @@ func TestHeartbeatLeaderPassesTheCommandThrough(t *testing.T) {
 		t.Fatalf("a missing command exits %d, want 127", code)
 	}
 }
+
+// kill-audit-2 L-4: the heartbeat leader started with SIGCHLD ignored
+// (inherited) still reaps its child itself: the kernel does not auto-reap
+// it, so the child's pid cannot be reused while the leader may signal it; the
+// leader sees the exit and passes the status through, and the command gets
+// the inherited disposition back. bash resets SIGCHLD for the jobs it starts,
+// so the leader program is run directly here. Skipped where SIG_IGN for
+// SIGCHLD is not inherited across exec (darwin resets it): there the case
+// does not exist. On Linux the old leader never saw the exit. Dry-run mode and a command that
+// ends by itself: nothing is signalled.
+func TestHeartbeatLeaderReapsItselfWhenSigchldIsIgnored(t *testing.T) {
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "scripts", "heartbeat.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)\nleader_pl='(.*?)\n'\n`).FindSubmatch(b)
+	if m == nil {
+		t.Fatal("no leader_pl in scripts/heartbeat.sh")
+	}
+	dir := t.TempDir()
+	log := filepath.Join(dir, "signals.log")
+	// the kernel disposition (perl's %SIG does not show an inherited one)
+	probe := `use POSIX (); my $o = POSIX::SigAction->new; POSIX::sigaction(POSIX::SIGCHLD(), undef, $o); print "chld=$o->{HANDLER}\n"; exit 7`
+	wrap := `$SIG{CHLD} = "IGNORE"; exec { $^X } $^X, @ARGV or die "exec: $!"`
+	if out, _ := runIn(t, dir, nil, "perl", "-e", wrap, "--", "-e", probe); !strings.Contains(out, "chld=IGNORE") {
+		t.Skipf("SIGCHLD SIG_IGN is not inherited across exec here (%q): no such case on this platform", strings.TrimSpace(out))
+	}
+	// The old leader never saw its auto-reaped child's exit; the stop file
+	// bounds that case (dry run: it ends after the grace with 137).
+	stopper := time.AfterFunc(5*time.Second, func() { _ = os.WriteFile(filepath.Join(dir, "stop"), nil, 0o600) })
+	defer stopper.Stop()
+	start := time.Now()
+	out, code := runIn(t, dir, nil, "perl", "-e", wrap, "--",
+		"-e", string(m[1]), filepath.Join(dir, "stop"), filepath.Join(dir, "done"), "3", log, "perl", "-e", probe)
+	if code != 7 {
+		t.Fatalf("code %d after %v (want the command's 7, seen by the leader's own reap): %s", code, time.Since(start), out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "done")); err != nil {
+		t.Fatalf("the leader did not record the end: %v", err)
+	}
+	if b, err := os.ReadFile(log); err == nil {
+		t.Fatalf("signals recorded for a command that ended by itself: %s", b)
+	}
+	if !strings.Contains(out, "chld=IGNORE") {
+		t.Fatalf("the command did not get the inherited SIGCHLD disposition back: %s", out)
+	}
+}
