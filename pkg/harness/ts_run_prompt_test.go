@@ -2938,7 +2938,10 @@ func tsRPRepeatedBuiltinApprovals(t *testing.T, approved, fails, replay bool) {
 	// Phase 3: approve bash-2 and finish the turn.
 	continueWith(func() []StreamPart {
 		echo := func() StreamPart {
-			return &ToolResultPart{ToolCallID: "host-1", ToolName: "listProjectTickets", Result: submitted[0].Output, IsError: fails}
+			mu.Lock()
+			out := submitted[0].Output
+			mu.Unlock()
+			return &ToolResultPart{ToolCallID: "host-1", ToolName: "listProjectTickets", Result: out, IsError: fails}
 		}
 		bashResult := workDir
 		if !approved {

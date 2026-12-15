@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/bridgeauthkeys"
 )
 
 // TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > constructs the default v1 harness synchronously without reading assets
@@ -187,5 +189,60 @@ func TestTSACPHarnessTransportsExplicitUnsupportedPermissionModeMappings(t *test
 	all, _ := m["allow-all"].(map[string]any)
 	if all["type"] != "session-mode" || all["modeId"] != "agent-full-access" {
 		t.Errorf("allow-all = %v", m["allow-all"])
+	}
+}
+
+// tsACPSessionWithFrameLog starts a session against a fake bridge that records
+// the type of every frame it receives.
+func tsACPSessionWithFrameLog(t *testing.T, id string) (harness.Session, func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var frames []string
+	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey, OnFrame: func(ft string) {
+		mu.Lock()
+		frames = append(frames, ft)
+		mu.Unlock()
+	}})
+	t.Cleanup(srv.Close)
+	h, err := CreateACP(testSettings(func(s *Settings) { s.HarnessID = id }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SessionWorkDir: "/workspace/user-project", SandboxSession: newFakeSandbox(srv)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sess, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), frames...) }
+}
+
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > rejects an already-aborted turn without sending a start frame
+// Go idiom: a cancelled context (its cause) replaces the AbortSignal reason.
+func TestTSACPHarnessRejectsAlreadyAbortedTurnWithoutStartFrame(t *testing.T) {
+	sess, frames := tsACPSessionWithFrameLog(t, "codex-acp")
+	defer func() { _ = sess.DoDestroy(context.Background()) }()
+	abortError := errors.New("cancel before start")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(abortError)
+	_, err := sess.DoPromptTurn(ctx, harness.PromptTurnOptions{Prompt: harness.TextPrompt("Do not start"), Emit: func(harness.StreamPart) {}})
+	if err != abortError {
+		t.Fatalf("error = %v, want the abort reason", err)
+	}
+	if got := frames(); len(got) != 0 {
+		t.Fatalf("frames sent = %v, want none", got)
+	}
+}
+
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > rejects standard ACP v1 manual compaction without sending a command
+func TestTSACPHarnessRejectsManualCompactionWithoutSendingACommand(t *testing.T) {
+	sess, frames := tsACPSessionWithFrameLog(t, "compact-acp")
+	defer func() { _ = sess.DoDestroy(context.Background()) }()
+	for i := 0; i < 2; i++ {
+		err := sess.DoCompact(context.Background(), "")
+		if !harness.IsCapabilityUnsupportedError(err) || !strings.Contains(err.Error(), "ACP v1 does not define manual session compaction") {
+			t.Fatalf("DoCompact #%d error = %v", i, err)
+		}
+	}
+	if got := frames(); len(got) != 0 {
+		t.Fatalf("frames sent = %v, want none", got)
 	}
 }
