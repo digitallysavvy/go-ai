@@ -3,8 +3,10 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -494,5 +496,408 @@ func TestTSRunPromptDoesNotSettleUntilAsyncEndCallbacksCompleteInOrder(t *testin
 	want := []string{"language-model-end:start", "language-model-end:done", "step-end:start", "step-end:done", "end:start", "end:done"}
 	if got := log.snapshot(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("events = %v, want %v", got, want)
+	}
+}
+
+// tsRPRun runs one scripted turn through runPrompt and drains it.
+func tsRPRun(t *testing.T, tools map[string]types.Tool, parts ...StreamPart) (*runPromptOutput, []provider.StreamChunk) {
+	t.Helper()
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return parts }})
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools, SessionWorkDir: "/vercel/sandbox/claude-code-abc123",
+	})
+	return out, drainRunPrompt(t, out)
+}
+
+func tsRPContentTypes(step types.StepResult) []string {
+	var got []string
+	for _, c := range step.Content {
+		got = append(got, c.ContentType())
+	}
+	return got
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > records one step per finish-step without counting terminal finish
+func TestTSRunPromptRecordsOneStepPerFinishStepWithoutCountingTerminalFinish(t *testing.T) {
+	resumable := &FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonToolCalls, Raw: "tool_use"}}
+	out, _ := tsRPRun(t, nil,
+		append([]StreamPart{
+			&TextDeltaPart{ID: "t1", Delta: "first"}, resumable,
+			&TextDeltaPart{ID: "t2", Delta: "second"},
+		}, tsRPFinishEvents()...)...)
+	steps := out.Result.Steps()
+	if len(steps) != 2 {
+		t.Fatalf("steps = %d, want 2", len(steps))
+	}
+	if steps[0].StepNumber != 0 || steps[1].StepNumber != 1 || steps[0].Text != "first" || steps[1].Text != "second" {
+		t.Fatalf("steps = %+v", steps)
+	}
+	if ai.IsStepCount(2)(ai.StopConditionState{Steps: steps}) == "" {
+		t.Fatal("isStepCount(2) = not met, want met")
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > keeps tool calls and results in one predicate-compatible step
+func TestTSRunPromptKeepsToolCallsAndResultsInOnePredicateCompatibleStep(t *testing.T) {
+	weather := types.Tool{
+		Name: "weather", Description: "Get weather", Parameters: tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"}),
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return map[string]interface{}{"temperature": 72}, nil
+		},
+	}
+	out, _ := tsRPRun(t, map[string]types.Tool{"weather": weather},
+		append([]StreamPart{
+			&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`},
+			&ToolResultPart{ToolCallID: "c1", ToolName: "weather", Result: map[string]any{"temperature": float64(72)}},
+		}, tsRPFinishEvents()...)...)
+	steps := out.Result.Steps()
+	if len(steps) != 1 {
+		t.Fatalf("steps = %d, want 1", len(steps))
+	}
+	if got := tsRPContentTypes(steps[0]); !reflect.DeepEqual(got, []string{"tool-call", "tool-result"}) {
+		t.Fatalf("content types = %v", got)
+	}
+	if len(steps[0].ToolCalls) != 1 || len(steps[0].ToolResults) != 1 {
+		t.Fatalf("toolCalls=%d toolResults=%d, want 1/1", len(steps[0].ToolCalls), len(steps[0].ToolResults))
+	}
+	if ai.HasToolCall("weather")(ai.StopConditionState{Steps: steps}) == "" {
+		t.Fatal("hasToolCall(weather) = not met, want met")
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > surfaces a failed provider-executed tool result as a tool-error carrying the runtime message
+func TestTSRunPromptSurfacesFailedProviderExecutedToolResultAsToolError(t *testing.T) {
+	weather := types.Tool{Name: "weather", Description: "Get weather", Parameters: tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"})}
+	out, chunks := tsRPRun(t, map[string]types.Tool{"weather": weather},
+		append([]StreamPart{
+			&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`, ProviderExecuted: true},
+			&ToolResultPart{ToolCallID: "c1", ToolName: "weather", Result: "weather service unreachable", IsError: true},
+		}, tsRPFinishEvents()...)...)
+	var outcomes []*types.ToolResult
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolResult) {
+		outcomes = append(outcomes, c.ToolResult)
+	}
+	if len(outcomes) != 1 {
+		t.Fatalf("tool outcomes = %+v, want exactly one", outcomes)
+	}
+	// Go idiom: a TS `tool-error` part is a ToolResult chunk with Error set.
+	o := outcomes[0]
+	if o.ToolCallID != "c1" || o.ToolName != "weather" || o.Error == nil || o.Error.Error() != "weather service unreachable" || !o.ProviderExecuted {
+		t.Fatalf("outcome = %+v (err %v), want tool-error c1 weather %q providerExecuted", o, o.Error, "weather service unreachable")
+	}
+	steps := out.Result.Steps()
+	if len(steps) == 0 {
+		t.Fatal("no steps")
+	}
+	if got := tsRPContentTypes(steps[0]); !reflect.DeepEqual(got, []string{"tool-call", "tool-error"}) {
+		t.Fatalf("content types = %v, want [tool-call tool-error]", got)
+	}
+}
+
+func tsRPStreamFailedHostTool(t *testing.T, call *ToolCallPart) []provider.StreamChunk {
+	t.Helper()
+	weather := types.Tool{
+		Name: "weather", Description: "Get weather", Parameters: tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"}),
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return nil, errors.New("weather unavailable")
+		},
+	}
+	_, chunks := tsRPRun(t, map[string]types.Tool{"weather": weather},
+		append([]StreamPart{
+			call,
+			&ToolResultPart{ToolCallID: "c1", ToolName: "weather", Result: map[string]any{"error": "Error: weather unavailable"}, IsError: true},
+		}, tsRPFinishEvents()...)...)
+	return chunks
+}
+
+func tsRPExpectHostToolFailure(t *testing.T, chunks []provider.StreamChunk) {
+	t.Helper()
+	var outcomes []*types.ToolResult
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolResult) {
+		if c.ToolResult.ToolCallID == "c1" {
+			outcomes = append(outcomes, c.ToolResult)
+		}
+	}
+	if len(outcomes) != 1 || outcomes[0].Error == nil {
+		t.Fatalf("outcomes = %+v, want exactly one tool-error", outcomes)
+	}
+	// TS: error is the object {error: 'Error: weather unavailable'}. Go
+	// carries the failure as ToolResult.Result with Error set.
+	if !reflect.DeepEqual(outcomes[0].Result, map[string]any{"error": "Error: weather unavailable"}) {
+		t.Fatalf("tool-error payload Result=%#v Error=%v, want {error: 'Error: weather unavailable'}", outcomes[0].Result, outcomes[0].Error)
+	}
+	// Marking this provider-executed would bypass the consumer's onError.
+	if outcomes[0].ProviderExecuted {
+		t.Fatal("failed host tool result is marked providerExecuted")
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > does not mark a failed host tool result as provider-executed
+func TestTSRunPromptDoesNotMarkFailedHostToolResultProviderExecuted(t *testing.T) {
+	tsRPExpectHostToolFailure(t, tsRPStreamFailedHostTool(t, &ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`, ProviderExecuted: false}))
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > treats a failed host tool result as host-executed when providerExecuted is omitted
+func TestTSRunPromptTreatsFailedHostToolResultAsHostExecutedWhenProviderExecutedOmitted(t *testing.T) {
+	tsRPExpectHostToolFailure(t, tsRPStreamFailedHostTool(t, &ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`, ProviderExecutedOmitted: true}))
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > falls back to provider-executed when the originating tool call is not in this slice
+func TestTSRunPromptFallsBackToProviderExecutedWhenOriginatingToolCallNotInSlice(t *testing.T) {
+	_, chunks := tsRPRun(t, nil, append([]StreamPart{
+		&ToolResultPart{ToolCallID: "c1", ToolName: "bash", Result: "bash: command not found: pnpmm", IsError: true},
+	}, tsRPFinishEvents()...)...)
+	results := chunksOfType(chunks, provider.ChunkTypeToolResult)
+	if len(results) != 1 {
+		t.Fatalf("tool-result chunks = %+v", results)
+	}
+	r := results[0].ToolResult
+	if r.ToolCallID != "c1" || r.Error == nil || r.Error.Error() != "bash: command not found: pnpmm" || !r.ProviderExecuted {
+		t.Fatalf("outcome = %+v err=%v, want tool-error c1 providerExecuted with the runtime message", r, r.Error)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > does not expose provider-executed tool calls as pending client results
+func TestTSRunPromptDoesNotExposeProviderExecutedToolCallsAsPendingClientResults(t *testing.T) {
+	weather := types.Tool{Name: "weather", Description: "Get weather", Parameters: tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"})}
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`, ProviderExecuted: true}}, tsRPFinishEvents()...)
+	}})
+	var pending []PendingToolResult
+	tools := map[string]types.Tool{"weather": weather}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools, OnPendingToolResult: func(p PendingToolResult) { pending = append(pending, p) },
+	})
+	drainRunPrompt(t, out)
+	if len(pending) != 0 {
+		t.Fatalf("pending = %+v, want none", pending)
+	}
+	if n := len(out.Result.Steps()); n != 1 {
+		t.Fatalf("steps = %d, want 1", n)
+	}
+}
+
+func tsRPMidStep(t *testing.T, suspending bool) (*runPromptOutput, []provider.StreamChunk, int) {
+	t.Helper()
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return []StreamPart{&TextStartPart{ID: "t1"}, &TextDeltaPart{ID: "t1", Delta: "partial"}}
+	}})
+	var failed atomic.Int32
+	in := runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		OnTurnFailed: func() { failed.Add(1) },
+	}
+	if suspending {
+		in.IsTurnSuspending = func() bool { return true }
+	}
+	out := runPrompt(context.Background(), in)
+	chunks := drainRunPrompt(t, out)
+	return out, chunks, int(failed.Load())
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > closes a deliberately suspended mid-step stream without failing the turn
+func TestTSRunPromptClosesDeliberatelySuspendedMidStepStreamWithoutFailingTurn(t *testing.T) {
+	out, chunks, failed := tsRPMidStep(t, true)
+	if n := len(chunksOfType(chunks, provider.ChunkTypeError)); n != 0 {
+		t.Fatalf("error chunks = %d, want 0", n)
+	}
+	sawPartial := false
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeText) {
+		sawPartial = sawPartial || c.Text == "partial"
+	}
+	if !sawPartial {
+		t.Fatalf("no text-delta chunk with text %q in %+v", "partial", chunks)
+	}
+	if failed != 0 {
+		t.Fatalf("onTurnFailed called %d times, want 0", failed)
+	}
+	if err := out.Result.Err(); err != nil {
+		t.Fatalf("result error = %v", err)
+	}
+	if steps := out.Result.Steps(); len(steps) != 0 {
+		t.Fatalf("steps = %+v, want none", steps)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > fails a mid-step stream that closes without an intentional suspension
+func TestTSRunPromptFailsMidStepStreamThatClosesWithoutIntentionalSuspension(t *testing.T) {
+	out, chunks, failed := tsRPMidStep(t, false)
+	errs := chunksOfType(chunks, provider.ChunkTypeError)
+	if len(errs) != 1 || errs[0].Err == nil || !strings.Contains(errs[0].Err.Error(), "unclosed step content") {
+		t.Fatalf("error chunks = %+v, want one mentioning 'unclosed step content'", errs)
+	}
+	if failed != 1 {
+		t.Fatalf("onTurnFailed called %d times, want 1", failed)
+	}
+	if err := out.Result.Err(); err == nil || !strings.Contains(err.Error(), "unclosed step content") {
+		t.Fatalf("result error = %v, want 'unclosed step content'", err)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > fails when terminal finish receives unclosed step content
+func TestTSRunPromptFailsWhenTerminalFinishReceivesUnclosedStepContent(t *testing.T) {
+	out, chunks := tsRPRun(t, nil, &TextDeltaPart{ID: "t1", Delta: "unclosed"}, tsRPFinishEvents()[1])
+	errs := chunksOfType(chunks, provider.ChunkTypeError)
+	if len(errs) != 1 || errs[0].Err == nil || !strings.Contains(errs[0].Err.Error(), "unclosed step content") {
+		t.Fatalf("error chunks = %+v, want one mentioning 'unclosed step content'", errs)
+	}
+	if err := out.Result.Err(); err == nil || !strings.Contains(err.Error(), "unclosed step content") {
+		t.Fatalf("result error = %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > allows an empty terminal turn without recording a step
+func TestTSRunPromptAllowsEmptyTerminalTurnWithoutRecordingStep(t *testing.T) {
+	out, _ := tsRPRun(t, nil, tsRPFinishEvents()[1])
+	if err := out.Result.Err(); err != nil {
+		t.Fatalf("result error = %v", err)
+	}
+	if steps := out.Result.Steps(); len(steps) != 0 {
+		t.Fatalf("steps = %+v, want none", steps)
+	}
+	if text := out.Result.Text(); text != "" {
+		t.Fatalf("text = %q, want empty", text)
+	}
+}
+
+func tsRPStopRun(t *testing.T, stop ai.StopCondition, onMet func(context.Context) (*ContinueTurnState, error), tools map[string]types.Tool, parts ...StreamPart) (*runPromptOutput, []provider.StreamChunk) {
+	t.Helper()
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return parts }})
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools, StopConditions: []ai.StopCondition{stop}, OnStopConditionMet: onMet,
+	})
+	return out, drainRunPrompt(t, out)
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > evaluates stop conditions only after real finish-step events
+func TestTSRunPromptEvaluatesStopConditionsOnlyAfterRealFinishStepEvents(t *testing.T) {
+	resumable := func() StreamPart {
+		return &FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonToolCalls, Raw: "tool_use"}}
+	}
+	var stepCounts []int
+	boundaries := 0
+	out, _ := tsRPStopRun(t,
+		func(s ai.StopConditionState) string {
+			stepCounts = append(stepCounts, len(s.Steps))
+			if len(s.Steps) == 2 {
+				return "two"
+			}
+			return ""
+		},
+		func(context.Context) (*ContinueTurnState, error) { boundaries++; return &ContinueTurnState{}, nil },
+		nil,
+		append([]StreamPart{
+			&TextDeltaPart{ID: "t1", Delta: "first"}, resumable(),
+			&TextDeltaPart{ID: "t2", Delta: "second"}, resumable(),
+			&TextDeltaPart{ID: "t3", Delta: "third"},
+		}, tsRPFinishEvents()...)...)
+	if !reflect.DeepEqual(stepCounts, []int{1, 2}) {
+		t.Fatalf("stepCounts = %v, want [1 2]", stepCounts)
+	}
+	if boundaries != 1 {
+		t.Fatalf("stop boundary count = %d, want 1", boundaries)
+	}
+	var texts []string
+	for _, s := range out.Result.Steps() {
+		texts = append(texts, s.Text)
+	}
+	if !reflect.DeepEqual(texts, []string{"first", "second"}) {
+		t.Fatalf("step texts = %v", texts)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > lets a terminal text-only step emit finish even when stopWhen matches its step count
+func TestTSRunPromptLetsTerminalTextOnlyStepEmitFinishEvenWhenStopWhenMatches(t *testing.T) {
+	predicates, boundaries := 0, 0
+	out, chunks := tsRPStopRun(t,
+		func(s ai.StopConditionState) string {
+			predicates++
+			if len(s.Steps) == 1 {
+				return "one"
+			}
+			return ""
+		},
+		func(context.Context) (*ContinueTurnState, error) { boundaries++; return &ContinueTurnState{}, nil },
+		nil,
+		append([]StreamPart{&TextDeltaPart{ID: "t1", Delta: "done"}}, tsRPFinishEvents()...)...)
+	if predicates != 0 || boundaries != 0 {
+		t.Fatalf("predicateCount=%d stopBoundaryCount=%d, want 0/0", predicates, boundaries)
+	}
+	n := len(chunks)
+	if n < 2 || chunks[n-2].Type != provider.ChunkTypeFinishStep || chunks[n-1].Type != provider.ChunkTypeFinish {
+		t.Fatalf("last chunk types = %v, want [finish-step finish]", func() []provider.ChunkType {
+			var ts []provider.ChunkType
+			for _, c := range chunks {
+				ts = append(ts, c.Type)
+			}
+			return ts
+		}())
+	}
+	if out.Result.FinishReason() != types.FinishReasonStop || out.Result.Text() != "done" {
+		t.Fatalf("finishReason=%q text=%q, want stop/done", out.Result.FinishReason(), out.Result.Text())
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > stops before a next-step tool call when the completed step has no tool calls
+func TestTSRunPromptStopsBeforeNextStepToolCallWhenCompletedStepHasNoToolCalls(t *testing.T) {
+	weather := types.Tool{Name: "weather", Description: "Get weather", Parameters: tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"})}
+	boundaries := 0
+	out, chunks := tsRPStopRun(t,
+		func(s ai.StopConditionState) string {
+			if len(s.Steps) == 1 {
+				return "one"
+			}
+			return ""
+		},
+		func(context.Context) (*ContinueTurnState, error) { boundaries++; return &ContinueTurnState{}, nil },
+		map[string]types.Tool{"weather": weather},
+		&TextDeltaPart{ID: "t1", Delta: "first"}, tsRPFinishEvents()[0],
+		&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"Lima"}`, ProviderExecuted: true})
+	if boundaries != 1 {
+		t.Fatalf("stop boundary count = %d, want 1", boundaries)
+	}
+	if n := len(chunksOfType(chunks, provider.ChunkTypeToolCall)); n != 0 {
+		t.Fatalf("tool-call chunks = %d, want 0", n)
+	}
+	var texts []string
+	for _, s := range out.Result.Steps() {
+		texts = append(texts, s.Text)
+	}
+	if !reflect.DeepEqual(texts, []string{"first"}) {
+		t.Fatalf("step texts = %v", texts)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > processes a lookahead event exactly once when stop conditions do not match
+func TestTSRunPromptProcessesLookaheadEventExactlyOnceWhenStopConditionsDoNotMatch(t *testing.T) {
+	var stepCounts []int
+	out, chunks := tsRPStopRun(t,
+		func(s ai.StopConditionState) string { stepCounts = append(stepCounts, len(s.Steps)); return "" },
+		nil, nil,
+		append([]StreamPart{
+			&TextDeltaPart{ID: "t1", Delta: "first"}, tsRPFinishEvents()[0],
+			&TextStartPart{ID: "t2"}, &TextDeltaPart{ID: "t2", Delta: "second"}, &TextEndPart{ID: "t2"},
+		}, tsRPFinishEvents()...)...)
+	if !reflect.DeepEqual(stepCounts, []int{1}) {
+		t.Fatalf("stepCounts = %v, want [1]", stepCounts)
+	}
+	n := 0
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeText) {
+		if c.Text == "second" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("text-delta 'second' chunks = %d, want 1", n)
+	}
+	var texts []string
+	for _, s := range out.Result.Steps() {
+		texts = append(texts, s.Text)
+	}
+	if !reflect.DeepEqual(texts, []string{"first", "second"}) {
+		t.Fatalf("step texts = %v", texts)
 	}
 }
