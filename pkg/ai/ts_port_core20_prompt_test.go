@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	promptutils "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
@@ -192,8 +194,56 @@ func core20Part(p types.ContentPart) string {
 		return core20File(x)
 	case types.ImageContent:
 		return fmt.Sprintf("IMAGE{%v}", x)
+	case types.ToolCallContent:
+		s := fmt.Sprintf("call{%s,%s,in=%s", x.ToolCallID, x.ToolName, x.Input)
+		if x.ProviderExecuted {
+			s += ",pe"
+		}
+		if po := core20Opt(x.ProviderOptions); po != "" {
+			s += ",po=" + po
+		}
+		return s + "}"
+	case types.ToolResultContent:
+		s := fmt.Sprintf("result{%s,%s,out=%s", x.ToolCallID, x.ToolName, core20Output(x.Output))
+		if x.ProviderExecuted {
+			s += ",pe"
+		}
+		if po := core20Opt(x.ProviderOptions); po != "" {
+			s += ",po=" + po
+		}
+		return s + "}"
 	}
 	return fmt.Sprintf("%T", p)
+}
+
+func core20Output(o *types.ToolResultOutput) string {
+	if o == nil {
+		return "<nil>"
+	}
+	s := string(o.Type) + ":"
+	if o.Value != nil {
+		s += core20Sorted(o.Value)
+	}
+	var blocks []string
+	for _, b := range o.Content {
+		switch x := b.(type) {
+		case types.FileContentBlock:
+			mt := x.MediaType
+			if mt == "" {
+				mt = x.FileData.MediaType
+			} else if x.FileData.MediaType != "" && x.FileData.MediaType != mt {
+				mt += "!=" + x.FileData.MediaType
+			}
+			bs := "file{mt=" + mt
+			if x.Filename != "" {
+				bs += ",fn=" + x.Filename
+			}
+			blocks = append(blocks, bs+",data="+core20FileData(x.FileData)+"}")
+		default:
+			blocks = append(blocks, fmt.Sprintf("%T:%v", b, b))
+		}
+	}
+	return s + strings.Join(blocks, ";")
 }
 
 // core20Render renders the prompt as a list of `role[parts]|po=..` strings.
@@ -411,5 +461,169 @@ func TestTSPortCore20UserProviderOptionsAndIntermediateDownload(t *testing.T) {
 			supported: core20AnyHTTPS,
 			download:  core20Download(t, []string{a, f, b}, core20Data(png0, "image/png"), nil, core20Data(png1, "image/png")),
 		}, []string{"user[file{mt=image/png,data=bytes:[137 80 78 71 13 10 26 10 0]};file{mt=application/octet-stream,data=url:" + f + "};file{mt=image/png,data=bytes:[137 80 78 71 13 10 26 10 1]}]"})
+	})
+}
+
+// core20ConvertDirect runs the two steps GenerateText performs on the step
+// messages (approval parts out via messagesForModel, then
+// NormalizePromptWithDownloadSupport) without the tool-approval resume and
+// model call around them, for inputs whose approval parts have no tool to run.
+func core20ConvertDirect(t *testing.T, ctx context.Context, messages []types.Message, supported map[string][]string, download DownloadFunction) (types.Prompt, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return promptutils.NormalizePromptWithDownloadSupport(ctx, types.Prompt{Messages: messagesForModel(messages)}, false, download, SupportedURLCheckerFromPatterns(supported))
+}
+
+func core20Out(t *testing.T, js string) *types.ToolResultOutput {
+	t.Helper()
+	var o types.ToolResultOutput
+	if err := json.Unmarshal([]byte(js), &o); err != nil {
+		t.Fatal(err)
+	}
+	return &o
+}
+
+func core20Call(id string) types.ToolCallContent {
+	return types.ToolCallContent{ToolCallID: id, ToolName: "toolName", Input: "{}"}
+}
+
+func core20ToolMsg(po map[string]interface{}, parts ...types.ContentPart) types.Message {
+	return types.Message{Role: types.RoleTool, Content: parts, ProviderOptions: po}
+}
+
+func core20Assistant(parts ...types.ContentPart) types.Message {
+	return types.Message{Role: types.RoleAssistant, Content: parts}
+}
+
+func TestTSPortCore20ToolMessages(t *testing.T) {
+	approvalReq := types.ToolApprovalRequestContent{ApprovalID: "approvalId", ToolCallID: "toolCallId"}
+	approvalResp := types.ToolApprovalResponseContent{ApprovalID: "approvalId", Approved: true}
+	result := func(id, js string, po map[string]interface{}) types.ToolResultContent {
+		return types.ToolResultContent{ToolCallID: id, ToolName: "toolName", Output: core20Out(t, js), ProviderOptions: po}
+	}
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelPrompt > tool message > should combine 2 consecutive tool messages into a single tool message
+	t.Run("combine 2 consecutive tool messages into a single tool message", func(t *testing.T) {
+		got, err := core20ConvertDirect(t, context.Background(), []types.Message{
+			core20Assistant(core20Call("toolCallId"), approvalReq),
+			core20ToolMsg(nil, approvalResp),
+			core20ToolMsg(nil, result("toolCallId", `{"type":"json","value":{"some":"result"}}`, nil)),
+		}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"assistant[call{toolCallId,toolName,in={}}]", "tool[result{toolCallId,toolName,out=json:{some:result}}]"}
+		if r := core20Render(got); !reflect.DeepEqual(r, want) {
+			t.Fatalf("prompt = %q, want %q", r, want)
+		}
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelPrompt > tool message > should preserve provider options from an empty tool message when combining consecutive tool messages
+	t.Run("preserve provider options from an empty tool message when combining", func(t *testing.T) {
+		got, err := core20ConvertDirect(t, context.Background(), []types.Message{
+			core20Assistant(core20Call("toolCallId"), approvalReq),
+			core20ToolMsg(map[string]interface{}{"test": map[string]interface{}{"cacheControl": "approval"}}, approvalResp),
+			core20ToolMsg(nil, result("toolCallId", `{"type":"text","value":"result"}`, nil)),
+		}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := core20Render(got)
+		want := "tool[result{toolCallId,toolName,out=text:result}]|po={test:{cacheControl:approval}}"
+		if len(r) == 0 || r[len(r)-1] != want {
+			t.Fatalf("last message = %q, want %q", r, want)
+		}
+	})
+}
+
+func TestTSPortCore20CustomDownload(t *testing.T) {
+	type call struct{ reqs []DownloadRequest }
+	recorder := func(calls *[]call, ctxKey interface{}, results func(reqs []DownloadRequest) []*DownloadResult) DownloadFunction {
+		return func(ctx context.Context, reqs []DownloadRequest) ([]*DownloadResult, error) {
+			if ctxKey != nil && ctx.Value(ctxKey) != "caller" {
+				t.Errorf("download ctx lost the caller's context value")
+			}
+			*calls = append(*calls, call{reqs})
+			return results(reqs), nil
+		}
+	}
+	type ctxKey struct{}
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelPrompt > custom download function > should use custom download function to fetch URL content
+	t.Run("use custom download function to fetch URL content", func(t *testing.T) {
+		var calls []call
+		ctx := context.WithValue(context.Background(), ctxKey{}, "caller")
+		got, err := core20ConvertDirect(t, ctx, core20User(types.FileContent{URL: "https://example.com/test-file.txt", MediaType: "text/plain"}), nil,
+			recorder(&calls, ctxKey{}, func([]DownloadRequest) []*DownloadResult { return []*DownloadResult{core20Data("Hello", "text/plain")} }))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(calls) != 1 || !reflect.DeepEqual(calls[0].reqs, []DownloadRequest{{URL: "https://example.com/test-file.txt", IsURLSupportedByModel: false}}) {
+			t.Fatalf("download calls = %+v", calls)
+		}
+		if r, want := core20Render(got), []string{"user[file{mt=text/plain,data=bytes:[72 101 108 108 111]}]"}; !reflect.DeepEqual(r, want) {
+			t.Fatalf("prompt = %q, want %q", r, want)
+		}
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelPrompt > custom download function > should download URL content in tool results
+	t.Run("download URL content in tool results", func(t *testing.T) {
+		var calls []call
+		got, err := core20ConvertDirect(t, context.Background(), []types.Message{
+			core20Assistant(core20Call("toolCallId")),
+			core20ToolMsg(nil, types.ToolResultContent{ToolCallID: "toolCallId", ToolName: "toolName", Output: core20Out(t, `{"type":"content","value":[{"type":"file","mediaType":"image/png","data":{"type":"url","url":"https://example.com/image.png"}}]}`)}),
+		}, nil, recorder(&calls, nil, func([]DownloadRequest) []*DownloadResult {
+			return []*DownloadResult{core20Data("\x00\x01\x02\x03", "image/png")}
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(calls) != 1 || !reflect.DeepEqual(calls[0].reqs, []DownloadRequest{{URL: "https://example.com/image.png"}}) {
+			t.Fatalf("download calls = %+v", calls)
+		}
+		want := []string{"assistant[call{toolCallId,toolName,in={}}]", "tool[result{toolCallId,toolName,out=content:file{mt=image/png,data=bytes:[0 1 2 3]}}]"}
+		if r := core20Render(got); !reflect.DeepEqual(r, want) {
+			t.Fatalf("prompt = %q, want %q", r, want)
+		}
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelPrompt > custom download function > should download URL content in assistant tool results
+	t.Run("download URL content in assistant tool results", func(t *testing.T) {
+		var calls []call
+		got, err := core20ConvertDirect(t, context.Background(), []types.Message{
+			core20Assistant(types.ToolResultContent{ToolCallID: "toolCallId", ToolName: "toolName", Output: core20Out(t, `{"type":"content","value":[{"type":"file","mediaType":"image/png","data":{"type":"url","url":"https://example.com/assistant-image.png"}}]}`)}),
+		}, nil, recorder(&calls, nil, func([]DownloadRequest) []*DownloadResult {
+			return []*DownloadResult{core20Data("\x04\x05\x06\x07", "image/png")}
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(calls) != 1 || !reflect.DeepEqual(calls[0].reqs, []DownloadRequest{{URL: "https://example.com/assistant-image.png"}}) {
+			t.Fatalf("download calls = %+v", calls)
+		}
+		want := []string{"assistant[result{toolCallId,toolName,out=content:file{mt=image/png,data=bytes:[4 5 6 7]}}]"}
+		if r := core20Render(got); !reflect.DeepEqual(r, want) {
+			t.Fatalf("prompt = %q, want %q", r, want)
+		}
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelPrompt > custom download function > should download URL content in deprecated file-url and image-url tool results
+	t.Run("download URL content in deprecated file-url and image-url tool results", func(t *testing.T) {
+		var calls []call
+		got, err := core20ConvertDirect(t, context.Background(), []types.Message{
+			core20Assistant(core20Call("toolCallId")),
+			core20ToolMsg(nil, types.ToolResultContent{ToolCallID: "toolCallId", ToolName: "toolName", Output: core20Out(t, `{"type":"content","value":[{"type":"file-url","url":"https://example.com/deprecated-file.pdf","mediaType":"application/pdf"},{"type":"image-url","url":"https://example.com/deprecated-image.png"}]}`)}),
+		}, nil, recorder(&calls, nil, func(reqs []DownloadRequest) []*DownloadResult {
+			var out []*DownloadResult
+			for range reqs {
+				out = append(out, core20Data("\x01\x02\x03", "application/octet-stream"))
+			}
+			return out
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(calls) != 1 || !reflect.DeepEqual(calls[0].reqs, []DownloadRequest{{URL: "https://example.com/deprecated-file.pdf"}, {URL: "https://example.com/deprecated-image.png"}}) {
+			t.Fatalf("download calls = %+v", calls)
+		}
+		want := []string{"assistant[call{toolCallId,toolName,in={}}]", "tool[result{toolCallId,toolName,out=content:file{mt=application/pdf,data=bytes:[1 2 3]};file{mt=application/octet-stream,data=bytes:[1 2 3]}}]"}
+		if r := core20Render(got); !reflect.DeepEqual(r, want) {
+			t.Fatalf("prompt = %q, want %q", r, want)
+		}
 	})
 }
