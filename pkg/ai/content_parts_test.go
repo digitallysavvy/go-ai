@@ -414,34 +414,52 @@ func TestToolResultsToContentPartsIncludesProviderExecutedDeniedApproval(t *test
 }
 
 func TestExecuteToolsResolvesApprovalForProviderExecutedTools(t *testing.T) {
-	reason := "server tool approved"
-	results, err := executeTools(
-		context.Background(),
-		[]types.ToolCall{{ID: "call-1", ToolName: "server_tool", Arguments: map[string]interface{}{"q": "docs"}}},
-		[]types.Tool{{Name: "server_tool", ProviderExecuted: true}},
-		nil,
-		nil,
-		map[string]types.ToolApprovalValue{
-			"server_tool": types.ToolApprovalResult{Status: types.ToolApprovalStatusApproved, Reason: &reason},
-		},
-		&types.Usage{},
-		toolCallEventCallbacks{toolExecutionMs: map[string]int64{}},
-	)
-	if err != nil {
-		t.Fatalf("executeTools error = %v", err)
-	}
-	if len(results) != 1 {
-		t.Fatalf("len(results) = %d, want 1", len(results))
-	}
-	if !results[0].ProviderExecuted || results[0].ApprovalStatus != types.ToolApprovalStatusApproved {
-		t.Fatalf("result = %+v, want provider-executed approved result", results[0])
-	}
-	parts := toolResultsToContentParts(results)
-	if len(parts) != 2 {
-		t.Fatalf("len(parts) = %d, want approval request/response only", len(parts))
-	}
-	if resp, ok := parts[1].(types.ToolApprovalResponseContent); !ok || !resp.ProviderExecuted || !resp.Approved {
-		t.Fatalf("approval response = %#v, want provider-executed approved response", parts[1])
+	for _, tc := range []struct {
+		name   string
+		hosted bool
+	}{
+		{name: "unmarked call"},
+		{name: "explicitly hosted call", hosted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reason := "server tool approved"
+			results, err := executeTools(
+				context.Background(),
+				[]types.ToolCall{{ID: "call-1", ToolName: "server_tool", Arguments: map[string]interface{}{"q": "docs"}, ProviderExecuted: tc.hosted, ProviderExecutedSet: tc.hosted}},
+				[]types.Tool{{Name: "server_tool", ProviderExecuted: true}},
+				nil,
+				nil,
+				map[string]types.ToolApprovalValue{
+					"server_tool": types.ToolApprovalResult{Status: types.ToolApprovalStatusApproved, Reason: &reason},
+				},
+				&types.Usage{},
+				toolCallEventCallbacks{toolExecutionMs: map[string]int64{}},
+			)
+			if err != nil {
+				t.Fatalf("executeTools error = %v", err)
+			}
+			if !tc.hosted {
+				if len(results) != 0 {
+					t.Fatalf("results = %+v, want no output for an unmarked call without an executor", results)
+				}
+				return
+			}
+			if len(results) != 1 {
+				t.Fatalf("len(results) = %d, want 1", len(results))
+			}
+			if got := results[0]; got.ToolCallID != "call-1" || !got.ProviderExecuted || !got.ProviderExecutedSet ||
+				got.ApprovalStatus != types.ToolApprovalStatusApproved || got.ApprovalReason == nil || *got.ApprovalReason != reason ||
+				got.Result != nil || got.Error != nil {
+				t.Fatalf("result = %+v, want provider-executed approved result", results[0])
+			}
+			parts := toolResultsToContentParts(results)
+			if len(parts) != 2 {
+				t.Fatalf("len(parts) = %d, want approval request/response only", len(parts))
+			}
+			if resp, ok := parts[1].(types.ToolApprovalResponseContent); !ok || !resp.ProviderExecuted || !resp.ProviderExecutedSet || !resp.Approved || resp.Reason != reason {
+				t.Fatalf("approval response = %#v, want provider-executed approved response", parts[1])
+			}
+		})
 	}
 }
 
