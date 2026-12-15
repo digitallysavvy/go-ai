@@ -1,12 +1,8 @@
-//go:build tsportred
-
-// FINDING (round 18): this port FAILS against product code. After a caller
-// abort the agent settles the stream with the abort chunk before the fx turn
-// body has cleared its turn state, so an immediate new prompt on the same
-// session fails with "Continue the unfinished fx turn before prompting again."
-// (the same test passes when the second prompt waits about 500ms). TS
-// fx-session.ts clears state.turn in the failing turn before the agent sees it.
-// Run with -tags tsportred.
+// Round 19: this port was red in round 18 (F1). After a caller abort the agent
+// settles the stream with the abort chunk before the fx turn body has cleared
+// its turn state; runTurn now waits for an aborted turn to settle (bounded by
+// the new prompt's ctx), so an immediate new prompt succeeds. Needs
+// GOAI_FX_WASM_TEST=1.
 
 package fx
 
