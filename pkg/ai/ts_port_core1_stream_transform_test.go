@@ -41,43 +41,59 @@ func TestTSPortCore1_TransformResultText(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.totalUsage should be transformed
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.finishReason should be transformed
 func TestTSPortCore1_TransformFinishReasonAndTotalUsage(t *testing.T) {
-	in, out := int64(200), int64(300)
-	r := tsPortCore1TransformRun(t, StreamTextOptions{
-		Model: r71streamModel(nil, r87cstreambJoin(r87cstreambText("1", "Hello"), []provider.StreamChunk{r87cstreambFinish(types.FinishReasonLength, "raw-length")})),
-		ExperimentalTransform: []StreamTransformFunc{func(_ context.Context, c provider.StreamChunk) []provider.StreamChunk {
-			if c.Type == provider.ChunkTypeFinish {
-				c.FinishReason = types.FinishReasonStop
-				c.Usage = &types.Usage{InputTokens: &in, OutputTokens: &out,
-					InputDetails:  &types.InputTokenDetails{NoCacheTokens: &in},
-					OutputDetails: &types.OutputTokenDetails{TextTokens: &out}}
-			}
-			return []provider.StreamChunk{c}
-		}},
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.totalUsage should be transformed
+	t.Run("result.totalUsage should be transformed", func(t *testing.T) {
+		in, out := int64(200), int64(300)
+		r := tsPortCore1TransformRun(t, StreamTextOptions{
+			Model: r71streamModel(nil, r87cstreambJoin(r87cstreambText("1", "Hello"), []provider.StreamChunk{r87cstreambFinish(types.FinishReasonStop, "stop")})),
+			ExperimentalTransform: []StreamTransformFunc{func(_ context.Context, c provider.StreamChunk) []provider.StreamChunk {
+				if c.Type == provider.ChunkTypeFinish {
+					c.Usage = &types.Usage{InputTokens: &in, OutputTokens: &out,
+						InputDetails:  &types.InputTokenDetails{NoCacheTokens: &in},
+						OutputDetails: &types.OutputTokenDetails{TextTokens: &out}}
+				}
+				return []provider.StreamChunk{c}
+			}},
+		})
+		// TS totalTokens is undefined here; Go leaves the unset field out.
+		r87cstreambAssert(t, "totalUsage", r.TotalUsage(), `{"inputTokenDetails":{"noCacheTokens":200},"inputTokens":200,"outputTokenDetails":{"textTokens":300},"outputTokens":300}`)
 	})
-	if got := r.FinishReason(); got != types.FinishReasonStop {
-		t.Fatalf("finishReason = %q", got)
-	}
-	// TS totalTokens is undefined here; Go leaves the unset field out.
-	r87cstreambAssert(t, "totalUsage", r.TotalUsage(), `{"inputTokenDetails":{"noCacheTokens":200},"inputTokens":200,"outputTokenDetails":{"textTokens":300},"outputTokens":300}`)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.finishReason should be transformed
+	t.Run("result.finishReason should be transformed", func(t *testing.T) {
+		r := tsPortCore1TransformRun(t, StreamTextOptions{
+			Model: r71streamModel(nil, r87cstreambJoin(r87cstreambText("1", "Hello"), []provider.StreamChunk{r87cstreambFinish(types.FinishReasonLength, "raw-length")})),
+			ExperimentalTransform: []StreamTransformFunc{func(_ context.Context, c provider.StreamChunk) []provider.StreamChunk {
+				if c.Type == provider.ChunkTypeFinish {
+					c.FinishReason = types.FinishReasonStop
+				}
+				return []provider.StreamChunk{c}
+			}},
+		})
+		if got := r.FinishReason(); got != types.FinishReasonStop {
+			t.Fatalf("finishReason = %q", got)
+		}
+	})
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.toolCalls should be transformed
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.toolResults should be transformed
 func TestTSPortCore1_TransformToolCallsAndResults(t *testing.T) {
 	r := tsPortCore1TransformRun(t, StreamTextOptions{Model: r71streamModel(nil, tsPortCore1HelloToolCall()), Tools: []types.Tool{tsPortCore1Tool1()}})
-	var calls []interface{}
-	for i := range r.ToolCalls() {
-		calls = append(calls, r87cstreambToolCall(&r.ToolCalls()[i]))
-	}
-	r87cstreambAssert(t, "toolCalls", calls, `[{"input":{"value":"VALUE"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}]`)
-	var results []interface{}
-	for _, tr := range r.ToolResults() {
-		results = append(results, r87cstreambToolResult(tr))
-	}
-	r87cstreambAssert(t, "toolResults", results, `[{"dynamic":false,"input":{"value":"VALUE"},"output":"RESULT1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"}]`)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.toolCalls should be transformed
+	t.Run("result.toolCalls should be transformed", func(t *testing.T) {
+		var calls []interface{}
+		for i := range r.ToolCalls() {
+			calls = append(calls, r87cstreambToolCall(&r.ToolCalls()[i]))
+		}
+		r87cstreambAssert(t, "toolCalls", calls, `[{"input":{"value":"VALUE"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}]`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.toolResults should be transformed
+	t.Run("result.toolResults should be transformed", func(t *testing.T) {
+		var results []interface{}
+		for _, tr := range r.ToolResults() {
+			results = append(results, r87cstreambToolResult(tr))
+		}
+		r87cstreambAssert(t, "toolResults", results, `[{"dynamic":false,"input":{"value":"VALUE"},"output":"RESULT1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"}]`)
+	})
 }
 
 // TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.providerMetadata should be transformed
