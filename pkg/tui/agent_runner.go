@@ -251,9 +251,7 @@ func (r *AgentTUIRunner) Run(ctx context.Context) error {
 				return err
 			}
 			for i := range approvalRequests {
-				if approvalRequests[i].Title == "" {
-					approvalRequests[i].Title = streamResult.Stream.toolTitle(approvalRequests[i].ToolCallID)
-				}
+				approvalRequests[i].Title = r.approvalTitle(approvalRequests[i], streamResult.Stream)
 			}
 			if len(approvalRequests) > 0 {
 				approvalReader, ok := r.renderer.(AgentTUIToolApprovalReader)
@@ -631,4 +629,26 @@ func readToolApprovalRecovering(ctx context.Context, reader AgentTUIToolApproval
 		return AgentTUIToolApprovalResponse{}, f
 	}
 	return response, err
+}
+
+// approvalTitle is the title the approval prompt shows for a tool call. With
+// an agent it is the title of the tool DEFINITION (TS: the tool-call part's
+// title is `tool.title`, set by the SDK from the tool set); a title carried by
+// a stream chunk never reaches the prompt, so what the model or a provider
+// stream says cannot change what the user is asked to approve. Without an
+// agent (a ChatTransport, whose tool set is on the server) the title the
+// stream's tool part carries is the only source, as in TS.
+func (r *AgentTUIRunner) approvalTitle(request AgentTUIToolApprovalRequest, stream *StreamRenderSource) string {
+	if r.agent != nil {
+		for _, tool := range r.agent.Tools() {
+			if tool.Name == request.ToolName {
+				return tool.Title
+			}
+		}
+		return ""
+	}
+	if request.Title != "" {
+		return request.Title
+	}
+	return stream.toolTitle(request.ToolCallID)
 }
