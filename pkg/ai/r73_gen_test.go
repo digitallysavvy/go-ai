@@ -1236,8 +1236,6 @@ func TestR73Gen_ApprovalRequestReason(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > should reject when the signature is missing
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > should reject when the input was tampered after signing
 // generate-text.test.ts 13042 / 13097: with ExperimentalToolApprovalSecret a
 // missing signature or tampered input rejects before any model call or
 // execution.
@@ -1248,33 +1246,40 @@ func TestR73Gen_ApprovalSignatureRejects(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		sig, input, want string
-	}{{"", "test", "missing signature"}, {sig, "tampered", "invalid signature"}} {
-		executed := false
-		tool := r72genValueTool("tool1")
-		tool.ToolApproval = types.ToolApprovalStatusUserApproval
-		tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
-			executed = true
-			return "result1", nil
-		}
-		_, err := GenerateText(context.Background(), GenerateTextOptions{
-			Model: &testutil.MockLanguageModel{DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
-				t.Error("model should not be called")
-				return nil, errors.New("model should not be called")
-			}},
-			Tools: []types.Tool{tool}, ExperimentalToolApprovalSecret: secret, StopWhen: []StopCondition{StepCountIs(3)},
-			Messages: []types.Message{
-				{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "test"}}},
-				{Role: types.RoleAssistant, Content: []types.ContentPart{
-					types.ToolCallContent{ToolCallID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": tc.input}},
-					types.ToolApprovalRequestContent{ApprovalID: "approval-1", ToolCallID: "call-1", Signature: tc.sig},
+		name, sig, input, want string
+	}{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > should reject when the signature is missing
+		{"should reject when the signature is missing", "", "test", "missing signature"},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > should reject when the input was tampered after signing
+		{"should reject when the input was tampered after signing", sig, "tampered", "invalid signature"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			executed := false
+			tool := r72genValueTool("tool1")
+			tool.ToolApproval = types.ToolApprovalStatusUserApproval
+			tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				executed = true
+				return "result1", nil
+			}
+			_, err := GenerateText(context.Background(), GenerateTextOptions{
+				Model: &testutil.MockLanguageModel{DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
+					t.Error("model should not be called")
+					return nil, errors.New("model should not be called")
 				}},
-				{Role: types.RoleTool, Content: []types.ContentPart{types.ToolApprovalResponseContent{ApprovalID: "approval-1", Approved: true}}},
-			},
+				Tools: []types.Tool{tool}, ExperimentalToolApprovalSecret: secret, StopWhen: []StopCondition{StepCountIs(3)},
+				Messages: []types.Message{
+					{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "test"}}},
+					{Role: types.RoleAssistant, Content: []types.ContentPart{
+						types.ToolCallContent{ToolCallID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": tc.input}},
+						types.ToolApprovalRequestContent{ApprovalID: "approval-1", ToolCallID: "call-1", Signature: tc.sig},
+					}},
+					{Role: types.RoleTool, Content: []types.ContentPart{types.ToolApprovalResponseContent{ApprovalID: "approval-1", Approved: true}}},
+				},
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.want) || executed {
+				t.Fatalf("%s: err = %v, executed = %v", tc.want, err, executed)
+			}
 		})
-		if err == nil || !strings.Contains(err.Error(), tc.want) || executed {
-			t.Fatalf("%s: err = %v, executed = %v", tc.want, err, executed)
-		}
 	}
 }
 

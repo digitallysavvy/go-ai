@@ -587,8 +587,6 @@ var r73streamEmptyTool = types.Tool{Name: "tool1", Parameters: map[string]interf
 
 // TS 7720 / 7785: result.warnings and onFinish warnings span all steps; the
 // final step keeps its own warnings.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should resolve with warnings from all steps
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should send warnings from all steps to onFinish
 func TestR73StreamWarningsFromAllSteps(t *testing.T) {
 	var end OnFinishEvent
 	r := r71streamRun(t, StreamTextOptions{
@@ -597,18 +595,24 @@ func TestR73StreamWarningsFromAllSteps(t *testing.T) {
 		OnEndEvent: func(_ context.Context, e OnFinishEvent) { end = e },
 	})
 	all := []types.Warning{r73streamWarning0, r73streamWarning1}
-	if got := r.Warnings(); !reflect.DeepEqual(got, all) {
-		t.Errorf("Warnings() = %+v", got)
-	}
-	if got := r.FinalStep().Warnings; !reflect.DeepEqual(got, []types.Warning{r73streamWarning1}) {
-		t.Errorf("FinalStep().Warnings = %+v", got)
-	}
-	if !reflect.DeepEqual(end.Warnings, all) {
-		t.Errorf("onEnd warnings = %+v", end.Warnings)
-	}
-	if len(end.Steps) != 2 || !reflect.DeepEqual(end.Steps[1].Warnings, []types.Warning{r73streamWarning1}) {
-		t.Errorf("onEnd steps = %d, last warnings %+v", len(end.Steps), end.Steps)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should resolve with warnings from all steps
+	t.Run("should resolve with warnings from all steps", func(t *testing.T) {
+		if got := r.Warnings(); !reflect.DeepEqual(got, all) {
+			t.Errorf("Warnings() = %+v", got)
+		}
+		if got := r.FinalStep().Warnings; !reflect.DeepEqual(got, []types.Warning{r73streamWarning1}) {
+			t.Errorf("FinalStep().Warnings = %+v", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should send warnings from all steps to onFinish
+	t.Run("should send warnings from all steps to onFinish", func(t *testing.T) {
+		if !reflect.DeepEqual(end.Warnings, all) {
+			t.Errorf("onEnd warnings = %+v", end.Warnings)
+		}
+		if len(end.Steps) != 2 || !reflect.DeepEqual(end.Steps[1].Warnings, []types.Warning{r73streamWarning1}) {
+			t.Errorf("onEnd steps = %d, last warnings %+v", len(end.Steps), end.Steps)
+		}
+	})
 }
 
 // TS 7917: result.providerMetadata resolves with the finish part's metadata.
