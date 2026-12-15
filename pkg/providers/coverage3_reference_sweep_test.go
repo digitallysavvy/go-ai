@@ -161,8 +161,9 @@ var c3Rows = []c3Row{
 	{name: "minimax", dir: "minimax", key: "minimax", user: c3NoSuch, tool: c3NoSuch},
 	{name: "mistral", dir: "mistral", key: "mistral", user: c3Unsupported, tool: c3Drops},
 	{name: "moonshot", dir: "moonshot", key: "moonshotai", user: c3NoSuch, tool: c3Text, special: func(where, mediaType, shape string) (c3Expect, bool) {
-		// TS: the media type is checked first (a PDF is unsupported).
-		if where == "user" && mediaType != "image/png" {
+		// TS: the media type is checked first (a PDF is unsupported), and a
+		// "moonshotai" key with an empty value is not an ms:// URL.
+		if where == "user" && (mediaType != "image/png" || shape == "emptyValue") {
 			return c3Unsupported, true
 		}
 		return 0, false
