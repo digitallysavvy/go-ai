@@ -86,12 +86,20 @@ func TestBootstrapIdentityParityWithTS(t *testing.T) {
 }
 
 // TS: hashHarnessBootstrap "includes the harness state directory in the recipe identity".
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > includes the harness state directory in the recipe identity
 func TestHashHarnessBootstrapInlineSnapshot(t *testing.T) {
 	if got := HashHarnessBootstrap(baseRecipe); got != "2b1b95adf78b2953" {
 		t.Fatalf("got %s", got)
 	}
 }
 
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > produces a deterministic 16-char hex id for the same recipe
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > is unaffected by file ordering in the recipe
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > changes when a file content changes
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > changes when a command changes
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > changes when harnessId changes
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > changes when bootstrapDir changes
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: BOOTSTRAP_SCHEMA_VERSION > is a positive integer
 func TestHashHarnessBootstrap(t *testing.T) {
 	base := HashHarnessBootstrap(baseRecipe)
 	if !hex16.MatchString(base) || HashHarnessBootstrap(baseRecipe) != base {
@@ -122,6 +130,8 @@ func TestHashHarnessBootstrap(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: bootstrapMarkerPath > embeds the identity in the filename under bootstrapDir
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: bootstrapMarkerPath > resolves a relative bootstrapDir against the state directory
 func TestBootstrapMarkerPath(t *testing.T) {
 	if got := BootstrapMarkerPath(baseRecipe, "abc1234567890def", testStateDirectory); got != "/tmp/harness/demo/.bootstrap-abc1234567890def.ok" {
 		t.Fatal(got)
@@ -149,6 +159,7 @@ func TestApplyBootstrapRecipe(t *testing.T) {
 		}
 	})
 
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: applyBootstrapRecipe > creates the bootstrap directory, writes files, runs commands there, and writes the marker
 	t.Run("creates the directory, writes files, runs commands there, writes the marker", func(t *testing.T) {
 		sb := newMockSandbox()
 		if err := ApplyBootstrapRecipe(ctx, sb, baseRecipe, identity, testStateDirectory); err != nil {
