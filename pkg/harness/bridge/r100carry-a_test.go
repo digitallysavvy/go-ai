@@ -237,6 +237,7 @@ func TestR100carryaParseProcessesCapAndOrder(t *testing.T) {
 }
 
 // TS 'does not glob-expand filenames when reading crafted /proc stat lines'.
+// TS: packages/harness/src/utils/stop-previous-bridge.test.ts :: stopPreviousBridge > does not glob-expand filenames when reading crafted /proc stat lines
 func TestR100carryaListProcessesDoesNotGlobExpand(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {
