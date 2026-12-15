@@ -43,11 +43,17 @@ type tsScenarioSandbox struct {
 	pmu    sync.Mutex
 	procs  []*bridgetest.Process
 	nwrite int // WriteTextFile calls (TS `writes.length`)
+	paths  []string
 }
 
 func (s *tsScenarioSandbox) WriteTextFile(ctx context.Context, opts providerutils.SandboxWriteTextFileOptions) error {
 	s.pmu.Lock()
-	s.nwrite++
+	// bridge-meta.json is TS markBridgeStarting, which the TS test mocks away
+	// (it never reaches the fake sandbox's `writes`), so it is not counted.
+	if !strings.HasSuffix(opts.Path, "/bridge-meta.json") {
+		s.nwrite++
+		s.paths = append(s.paths, opts.Path)
+	}
 	s.pmu.Unlock()
 	return s.fakeSandbox.WriteTextFile(ctx, opts)
 }
@@ -540,7 +546,7 @@ func tsScenarioColdStateFreshGatewayCredentials(t *testing.T) {
 		t.Fatalf("spawn env = %v", env)
 	}
 	if got := sc.sb.writes(); got != writeCount {
-		t.Fatalf("sandbox writes = %d, want %d (no rewrite on restore)", got, writeCount)
+		t.Fatalf("sandbox writes = %d, want %d (no rewrite on restore): %v", got, writeCount, sc.sb.paths)
 	}
 
 	var evMu sync.Mutex

@@ -74,7 +74,7 @@ func (c bridgeConfiguration) MarshalJSON() ([]byte, error) {
 // (discriminated union collapsed into one struct for the Go wire encoding).
 type bridgeProviderAuth struct {
 	Type string         `json:"type"`
-	Env  map[string]any `json:"env,omitempty"`
+	Env  map[string]any `json:"env,omitzero"` // nil: absent (TS undefined); empty non-nil: {}
 }
 
 // createBridgeEnvironment mirrors TS `createACPBridgeEnvironment`.
