@@ -21,6 +21,7 @@ func r88integTextStream(text string) provider.TextStream {
 // cr-r88-gen-to-integrator CR 2, tool-loop-agent-steering.test.ts "should
 // stream delivered messages in stream()" (TS 1a1da8d68c): a message steered
 // during the first model call is streamed once, for step 1.
+// TS: packages/ai/src/agent/tool-loop-agent-steering.test.ts :: ToolLoopAgent experimental_steering > should stream delivered messages in stream()
 func TestR88integAgentStreamsSteeringMessage(t *testing.T) {
 	steering := ai.NewSteering()
 	var mu sync.Mutex

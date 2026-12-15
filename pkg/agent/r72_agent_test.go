@@ -1083,7 +1083,14 @@ func TestR72agentTelemetryIntegrations(t *testing.T) {
 // model call is delivered at step 1 and the run continues past a stop finish
 // (generate with the default stop condition, stream, createAgentUIStream).
 func TestR72agentSteeringDeliveredAtNextStep(t *testing.T) {
-	for _, mode := range []string{"generate", "stream", "ui"} {
+	for _, mode := range []string{
+		// TS: packages/ai/src/agent/tool-loop-agent-steering.test.ts :: ToolLoopAgent experimental_steering > should deliver messages in generate() with the default stop condition
+		"generate",
+		// TS: packages/ai/src/agent/tool-loop-agent-steering.test.ts :: ToolLoopAgent experimental_steering > should deliver messages in stream()
+		"stream",
+		// TS: packages/ai/src/agent/tool-loop-agent-steering.test.ts :: ToolLoopAgent experimental_steering > should deliver messages through createAgentUIStream
+		"ui",
+	} {
 		t.Run(mode, func(t *testing.T) {
 			steering := ai.NewSteering()
 			var mu sync.Mutex
