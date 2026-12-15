@@ -11,6 +11,7 @@ import (
 // has no mocked AnthropicLanguageModel constructor to intercept config the
 // way the TS tests do.
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should transform request body to add anthropic_version and remove model
 func TestTransformRequestBody_AddsVersionRemovesModel(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -39,6 +40,7 @@ func TestTransformRequestBody_AddsVersionRemovesModel(t *testing.T) {
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should strip stream parameter from request body
 func TestTransformRequestBody_StripsStream(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -55,6 +57,7 @@ func TestTransformRequestBody_StripsStream(t *testing.T) {
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should strip disable_parallel_tool_use from tool_choice
 func TestTransformRequestBody_StripsDisableParallelToolUse(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -74,6 +77,7 @@ func TestTransformRequestBody_StripsDisableParallelToolUse(t *testing.T) {
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should preserve tool_choice name when present
 func TestTransformRequestBody_PreservesToolChoiceName(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -91,6 +95,7 @@ func TestTransformRequestBody_PreservesToolChoiceName(t *testing.T) {
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should map old tool versions to Bedrock-supported versions
 func TestTransformRequestBody_MapsOldToolVersions(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -113,6 +118,7 @@ func TestTransformRequestBody_MapsOldToolVersions(t *testing.T) {
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should add anthropic_beta when computer use tools are detected
 func TestTransformRequestBody_AddsBetaForComputerUseTools(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -126,6 +132,7 @@ func TestTransformRequestBody_AddsBetaForComputerUseTools(t *testing.T) {
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should include betas passed to transformRequestBody in anthropic_beta body field
 func TestTransformRequestBody_NoBetaWithoutTools(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -140,6 +147,7 @@ func TestTransformRequestBody_NoBetaWithoutTools(t *testing.T) {
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should not add anthropic_beta when no computer use tools are present
 func TestTransformRequestBody_NoBetaForFunctionTools(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -198,6 +206,7 @@ func TestTransformRequestBody_ThinkingUnchangedWithoutBlockBinding(t *testing.T)
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should translate eager_input_streaming on tools into the fine-grained-tool-streaming beta
 func TestTransformRequestBody_EagerInputStreamingTranslatesToBeta(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -222,6 +231,7 @@ func TestTransformRequestBody_EagerInputStreamingTranslatesToBeta(t *testing.T) 
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should not add the fine-grained-tool-streaming beta when no tool has eager_input_streaming
 func TestTransformRequestBody_NoFineGrainedBetaWithoutEagerFlag(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -234,6 +244,7 @@ func TestTransformRequestBody_NoFineGrainedBetaWithoutEagerFlag(t *testing.T) {
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should strip eager_input_streaming from tools that also get version remapped
 func TestTransformRequestBody_EagerInputStreamingWithVersionRemap(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",
@@ -261,6 +272,7 @@ func TestTransformRequestBody_EagerInputStreamingWithVersionRemap(t *testing.T) 
 	}
 }
 
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should add tool-search-tool beta when tool search tools are present
 func TestTransformRequestBody_ToolSearchBeta(t *testing.T) {
 	body := map[string]interface{}{
 		"model":      "test-model-id",

@@ -334,6 +334,7 @@ func TestEncodeURIComponent(t *testing.T) {
 // Ports the `config.supportedUrls?.()` toEqual({}) assertion in
 // amazon-bedrock-anthropic-provider.test.ts (ai@7.0.113): Bedrock-Anthropic
 // never passes image/PDF URLs through directly.
+// TS: packages/amazon-bedrock/src/anthropic/amazon-bedrock-anthropic-provider.test.ts :: amazon-bedrock-anthropic-provider > should not support URL sources to force base64 conversion
 func TestBedrockAnthropicSupportedURLsForcesBase64Conversion(t *testing.T) {
 	p := New(Config{Region: "us-east-1", BearerToken: "token"})
 	model, err := p.LanguageModel("anthropic.claude-sonnet-4-6")
