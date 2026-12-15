@@ -62,7 +62,7 @@ func (w *cycleWalk) jsonError(rv reflect.Value) error {
 // such a value (a build with goexperiment.jsonv2: Go 1.27), and nil elsewhere,
 // where the encoder reports the cycle itself: the check then costs nothing.
 func CheckEncode(v any) error {
-	if !jsontag.StdV2 {
+	if !jsontag.StdV2 && !(reentrantReach(reflect.TypeOf(v)) && holdsListed(v)) {
 		return nil
 	}
 	return FindJSONLoop(v)
@@ -74,8 +74,17 @@ func CheckEncode(v any) error {
 // neither check: its encoder handles loops and does not inspect marshaler
 // errors internally.
 func CheckRecoveringEncode(v any) (mayCall bool, err error) {
-	if !jsontag.StdV2 || v == nil {
+	if v == nil {
 		return false, nil
+	}
+	if !jsontag.StdV2 {
+		// the encoder ends a plain cycle itself and calls no method that
+		// inspects errors; a value that can hold a marshaler of the SDK that
+		// writes caller data is walked (reentrant.go)
+		if !reentrantReach(reflect.TypeOf(v)) || !holdsListed(v) {
+			return false, nil
+		}
+		return false, FindJSONLoop(v)
 	}
 	if budget := fastScanBudget; jsonShaped(v, 0, &budget) {
 		return false, nil
@@ -167,7 +176,7 @@ func loopCapableWalk(t reflect.Type, seen map[reflect.Type]bool, depth int, meth
 			return true
 		}
 	} else if t.Kind() != reflect.Interface && (t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType)) &&
-		t.Kind() != reflect.Struct {
+		t.Kind() != reflect.Struct && reentrantMode(t) == 0 {
 		return false
 	}
 	switch t.Kind() {
@@ -195,7 +204,16 @@ func loopCapableWalk(t reflect.Type, seen map[reflect.Type]bool, depth int, meth
 		}
 		// a marshaler held by value: the encoder calls a value-receiver
 		// method but descends into the fields for a pointer-receiver one
-		if t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType) {
+		mode := reentrantMode(t)
+		if mode == 0 && (t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType)) {
+			return false
+		}
+		if mode != 0 {
+			for i := 0; i < t.NumField(); i++ {
+				if (mode == reentrantAll || t.Field(i).IsExported() || t.Field(i).Anonymous) && loopCapableWalk(t.Field(i).Type, seen, depth+1, methods) {
+					return true
+				}
+			}
 			return false
 		}
 		for _, idx := range jsonFields(t) {

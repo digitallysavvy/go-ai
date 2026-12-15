@@ -593,6 +593,13 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		w.nested = true
 		return false
 	case reflect.Struct:
+		// A listed marshaler is looked through where the walk meets it, also
+		// in a field the encoder cannot reach (leaf says no for a value that
+		// cannot be turned into an interface): the marshaler of the type
+		// holding it may read that field.
+		if mode := w.throughMarshaler(rv); mode != 0 {
+			return w.walkThrough(rv, mode)
+		}
 		if w.leaf(rv) || w.plain {
 			return false
 		}
@@ -619,7 +626,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		}
 		return false
 	case reflect.Map, reflect.Slice, reflect.Pointer:
-		if w.leaf(rv) {
+		if w.leaf(rv) && w.throughMarshaler(rv) == 0 {
 			return false
 		}
 		// A container of scalars (a []byte, a []float64 embedding, a
