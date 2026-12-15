@@ -22,6 +22,7 @@ func (c *doneWatchCtx) Done() <-chan struct{} {
 	return c.Context.Done()
 }
 
+// TS: packages/harness/src/utils/sleep.test.ts :: sleep > resolves when the abort signal fires
 func TestSleep_ReturnsWhenContextIsCancelled(t *testing.T) {
 	base, cancel := context.WithCancel(context.Background())
 	ctx := &doneWatchCtx{Context: base, asked: make(chan struct{})}
@@ -40,6 +41,7 @@ func TestSleep_ReturnsWhenContextIsCancelled(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/sleep.test.ts :: sleep > resolves immediately for an already-aborted signal
 func TestSleep_ReturnsImmediatelyForCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

@@ -490,6 +490,8 @@ func TestStateDirectoryPaths(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/sandbox-home-dir.test.ts :: resolveSandboxHomeDir > returns an absolute HOME directory
+// TS: packages/harness/src/utils/sandbox-home-dir.test.ts :: resolveSandboxHomeDir > rejects non-absolute output
 func TestResolveSandboxHomeDir(t *testing.T) {
 	sb := newMockSandbox()
 	sb.runFn = func(providerutils.SandboxProcessOptions) providerutils.SandboxRunResult {

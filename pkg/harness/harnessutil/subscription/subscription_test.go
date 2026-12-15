@@ -14,6 +14,10 @@ func createJWT(payload string) string {
 	return "header." + base64.RawURLEncoding.EncodeToString([]byte(payload)) + ".signature"
 }
 
+// TS: packages/harness/src/utils/native-subscription/jwt.test.ts :: parseJwtPayload > parses an object payload
+// TS: packages/harness/src/utils/native-subscription/jwt.test.ts :: parseJwtPayload > returns undefined for %s
+// TS: packages/harness/src/utils/native-subscription/jwt.test.ts :: getJwtExpiresAt > converts the exp claim from seconds to milliseconds
+// TS: packages/harness/src/utils/native-subscription/jwt.test.ts :: getJwtExpiresAt > returns undefined for payload %o
 func TestParseJWTPayload(t *testing.T) {
 	if p := ParseJWTPayload(createJWT(`{"subject":"user"}`)); p["subject"] != "user" {
 		t.Fatal(p)

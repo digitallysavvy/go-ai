@@ -522,6 +522,10 @@ func TestWriteInstructions(t *testing.T) {
 	})
 }
 
+// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > prefers AI_GATEWAY_API_KEY over VERCEL_OIDC_TOKEN
+// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > reads AI_GATEWAY_BASE_URL from env
+// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > falls back to VERCEL_OIDC_TOKEN
+// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > returns undefined apiKey when no gateway auth env is configured
 func TestGetAIGatewayAuthFromEnv(t *testing.T) {
 	cases := []struct {
 		env  map[string]string

@@ -68,3 +68,35 @@ func TestTSGetHarnessErrorMessageMasksUnreviewedHarnessErrorSubclasses(t *testin
 		t.Fatalf("got %q", got)
 	}
 }
+
+// TS: packages/harness/src/errors/harness-sandbox-authentication-error.test.ts :: HarnessSandboxAuthenticationError > is a HarnessError
+func TestTSSandboxAuthenticationErrorIsAHarnessError(t *testing.T) {
+	err := NewSandboxAuthenticationError("Sandbox authentication failed", "test-sandbox", nil)
+	if !IsHarnessError(err) || !IsSandboxAuthenticationError(err) {
+		t.Fatal("must be both a HarnessError and a SandboxAuthenticationError")
+	}
+}
+
+// TS: packages/harness/src/errors/harness-sandbox-authentication-error.test.ts :: HarnessSandboxAuthenticationError > preserves the supplied message and sandboxProviderId
+func TestTSSandboxAuthenticationErrorPreservesMessageAndProviderID(t *testing.T) {
+	err := NewSandboxAuthenticationError("Set a sandbox API key", "test-sandbox", nil)
+	if err.Error() != "Set a sandbox API key" || err.SandboxProviderID != "test-sandbox" {
+		t.Fatalf("message=%q providerId=%q", err.Error(), err.SandboxProviderID)
+	}
+}
+
+// TS: packages/harness/src/errors/harness-sandbox-authentication-error.test.ts :: HarnessSandboxAuthenticationError > preserves cause
+func TestTSSandboxAuthenticationErrorPreservesCause(t *testing.T) {
+	cause := errors.New("inner")
+	err := NewSandboxAuthenticationError("Sandbox authentication failed", "test-sandbox", cause)
+	if err.Cause != cause || !errors.Is(err, cause) {
+		t.Fatalf("Cause = %v", err.Cause)
+	}
+}
+
+// TS: packages/harness/src/errors/harness-sandbox-authentication-error.test.ts :: HarnessSandboxAuthenticationError > isInstance returns false for unrelated errors
+func TestTSSandboxAuthenticationErrorIsInstanceFalseForUnrelatedErrors(t *testing.T) {
+	if IsSandboxAuthenticationError(errors.New("x")) || IsSandboxAuthenticationError(nil) {
+		t.Fatal("unrelated errors and nil must not match")
+	}
+}
