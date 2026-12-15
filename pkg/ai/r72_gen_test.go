@@ -86,37 +86,41 @@ func TestR72Gen_ToolChoiceViolationExposesContent(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should enforce the tool choice returned by prepareStep
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should allow prepareStep to replace a required tool choice
 // generate-text.test.ts 2302 'should enforce the tool choice returned by
 // prepareStep' and 2326 'should allow prepareStep to replace a required tool
 // choice'.
 func TestR72Gen_PrepareStepToolChoiceIsEnforced(t *testing.T) {
-	_, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: r72genSeqModel(t, r72genText("No tool call.")), Prompt: "test-input",
-		Tools: []types.Tool{r72genValueTool("tool1")}, ToolChoice: types.AutoToolChoice(),
-		PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
-			return PrepareStepOptions{ToolChoice: types.RequiredToolChoice()}
-		},
-	})
-	var violation *ToolChoiceViolationError
-	if !errors.As(err, &violation) || violation.ToolChoice.Type != types.ToolChoiceRequired {
-		t.Fatalf("err = %v, want a required ToolChoiceViolationError", err)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should enforce the tool choice returned by prepareStep
+	t.Run("should enforce the tool choice returned by prepareStep", func(t *testing.T) {
+		_, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t, r72genText("No tool call.")), Prompt: "test-input",
+			Tools: []types.Tool{r72genValueTool("tool1")}, ToolChoice: types.AutoToolChoice(),
+			PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
+				return PrepareStepOptions{ToolChoice: types.RequiredToolChoice()}
+			},
+		})
+		var violation *ToolChoiceViolationError
+		if !errors.As(err, &violation) || violation.ToolChoice.Type != types.ToolChoiceRequired {
+			t.Fatalf("err = %v, want a required ToolChoiceViolationError", err)
+		}
 
-	res, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: r72genSeqModel(t, r72genText("No tool call.")), Prompt: "test-input",
-		Tools: []types.Tool{r72genValueTool("tool1")}, ToolChoice: types.RequiredToolChoice(),
-		PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
-			return PrepareStepOptions{ToolChoice: types.AutoToolChoice()}
-		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Text != "No tool call." {
-		t.Fatalf("text = %q", res.Text)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should allow prepareStep to replace a required tool choice
+	t.Run("should allow prepareStep to replace a required tool choice", func(t *testing.T) {
+		res, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t, r72genText("No tool call.")), Prompt: "test-input",
+			Tools: []types.Tool{r72genValueTool("tool1")}, ToolChoice: types.RequiredToolChoice(),
+			PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
+				return PrepareStepOptions{ToolChoice: types.AutoToolChoice()}
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Text != "No tool call." {
+			t.Fatalf("text = %q", res.Text)
+		}
+	})
 }
 
 // generate-text.test.ts 4166 'should pass stepNumber 0 for a single step',
