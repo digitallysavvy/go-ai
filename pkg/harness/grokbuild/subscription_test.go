@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +39,7 @@ func rewriteHostClient(t *testing.T, serverURL string) *http.Client {
 }
 
 // Mirrors "does not read a subscription when Gateway auth is selected".
+// TS: packages/harness-grok-build/src/grok-build-subscription.test.ts :: resolveGrokBuildSubscriptionEnvironment > does not read a subscription when Gateway auth is selected
 func TestResolveSubscriptionEnvironment_Gateway(t *testing.T) {
 	got, err := ResolveSubscriptionEnvironment(context.Background(), ResolveSubscriptionEnvironmentOptions{
 		Auth: harness.AuthMode(harness.AuthModeAIGateway), Env: map[string]string{"AI_GATEWAY_API_KEY": "gateway"},
@@ -45,12 +47,13 @@ func TestResolveSubscriptionEnvironment_Gateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["AI_GATEWAY_API_KEY"] != "gateway" {
+	if !reflect.DeepEqual(got, map[string]string{"AI_GATEWAY_API_KEY": "gateway"}) {
 		t.Errorf("got %v", got)
 	}
 }
 
 // Mirrors "prefers an environment API key".
+// TS: packages/harness-grok-build/src/grok-build-subscription.test.ts :: resolveGrokBuildSubscriptionEnvironment > prefers an environment API key
 func TestResolveSubscriptionEnvironment_PrefersDirectCredential(t *testing.T) {
 	got, err := ResolveSubscriptionEnvironment(context.Background(), ResolveSubscriptionEnvironmentOptions{
 		Auth: harness.AuthMode(harness.AuthModeDirect), Env: map[string]string{"XAI_API_KEY": "environment-key"},
@@ -58,12 +61,13 @@ func TestResolveSubscriptionEnvironment_PrefersDirectCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["XAI_API_KEY"] != "environment-key" {
+	if !reflect.DeepEqual(got, map[string]string{"XAI_API_KEY": "environment-key"}) {
 		t.Errorf("got %v", got)
 	}
 }
 
 // Mirrors "reads a fresh scope-keyed OAuth record".
+// TS: packages/harness-grok-build/src/grok-build-subscription.test.ts :: readGrokBuildSubscription > reads a fresh scope-keyed OAuth record
 func TestReadSubscription_FreshRecord(t *testing.T) {
 	grokHome := t.TempDir()
 	record := map[string]any{
@@ -89,6 +93,7 @@ func TestReadSubscription_FreshRecord(t *testing.T) {
 }
 
 // Mirrors "discovers, refreshes, and persists an expiring record".
+// TS: packages/harness-grok-build/src/grok-build-subscription.test.ts :: readGrokBuildSubscription > discovers, refreshes, and persists an expiring record
 func TestReadSubscription_RefreshesExpiring(t *testing.T) {
 	grokHome := t.TempDir()
 	authPath := filepath.Join(grokHome, "auth.json")
