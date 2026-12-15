@@ -2946,8 +2946,13 @@ func (d *turnDriver) submitToolResult(submission ToolResultSubmission) error {
 			if !hasContinuation || !IsCapabilityUnsupportedError(err) {
 				return err
 			}
+			// TS JSON.stringify throws for a value it cannot serialize (a
+			// cycle) and the turn fails; only an empty result becomes null.
 			text, mErr := jsstr.Marshal(submission.Output)
-			if mErr != nil || string(text) == "" {
+			if mErr != nil {
+				return mErr
+			}
+			if string(text) == "" {
 				text = []byte("null")
 			}
 			normalized = types.ToolResultOutput{Type: types.ToolResultOutputText, Value: string(text)}

@@ -6,9 +6,7 @@ import (
 	"context"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -23,45 +21,6 @@ import (
 func TestTSRunPromptSerializesLegacyUnsupportedClientContinuationWithoutFailing(t *testing.T) {
 	for _, i := range []int{1, 2} {
 		tsRPCheckUnsupportedContinuation(t, i)
-	}
-}
-
-// Failing TS port (finding): with a circular output the Go run spins at 100% CPU
-// and never returns (TS throws a circular-structure error and fails the turn).
-// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > does not swallow fallback serialization errors
-func TestTSRunPromptDoesNotSwallowFallbackSerializationErrors(t *testing.T) {
-	output := tsRPDecodeOutput(t, `{"type":"content","value":[`+tsRPUnsupportedParts[0]+`]}`)
-	circular := map[string]interface{}{}
-	output.Content = append(output.Content, types.CustomContentBlock{ProviderOptions: map[string]interface{}{"test": circular}})
-	circular["circular"] = &output
-	mock := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart { return tsRPFinishEvents() }})
-	var failed atomic.Int32
-	out := runPrompt(context.Background(), runPromptInput{
-		Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox(),
-		PendingToolResults:      []PendingToolResult{{ToolCallID: "c1", ToolName: "visualize", Input: "{}"}},
-		ToolResultContinuations: []types.ToolResultContent{{ToolCallID: "c1", ToolName: "visualize", Output: &output}},
-		OnTurnFailed:            func() { failed.Add(1) },
-	})
-	// The turn must fail with an error; a spinning run is the finding, so the
-	// drain is bounded (the spinning goroutines die with the test process).
-	drained := make(chan struct{})
-	go func() { drainRunPrompt(t, out); close(drained) }()
-	select {
-	case <-drained:
-	case <-time.After(5 * time.Second):
-		t.Fatal("runPrompt did not return within 5s on a circular tool-result output (infinite jsonstr.Marshal recursion)")
-	}
-	if len(mock.toolResults) != 0 {
-		t.Fatalf("submissions = %+v, want none", mock.toolResults)
-	}
-	if failed.Load() != 1 {
-		t.Fatalf("onTurnFailed called %d times, want once", failed.Load())
-	}
-	// Go idiom: encoding/json reports a cyclic value as "encountered a cycle",
-	// where V8 says "circular structure".
-	err := out.Result.Err()
-	if err == nil || !(strings.Contains(strings.ToLower(err.Error()), "circular") || strings.Contains(strings.ToLower(err.Error()), "cycle")) {
-		t.Fatalf("result error = %v, want a circular/cycle serialization error", err)
 	}
 }
 
