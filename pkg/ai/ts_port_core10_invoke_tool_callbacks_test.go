@@ -44,7 +44,7 @@ func itcRun(t *testing.T, ctx context.Context, tools []types.Tool, messages []ty
 	}
 }
 
-func itcInputChunks(toolName string, withInputs bool, input map[string]interface{}, deltas ...string) []provider.StreamChunk {
+func itcInputChunks(toolName string, deltas ...string) []provider.StreamChunk {
 	chunks := []provider.StreamChunk{{Type: provider.ChunkTypeToolInputStart, ID: "call-1", ToolCall: &types.ToolCall{ID: "call-1", ToolName: toolName}}}
 	for _, d := range deltas {
 		chunks = append(chunks, provider.StreamChunk{Type: provider.ChunkTypeToolInputDelta, ID: "call-1", Text: d})
@@ -77,7 +77,7 @@ func TestTSPortCore10_InvokeToolCallbacks_OrderContextAndPassThrough(t *testing.
 			return nil
 		}}
 	chunks := []provider.StreamChunk{{Type: provider.ChunkTypeText, Text: "hello"}}
-	chunks = append(chunks, itcInputChunks("test-tool", false, nil, `{"value":"`, `Sparkle Day"}`)...)
+	chunks = append(chunks, itcInputChunks("test-tool", `{"value":"`, `Sparkle Day"}`)...)
 	chunks = append(chunks, provider.StreamChunk{Type: provider.ChunkTypeToolCall,
 		ToolCall: &types.ToolCall{ID: "call-1", ToolName: "test-tool", Arguments: map[string]interface{}{"value": "Sparkle Day"}}})
 	toolCtx := map[string]interface{}{"prefix": "tool-context"}
@@ -109,7 +109,7 @@ func TestTSPortCore10_InvokeToolCallbacks_ValidatesContextOncePerToolCall(t *tes
 			rec(o.Context)
 			return nil
 		}}
-	chunks := itcInputChunks("test-tool", false, nil, `{"value":"`, `Sparkle Day"}`)
+	chunks := itcInputChunks("test-tool", `{"value":"`, `Sparkle Day"}`)
 	chunks = append(chunks, provider.StreamChunk{Type: provider.ChunkTypeToolCall,
 		ToolCall: &types.ToolCall{ID: "call-1", ToolName: "test-tool", Arguments: map[string]interface{}{"value": "Sparkle Day"}}})
 	toolCtx := map[string]interface{}{"prefix": "tool-context", "validationCount": 0}
@@ -135,10 +135,19 @@ func TestTSPortCore10_InvokeToolCallbacks_ValidatesContextOncePerToolCall(t *tes
 func TestTSPortCore10_InvokeToolCallbacks_SkipsInputAvailableForInvalidCalls(t *testing.T) {
 	var recorded []string
 	tool := types.Tool{Name: "test-tool",
-		OnInputStart:     func(context.Context, types.OnInputStartOptions) error { recorded = append(recorded, "onInputStart"); return nil },
-		OnInputDelta:     func(context.Context, types.OnInputDeltaOptions) error { recorded = append(recorded, "onInputDelta"); return nil },
-		OnInputAvailable: func(context.Context, types.OnInputAvailableOptions) error { recorded = append(recorded, "onInputAvailable"); return nil }}
-	chunks := itcInputChunks("test-tool", false, nil, `{"value":42}`)
+		OnInputStart: func(context.Context, types.OnInputStartOptions) error {
+			recorded = append(recorded, "onInputStart")
+			return nil
+		},
+		OnInputDelta: func(context.Context, types.OnInputDeltaOptions) error {
+			recorded = append(recorded, "onInputDelta")
+			return nil
+		},
+		OnInputAvailable: func(context.Context, types.OnInputAvailableOptions) error {
+			recorded = append(recorded, "onInputAvailable")
+			return nil
+		}}
+	chunks := itcInputChunks("test-tool", `{"value":42}`)
 	chunks = append(chunks, provider.StreamChunk{Type: provider.ChunkTypeToolCall,
 		ToolCall: &types.ToolCall{ID: "call-1", ToolName: "test-tool", Arguments: map[string]interface{}{"value": 42}, Dynamic: true, Invalid: true, Error: fmt.Errorf("invalid tool input")}})
 	itcRun(t, context.Background(), []types.Tool{tool}, nil, map[string]interface{}{}, chunks)
@@ -179,7 +188,7 @@ func TestTSPortCore10_InvokeToolCallbacks_InputAvailableForCompletedCallTool(t *
 			recorded = append(recorded, fmt.Sprintf("repairedTool.onInputAvailable:%v", o.Input))
 			return nil
 		}}
-	chunks := itcInputChunks("originalTool", false, nil, `{"count":3}`)
+	chunks := itcInputChunks("originalTool", `{"count":3}`)
 	chunks = append(chunks, provider.StreamChunk{Type: provider.ChunkTypeToolCall,
 		ToolCall: &types.ToolCall{ID: "call-1", ToolName: "repairedTool", Arguments: map[string]interface{}{"count": 3}}})
 	itcRun(t, context.Background(), []types.Tool{original, repaired}, nil, map[string]interface{}{
