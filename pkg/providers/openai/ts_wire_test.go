@@ -86,7 +86,10 @@ func TestTSWire(t *testing.T) {
 			return
 		}
 		replayed++
-		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-batch.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", Provider: openaiWireProvider, Language: openaiWireLanguage, Skip: map[string]string{
+		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-batch.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", ExactError: map[string]bool{
+			"OpenAI batch service > batch result lifecycle > rejects result retrieval while the batch is pending": true,
+			"OpenAI batch service > batch result lifecycle > rejects a completed batch without output":            true,
+		}, Provider: openaiWireProvider, Language: openaiWireLanguage, Skip: map[string]string{
 			"OpenAI batch service > creates a Responses batch from prepared JSONL requests":         "provider headers are not captured in the batch recording config; JSONL line key order is semantically irrelevant (covered by batch unit tests)",
 			"OpenAI batch service > warns when a provider tool can return unsupported batch output": "typed Go hosted tools are named by their id, so the warning feature text differs from the TS tool name; covered by TestBatchWarnsForUnsupportedHostedTool",
 		}})
@@ -96,7 +99,11 @@ func TestTSWire(t *testing.T) {
 			return
 		}
 		replayed++
-		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-chat-language-model.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", Provider: openaiWireProvider, Language: openaiWireLanguage})
+		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-chat-language-model.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", ExactError: map[string]bool{
+			"doGenerate > should reject a response without choices":                        true,
+			"doStream > should throw an api error when the first stream chunk is an error": true,
+			"doStream > should preserve numeric status codes from early stream errors":     true,
+		}, Provider: openaiWireProvider, Language: openaiWireLanguage})
 	})
 	t.Run("openai__openai-chat-prepare-tools", func(t *testing.T) {
 		if !wantFile("openai__openai-chat-prepare-tools") {
@@ -110,14 +117,22 @@ func TestTSWire(t *testing.T) {
 			return
 		}
 		replayed++
-		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-completion-language-model.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", Provider: openaiWireProvider, Language: openaiWireLanguage})
+		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-completion-language-model.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", ExactError: map[string]bool{
+			"doStream > should throw an api error when the first stream chunk is an error": true,
+		}, Provider: openaiWireProvider, Language: openaiWireLanguage})
 	})
 	t.Run("openai__openai-decision", func(t *testing.T) {
 		if !wantFile("openai__openai-decision") {
 			return
 		}
 		replayed++
-		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-decision.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", Provider: openaiWireProvider, Language: openaiWireLanguage, Skip: map[string]string{
+		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-decision.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", ExactError: map[string]bool{
+			"rejects missing, duplicate, and unexpected answer names":                true,
+			"rejects duplicate distribution values before converting arrays to maps": true,
+			"rejects malformed successful responses":                                 true,
+			"uses the standard OpenAI API error handler":                             true,
+			"fails the decision when an unnamed question is refused":                 true,
+		}, Provider: openaiWireProvider, Language: openaiWireLanguage, Skip: map[string]string{
 			"falls back to input_text beyond input_json limits: '32 container levels'": "the recorder truncates call arguments nested deeper than 14 levels, so the replayed value is not the TS one; covered by TestR85provbDecisionInputJSON",
 			"falls back to input_text beyond input_json limits: '33 container levels'": "the recorder truncates call arguments nested deeper than 14 levels, so the replayed value is not the TS one; covered by TestR85provbDecisionInputJSON",
 		}})
@@ -190,7 +205,10 @@ func TestTSWire(t *testing.T) {
 			return
 		}
 		replayed++
-		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-provider.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", Provider: openaiWireProvider, Language: openaiWireLanguage})
+		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-provider.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", ExactError: map[string]bool{
+			"createOpenAI > baseURL configuration > uses the Responses API for the default language model": true,
+			"createOpenAI > baseURL configuration > uses the Chat Completions API for chat models":         true,
+		}, Provider: openaiWireProvider, Language: openaiWireLanguage})
 	})
 	t.Run("openai__openai-realtime-event-mapper", func(t *testing.T) {
 		if !wantFile("openai__openai-realtime-event-mapper") {
@@ -247,7 +265,10 @@ func TestTSWire(t *testing.T) {
 		}
 		prep := newOpenAIResponsesWirePrep(t)
 		replayed++
-		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-responses-language-model.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", Provider: openaiWireProvider, Language: prep.language(openaiWireLanguage), PrepareTest: prep.prepareTest, Skip: map[string]string{
+		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-responses-language-model.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", ExactError: map[string]bool{
+			"OpenAIResponsesLanguageModel > doGenerate > should throw a descriptive error when the response has no output": true,
+			"OpenAIResponsesLanguageModel > doGenerate > errors > should throw an error":                                   true,
+		}, Provider: openaiWireProvider, Language: prep.language(openaiWireLanguage), PrepareTest: prep.prepareTest, Skip: map[string]string{
 			"OpenAIResponsesLanguageModel > doGenerate > basic text response > should replay a regular function named tool_search as a function call": "the TS tool-call input is an object whose key order Go maps cannot carry; Go sends the Input string it is given as is",
 		}})
 	})
@@ -263,7 +284,12 @@ func TestTSWire(t *testing.T) {
 			return
 		}
 		replayed++
-		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-responses-language-model-p3.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", Provider: openaiWireProvider, Language: openaiWireLanguage})
+		tsfixture.RunWire(t, "../testdata/tswire/openai__openai-responses-language-model-p3.jsonl.gz", tsfixture.WireSuite{LanguageResults: true, ProviderTool: tsProviderTool, BatchPrefix: "/v1", ExactError: map[string]bool{
+			"OpenAIResponsesLanguageModel > doStream > errors > should throw an api error when the stream errors before output starts":                            true,
+			"OpenAIResponsesLanguageModel > doStream > errors > should throw a retryable api error for nested error events with a null code before output starts": true,
+			"OpenAIResponsesLanguageModel > doStream > errors > should throw an api error for documented top-level error events before output starts":             true,
+			"OpenAIResponsesLanguageModel > doStream > errors > should throw an api error when response.failed arrives before output starts":                      true,
+		}, Provider: openaiWireProvider, Language: openaiWireLanguage})
 	})
 	t.Run("openai__openai-responses-language-model-p4", func(t *testing.T) {
 		if !wantFile("openai__openai-responses-language-model-p4") {
