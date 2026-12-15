@@ -91,6 +91,7 @@ func TestCredentialBrokering_SandboxPlaceholders(t *testing.T) {
 }
 
 // Mirrors "brokers GitHub credentials for the configured enterprise host".
+// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: createGitHubCopilot > brokers GitHub credentials for the configured enterprise host
 func TestCredentialBrokering_EnterpriseHost(t *testing.T) {
 	transforms := CredentialBrokering(
 		map[string]string{"COPILOT_GH_HOST": "example.ghe.com", "GITHUB_TOKEN": "github-secret"},
@@ -117,6 +118,7 @@ func TestCredentialBrokering_EnterpriseHost(t *testing.T) {
 }
 
 // Mirrors "formats the %s sandbox placeholder as a GitHub OAuth token".
+// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: createGitHubCopilot > formats the %s sandbox placeholder as a GitHub OAuth token
 func TestCredentialForwarding_FormatsPlaceholder(t *testing.T) {
 	forwarding := CredentialForwarding(nil)
 	placeholder := "aisdkhc_" + strings.Repeat("A", 43)
@@ -137,6 +139,7 @@ func TestCredentialForwarding_FormatsPlaceholder(t *testing.T) {
 }
 
 // Mirrors "does not format real credentials or unrelated placeholders".
+// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: createGitHubCopilot > does not format real credentials or unrelated placeholders
 func TestCredentialForwarding_PassesThroughUnrelated(t *testing.T) {
 	forwarding := CredentialForwarding(nil)
 	got, err := forwarding(context.Background(), harness.CredentialForwardingOptions{
