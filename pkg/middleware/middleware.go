@@ -12,16 +12,17 @@
 //		}),
 //	}, nil, nil)
 //
-//	// Apply middleware to all models from a provider
-//	provider := openai.New(openai.Config{APIKey: "..."})
-//	wrapped := middleware.WrapProvider(provider,
+//	// Apply middleware to all models from a provider (the runnable form of this
+//	// example is ExampleWrapProvider)
+//	p := openai.New(openai.Config{APIKey: "..."})
+//	wrapped := middleware.WrapProvider(p,
 //		[]*middleware.LanguageModelMiddleware{
 //			middleware.DefaultSettingsMiddleware(&provider.GenerateOptions{
 //				Temperature: floatPtr(0.7),
 //			}),
 //		},
 //		[]*middleware.EmbeddingModelMiddleware{
-//			middleware.DefaultEmbeddingSettingsMiddleware(&provider.EmbedOptions{
+//			middleware.DefaultEmbeddingSettingsMiddleware(&provider.EmbedModelOptions{
 //				Headers: map[string]string{"Custom-Header": "value"},
 //			}),
 //		},

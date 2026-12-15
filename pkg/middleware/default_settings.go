@@ -15,26 +15,15 @@ func DefaultSettingsMiddleware(settings *provider.GenerateOptions) *LanguageMode
 	return &LanguageModelMiddleware{
 		SpecificationVersion: "v3",
 		TransformParams: func(ctx context.Context, callType string, params *provider.GenerateOptions, model provider.LanguageModel) (*provider.GenerateOptions, error) {
-			// A provider option whose JSON form expands shared values past the
-			// limit (or that contains itself) fails the call before any request:
-			// the merge below reads typed members through their JSON form and
-			// would otherwise leave such a member out.
-			for _, opts := range []*provider.GenerateOptions{settings, params} {
-				if opts == nil {
-					continue
-				}
-				for name, v := range opts.ProviderOptions {
-					if err := providerutils.CheckOptionCycle(name, v); err != nil {
-						return nil, err
-					}
-					// A typed member that cannot be encoded as JSON would be
-					// read as no options by providerOptionsObject.
-					if _, isMap := v.(map[string]interface{}); !isMap && v != nil {
-						if _, err := providerutils.NormalizeOptionsJSONChecked(map[string]interface{}{name: v}); err != nil {
-							return nil, err
-						}
-					}
-				}
+			var settingsPO, paramsPO map[string]interface{}
+			if settings != nil {
+				settingsPO = settings.ProviderOptions
+			}
+			if params != nil {
+				paramsPO = params.ProviderOptions
+			}
+			if err := checkProviderOptionsMergeable(settingsPO, paramsPO); err != nil {
+				return nil, err
 			}
 			// Merge settings with params, params take precedence
 			merged := mergeGenerateOptions(settings, params)
@@ -159,16 +148,7 @@ func mergeGenerateOptions(defaults, overrides *provider.GenerateOptions) *provid
 	}
 
 	// Headers: merge maps, overrides win per-key.
-	if defaults.Headers != nil || overrides.Headers != nil {
-		merged := make(map[string]string, len(defaults.Headers)+len(overrides.Headers))
-		for k, v := range defaults.Headers {
-			merged[k] = v
-		}
-		for k, v := range overrides.Headers {
-			merged[k] = v
-		}
-		result.Headers = merged
-	}
+	result.Headers = mergeHeaders(defaults.Headers, overrides.Headers)
 
 	// ProviderOptions: deep merge (recursively for nested maps), overrides
 	// win per-key. Matches TS mergeObjects's recursive-object behavior.
@@ -184,6 +164,46 @@ func mergeGenerateOptions(defaults, overrides *provider.GenerateOptions) *provid
 	}
 
 	return &result
+}
+
+// checkProviderOptionsMergeable fails a call whose provider options cannot be
+// merged faithfully: an option whose JSON form expands shared values past the
+// limit (or that contains itself) fails the call before any request, because
+// the merge reads typed members through their JSON form and would otherwise
+// leave such a member out. Shared by every default-settings middleware.
+func checkProviderOptionsMergeable(sets ...map[string]interface{}) error {
+	for _, po := range sets {
+		for name, v := range po {
+			if err := providerutils.CheckOptionCycle(name, v); err != nil {
+				return err
+			}
+			// A typed member that cannot be encoded as JSON would be
+			// read as no options by providerOptionsObject.
+			if _, isMap := v.(map[string]interface{}); !isMap && v != nil {
+				if _, err := providerutils.NormalizeOptionsJSONChecked(map[string]interface{}{name: v}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// mergeHeaders merges two header maps, overrides winning per key. Both nil
+// stays nil (unset); otherwise the result is a new map that shares nothing
+// with either input.
+func mergeHeaders(defaults, overrides map[string]string) map[string]string {
+	if defaults == nil && overrides == nil {
+		return nil
+	}
+	merged := make(map[string]string, len(defaults)+len(overrides))
+	for k, v := range defaults {
+		merged[k] = v
+	}
+	for k, v := range overrides {
+		merged[k] = v
+	}
+	return merged
 }
 
 func sameMap(a, b map[string]interface{}) bool {

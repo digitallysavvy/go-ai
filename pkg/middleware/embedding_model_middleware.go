@@ -25,6 +25,15 @@ type EmbeddingModelMiddleware struct {
 	// OverrideSupportsParallelCalls allows overriding parallel-call support.
 	OverrideSupportsParallelCalls func(model provider.EmbeddingModel) bool
 
+	// TransformParams transforms the call options (headers, provider options)
+	// before they are passed to the embedding model, as in the language model
+	// and image model middleware. With several middlewares the first one's
+	// output is the second one's input. A nil call-options pointer reaches it
+	// as empty options, never nil. It runs before TransformInput, for both
+	// DoEmbed and DoEmbedMany; the call context carries cancellation (the TS
+	// abort signal).
+	TransformParams func(ctx context.Context, params *provider.EmbedModelOptions, model provider.EmbeddingModel) (*provider.EmbedModelOptions, error)
+
 	// TransformInput transforms the input before it is passed to the embedding model
 	TransformInput func(ctx context.Context, input string, model provider.EmbeddingModel) (string, error)
 
@@ -114,8 +123,24 @@ func (w *wrappedEmbeddingModel) SupportsParallelCalls() bool {
 	return w.model.SupportsParallelCalls()
 }
 
+// transformParams applies the middleware's TransformParams (if any) to the
+// call options.
+func (w *wrappedEmbeddingModel) transformParams(ctx context.Context, opts *provider.EmbedModelOptions) (*provider.EmbedModelOptions, error) {
+	if w.middleware.TransformParams == nil {
+		return opts, nil
+	}
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
+	return w.middleware.TransformParams(ctx, opts, w.model)
+}
+
 // DoEmbed performs embedding for a single input
 func (w *wrappedEmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
+	opts, err := w.transformParams(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
 	// Transform input if middleware provides transformInput
 	transformedInput := input
 	if w.middleware.TransformInput != nil {
@@ -141,6 +166,10 @@ func (w *wrappedEmbeddingModel) DoEmbed(ctx context.Context, input string, opts 
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
 func (w *wrappedEmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	opts, err := w.transformParams(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
 	transformedInputs := inputs
 	if w.middleware.TransformInput != nil {
 		transformedInputs = make([]string, len(inputs))
