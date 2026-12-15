@@ -2,8 +2,11 @@ package tsrec
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 // Helpers shared by the adapter tables (adapters only translate
@@ -132,4 +135,28 @@ func renameFileData(v interface{}) {
 			renameFileData(e)
 		}
 	}
+}
+
+// tsErr renders a Go error as the TS error value (class name and message).
+// Naming only: the Go error types map one to one to the TS classes named in
+// their documentation. An error of an unmapped type keeps the name "Error".
+func tsErr(err error) interface{} {
+	if err == nil {
+		return nil
+	}
+	name := "Error"
+	var (
+		ve *providererrors.ValidationError
+		ia *providererrors.InvalidArgumentError
+		ip *providererrors.InvalidPromptError
+	)
+	switch {
+	case errors.As(err, &ve):
+		name = "AI_TypeValidationError"
+	case errors.As(err, &ia):
+		name = "AI_InvalidArgumentError"
+	case errors.As(err, &ip):
+		name = "AI_InvalidPromptError"
+	}
+	return &ErrVal{Name: name, Message: err.Error(), Fields: map[string]interface{}{}}
 }

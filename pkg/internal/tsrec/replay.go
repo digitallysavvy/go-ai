@@ -201,6 +201,7 @@ func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []strin
 		}
 		fc := w.FnCalls[ci]
 		isThrow := strings.HasPrefix(a.Matcher, "toThrow") || hasMod(a.Mods, "rejects")
+		var path []pathSeg
 		// The received value must be what the unit call returned (or threw).
 		if isThrow {
 			if fc.Error == nil {
@@ -215,9 +216,17 @@ func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []strin
 				continue
 			}
 			if eq, err := equals(want, have, eqMode{}); err != nil || !eq {
-				v.partial("assertion %d (%s) is on a value derived from %s's result (src %q)", a.I, a.Matcher, fc.Fn, a.Src)
-				continue
+				segs, ok := derivedPath(a.Src, have, want)
+				if !ok {
+					v.partial("assertion %d (%s) is on a value derived from %s's result (src %q)", a.I, a.Matcher, fc.Fn, a.Src)
+					continue
+				}
+				path = segs
 			}
+		}
+		if hasMod(fc.ArgsFlags, "circular") {
+			v.partial("assertion %d (%s): %s: the arguments hold a circular structure the recording could not keep", a.I, a.Matcher, fc.Fn)
+			continue
 		}
 		if why, ok := spec.NoGo[fc.Fn]; ok {
 			if v.state == StateProved {
@@ -255,12 +264,21 @@ func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []strin
 			v.partial("assertion %d (%s): %s: %s", a.I, a.Matcher, fc.Fn, ut.Why)
 			continue
 		}
-		err := Check(a, Got{Value: o.val, Err: o.err})
-		if err != nil {
-			dumpFailure(w.Key, a, o.val)
+		gv := o.val
+		loc := ""
+		if path != nil && o.err == nil {
+			d, ok := evalPath(FromGo(o.val), path)
+			if !ok {
+				v.failAssert(a, "", fmt.Errorf("the Go result has no value at path %s (a property of a missing value)", pathText(path)))
+				continue
+			}
+			gv = d
+			loc = "at " + pathText(path) + ": "
 		}
+		err := Check(a, Got{Value: gv, Err: o.err})
 		if err != nil {
-			v.failAssert(a, "", err)
+			dumpFailure(w.Key, a, gv)
+			v.failAssert(a, loc, err)
 		}
 	}
 	return v, errs

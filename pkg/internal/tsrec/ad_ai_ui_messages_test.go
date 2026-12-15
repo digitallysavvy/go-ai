@@ -74,7 +74,7 @@ func init() {
 				if r.Success {
 					return map[string]interface{}{"success": true, "data": r.Data}, nil
 				}
-				return map[string]interface{}{"success": false, "error": r.Error}, nil
+				return map[string]interface{}{"success": false, "error": tsErr(r.Error)}, nil
 			},
 		}}},
 	)

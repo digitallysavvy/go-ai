@@ -186,8 +186,15 @@ func FromGo(v interface{}) interface{} {
 		return nil
 	case Undefined, []byte, string, bool, float64, URLVal, DateVal, *RegexVal:
 		return x
+	case *ErrVal:
+		return x
 	case error:
-		return &ErrVal{Name: "Error", Message: x.Error(), Fields: map[string]interface{}{}}
+		// A Go error type may name its TS class through ErrorName().
+		name := "Error"
+		if n, ok := x.(interface{ ErrorName() string }); ok && n.ErrorName() != "" {
+			name = n.ErrorName()
+		}
+		return &ErrVal{Name: name, Message: x.Error(), Fields: map[string]interface{}{}}
 	case int:
 		return float64(x)
 	case int64:
