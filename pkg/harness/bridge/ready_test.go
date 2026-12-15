@@ -18,6 +18,7 @@ import (
 // in-package test importing bridgetest would create an import cycle.
 
 // TS: "resolves from stdout bridge-ready"
+// TS: packages/harness/src/utils/bridge-ready.test.ts :: bridge readiness utilities > resolves from stdout bridge-ready
 func TestWaitForBridgeReadyResolvesFromStdout(t *testing.T) {
 	proc := bridgetest.NewProcess()
 	proc.WriteStdout("{\"type\":\"bridge-ready\",\"port\":4319}\n")
@@ -39,6 +40,7 @@ func TestWaitForBridgeReadyResolvesFromStdout(t *testing.T) {
 }
 
 // TS: "resolves from bridge metadata when stdout does not deliver"
+// TS: packages/harness/src/utils/bridge-ready.test.ts :: bridge readiness utilities > resolves from bridge metadata when stdout does not deliver
 func TestWaitForBridgeReadyResolvesFromMetadataFallback(t *testing.T) {
 	proc := bridgetest.NewProcess() // stdout never writes anything (pending)
 	sandbox := bridgetest.NewSandbox()
@@ -87,6 +89,7 @@ func (s *sequencedSandbox) ReadTextFile(context.Context, providerutils.SandboxRe
 func (s *sequencedSandbox) callCount() int { return int(atomic.LoadInt32(&s.calls)) }
 
 // TS: "ignores non-waiting metadata"
+// TS: packages/harness/src/utils/bridge-ready.test.ts :: bridge readiness utilities > ignores non-waiting metadata
 func TestWaitForBridgeReadyIgnoresNonWaitingMetadata(t *testing.T) {
 	proc := bridgetest.NewProcess()
 	starting, _ := json.Marshal(map[string]any{"type": "claude-code", "state": "starting"})
@@ -115,6 +118,7 @@ func TestWaitForBridgeReadyIgnoresNonWaitingMetadata(t *testing.T) {
 // TS: "waits for the poll interval between metadata reads" (fake timers in
 // TS; here we use real timers with a generous poll interval and check call
 // counts before/after it elapses).
+// TS: packages/harness/src/utils/bridge-ready.test.ts :: bridge readiness utilities > waits for the poll interval between metadata reads
 func TestWaitForBridgeReadyWaitsForPollInterval(t *testing.T) {
 	proc := bridgetest.NewProcess()
 	starting, _ := json.Marshal(map[string]any{"type": "claude-code", "state": "starting"})
@@ -165,6 +169,7 @@ func TestWaitForBridgeReadyWaitsForPollInterval(t *testing.T) {
 }
 
 // TS: "marks bridge startup metadata"
+// TS: packages/harness/src/utils/bridge-ready.test.ts :: bridge readiness utilities > marks bridge startup metadata
 func TestMarkBridgeStarting(t *testing.T) {
 	sandbox := bridgetest.NewSandbox()
 	bridge.MarkBridgeStarting(context.Background(), sandbox, "/state", "codex")
