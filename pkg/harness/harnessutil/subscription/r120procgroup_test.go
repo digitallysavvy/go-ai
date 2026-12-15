@@ -35,7 +35,7 @@ func r120pgOverflow(script string) string {
 func TestR120SubscriptionRunnersStopTheWholeGroup(t *testing.T) {
 	runners := map[string]func(ctx context.Context, script string) error{
 		"RunCapped": func(ctx context.Context, script string) error {
-			_, err := RunCapped(ctx, func(ctx context.Context) *exec.Cmd { return exec.CommandContext(ctx, "sh", "-c", script) })
+			_, err := RunCapped(ctx, func() *exec.Cmd { return exec.Command("sh", "-c", script) })
 			return err
 		},
 		"ExecFile": func(ctx context.Context, script string) error {

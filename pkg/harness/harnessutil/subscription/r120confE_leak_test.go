@@ -84,7 +84,7 @@ func TestConfELeakSubscription(t *testing.T) {
 			ctx, cancel = context.WithTimeout(context.Background(), 30*time.Millisecond)
 			defer cancel()
 		}
-		_, _ = RunCapped(ctx, func(ctx context.Context) *exec.Cmd { return exec.CommandContext(ctx, "sh", "-c", sc) })
+		_, _ = RunCapped(ctx, func() *exec.Cmd { return exec.Command("sh", "-c", sc) })
 	})
 	confECycles(t, "ExecFileInput", 200, func(i int) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -107,8 +107,8 @@ func TestConfEDaemonHoldsAllThreePipes(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {
 				if site == "RunCapped" {
-					_, err := RunCapped(context.Background(), func(ctx context.Context) *exec.Cmd {
-						c := exec.CommandContext(ctx, "sh", "-c", script)
+					_, err := RunCapped(context.Background(), func() *exec.Cmd {
+						c := exec.Command("sh", "-c", script)
 						c.Stdin = strings.NewReader(strings.Repeat("x", 4<<20))
 						return c
 					})
@@ -139,8 +139,8 @@ func TestConfEStdinInFullAndCapExact(t *testing.T) {
 	if err != nil || string(b) != in {
 		t.Fatalf("stdin delivered %d of %d bytes (err %v)", len(b), len(in), err)
 	}
-	out, err := RunCapped(context.Background(), func(ctx context.Context) *exec.Cmd {
-		return exec.CommandContext(ctx, "sh", "-c", "head -c "+strconv.Itoa(3*MaxBuffer)+" /dev/zero | tr '\\0' a")
+	out, err := RunCapped(context.Background(), func() *exec.Cmd {
+		return exec.Command("sh", "-c", "head -c "+strconv.Itoa(3*MaxBuffer)+" /dev/zero | tr '\\0' a")
 	})
 	t.Logf("cap case: len(out)=%d MaxBuffer=%d err=%v", len(out), MaxBuffer, err)
 	if err == nil || len(out) > MaxBuffer {

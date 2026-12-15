@@ -244,12 +244,25 @@ func run(tests func() int, w io.Writer, grace time.Duration) int {
 // ends and, when the command exits, whatever it left in the group (a
 // script's background helper). Both kills are procgroup's: issued only while
 // the leader is provably not reaped (a zombie leader keeps the group id), so a
-// reused id is never signalled. Start, Wait, Run, Output and CombinedOutput
-// replace the methods of the embedded exec.Cmd; the other fields and methods
-// are exec.Cmd's.
+// reused id is never signalled.
+//
+// Cmd does not expose its *exec.Cmd or os.Process (kill-audit-2 I-2): procgroup
+// must be the only reaper of the child, and a second Wait (exec.Cmd.Wait or
+// os.Process.Wait) from a caller would reap it behind procgroup's back. The
+// fields below are copied to the command when it starts.
 type Cmd struct {
-	*exec.Cmd
+	// Args holds the command line, the program name first (exec.Cmd.Args).
+	Args      []string
+	Dir       string
+	Env       []string
+	Stdin     io.Reader
+	Stdout    io.Writer
+	Stderr    io.Writer
+	WaitDelay time.Duration
+
+	name string
 	ctx  context.Context
+	cmd  *exec.Cmd
 	proc *procgroup.Proc
 }
 
@@ -260,9 +273,7 @@ func Command(ctx context.Context, name string, args ...string) *Cmd {
 	if ctx == nil {
 		panic("procleak: nil Context")
 	}
-	cmd := exec.Command(name, args...)
-	cmd.WaitDelay = 3 * time.Second
-	return &Cmd{Cmd: cmd, ctx: ctx}
+	return &Cmd{Args: append([]string{name}, args...), name: name, ctx: ctx, WaitDelay: 3 * time.Second}
 }
 
 // Start starts the command in its own group. Like exec.CommandContext, a ctx
@@ -274,17 +285,24 @@ func (c *Cmd) Start() error {
 	if err := c.ctx.Err(); err != nil {
 		return err
 	}
-	p, err := procgroup.Start(c.Cmd)
+	if len(c.Args) == 0 {
+		return errors.New("exec: no command")
+	}
+	cmd := exec.Command(c.name, c.Args[1:]...)
+	cmd.Args = c.Args
+	cmd.Dir, cmd.Env, cmd.WaitDelay = c.Dir, c.Env, c.WaitDelay
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.Stdin, c.Stdout, c.Stderr
+	p, err := procgroup.Start(cmd)
 	if err != nil {
 		return err
 	}
-	c.proc = p
+	c.cmd, c.proc = cmd, p
 	p.KillOnDone(c.ctx)
 	return nil
 }
 
 // Wait waits for the command; when it exits, what it left in its group is
-// killed before it is reaped.
+// killed before it is reaped. A second Wait returns the first result.
 func (c *Cmd) Wait() error {
 	if c.proc == nil {
 		return errors.New("exec: not started")

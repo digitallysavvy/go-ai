@@ -29,7 +29,7 @@ func TestCommandRunReportsTheExitAndReaps(t *testing.T) {
 	if !cmd.proc.Reaped() {
 		t.Fatal("Run returned before the command was reaped")
 	}
-	if cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setsid {
+	if cmd.cmd.SysProcAttr == nil || !cmd.cmd.SysProcAttr.Setsid {
 		t.Fatal("the command does not run in a session (and group) of its own")
 	}
 	if err := cmd.Wait(); err == nil || err.Error() != ee.Error() {
@@ -62,7 +62,7 @@ func TestCommandWithADoneContextDoesNotStart(t *testing.T) {
 	if err := cmd.Run(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run = %v, want context.Canceled", err)
 	}
-	if cmd.Process != nil || cmd.proc != nil {
+	if cmd.cmd != nil || cmd.proc != nil {
 		t.Fatal("the command was started")
 	}
 	Reap(cmd)

@@ -59,16 +59,26 @@ func (b *CappedBuffer) String() string { return b.buf.String() }
 // called setsid) still holds open.
 const runGrace = 500 * time.Millisecond
 
-// RunCapped runs the command newCmd builds (it must use the ctx it is given
-// with exec.CommandContext) and collects at most MaxBuffer bytes of stdout. A
-// child that writes more is killed and the call fails, like Node's execFile.
-// The command runs in its own process group and the whole group is killed when
-// ctx ends, the output limit is hit, or the command exits (what it left
-// behind): a child of the command cannot outlive the call.
-func RunCapped(ctx context.Context, newCmd func(ctx context.Context) *exec.Cmd) (string, error) {
+// RunCapped runs the command newCmd builds and collects at most MaxBuffer
+// bytes of stdout. A child that writes more is killed and the call fails, like
+// Node's execFile. The command runs in its own process group and the whole
+// group is killed when ctx ends, the output limit is hit, or the command exits
+// (what it left behind): a child of the command cannot outlive the call.
+//
+// newCmd must build the command with exec.Command, not exec.CommandContext:
+// cancellation is procgroup's (KillOnDone), which kills the group only while
+// the child is provably unreaped. os/exec's own cancel would run concurrently
+// with the reap and, on darwin, could signal a just-reaped pid (kill-audit-2
+// L-1). A command with a Cancel set is refused without being started.
+//
+// Errors: a command killed because ctx ended or the output limit was hit
+// returns its *exec.ExitError (signal: killed); one that exits 0 although ctx
+// ended (or the limit was hit) returns ctx's error; a ctx that is already done
+// starts nothing and returns its error.
+func RunCapped(ctx context.Context, newCmd func() *exec.Cmd) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd := newCmd(ctx)
+	cmd := newCmd()
 	stdout := &CappedBuffer{Limit: MaxBuffer, OnOverflow: cancel}
 	cmd.Stdout = stdout
 	err := procgroup.Run(ctx, cmd, runGrace)
@@ -80,8 +90,8 @@ func RunCapped(ctx context.Context, newCmd func(ctx context.Context) *exec.Cmd) 
 
 // ExecFile is the process runner used by the readers; replaceable in tests.
 var ExecFile ExecFileFunc = func(ctx context.Context, name string, args []string, env []string) (string, error) {
-	return RunCapped(ctx, func(ctx context.Context) *exec.Cmd {
-		cmd := exec.CommandContext(ctx, name, args...)
+	return RunCapped(ctx, func() *exec.Cmd {
+		cmd := exec.Command(name, args...)
 		if env != nil {
 			cmd.Env = env
 		}
@@ -242,21 +252,31 @@ type ExecFileInputFunc func(ctx context.Context, name string, args []string, inp
 // ExecFileInput is the stdin-feeding process runner used by the credential
 // store writers; replaceable in tests. Mirrors TS `runCommandWithInput`: a
 // non-zero exit returns an error carrying stderr.
+//
+// The command is built with exec.Command; procgroup kills its group when ctx
+// ends (see RunCapped).
 var ExecFileInput ExecFileInputFunc = func(ctx context.Context, name string, args []string, input string, env []string) error {
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := exec.Command(name, args...)
 	if env != nil {
 		cmd.Env = env
 	}
 	cmd.Stdin = strings.NewReader(input)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := procgroup.Run(ctx, cmd, runGrace); err != nil {
-		if msg := stderr.String(); msg != "" {
-			return errors.New(msg)
+	return execInputResult(ctx, procgroup.Run(ctx, cmd, runGrace), stderr.String())
+}
+
+// execInputResult maps ExecFileInput's outcome: a failure carries stderr when
+// there is any; a command that exited 0 although ctx ended returns ctx's error
+// (what exec.CommandContext reported when its cancel won the race; now always).
+func execInputResult(ctx context.Context, err error, stderr string) error {
+	if err != nil {
+		if stderr != "" {
+			return errors.New(stderr)
 		}
 		return err
 	}
-	return nil
+	return ctx.Err()
 }
 
 func securityQuote(value string) string {
