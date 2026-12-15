@@ -1,0 +1,512 @@
+package harness
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"sync"
+	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/agent"
+	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+)
+
+// Ports of TS packages/harness/src/agent/harness-agent.test.ts. Shared
+// fixtures: newMockHarness, testSandbox, finishEventsScript (agent_test.go,
+// settings_test.go). Go idiom: a TS throw at construction is the error
+// returned by NewAgent; `undefined` is the zero value.
+
+func tsHAGenerate(t *testing.T, a *Agent, opts CreateSessionOptions, prompt string) (*AgentSession, *ai.GenerateTextResult) {
+	t.Helper()
+	if opts.SandboxSession == nil {
+		opts.SandboxSession = testSandbox()
+	}
+	session, err := a.CreateSession(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	res, err := a.Generate(context.Background(), agent.AgentGenerateOptions{Prompt: prompt, HarnessSession: session})
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	return session, res
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > exposes the AI SDK Agent contract surface
+func TestTSHarnessAgentExposesAgentContractSurface(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, ID: "a1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Version() != "agent-v1" || a.ID() != "a1" || a.HarnessID() != "mock" || len(a.Tools()) != 0 {
+		t.Fatalf("version=%q id=%q harnessId=%q tools=%v", a.Version(), a.ID(), a.HarnessID(), a.Tools())
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > rejects a caller-defined question tool when the harness owns that name
+func TestTSHarnessAgentRejectsReservedQuestionTool(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{
+		script:       func(func(string, interface{})) []StreamPart { return nil },
+		builtinTools: map[string]BuiltinTool{"askUserQuestions": {Tool: types.Tool{Name: "askUserQuestions"}}},
+	})
+	_, err := NewAgent(AgentSettings{Harness: mock.harness, UserTools: map[string]types.Tool{"askUserQuestions": {}}})
+	want := "HarnessAgent tool name 'askUserQuestions' is reserved for harness question requests."
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > allows that caller-defined name when the harness has no question tool
+func TestTSHarnessAgentAllowsQuestionToolNameWithoutHarnessQuestionTool(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
+	if _, err := NewAgent(AgentSettings{Harness: mock.harness, UserTools: map[string]types.Tool{"askUserQuestions": {}}}); err != nil {
+		t.Fatalf("NewAgent: %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > passes the configured model to each turn
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > passes an undefined model to a turn when no model is configured
+func TestTSHarnessAgentPassesModelToEachTurn(t *testing.T) {
+	for _, tc := range []struct{ name, model string }{
+		{"passes the configured model to each turn", "harness-specific-model"},
+		{"passes an undefined model to a turn when no model is configured", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := newMockHarness(mockHarnessOptions{script: finishEventsScript})
+			a, err := NewAgent(AgentSettings{Harness: mock.harness, Model: tc.model})
+			if err != nil {
+				t.Fatal(err)
+			}
+			session, _ := tsHAGenerate(t, a, CreateSessionOptions{}, "Hello")
+			defer func() { _ = session.Destroy(context.Background()) }()
+			// StartOptions has no Model field: the model reaches only the turn.
+			if len(mock.turnSettings) != 1 || mock.turnSettings[0].Model != tc.model {
+				t.Fatalf("turn settings = %+v, want Model %q", mock.turnSettings, tc.model)
+			}
+		})
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > rejects a managed header with an undefined value
+func TestTSHarnessAgentRejectsManagedHeaderWithEmptyValue(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: finishEventsScript})
+	_, err := NewAgent(AgentSettings{Harness: mock.harness, Headers: map[string]string{"Authorization": ""}})
+	want := "HarnessAgent: `headers` must not include the managed header `authorization`."
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > passes stable headers when resuming a session
+func TestTSHarnessAgentPassesStableHeadersWhenResuming(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: finishEventsScript})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, Headers: map[string]string{"x-tenant": "acme"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	sandbox := testSandbox()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SessionID: "session-1", SandboxSession: sandbox})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumeFrom, err := session.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := a.CreateSession(ctx, CreateSessionOptions{SessionID: "session-1", ResumeFrom: resumeFrom, SandboxSession: sandbox})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resumed.Destroy(ctx) }()
+	calls := mock.harness.(*mockHarnessAdapter).startCalls
+	if len(calls) != 2 {
+		t.Fatalf("startCalls = %d, want 2", len(calls))
+	}
+	if !reflect.DeepEqual(calls[1].Headers, map[string]string{"x-tenant": "acme"}) || calls[1].ResumeFrom != resumeFrom {
+		t.Fatalf("second doStart headers=%v resumeFrom same=%v", calls[1].Headers, calls[1].ResumeFrom == resumeFrom)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > runs lifecycle callbacks in order and merges settings before call callbacks
+func TestTSHarnessAgentLifecycleCallbackOrder(t *testing.T) {
+	var mu sync.Mutex
+	var events, callIDs []string
+	var stepFromCallback types.StepResult
+	var finalFromCallback types.StepResult
+	note := func(name, callID string) {
+		mu.Lock()
+		events = append(events, name)
+		callIDs = append(callIDs, callID)
+		mu.Unlock()
+	}
+	mock := newMockHarness(mockHarnessOptions{
+		builtinTools: map[string]BuiltinTool{"bash": {Tool: types.Tool{Name: "bash"}}},
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{
+				&StreamStartPart{ModelID: "resolved-model"},
+				&ToolCallPart{ToolCallID: "call-1", ToolName: "bash", Input: `{"command":"pwd"}`, ProviderExecuted: true},
+				&ToolResultPart{ToolCallID: "call-1", ToolName: "bash", Result: map[string]any{"output": "/work"}},
+				&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, Usage: stringUsage(0, 0)},
+				&FinishPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, TotalUsage: stringUsage(0, 0)},
+			}
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, Model: "requested-model", Callbacks: Callbacks{
+		OnStart:     func(_ context.Context, e ai.OnStartEvent) { note("settings:start", e.CallID) },
+		OnStepStart: func(_ context.Context, e ai.OnStepStartEvent) { note("settings:step-start", e.CallID) },
+		OnLanguageModelCallStart: func(_ context.Context, e ai.LanguageModelCallStartEvent) {
+			note("model-start:"+e.ModelID, e.CallID)
+		},
+		OnLanguageModelCallEnd: func(_ context.Context, e ai.LanguageModelCallEndEvent) {
+			last := ""
+			if n := len(e.Content); n > 0 {
+				if _, ok := e.Content[n-1].(types.ToolResultContent); ok {
+					last = "tool-result"
+				}
+			}
+			note("model-end:"+last, e.CallID)
+		},
+		OnToolExecutionStart: func(_ context.Context, e ai.OnToolCallStartEvent) { note("settings:tool-start", e.CallID) },
+		OnToolExecutionEnd: func(_ context.Context, e ai.OnToolCallFinishEvent) {
+			kind := "tool-result"
+			if e.ToolOutput.Error != nil {
+				kind = "tool-error"
+			}
+			note("settings:tool-end:"+kind, e.CallID)
+		},
+		OnStepEnd: func(_ context.Context, e ai.OnStepFinishEvent) {
+			note("settings:step-end", e.CallID)
+			mu.Lock()
+			stepFromCallback = e.StepResult()
+			mu.Unlock()
+		},
+		OnEnd: func(_ context.Context, e ai.OnFinishEvent) {
+			note("settings:end", e.CallID)
+			mu.Lock()
+			finalFromCallback = e.FinalStep
+			mu.Unlock()
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	result, err := a.Generate(context.Background(), agent.AgentGenerateOptions{
+		Prompt: "run pwd", HarnessSession: session,
+		OnStart:              func(_ context.Context, e ai.OnStartEvent) { note("call:start", e.CallID) },
+		OnStepStart:          func(_ context.Context, e ai.OnStepStartEvent) { note("call:step-start", e.CallID) },
+		OnToolExecutionStart: func(_ context.Context, e ai.OnToolCallStartEvent) { note("call:tool-start", e.CallID) },
+		OnToolExecutionEnd:   func(_ context.Context, e ai.OnToolCallFinishEvent) { note("call:tool-end", e.CallID) },
+		OnStepEnd:            func(_ context.Context, e ai.OnStepFinishEvent) { note("call:step-end", e.CallID) },
+		OnEnd:                func(_ context.Context, e ai.OnFinishEvent) { note("call:end", e.CallID) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{
+		"settings:start", "call:start", "settings:step-start", "call:step-start", "model-start:resolved-model",
+		"settings:tool-start", "call:tool-start", "settings:tool-end:tool-result", "call:tool-end", "model-end:tool-result",
+		"settings:step-end", "call:step-end", "settings:end", "call:end",
+	}
+	if !reflect.DeepEqual(events, want) {
+		t.Fatalf("events = %v\nwant     %v", events, want)
+	}
+	ids := map[string]bool{}
+	for _, id := range callIDs {
+		ids[id] = true
+	}
+	if len(ids) != 1 {
+		t.Fatalf("distinct callIds = %v, want 1", ids)
+	}
+	if len(result.Steps) == 0 || !reflect.DeepEqual(result.Steps[0], stepFromCallback) {
+		t.Fatalf("Steps[0] differs from the onStepEnd step")
+	}
+	if !reflect.DeepEqual(result.FinalStep, finalFromCallback) {
+		t.Fatalf("FinalStep differs from the onEnd finalStep")
+	}
+	if result.FinalStep.Model.Provider != "harness:mock" || result.FinalStep.Model.ModelID != "resolved-model" {
+		t.Fatalf("FinalStep.Model = %+v", result.FinalStep.Model)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > ignores lifecycle callback failures
+func TestTSHarnessAgentIgnoresLifecycleCallbackFailures(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{
+				&TextDeltaPart{ID: "text-1", Delta: "done"},
+				&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, Usage: stringUsage(0, 0)},
+				&FinishPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, TotalUsage: stringUsage(0, 0)},
+			}
+		},
+	})
+	boom := func() { panic("listener failed") }
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, Callbacks: Callbacks{
+		OnStart:                  func(context.Context, ai.OnStartEvent) { boom() },
+		OnStepStart:              func(context.Context, ai.OnStepStartEvent) { boom() },
+		OnLanguageModelCallStart: func(context.Context, ai.LanguageModelCallStartEvent) { boom() },
+		OnLanguageModelCallEnd:   func(context.Context, ai.LanguageModelCallEndEvent) { boom() },
+		OnStepEnd:                func(context.Context, ai.OnStepFinishEvent) { boom() },
+		OnEnd:                    func(context.Context, ai.OnFinishEvent) { boom() },
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, res := tsHAGenerate(t, a, CreateSessionOptions{}, "go")
+	defer func() { _ = session.Destroy(context.Background()) }()
+	if res.Text != "done" {
+		t.Fatalf("Text = %q, want done", res.Text)
+	}
+}
+
+func tsHAStopStep() StreamPart {
+	return &FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, Usage: stringUsage(0, 0)}
+}
+
+func tsHAFinish() StreamPart {
+	return &FinishPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, TotalUsage: stringUsage(0, 0)}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > prepares model, skills, instructions, tools, and the prompt for each fresh turn
+func TestTSHarnessAgentPreparesTurnSettingsForEachFreshTurn(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: finishEventsScript})
+	echo := types.Tool{Name: "echo", Description: "Echo a value.", Parameters: map[string]any{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return "x", nil
+		}}
+	var prepared []interface{}
+	a, err := NewAgent(AgentSettings{
+		Harness:   mock.harness,
+		UserTools: map[string]types.Tool{"echo": echo},
+		PrepareCall: func(_ context.Context, o PrepareCallOptions) (PrepareCallResult, error) {
+			prepared = append(prepared, o.CallOptions)
+			tenant := o.CallOptions.(map[string]interface{})["tenant"].(string)
+			res := PrepareCallResult{
+				Prompt: TextPrompt(o.Prompt.Text + " for " + tenant),
+				Model:  "model-" + tenant,
+				Skills: []Skill{{Name: tenant, Description: tenant + " skill", Content: tenant + " instructions"}},
+				Instructions: &types.Message{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: "Serve " + tenant}},
+					ProviderOptions: map[string]interface{}{"test": map[string]interface{}{"cache": true}}},
+				HasInstructions: true,
+				// TS `tools: undefined` for beta: the turn carries no custom tools.
+				Tools: map[string]types.Tool{},
+			}
+			if tenant == "alpha" {
+				res.Tools = map[string]types.Tool{"echo": echo}
+			}
+			return res, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	for _, tenant := range []string{"alpha", "beta"} {
+		if _, err := a.Generate(context.Background(), agent.AgentGenerateOptions{Prompt: "Hello", HarnessSession: session, CallOptions: map[string]interface{}{"tenant": tenant}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(mock.prompts) != 2 || len(mock.turnSettings) != 2 || len(prepared) != 2 {
+		t.Fatalf("prompts=%d settings=%d prepared=%d, want 2 each", len(mock.prompts), len(mock.turnSettings), len(prepared))
+	}
+	if mock.prompts[0].Text != "Hello for alpha" || mock.prompts[1].Text != "Hello for beta" {
+		t.Fatalf("prompts = %+v", mock.prompts)
+	}
+	for i, tenant := range []string{"alpha", "beta"} {
+		ts := mock.turnSettings[i]
+		if ts.Model != "model-"+tenant || ts.Instructions != "Serve "+tenant || len(ts.Skills) != 1 || ts.Skills[0].Name != tenant {
+			t.Fatalf("turn %d settings = %+v", i, ts)
+		}
+	}
+	if tools := mock.turnSettings[0].Tools; len(tools) != 1 || tools[0].Name != "echo" || tools[0].Description != "Echo a value." {
+		t.Fatalf("turn 0 tools = %+v", tools)
+	}
+	if len(mock.turnSettings[1].Tools) != 0 {
+		t.Fatalf("turn 1 tools = %+v, want none", mock.turnSettings[1].Tools)
+	}
+	// StartOptions carries none of model, skills, instructions or tools (the
+	// struct has no such fields); the headers it does carry are unset here.
+	if calls := mock.harness.(*mockHarnessAdapter).startCalls; len(calls) != 1 || len(calls[0].Headers) != 0 {
+		t.Fatalf("startCalls = %+v", calls)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > does not limit steps when stopWhen is omitted
+func TestTSHarnessAgentDoesNotLimitStepsWithoutStopWhen(t *testing.T) {
+	suspends := 0
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			var parts []StreamPart
+			for i := 0; i < 21; i++ {
+				parts = append(parts, tsHAStopStep())
+			}
+			return append(parts, tsHAFinish())
+		},
+		doSuspendTurn: func(context.Context) (*ContinueTurnState, error) {
+			suspends++
+			return NewContinueTurnState("mock", map[string]any{})
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, res := tsHAGenerate(t, a, CreateSessionOptions{}, "keep going")
+	defer func() { _ = session.Destroy(context.Background()) }()
+	if len(res.Steps) != 21 || session.HasUnfinishedTurn() || suspends != 0 {
+		t.Fatalf("steps=%d unfinished=%v suspends=%d", len(res.Steps), session.HasUnfinishedTurn(), suspends)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > generate() stops after a configured step and reuses its captured suspension state
+func TestTSHarnessAgentGenerateStopsAfterConfiguredStep(t *testing.T) {
+	suspends := 0
+	var counts []int
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{tsHAStopStep(), tsHAStopStep(), tsHAFinish()}
+		},
+		doSuspendTurn: func(context.Context) (*ContinueTurnState, error) {
+			suspends++
+			return NewContinueTurnState("mock", map[string]any{})
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, StopWhen: []ai.StopCondition{
+		func(s ai.StopConditionState) string { counts = append(counts, len(s.Steps)); return "" },
+		func(s ai.StopConditionState) string {
+			if len(s.Steps) == 1 {
+				return "one step"
+			}
+			return ""
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, res := tsHAGenerate(t, a, CreateSessionOptions{}, "one step")
+	if len(res.Steps) != 1 || !reflect.DeepEqual(counts, []int{1}) || !session.HasUnfinishedTurn() || suspends != 1 {
+		t.Fatalf("steps=%d counts=%v unfinished=%v suspends=%d", len(res.Steps), counts, session.HasUnfinishedTurn(), suspends)
+	}
+	state, err := session.SuspendTurn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want map[string]any
+	_ = json.Unmarshal(raw, &got)
+	_ = json.Unmarshal([]byte(`{"type":"continue-turn","harnessId":"mock","specificationVersion":"harness-v1","data":{},"turnSettings":{"skills":[],"tools":[]}}`), &want)
+	if !reflect.DeepEqual(got, want) || suspends != 1 {
+		t.Fatalf("suspended state = %s (suspends %d), want %v", raw, suspends, want)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > stream() and continued turns apply stopWhen independently
+func TestTSHarnessAgentStreamAndContinuedTurnsApplyStopWhenIndependently(t *testing.T) {
+	suspends, continuations := 0, 0
+	continuing := func() []StreamPart {
+		return []StreamPart{tsHAStopStep(), &TextDeltaPart{ID: "next-step", Delta: "next"}}
+	}
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart { return continuing() },
+		continueScript: func(func(string, interface{})) []StreamPart {
+			continuations++
+			if continuations <= 2 {
+				return continuing()
+			}
+			return []StreamPart{tsHAFinish()}
+		},
+		doSuspendTurn: func(context.Context) (*ContinueTurnState, error) {
+			suspends++
+			return NewContinueTurnState("mock", map[string]any{})
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, StopWhen: []ai.StopCondition{ai.IsStepCount(1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	sandbox := testSandbox()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: sandbox})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "one step at a time", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Err(); err != nil || len(first.Steps()) != 1 {
+		t.Fatalf("first err=%v steps=%d", err, len(first.Steps()))
+	}
+	resume := func() {
+		t.Helper()
+		cf, err := session.SuspendTurn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session, err = a.CreateSession(ctx, CreateSessionOptions{SessionID: session.SessionID(), ContinueFrom: cf, SandboxSession: sandbox})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	resume()
+	second, err := a.ContinueStream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Err(); err != nil || len(second.Steps()) != 1 {
+		t.Fatalf("second err=%v steps=%d", err, len(second.Steps()))
+	}
+	resume()
+	third, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: session}, nil, nil)
+	if err != nil || len(third.Steps) != 1 {
+		t.Fatalf("third err=%v", err)
+	}
+	resume()
+	terminal, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: session}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(terminal.Steps) != 0 || session.HasUnfinishedTurn() || suspends != 3 {
+		t.Fatalf("terminal steps=%d unfinished=%v suspends=%d, want 0 / false / 3", len(terminal.Steps), session.HasUnfinishedTurn(), suspends)
+	}
+	_ = session.Destroy(ctx)
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > stopWhen lets a terminal text-only step finish the turn naturally
+func TestTSHarnessAgentStopWhenLetsTerminalTextStepFinishNaturally(t *testing.T) {
+	suspends := 0
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&TextDeltaPart{ID: "t1", Delta: "done"}, tsHAStopStep(), tsHAFinish()}
+		},
+		doSuspendTurn: func(context.Context) (*ContinueTurnState, error) {
+			suspends++
+			return NewContinueTurnState("mock", map[string]any{})
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, StopWhen: []ai.StopCondition{ai.IsStepCount(1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, res := tsHAGenerate(t, a, CreateSessionOptions{}, "finish")
+	defer func() { _ = session.Destroy(context.Background()) }()
+	if res.Text != "done" || len(res.Steps) != 1 || res.FinishReason != types.FinishReasonStop || session.HasUnfinishedTurn() || suspends != 0 {
+		t.Fatalf("text=%q steps=%d reason=%v unfinished=%v suspends=%d", res.Text, len(res.Steps), res.FinishReason, session.HasUnfinishedTurn(), suspends)
+	}
+}
