@@ -117,6 +117,7 @@ func TestTransportConvertsSavedFrameCursor(t *testing.T) {
 	replay.stop()
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx Gateway transport > preserves passthrough Request fields when rewriting the Gateway URL
 func TestTransportRewritesPassthroughGatewayURL(t *testing.T) {
 	h := &transportHarness{turn: newTurnState()}
 	var forwarded *http.Request
@@ -174,6 +175,7 @@ func TestTransportScopesGatewayHeadersToGateway(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx Gateway transport > awaits batch publication before releasing live and replayed tool frames
 func TestTransportAwaitsBatchPublicationBeforeRelease(t *testing.T) {
 	fixture := readFixture(t, "gateway-0.sse.txt")
 	h := &transportHarness{turn: newTurnState()}
@@ -228,6 +230,7 @@ func TestTransportAwaitsBatchPublicationBeforeRelease(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx Gateway transport > keeps request indexes stable when libfx retries a failed fetch
 func TestTransportKeepsRequestIndexOnRetriedFetch(t *testing.T) {
 	fixture := readFixture(t, "gateway-0.sse.txt")
 	h := &transportHarness{turn: newTurnState()}
@@ -260,6 +263,7 @@ func TestTransportKeepsRequestIndexOnRetriedFetch(t *testing.T) {
 	replay.stop()
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx Gateway transport > records real responses before executable frames and replays without fetching
 func TestTransportRecordsBeforeExecutableFramesAndReplays(t *testing.T) {
 	fixture := readFixture(t, "gateway-0.sse.txt")
 	h := &transportHarness{turn: newTurnState()}
@@ -299,6 +303,7 @@ func TestTransportRecordsBeforeExecutableFramesAndReplays(t *testing.T) {
 	replay.stop()
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx Gateway transport > does not publish a tool batch from a response missing its terminal event
 func TestTransportDoesNotPublishWithoutTerminalEvent(t *testing.T) {
 	fixture := readFixture(t, "gateway-0.sse.txt")
 	h := &transportHarness{turn: newTurnState()}
@@ -315,6 +320,7 @@ func TestTransportDoesNotPublishWithoutTerminalEvent(t *testing.T) {
 	tr.stop()
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx Gateway transport > forwards structured output and attribution to the configured Gateway
 func TestTransportForwardsStructuredOutputAndAttribution(t *testing.T) {
 	fixture := readFixture(t, "gateway-0.sse.txt")
 	h := &transportHarness{turn: newTurnState()}
@@ -342,6 +348,7 @@ func TestTransportForwardsStructuredOutputAndAttribution(t *testing.T) {
 	tr.stop()
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx Gateway transport > refuses divergent replay requests
 func TestTransportRefusesDivergentReplay(t *testing.T) {
 	fixture := readFixture(t, "gateway-0.sse.txt")
 	h := &transportHarness{turn: newTurnState()}
@@ -357,6 +364,7 @@ func TestTransportRefusesDivergentReplay(t *testing.T) {
 	replay.stop()
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx Gateway transport > recomputes a response truncated at an event boundary with a new attempt
 func TestTransportRecomputesTruncatedResponseWithNewAttempt(t *testing.T) {
 	fixture := readFixture(t, "gateway-1.sse.txt")
 	partial := fixture[strings.Index(fixture, "data:"):strings.Index(fixture, `data: {"type":"text-end"`)]

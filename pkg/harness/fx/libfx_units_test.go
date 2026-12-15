@@ -233,6 +233,7 @@ func newRemote(canonical string) (*remoteOps, *fakeSandbox) {
 	return newRemoteOps(sb, "/workspace"), sb
 }
 
+// TS: packages/harness-fx/src/fx-remote-ops.test.ts :: sandbox-only operations > rejects paths outside the workspace before any sandbox operation
 func TestRemoteOpsRejectEscapesBeforeSandbox(t *testing.T) {
 	r, sb := newRemote("/workspace")
 	ctx := context.Background()
@@ -247,6 +248,7 @@ func TestRemoteOpsRejectEscapesBeforeSandbox(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-remote-ops.test.ts :: sandbox-only operations > rejects symlinks escaping the canonical workspace
 func TestRemoteOpsRejectSymlinkEscapes(t *testing.T) {
 	sb := newFakeSandbox()
 	calls := 0
@@ -266,6 +268,7 @@ func TestRemoteOpsRejectSymlinkEscapes(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-remote-ops.test.ts :: sandbox-only operations > runs shell commands only through the supplied sandbox and forwards cancellation
 func TestRemoteOpsRunShellInWorkspaceWithCancellation(t *testing.T) {
 	sb := newFakeSandbox()
 	var gotCtx context.Context
@@ -292,6 +295,7 @@ func TestRemoteOpsRunShellInWorkspaceWithCancellation(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-remote-ops.test.ts :: sandbox-only operations > does not mask canonicalization errors
 func TestRemoteOpsDoNotMaskCanonicalizationErrors(t *testing.T) {
 	sb := newFakeSandbox()
 	sb.handle = func(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {

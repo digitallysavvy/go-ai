@@ -61,10 +61,19 @@ func (s mcpClientSession) callTool(ctx context.Context, name string, args map[st
 func (s mcpClientSession) instructions() string { return s.c.ServerInstructions() }
 func (s mcpClientSession) close() error         { return s.c.Close() }
 
+// mcpTransportKind is the transport a configured entry connects with: "sse"
+// for type sse, otherwise "http" (type unset, http or streamableHttp).
+func mcpTransportKind(cfg fxMCPServerConfig) string {
+	if cfg.Type == "sse" {
+		return "sse"
+	}
+	return "http"
+}
+
 // connectMCP creates and initializes an MCP client (TS createMCPClient).
 var connectMCP = func(ctx context.Context, cfg fxMCPServerConfig) (mcpSession, error) {
 	var transport mcp.Transport
-	if cfg.Type == "sse" {
+	if mcpTransportKind(cfg) == "sse" {
 		transport = mcp.NewSSETransport(mcp.SSETransportConfig{URL: cfg.URL, Config: mcp.TransportConfig{Headers: cfg.Headers}})
 	} else {
 		transport = mcp.NewHTTPTransport(mcp.HTTPTransportConfig{URL: cfg.URL, Config: mcp.TransportConfig{Headers: cfg.Headers}})
