@@ -9,6 +9,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
@@ -129,5 +130,119 @@ func TestTSPortCore20NormalizeStreamProviderError(t *testing.T) {
 				}
 			})
 		}
+	})
+}
+
+// core20Generate runs GenerateText on a recording model and returns the
+// options the model received.
+func core20Generate(t *testing.T, opts GenerateTextOptions) (*provider.GenerateOptions, error) {
+	t.Helper()
+	var got *provider.GenerateOptions
+	opts.Model = &testutil.MockLanguageModel{
+		DoGenerateFunc: func(_ context.Context, o *provider.GenerateOptions) (*types.GenerateResult, error) {
+			got = o
+			return &types.GenerateResult{Text: "ok", FinishReason: types.FinishReasonStop}, nil
+		},
+	}
+	opts.Prompt = "hi"
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, err := GenerateText(ctx, opts)
+	return got, err
+}
+
+func TestTSPortCore20PrepareLanguageModelCallOptions(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: prepareLanguageModelCallOptions > valid inputs > should not throw an error for valid settings
+	t.Run("valid settings do not throw", func(t *testing.T) {
+		got, err := core20Generate(t, GenerateTextOptions{MaxTokens: core20Int(100), Temperature: f(0.7), TopP: f(0.9), TopK: core20Int(50), PresencePenalty: f(0.5), FrequencyPenalty: f(0.3), Seed: core20Int(42)})
+		if err != nil {
+			t.Fatalf("error = %v, want none", err)
+		}
+		if got == nil || *got.MaxTokens != 100 || *got.Seed != 42 || *got.TopK != 50 {
+			t.Fatalf("settings did not reach the model: %+v", got)
+		}
+	})
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: prepareLanguageModelCallOptions > valid inputs > should allow undefined values for optional settings
+	t.Run("undefined values for optional settings do not throw", func(t *testing.T) {
+		got, err := core20Generate(t, GenerateTextOptions{})
+		if err != nil {
+			t.Fatalf("error = %v, want none", err)
+		}
+		if got.MaxTokens != nil || got.Temperature != nil || got.TopP != nil || got.TopK != nil || got.PresencePenalty != nil || got.FrequencyPenalty != nil || got.Seed != nil {
+			t.Fatalf("unset settings reached the model as set: %+v", got)
+		}
+	})
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: prepareLanguageModelCallOptions > invalid inputs > maxOutputTokens > should throw InvalidArgumentError if maxOutputTokens is less than 1
+	t.Run("maxOutputTokens less than 1", func(t *testing.T) {
+		_, err := core20Generate(t, GenerateTextOptions{MaxTokens: core20Int(0)})
+		var invalid *providererrors.InvalidArgumentError
+		if !errors.As(err, &invalid) || invalid.Field != "maxOutputTokens" || invalid.Value != 0 || invalid.Message != "maxOutputTokens must be >= 1" {
+			t.Fatalf("error = %#v, want InvalidArgumentError maxOutputTokens value 0 'maxOutputTokens must be >= 1'", err)
+		}
+		if want := "Invalid argument for parameter maxOutputTokens: maxOutputTokens must be >= 1"; err.Error() != want {
+			t.Fatalf("message = %q, want %q", err.Error(), want)
+		}
+	})
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: prepareLanguageModelCallOptions > reasoning > should pass through valid reasoning values
+	t.Run("pass through valid reasoning values", func(t *testing.T) {
+		for _, level := range []types.ReasoningLevel{types.ReasoningNone, types.ReasoningMinimal, types.ReasoningLow, types.ReasoningMedium, types.ReasoningHigh, types.ReasoningXHigh, types.ReasoningMax} {
+			l := level
+			got, err := core20Generate(t, GenerateTextOptions{Reasoning: &l})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Reasoning == nil || *got.Reasoning != level {
+				t.Fatalf("reasoning %q reached the model as %v", level, got.Reasoning)
+			}
+		}
+	})
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: prepareLanguageModelCallOptions > reasoning > should pass through provider-default
+	t.Run("pass through provider-default", func(t *testing.T) {
+		l := types.ReasoningDefault
+		got, err := core20Generate(t, GenerateTextOptions{Reasoning: &l})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Reasoning == nil || *got.Reasoning != "provider-default" {
+			t.Fatalf("reasoning reached the model as %v, want provider-default", got.Reasoning)
+		}
+	})
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: prepareLanguageModelCallOptions > reasoning > should pass through undefined
+	t.Run("pass through undefined reasoning", func(t *testing.T) {
+		got, err := core20Generate(t, GenerateTextOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Reasoning != nil {
+			t.Fatalf("reasoning reached the model as %v, want unset", *got.Reasoning)
+		}
+	})
+}
+
+func TestTSPortCore20ToolTimeout(t *testing.T) {
+	ms := func(n int) *time.Duration { d := time.Duration(n) * time.Millisecond; return &d }
+	check := func(t *testing.T, cfg *TimeoutConfig, want *time.Duration) {
+		t.Helper()
+		got := cfg.GetToolTimeout("testTool")
+		if (got == nil) != (want == nil) || (got != nil && *got != *want) {
+			t.Fatalf("GetToolTimeout = %v, want %v", got, want)
+		}
+	}
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: timeout helpers (from request-options) > getToolTimeoutMs > should return undefined when timeout is undefined
+	t.Run("undefined timeout", func(t *testing.T) { check(t, nil, nil) })
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: timeout helpers (from request-options) > getToolTimeoutMs > should return undefined when timeout is a number
+	t.Run("number timeout", func(t *testing.T) {
+		// TS `timeout: 5000` is the total timeout; Go has no number form, the
+		// nearest input is a config with only Total set.
+		check(t, &TimeoutConfig{Total: ms(5000)}, nil)
+	})
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: timeout helpers (from request-options) > getToolTimeoutMs > should return undefined when toolMs is not set
+	t.Run("toolMs not set", func(t *testing.T) { check(t, &TimeoutConfig{Total: ms(10000)}, nil) })
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: timeout helpers (from request-options) > getToolTimeoutMs > should return toolMs when set
+	t.Run("toolMs set", func(t *testing.T) { check(t, &TimeoutConfig{ToolMs: ms(3000)}, ms(3000)) })
+	// TS: packages/ai/src/prompt/prepare-language-model-call-options.test.ts :: timeout helpers (from request-options) > getToolTimeoutMs > should return toolMs alongside other timeout values
+	t.Run("toolMs alongside other timeout values", func(t *testing.T) {
+		check(t, &TimeoutConfig{Total: ms(30000), PerStep: ms(10000), ToolMs: ms(5000)}, ms(5000))
 	})
 }
