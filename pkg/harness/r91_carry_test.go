@@ -28,6 +28,7 @@ func r91carryFinishScript(func(string, interface{})) []StreamPart {
 // before preparing a turn" (harness-agent.ts 1042): invalid options fail
 // with a TypeValidationError and PrepareCall is not called; valid options
 // reach PrepareCall as the validated (defaulted) value.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > validates custom call options before preparing a turn
 func TestR91carryHarnessCallOptionsSchema(t *testing.T) {
 	callOptionsSchema := schema.NewSimpleJSONSchema(map[string]interface{}{
 		"type": "object",

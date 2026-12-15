@@ -19,6 +19,7 @@ func finishEventsScript(func(string, interface{})) []StreamPart {
 // "normalizes and snapshots headers before passing them to doStart": header
 // names are lower-cased, and the settings-time map is copied so a caller
 // mutating its own map afterward does not affect what reaches doStart.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > normalizes and snapshots headers before passing them to doStart
 func TestNewAgent_NormalizesAndSnapshotsHeaders(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{script: finishEventsScript})
 	headers := map[string]string{"X-Tenant": "acme"}
@@ -49,6 +50,7 @@ func TestNewAgent_NormalizesAndSnapshotsHeaders(t *testing.T) {
 // "rejects the managed header %s" table test: NewAgent must reject
 // authorization/x-api-key/user-agent/x-client-app in any letter-casing, with
 // the header name lower-cased in the error message.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > rejects the managed header %s
 func TestNewAgent_RejectsManagedHeaders(t *testing.T) {
 	cases := []string{
 		"authorization", "Authorization",

@@ -419,6 +419,7 @@ func r85carryMkdirs(sb *mockSandbox) int {
 // on the first sandbox operation, not at createSession()", "... concurrent
 // first operations on the sandbox and its restricted view share one setup"
 // and "... stopping and destroying the sandbox does not run setup".
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > for a harness without a bootstrap recipe, concurrent first operations on the sandbox and its restricted view share one setup
 func TestR85carryDeferredSandboxSetup(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
 	a, sessions := r85carrySetupAgent(t, mock.harness, nil)
@@ -511,6 +512,7 @@ func TestR85carryDeferredSandboxSetupRetriedAfterFailure(t *testing.T) {
 // TS "for a harness without a bootstrap recipe, createSandboxSession runs on
 // the first sandbox operation with setup before it" and "... a failed
 // createSandboxSession is retried on the next operation".
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > for a harness without a bootstrap recipe, a failed createSandboxSession is retried on the next operation
 func TestR85carrySandboxCreatorDeferred(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
 	a, sessions := r85carrySetupAgent(t, mock.harness, nil)

@@ -33,6 +33,7 @@ func mergedToolSet(sets ...map[string]types.Tool) map[string]types.Tool {
 // tool-filtering.ts's own guard (exercised end to end by
 // harness-agent.test.ts's "rejects activeTools and inactiveTools together at
 // runtime").
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > rejects activeTools and inactiveTools together at runtime
 func TestResolveToolFiltering_RejectsBothActiveAndInactive(t *testing.T) {
 	h := &mockHarnessAdapter{id: "mock"}
 	_, err := ResolveToolFiltering(ResolveToolFilteringOptions{
@@ -47,6 +48,7 @@ func TestResolveToolFiltering_RejectsBothActiveAndInactive(t *testing.T) {
 // active tool names" (harness-agent.test.ts): an activeTools/inactiveTools
 // entry naming a tool that doesn't exist in the merged user+builtin set is a
 // NoSuchToolError, not silently ignored.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > rejects unknown active tool names
 func TestResolveToolFiltering_RejectsUnknownToolName(t *testing.T) {
 	h := &mockHarnessAdapter{id: "mock"}
 	all := testToolSet("echo")
@@ -269,6 +271,7 @@ func TestAgent_ActiveToolsBlocksInactiveHostToolExecution(t *testing.T) {
 // TestAgent_RejectsBuiltinFilteringWhenHarnessCannotEnforceIt ports "rejects
 // builtin filtering when the harness cannot enforce it" at the NewAgent
 // level.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > rejects builtin filtering when the harness cannot enforce it
 func TestAgent_RejectsBuiltinFilteringWhenHarnessCannotEnforceIt(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{
 		builtinTools: map[string]BuiltinTool{"bash": {Tool: types.Tool{Name: "bash"}}},
@@ -285,6 +288,7 @@ func TestAgent_RejectsBuiltinFilteringWhenHarnessCannotEnforceIt(t *testing.T) {
 // "passes builtin filtering policy to approval-capable harnesses": DoStart
 // receives BuiltinToolFiltering{Mode: allow, ToolNames: []} when ActiveTools
 // is an empty (non-nil) slice and the harness supports builtin approvals.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > passes builtin filtering policy to approval-capable harnesses
 func TestAgent_PassesBuiltinFilteringPolicyToApprovalCapableHarness(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{
 		builtinTools:     map[string]BuiltinTool{"bash": {Tool: types.Tool{Name: "bash"}}},

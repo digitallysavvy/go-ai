@@ -12,6 +12,7 @@ import (
 // the adapter" (TS #19104 / 11f0e716d5). Ports the contract: a HarnessID
 // adapter whose Session implements HistoryReader forwards ReadHistory's
 // since argument to DoReadHistory and returns its result unchanged.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > readHistory() reads the runtime history through the adapter
 func TestAgentSession_ReadHistory_ReadsThroughAdapter(t *testing.T) {
 	want := &ReadHistoryResult{
 		Messages: []HistoryMessage{
@@ -61,6 +62,7 @@ func TestAgentSession_ReadHistory_ReadsThroughAdapter(t *testing.T) {
 // TS "readHistory() throws HarnessCapabilityUnsupportedError when the
 // adapter lacks it". newTestAgent's mock session never sets doReadHistory,
 // so it does not implement HistoryReader.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > readHistory() throws HarnessCapabilityUnsupportedError when the adapter lacks it
 func TestAgentSession_ReadHistory_CapabilityUnsupported(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
 	_, session := newTestAgent(t, mock, nil, Callbacks{}, nil)
@@ -72,6 +74,7 @@ func TestAgentSession_ReadHistory_CapabilityUnsupported(t *testing.T) {
 }
 
 // TS "readHistory() rejects once the session is no longer active".
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > readHistory() rejects once the session is no longer active
 func TestAgentSession_ReadHistory_RejectsOnceInactive(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{
 		script: func(func(string, interface{})) []StreamPart { return nil },

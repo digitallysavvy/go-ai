@@ -45,6 +45,7 @@ func finishStepParts() []StreamPart {
 // one of its own. Exercises all four entry points, and asserts lifecycle
 // callbacks see the full configured value while telemetry sees only the
 // Telemetry.IncludeRuntimeContext-allowlisted subset.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > forwards configured runtime context through every public turn entry point
 func TestAgent_RuntimeContext_ForwardedThroughEveryEntryPoint(t *testing.T) {
 	runtimeContext := map[string]interface{}{"conversationId": "conversation-1", "secret": "s3cr3t"}
 	var lifecycleContexts []interface{}
@@ -80,9 +81,11 @@ func TestAgent_RuntimeContext_ForwardedThroughEveryEntryPoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateSession (generate): %v", err)
 	}
-	if _, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "hi", HarnessSession: genSession}); err != nil {
+	generated, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "hi", HarnessSession: genSession})
+	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
+	finalContexts := []interface{}{generated.FinalStep.RuntimeContext}
 
 	streamSession, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: testSandbox()})
 	if err != nil {
@@ -95,6 +98,7 @@ func TestAgent_RuntimeContext_ForwardedThroughEveryEntryPoint(t *testing.T) {
 	if err := streamed.Err(); err != nil {
 		t.Fatalf("streamed.Err() = %v", err)
 	}
+	finalContexts = append(finalContexts, streamed.FinalStep().RuntimeContext)
 
 	continueFrom1, err := NewContinueTurnState(mock.harness.HarnessID(), map[string]any{})
 	if err != nil {
@@ -104,9 +108,11 @@ func TestAgent_RuntimeContext_ForwardedThroughEveryEntryPoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateSession (continueGenerate): %v", err)
 	}
-	if _, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: continueGenSession}, nil, nil); err != nil {
+	continuedGeneration, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: continueGenSession}, nil, nil)
+	if err != nil {
 		t.Fatalf("ContinueGenerate: %v", err)
 	}
+	finalContexts = append(finalContexts, continuedGeneration.FinalStep.RuntimeContext)
 
 	continueFrom2, err := NewContinueTurnState(mock.harness.HarnessID(), map[string]any{})
 	if err != nil {
@@ -122,6 +128,12 @@ func TestAgent_RuntimeContext_ForwardedThroughEveryEntryPoint(t *testing.T) {
 	}
 	if err := continuedStream.Err(); err != nil {
 		t.Fatalf("continuedStream.Err() = %v", err)
+	}
+	finalContexts = append(finalContexts, continuedStream.FinalStep().RuntimeContext)
+	for i, got := range finalContexts {
+		if !reflect.DeepEqual(got, runtimeContext) {
+			t.Errorf("finalStep.RuntimeContext[%d] = %#v, want %#v", i, got, runtimeContext)
+		}
 	}
 
 	if len(lifecycleContexts) != 4 {

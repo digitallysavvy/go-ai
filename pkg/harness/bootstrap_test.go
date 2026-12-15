@@ -251,6 +251,7 @@ var sbRecipe = Bootstrap{
 
 func noopBootstrap(context.Context, SandboxBootstrapContext) error { return nil }
 
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > validates sandbox bootstrap settings
 func TestValidateSandboxBootstrapSettings(t *testing.T) {
 	if err := ValidateSandboxBootstrapSettings(SandboxConfig{OnBootstrap: noopBootstrap}); err == nil || !strings.Contains(err.Error(), "must be provided together") {
 		t.Fatal(err)

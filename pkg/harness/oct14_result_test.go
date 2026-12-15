@@ -11,6 +11,7 @@ import (
 
 // Ports TS #23086: interleaved text/reasoning blocks accumulate by stream ID
 // into separate content parts with their own metadata.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > preserves interleaved text and reasoning blocks by stream ID
 func TestRunPrompt_InterleavedBlocksPreservedByStreamID(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{
 		script: func(submit func(string, interface{})) []StreamPart {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
+	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 	"reflect"
 	"strings"
 	"sync"
@@ -1734,4 +1735,182 @@ func TestTSHarnessAgentSessionSuspendTurnReturnsRawContinuationState(t *testing.
 		t.Fatalf("second SuspendTurn err = %v", err)
 	}
 	_ = result.Err()
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > uses prepared runtime context for each prompt turn and filters telemetry
+func TestTSHarnessAgentUsesPreparedRuntimeContextForEachTurnAndFiltersTelemetry(t *testing.T) {
+	configured := map[string]interface{}{"requestId": "default", "secret": "configured"}
+	var mu sync.Mutex
+	var prepared []interface{}
+	var lifecycle []interface{}
+	var telemetryContexts []map[string]interface{}
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return []StreamPart{&TextStartPart{ID: "text-1"}, &TextDeltaPart{ID: "text-1", Delta: "ok"}, &TextEndPart{ID: "text-1"}, tsHAStopStep(), tsHAFinish()}
+	}})
+	note := func(ctx interface{}) { mu.Lock(); lifecycle = append(lifecycle, ctx); mu.Unlock() }
+	a, err := NewAgent(AgentSettings{
+		Harness:        mock.harness,
+		RuntimeContext: configured,
+		PrepareCall: func(_ context.Context, o PrepareCallOptions) (PrepareCallResult, error) {
+			prepared = append(prepared, o.RuntimeContext)
+			return PrepareCallResult{Prompt: o.Prompt, HasRuntimeContext: true,
+				RuntimeContext: map[string]interface{}{"requestId": o.CallOptions.(map[string]interface{})["requestId"], "secret": "private"}}, nil
+		},
+		Callbacks: Callbacks{
+			OnStart:     func(_ context.Context, e ai.OnStartEvent) { note(e.RuntimeContext) },
+			OnStepStart: func(_ context.Context, e ai.OnStepStartEvent) { note(e.RuntimeContext) },
+			OnStepEnd:   func(_ context.Context, e ai.OnStepFinishEvent) { note(e.RuntimeContext) },
+			OnEnd:       func(_ context.Context, e ai.OnFinishEvent) { note(e.RuntimeContext) },
+		},
+		Telemetry: &telemetry.Options{
+			IsEnabled:             telemetry.Bool(true),
+			IncludeRuntimeContext: map[string]bool{"requestId": true},
+			Integrations: []telemetry.TelemetryIntegration{captureEndIntegration{onEnd: func(e telemetry.TelemetryFinishEvent) {
+				mu.Lock()
+				telemetryContexts = append(telemetryContexts, e.RuntimeContext)
+				mu.Unlock()
+			}}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(ctx) }()
+	generated, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "first", HarnessSession: session, CallOptions: map[string]interface{}{"requestId": "req-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	streamed, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "second", HarnessSession: session, CallOptions: map[string]interface{}{"requestId": "req-2"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := streamed.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want1 := map[string]interface{}{"requestId": "req-1", "secret": "private"}
+	want2 := map[string]interface{}{"requestId": "req-2", "secret": "private"}
+	if !reflect.DeepEqual(prepared, []interface{}{configured, configured}) {
+		t.Fatalf("prepared inputs = %v", prepared)
+	}
+	if !reflect.DeepEqual(generated.FinalStep.RuntimeContext, want1) || !reflect.DeepEqual(streamed.FinalStep().RuntimeContext, want2) {
+		t.Fatalf("final step contexts = %v / %v", generated.FinalStep.RuntimeContext, streamed.FinalStep().RuntimeContext)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(lifecycle) != 8 {
+		t.Fatalf("lifecycle callbacks = %d, want 8", len(lifecycle))
+	}
+	for i, got := range lifecycle {
+		want := want1
+		if i >= 4 {
+			want = want2
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("lifecycle[%d] = %v, want %v", i, got, want)
+		}
+	}
+	if !reflect.DeepEqual(telemetryContexts, []map[string]interface{}{{"requestId": "req-1"}, {"requestId": "req-2"}}) {
+		t.Fatalf("telemetry contexts = %v", telemetryContexts)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > defaults to empty runtime context when prepareCall clears it
+// Go idiom: TS `{}` (cleared context) is the nil runtime context.
+func TestTSHarnessAgentDefaultsToEmptyRuntimeContextWhenPrepareCallClearsIt(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: finishEventsScript})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, RuntimeContext: map[string]interface{}{"requestId": "configured"},
+		PrepareCall: func(_ context.Context, o PrepareCallOptions) (PrepareCallResult, error) {
+			return PrepareCallResult{Prompt: o.Prompt, HasRuntimeContext: true, RuntimeContext: nil}, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, res := tsHAGenerate(t, a, CreateSessionOptions{}, "go")
+	defer func() { _ = session.Destroy(context.Background()) }()
+	if res.FinalStep.RuntimeContext != nil {
+		t.Fatalf("FinalStep.RuntimeContext = %#v, want empty", res.FinalStep.RuntimeContext)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > preserves prepared runtime context during an in-memory continuation
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > uses $name after recreating a suspended turn without serializing runtime context
+func TestTSHarnessAgentPreparedRuntimeContextAcrossContinuation(t *testing.T) {
+	prepared := map[string]interface{}{"requestId": "prepared"}
+	setup := func(t *testing.T) (*Agent, *int, *mockHarnessResult) {
+		mock := newMockHarness(mockHarnessOptions{
+			script: func(func(string, interface{})) []StreamPart {
+				return []StreamPart{tsHAStopStep(), &TextDeltaPart{ID: "next-step", Delta: "next"}}
+			},
+			continueScript: func(func(string, interface{})) []StreamPart {
+				return []StreamPart{&TextStartPart{ID: "text-1"}, &TextDeltaPart{ID: "text-1", Delta: "done"}, &TextEndPart{ID: "text-1"}, tsHAStopStep(), tsHAFinish()}
+			},
+		})
+		calls := 0
+		a, err := NewAgent(AgentSettings{Harness: mock.harness, RuntimeContext: map[string]interface{}{"requestId": "default"},
+			StopWhen: []ai.StopCondition{ai.IsStepCount(1)},
+			PrepareCall: func(_ context.Context, o PrepareCallOptions) (PrepareCallResult, error) {
+				calls++
+				return PrepareCallResult{Prompt: o.Prompt, HasRuntimeContext: true, RuntimeContext: prepared}, nil
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a, &calls, mock
+	}
+	ctx := context.Background()
+	t.Run("in-memory continuation", func(t *testing.T) {
+		a, calls, _ := setup(t)
+		session, first := tsHAGenerate(t, a, CreateSessionOptions{}, "go")
+		defer func() { _ = session.Destroy(ctx) }()
+		if !session.HasUnfinishedTurn() || !reflect.DeepEqual(first.FinalStep.RuntimeContext, prepared) {
+			t.Fatalf("unfinished=%v ctx=%v", session.HasUnfinishedTurn(), first.FinalStep.RuntimeContext)
+		}
+		continued, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: session}, nil, nil)
+		if err != nil || !reflect.DeepEqual(continued.FinalStep.RuntimeContext, prepared) || *calls != 1 {
+			t.Fatalf("continued ctx=%v err=%v prepareCalls=%d", continued.FinalStep.RuntimeContext, err, *calls)
+		}
+	})
+	for _, tc := range []struct {
+		name   string
+		rebind bool
+		want   string
+	}{{"rebound context", true, "prepared"}, {"constructor fallback", false, "default"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, calls, _ := setup(t)
+			sandbox := testSandbox()
+			session, first := tsHAGenerate(t, a, CreateSessionOptions{SandboxSession: sandbox}, "go")
+			if !reflect.DeepEqual(first.FinalStep.RuntimeContext, prepared) {
+				t.Fatalf("first ctx = %v", first.FinalStep.RuntimeContext)
+			}
+			sessionID := session.SessionID()
+			continueFrom, err := session.SuspendTurn(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := json.Marshal(continueFrom)
+			if strings.Contains(string(raw), "runtimeContext") {
+				t.Fatalf("continuation state serializes the runtime context: %s", raw)
+			}
+			var cloned ContinueTurnState
+			_ = json.Unmarshal(raw, &cloned)
+			opts := CreateSessionOptions{SessionID: sessionID, ContinueFrom: &cloned, SandboxSession: sandbox}
+			if tc.rebind {
+				opts.RuntimeContext = prepared
+			}
+			resumed, err := a.CreateSession(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resumed.Destroy(ctx) }()
+			continued, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: resumed}, nil, nil)
+			if err != nil || !reflect.DeepEqual(continued.FinalStep.RuntimeContext, map[string]interface{}{"requestId": tc.want}) || *calls != 1 {
+				t.Fatalf("continued ctx=%v err=%v prepareCalls=%d", continued.FinalStep.RuntimeContext, err, *calls)
+			}
+		})
+	}
 }
