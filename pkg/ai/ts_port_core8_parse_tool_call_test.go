@@ -224,3 +224,19 @@ func TestTSPortCore8_ParseMetadataInvalid(t *testing.T) {
 		t.Fatalf("call = %+v", got)
 	}
 }
+
+// TS: packages/ai/src/generate-text/parse-tool-call.test.ts :: parseToolCall > should not treat an inherited object property as a refinement for a tool whose name collides with it
+func TestTSPortCore8_ParseNoInheritedRefinement(t *testing.T) {
+	var refined bool
+	got := tsp8Parse(t, ParseToolCallOptions{
+		ToolCall: types.ToolCall{ID: "123", ToolName: "toString", RawArguments: `{"value": "raw"}`},
+		Tools:    []types.Tool{tsp8ValueTool("toString", nil)},
+		RefineToolInput: map[string]ToolInputRefiner{"testTool": func(context.Context, ToolInputRefinementOptions) (map[string]interface{}, error) {
+			refined = true
+			return map[string]interface{}{"value": "refined"}, nil
+		}},
+	})
+	if refined || got.Invalid || !reflect.DeepEqual(got.Arguments, map[string]interface{}{"value": "raw"}) {
+		t.Fatalf("refined = %v, call = %+v", refined, got)
+	}
+}
