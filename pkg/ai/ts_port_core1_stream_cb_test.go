@@ -228,9 +228,7 @@ func TestTSPortCore1_StreamPrepareStepSettingsOnlyCurrentStep(t *testing.T) {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	for _, e := range rec.events {
-		// The telemetry event has no Reasoning field (see ts_port_core1_red_test.go).
-		p := pick(e.MaxOutputTokens, e.Temperature, e.TopP, e.TopK, e.PresencePenalty, e.FrequencyPenalty, e.StopSequences, e.Seed, nil)
-		p.Reasoning = want[len(tel)].Reasoning
+		p := pick(e.MaxOutputTokens, e.Temperature, e.TopP, e.TopK, e.PresencePenalty, e.FrequencyPenalty, e.StopSequences, e.Seed, e.Reasoning)
 		tel = append(tel, p)
 	}
 	if !reflect.DeepEqual(tel, want) {

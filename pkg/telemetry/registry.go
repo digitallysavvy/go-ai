@@ -274,6 +274,9 @@ type LanguageModelCallStartEvent struct {
 	FrequencyPenalty *float64
 	StopSequences    []string
 	Seed             *int
+	// Reasoning is the call's reasoning setting (TS languageModelCallStartEvent
+	// reasoning); nil when the call sets none.
+	Reasoning *types.ReasoningLevel
 
 	// AIVersion is the version of the Go AI SDK that emitted the event. The
 	// Fire* helpers set it, overwriting any caller value. Mirrors the TS

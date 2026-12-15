@@ -1720,6 +1720,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 			FrequencyPenalty:    genOpts.FrequencyPenalty,
 			StopSequences:       genOpts.StopSequences,
 			Seed:                genOpts.Seed,
+			Reasoning:           genOpts.Reasoning,
 		})
 
 		r.stepReopenCtx = modelCallCtx
@@ -2915,6 +2916,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				FrequencyPenalty:    nextGenOpts.FrequencyPenalty,
 				StopSequences:       nextGenOpts.StopSequences,
 				Seed:                nextGenOpts.Seed,
+				Reasoning:           nextGenOpts.Reasoning,
 			})
 			r.stepReopenCtx = nextModelCallCtx
 			r.stepCallStartedAt = r.now()
@@ -4002,6 +4004,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 							FrequencyPenalty:    reopenOpts.FrequencyPenalty,
 							StopSequences:       reopenOpts.StopSequences,
 							Seed:                reopenOpts.Seed,
+							Reasoning:           reopenOpts.Reasoning,
 						})
 						callStart = r.now()
 						return si.wrap(r.stepReopenCtx)

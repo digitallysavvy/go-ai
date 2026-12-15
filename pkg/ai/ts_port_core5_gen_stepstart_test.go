@@ -90,13 +90,12 @@ type tsp5SettingsIntegration struct {
 
 func (i *tsp5SettingsIntegration) OnLanguageModelCallStart(ctx context.Context, e telemetry.LanguageModelCallStartEvent) context.Context {
 	i.mu.Lock()
-	i.got = append(i.got, tsp5CallSettings{e.MaxOutputTokens, e.Temperature, e.TopP, e.TopK, e.PresencePenalty, e.FrequencyPenalty, e.StopSequences, e.Seed, nil})
+	i.got = append(i.got, tsp5CallSettings{e.MaxOutputTokens, e.Temperature, e.TopP, e.TopK, e.PresencePenalty, e.FrequencyPenalty, e.StopSequences, e.Seed, e.Reasoning})
 	i.mu.Unlock()
 	return ctx
 }
 
-// Covers generateText > options.onStepStart > should apply prepareStep model call settings only to the current step
-// except the telemetry event's reasoning, which telemetry.LanguageModelCallStartEvent cannot carry (withheld).
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should apply prepareStep model call settings only to the current step
 func TestTSPortCore5_GenPrepareStepCallSettingsApplyToCurrentStepOnly(t *testing.T) {
 	i, f, f64 := func(v int) *int { return &v }, func(v float64) *float64 { return &v }, types.ReasoningLevel("")
 	_ = f64
@@ -131,11 +130,6 @@ func TestTSPortCore5_GenPrepareStepCallSettingsApplyToCurrentStepOnly(t *testing
 	outer := tsp5CallSettings{i(100), f(1), f(0.9), i(40), f(0.4), f(0.3), []string{"outer"}, i(123), r(types.ReasoningHigh)}
 	step := tsp5CallSettings{i(50), f(0), f(0.5), i(10), f(0), f(-0.2), []string{}, i(0), r(types.ReasoningDefault)}
 	want := []tsp5CallSettings{outer, step, outer}
-	// telemetry.LanguageModelCallStartEvent has no Reasoning field (finding):
-	// the telemetry events are compared without it.
-	for n := range integ.got {
-		integ.got[n].Reasoning = want[n].Reasoning
-	}
 	for name, got := range map[string][]tsp5CallSettings{"model call options": modelCalls, "onLanguageModelCallStart events": starts, "telemetry model call start events": integ.got} {
 		if len(got) != 3 {
 			t.Errorf("%s = %d, want 3", name, len(got))

@@ -1660,6 +1660,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			FrequencyPenalty:    genOpts.FrequencyPenalty,
 			StopSequences:       genOpts.StopSequences,
 			Seed:                genOpts.Seed,
+			Reasoning:           genOpts.Reasoning,
 		})
 
 		openStepTelemetryCtx = modelCallCtx
