@@ -4,6 +4,7 @@ package procgroup
 
 import (
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"math/rand"
@@ -148,15 +149,24 @@ func TestPGFallbackCloseRacesWaiter(t *testing.T) {
 
 // The hooks are assigned only by tests: no production file in package procgroup
 // assigns them (the declaration is the only mention on a left-hand side).
+// Assignments are checked in every production file, for every GOOS; the
+// declarations are counted only in the files of this build (the glob lists
+// exit_poll_darwin.go on every system, and procStat is declared only there).
 func TestPGHooksAssignedOnlyByTests(t *testing.T) {
 	hooks := map[string]bool{"waitUnreaped": true, "rawKillTree": true, "rawKillLeftovers": true, "handleKill": true, "sigchldIgnored": true, "procStat": true}
 	files, _ := filepath.Glob("*.go")
 	fset := token.NewFileSet()
 	seen := 0
+	scanned := 0
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
+		inBuild, err := build.Default.MatchFile(".", f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scanned++
 		b, _ := os.ReadFile(f)
 		af, err := parser.ParseFile(fset, f, b, 0)
 		if err != nil {
@@ -170,7 +180,7 @@ func TestPGHooksAssignedOnlyByTests(t *testing.T) {
 					}
 				}
 			}
-			if vs, ok := n.(*ast.ValueSpec); ok {
+			if vs, ok := n.(*ast.ValueSpec); ok && inBuild {
 				for _, id := range vs.Names {
 					if hooks[id.Name] {
 						seen++
@@ -179,6 +189,11 @@ func TestPGHooksAssignedOnlyByTests(t *testing.T) {
 			}
 			return true
 		})
+	}
+	// procgroup.go, the proc_* and exit_* files: a glob that found almost
+	// nothing would pass the assignment check vacuously.
+	if scanned < 8 {
+		t.Fatalf("scanned %d production files, want at least 8", scanned)
 	}
 	want := 5
 	if runtime.GOOS == "darwin" {
