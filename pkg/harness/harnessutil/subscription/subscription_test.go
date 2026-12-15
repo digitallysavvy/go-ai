@@ -55,6 +55,9 @@ func stubExec(t *testing.T, out string, err error) *[]call {
 	return &calls
 }
 
+// TS: packages/harness/src/utils/native-subscription/macos-keychain.test.ts :: readMacOSKeychainPassword > reads and trims a generic password
+// TS: packages/harness/src/utils/native-subscription/macos-keychain.test.ts :: readMacOSKeychainPassword > returns undefined for empty output
+// TS: packages/harness/src/utils/native-subscription/macos-keychain.test.ts :: readMacOSKeychainPassword > returns undefined when the command fails
 func TestReadMacOSKeychainPassword(t *testing.T) {
 	calls := stubExec(t, "stored-password\n", nil)
 	if got := ReadMacOSKeychainPassword(context.Background(), "service-name", "account-name"); got != "stored-password" {
@@ -74,6 +77,9 @@ func TestReadMacOSKeychainPassword(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/native-subscription/linux-secret-service.test.ts :: readLinuxSecretServicePassword > reads a password using the provided attributes
+// TS: packages/harness/src/utils/native-subscription/linux-secret-service.test.ts :: readLinuxSecretServicePassword > returns undefined for empty output
+// TS: packages/harness/src/utils/native-subscription/linux-secret-service.test.ts :: readLinuxSecretServicePassword > returns undefined when the command fails
 func TestReadLinuxSecretServicePassword(t *testing.T) {
 	calls := stubExec(t, " stored-password ", nil)
 	got := ReadLinuxSecretServicePassword(context.Background(), []SecretServiceAttribute{{"service", "service-name"}, {"username", "account-name"}, {"target", "default"}})
@@ -83,12 +89,19 @@ func TestReadLinuxSecretServicePassword(t *testing.T) {
 	if !reflect.DeepEqual((*calls)[0].args, []string{"lookup", "service", "service-name", "username", "account-name", "target", "default"}) || (*calls)[0].name != "secret-tool" {
 		t.Fatal(*calls)
 	}
+	stubExec(t, "", nil)
+	if ReadLinuxSecretServicePassword(context.Background(), []SecretServiceAttribute{{"service", "service"}, {"username", "user"}}) != "" {
+		t.Fatal("empty output")
+	}
 	stubExec(t, "x", errors.New("not found"))
-	if ReadLinuxSecretServicePassword(context.Background(), nil) != "" {
+	if ReadLinuxSecretServicePassword(context.Background(), []SecretServiceAttribute{{"service", "service"}, {"username", "user"}}) != "" {
 		t.Fatal("failure")
 	}
 }
 
+// TS: packages/harness/src/utils/native-subscription/windows-credential-manager.test.ts :: readWindowsCredentialManagerPassword > reads a password using the provided target name
+// TS: packages/harness/src/utils/native-subscription/windows-credential-manager.test.ts :: readWindowsCredentialManagerPassword > returns undefined for empty output
+// TS: packages/harness/src/utils/native-subscription/windows-credential-manager.test.ts :: readWindowsCredentialManagerPassword > returns undefined when the command fails
 func TestReadWindowsCredentialManagerPassword(t *testing.T) {
 	calls := stubExec(t, " stored-password ", nil)
 	if got := ReadWindowsCredentialManagerPassword(context.Background(), "account.service"); got != " stored-password " {
@@ -108,8 +121,12 @@ func TestReadWindowsCredentialManagerPassword(t *testing.T) {
 		t.Fatal("source/target must be passed through the environment")
 	}
 	stubExec(t, "", nil)
-	if ReadWindowsCredentialManagerPassword(context.Background(), "t") != "" {
+	if ReadWindowsCredentialManagerPassword(context.Background(), "account.service") != "" {
 		t.Fatal("empty")
+	}
+	stubExec(t, "x", errors.New("not found"))
+	if ReadWindowsCredentialManagerPassword(context.Background(), "account.service") != "" {
+		t.Fatal("failure")
 	}
 }
 

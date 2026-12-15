@@ -543,6 +543,7 @@ func TestGetAIGatewayAuthFromEnv(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/native-subscription/should-resolve-native.test.ts :: shouldResolveNativeSubscription > returns $expected for auth $auth, env $env, and hasDirectCredential $hasDirectCredential
 func TestShouldResolveNativeSubscription(t *testing.T) {
 	cases := []struct {
 		auth   string
