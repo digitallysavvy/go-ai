@@ -109,3 +109,18 @@ func TestTSPortCore12_ValidateParameterAndInvalidParts(t *testing.T) {
 		assert.Less(t, len(err.Error()), len(messages)+1000)
 	})
 }
+
+// tsPC12JSONMessage builds a one-message input from decoded JSON values.
+func tsPC12ValidateMessages(role string, parts ...interface{}) []interface{} {
+	return []interface{}{map[string]interface{}{"id": "1", "role": role, "parts": parts}}
+}
+
+func tsPC12ValidateIssues(t *testing.T, messages interface{}) (SafeValidateUIMessagesResult, string) {
+	t.Helper()
+	result := SafeValidateUIMessages(context.Background(), ValidateUIMessagesOptions{Messages: messages})
+	require.False(t, result.Success)
+	var tve *providererrors.TypeValidationError
+	require.True(t, errors.As(result.Error, &tve), "error %T is not a TypeValidationError", result.Error)
+	_, issues, _ := strings.Cut(result.Error.Error(), "Error message: ")
+	return result, issues
+}
