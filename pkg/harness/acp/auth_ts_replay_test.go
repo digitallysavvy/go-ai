@@ -98,6 +98,7 @@ func TestTSReplay_ProviderAuthenticationCompatibility(t *testing.T) {
 	compat := func(auth harness.Authentication, env map[string]string) *providerAuthenticationCompatibility {
 		return resolveProviderAuthenticationCompatibility(auth, pa, env)
 	}
+	// TS: packages/harness-acp/src/acp-auth.test.ts :: resolveACPProviderAuthenticationCompatibility > records credential source identity without credential values
 	t.Run("records the credential source and base URL, not the secret", func(t *testing.T) {
 		first := compat(harness.Authentication{}, map[string]string{"AI_GATEWAY_API_KEY": "first-secret", "AI_GATEWAY_BASE_URL": "https://gateway.example"})
 		rotated := compat(harness.Authentication{}, map[string]string{"AI_GATEWAY_API_KEY": "rotated-secret", "AI_GATEWAY_BASE_URL": "https://gateway.example"})
@@ -118,6 +119,7 @@ func TestTSReplay_ProviderAuthenticationCompatibility(t *testing.T) {
 			}
 		}
 	})
+	// TS: packages/harness-acp/src/acp-auth.test.ts :: resolveACPProviderAuthenticationCompatibility > excludes supplied credentials from compatibility identity
 	t.Run("supplied credentials are excluded from the identity", func(t *testing.T) {
 		first := compat(harness.AuthEnvironment(map[string]string{"AI_GATEWAY_API_KEY": "first-secret", "AI_GATEWAY_BASE_URL": "https://gateway.example"}), nil)
 		rotated := compat(harness.AuthEnvironment(map[string]string{"AI_GATEWAY_API_KEY": "rotated-secret", "AI_GATEWAY_BASE_URL": "https://gateway.example"}), nil)
@@ -151,6 +153,8 @@ func TestTSReplay_ProviderAuthenticationCompatibility(t *testing.T) {
 }
 
 // Replays TS `createACPAuthenticationProfileIdentity`.
+// TS: packages/harness-acp/src/acp-auth.test.ts :: createACPAuthenticationProfileIdentity > persists only named selection facts and a digest
+// TS: packages/harness-acp/src/acp-auth.test.ts :: createACPAuthenticationProfileIdentity > keeps its digest stable across secret rotation at the same source
 func TestTSReplay_AuthenticationProfileIdentity(t *testing.T) {
 	env := map[string]any{"PROVIDER_API_KEY": map[string]any{"$source": "gateway-api-key"}, "AUTHENTICATED_HEADER": "authenticated-header-secret"}
 	pa := &ProviderAuthentication{GatewayEnv: env}
@@ -173,5 +177,32 @@ func TestTSReplay_AuthenticationProfileIdentity(t *testing.T) {
 	b2 := createAuthenticationProfileIdentity(&Authentication{MethodID: "api-key"}, resolveProviderAuthenticationCompatibility(harness.Authentication{}, pa2, map[string]string{"AI_GATEWAY_API_KEY": "rotated-secret"}))
 	if !reflect.DeepEqual(a, b2) {
 		t.Fatalf("digest changed across rotation: %+v vs %+v", a, b2)
+	}
+}
+
+// TS: packages/harness-acp/src/acp-auth.test.ts :: resolveACPEnv > returns the environment for the resolved selection
+func TestTSResolveACPEnvReturnsEnvironmentForResolvedSelection(t *testing.T) {
+	// Go idiom: there is no separate resolveEnv; the resolved selection carries Env.
+	got, err := tsResolve(t, harness.Authentication{Mode: harness.AuthModeAIGateway}, map[string]string{"AI_GATEWAY_API_KEY": "gateway-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := withClientApp(map[string]string{"AI_SDK_ACP_GATEWAY_API_KEY": "gateway-key", "AI_SDK_ACP_GATEWAY_BASE_URL": "https://ai-gateway.vercel.sh"})
+	if !reflect.DeepEqual(got.Env, want) {
+		t.Fatalf("env = %v, want %v", got.Env, want)
+	}
+}
+
+// TS: packages/harness-acp/src/acp-auth.test.ts :: resolveACPProviderAuthenticationCompatibility > records the environment Gateway source and effective base URL
+func TestTSProviderAuthenticationCompatibilityRecordsEnvironmentGatewaySourceAndBaseURL(t *testing.T) {
+	pa := &ProviderAuthentication{GatewayEnv: tsGatewayEnv}
+	configured := resolveProviderAuthenticationCompatibility(harness.Authentication{Mode: harness.AuthModeAIGateway}, pa,
+		map[string]string{"AI_GATEWAY_API_KEY": "ambient-secret", "AI_GATEWAY_BASE_URL": "https://ambient.example"})
+	if configured == nil || configured.Type != "ai-gateway" || configured.CredentialSource != gatewaySourceAPIKey || configured.BaseURL != "https://ambient.example" {
+		t.Fatalf("compatibility = %+v", configured)
+	}
+	b, _ := json.Marshal(configured)
+	if strings.Contains(string(b), "ambient-secret") {
+		t.Fatalf("record leaked the secret: %s", b)
 	}
 }

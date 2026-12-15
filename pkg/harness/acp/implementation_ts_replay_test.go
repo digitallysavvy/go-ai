@@ -47,6 +47,8 @@ func tsIdentity(mut func(*agentIdentityInput)) string {
 }
 
 // Replays acp-v1-bootstrap.test.ts: launch resolution and the install script.
+// TS: packages/harness-acp/src/v1/acp-v1-bootstrap.test.ts :: resolveACPAgentLaunch > launches a locked agent from the bridge installation
+// TS: packages/harness-acp/src/v1/acp-v1-bootstrap.test.ts :: resolveACPAgentLaunch > launches an installed agent with its private home
 func TestTSReplay_AgentLaunch(t *testing.T) {
 	locked := tsSimple()
 	got := resolveAgentLaunch("/home/agent/.harness-bootstrap/example-acp", locked)
@@ -106,6 +108,8 @@ func TestTSReplay_ImplementationValidation(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: resolveACPAgentEnvironment > forwards only configured non-empty values and literal values
+// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: resolveACPAgentEnvironment > reads credential environment keys from the credential environment
 func TestTSReplay_ResolveImplementationEnvironment(t *testing.T) {
 	base := tsSimple()
 	split := tsSimple()
@@ -139,6 +143,10 @@ func TestTSReplay_ResolveImplementationEnvironment(t *testing.T) {
 
 // Replays 'identifies every non-secret acquisition and launch input' and the
 // related identity cases.
+// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > ignores the order and duplication of environment key lists
+// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > identifies every non-secret acquisition and launch input
+// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > identifies every locked acquisition artifact independently
+// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > identifies non-secret provider routing without credential values
 func TestTSReplay_ImplementationIdentity(t *testing.T) {
 	base := tsIdentity(nil)
 	same := []struct {

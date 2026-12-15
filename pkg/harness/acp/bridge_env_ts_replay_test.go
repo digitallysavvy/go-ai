@@ -6,12 +6,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
 var tsGateway = gatewayValues{APIKey: "gateway-key", BaseURL: "https://gateway.example", ClientAppName: "ai-sdk-harness-acp", ClientAppVersion: "1.2.3"}
 
 // Replays TS profile-values.test.ts.
+// TS: packages/harness-acp/src/v1/bridge/profile-values.test.ts :: resolveACPProfileValue > resolves nested opaque Gateway profile data
+// TS: packages/harness-acp/src/v1/bridge/profile-values.test.ts :: resolveACPProfileValue > does not duplicate a required suffix on a custom Gateway base URL
 func TestTSReplay_ProfileValues(t *testing.T) {
 	got := resolveProfileValue(map[string]any{"gateway": map[string]any{
 		"baseUrl": map[string]any{"$source": "gateway-base-url", "ensureSuffix": "/v1"},
@@ -48,10 +51,13 @@ func TestTSReplay_LaunchEnvironment(t *testing.T) {
 		profile map[string]any
 		want    map[string]string
 	}{
+		// TS: packages/harness-acp/src/v1/bridge/protocol-configuration.test.ts :: ACP protocol configuration > resolves the Gateway launch environment
 		{"gateway launch environment", map[string]any{"CODEX_CONFIG": `{"model":"openai/gpt-5.5"}`, "PROVIDER_BASE_URL": map[string]any{"$source": "gateway-base-url", "ensureSuffix": "/v1"}},
 			map[string]string{"CODEX_CONFIG": `{"model":"openai/gpt-5.5"}`, "PROVIDER_BASE_URL": "https://gateway.example/v1"}},
+		// TS: packages/harness-acp/src/v1/bridge/protocol-configuration.test.ts :: ACP protocol configuration > serializes structured Gateway launch environment values as JSON
 		{"structured values are JSON", map[string]any{"CODEX_CONFIG": map[string]any{"model": "openai/gpt-5.5", "model_providers": map[string]any{"ai_gateway": map[string]any{"base_url": map[string]any{"$source": "gateway-base-url", "ensureSuffix": "/v1"}}}}},
 			map[string]string{"CODEX_CONFIG": `{"model":"openai/gpt-5.5","model_providers":{"ai_gateway":{"base_url":"https://gateway.example/v1"}}}`}},
+		// TS: packages/harness-acp/src/v1/bridge/protocol-configuration.test.ts :: ACP protocol configuration > resolves client attribution headers in structured Codex configuration
 		{"client attribution headers", map[string]any{"CODEX_CONFIG": map[string]any{"model_providers": map[string]any{"ai_gateway": map[string]any{"http_headers": map[string]any{
 			"User-Agent": map[string]any{"$source": "client-app"}, "x-client-app": map[string]any{"$source": "client-app"}}}}}},
 			map[string]string{"CODEX_CONFIG": `{"model_providers":{"ai_gateway":{"http_headers":{"User-Agent":"ai-sdk-harness-acp/0.0.0-test","x-client-app":"ai-sdk-harness-acp/0.0.0-test"}}}}`}},
@@ -110,9 +116,14 @@ func TestTSReplay_BridgeEnvironmentWireShape(t *testing.T) {
 }
 
 // Replays TS acp-v1-bootstrap.test.ts by running the generated script.
+// TS: packages/harness-acp/src/v1/acp-v1-bootstrap.test.ts :: createACPBootstrap > installs into a private home below the bootstrap directory
+// TS: packages/harness-acp/src/v1/acp-v1-bootstrap.test.ts :: createACPBootstrap > fails when the download side of an installer pipeline fails
 func TestTSReplay_InstallScriptRuns(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the installer script needs bash")
+	}
 	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash is not available")
+		t.Fatalf("bash is required: %v", err)
 	}
 	command := "mkdir -p \"$HOME/.local/share/acp-agent/versions/1.0.0\" \"$HOME/.local/bin\"\n" +
 		"printf '#!/usr/bin/env bash\\nexit 0\\n' > \"$HOME/.local/share/acp-agent/versions/1.0.0/acp-agent\"\n" +

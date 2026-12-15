@@ -16,6 +16,9 @@ func userMessage(parts ...types.ContentPart) harness.Prompt {
 }
 
 // Replays TS acp-v1-prompt.test.ts.
+// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: convertHarnessPromptToACPContentBlocks > maps a $name to ACP content blocks
+// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: convertHarnessPromptToACPContentBlocks > rejects $name precisely
+// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: convertHarnessPromptToACPContentBlocks > rejects remote image URLs
 func TestTSReplay_ConvertPromptToContentBlocks(t *testing.T) {
 	maps := []struct {
 		name     string
@@ -63,6 +66,8 @@ func TestTSReplay_ConvertPromptToContentBlocks(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: prependACPInstructionGuidance > prepends delimited instructions without skill guidance
+// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: prependACPInstructionGuidance > does not add an empty guidance block
 func TestTSReplay_PrependInstructionGuidance(t *testing.T) {
 	got := prependInstructionGuidance([]ContentBlock{{Type: "text", Text: "First"}, {Type: "text", Text: "Second"}}, "Prefer concise answers.")
 	want := []ContentBlock{
@@ -81,9 +86,12 @@ func TestTSReplay_PrependInstructionGuidance(t *testing.T) {
 }
 
 // Replays TS acp-v1-skills.test.ts.
+// TS: packages/harness-acp/src/v1/acp-v1-skills.test.ts :: validateACPSkills > rejects $name
 func TestTSReplay_Skills(t *testing.T) {
 	skill := harness.Skill{Name: "release-notes", Description: "Prepare release notes.", Content: "Complete private skill content.",
 		Files: []harness.SkillFile{{Path: "references/style.md", Content: "Use active voice."}}}
+	// TS: packages/harness-acp/src/v1/acp-v1-skills.test.ts :: resolveACPPrivateSessionDirectory > keeps session state under .agent-runs/<sessionId>
+	// TS: packages/harness-acp/src/v1/acp-v1-skills.test.ts :: resolveACPPrivateSessionDirectory > keeps session IDs containing traversal inside .agent-runs
 	t.Run("private session directory", func(t *testing.T) {
 		const state = "/home/agent/.ai-sdk-harness"
 		if got := resolvePrivateSessionDirectory(state, "session-1"); got != state+"/.agent-runs/session-1" {
@@ -93,6 +101,7 @@ func TestTSReplay_Skills(t *testing.T) {
 			t.Fatal(got)
 		}
 	})
+	// TS: packages/harness-acp/src/v1/acp-v1-skills.test.ts :: validateACPSkills > validates valid skills and files without throwing
 	t.Run("valid skills", func(t *testing.T) {
 		if err := validateSkills([]harness.Skill{skill}); err != nil {
 			t.Fatal(err)
@@ -129,6 +138,9 @@ func TestTSReplay_Skills(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	// TS: packages/harness-acp/src/v1/acp-v1-skills.test.ts :: resolveACPSkillsDirectory > uses the standard directory by default
+	// TS: packages/harness-acp/src/v1/acp-v1-skills.test.ts :: resolveACPSkillsDirectory > resolves a runtime-specific directory relative to the agent home
+	// TS: packages/harness-acp/src/v1/acp-v1-skills.test.ts :: resolveACPSkillsDirectory > rejects invalid directory %j
 	t.Run("skills directory", func(t *testing.T) {
 		if got, err := resolveSkillsDirectory("/home/agent", ""); err != nil || got != "/home/agent/"+DefaultSkillsDirectory {
 			t.Fatalf("%q %v", got, err)
@@ -146,6 +158,7 @@ func TestTSReplay_Skills(t *testing.T) {
 
 // Replays TS acp-v1-lifecycle.test.ts `validateACPLifecycleCompatibility`
 // ("rejects a mismatched $name before attach").
+// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: validateACPLifecycleCompatibility > rejects a mismatched $name before attach
 func TestTSReplay_LifecycleCompatibilityRejections(t *testing.T) {
 	sandbox := replaySandbox(t, "tok")
 	mk := func(id string) harness.Harness {
@@ -198,5 +211,31 @@ func TestTSReplay_LifecycleCompatibilityRejections(t *testing.T) {
 				t.Fatal("a rejected state must not spawn a bridge")
 			}
 		})
+	}
+}
+
+// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: validateACPLifecycleCompatibility > accepts matching harness, agent, auth, and sandbox identities
+func TestTSLifecycleCompatibilityAcceptsMatchingIdentities(t *testing.T) {
+	sandbox := replaySandbox(t, "tok")
+	h, err := CreateACP(testSettings(func(s *Settings) { s.HarnessID = "portable-acp" }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := harness.StartOptions{SessionID: "s", SandboxSession: sandbox, SessionWorkDir: "/w"}
+	sess, err := h.DoStart(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := sess.DoDetach(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.ResumeFrom = state
+	resumed, err := h.DoStart(t.Context(), opts)
+	if err != nil {
+		t.Fatalf("a state from the same harness, agent, authentication profile and sandbox was rejected: %v", err)
+	}
+	if _, err := resumed.DoDetach(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }
