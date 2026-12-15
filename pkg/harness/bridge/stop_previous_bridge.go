@@ -10,6 +10,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/pidguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -469,14 +470,17 @@ func DestroyRequester(name, privateKey string, timeout time.Duration, resolveEnd
 			_ = conn.Close()
 			<-closed
 		}()
-		go func() {
-			defer close(closed)
+		// The read loop runs on its own goroutine under guard.Go: a Receive
+		// that panics or ends its goroutine (runtime.Goexit) counts as the
+		// connection closing (the wait below then ends), and closed is
+		// published by done, which runs however the loop ended.
+		guard.Go("Conn.Receive (destroy)", func() {
 			for {
 				if _, err := conn.Receive(); err != nil {
 					return
 				}
 			}
-		}()
+		}, func(*guard.Fault) { close(closed) })
 		data, err := MarshalInbound(DestroyCommand{})
 		if err != nil {
 			return err

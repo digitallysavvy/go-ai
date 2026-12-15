@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,7 +61,38 @@ func r116cbLaunch(plug func(*bridge.LaunchOptions)) string {
 	})
 }
 
+// r116cbHostSandbox is a fake host sandbox (it does not report isolated
+// processes) whose bridge-meta.json records pid 4242 and whose probe reports
+// that pid running the bridge, so StopPreviousBridge reaches RequestStop. It
+// runs nothing and signals nothing.
+type r116cbHostSandbox struct{ providerutils.SandboxSession }
+
+func (r116cbHostSandbox) ReadTextFile(_ context.Context, o providerutils.SandboxReadTextFileOptions) (*string, error) {
+	if o.Path != bridge.BridgeMetaPath("/s") {
+		return nil, nil
+	}
+	meta := `{"type":"x","pid":4242}`
+	return &meta, nil
+}
+
+func (r116cbHostSandbox) Run(_ context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+	if strings.Contains(o.Command, "/proc/4242/cmdline") {
+		return providerutils.SandboxRunResult{Stdout: "node bridge.js --bridge-state-dir /s"}, nil
+	}
+	return providerutils.SandboxRunResult{}, nil
+}
+
 var r116cbBridgeTable = cbcell.Table{
+	// RequestStop runs on the caller's goroutine, so its panic reaches the
+	// caller of StopPreviousBridge.
+	"StopPreviousBridgeOptions": {Zero: bridge.StopPreviousBridgeOptions{}, Run: func(_ *testing.T, plug func(interface{})) string {
+		return r116cbCatch(func() string {
+			o := bridge.StopPreviousBridgeOptions{Sandbox: r116cbHostSandbox{}, BridgeStateDir: "/s", BridgeType: "x", GracePeriod: -1}
+			plug(&o)
+			err := bridge.StopPreviousBridge(context.Background(), o)
+			return fmt.Sprint("returned, err=", err)
+		})
+	}},
 	"DialOptions": {Zero: bridge.DialOptions{}, Run: func(_ *testing.T, plug func(interface{})) string {
 		return r116cbCatch(func() string {
 			ep, closeSrv := r116cbEndpoint()
