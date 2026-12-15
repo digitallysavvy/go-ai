@@ -124,25 +124,35 @@ func TestTSPortCore5_OutputTextResponseFormat(t *testing.T) {
 	tsp5CheckFormat(t, f, err, `{"type":"text"}`)
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.text > parseCompleteOutput > should return the text as is
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.text > parseCompleteOutput > should handle empty string
 func TestTSPortCore5_OutputTextParseComplete(t *testing.T) {
-	for _, text := range []string{"some output", ""} {
-		got, err := TextOutput().ParseCompleteOutput(context.Background(), tsp5OutParse(text))
-		if err != nil || got != text {
-			t.Errorf("ParseCompleteOutput(%q) = %q, %v", text, got, err)
-		}
+	for _, tc := range []struct{ name, text string }{
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.text > parseCompleteOutput > should return the text as is
+		{"text as is", "some output"},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.text > parseCompleteOutput > should handle empty string
+		{"empty string", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := TextOutput().ParseCompleteOutput(context.Background(), tsp5OutParse(tc.text))
+			if err != nil || got != tc.text {
+				t.Errorf("ParseCompleteOutput(%q) = %q, %v", tc.text, got, err)
+			}
+		})
 	}
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.text > parsePartialOutput > should return the string as partial
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.text > parsePartialOutput > should handle empty string partial
 func TestTSPortCore5_OutputTextParsePartial(t *testing.T) {
-	for _, text := range []string{"partial text", ""} {
-		got, err := TextOutput().ParsePartialOutput(context.Background(), ParsePartialOutputOptions{Text: text})
-		if err != nil || got == nil || got.Partial != text {
-			t.Errorf("ParsePartialOutput(%q) = %+v, %v", text, got, err)
-		}
+	for _, tc := range []struct{ name, text string }{
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.text > parsePartialOutput > should return the string as partial
+		{"string as partial", "partial text"},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.text > parsePartialOutput > should handle empty string partial
+		{"empty string partial", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := TextOutput().ParsePartialOutput(context.Background(), ParsePartialOutputOptions{Text: tc.text})
+			if err != nil || got == nil || got.Partial != tc.text {
+				t.Errorf("ParsePartialOutput(%q) = %+v, %v", tc.text, got, err)
+			}
+		})
 	}
 }
 
@@ -168,28 +178,32 @@ func TestTSPortCore5_OutputObjectParseComplete(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parseCompleteOutput > should throw NoObjectGeneratedError when parsing fails
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parseCompleteOutput > should throw NoObjectGeneratedError when schema validation fails
 func TestTSPortCore5_OutputObjectParseCompleteErrors(t *testing.T) {
-	opts := tsp5OutParse(`{ broken json`)
-	_, err := tsp5ObjectOutput("", "").ParseCompleteOutput(context.Background(), opts)
-	tsp5VerifyNoObject(t, err, "No object generated: could not parse the response.", opts)
-	opts = tsp5OutParse(`{ "content": 123 }`)
-	_, err = tsp5ObjectOutput("", "").ParseCompleteOutput(context.Background(), opts)
-	tsp5VerifyNoObject(t, err, "No object generated: response did not match schema.", opts)
+	// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parseCompleteOutput > should throw NoObjectGeneratedError when parsing fails
+	t.Run("parsing fails", func(t *testing.T) {
+		opts := tsp5OutParse(`{ broken json`)
+		_, err := tsp5ObjectOutput("", "").ParseCompleteOutput(context.Background(), opts)
+		tsp5VerifyNoObject(t, err, "No object generated: could not parse the response.", opts)
+	})
+	// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parseCompleteOutput > should throw NoObjectGeneratedError when schema validation fails
+	t.Run("schema validation fails", func(t *testing.T) {
+		opts := tsp5OutParse(`{ "content": 123 }`)
+		_, err := tsp5ObjectOutput("", "").ParseCompleteOutput(context.Background(), opts)
+		tsp5VerifyNoObject(t, err, "No object generated: response did not match schema.", opts)
+	})
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should return partial object for valid JSON
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should return partial object for repairable JSON
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should handle partial object with missing closing brace
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should handle empty string input
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should handle partial string value
 func TestTSPortCore5_OutputObjectParsePartial(t *testing.T) {
 	for _, tc := range []struct{ name, text, want string }{
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should return partial object for valid JSON
 		{"valid JSON", `{ "content": "test" }`, `{"content":"test"}`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should return partial object for repairable JSON
 		{"repairable JSON", `{ "content": "test"`, `{"content":"test"}`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should handle partial object with missing closing brace
 		{"missing closing brace", `{ "content": "partial", "count": 42`, `{"content":"partial","count":42}`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should handle empty string input
 		{"empty string", ``, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parsePartialOutput > should handle partial string value
 		{"partial string value", `{ "content": "partial str`, `{"content":"partial str"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -293,32 +307,38 @@ func TestTSPortCore5_OutputArrayRejectsMinGreaterThanMax(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should parse the output of the model
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should return validated values for multiple elements
 func TestTSPortCore5_OutputArrayParseComplete(t *testing.T) {
 	for _, tc := range []struct {
 		text string
 		want []map[string]interface{}
 	}{
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should parse the output of the model
 		{`{ "elements": [{ "content": "test" }] }`, []map[string]interface{}{{"content": "test"}}},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should return validated values for multiple elements
 		{`{ "elements": [{ "content": "a" }, { "content": "b" }, { "content": "c" }] }`, []map[string]interface{}{{"content": "a"}, {"content": "b"}, {"content": "c"}}},
 	} {
-		got, err := tsp5ArrayOutput(ArrayOutputOptions[map[string]interface{}]{}).ParseCompleteOutput(context.Background(), tsp5OutParse(tc.text))
-		if err != nil || !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("ParseCompleteOutput(%s) = %#v, %v", tc.text, got, err)
-		}
+		t.Run(tc.text, func(t *testing.T) {
+			got, err := tsp5ArrayOutput(ArrayOutputOptions[map[string]interface{}]{}).ParseCompleteOutput(context.Background(), tsp5OutParse(tc.text))
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ParseCompleteOutput(%s) = %#v, %v", tc.text, got, err)
+			}
+		})
 	}
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should throw NoObjectGeneratedError when parsing fails
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should throw NoObjectGeneratedError when schema validation fails
 func TestTSPortCore5_OutputArrayParseCompleteErrors(t *testing.T) {
-	opts := tsp5OutParse(`{ broken json`)
-	_, err := tsp5ArrayOutput(ArrayOutputOptions[map[string]interface{}]{}).ParseCompleteOutput(context.Background(), opts)
-	tsp5VerifyNoObject(t, err, "No object generated: could not parse the response.", opts)
-	opts = tsp5OutParse(`{ "elements": [{ "content": 123 }] }`)
-	_, err = tsp5ArrayOutput(ArrayOutputOptions[map[string]interface{}]{}).ParseCompleteOutput(context.Background(), opts)
-	tsp5VerifyNoObject(t, err, "No object generated: response did not match schema.", opts)
+	// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should throw NoObjectGeneratedError when parsing fails
+	t.Run("parsing fails", func(t *testing.T) {
+		opts := tsp5OutParse(`{ broken json`)
+		_, err := tsp5ArrayOutput(ArrayOutputOptions[map[string]interface{}]{}).ParseCompleteOutput(context.Background(), opts)
+		tsp5VerifyNoObject(t, err, "No object generated: could not parse the response.", opts)
+	})
+	// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should throw NoObjectGeneratedError when schema validation fails
+	t.Run("schema validation fails", func(t *testing.T) {
+		opts := tsp5OutParse(`{ "elements": [{ "content": 123 }] }`)
+		_, err := tsp5ArrayOutput(ArrayOutputOptions[map[string]interface{}]{}).ParseCompleteOutput(context.Background(), opts)
+		tsp5VerifyNoObject(t, err, "No object generated: response did not match schema.", opts)
+	})
 }
 
 // TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should accept output within the configured bounds
@@ -354,19 +374,19 @@ func TestTSPortCore5_OutputArrayRejectsOutOfBounds(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should parse partial output successfully for successful-parse
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should parse partial output successfully for repaired-parse (returns all but last element)
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should return undefined for failed-parse
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should return undefined if elements is missing
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should return undefined if elements is not an array
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should handle an empty array of elements
 func TestTSPortCore5_OutputArrayParsePartial(t *testing.T) {
 	for _, tc := range []struct{ name, text, want string }{
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should parse partial output successfully for successful-parse
 		{"successful-parse", `{ "elements": [{ "content": "a" }, { "content": "b" }] }`, `[{"content":"a"},{"content":"b"}]`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should parse partial output successfully for repaired-parse (returns all but last element)
 		{"repaired-parse", `{ "elements": [{ "content": "a" }, { "content": "b" }`, `[{"content":"a"}]`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should return undefined for failed-parse
 		{"failed-parse", `{ not valid json`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should return undefined if elements is missing
 		{"elements missing", `{ "foo": [1,2,3] }`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should return undefined if elements is not an array
 		{"elements not an array", `{ "elements": "not-an-array" }`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > array.parsePartialOutput > should handle an empty array of elements
 		{"empty elements", `{ "elements": [] }`, `[]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -400,17 +420,17 @@ func TestTSPortCore5_OutputChoiceParseComplete(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if JSON is invalid
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if result is missing
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if result value is not a valid choice
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if result is not a string
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if top-level is not an object
 func TestTSPortCore5_OutputChoiceParseCompleteErrors(t *testing.T) {
 	for _, tc := range []struct{ name, text, message string }{
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if JSON is invalid
 		{"JSON is invalid", `{ broken json`, "No object generated: could not parse the response."},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if result is missing
 		{"result is missing", `{}`, "No object generated: response did not match schema."},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if result value is not a valid choice
 		{"not a valid choice", `{ "result": "d" }`, "No object generated: response did not match schema."},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if result is not a string
 		{"result is not a string", `{ "result": 5 }`, "No object generated: response did not match schema."},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parseCompleteOutput > should throw NoObjectGeneratedError if top-level is not an object
 		{"top-level is not an object", `"a"`, "No object generated: response did not match schema."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -423,31 +443,31 @@ func TestTSPortCore5_OutputChoiceParseCompleteErrors(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should parse a valid exact partial choice output
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if JSON is invalid
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if result is missing
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return ambiguous if result is a prefix matching multiple options (repaired-parse)
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return the single matching partial if only one option matches (repaired-parse)
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if result does not match any choice
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if result is not a string
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if top-level is not an object
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return full match as partial for "successful-parse" and valid choice
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined for an incomplete prefix that doesn't match any choice
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined for a prefix matching multiple options
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if partial result is null
 func TestTSPortCore5_OutputChoiceParsePartial(t *testing.T) {
 	for _, tc := range []struct{ name, text, want string }{
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should parse a valid exact partial choice output
 		{"exact partial", `{ "result": "aaa" }`, `"aaa"`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if JSON is invalid
 		{"JSON is invalid", `{ broken json`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if result is missing
 		{"result is missing", `{}`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return ambiguous if result is a prefix matching multiple options (repaired-parse)
 		{"prefix matching multiple options (empty prefix, repaired)", `{ "result": "`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return the single matching partial if only one option matches (repaired-parse)
 		{"single matching option (repaired)", `{ "result": "c`, `"ccc"`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if result does not match any choice
 		{"result matches no choice", `{ "result": "z" }`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if result is not a string
 		{"result is not a string", `{ "result": 5 }`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if top-level is not an object
 		{"top-level is not an object", `"a"`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return full match as partial for "successful-parse" and valid choice
 		{"full match for successful-parse", `{ "result": "aab" }`, `"aab"`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined for an incomplete prefix that doesn't match any choice
 		{"incomplete prefix that matches no choice", `{ "result": "x" }`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined for a prefix matching multiple options
 		{"prefix matching multiple options", `{ "result": "a`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.choice > parsePartialOutput > should return undefined if partial result is null
 		{"partial result is null", `null`, `undefined`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -480,26 +500,31 @@ func TestTSPortCore5_OutputJSONParseComplete(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parseCompleteOutput > should throw if JSON is invalid
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parseCompleteOutput > should throw if JSON is just text
 func TestTSPortCore5_OutputJSONParseCompleteErrors(t *testing.T) {
-	for _, text := range []string{`{ a: 1 }`, `foo`} {
-		_, err := JSONOutput(JSONOutputOptions{}).ParseCompleteOutput(context.Background(), tsp5OutParse(text))
-		if err == nil || !strings.Contains(err.Error(), "No object generated: could not parse the response.") {
-			t.Errorf("ParseCompleteOutput(%q) err = %v", text, err)
-		}
+	for _, tc := range []struct{ name, text string }{
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parseCompleteOutput > should throw if JSON is invalid
+		{"JSON is invalid", `{ a: 1 }`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parseCompleteOutput > should throw if JSON is just text
+		{"JSON is just text", `foo`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := JSONOutput(JSONOutputOptions{}).ParseCompleteOutput(context.Background(), tsp5OutParse(tc.text))
+			if err == nil || !strings.Contains(err.Error(), "No object generated: could not parse the response.") {
+				t.Errorf("ParseCompleteOutput(%q) err = %v", tc.text, err)
+			}
+		})
 	}
 }
 
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parsePartialOutput > should parse partial valid JSON (successful-parse)
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parsePartialOutput > should return undefined for invalid partial
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parsePartialOutput > should return undefined for undefined input
-// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parsePartialOutput > should return undefined if parsed value is undefined
 func TestTSPortCore5_OutputJSONParsePartial(t *testing.T) {
 	for _, tc := range []struct{ name, text, want string }{
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parsePartialOutput > should parse partial valid JSON (successful-parse)
 		{"successful-parse", `{ "foo": 1, "bar": [2, 3] }`, `{"foo":1,"bar":[2,3]}`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parsePartialOutput > should return undefined for invalid partial
 		{"invalid partial", `invalid!`, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parsePartialOutput > should return undefined for undefined input
 		{"empty input", ``, `undefined`},
+		// TS: packages/ai/src/generate-text/output.test.ts :: Output.json > parsePartialOutput > should return undefined if parsed value is undefined
 		{"parsed value undefined", `undefined`, `undefined`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
