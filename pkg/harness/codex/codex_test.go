@@ -16,19 +16,26 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/bridgeauthkeys"
 )
 
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > declares the harness id and builtin tools
+// Not expressed: TS asserts the key order of builtinTools (Go map); the four keys are asserted.
 func TestBuiltinTools_Declared(t *testing.T) {
 	h := codex.New(codex.Settings{})
-	if h.HarnessID() != "codex" {
-		t.Fatalf("HarnessID = %q", h.HarnessID())
+	if h.HarnessID() != "codex" || h.SpecificationVersion() != "harness-v1" {
+		t.Fatalf("HarnessID = %q, SpecificationVersion = %q", h.HarnessID(), h.SpecificationVersion())
 	}
 	tools := h.BuiltinTools()
 	if len(tools) != 4 {
 		t.Fatalf("len(tools) = %d, want 4 (bash, webSearch, apply_patch, view_image)", len(tools))
 	}
-	if tools["bash"].NativeName != "shell" || tools["bash"].ToolUseKind != harness.BuiltinToolUseKindBash {
+	if tools["bash"].NativeName != "shell" || tools["bash"].CommonName != "bash" || tools["bash"].ToolUseKind != harness.BuiltinToolUseKindBash {
 		t.Errorf("bash tool = %+v", tools["bash"])
 	}
-	if tools["webSearch"].NativeName != "web_search" {
+	for _, name := range []string{"bash", "webSearch", "apply_patch", "view_image"} {
+		if _, ok := tools[name]; !ok {
+			t.Errorf("builtin tool %q is not declared", name)
+		}
+	}
+	if tools["webSearch"].NativeName != "web_search" || tools["webSearch"].CommonName != "webSearch" {
 		t.Errorf("webSearch.NativeName = %q, want web_search", tools["webSearch"].NativeName)
 	}
 	if tools["apply_patch"].ToolUseKind != harness.BuiltinToolUseKindEdit {
@@ -49,6 +56,7 @@ func TestBuiltinTools_Declared(t *testing.T) {
 }
 
 // TS "forwards built-in tool filtering to the bridge".
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > forwards built-in tool filtering to the bridge
 func TestDoPromptTurn_ForwardsBuiltinToolFiltering(t *testing.T) {
 	var captured map[string]any
 	captureDone := make(chan struct{})
@@ -94,6 +102,7 @@ func TestDoPromptTurn_ForwardsBuiltinToolFiltering(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > rejects built-in permission modes other than allow-all
 func TestDoStart_RejectsNonAllowAllPermissionMode(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 	t.Cleanup(srv.Close)
@@ -102,7 +111,7 @@ func TestDoStart_RejectsNonAllowAllPermissionMode(t *testing.T) {
 	h := codex.New(codex.Settings{})
 	_, err := h.DoStart(context.Background(), harness.StartOptions{
 		SessionID: "s1", SandboxSession: sandbox, SessionWorkDir: "/workdir",
-		PermissionMode: harness.PermissionModeAllowReads,
+		PermissionMode: harness.PermissionModeAllowEdits,
 	})
 	if _, ok := err.(*harness.CapabilityUnsupportedError); !ok {
 		t.Fatalf("error = %v, want *harness.CapabilityUnsupportedError", err)
@@ -110,6 +119,7 @@ func TestDoStart_RejectsNonAllowAllPermissionMode(t *testing.T) {
 }
 
 // session exposes no ports"
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > throws HarnessCapabilityUnsupportedError when the network sandbox session exposes no ports
 func TestDoStart_NoPortsUnsupportedError(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 	t.Cleanup(srv.Close)

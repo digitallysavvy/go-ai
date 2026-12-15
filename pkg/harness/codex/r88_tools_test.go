@@ -16,6 +16,7 @@ import (
 
 // TS a54f0fd8c6 codex-harness.test.ts "passes hostDisconnectTimeoutMs %s to
 // the bridge" (60000 and unset).
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > passes hostDisconnectTimeoutMs %s to the bridge
 func TestR88toolsCodexHostDisconnectTimeout(t *testing.T) {
 	for _, tc := range []struct {
 		timeout time.Duration
