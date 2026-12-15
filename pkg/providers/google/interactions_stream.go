@@ -597,7 +597,8 @@ func (s *interactionsStream) openGETStream() error {
 // Reconnect policy of streamGoogleInteractionEvents (stream-google-interactions.ts):
 // at most interactionsStreamMaxRetries consecutive failures, retryDelay*attempt
 // between them.
-const interactionsStreamMaxRetries = 3
+// (a variable so tests can lower it, TS `maxRetries`).
+var interactionsStreamMaxRetries = 3
 
 // interactionsStreamRetryDelay is the base delay between reconnect attempts
 // (a variable so tests can shorten it).
