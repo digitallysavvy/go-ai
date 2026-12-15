@@ -178,6 +178,7 @@ func TestRunPrompt_StreamStartModelIDReachesStepsAndCallbacks(t *testing.T) {
 // TS maybeExecuteHostTool submits inside its try block, so a toModelOutput the
 // harness cannot deliver becomes the tool's error (reported to the runtime as
 // an error result) instead of failing the turn.
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > keeps unsupported host callback output strict
 func TestRunPrompt_UnsupportedToModelOutputIsToolError(t *testing.T) {
 	pdf := types.ToolResultOutput{Type: types.ToolResultOutputContent, Content: []types.ToolResultContentBlock{
 		types.FileContentBlock{Data: []byte("x"), MediaType: "application/pdf"},

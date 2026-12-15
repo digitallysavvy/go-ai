@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"reflect"
 	"strings"
 	"sync"
@@ -899,5 +900,313 @@ func TestTSRunPromptProcessesLookaheadEventExactlyOnceWhenStopConditionsDoNotMat
 	}
 	if !reflect.DeepEqual(texts, []string{"first", "second"}) {
 		t.Fatalf("step texts = %v", texts)
+	}
+}
+
+// tsRPUnsupportedParts are the TS `unsupportedParts` fixtures, as TS JSON.
+var tsRPUnsupportedParts = []string{
+	`{"type":"file","mediaType":"image/png","data":{"type":"url","url":"https://example.com/image.png"}}`,
+	`{"type":"image-url","url":"https://example.com/image.png"}`,
+	`{"type":"file-url","url":"https://example.com/file.pdf","mediaType":"application/pdf"}`,
+	`{"type":"file","mediaType":"image/png","data":{"type":"reference","reference":{"test":"image-id"}}}`,
+	`{"type":"file","mediaType":"application/pdf","data":{"type":"data","data":"cGRm"}}`,
+}
+
+// tsRPDecodeOutput decodes a TS ToolResultOutput JSON literal.
+func tsRPDecodeOutput(t *testing.T, raw string) types.ToolResultOutput {
+	t.Helper()
+	var o types.ToolResultOutput
+	if err := json.Unmarshal([]byte(raw), &o); err != nil {
+		t.Fatalf("decode %s: %v", raw, err)
+	}
+	return o
+}
+
+func tsRPJSONEqual(t *testing.T, got any, want string) bool {
+	t.Helper()
+	gb, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("marshal %T: %v", got, err)
+	}
+	var g, w any
+	if err := json.Unmarshal(gb, &g); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(g, w)
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > serializes an unsupported client continuation without failing: %j
+func TestTSRunPromptSerializesUnsupportedClientContinuationWithoutFailing(t *testing.T) {
+	// Parts 1 and 2 (legacy image-url / file-url) are in the tsportred
+	// file: Go's decoder rewrites them to the modern file shape.
+	for _, i := range []int{0, 3, 4} {
+		tsRPCheckUnsupportedContinuation(t, i)
+	}
+}
+
+func tsRPCheckUnsupportedContinuation(t *testing.T, i int) {
+	part := tsRPUnsupportedParts[i]
+	{
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			outputJSON := `{"type":"content","value":[{"type":"text","text":"keep the whole output"},` + part + `]}`
+			output := tsRPDecodeOutput(t, outputJSON)
+			executed, converted := false, false
+			visualize := types.Tool{
+				Name: "visualize", Parameters: map[string]interface{}{"type": "object"},
+				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					executed = true
+					return "not reached", nil
+				},
+				ToModelOutput: func(context.Context, types.ToModelOutputOptions) (*types.ToolResultOutput, error) {
+					converted = true
+					return &types.ToolResultOutput{Type: types.ToolResultOutputText, Value: "not reached"}, nil
+				},
+			}
+			tools := map[string]types.Tool{"visualize": visualize}
+			mock := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart { return tsRPFinishEvents() }})
+			out := runPrompt(context.Background(), runPromptInput{
+				Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox(),
+				Tools: tools, ActiveTools: tools,
+				PendingToolResults: []PendingToolResult{{ToolCallID: "c1", ToolName: "visualize", Input: "{}"}},
+				ToolResultContinuations: []types.ToolResultContent{{
+					ToolCallID: "c1", ToolName: "visualize", Output: &output,
+					ProviderOptions: map[string]interface{}{"test": map[string]interface{}{"marker": "preserved"}},
+				}},
+			})
+			chunks := drainRunPrompt(t, out)
+			if len(mock.toolResults) != 1 {
+				t.Fatalf("submissions = %+v, want exactly one", mock.toolResults)
+			}
+			sub := mock.toolResults[0]
+			if sub.ToolCallID != "c1" || sub.IsError {
+				t.Fatalf("submission = %+v", sub)
+			}
+			if !tsRPJSONEqual(t, sub.Output, outputJSON) {
+				gb, _ := json.Marshal(sub.Output)
+				t.Fatalf("submitted output = %s, want %s", gb, outputJSON)
+			}
+			tr, ok := sub.ToolResult.(*types.ToolResultContent)
+			if !ok || tr.ToolCallID != "c1" || tr.ToolName != "visualize" || !reflect.DeepEqual(tr.ProviderOptions, map[string]interface{}{"test": map[string]interface{}{"marker": "preserved"}}) {
+				t.Fatalf("submitted toolResult = %#v", sub.ToolResult)
+			}
+			if tr.Output == nil || tr.Output.Type != types.ToolResultOutputText {
+				t.Fatalf("submitted toolResult output = %+v, want text", tr.Output)
+			}
+			// TS JSON.stringify(output); compared as parsed JSON (key order is the encoder's).
+			text, _ := tr.Output.Value.(string)
+			var gotJSON, wantJSON any
+			if err := json.Unmarshal([]byte(text), &gotJSON); err != nil {
+				t.Fatalf("fallback text is not JSON: %q", text)
+			}
+			_ = json.Unmarshal([]byte(outputJSON), &wantJSON)
+			if !reflect.DeepEqual(gotJSON, wantJSON) {
+				t.Fatalf("fallback text = %s, want JSON.stringify(output) = %s", text, outputJSON)
+			}
+			if executed || converted {
+				t.Fatalf("execute called=%v toModelOutput called=%v, want neither", executed, converted)
+			}
+			if n := len(chunksOfType(chunks, provider.ChunkTypeError)); n != 0 {
+				t.Fatalf("error chunks = %d", n)
+			}
+			if steps := out.Result.Steps(); len(steps) != 0 {
+				t.Fatalf("steps = %+v, want none", steps)
+			}
+		})
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > persists normalized client output on suspension and submits it exactly once on resume (%#)
+func TestTSRunPromptPersistsNormalizedClientOutputOnSuspensionAndSubmitsOnceOnResume(t *testing.T) {
+	cases := []struct {
+		name       string
+		outputJSON string
+		expected   string // the TS `expected`: normalized output or the JSON text fallback
+		isText     bool
+	}{
+		{"unsupported part falls back to text", `{"type":"content","value":[` + tsRPUnsupportedParts[0] + `]}`, "", true},
+		{"image-data is normalized to a file part", `{"type":"content","value":[{"type":"image-data","mediaType":"image/png","data":"iVBORw=="}]}`,
+			`{"type":"content","value":[{"type":"file","mediaType":"image/png","data":{"type":"data","data":"iVBORw=="}}]}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			output := tsRPDecodeOutput(t, tc.outputJSON)
+			mock := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart { return tsRPFinishEvents() }})
+			var pending []PendingToolResult
+			base := runPromptInput{Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox()}
+			suspendedIn := base
+			suspendedIn.PendingToolResults = []PendingToolResult{{ToolCallID: "c1", ToolName: "visualize", Input: "{}"}}
+			suspendedIn.ToolResultContinuations = []types.ToolResultContent{{ToolCallID: "c1", ToolName: "visualize", Output: &output}}
+			suspendedIn.IsTurnSuspending = func() bool { return true }
+			suspendedIn.OnPendingToolResult = func(p PendingToolResult) { pending = append(pending, p) }
+			drainRunPrompt(t, runPrompt(context.Background(), suspendedIn))
+			if len(mock.toolResults) != 0 {
+				t.Fatalf("submissions while suspended = %+v, want none", mock.toolResults)
+			}
+			if len(pending) != 1 || pending[0].CompletedResult == nil {
+				t.Fatalf("pending = %+v, want one completed", pending)
+			}
+			completed, ok := pending[0].CompletedResult.ToolResult.(*types.ToolResultContent)
+			if !ok || completed.Output == nil {
+				t.Fatalf("completedResult.toolResult = %#v", pending[0].CompletedResult.ToolResult)
+			}
+			if tc.isText {
+				text, _ := completed.Output.Value.(string)
+				var got, want any
+				if completed.Output.Type != types.ToolResultOutputText || json.Unmarshal([]byte(text), &got) != nil {
+					t.Fatalf("persisted output = %+v, want text of JSON.stringify(output)", completed.Output)
+				}
+				_ = json.Unmarshal([]byte(tc.outputJSON), &want)
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("persisted text = %s, want %s", text, tc.outputJSON)
+				}
+			} else if !tsRPJSONEqual(t, completed.Output, tc.expected) {
+				gb, _ := json.Marshal(completed.Output)
+				t.Fatalf("persisted output = %s, want %s", gb, tc.expected)
+			}
+
+			resumedIn := base
+			resumedIn.PendingToolResults = pending
+			drainRunPrompt(t, runPrompt(context.Background(), resumedIn))
+			if len(mock.toolResults) != 1 {
+				t.Fatalf("submissions after resume = %+v, want exactly one", mock.toolResults)
+			}
+			sub := mock.toolResults[0]
+			// Go idiom: the legacy image-data input is decoded to the modern
+			// file shape, so `submitted.output toEqual output` compares the
+			// decoded value with itself.
+			if !tsRPJSONEqual(t, sub.Output, string(mustMarshal(t, output))) {
+				t.Fatalf("submitted output = %+v, want the original output", sub.Output)
+			}
+			tr, ok := sub.ToolResult.(*types.ToolResultContent)
+			if !ok || tr.Output == nil || !reflect.DeepEqual(tr.Output, completed.Output) {
+				t.Fatalf("submitted toolResult.output = %#v, want %#v", sub.ToolResult, completed.Output)
+			}
+		})
+	}
+}
+
+func mustMarshal(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > converts once and preserves raw results (generator: %s)
+func TestTSRunPromptConvertsOnceAndPreservesRawResults(t *testing.T) {
+	for _, generator := range []bool{false, true} {
+		t.Run(fmt.Sprintf("generator=%v", generator), func(t *testing.T) {
+			raw := map[string]interface{}{"status": "ready"}
+			var executed, converted atomic.Int32
+			var gotOpts types.ToModelOutputOptions
+			execute := func() interface{} { executed.Add(1); return raw }
+			visualize := types.Tool{
+				Name: "visualize", Parameters: map[string]interface{}{"type": "object"},
+				ToModelOutput: func(_ context.Context, o types.ToModelOutputOptions) (*types.ToolResultOutput, error) {
+					converted.Add(1)
+					gotOpts = o
+					return &types.ToolResultOutput{Type: types.ToolResultOutputContent, Content: []types.ToolResultContentBlock{
+						types.TextContentBlock{Text: "model-only"},
+						types.FileContentBlock{MediaType: "image", FileData: types.FileData{Type: types.FileDataTypeData, Data: []byte{137, 80, 78, 71}}},
+					}}, nil
+				},
+			}
+			if generator {
+				visualize.Execute = types.StreamingExecutor(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
+					return func(yield func(interface{}, error) bool) {
+						if !yield(map[string]interface{}{"status": "loading"}, nil) {
+							return
+						}
+						yield(execute(), nil)
+					}
+				})
+			} else {
+				visualize.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					return execute(), nil
+				}
+			}
+			mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+				return append([]StreamPart{
+					&ToolCallPart{ToolCallID: "visual", ToolName: "visualize", Input: "{}"},
+					&ToolResultPart{ToolCallID: "visual", ToolName: "visualize", Result: raw},
+				}, tsRPFinishEvents()...)
+			}})
+			tools := map[string]types.Tool{"visualize": visualize}
+			out := runPrompt(context.Background(), runPromptInput{
+				Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+				Tools: tools, ActiveTools: tools,
+			})
+			drainRunPrompt(t, out)
+			if executed.Load() != 1 || converted.Load() != 1 {
+				t.Fatalf("execute=%d callback=%d, want 1/1", executed.Load(), converted.Load())
+			}
+			// Go idiom: the TS `this` assertion has no Go form; the options are checked.
+			if gotOpts.ToolCallID != "visual" || len(gotOpts.Input) != 0 || !reflect.DeepEqual(gotOpts.Output, raw) {
+				t.Fatalf("callback options = %+v, want {toolCallId visual, input {}, output raw}", gotOpts)
+			}
+			if len(mock.toolResults) == 0 {
+				t.Fatal("no submission")
+			}
+			sub := mock.toolResults[0]
+			if !reflect.DeepEqual(sub.Output, raw) {
+				t.Fatalf("submitted output = %#v, want raw %#v", sub.Output, raw)
+			}
+			wantOut := `{"type":"content","value":[{"type":"text","text":"model-only"},{"type":"file","mediaType":"image/png","data":{"type":"data","data":"iVBORw=="}}]}`
+			mtr, ok := sub.ToolResult.(*ModelToolResult)
+			if !ok || !tsRPJSONEqual(t, mtr.Output, wantOut) {
+				t.Fatalf("submitted toolResult = %#v, want output %s", sub.ToolResult, wantOut)
+			}
+			var final []types.ToolResult
+			for _, r := range out.Result.ToolResults() {
+				if !r.Preliminary {
+					final = append(final, r)
+				}
+			}
+			if len(final) == 0 || !reflect.DeepEqual(final[0].Result, raw) {
+				t.Fatalf("non-preliminary toolResults = %+v, want first output raw", final)
+			}
+			// The TS assertion that the response messages carry the model output
+			// is in ts_run_prompt_red_test.go (finding: early runtime echo).
+			if converted.Load() != 1 {
+				t.Fatalf("callback count at end = %d, want 1", converted.Load())
+			}
+		})
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > submits a callback failure as a tool error without re-execution
+func TestTSRunPromptSubmitsCallbackFailureAsToolErrorWithoutReExecution(t *testing.T) {
+	var executed, converted atomic.Int32
+	visualize := types.Tool{
+		Name: "visualize", Parameters: map[string]interface{}{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			executed.Add(1)
+			return map[string]interface{}{"ok": true}, nil
+		},
+		ToModelOutput: func(context.Context, types.ToModelOutputOptions) (*types.ToolResultOutput, error) {
+			converted.Add(1)
+			return nil, errors.New("conversion failed")
+		},
+	}
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "visualize", Input: "{}"}}, tsRPFinishEvents()...)
+	}})
+	tools := map[string]types.Tool{"visualize": visualize}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools,
+	})
+	drainRunPrompt(t, out)
+	if executed.Load() != 1 || converted.Load() != 1 {
+		t.Fatalf("execute=%d callback=%d, want 1/1", executed.Load(), converted.Load())
+	}
+	want := []recordedToolResult{{ToolCallID: "c1", Output: map[string]interface{}{"error": "Error: conversion failed"}, IsError: true}}
+	if !reflect.DeepEqual(mock.toolResults, want) {
+		t.Fatalf("submissions = %#v, want %#v", mock.toolResults, want)
 	}
 }
