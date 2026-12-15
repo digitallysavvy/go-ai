@@ -115,12 +115,18 @@ type xaiSTTTestServer struct {
 
 	toSend    chan interface{}
 	closeConn chan struct{}
+
+	// connClosed is closed when the handler's connection ends (the client
+	// closed the socket); connClosedOnce guards it.
+	connClosed     chan struct{}
+	connClosedOnce sync.Once
 }
 
 func newXAISTTTestServer(t *testing.T) *xaiSTTTestServer {
 	t.Helper()
-	s := &xaiSTTTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{})}
+	s := &xaiSTTTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{}), connClosed: make(chan struct{})}
 	handlerFn := func(conn *websocket.Conn) {
+		defer s.connClosedOnce.Do(func() { close(s.connClosed) })
 		s.mu.Lock()
 		s.requestURL = conn.Request().URL
 		s.requestHeaders = map[string][]string(conn.Request().Header.Clone())
