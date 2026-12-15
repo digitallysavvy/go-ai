@@ -340,3 +340,165 @@ func TestTSPortCore23StreamObjectCustomSchema(t *testing.T) {
 		t.Fatalf("partials = %#v, schema = %v", partials, responseFormatSchema(t, seen.ResponseFormat))
 	}
 }
+
+func core23El(s string) interface{} { return map[string]interface{}{"content": s} }
+
+func core23ArrayRun(t *testing.T, deltas ...string) (partials []interface{}, res *GenerateObjectResult, end ObjectOnFinishEvent) {
+	t.Helper()
+	var mu sync.Mutex
+	res, err := core23StreamObj(t, core23StreamModel(nil, append(textChunks(deltas...), finishChunk())...), func(o *StreamObjectOptions) {
+		o.OutputMode = ObjectModeArray
+		o.OnChunk = core23Partials(&partials, &mu)
+		o.OnEnd = func(_ context.Context, e ObjectOnFinishEvent) { end = e }
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return partials, res, end
+}
+
+func core23Array3() []string {
+	return []string{`{"elements":[`, `{`, `"content":`, `"element 1"`, `},`, `{ `, `"content": `, `"element 2"`, `},`, `{`, `"content":`, `"element 3"`, `}`, `]`, `}`}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "array" > array with 3 elements > should stream only complete objects in partialObjectStream
+func TestTSPortCore23StreamObjectArray3Partials(t *testing.T) {
+	partials, _, _ := core23ArrayRun(t, core23Array3()...)
+	want := []interface{}{
+		[]interface{}{},
+		[]interface{}{core23El("element 1")},
+		[]interface{}{core23El("element 1"), core23El("element 2")},
+		[]interface{}{core23El("element 1"), core23El("element 2"), core23El("element 3")},
+	}
+	if !reflect.DeepEqual(partials, want) {
+		t.Fatalf("partials = %#v\nwant %#v", partials, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "array" > array with 3 elements > should have the correct object result
+func TestTSPortCore23StreamObjectArray3Result(t *testing.T) {
+	_, res, _ := core23ArrayRun(t, core23Array3()...)
+	want := []interface{}{core23El("element 1"), core23El("element 2"), core23El("element 3")}
+	if !reflect.DeepEqual(res.Array, want) {
+		t.Fatalf("array = %#v", res.Array)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "array" > array with 3 elements > should call onFinish callback with full array
+func TestTSPortCore23StreamObjectArray3OnFinish(t *testing.T) {
+	_, _, end := core23ArrayRun(t, core23Array3()...)
+	want := []interface{}{core23El("element 1"), core23El("element 2"), core23El("element 3")}
+	if !reflect.DeepEqual(end.Object, want) {
+		t.Fatalf("onFinish object = %#v", end.Object)
+	}
+}
+
+const core23Array2One = `{"elements":[{"content":"element 1"},{"content":"element 2"}]}`
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should stream only complete objects in partialObjectStream
+func TestTSPortCore23StreamObjectArray2Partials(t *testing.T) {
+	partials, _, _ := core23ArrayRun(t, core23Array2One)
+	want := []interface{}{[]interface{}{core23El("element 1"), core23El("element 2")}}
+	if !reflect.DeepEqual(partials, want) {
+		t.Fatalf("partials = %#v\nwant %#v", partials, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should have the correct object result
+func TestTSPortCore23StreamObjectArray2Result(t *testing.T) {
+	_, res, _ := core23ArrayRun(t, core23Array2One)
+	if want := []interface{}{core23El("element 1"), core23El("element 2")}; !reflect.DeepEqual(res.Array, want) {
+		t.Fatalf("array = %#v", res.Array)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "array" > array with 2 elements streamed in 1 chunk > should call onFinish callback with full array
+func TestTSPortCore23StreamObjectArray2OnFinish(t *testing.T) {
+	_, _, end := core23ArrayRun(t, core23Array2One)
+	if want := []interface{}{core23El("element 1"), core23El("element 2")}; !reflect.DeepEqual(end.Object, want) {
+		t.Fatalf("onFinish object = %#v", end.Object)
+	}
+}
+
+func core23EnumRun(t *testing.T, enum []string, deltas ...string) (partials []interface{}, res *GenerateObjectResult, seen *provider.GenerateOptions, err error) {
+	t.Helper()
+	var mu sync.Mutex
+	res, err = core23StreamObj(t, core23StreamModel(func(o *provider.GenerateOptions) { seen = o }, append(textChunks(deltas...), finishChunk())...), func(o *StreamObjectOptions) {
+		o.Schema, o.OutputMode, o.EnumValues = nil, ObjectModeEnum, enum
+		o.OnChunk = core23Partials(&partials, &mu)
+	})
+	return
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "enum" > should stream an enum value
+func TestTSPortCore23StreamObjectEnumValue(t *testing.T) {
+	partials, res, seen, err := core23EnumRun(t, []string{"sunny", "rainy", "snowy"}, `{ `, `"result": `, `"su`, `nny`, `"`, ` }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(partials, []interface{}{"sunny"}) || res.EnumValue != "sunny" {
+		t.Fatalf("partials = %#v, enum = %q", partials, res.EnumValue)
+	}
+	wantSchema := map[string]interface{}{
+		"$schema": "http://json-schema.org/draft-07/schema#", "additionalProperties": false, "required": []interface{}{"result"}, "type": "object",
+		"properties": map[string]interface{}{"result": map[string]interface{}{"type": "string", "enum": []interface{}{"sunny", "rainy", "snowy"}}},
+	}
+	rf := seen.ResponseFormat
+	if rf == nil || rf.Type != "json" || rf.Name != "" || rf.Description != "" || !reflect.DeepEqual(responseFormatSchema(t, rf), wantSchema) {
+		t.Fatalf("responseFormat = %+v", rf)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "enum" > should not stream incorrect values
+func TestTSPortCore23StreamObjectEnumIncorrect(t *testing.T) {
+	partials, _, _, _ := core23EnumRun(t, []string{"sunny", "rainy", "snowy"}, `{ `, `"result": `, `"foo`, `bar`, `"`, ` }`)
+	if len(partials) != 0 {
+		t.Fatalf("partials = %#v, want none", partials)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "enum" > should handle ambiguous values
+func TestTSPortCore23StreamObjectEnumAmbiguous(t *testing.T) {
+	// No text-end chunk in the TS stream: the prefix stays ambiguous between foobar and foobar2.
+	chunks := []provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "1"}}
+	for _, d := range []string{`{ `, `"result": `, `"foo`, `bar`, `"`, ` }`} {
+		chunks = append(chunks, provider.StreamChunk{Type: provider.ChunkTypeText, ID: "1", Text: d})
+	}
+	var partials []interface{}
+	var mu sync.Mutex
+	_, _ = core23StreamObj(t, core23StreamModel(nil, append(chunks, finishChunk())...), func(o *StreamObjectOptions) {
+		o.Schema, o.OutputMode, o.EnumValues = nil, ObjectModeEnum, []string{"foobar", "foobar2"}
+		o.OnChunk = core23Partials(&partials, &mu)
+	})
+	if want := []interface{}{"foo", "foobar"}; !reflect.DeepEqual(partials, want) {
+		t.Fatalf("partials = %#v, want %#v", partials, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "enum" > should handle non-ambiguous values
+func TestTSPortCore23StreamObjectEnumNonAmbiguous(t *testing.T) {
+	partials, _, _, _ := core23EnumRun(t, []string{"foobar", "barfoo"}, `{ `, `"result": `, `"foo`, `bar`, `"`, ` }`)
+	if want := []interface{}{"foobar"}; !reflect.DeepEqual(partials, want) {
+		t.Fatalf("partials = %#v, want %#v", partials, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "no-schema" > should send object deltas
+func TestTSPortCore23StreamObjectNoSchema(t *testing.T) {
+	var partials []interface{}
+	var mu sync.Mutex
+	var seen *provider.GenerateOptions
+	_, err := core23StreamObj(t, core23StreamModel(func(o *provider.GenerateOptions) { seen = o }, append(textChunks("{ ", `"content": `, `"Hello, `, `world`, `!"`, " }"), finishChunk())...), func(o *StreamObjectOptions) {
+		o.Schema, o.OutputMode = nil, ObjectModeNoSchema
+		o.OnChunk = core23Partials(&partials, &mu)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(partials, core23HelloPartials()) {
+		t.Fatalf("partials = %#v", partials)
+	}
+	if rf := seen.ResponseFormat; rf == nil || rf.Type != "json" || rf.Schema != nil || rf.Name != "" || rf.Description != "" {
+		t.Fatalf("responseFormat = %+v", rf)
+	}
+}
