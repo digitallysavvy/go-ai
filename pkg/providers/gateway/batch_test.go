@@ -493,6 +493,7 @@ func TestGatewayBatch_DoStartBatch_OmitsCallbackURLWhenAbsent(t *testing.T) {
 }
 
 // TS: gateway-batch.test.ts "should expose the three batch methods as functions (batch capability duck-type)"
+// TS: packages/gateway/src/gateway-batch.test.ts :: GatewayBatch > should expose the three batch methods as functions (batch capability duck-type)
 func TestGatewayBatch_ImplementsBatchV4Capabilities(t *testing.T) {
 	p, err := New(Config{APIKey: "test-key"})
 	if err != nil {
