@@ -2989,9 +2989,9 @@ func includeAgentRequestMessages(include bool, internal *ai.InternalOptions, mes
 		if prompt.System != "" {
 			out = append(out, types.Message{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: prompt.System}}})
 		}
-		return append(out, prompt.Messages...)
+		return append(out, ai.CloneModelMessages(prompt.Messages)...)
 	}
-	return append([]types.Message(nil), messages...)
+	return ai.CloneModelMessages(messages)
 }
 
 func contentFromGenerateResult(result *types.GenerateResult, toolCalls []types.ToolCall) []types.ContentPart {

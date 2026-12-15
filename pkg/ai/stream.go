@@ -6880,7 +6880,7 @@ func includedRequestMessages(include bool, messages []types.Message) []types.Mes
 	if !include {
 		return nil
 	}
-	return append([]types.Message(nil), messages...)
+	return CloneModelMessages(messages)
 }
 
 // nextChunk reads the next chunk with optional per-chunk timeout.

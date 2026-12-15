@@ -1860,7 +1860,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		}
 		stepRequest := types.StepRequest{Body: requestBody, URL: urlnorm.RequestOrigin(genResult.RequestURL)}
 		if include.RequestMessages {
-			stepRequest.Messages = append([]types.Message(nil), stepMessages...)
+			stepRequest.Messages = CloneModelMessages(stepMessages)
 		}
 
 		// Create step result
