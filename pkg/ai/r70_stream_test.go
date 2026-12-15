@@ -980,8 +980,6 @@ func r70ToolCallModelThen(rest ...func() (provider.TextStream, error)) *testutil
 // telemetry onError, finish reason "other". A later step whose settings fail
 // validation (TS streamStep throws before onStepStart) ends the same way,
 // without onStepError.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should invoke onError callback when error is thrown in 2nd step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report a provider failure on a continuation step to onStepError and end the call once
 func TestR70TSStreamContinuationStepFailureEndsTheCall(t *testing.T) {
 	providerErr := errors.New("provider failure")
 	bad := 0
@@ -1051,16 +1049,24 @@ func TestR70TSStreamContinuationStepFailureEndsTheCall(t *testing.T) {
 			if got := strings.Join(tel, " "); got != tc.wantTel {
 				t.Fatalf("telemetry = %q\nwant        %q", got, tc.wantTel)
 			}
-			if len(rec.errs) != 1 || !tc.wantErr(rec.errs[0]) {
-				t.Fatalf("onError = %v", rec.errs)
-			}
 			if tc.stepError {
-				if len(rec.stepErrors) != 1 || rec.stepErrors[0].StepNumber != 1 || !errors.Is(rec.stepErrors[0].Error, providerErr) {
-					t.Fatalf("onStepError = %+v", rec.stepErrors)
-				}
-				if len(rec.telStepErr) != 1 || !errors.Is(rec.telStepErr[0], providerErr) {
-					t.Fatalf("telemetry onStepError = %v", rec.telStepErr)
-				}
+				// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should invoke onError callback when error is thrown in 2nd step
+				t.Run("should invoke onError callback when error is thrown in 2nd step", func(t *testing.T) {
+					if len(rec.errs) != 1 || !tc.wantErr(rec.errs[0]) {
+						t.Fatalf("onError = %v", rec.errs)
+					}
+				})
+				// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report a provider failure on a continuation step to onStepError and end the call once
+				t.Run("should report a provider failure on a continuation step to onStepError and end the call once", func(t *testing.T) {
+					if len(rec.stepErrors) != 1 || rec.stepErrors[0].StepNumber != 1 || !errors.Is(rec.stepErrors[0].Error, providerErr) {
+						t.Fatalf("onStepError = %+v", rec.stepErrors)
+					}
+					if len(rec.telStepErr) != 1 || !errors.Is(rec.telStepErr[0], providerErr) {
+						t.Fatalf("telemetry onStepError = %v", rec.telStepErr)
+					}
+				})
+			} else if len(rec.errs) != 1 || !tc.wantErr(rec.errs[0]) {
+				t.Fatalf("onError = %v", rec.errs)
 			}
 			if len(rec.telErrs) != 0 {
 				t.Fatalf("telemetry onError = %v, want none", rec.telErrs)
@@ -1200,8 +1206,6 @@ func TestR70UIErrorPartThenSourceFailureWritesBothErrors(t *testing.T) {
 
 // TS 2908 and 3010: a doStream that throws is a `start` and an `error` part,
 // and onError gets the error.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should forward error in doStream as error stream part
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should invoke onError callback when error is thrown
 func TestR70TSStreamDoStreamThrows(t *testing.T) {
 	testErr := errors.New("test error")
 	rec := &r70Recorder{}
@@ -1210,21 +1214,28 @@ func TestR70TSStreamDoStreamThrows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, p := range r70Parts(t, r) {
-		got = append(got, string(p.Type))
-		if p.Type == provider.ChunkTypeError && !errors.Is(p.Err, testErr) {
-			t.Fatalf("error part = %+v", p)
+	parts := r70Parts(t, r)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should forward error in doStream as error stream part
+	t.Run("should forward error in doStream as error stream part", func(t *testing.T) {
+		var got []string
+		for _, p := range parts {
+			got = append(got, string(p.Type))
+			if p.Type == provider.ChunkTypeError && !errors.Is(p.Err, testErr) {
+				t.Fatalf("error part = %+v", p)
+			}
 		}
-	}
-	if strings.Join(got, " ") != "start error" {
-		t.Fatalf("parts = %v", got)
-	}
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
-	if len(rec.errs) != 1 || !errors.Is(rec.errs[0], testErr) {
-		t.Fatalf("onError = %v", rec.errs)
-	}
+		if strings.Join(got, " ") != "start error" {
+			t.Fatalf("parts = %v", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should invoke onError callback when error is thrown
+	t.Run("should invoke onError callback when error is thrown", func(t *testing.T) {
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		if len(rec.errs) != 1 || !errors.Is(rec.errs[0], testErr) {
+			t.Fatalf("onError = %v", rec.errs)
+		}
+	})
 }
 
 // TS 3032: should call onFinish even when error chunk occurs mid-stream.
@@ -1256,9 +1267,6 @@ func TestR70TSStreamOnEndAfterMidStreamErrorPart(t *testing.T) {
 // TS 4435 and 4480: a provider stream that closes before its finish chunk
 // rejects with the no-finish error, reaches onError and onStepError (with the
 // step's start event), and never onStepEnd.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should reject when provider stream closes before finish chunk
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should call onStepError when provider stream closes before finish chunk
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report a stream that closes before finish chunk to telemetry onError
 func TestR70TSStreamClosesBeforeFinishChunk(t *testing.T) {
 	rec := &r70Recorder{}
 	var startEvent OnStepStartEvent
@@ -1273,39 +1281,55 @@ func TestR70TSStreamClosesBeforeFinishChunk(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = r.ConsumeStream()
-	if r.Err() == nil || r.Err().Error() != r70NoFinish {
-		t.Fatalf("Err() = %v", r.Err())
-	}
-	if len(r.Steps()) != 0 {
-		t.Fatalf("steps = %d", len(r.Steps()))
-	}
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
-	if len(rec.errs) != 1 || rec.errs[0].Error() != r70NoFinish {
-		t.Fatalf("onError = %v", rec.errs)
-	}
-	if len(rec.stepEnds) != 0 {
-		t.Fatalf("onStepEnd called %d times", len(rec.stepEnds))
-	}
-	if len(rec.stepErrors) != 1 || rec.stepErrors[0].Error.Error() != r70NoFinish || !reflect.DeepEqual(rec.stepErrors[0].OnStepStartEvent, startEvent) {
-		t.Fatalf("onStepError = %+v", rec.stepErrors)
-	}
-	// TS 4838: the telemetry onError gets the no-finish error once; no
-	// telemetry onStepEnd or onEnd.
-	if len(rec.telErrs) != 1 || rec.telErrs[0].Error() != r70NoFinish {
-		t.Fatalf("telemetry onError = %v", rec.telErrs)
-	}
-	for _, e := range rec.events {
-		if e == "tel:onStepEnd" || e == "tel:onEnd" || e == "onEnd" {
-			t.Fatalf("events = %q", rec.events)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should reject when provider stream closes before finish chunk
+	t.Run("should reject when provider stream closes before finish chunk", func(t *testing.T) {
+		// Idiom: TS rejects the text/steps/finishReason/totalUsage/output
+		// promises; Go surfaces the same error from Err() and has no steps.
+		if r.Err() == nil || r.Err().Error() != r70NoFinish {
+			t.Fatalf("Err() = %v", r.Err())
 		}
-	}
+		if len(r.Steps()) != 0 {
+			t.Fatalf("steps = %d", len(r.Steps()))
+		}
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		if len(rec.errs) != 1 || rec.errs[0].Error() != r70NoFinish {
+			t.Fatalf("onError = %v", rec.errs)
+		}
+		if len(rec.stepEnds) != 0 {
+			t.Fatalf("onStepEnd called %d times", len(rec.stepEnds))
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should call onStepError when provider stream closes before finish chunk
+	t.Run("should call onStepError when provider stream closes before finish chunk", func(t *testing.T) {
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		if len(rec.stepEnds) != 0 {
+			t.Fatalf("onStepEnd called %d times", len(rec.stepEnds))
+		}
+		if len(rec.stepErrors) != 1 || rec.stepErrors[0].Error.Error() != r70NoFinish || !reflect.DeepEqual(rec.stepErrors[0].OnStepStartEvent, startEvent) {
+			t.Fatalf("onStepError = %+v", rec.stepErrors)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report a stream that closes before finish chunk to telemetry onError
+	t.Run("should report a stream that closes before finish chunk to telemetry onError", func(t *testing.T) {
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		// TS 4838: the telemetry onError gets the no-finish error once; no
+		// telemetry onStepEnd or onEnd.
+		if len(rec.telErrs) != 1 || rec.telErrs[0].Error() != r70NoFinish {
+			t.Fatalf("telemetry onError = %v", rec.telErrs)
+		}
+		for _, e := range rec.events {
+			if e == "tel:onStepEnd" || e == "tel:onEnd" || e == "onEnd" {
+				t.Fatalf("events = %q", rec.events)
+			}
+		}
+	})
 }
 
 // TS 4526 and 4551: a provider call that throws reaches onStepError for step
 // 0 with the error, and the telemetry gets onStepError before onError.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should call onStepError when the provider call throws
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report the step error to telemetry before onError when the provider call throws
 func TestR70TSStreamProviderCallThrowsStepError(t *testing.T) {
 	providerErr := errors.New("provider failure")
 	rec := &r70Recorder{}
@@ -1315,18 +1339,24 @@ func TestR70TSStreamProviderCallThrowsStepError(t *testing.T) {
 	}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if len(rec.stepErrors) != 1 || rec.stepErrors[0].StepNumber != 0 || !errors.Is(rec.stepErrors[0].Error, providerErr) {
-		t.Fatalf("onStepError = %+v", rec.stepErrors)
-	}
-	var tel []string
-	for _, e := range rec.events {
-		if strings.HasPrefix(e, "tel:") {
-			tel = append(tel, e)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should call onStepError when the provider call throws
+	t.Run("should call onStepError when the provider call throws", func(t *testing.T) {
+		if len(rec.stepErrors) != 1 || rec.stepErrors[0].StepNumber != 0 || !errors.Is(rec.stepErrors[0].Error, providerErr) {
+			t.Fatalf("onStepError = %+v", rec.stepErrors)
 		}
-	}
-	if strings.Join(tel, " ") != "tel:onStepError tel:onError" {
-		t.Fatalf("telemetry events = %v", tel)
-	}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report the step error to telemetry before onError when the provider call throws
+	t.Run("should report the step error to telemetry before onError when the provider call throws", func(t *testing.T) {
+		var tel []string
+		for _, e := range rec.events {
+			if strings.HasPrefix(e, "tel:") {
+				tel = append(tel, e)
+			}
+		}
+		if strings.Join(tel, " ") != "tel:onStepError tel:onError" {
+			t.Fatalf("telemetry events = %v", tel)
+		}
+	})
 }
 
 // TS 4580: a provider stream that errors mid-step reaches onStepError, not
