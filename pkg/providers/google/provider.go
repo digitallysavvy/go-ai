@@ -107,6 +107,31 @@ func New(cfg Config) *Provider {
 // LoadAPIKeyError when neither is set. A non-empty x-goog-api-key in
 // Config.Headers already authenticates the request and is kept.
 func (p *Provider) apiKeyHeaders(ctx context.Context) (map[string]string, error) {
+	key, err := p.apiKeyOnly(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// TS combineHeaders({x-goog-api-key}, config headers): a headers function
+	// is resolved per request and wins over the key header.
+	if f := p.config.HeadersFunc; f != nil {
+		h, err := f()
+		if err != nil {
+			return nil, err
+		}
+		key = internalhttp.MergeHeaders(key, h)
+	}
+	if f := p.config.HeadersFuncCtx; f != nil {
+		h, err := f(ctx)
+		if err != nil {
+			return nil, err
+		}
+		key = internalhttp.MergeHeaders(key, h)
+	}
+	return key, nil
+}
+
+// apiKeyOnly is the x-goog-api-key part of apiKeyHeaders.
+func (p *Provider) apiKeyOnly(ctx context.Context) (map[string]string, error) {
 	for k, v := range p.config.Headers {
 		if strings.EqualFold(k, "x-goog-api-key") && v != "" {
 			return nil, nil
