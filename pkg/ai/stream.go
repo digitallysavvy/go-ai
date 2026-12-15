@@ -1387,6 +1387,8 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		givenInstructions := stepSystem
 		var prepared PrepareStepOptions
 		var prepErr error
+		prepareMessages := CloneModelMessages(stepMessages)
+		r.promptDeprecations.adopt(stepMessages, prepareMessages)
 		if f := guard.Call("PrepareStep", func() {
 			prepared = opts.PrepareStep(ctx, PrepareStepOptions{
 				Model:                        stepModel,
@@ -1396,7 +1398,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 				InstructionMessages:          cloneInstructionMessages(stepInstructionMessages),
 				InitialInstructionMessages:   cloneInstructionMessages(instructionMessages),
 				ExperimentalSteeringMessages: append([]types.Message(nil), steeringMessages...),
-				Messages:                     CloneModelMessages(stepMessages),
+				Messages:                     prepareMessages,
 				InitialMessages:              CloneModelMessages(prompt.Messages),
 				ResponseMessages:             CloneModelMessages(responseMessagesWithInitial(initialResponseMessages, nil)),
 				UserContext:                  runtimeContext,
@@ -2604,6 +2606,8 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			givenInstructions := nextSystem
 			var prepared PrepareStepOptions
 			var prepErr error
+			prepareMessages := CloneModelMessages(nextMessages)
+			r.promptDeprecations.adopt(nextMessages, prepareMessages)
 			if f := guard.Call("PrepareStep", func() {
 				prepared = opts.PrepareStep(ctx, PrepareStepOptions{
 					Model:                        nextModel,
@@ -2613,7 +2617,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 					InstructionMessages:          cloneInstructionMessages(nextInstructionMessages),
 					InitialInstructionMessages:   cloneInstructionMessages(r.cbInitialInstructionMessages),
 					ExperimentalSteeringMessages: append([]types.Message(nil), nextSteering...),
-					Messages:                     CloneModelMessages(nextMessages),
+					Messages:                     prepareMessages,
 					InitialMessages:              CloneModelMessages(r.cbInitialMessages),
 					ResponseMessages:             CloneModelMessages(responseMessagesWithInitial(r.initialResponseMessages, allSteps)),
 					UserContext:                  r.cbRuntimeCtx,

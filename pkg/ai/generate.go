@@ -1343,6 +1343,8 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		accumulatedResponseMessages := responseMessagesWithInitial(initialResponseMessages, result.Steps)
 		if opts.PrepareStep != nil {
 			givenInstructions := stepSystem
+			prepareMessages := CloneModelMessages(stepMessages)
+			promptDeprecations.adopt(stepMessages, prepareMessages)
 			prepared := opts.PrepareStep(ctx, PrepareStepOptions{
 				Model:                        stepModel,
 				System:                       stepSystem,
@@ -1350,7 +1352,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				InitialInstructions:          &initialInstructions,
 				InstructionMessages:          cloneInstructionMessages(stepInstructionMessages),
 				InitialInstructionMessages:   cloneInstructionMessages(instructionMessages),
-				Messages:                     CloneModelMessages(stepMessages),
+				Messages:                     prepareMessages,
 				InitialMessages:              CloneModelMessages(initialMessages),
 				ResponseMessages:             CloneModelMessages(accumulatedResponseMessages),
 				UserContext:                  runtimeContext,
@@ -3602,6 +3604,23 @@ func newStepPromptDeprecations(raw, normalized []types.Message) stepPromptDeprec
 		}
 	}
 	return d
+}
+
+// adopt gives the messages cloned from stepMessages (the copy PrepareStep
+// receives and may return) the warnings of the originals, which are found by the
+// identity of the message's content array.
+func (d stepPromptDeprecations) adopt(from, to []types.Message) {
+	if d.initial == nil {
+		return
+	}
+	for i := range from {
+		if i >= len(to) || len(from[i].Content) == 0 || len(to[i].Content) == 0 {
+			continue
+		}
+		if warnings, ok := d.initial[&from[i].Content[0]]; ok {
+			d.initial[&to[i].Content[0]] = warnings
+		}
+	}
 }
 
 // forStep returns the warning batches of messages, one per message with
