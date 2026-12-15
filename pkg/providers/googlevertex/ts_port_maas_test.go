@@ -286,3 +286,20 @@ func TestTSPortMaaSAuthTokenFailureSendsNothing(t *testing.T) {
 		t.Fatalf("err = %v, requests = %d", err, len(tr.reqs))
 	}
 }
+
+// TS: packages/google-vertex/src/maas/google-vertex-maas-provider-node.test.ts :: google-vertex-maas-provider-node > should export default googleVertexMaas instance
+//
+// TS asserts the export is defined and a function; the Go default instance is
+// a non-nil provider named vertex.maas.
+func TestTSPortMaaSNodeDefaultInstance(t *testing.T) {
+	if VertexMaaS == nil || VertexMaaS.Name() != "vertex.maas" {
+		t.Fatalf("VertexMaaS = %v", VertexMaaS)
+	}
+}
+
+// TS: packages/google-vertex/src/maas/edge/google-vertex-maas-provider-edge.test.ts :: google-vertex-maas-provider-edge > should export default googleVertexMaas instance
+func TestTSPortMaaSEdgeDefaultInstance(t *testing.T) {
+	if VertexMaaS == nil || VertexMaaS.Name() != "vertex.maas" {
+		t.Fatalf("VertexMaaS = %v", VertexMaaS)
+	}
+}
