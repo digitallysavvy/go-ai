@@ -752,6 +752,12 @@ func r82streamTwoStepRun(t *testing.T) (*StreamTextResult, OnFinishEvent, []OnSt
 // (finalStep.usage), 15313 (onFinish usage, totalUsage and finalStep), 15335
 // (finishReason) and 15339 (text) of "2 steps: initial, tool-result > value
 // promises".
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.totalUsage should contain total token usage
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.usage should contain total token usage
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.finalStep.usage should contain token usage from final step
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > onFinishResult.usage should sum token usage and finalStep should contain final step usage
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.finishReason should contain finish reason from final step
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.text should contain text from final step
 func TestR82streamTwoStepValuePromises(t *testing.T) {
 	r, end, _ := r82streamTwoStepRun(t)
 	const total = `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26}`
@@ -781,6 +787,7 @@ func TestR82streamTwoStepValuePromises(t *testing.T) {
 // "2 steps: initial, tool-result > value promises": each step's content,
 // finish reasons, model, response id/model/timestamp/headers/messages (the
 // step's own), step numbers, usage and warnings.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.responseMessages should contain response messages from all steps
 func TestR82streamTwoStepSteps(t *testing.T) {
 	r, end, stepEvents := r82streamTwoStepRun(t)
 	steps := r.Steps()

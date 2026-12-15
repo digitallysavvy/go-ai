@@ -335,6 +335,7 @@ const (
 // send correct information: the content of every step with the transformed
 // tool result, the final step's text/reasoning/finish reason, the
 // transformed static tool results, and response messages of all steps.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > callbacks > onFinish should send correct information
 func TestR74StreamTransformedToolResultOnEnd(t *testing.T) {
 	_, end, _, _ := r74streamTransformedRun(t)
 	content := strings.TrimSuffix(r74streamTransformedStep0Content, "]") + `,{"type":"text","text":"Hello, world!"}]`
@@ -370,6 +371,7 @@ func TestR74StreamTransformedToolResultOnEnd(t *testing.T) {
 // TS 17183: ... with transformed tool results > callbacks > onStepFinish
 // should send correct information: step 0 carries the transformed tool
 // result in its content, tool results and response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > callbacks > onStepFinish should send correct information
 func TestR74StreamTransformedToolResultOnStepFinish(t *testing.T) {
 	r, _, events, results := r74streamTransformedRun(t)
 	if len(events) != 2 || len(results) != 2 {

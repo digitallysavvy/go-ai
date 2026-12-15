@@ -688,6 +688,7 @@ func TestR72StreamPipeFiles(t *testing.T) {
 // the recorded tool results, the response messages and the next step's
 // prompt all carry the transformed result, while the tool call keeps its
 // input.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > should have correct ui message stream
 func TestR72StreamTransformedToolResultTwoSteps(t *testing.T) {
 	var mu sync.Mutex
 	var prompts [][]types.Message
@@ -1037,6 +1038,8 @@ func TestR72StreamTransformedProviderMetadata(t *testing.T) {
 // TS 17879 / 17883: options.stopWhen > 2 stop conditions: every condition is
 // called with the recorded steps (not short-circuited), and the run stops
 // after one step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 stop conditions > result.steps should contain a single step
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 stop conditions > stopConditionCalls should be called for each stop condition
 func TestR72StreamTwoStopConditions(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "id-0", ModelID: "mock-model-id", Headers: map[string]string{"call": "1"}}},
