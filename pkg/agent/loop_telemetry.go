@@ -722,6 +722,7 @@ func (s *loopStepTelemetry) modelCallStart(c PrepareCallConfig, model interface 
 		FrequencyPenalty:    c.FrequencyPenalty,
 		StopSequences:       c.StopSequences,
 		Seed:                c.Seed,
+		Reasoning:           c.Reasoning,
 	})
 	s.errCtx = ctx
 	return ctx
