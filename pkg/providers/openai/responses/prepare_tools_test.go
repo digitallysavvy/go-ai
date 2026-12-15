@@ -966,6 +966,7 @@ func mcpToolWithName(name, serverLabel string) types.Tool {
 // the fixed alias "mcp"; requesting "mcp" in allowedTools is genuinely
 // ambiguous between them and is dropped with a warning, leaving only the
 // unambiguous function tool allowed.
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: prepareResponsesTools > allowedTools provider option > tools that cannot be allow-listed > should drop an ambiguous canonical name when several tools share it
 func TestResolveAllowedTools_AmbiguousAliasDroppedWithWarning(t *testing.T) {
 	tools := []types.Tool{
 		{Type: types.ToolTypeFunction, Name: "get_weather"},
@@ -993,6 +994,7 @@ func TestResolveAllowedTools_AmbiguousAliasDroppedWithWarning(t *testing.T) {
 // tools canonicalize to the ambiguous alias "mcp", an allowedTools entry
 // that names one tool's own SDK Name directly ("beta") resolves
 // unambiguously to that tool, with no warnings.
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: prepareResponsesTools > allowedTools provider option > tools that cannot be allow-listed > should still resolve each mcp server by its own tool name
 func TestResolveAllowedTools_EachMcpServerResolvesByOwnName(t *testing.T) {
 	tools := []types.Tool{
 		mcpToolWithName("alpha", "alpha"),
