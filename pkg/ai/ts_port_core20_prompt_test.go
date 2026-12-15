@@ -155,6 +155,9 @@ func core20FileData(fd types.FileData) string {
 		}
 		return fmt.Sprintf("bytes:%v", fd.Data)
 	case types.FileDataTypeURL:
+		if fd.OriginalURL != "" {
+			return "url:" + fd.URL + ",orig=" + fd.OriginalURL
+		}
 		return "url:" + fd.URL
 	case types.FileDataTypeReference:
 		m := map[string]interface{}{}
@@ -261,7 +264,13 @@ func core20Output(o *types.ToolResultOutput) string {
 			if x.Filename != "" {
 				bs += ",fn=" + x.Filename
 			}
-			blocks = append(blocks, bs+",data="+core20FileData(x.FileData)+"}")
+			bs += ",data=" + core20FileData(x.FileData)
+			if po := core20Opt(x.ProviderOptions); po != "" {
+				bs += ",po=" + po
+			}
+			blocks = append(blocks, bs+"}")
+		case types.CustomContentBlock:
+			blocks = append(blocks, "custom{po="+core20Opt(x.ProviderOptions)+"}")
 		default:
 			blocks = append(blocks, fmt.Sprintf("%T:%v", b, b))
 		}
@@ -834,6 +843,155 @@ func TestTSPortCore20DeprecatedToolResultContent(t *testing.T) {
 				if o := core20Output(tr.Output); o != row.wantOut {
 					t.Errorf("output = %q, want %q", o, row.wantOut)
 				}
+			}
+		})
+	}
+}
+
+func TestTSPortCore20ToolMessageMultipartContent(t *testing.T) {
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > should include multipart content
+	t.Run("include multipart content", func(t *testing.T) {
+		core20B64 = true
+		defer func() { core20B64 = false }()
+		blocks := `[{"type":"file-url","url":"https://example.com/image.png","mediaType":"image/png"},` +
+			`{"type":"file-data","data":"dGVzdA==","mediaType":"image/png"},` +
+			`{"type":"file-reference","providerReference":{"test-provider":"fileId"}},` +
+			`{"type":"image-data","data":"dGVzdA==","mediaType":"image/png"},` +
+			`{"type":"image-url","url":"https://example.com/image.png"},` +
+			`{"type":"image-file-reference","providerReference":{"test-provider":"fileId"}},` +
+			`{"type":"custom","providerOptions":{"test-provider":{"key-a":"test-value-1","key-b":"test-value-2"}}}]`
+		got, err := core20Convert(t, core20Opts{
+			messages: []types.Message{
+				core20Assistant(core20Call("toolCallId")),
+				core20ToolMsg(nil, types.ToolResultContent{ToolCallID: "toolCallId", ToolName: "toolName", Output: core20Out(t, `{"type":"content","value":`+blocks+`}`)}),
+			},
+			supported: core20AnyHTTPS,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "tool[result{toolCallId,toolName,out=content:" + strings.Join([]string{
+			"file{mt=image/png,data=url:https://example.com/image.png}",
+			"file{mt=image/png,data=str:dGVzdA==}",
+			"file{mt=application,data=ref:{test-provider:fileId}}",
+			"file{mt=image/png,data=str:dGVzdA==}",
+			"file{mt=image,data=url:https://example.com/image.png}",
+			"file{mt=image,data=ref:{test-provider:fileId}}",
+			"custom{po={test-provider:{key-a:test-value-1,key-b:test-value-2}}}",
+		}, ";") + "}]"
+		r := core20Render(got)
+		if len(r) != 2 || r[1] != want {
+			t.Fatalf("prompt = %q, want tool message %q", r, want)
+		}
+	})
+}
+
+// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: legacy URL downloads in %s results > respects URL support (%s) and preserves file options
+func TestTSPortCore20LegacyURLDownloadsInResults(t *testing.T) {
+	for _, role := range []types.MessageRole{types.RoleTool, types.RoleAssistant} {
+		for _, supported := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s_supported_%v", role, supported), func(t *testing.T) {
+				// TS compares Uint8Array data; Go renders downloaded bytes as
+				// their base64 text.
+				core20B64 = true
+				defer func() { core20B64 = false }()
+				const url = "https://example.com"
+				fetched := 0
+				download := func(_ context.Context, reqs []DownloadRequest) ([]*DownloadResult, error) {
+					out := make([]*DownloadResult, len(reqs))
+					for i, r := range reqs {
+						if !r.IsURLSupportedByModel {
+							fetched++
+							out[i] = &DownloadResult{Data: []byte{37, 80, 68, 70}, MediaType: "application/pdf"}
+						}
+					}
+					return out, nil
+				}
+				result := types.ToolResultContent{ToolCallID: "call", ToolName: "asset", Output: core20Out(t,
+					`{"type":"content","value":[{"type":"file-url","url":"`+url+`","mediaType":"application/pdf","providerOptions":{"test":{"detail":"high"}}}]}`)}
+				var msgs []types.Message
+				if role == types.RoleTool {
+					msgs = []types.Message{core20Assistant(types.ToolCallContent{ToolCallID: "call", ToolName: "asset", Input: "{}"}), core20ToolMsg(nil, result)}
+				} else {
+					msgs = []types.Message{core20Assistant(result), {Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "x"}}}}
+				}
+				var sup map[string][]string
+				if supported {
+					sup = map[string][]string{"application/pdf": {`^https://example\.com/`}}
+				}
+				got, err := core20Convert(t, core20Opts{messages: msgs, supported: sup, download: download})
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantFetched, data := 1, "str:JVBERg==" // base64 of the downloaded %PDF bytes
+				if supported {
+					wantFetched, data = 0, "url:https://example.com/,orig=https://example.com"
+				}
+				if fetched != wantFetched {
+					t.Errorf("fetches = %d, want %d", fetched, wantFetched)
+				}
+				want := string(role) + "[result{call,asset,out=content:file{mt=application/pdf,data=" + data + ",po={test:{detail:high}}}}]"
+				r := core20Render(got)
+				if idx := map[types.MessageRole]int{types.RoleTool: 1, types.RoleAssistant: 0}[role]; r[idx] != want {
+					t.Fatalf("prompt = %q, want %q", r, want)
+				}
+			})
+		}
+	}
+}
+
+// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: normalizes a legacy image data URL like a replacement file part
+func TestTSPortCore20LegacyImageDataURLLikeReplacementFilePart(t *testing.T) {
+	core20B64 = true
+	defer func() { core20B64 = false }()
+	var calls [][]DownloadRequest
+	download := func(_ context.Context, reqs []DownloadRequest) ([]*DownloadResult, error) {
+		calls = append(calls, reqs)
+		return nil, nil
+	}
+	got, err := core20Convert(t, core20Opts{
+		messages: []types.Message{
+			core20Assistant(types.ToolCallContent{ToolCallID: "call", ToolName: "asset", Input: "{}"}),
+			core20ToolMsg(nil, types.ToolResultContent{ToolCallID: "call", ToolName: "asset", Output: core20Out(t, `{"type":"content","value":[{"type":"image-url","url":"data:image/png;base64,iVBORw0KGgo="}]}`)}),
+		},
+		download: download,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || len(calls[0]) != 0 {
+		t.Errorf("download calls = %v, want one call with an empty list", calls)
+	}
+	want := "tool[result{call,asset,out=content:file{mt=image/png,data=str:iVBORw0KGgo=}}]"
+	if r := core20Render(got); len(r) != 2 || r[1] != want {
+		t.Fatalf("prompt = %q, want %q", r, want)
+	}
+}
+
+// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: resolves the concrete media type of downloaded legacy %s tool content
+func TestTSPortCore20ConcreteMediaTypeOfDownloadedLegacyContent(t *testing.T) {
+	const url = "https://example.com/asset"
+	for _, row := range []struct {
+		name, item, downloadedMT, wantMT string
+		data                             []byte
+	}{
+		{"image-url", `{"type":"image-url","url":"` + url + `"}`, "", "image/png", []byte{137, 80, 78, 71, 13, 10, 26, 10}},
+		{"file-url", `{"type":"file-url","url":"` + url + `","mediaType":"application"}`, "application/pdf", "application/pdf", []byte{37, 80, 68, 70}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			got, err := core20Convert(t, core20Opts{
+				messages: []types.Message{
+					core20Assistant(types.ToolCallContent{ToolCallID: "call", ToolName: "asset", Input: "{}"}),
+					core20ToolMsg(nil, types.ToolResultContent{ToolCallID: "call", ToolName: "asset", Output: core20Out(t, `{"type":"content","value":[`+row.item+`]}`)}),
+				},
+				download: core20Download(t, []string{url}, &DownloadResult{Data: row.data, MediaType: row.downloadedMT}),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("tool[result{call,asset,out=content:file{mt=%s,data=bytes:%v}}]", row.wantMT, row.data)
+			if r := core20Render(got); len(r) != 2 || r[1] != want {
+				t.Fatalf("prompt = %q, want %q", r, want)
 			}
 		})
 	}
