@@ -596,3 +596,24 @@ func TestTSPortSpeechTranslationCloseDiagnostics(t *testing.T) {
 		t.Fatalf("err = %v, want %q", err, want)
 	}
 }
+
+// TS: packages/google/src/speech-translation/google-speech-translation-model.test.ts :: doStream > should throw when no API key is available
+//
+// TS builds a model with `headers: () => ({})`. Go loads the key through the
+// provider first (LoadAPIKeyError, TestSpeechTranslationModel_DoStream_RequiresAPIKey);
+// the TS message is reached with headers that carry no usable key, a
+// HeadersFunc that blanks x-goog-api-key.
+func TestTSPortSpeechTranslationNoAPIKey(t *testing.T) {
+	p := New(Config{APIKey: "k",
+		HeadersFunc: func() (map[string]string, error) { return map[string]string{"x-goog-api-key": ""}, nil }})
+	model := NewSpeechTranslationModel(p, "gemini-3.5-live-translate-preview")
+	_, err := model.DoStream(context.Background(), &provider.SpeechTranslationStreamOptions{
+		Audio:            newChanAudioStream([]byte{1, 2, 3}),
+		InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: intPtr(16000)},
+		TargetLanguage:   "es",
+	})
+	want := "Google Generative AI API key is required for streaming translation."
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want it to contain %q", err, want)
+	}
+}

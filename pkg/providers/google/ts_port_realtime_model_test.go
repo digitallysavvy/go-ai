@@ -364,3 +364,20 @@ func TestTSPortRealtimeModelModelSerializeCaptureRate(t *testing.T) {
 	_ = json.Unmarshal(raw, &got)
 	rtWantEqual(t, got, `{"realtimeInput":{"audio":{"data":"base64","mimeType":"audio/pcm;rate=24000"}}}`)
 }
+
+// TS: packages/google/src/realtime/google-realtime-model.test.ts :: GoogleRealtimeModel > doCreateClientSecret > throws on missing API key
+//
+// TS builds a bare model whose `headers: () => ({})` carries no key. Go always
+// loads the key through the provider (a missing key is the LoadAPIKeyError,
+// see TestMissingAPIKeyErrorsAtRequestTime), so the same situation, headers
+// without a usable x-goog-api-key, is a HeadersFunc that blanks the key.
+func TestTSPortRealtimeModelSecretMissingKey(t *testing.T) {
+	cap := &rtStatusTransport{status: 200, body: `{}`}
+	p := New(Config{APIKey: "k", HTTPClient: &http.Client{Transport: cap},
+		HeadersFunc: func() (map[string]string, error) { return map[string]string{"x-goog-api-key": ""}, nil }})
+	model := NewRealtimeModel(p, "gemini-2.0-flash-live-001")
+	_, err := model.DoCreateClientSecret(context.Background(), provider.ClientSecretOptions{})
+	if err == nil || !strings.Contains(err.Error(), "API key is required") {
+		t.Fatalf("err = %v, want it to contain 'API key is required'", err)
+	}
+}
