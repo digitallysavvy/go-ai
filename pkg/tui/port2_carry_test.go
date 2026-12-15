@@ -45,7 +45,7 @@ func TestPort2carryApprovalInputKeepsModelKeyOrder(t *testing.T) {
 
 func TestPort2carryPendingApprovalRequestCarriesRawInput(t *testing.T) {
 	call := types.ToolCall{ID: "c1", ToolName: "shell", Arguments: map[string]interface{}{"b": float64(1), "a": float64(2)}, RawArguments: `{"b":1,"a":2}`}
-	requests := findPendingToolApprovalRequests([]types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{
+	requests, _ := findPendingToolApprovalRequests([]types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{
 		types.ToolApprovalRequestContent{ApprovalID: "ap1", ToolCall: call, ToolCallID: "c1"},
 	}}})
 	if len(requests) != 1 || requests[0].RawInput != `{"b":1,"a":2}` {

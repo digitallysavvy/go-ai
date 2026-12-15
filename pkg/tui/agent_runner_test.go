@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -71,57 +72,6 @@ func TestAgentTUIRunnerForwardsSandboxToAgentStream(t *testing.T) {
 	}
 	if mock.streamCalls[0].ExperimentalSandbox != sandbox {
 		t.Fatalf("sandbox = %#v, want %#v", mock.streamCalls[0].ExperimentalSandbox, sandbox)
-	}
-}
-
-func TestAgentTUIRunnerContinuesWithToolApprovalResponse(t *testing.T) {
-	mock := &runnerMockAgent{}
-	renderer := &runnerMockRenderer{
-		prompts: []string{"run"},
-		renderedMessages: [][]types.Message{
-			{
-				{
-					Role: types.RoleAssistant,
-					Content: []types.ContentPart{
-						types.ToolApprovalRequestContent{
-							ApprovalID: "approval-1",
-							ToolCall: types.ToolCall{
-								ID:        "call-1",
-								ToolName:  "shell",
-								Arguments: map[string]interface{}{"command": "date"},
-							},
-						},
-					},
-				},
-			},
-			{
-				{Role: types.RoleAssistant, Content: []types.ContentPart{types.TextContent{Text: "done"}}},
-			},
-		},
-		approvalResponses: []AgentTUIToolApprovalResponse{{Approved: true}},
-	}
-	runner := NewAgentTUIRunner(AgentTUIRunnerOptions{
-		Agent:    mock,
-		Renderer: renderer,
-	})
-
-	if err := runner.Run(context.Background()); err != nil {
-		t.Fatalf("Run error: %v", err)
-	}
-
-	if len(mock.streamCalls) != 2 {
-		t.Fatalf("stream calls = %d, want 2", len(mock.streamCalls))
-	}
-	second := mock.streamCalls[1].Messages
-	if len(second) < 2 {
-		t.Fatalf("second call messages = %d, want approval response message", len(second))
-	}
-	part, ok := second[1].Content[0].(types.ToolApprovalResponseContent)
-	if !ok {
-		t.Fatalf("approval response part type = %T", second[1].Content[0])
-	}
-	if !part.Approved || part.ApprovalID != "approval-1" {
-		t.Fatalf("approval response = %+v", part)
 	}
 }
 
@@ -267,41 +217,26 @@ func textFromMessages(messages []types.Message) string {
 
 // After an approval the resumed stream returns only the tool message and the
 // new assistant message. The assistant message holding the tool call must stay
-// in the history, or the next request has a tool result without a call.
+// in the history, or the next request has a tool result without a call, and the
+// result joins the tool message that holds the approval response (TS has one
+// tool message per assistant block). A real agent validates every call.
 func TestAgentTUIRunnerKeepsToolCallMessageAfterApproval(t *testing.T) {
-	call := types.ToolCall{ID: "call-1", ToolName: "shell", Arguments: map[string]interface{}{"command": "date"}}
-	mock := &runnerMockAgent{}
-	renderer := &runnerMockRenderer{
-		prompts: []string{"run", "again"},
-		renderedMessages: [][]types.Message{
-			{{Role: types.RoleAssistant, Content: []types.ContentPart{
-				types.ToolApprovalRequestContent{ApprovalID: "approval-1", ToolCallID: "call-1", ToolCall: call},
-			}}},
-			{
-				{Role: types.RoleTool, Content: []types.ContentPart{types.TextContent{Text: "result"}}},
-				{Role: types.RoleAssistant, Content: []types.ContentPart{types.TextContent{Text: "done"}}},
-			},
-		},
-		approvalResponses: []AgentTUIToolApprovalResponse{{Approved: true}},
-	}
-	runner := NewAgentTUIRunner(AgentTUIRunnerOptions{Agent: mock, Renderer: renderer})
-	if err := runner.Run(context.Background()); err != nil {
-		t.Fatalf("Run error: %v", err)
-	}
-	if len(mock.streamCalls) != 3 {
-		t.Fatalf("stream calls = %d, want 3", len(mock.streamCalls))
-	}
-	var roles []types.MessageRole
-	for _, m := range mock.streamCalls[2].Messages {
-		roles = append(roles, m.Role)
-	}
-	want := []types.MessageRole{types.RoleUser, types.RoleAssistant, types.RoleTool, types.RoleAssistant, types.RoleUser}
-	if len(roles) != len(want) {
-		t.Fatalf("roles = %v, want %v", roles, want)
-	}
-	for i := range want {
-		if roles[i] != want[i] {
-			t.Fatalf("roles = %v, want %v", roles, want)
+	var ran []string
+	a := tsToolLoopAgent([]types.Tool{approvalTool("shell", true, &ran)}, func(call, step int) []provider.StreamChunk {
+		if call == 1 {
+			return approvalCalls(approvalCall("call-1", "shell", map[string]interface{}{"command": "date"}))
 		}
+		return tsTextChunks("done")
+	})
+	r := &tsRecorder{prompts: []string{"run", "again"}, approvals: []AgentTUIToolApprovalResponse{{Approved: true}}}
+	tsRunAgent(t, a, r, nil)
+	if len(a.calls) != 3 {
+		t.Fatalf("stream calls = %d, want 3", len(a.calls))
+	}
+	want := []string{
+		"user[text]", "assistant[call(call-1),req(call-1)]", "tool[resp(call-1,approved),result(call-1)]", "assistant[text]", "user[text]",
+	}
+	if got := approvalShape(a.calls[2].Messages); !reflect.DeepEqual(got, want) {
+		t.Fatalf("history of the third call:\n got  %q\n want %q", got, want)
 	}
 }
