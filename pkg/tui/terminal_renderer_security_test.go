@@ -15,14 +15,14 @@ import (
 // in an in-memory buffer and never sent to a real terminal, so running
 // these tests is safe. Mirrors TS terminal-renderer-security.test.ts's
 // `payload`.
-const securityPayload = "\x1b]52;c;dGVzdA==\x07\x1bPtest\x1b\\\x9dtest\x9c\x1b[8m"
+const securityPayload = "\x1b]52;c;dGVzdA==\x07\x1bPtest\x1b\\\u009dtest\u009c\x1b[8m"
 
 // expectSafeTUIOutput mirrors TS's expectSafeOutput: the raw bytes ever
 // written to the terminal must never contain the dangerous sequences, and
 // must contain their escaped form instead.
 func expectSafeTUIOutput(t *testing.T, raw string) {
 	t.Helper()
-	for _, bad := range []string{"\x1b]", "\x1bP", "\x1b[8m", "\x07", "\x9d", "\x9c"} {
+	for _, bad := range []string{"\x1b]", "\x1bP", "\x1b[8m", "\x07", "\u009d", "\u009c"} {
 		if strings.Contains(raw, bad) {
 			t.Fatalf("raw output must not contain %q:\n%s", bad, raw)
 		}
