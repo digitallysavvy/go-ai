@@ -36,14 +36,31 @@ func TestPortToolsTextOutputCaptureEmptyAndExactLimit(t *testing.T) {
 	}
 }
 
-// Counts UTF-16 code units. TS keeps the lone high surrogate of the cut pair
-// ("a\ud83d"); a Go string cannot hold one, so the pair is dropped whole.
+// TS appends 'a😀b\ud800' (maxLength 2) and expects text 'a\ud83d', length 5.
+// Go cannot make two of those claims:
+//   - a Go string cannot hold an unpaired surrogate, so the input is the
+//     nearest expressible one: U+FFFD, which is what a JS string with a lone
+//     surrogate becomes when encoded to UTF-8 (TextEncoder). It is one UTF-16
+//     unit like the lone surrogate, so the TS length 5 IS asserted.
+//   - TS keeps the lone high surrogate of the cut pair ("a\ud83d"); Go cannot
+//     hold half a pair, so the pair is dropped whole and Text() is "a". The
+//     'a\ud83d' assertion is NOT made.
+//
+// The raw WTF-8 bytes of U+D800 (ED A0 80) are also written: Write decodes
+// bytes the way a WHATWG TextDecoder does, so they are three invalid bytes and
+// count as three U+FFFD (length 7, not 5). That is a documented byte-input
+// difference, not the TS case.
 // TS: packages/provider-utils/src/create-text-output-capture.test.ts :: createTextOutputCapture > uses String.length and preserves a surrogate cut at the limit
 func TestPortToolsTextOutputCaptureUsesUTF16Units(t *testing.T) {
 	c, _ := NewTextOutputCapture(2)
-	c.Append("a😀b")
-	if c.Text() != "a" || c.Length() != 4 {
-		t.Fatalf("text=%q length=%d", c.Text(), c.Length())
+	c.Append("a\U0001F600b\uFFFD")
+	if c.Text() != "a" || c.Length() != 5 {
+		t.Fatalf("text=%q length=%d, want %q and 5", c.Text(), c.Length(), "a")
+	}
+	w, _ := NewTextOutputCapture(2)
+	_, _ = w.Write([]byte("a\U0001F600b\xed\xa0\x80"))
+	if w.Text() != "a" || w.Length() != 7 {
+		t.Fatalf("WTF-8: text=%q length=%d, want %q and 7", w.Text(), w.Length(), "a")
 	}
 	// A multi-byte sequence split across writes counts once.
 	d, _ := NewTextOutputCapture(10)
