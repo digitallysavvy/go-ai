@@ -28,10 +28,12 @@ type fakeSnapshot struct {
 }
 
 type fakeCommand struct {
-	id       string
-	stdout   string
-	stderr   string
-	exitCode int
+	id     string
+	stdout string
+	stderr string
+	// stdoutChunks are further stdout log lines, sent after stdout and stderr.
+	stdoutChunks []string
+	exitCode     int
 	// waitCh is closed once the command is considered finished, so a
 	// wait=true GET can block until then. For every command created by this
 	// fake server, it is closed immediately (no real async execution).
@@ -56,9 +58,12 @@ type fakeSandboxState struct {
 
 // CommandScript answers one RunCommand/RunCommandDetached call.
 type CommandScript struct {
-	Stdout   string
-	Stderr   string
-	ExitCode int
+	Stdout string
+	Stderr string
+	// StdoutChunks are further stdout log lines after Stdout and Stderr (a
+	// command that prints much output as many lines).
+	StdoutChunks []string
+	ExitCode     int
 }
 
 type fakeServer struct {
@@ -73,6 +78,13 @@ type fakeServer struct {
 	// answer 410 sandbox_stopped, as the API does; sessionToWire then also
 	// reports the session status "stopped".
 	rejectStopped bool
+	// runWaits records the wait flag of each POST .../cmd (false: detached).
+	runWaits []bool
+	// blockWait holds GET .../cmd/{id}?wait=true until the request ends and
+	// then sends on waitEnded; blockStart does the same for a detached POST
+	// .../cmd and startEnded.
+	blockWait, blockStart bool
+	waitEnded, startEnded chan struct{}
 	// kills counts POST .../cmd/{id}/kill requests.
 	kills int
 
@@ -411,8 +423,14 @@ func (f *fakeServer) handleRunCommand(w http.ResponseWriter, r *http.Request, st
 	}
 	f.mu.Lock()
 	cmdID := "cmd_" + f.id()
-	f.commands[cmdID] = &fakeCommand{id: cmdID, stdout: script.Stdout, stderr: script.Stderr, exitCode: script.ExitCode}
+	f.commands[cmdID] = &fakeCommand{id: cmdID, stdout: script.Stdout, stderr: script.Stderr, stdoutChunks: script.StdoutChunks, exitCode: script.ExitCode}
+	f.runWaits = append(f.runWaits, req.Wait)
 	f.mu.Unlock()
+	if f.blockStart && !req.Wait {
+		<-r.Context().Done()
+		f.startEnded <- struct{}{}
+		return
+	}
 
 	exitCode := script.ExitCode
 	initial := commandWire{ID: cmdID, Name: req.Command, Args: req.Args, CWD: req.CWD, SessionID: state.sessionID}
@@ -469,6 +487,11 @@ func (f *fakeServer) handleCommandSubpath(w http.ResponseWriter, r *http.Request
 			writeAPIError(w, 400, "bad_request", "wait failed")
 			return
 		}
+		if f.blockWait {
+			<-r.Context().Done()
+			f.waitEnded <- struct{}{}
+			return
+		}
 		exitCode := cmd.exitCode
 		writeJSON(w, 200, commandResponse{Command: commandWire{ID: cmd.id, SessionID: state.sessionID, ExitCode: &exitCode}})
 		return
@@ -483,6 +506,9 @@ func (f *fakeServer) handleCommandSubpath(w http.ResponseWriter, r *http.Request
 		}
 		if cmd.stderr != "" {
 			writeNDJSON(w, ndjsonLine{Stream: "stderr", Data: cmd.stderr})
+		}
+		for _, chunk := range cmd.stdoutChunks {
+			writeNDJSON(w, ndjsonLine{Stream: "stdout", Data: chunk})
 		}
 		if flusher != nil {
 			flusher.Flush()
