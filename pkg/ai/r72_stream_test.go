@@ -165,6 +165,7 @@ func TestR72StreamProviderExecutedIsErrorResultIsToolError(t *testing.T) {
 
 // TS 20952: tool execution errors > should add tool-error parts to ui
 // message stream (the error text is masked by the default onError).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution errors > should add tool-error parts to ui message stream
 func TestR72StreamUIToolExecutionError(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "id-0", ModelID: "mock-model-id"}},

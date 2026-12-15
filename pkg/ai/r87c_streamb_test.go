@@ -516,6 +516,7 @@ const r87cstreambToolErrorMessages = `[
 
 // stream-text.test.ts 20704: tool execution errors > should include tool
 // error part in the full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution errors > should include tool error part in the full stream
 func TestR87cstreambToolErrorFullStream(t *testing.T) {
 	_, parts := r87cstreambToolErrorRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[
@@ -539,6 +540,7 @@ func TestR87cstreambToolErrorFullStream(t *testing.T) {
 
 // stream-text.test.ts 20803: tool execution errors > should include the
 // error part in the step stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution errors > should include the error part in the step stream
 func TestR87cstreambToolErrorSteps(t *testing.T) {
 	r, _ := r87cstreambToolErrorRun(t)
 	r87cstreambAssert(t, "steps", r87cstreambSteps(t, r.Steps()), `[{
@@ -559,6 +561,7 @@ func TestR87cstreambToolErrorSteps(t *testing.T) {
 
 // stream-text.test.ts 20916: tool execution errors > should include error
 // result in response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution errors > should include error result in response messages
 func TestR87cstreambToolErrorResponseMessages(t *testing.T) {
 	r, _ := r87cstreambToolErrorRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), r87cstreambToolErrorMessages)
