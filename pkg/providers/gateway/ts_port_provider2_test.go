@@ -46,6 +46,9 @@ func tsgwKindReq(t *testing.T, kind string, cfg Config, ctx context.Context) (*h
 	case "reranking":
 		m, _ := p.RerankingModel("cohere/rerank-v3.5")
 		_, _ = m.DoRerank(ctx, &provider.RerankOptions{Documents: []string{"a"}, Query: "q"})
+	case "embedding":
+		m, _ := p.EmbeddingModel("openai/text-embedding-3-small")
+		_, _ = m.DoEmbed(ctx, "Hello world", &provider.EmbedModelOptions{})
 	case "language":
 		m, _ := p.LanguageModel("test-model")
 		_, _ = m.DoGenerate(ctx, &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})

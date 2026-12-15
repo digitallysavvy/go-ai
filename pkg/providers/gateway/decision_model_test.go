@@ -186,6 +186,7 @@ func TestGatewayDecisionModel_DoDecide_MapsFullResponse(t *testing.T) {
 	}
 }
 
+// TS: packages/gateway/src/gateway-decision-model.test.ts :: GatewayDecisionModel > should report all question types as supported
 func TestGatewayDecisionModel_SupportedQuestionTypes(t *testing.T) {
 	p, err := New(Config{APIKey: "test-key"})
 	if err != nil {
@@ -196,8 +197,8 @@ func TestGatewayDecisionModel_SupportedQuestionTypes(t *testing.T) {
 		t.Fatalf("DecisionModel error = %v", err)
 	}
 	types := model.SupportedQuestionTypes()
-	if len(types) != 3 {
-		t.Fatalf("SupportedQuestionTypes() = %v, want 3 entries", types)
+	if len(types) != 3 || types[0] != "choice" || types[1] != "score" || types[2] != "boolean" {
+		t.Fatalf("SupportedQuestionTypes() = %v, want [choice score boolean] in that order", types)
 	}
 	if model.SpecificationVersion() != "v4" {
 		t.Fatalf("SpecificationVersion() = %q, want v4", model.SpecificationVersion())
@@ -331,6 +332,7 @@ func TestGatewayDecisionModel_DoDecide_PassesConditionalModelFallbacks(t *testin
 
 // TS: gateway-decision-model.test.ts "should reject invalid conditional
 // model fallbacks" — the request must never reach the server.
+// TS: packages/gateway/src/gateway-decision-model.test.ts :: GatewayDecisionModel > doDecide > should reject invalid conditional model fallbacks
 func TestGatewayDecisionModel_DoDecide_RejectsInvalidConditionalModelFallbacks(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -526,6 +528,7 @@ func TestGatewayDecisionModel_DoDecide_SendsBase64FileStringsUnchanged(t *testin
 }
 
 // TS: "rejects URL file data before sending a Gateway request"
+// TS: packages/gateway/src/gateway-decision-model.test.ts :: GatewayDecisionModel > rejects URL file data before sending a Gateway request
 func TestGatewayDecisionModel_DoDecide_RejectsURLFileData(t *testing.T) {
 	body, err := decodeGatewayStateParts(t, []provider.DecisionStatePart{
 		provider.DecisionFilePart(types.FileContent{MediaType: "image/png", FileData: types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/a.png"}}),
