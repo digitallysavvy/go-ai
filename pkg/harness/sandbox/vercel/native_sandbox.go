@@ -194,17 +194,31 @@ func (s *Sandbox) CWD() string {
 }
 
 // Persistent reports whether the sandbox persists state.
-func (s *Sandbox) Persistent() bool { return s.persistent }
+func (s *Sandbox) Persistent() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.persistent
+}
 
 // CurrentSnapshotID is the sandbox's current snapshot ID, if any.
-func (s *Sandbox) CurrentSnapshotID() string { return s.currentSnapshotID }
+func (s *Sandbox) CurrentSnapshotID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.currentSnapshotID
+}
 
 // Routes are the port -> subdomain mappings currently exposed.
-func (s *Sandbox) Routes() []sandboxRouteWire { return s.routes }
+func (s *Sandbox) Routes() []sandboxRouteWire {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.routes
+}
 
 // Ports returns the exposed port numbers (TS `Sandbox.routes.map(r =>
 // r.port)`).
 func (s *Sandbox) Ports() []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	ports := make([]int, len(s.routes))
 	for i, r := range s.routes {
 		ports[i] = r.Port
@@ -214,6 +228,8 @@ func (s *Sandbox) Ports() []int {
 
 // Domain resolves the public domain for port p (TS `Sandbox.domain`).
 func (s *Sandbox) Domain(port int) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, r := range s.routes {
 		if r.Port == port {
 			return "https://" + r.Subdomain + ".vercel.run", nil
@@ -303,11 +319,13 @@ func (s *Sandbox) Update(ctx context.Context, params UpdateParams) error {
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
 	s.persistent = resp.Sandbox.Persistent
 	s.currentSnapshotID = resp.Sandbox.CurrentSnapshotID
 	if params.Ports != nil && resp.Routes != nil {
 		s.routes = resp.Routes
 	}
+	s.mu.Unlock()
 	return nil
 }
 
@@ -357,12 +375,12 @@ func (s *Sandbox) Stop(ctx context.Context) (snapshotID string, err error) {
 	}
 	s.mu.Lock()
 	s.sessionStatus = resp.Session.Status
+	if resp.Sandbox != nil {
+		s.currentSnapshotID = resp.Sandbox.CurrentSnapshotID
+	}
 	s.mu.Unlock()
 	if resp.Snapshot != nil {
 		snapshotID = resp.Snapshot.ID
-	}
-	if resp.Sandbox != nil {
-		s.currentSnapshotID = resp.Sandbox.CurrentSnapshotID
 	}
 	return snapshotID, nil
 }
