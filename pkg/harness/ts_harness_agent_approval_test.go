@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"reflect"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -229,5 +230,147 @@ func TestTSHarnessAgentContinuesRestoredParallelApprovalBatchWithMixedUIDecision
 	}
 	if session.HasUnfinishedTurn() {
 		t.Fatal("session still has an unfinished turn")
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > retains an unechoed host result across repeated approval pauses and session resume
+func TestTSHarnessAgentRetainsUnechoedHostResultAcrossRepeatedApprovalPausesAndSessionResume(t *testing.T) {
+	tickets := []interface{}{map[string]interface{}{"id": "AI-23503"}}
+	var executed atomic.Int32
+	var continuations atomic.Int32
+	var holds []chan struct{}
+	var holdMu sync.Mutex
+	t.Cleanup(func() {
+		holdMu.Lock()
+		defer holdMu.Unlock()
+		for _, h := range holds {
+			close(h)
+		}
+	})
+	hostCall := func() *ToolCallPart {
+		f := false
+		return &ToolCallPart{ToolCallID: "host-1", ToolName: "listProjectTickets", Input: `{}`, ProviderExecuted: f}
+	}
+	bash := func(id, cmd string) *ToolCallPart {
+		return &ToolCallPart{ToolCallID: id, ToolName: "bash", NativeName: "Bash", Input: cmd, ProviderExecuted: true}
+	}
+	mock := newMockHarness(mockHarnessOptions{
+		builtinTools:     map[string]BuiltinTool{"bash": {Tool: r85carryBashTool(), NativeName: "Bash"}},
+		supportsApproval: true,
+		// TS promptDone applies to the prompt turn only; continuations resolve at once.
+		promptDone: func() <-chan struct{} {
+			holdMu.Lock()
+			defer holdMu.Unlock()
+			if len(holds) > 0 {
+				return nil
+			}
+			h := make(chan struct{})
+			holds = append(holds, h)
+			return h
+		},
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&StreamStartPart{ModelID: "claude-code-sequence"}, bash("bash-1", `{"command":"pwd"}`), hostCall(),
+				&ToolApprovalRequestPart{ApprovalID: "bash-1", ToolCallID: "bash-1"}, hostInputBoundary(0)}
+		},
+		continueScript: func(func(string, interface{})) []StreamPart {
+			if continuations.Add(1) == 1 {
+				return []StreamPart{hostCall(), bash("bash-2", `{"command":"git status"}`),
+					&ToolApprovalRequestPart{ApprovalID: "bash-2", ToolCallID: "bash-2"}, hostInputBoundary(0)}
+			}
+			result := &ToolResultPart{ToolCallID: "host-1", ToolName: "listProjectTickets", Result: tickets}
+			return append([]StreamPart{hostCall(), result, result, hostCall()}, tsHAFinishToolCalls()...)
+		},
+	})
+	list := types.Tool{Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{}},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			executed.Add(1)
+			return tickets, nil
+		}}
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, PermissionMode: "allow-reads",
+		UserTools:    map[string]types.Tool{"listProjectTickets": list},
+		ToolApproval: ToolApprovalConfiguration{"listProjectTickets": ai.ToolApprovalStatusApproved}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	sb := testSandbox()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: sb})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session, Prompt: "Run Bash and list the project tickets in the same response."}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.ConsumeStream(); err != nil {
+		t.Fatal(err)
+	}
+	if !session.HasUnfinishedTurn() || executed.Load() != 1 || len(mock.toolResults) != 1 || mock.toolResults[0].ToolCallID != "host-1" || !reflect.DeepEqual(mock.toolResults[0].Output, tickets) {
+		t.Fatalf("unfinished=%v executed=%d toolResults=%+v", session.HasUnfinishedTurn(), executed.Load(), mock.toolResults)
+	}
+	steps := first.Steps()
+	if len(steps) == 0 || !reflect.DeepEqual(contentTypes(steps[0]), []string{"tool-call", "tool-call", "tool-approval-request", "tool-result"}) {
+		t.Fatalf("first step content = %v", steps)
+	}
+	continued, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session,
+		Messages: append(first.ResponseMessages(), tsHAApprovalMessage("bash-1", true, ""))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := continued.ConsumeStream(); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(mock.toolApprovals, []recordedApproval{{ApprovalID: "bash-1", Approved: true}}) {
+		t.Fatalf("toolApprovals = %+v", mock.toolApprovals)
+	}
+	if executed.Load() != 1 || !session.HasUnfinishedTurn() || len(mock.toolResults) != 2 ||
+		!reflect.DeepEqual(mock.toolResults[0], mock.toolResults[1]) || mock.toolResults[1].ToolCallID != "host-1" {
+		t.Fatalf("executed=%d unfinished=%v toolResults=%+v", executed.Load(), session.HasUnfinishedTurn(), mock.toolResults)
+	}
+	for _, s := range continued.Steps() {
+		if len(s.ToolResults) != 0 {
+			t.Fatalf("continued step carries tool results: %+v", s.ToolResults)
+		}
+	}
+	resumeFrom, err := session.Detach(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prs []PendingToolResult
+	if resumeFrom.ContinueFrom != nil {
+		prs = resumeFrom.ContinueFrom.PendingToolResults
+	}
+	if len(prs) != 1 || prs[0].ToolCallID != "host-1" || prs[0].ToolName != "listProjectTickets" || prs[0].Input != "{}" ||
+		prs[0].CompletedResult == nil || !reflect.DeepEqual(prs[0].CompletedResult.Output, tickets) {
+		t.Fatalf("pendingToolResults = %+v", prs)
+	}
+	session, err = a.CreateSession(ctx, CreateSessionOptions{SandboxSession: sb, ResumeFrom: tsHARoundTrip(t, resumeFrom)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(ctx) }()
+	completed, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session,
+		Messages: append(continued.ResponseMessages(), tsHAApprovalMessage("bash-2", true, ""))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostParts := 0
+	for {
+		c, err := completed.FullStream().Next()
+		if err != nil {
+			break
+		}
+		if (c.ToolCall != nil && c.ToolCall.ID == "host-1") || (c.ToolResult != nil && c.ToolResult.ToolCallID == "host-1") {
+			hostParts++
+		}
+	}
+	if executed.Load() != 1 || len(mock.toolResults) != 3 || !reflect.DeepEqual(mock.toolResults[2], mock.toolResults[0]) {
+		t.Fatalf("executed=%d toolResults=%+v", executed.Load(), mock.toolResults)
+	}
+	if !reflect.DeepEqual(mock.toolApprovals, []recordedApproval{{ApprovalID: "bash-1", Approved: true}, {ApprovalID: "bash-2", Approved: true}}) {
+		t.Fatalf("toolApprovals = %+v", mock.toolApprovals)
+	}
+	if session.HasUnfinishedTurn() || hostParts != 0 || completed.FinishReason() != types.FinishReasonToolCalls {
+		t.Fatalf("unfinished=%v hostParts=%d finishReason=%v", session.HasUnfinishedTurn(), hostParts, completed.FinishReason())
 	}
 }
