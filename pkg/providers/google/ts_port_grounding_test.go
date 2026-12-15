@@ -3,8 +3,11 @@ package google
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -287,17 +290,18 @@ func TestTSPortUrlContextValidatesEmptyObjectWithoutUrlmetadataKey(t *testing.T)
 	}
 }
 
-// Async headers handling (google-language-model.test.ts). Go has no async or
-// Promise-valued header config: Config.Headers is a static map, so the TS
-// `async () => ({...})` becomes the same map. The TS inline snapshot lists the
-// complete header set sent by the test server; a Go request also carries
-// user-agent and x-goog-api-key, so the assertions here are on the listed
-// headers and their values (the exact-set comparison is not made).
+// Async headers handling (google-language-model.test.ts). TS `headers` may be
+// an (async) function resolved per request; Go takes Config.HeadersFuncCtx
+// (the shape openai and the internal client use). The TS inline snapshot lists
+// the complete header set the test server saw for a bare model config. A Go
+// model is built through the provider, which always adds user-agent and
+// x-goog-api-key (the TS provider adds them too, the TS test skips it), so the
+// exact-set assertion is made on the request headers minus those two.
 
-func tsHeadersGenerate(t *testing.T, cfgHeaders map[string]string, reqHeaders map[string]string) http.Header {
+func tsHeadersGenerate(t *testing.T, fn func(ctx context.Context) (map[string]string, error), reqHeaders map[string]string) http.Header {
 	t.Helper()
 	c := &providerCapture{body: `{"candidates":[{"content":{"parts":[{"text":""}],"role":"model"},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":2,"totalTokenCount":3}}`}
-	p := New(Config{APIKey: "test-api-key", Headers: cfgHeaders, HTTPClient: &http.Client{Transport: c}})
+	p := New(Config{APIKey: "test-api-key", HeadersFuncCtx: fn, HTTPClient: &http.Client{Transport: c}})
 	m, _ := p.LanguageModel("gemini-pro")
 	if _, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "Hello"}, Headers: reqHeaders}); err != nil {
 		t.Fatal(err)
@@ -305,30 +309,78 @@ func tsHeadersGenerate(t *testing.T, cfgHeaders map[string]string, reqHeaders ma
 	return c.first(t).Header
 }
 
-func tsWantHeaders(t *testing.T, got http.Header, want map[string]string) {
+// tsWantExactHeaders compares the whole set sent (lower-cased names), after
+// removing the two headers the Go provider layer adds.
+func tsWantExactHeaders(t *testing.T, got http.Header, want map[string]string) {
 	t.Helper()
-	for k, v := range want {
-		if g := got.Get(k); g != v {
-			t.Fatalf("header %s = %q, want %q (all: %v)", k, g, v, got)
+	have := map[string]string{}
+	for k := range got {
+		lk := strings.ToLower(k)
+		if lk == "user-agent" || lk == "x-goog-api-key" {
+			continue
 		}
+		have[lk] = got.Get(k)
+	}
+	if !reflect.DeepEqual(have, want) {
+		t.Fatalf("headers = %v, want %v", have, want)
 	}
 }
 
 // TS: packages/google/src/google-language-model.test.ts :: doGenerate > async headers handling > merges async config headers with sync request headers
 func TestTSPortAsyncHeadersMerge(t *testing.T) {
-	h := tsHeadersGenerate(t, map[string]string{"X-Async-Config": "async-config-value", "X-Common": "config-value"},
-		map[string]string{"X-Sync-Request": "sync-request-value", "X-Common": "request-value"})
-	tsWantHeaders(t, h, map[string]string{"content-type": "application/json", "x-async-config": "async-config-value", "x-common": "request-value", "x-sync-request": "sync-request-value"})
+	h := tsHeadersGenerate(t, func(context.Context) (map[string]string, error) {
+		return map[string]string{"X-Async-Config": "async-config-value", "X-Common": "config-value"}, nil
+	}, map[string]string{"X-Sync-Request": "sync-request-value", "X-Common": "request-value"})
+	tsWantExactHeaders(t, h, map[string]string{"content-type": "application/json", "x-async-config": "async-config-value", "x-common": "request-value", "x-sync-request": "sync-request-value"})
 }
 
 // TS: packages/google/src/google-language-model.test.ts :: doGenerate > async headers handling > handles Promise-based headers
 func TestTSPortAsyncHeadersPromise(t *testing.T) {
-	h := tsHeadersGenerate(t, map[string]string{"X-Promise-Header": "promise-value"}, nil)
-	tsWantHeaders(t, h, map[string]string{"content-type": "application/json", "x-promise-header": "promise-value"})
+	h := tsHeadersGenerate(t, func(context.Context) (map[string]string, error) {
+		return map[string]string{"X-Promise-Header": "promise-value"}, nil
+	}, nil)
+	tsWantExactHeaders(t, h, map[string]string{"content-type": "application/json", "x-promise-header": "promise-value"})
 }
 
 // TS: packages/google/src/google-language-model.test.ts :: doGenerate > async headers handling > handles async function headers from config
 func TestTSPortAsyncHeadersFunction(t *testing.T) {
-	h := tsHeadersGenerate(t, map[string]string{"X-Async-Header": "async-value"}, nil)
-	tsWantHeaders(t, h, map[string]string{"content-type": "application/json", "x-async-header": "async-value"})
+	h := tsHeadersGenerate(t, func(context.Context) (map[string]string, error) {
+		return map[string]string{"X-Async-Header": "async-value"}, nil
+	}, nil)
+	tsWantExactHeaders(t, h, map[string]string{"content-type": "application/json", "x-async-header": "async-value"})
+}
+
+func (c *providerCapture) lastReq() *http.Request {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reqs[len(c.reqs)-1]
+}
+
+func TestHeadersFuncPerRequestAndError(t *testing.T) {
+	c := &providerCapture{body: `{"candidates":[{"content":{"parts":[{"text":"x"}],"role":"model"},"finishReason":"STOP"}]}`}
+	n := 0
+	p := New(Config{APIKey: "k", HTTPClient: &http.Client{Transport: c},
+		HeadersFunc: func() (map[string]string, error) { return map[string]string{"X-Plain": "p"}, nil },
+		HeadersFuncCtx: func(context.Context) (map[string]string, error) {
+			n++
+			if n == 3 {
+				return nil, errors.New("boom")
+			}
+			return map[string]string{"X-N": fmt.Sprint(n)}, nil
+		}})
+	m, _ := p.LanguageModel("gemini-pro")
+	for i := 1; i <= 2; i++ {
+		if _, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "Hi"}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.lastReq().Header.Get("X-N"); got != fmt.Sprint(i) {
+			t.Fatalf("call %d: X-N = %q (resolved per request)", i, got)
+		}
+		if c.lastReq().Header.Get("X-Plain") != "p" {
+			t.Fatal("HeadersFunc not applied")
+		}
+	}
+	if _, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "Hi"}}); err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("resolver error must fail the request, got %v", err)
+	}
 }
