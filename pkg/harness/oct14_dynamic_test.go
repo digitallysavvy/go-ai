@@ -62,6 +62,7 @@ func TestRunPrompt_DynamicCallWithFilteredBuiltinNameSkipsBuiltinSchema(t *testi
 	}
 }
 
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt dynamic calls with filtered builtin names > continues validating a tool with an active builtin schema
 // An enabled (active) builtin keeps its schema validation.
 func TestRunPrompt_DynamicCallWithActiveBuiltinStillValidated(t *testing.T) {
 	builtins := map[string]types.Tool{"read": builtinReadTool()}
@@ -72,6 +73,7 @@ func TestRunPrompt_DynamicCallWithActiveBuiltinStillValidated(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt dynamic calls with filtered builtin names > keeps an active host tool schema when its name matches a filtered builtin
 // An active host tool owning the same name keeps its schema.
 func TestRunPrompt_DynamicCallWithActiveHostToolKeepsSchema(t *testing.T) {
 	hostRead := types.Tool{Name: "read", Parameters: map[string]interface{}{
