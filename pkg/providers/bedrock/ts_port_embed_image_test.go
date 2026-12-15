@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // Ports of cases of amazon-bedrock-embedding-model.test.ts and
@@ -129,5 +130,58 @@ func TestTSPortImageRejectsURLImages(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "URL-based images are not supported for Amazon Bedrock image editing.") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// TS: packages/amazon-bedrock/src/amazon-bedrock-provider.test.ts :: AmazonBedrockProvider > provider methods > should pass chat model settings to the model
+func TestTSPortProviderChatModelSettings(t *testing.T) {
+	// TS asserts the AmazonBedrockChatLanguageModel constructor received
+	// {modelFamily: 'anthropic'} (a vi.mock call). The observable in Go is the request
+	// the model builds for an application inference profile ARN (no model id hint):
+	// with the Anthropic family declared, structured output uses the native
+	// output_config.format and no JSON tool.
+	arn := "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/qibm5eutlkcy"
+	f := &tsStreamFake{header: http.Header{"Content-Type": {"application/json"}}, body: []byte(tsConverseJSON)}
+	m, err := tsProviderWith(t, f).LanguageModelWithOptions(arn, &ModelOptions{ModelFamily: "anthropic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = m.DoGenerate(context.Background(), &provider.GenerateOptions{
+		Prompt: types.Prompt{Text: "Hello"},
+		ResponseFormat: &provider.ResponseFormat{Type: "json", Schema: map[string]interface{}{
+			"type": "object", "properties": map[string]interface{}{"name": map[string]interface{}{"type": "string"}}, "required": []interface{}{"name"}}},
+		ProviderOptions: map[string]interface{}{"amazonBedrock": map[string]interface{}{"structuredOutputMode": "outputFormat"}},
+	})
+	var body map[string]interface{}
+	if err := json.Unmarshal(f.reqBody, &body); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := body["toolConfig"]; ok {
+		t.Fatalf("toolConfig present: %s", f.reqBody)
+	}
+	format := tsMap(t, body, "additionalModelRequestFields", "output_config", "format")
+	if format["type"] != "json_schema" {
+		t.Fatalf("request body = %s", f.reqBody)
+	}
+}
+
+// TS: packages/amazon-bedrock/src/amazon-bedrock-provider.test.ts :: AmazonBedrockProvider > provider methods > should pass embedding model settings to the model
+func TestTSPortProviderEmbeddingModelSettings(t *testing.T) {
+	// TS asserts the embedding model constructor received {modelFamily: 'cohere'}. A
+	// Cohere request body ({input_type, texts}) for an ARN without a family hint shows
+	// the setting reached the model; the Titan shape would be {inputText}.
+	arn := "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/qibm5eutlkcy"
+	f := &tsStreamFake{header: http.Header{"Content-Type": {"application/json"}}, body: []byte(`{"embeddings":{"float":[[0.1]]}}`)}
+	m, err := tsProviderWith(t, f).EmbeddingModelWithOptions(arn, &EmbeddingOptions{ModelFamily: "cohere"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = m.DoEmbed(context.Background(), "hi", nil)
+	var body map[string]interface{}
+	if err := json.Unmarshal(f.reqBody, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["input_type"] != "search_query" || body["inputText"] != nil {
+		t.Fatalf("body = %s", f.reqBody)
 	}
 }
