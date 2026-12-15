@@ -645,6 +645,20 @@ func (p *Provider) TranscriptionModel(modelID string) (provider.TranscriptionMod
 	return NewTranscriptionModel(p, modelID), nil
 }
 
+// Speech returns a speech synthesis model by ID.
+//
+// It mirrors the TypeScript SDK speech alias for speechModel.
+func (p *Provider) Speech(modelID string) (provider.SpeechModel, error) {
+	return p.SpeechModel(modelID)
+}
+
+// Transcription returns a speech-to-text model by ID.
+//
+// It mirrors the TypeScript SDK transcription alias for transcriptionModel.
+func (p *Provider) Transcription(modelID string) (provider.TranscriptionModel, error) {
+	return p.TranscriptionModel(modelID)
+}
+
 // RerankingModel returns a reranking model by ID
 func (p *Provider) RerankingModel(modelID string) (provider.RerankingModel, error) {
 	if modelID == "" {
