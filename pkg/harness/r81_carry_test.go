@@ -42,6 +42,7 @@ func r81carryDecisions(c []types.ToolApprovalResponseContent) []r81carryDecision
 	return out
 }
 
+// TS: packages/harness/src/agent/harness-agent-tool-approval-continuation.test.ts :: collectHarnessAgentToolApprovalContinuations > preserves mixed decisions from UI messages (providerExecuted: %s)
 func TestR81carryApprovalContinuationsMixedDecisions(t *testing.T) {
 	for _, providerExecuted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("providerExecuted=%v", providerExecuted), func(t *testing.T) {
@@ -61,6 +62,7 @@ func TestR81carryApprovalContinuationsMixedDecisions(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/harness-agent-tool-approval-continuation.test.ts :: collectHarnessAgentToolApprovalContinuations > preserves a denial when every approval is denied
 func TestR81carryApprovalContinuationsEveryApprovalDenied(t *testing.T) {
 	messages := r81carryModelMessages(t, `[{"id":"m1","role":"assistant","parts":[
 		{"type":"tool-weather","toolCallId":"call-1","state":"approval-responded","input":{"city":"Paris"},"approval":{"id":"approval-1","approved":false}}
@@ -74,6 +76,7 @@ func TestR81carryApprovalContinuationsEveryApprovalDenied(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/harness-agent-tool-approval-continuation.test.ts :: collectHarnessAgentToolApprovalContinuations > ignores approvals with completed tool results
 func TestR81carryApprovalContinuationsIgnoreCompletedResults(t *testing.T) {
 	messages := r81carryModelMessages(t, `[{"id":"m1","role":"assistant","parts":[
 		{"type":"tool-weather","toolCallId":"call-1","state":"output-available","input":{"city":"Paris"},"output":{"celsius":12},"approval":{"id":"approval-1","approved":true}},
@@ -88,6 +91,7 @@ func TestR81carryApprovalContinuationsIgnoreCompletedResults(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/harness-agent-tool-result-continuation.test.ts :: collectHarnessAgentToolResultContinuations > collects results only from the trailing tool message
 func TestR81carryResultContinuationsTrailingToolMessageOnly(t *testing.T) {
 	messages := []types.Message{
 		{Role: types.RoleTool, Content: []types.ContentPart{
