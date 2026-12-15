@@ -20,7 +20,10 @@ func TestTSPortCore14_MergeCallbacks(t *testing.T) {
 	t.Run("should ignore rejected callbacks", func(t *testing.T) {
 		var calls []string
 		merged := mergeListener(
-			func(_ context.Context, e event) { calls = append(calls, "first before reject: "+e.Value); panic(errors.New("callback error")) },
+			func(_ context.Context, e event) {
+				calls = append(calls, "first before reject: "+e.Value)
+				panic(errors.New("callback error"))
+			},
 			func(_ context.Context, e event) { calls = append(calls, "second: "+e.Value) },
 		)
 		assert.NotPanics(t, func() { merged(ctx, event{"hello"}) })
