@@ -140,6 +140,7 @@ func newMockHarness(t *testing.T, s Settings) (*libfxHarness, *mockRuntime) {
 		t.Fatal(err)
 	}
 	lh := h.(*libfxHarness)
+	lh.homeDir = t.TempDir() // never read the real ~/.fx/settings.json
 	m := &mockRuntime{}
 	lh.newEngine = m.factory
 	return lh, m
