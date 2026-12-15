@@ -167,6 +167,7 @@ func TestSpeechTranslationModel_DoStream_StreamsTranslationEndToEnd(t *testing.T
 
 // TestSpeechTranslationModel_DoStream_AccumulatesDeltasUntilSessionCloses
 // mirrors TS "should accumulate transcript deltas until the session closes".
+// TS: packages/openai/src/speech-translation/openai-speech-translation-model.test.ts :: doStream > should accumulate transcript deltas until the session closes
 func TestSpeechTranslationModel_DoStream_AccumulatesDeltasUntilSessionCloses(t *testing.T) {
 	server := newRealtimeTranscriptionTestServer(t)
 	defer server.close()
