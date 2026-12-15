@@ -2416,9 +2416,12 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 							r.mu.Lock()
 							r.partialOutput = partial
 							r.mu.Unlock()
-							if outputTracker.parsedText {
+							switch {
+							case outputTracker.parsedText:
 								r.partials.addParsed(r.partialSpec, outputTracker.text)
-							} else {
+							case outputTracker.viaArray && outputTracker.arrayParser != nil:
+								r.partials.addArray(outputTracker.arrayParser, outputTracker.arrayParser.elements)
+							default:
 								r.partials.add(partial)
 							}
 						}

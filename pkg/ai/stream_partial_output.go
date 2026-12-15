@@ -31,6 +31,7 @@ type partialOutputTracker struct {
 	// parsedText is set by observe when the publication it reported was
 	// parsed from text (not taken from arrayParser).
 	parsedText       bool
+	viaArray         bool // the publication was a snapshot of arrayParser
 	arrayParser      *arrayOutputStreamParser
 	arrayChecked     bool
 	lastArrayPartial any
@@ -40,7 +41,7 @@ func (t *partialOutputTracker) reset() { *t = partialOutputTracker{} }
 
 // observe folds one chunk in and reports a partial to publish, if any.
 func (t *partialOutputTracker) observe(ctx context.Context, spec outputProcessor, c provider.StreamChunk) (partial any, publish bool, err error) {
-	t.parsedText = false
+	t.parsedText, t.viaArray = false, false
 	switch c.Type {
 	case provider.ChunkTypeStartStep:
 		t.reset()
@@ -76,6 +77,7 @@ func (t *partialOutputTracker) observe(ctx context.Context, spec outputProcessor
 		if !fallback {
 			if publish {
 				t.lastArrayPartial = partial
+				t.viaArray = true
 			}
 			return partial, publish, nil
 		}
@@ -202,24 +204,49 @@ func (p *arrayOutputStreamParser) feed(ctx context.Context, textDelta string) (p
 // reset at step and stream retry boundaries, which the public stream does not
 // mark. Readers replay it from the start and block for values not published
 // yet; close ends it with the run's error.
+//
+// Storage is compact: a publication parsed from text keeps no value, only the
+// text it was parsed from (shared with the previous publication of the same
+// growing text), and is parsed again when read. A built-in array publication
+// keeps a count into one append-only element list. So the log is linear in the
+// text and element count, not in their product. For that reason partial
+// parsers (partialOutputProcessor.parsePartialOutput, and the element and
+// schema validators it calls) must be pure functions of the text: a parser with
+// state or side effects would give a reader another value than the one the
+// stream published, and a parser that fails on a re-read ends the reader with
+// that error. Only this package's outputs can be used (outputProcessor has
+// unexported methods) and they are pure.
+//
+// A single-consumer log (consume) is for StreamTextLowMemory: the one reader
+// drops each entry as it reads it, and disable stops (and clears) the log when
+// another accessor claims the stream instead.
 type partialLog struct {
 	mu      sync.Mutex
 	cond    *sync.Cond
 	entries []partialEntry
+	base    int // index of entries[0] (consume mode drops read entries)
 	// chains holds the texts the lazily stored partials were parsed from: a
 	// publication that extends the previous text appends only its new bytes,
 	// so n publications of one growing text cost O(text), not O(n * text).
 	chains [][]byte
-	spec   outputProcessor
-	done   bool
-	err    error
+	// arrays holds, per array parser, its element list (append only: the
+	// snapshot of a publication is the first n elements).
+	arrays     []reflect.Value
+	arrayOwner *arrayOutputStreamParser
+	spec       outputProcessor
+	consume    bool
+	disabled   bool
+	done       bool
+	err        error
 }
 
 // partialEntry is a published partial: the value itself, or (lazy) the first
-// n bytes of chains[chain], parsed again by the output when it is read.
+// n bytes of chains[chain] parsed again by the output when it is read, or
+// (arr) the first n elements of arrays[chain].
 type partialEntry struct {
 	v     any
 	lazy  bool
+	arr   bool
 	chain int
 	n     int
 }
@@ -230,14 +257,22 @@ func newPartialLog() *partialLog {
 	return l
 }
 
+// push appends the entry fill builds (under the lock, so a reader never sees
+// an entry before its text or elements are in place) and wakes the readers.
+func (l *partialLog) push(fill func() partialEntry) {
+	l.mu.Lock()
+	if !l.disabled {
+		l.entries = append(l.entries, fill())
+	}
+	l.mu.Unlock()
+	l.cond.Broadcast()
+}
+
 func (l *partialLog) add(v any) {
 	if l == nil {
 		return
 	}
-	l.mu.Lock()
-	l.entries = append(l.entries, partialEntry{v: v})
-	l.mu.Unlock()
-	l.cond.Broadcast()
+	l.push(func() partialEntry { return partialEntry{v: v} })
 }
 
 // addParsed records the partial that spec.parsePartialOutput returned for
@@ -248,19 +283,35 @@ func (l *partialLog) addParsed(spec outputProcessor, text string) {
 	if l == nil {
 		return
 	}
-	l.mu.Lock()
-	l.spec = spec
-	e := partialEntry{lazy: true, n: len(text)}
-	if k := len(l.chains) - 1; k >= 0 && len(text) >= len(l.chains[k]) && text[:len(l.chains[k])] == string(l.chains[k]) {
-		l.chains[k] = append(l.chains[k], text[len(l.chains[k]):]...)
-		e.chain = k
-	} else {
-		l.chains = append(l.chains, []byte(text))
-		e.chain = len(l.chains) - 1
+	l.push(func() partialEntry {
+		l.spec = spec
+		e := partialEntry{lazy: true, n: len(text)}
+		if k := len(l.chains) - 1; k >= 0 && len(text) >= len(l.chains[k]) && text[:len(l.chains[k])] == string(l.chains[k]) {
+			l.chains[k] = append(l.chains[k], text[len(l.chains[k]):]...)
+			e.chain = k
+		} else {
+			l.chains = append(l.chains, []byte(text))
+			e.chain = len(l.chains) - 1
+		}
+		return e
+	})
+}
+
+// addArray records the snapshot of a built-in array parser: its current
+// elements, stored once per parser.
+func (l *partialLog) addArray(owner *arrayOutputStreamParser, elems reflect.Value) {
+	if l == nil {
+		return
 	}
-	l.entries = append(l.entries, e)
-	l.mu.Unlock()
-	l.cond.Broadcast()
+	l.push(func() partialEntry {
+		if l.arrayOwner == owner && len(l.arrays) > 0 {
+			l.arrays[len(l.arrays)-1] = elems
+		} else {
+			l.arrays = append(l.arrays, elems)
+			l.arrayOwner = owner
+		}
+		return partialEntry{arr: true, n: elems.Len(), chain: len(l.arrays) - 1}
+	})
 }
 
 func (l *partialLog) close(err error) {
@@ -275,37 +326,70 @@ func (l *partialLog) close(err error) {
 	l.cond.Broadcast()
 }
 
-// wake releases readers blocked in next so they can check stop again.
-func (l *partialLog) wake() { l.cond.Broadcast() }
+// disable stops recording and drops what was recorded (another accessor took
+// the only stream of a low-memory result).
+func (l *partialLog) disable() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.disabled = true
+	l.entries, l.chains, l.arrays = nil, nil, nil
+	l.mu.Unlock()
+}
+
+// wake releases readers blocked in next so they can check stop again. The
+// lock is held while broadcasting: the waiters evaluate stop under it, and a
+// broadcast made between that evaluation and Wait would be lost.
+func (l *partialLog) wake() {
+	l.mu.Lock()
+	l.cond.Broadcast()
+	l.mu.Unlock()
+}
 
 // next returns the i-th published partial, blocking until it exists, the log
 // closes (ok false, with the run's error) or stop reports true.
 func (l *partialLog) next(i int, stop func() bool) (v any, ok bool, err error) {
 	l.mu.Lock()
-	for i >= len(l.entries) && !l.done && (stop == nil || !stop()) {
+	for i-l.base >= len(l.entries) && !l.done && (stop == nil || !stop()) {
 		l.cond.Wait()
 	}
-	if i >= len(l.entries) {
+	if i-l.base >= len(l.entries) || i < l.base {
 		defer l.mu.Unlock()
 		return nil, false, l.err
 	}
-	e, spec := l.entries[i], l.spec
+	e, spec := l.entries[i-l.base], l.spec
 	var text string
-	if e.lazy {
+	var arr reflect.Value
+	switch {
+	case e.lazy:
 		text = string(l.chains[e.chain][:e.n])
+	case e.arr:
+		arr = l.arrays[e.chain]
+	}
+	if l.consume && i == l.base {
+		l.entries[0] = partialEntry{}
+		l.entries = l.entries[1:]
+		l.base++
 	}
 	l.mu.Unlock()
-	if !e.lazy {
-		return e.v, true, nil
-	}
-	p, parsed, perr := spec.parsePartialOutput(context.Background(), ParsePartialOutputOptions{Text: text})
-	if perr != nil || !parsed {
-		if perr == nil {
-			perr = errors.New("partial output no longer parses")
+	switch {
+	case e.arr:
+		// A copy: a reader cannot change the log or another reader's slice.
+		view := reflect.MakeSlice(arr.Type(), e.n, e.n)
+		reflect.Copy(view, arr.Slice(0, e.n))
+		return view.Interface(), true, nil
+	case e.lazy:
+		p, parsed, perr := spec.parsePartialOutput(context.Background(), ParsePartialOutputOptions{Text: text})
+		if perr != nil || !parsed {
+			if perr == nil {
+				perr = errors.New("partial output no longer parses")
+			}
+			return nil, false, perr
 		}
-		return nil, false, perr
+		return p, true, nil
 	}
-	return p, true, nil
+	return e.v, true, nil
 }
 
 // partialOutputLog returns the result's partial log when spec is the output
