@@ -119,42 +119,61 @@ func TestR72Gen_PrepareStepToolChoiceIsEnforced(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should pass stepNumber 0 for a single step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should have matching stepNumber between onStepStart and onStepFinish
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should pass correct stepNumber for each step in a multi-step tool loop
 // generate-text.test.ts 4166 'should pass stepNumber 0 for a single step',
 // 4187 multi-step stepNumbers and 4248 'should have matching stepNumber
 // between onStepStart and onStepFinish'.
 func TestR72Gen_StepNumbers(t *testing.T) {
-	var single []int
-	if _, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: r72genSeqModel(t, r72genText("Hello!")), Prompt: "test-input",
-		OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { single = append(single, e.StepNumber) },
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(single, []int{0}) {
-		t.Fatalf("single step numbers = %v", single)
-	}
-
-	var starts, ends, stepEnds []int
-	if _, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: r72genSeqModel(t,
-			r72genCalls(types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "test" }`}),
-			r72genCalls(types.ToolCall{ID: "call-2", ToolName: "tool1", RawArguments: `{ "value": "test2" }`}),
-			r72genText("Done.")),
-		Prompt: "test-input", Tools: []types.Tool{r72genValueTool("tool1")},
-		StopWhen:          []StopCondition{StepCountIs(4)},
-		OnStepStart:       func(_ context.Context, e OnStepStartEvent) { starts = append(starts, e.StepNumber) },
-		OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { ends = append(ends, e.StepNumber) },
-		OnStepEnd:         func(_ context.Context, s types.StepResult, _ interface{}) { stepEnds = append(stepEnds, s.StepNumber) },
-	}); err != nil {
-		t.Fatal(err)
-	}
-	want := []int{0, 1, 2}
-	if !reflect.DeepEqual(starts, want) || !reflect.DeepEqual(ends, want) || !reflect.DeepEqual(stepEnds, want) {
-		t.Fatalf("step numbers start=%v end=%v stepEnd=%v, want %v", starts, ends, stepEnds, want)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should pass stepNumber 0 for a single step
+	t.Run("should pass stepNumber 0 for a single step", func(t *testing.T) {
+		var single []int
+		if _, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t, r72genText("Hello!")), Prompt: "test-input",
+			OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { single = append(single, e.StepNumber) },
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(single, []int{0}) {
+			t.Fatalf("single step numbers = %v", single)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should pass correct stepNumber for each step in a multi-step tool loop
+	t.Run("should pass correct stepNumber for each step in a multi-step tool loop", func(t *testing.T) {
+		var ends, stepEnds []int
+		if _, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t,
+				r72genCalls(types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "test" }`}),
+				r72genCalls(types.ToolCall{ID: "call-2", ToolName: "tool1", RawArguments: `{ "value": "test2" }`}),
+				r72genText("Done.")),
+			Prompt: "test-input", Tools: []types.Tool{r72genValueTool("tool1")},
+			StopWhen:          []StopCondition{StepCountIs(4)},
+			OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { ends = append(ends, e.StepNumber) },
+			OnStepEnd:         func(_ context.Context, s types.StepResult, _ interface{}) { stepEnds = append(stepEnds, s.StepNumber) },
+		}); err != nil {
+			t.Fatal(err)
+		}
+		want := []int{0, 1, 2}
+		if !reflect.DeepEqual(ends, want) || !reflect.DeepEqual(stepEnds, want) {
+			t.Fatalf("step numbers end=%v stepEnd=%v, want %v", ends, stepEnds, want)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should have matching stepNumber between onStepStart and onStepFinish
+	t.Run("should have matching stepNumber between onStepStart and onStepFinish", func(t *testing.T) {
+		var starts, ends []int
+		if _, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t,
+				r72genCalls(types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "test" }`}),
+				r72genText("Done.")),
+			Prompt: "test-input", Tools: []types.Tool{r72genValueTool("tool1")},
+			StopWhen:          []StopCondition{StepCountIs(3)},
+			OnStepStart:       func(_ context.Context, e OnStepStartEvent) { starts = append(starts, e.StepNumber) },
+			OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { ends = append(ends, e.StepNumber) },
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if len(starts) == 0 || !reflect.DeepEqual(starts, ends) {
+			t.Fatalf("step numbers start=%v finish=%v, want equal", starts, ends)
+		}
+	})
 }
 
 // TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should send files from all steps to onFinish
