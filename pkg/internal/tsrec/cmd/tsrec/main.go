@@ -166,7 +166,7 @@ func writeYield(l *tsrec.Loaded, out, mapDir string) error {
 			a.missing++
 		}
 		if ks == nil {
-			keyRows = append(keyRows, []string{r.Key, r.Path, r.ChainTitle, "no-record", "", ""})
+			keyRows = append(keyRows, []string{r.Key, r.Path, r.ChainTitle, "no-record", "", "", ""})
 			continue
 		}
 		for _, a := range []*agg{fa, pa} {
@@ -196,9 +196,13 @@ func writeYield(l *tsrec.Loaded, out, mapDir string) error {
 		if ks.Complete {
 			state = "complete"
 		}
-		keyRows = append(keyRows, []string{r.Key, r.Path, r.ChainTitle, state, ks.Family, strings.Join(ks.Reasons, ",")})
+		linked := ""
+		if ks.Complete && ks.Family == tsrec.FamilyPure && keyLinked(ks) {
+			linked = "linked"
+		}
+		keyRows = append(keyRows, []string{r.Key, r.Path, r.ChainTitle, state, ks.Family, strings.Join(ks.Reasons, ","), linked})
 	}
-	if err := tsv(filepath.Join(out, "missing_keys.tsv"), "key\tts_path\tchain_title\tstate\tfamily\tpartial_reasons", keyRows); err != nil {
+	if err := tsv(filepath.Join(out, "missing_keys.tsv"), "key\tts_path\tchain_title\tstate\tfamily\tpartial_reasons\tlinked", keyRows); err != nil {
 		return err
 	}
 	emitTable := func(name string, m map[string]*agg, first string) error {

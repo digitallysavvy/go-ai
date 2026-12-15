@@ -72,4 +72,5 @@ func TestPilotGatewayLanguageModel(t *testing.T) {
 	p, fl, pa := Counts(all)
 	t.Logf("keys: %d proved, %d failed, %d partial (of %d)", p, fl, pa, len(all))
 	WriteEvidence(all)
+	CheckKnown(t, all)
 }

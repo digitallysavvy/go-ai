@@ -248,7 +248,7 @@ func choosePath(cands [][]pathStep, src string) ([]pathStep, string) {
 
 // checkAssertions links each assertion of a replayed test to an observable of
 // the TS recording and checks the Go value at the same path.
-func checkAssertions(w tsfixture.WireTest, ts, gv obs, v *recVerdict, errf func(string, ...interface{})) {
+func checkAssertions(w tsfixture.WireTest, ts, gv obs, v *recVerdict) {
 	for _, a := range w.Assertions {
 		isThrow := strings.HasPrefix(a.Matcher, "toThrow") || hasMod(a.Mods, "rejects")
 		if isThrow {
@@ -271,8 +271,7 @@ func checkAssertions(w tsfixture.WireTest, ts, gv obs, v *recVerdict, errf func(
 				}
 			}
 			if err := Check(a, Got{Err: gerr}); err != nil {
-				v.fail("assertion %d (%s): %v", a.I, a.Matcher, err)
-				errf("assertion %d (%s, TS line %d): %v", a.I, a.Matcher, a.Line, err)
+				v.failAssert(a, "", err)
 			}
 			continue
 		}
@@ -296,8 +295,7 @@ func checkAssertions(w tsfixture.WireTest, ts, gv obs, v *recVerdict, errf func(
 		}
 		got := lookup(gv, p)
 		if err := Check(a, Got{Value: got}); err != nil {
-			v.fail("assertion %d (%s, %s): %v", a.I, a.Matcher, fmtPath(p), err)
-			errf("assertion %d (%s, TS line %d, path %s, src %q): %v", a.I, a.Matcher, a.Line, fmtPath(p), a.Src, err)
+			v.failAssert(a, fmtPath(p)+": ", err)
 		}
 	}
 }
@@ -331,17 +329,16 @@ func ReplayWire(t *testing.T, fixture, pkg string, s tsfixture.WireSuite, recs [
 		ran := false
 		var wireDiffs []string
 		var observed bool
-		var cur *testing.T
 		suite := s
 		suite.Observe = func(w2 tsfixture.WireTest, gots []tsfixture.WireGot, srv *tsfixture.WireServer, diffs []string) {
 			observed = true
 			wireDiffs = diffs
 			ts, gv := tsObs(w2), goObs(w2, gots, srv)
-			checkAssertions(w2, ts, gv, rv, func(f string, a ...interface{}) { cur.Errorf("%s: "+f, append([]interface{}{w.Key}, a...)...) })
+			checkAssertions(w2, ts, gv, rv)
 		}
 		name := shortKey(w.Key) + "/" + truncate(w.Test, 90)
 		t.Run(name, func(t *testing.T) {
-			ran, cur = true, t
+			ran = true
 			defer func() {
 				if t.Skipped() && !observed {
 					rv.partial("wire replay skipped by the suite")
@@ -357,6 +354,7 @@ func ReplayWire(t *testing.T, fixture, pkg string, s tsfixture.WireSuite, recs [
 		}
 		if len(wireDiffs) > 0 {
 			rv.fail("wire: %s", truncate(strings.Join(wireDiffs, " ; "), 200))
+			rv.failures = append(rv.failures, Failure{Expected: "wire replay equals the TS recording", Actual: oneLine(strings.Join(wireDiffs, " ; "))})
 		}
 		merge(v, rv, w.Test)
 	}

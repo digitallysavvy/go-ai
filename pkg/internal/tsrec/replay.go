@@ -16,7 +16,19 @@ const (
 	StateProved  = "proved"
 	StateFailed  = "failed"
 	StatePartial = "partial"
+	// StateNoGoUnit: the TS unit has no Go counterpart.
+	StateNoGoUnit = "no-go-unit"
+	// StateNeedsHook: the Go unit exists in another area's package and is
+	// not reachable through exported entry points.
+	StateNeedsHook = "needs-area-hook"
 )
+
+// Failure is one failed assertion of a case: what the TS test expected and
+// what Go produced (both normalised to one line).
+type Failure struct {
+	Expected string
+	Actual   string
+}
 
 // Result is the outcome for one case key (all its records).
 type Result struct {
@@ -25,6 +37,8 @@ type Result struct {
 	Fixture string
 	Test    string
 	Note    string
+	// Failures is set when State is failed.
+	Failures []Failure
 }
 
 // PureFn is the Go side of one recorded unit function: decoded arguments in,
@@ -33,8 +47,35 @@ type Result struct {
 type PureFn func(args []interface{}) (interface{}, error)
 
 type recVerdict struct {
-	state string // proved, failed, partial
-	notes []string
+	state    string // proved, failed, partial, no-go-unit, needs-area-hook
+	notes    []string
+	failures []Failure
+}
+
+// failAssert records a failed assertion with the expected value as the TS
+// test wrote it and the Go outcome.
+func (v *recVerdict) failAssert(a tsfixture.RecAssertion, loc string, err error) {
+	exp := make([]interface{}, len(a.Expected))
+	for i, e := range a.Expected {
+		exp[i] = Decode(e)
+	}
+	mods := strings.Join(a.Mods, ".")
+	if mods != "" {
+		mods += "."
+	}
+	v.fail("assertion %d (%s, line %d): %v", a.I, a.Matcher, a.Line, err)
+	v.failures = append(v.failures, Failure{
+		Expected: oneLine(fmt.Sprintf("%s%s %s", mods, a.Matcher, fmt.Sprint(exp))),
+		Actual:   oneLine(fmt.Sprintf("%s%v", loc, err)),
+	})
+}
+
+func oneLine(s string) string {
+	s = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ").Replace(s)
+	if len(s) > 600 {
+		s = s[:600] + "..."
+	}
+	return s
 }
 
 func (v *recVerdict) fail(f string, a ...interface{}) {
@@ -59,6 +100,22 @@ func (v *recVerdict) partial(f string, a ...interface{}) {
 // and an unsupported matcher fail the test.
 func ReplayPure(t *testing.T, fixture string, recs []tsfixture.WireTest, adapters map[string]PureFn) []Result {
 	t.Helper()
+	return ReplayPureSpec(t, fixture, recs, PureSpec{Adapters: adapters})
+}
+
+// PureSpec is the adapter table of one TS test file: the Go side of each
+// recorded unit function, plus the units that have no Go side (reason per
+// unit name). Assertion failures are not t.Errors here: they are returned in
+// the results and judged by CheckKnown against known_failures.tsv.
+type PureSpec struct {
+	Adapters  map[string]PureFn
+	NoGo      map[string]string
+	NeedsHook map[string]string
+}
+
+// ReplayPureSpec is ReplayPure with the full adapter table.
+func ReplayPureSpec(t *testing.T, fixture string, recs []tsfixture.WireTest, spec PureSpec) []Result {
+	t.Helper()
 	byKey := map[string]*recVerdict{}
 	var order []string
 	for _, w := range recs {
@@ -70,7 +127,7 @@ func ReplayPure(t *testing.T, fixture string, recs []tsfixture.WireTest, adapter
 			order = append(order, w.Key)
 		}
 		t.Run(shortKey(w.Key)+"/"+truncate(w.Test, 90), func(t *testing.T) {
-			rv, errs := replayPureRecord(w, adapters)
+			rv, errs := replayPureRecord(w, spec)
 			for _, e := range errs {
 				t.Error(e)
 			}
@@ -92,14 +149,14 @@ func PureResults(fixture string, recs []tsfixture.WireTest, adapters map[string]
 			byKey[w.Key] = v
 			order = append(order, w.Key)
 		}
-		rv, errs := replayPureRecord(w, adapters)
+		rv, errs := replayPureRecord(w, PureSpec{Adapters: adapters})
 		all = append(all, errs...)
 		merge(v, rv, w.Test)
 	}
 	return results(order, byKey, fixture, ""), all
 }
 
-func replayPureRecord(w tsfixture.WireTest, adapters map[string]PureFn) (*recVerdict, []string) {
+func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []string) {
 	var errs []string
 	v := &recVerdict{state: StateProved}
 	if !w.Complete {
@@ -142,7 +199,21 @@ func replayPureRecord(w tsfixture.WireTest, adapters map[string]PureFn) (*recVer
 				continue
 			}
 		}
-		fn := adapters[fc.Fn]
+		if why, ok := spec.NoGo[fc.Fn]; ok {
+			if v.state == StateProved {
+				v.state = StateNoGoUnit
+			}
+			v.notes = append(v.notes, fc.Fn+": "+why)
+			continue
+		}
+		if why, ok := spec.NeedsHook[fc.Fn]; ok {
+			if v.state == StateProved {
+				v.state = StateNeedsHook
+			}
+			v.notes = append(v.notes, fc.Fn+": "+why)
+			continue
+		}
+		fn := spec.Adapters[fc.Fn]
 		if fn == nil {
 			v.fail("assertion %d: unknown operation %s (no adapter)", a.I, fc.Fn)
 			errs = append(errs, fmt.Sprintf("%s: unknown operation %s", w.Key, fc.Fn))
@@ -157,8 +228,7 @@ func replayPureRecord(w tsfixture.WireTest, adapters map[string]PureFn) (*recVer
 		}
 		err := Check(a, Got{Value: o.val, Err: o.err})
 		if err != nil {
-			v.fail("assertion %d (%s, line %d): %v", a.I, a.Matcher, a.Line, err)
-			errs = append(errs, fmt.Sprintf("%s: assertion %d (%s, TS line %d, src %q): %v", w.Key, a.I, a.Matcher, a.Line, a.Src, err))
+			v.failAssert(a, "", err)
 		}
 	}
 	return v, errs
@@ -209,6 +279,18 @@ func merge(dst, src *recVerdict, test string) {
 	case src.state == StatePartial && dst.state != StateFailed:
 		dst.state = StatePartial
 	}
+	if dst.state == StateNoGoUnit || dst.state == StateNeedsHook {
+		if src.state == StatePartial {
+			dst.state = StatePartial
+		}
+	}
+	dst.failures = append(dst.failures, src.failures...)
+	switch src.state {
+	case StateNoGoUnit, StateNeedsHook:
+		if dst.state == StateProved {
+			dst.state = src.state
+		}
+	}
 	for _, n := range src.notes {
 		dst.notes = append(dst.notes, truncate(test, 60)+": "+n)
 	}
@@ -222,7 +304,7 @@ func results(order []string, byKey map[string]*recVerdict, fixture, test string)
 		if len(note) > 400 {
 			note = note[:400] + "..."
 		}
-		out = append(out, Result{Key: k, State: v.state, Fixture: fixture, Test: test, Note: note})
+		out = append(out, Result{Key: k, State: v.state, Fixture: fixture, Test: test, Note: note, Failures: v.failures})
 	}
 	return out
 }
@@ -263,6 +345,15 @@ func WriteEvidence(rs []Result) {
 	for _, r := range rs {
 		fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%s\n", r.Key, r.State, r.Fixture, r.Test, strings.NewReplacer("\t", " ", "\n", " ").Replace(r.Note))
 	}
+}
+
+// AllCounts counts results per state.
+func AllCounts(rs []Result) map[string]int {
+	m := map[string]int{}
+	for _, r := range rs {
+		m[r.State]++
+	}
+	return m
 }
 
 // Counts summarises results for a test log.
