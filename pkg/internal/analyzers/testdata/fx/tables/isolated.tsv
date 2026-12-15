@@ -1,0 +1,1 @@
+example.com/fx/pkg/term.IsoListed:iso#1	cold	fixture: called once per request, never per chunk or token

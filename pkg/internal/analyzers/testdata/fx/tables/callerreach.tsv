@@ -1,0 +1,3 @@
+# fixture rows
+example.com/fx/pkg/reach.Accepted:go#1	safe	fixture: a row accepts a computed REACHES when its reason is long enough
+example.com/fx/pkg/reach.Gone:go#1	safe	fixture: this row names no current start and must be reported stale

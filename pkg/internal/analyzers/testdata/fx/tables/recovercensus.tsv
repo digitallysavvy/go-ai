@@ -1,0 +1,2 @@
+example.com/fx/pkg/misc.Listed:recover#1	safe	fixture: recovers the panic of f and drops it, as the fixture says
+example.com/fx/pkg/internal/guard.Go:recover#1	safe	fixture: this row is never used (the guard is exempt) and is stale
