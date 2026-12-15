@@ -125,3 +125,160 @@ func TestTSPortAnthropicPromptCustomMediaPreservesCacheControl(t *testing.T) {
 		})
 	}
 }
+
+func tsWarnTexts(ws []types.Warning) []string {
+	out := []string{}
+	for _, w := range ws {
+		m := w.Message
+		if m == "" {
+			m = w.Details
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func tsCaller(typ, toolID string) map[string]interface{} {
+	return anthropicOpt("caller", map[string]interface{}{"type": typ, "toolId": toolID})
+}
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: orphaned programmatic callers > should normalize historical %s callers without changing calls or results
+func TestTSPortAnthropicPromptNormalizesHistoricalCallers(t *testing.T) {
+	for _, callerType := range []string{"code_execution_20250825", "code_execution_20260120"} {
+		t.Run(callerType, func(t *testing.T) {
+			opts := anthropicOpt("caller", map[string]interface{}{"type": callerType, "toolId": "pruned-source"}, "cacheControl", ephemeral)
+			msgs := []types.Message{
+				{Role: types.RoleAssistant, Content: []types.ContentPart{
+					types.ToolCallContent{ToolCallID: "lookup-call", ToolName: "lookup", Arguments: map[string]interface{}{"ticker": "AAPL"}, ProviderOptions: opts},
+				}},
+				{Role: types.RoleTool, Content: []types.ContentPart{
+					types.ToolResultContent{ToolCallID: "lookup-call", ToolName: "lookup", Output: &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]interface{}{"price": 185.42}}},
+				}},
+				{Role: types.RoleAssistant, Content: []types.ContentPart{types.TextContent{Text: "The price is $185.42."}}},
+				{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "Now look up MSFT."}}},
+			}
+			before, _ := json.Marshal(msgs)
+			res := tsAnthropicConvert(t, msgs, prompt.AnthropicPromptOptions{SendReasoning: boolPtr(false)})
+			assertJSONEqual(t, "messages", res.Messages, `[
+				{"role":"assistant","content":[{"type":"tool_use","id":"lookup-call","name":"lookup","input":{"ticker":"AAPL"},"cache_control":{"type":"ephemeral"}}]},
+				{"role":"user","content":[{"type":"tool_result","tool_use_id":"lookup-call","content":"{\"price\":185.42}"}]},
+				{"role":"assistant","content":[{"type":"text","text":"The price is $185.42."}]},
+				{"role":"user","content":[{"type":"text","text":"Now look up MSFT."}]}]`)
+			want := []string{"Omitted caller metadata for tool lookup-call because source code execution tool pruned-source is missing from the conversation history."}
+			if got := tsWarnTexts(res.Warnings); !reflect.DeepEqual(got, want) {
+				t.Errorf("warnings = %v, want %v", got, want)
+			}
+			if after, _ := json.Marshal(msgs); string(after) != string(before) {
+				t.Errorf("the input prompt was modified")
+			}
+		})
+	}
+}
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: orphaned programmatic callers > should preserve callers in an active continuation (source present: %s)
+func TestTSPortAnthropicPromptPreservesCallersInActiveContinuation(t *testing.T) {
+	for _, includeSource := range []bool{false, true} {
+		name := map[bool]string{false: "false", true: "true"}[includeSource]
+		t.Run(name, func(t *testing.T) {
+			var assistant []types.ContentPart
+			if includeSource {
+				assistant = append(assistant, types.ToolCallContent{ToolCallID: "source-call", ToolName: "code_execution", ProviderExecuted: true,
+					Arguments: map[string]interface{}{"type": "programmatic-tool-call", "code": "await lookup({})"}})
+			}
+			assistant = append(assistant, types.ToolCallContent{ToolCallID: "lookup-call", ToolName: "lookup", Arguments: map[string]interface{}{},
+				ProviderOptions: tsCaller("code_execution_20260120", "source-call")})
+			res := tsAnthropicConvert(t, []types.Message{
+				{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "Look up AAPL."}}},
+				{Role: types.RoleAssistant, Content: assistant},
+				{Role: types.RoleTool, Content: []types.ContentPart{
+					types.ToolResultContent{ToolCallID: "lookup-call", ToolName: "lookup", Output: &types.ToolResultOutput{Type: types.ToolResultOutputText, Value: "185.42"}},
+				}},
+			}, prompt.AnthropicPromptOptions{SendReasoning: boolPtr(false)})
+			content, _ := res.Messages[1]["content"].([]map[string]interface{})
+			if len(content) == 0 {
+				t.Fatalf("assistant content = %v", res.Messages[1]["content"])
+			}
+			last := content[len(content)-1]
+			if last["type"] != "tool_use" || !jsonEqual(t, last["caller"], map[string]interface{}{"type": "code_execution_20260120", "tool_id": "source-call"}) {
+				t.Errorf("last block = %v, want a tool_use keeping its caller", last)
+			}
+			if len(res.Warnings) != 0 {
+				t.Errorf("warnings = %v, want none", tsWarnTexts(res.Warnings))
+			}
+		})
+	}
+}
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: orphaned programmatic callers > should resolve historical sources from emitted code execution blocks: $toolName
+func TestTSPortAnthropicPromptResolvesHistoricalSources(t *testing.T) {
+	cases := []struct {
+		toolName         string
+		providerExecuted bool
+		keepsCaller      bool
+	}{
+		{"run_code", true, true}, {"code_execution", false, false}, {"web_search", true, false}, {"unsupported", true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.toolName, func(t *testing.T) {
+			res := tsAnthropicConvert(t, []types.Message{
+				{Role: types.RoleAssistant, Content: []types.ContentPart{
+					types.ToolCallContent{ToolCallID: "source-call", ToolName: c.toolName, ProviderExecuted: c.providerExecuted,
+						Arguments:       map[string]interface{}{"type": "programmatic-tool-call", "code": "await lookup({})"},
+						ProviderOptions: anthropicOpt("caller", map[string]interface{}{"type": "direct"})},
+				}},
+				{Role: types.RoleAssistant, Content: []types.ContentPart{
+					types.ToolCallContent{ToolCallID: "lookup-call", ToolName: "lookup", Arguments: map[string]interface{}{},
+						ProviderOptions: tsCaller("code_execution_20260120", "source-call")},
+				}},
+				{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "Continue."}}},
+			}, prompt.AnthropicPromptOptions{
+				SendReasoning: boolPtr(false),
+				// TS createToolNameMapping: provider tool anthropic.code_execution_20260120 named run_code.
+				ToProviderToolName: func(name string) string {
+					if name == "run_code" {
+						return "code_execution"
+					}
+					return name
+				},
+			})
+			content, _ := res.Messages[0]["content"].([]map[string]interface{})
+			var lookup, source map[string]interface{}
+			for _, part := range content {
+				switch part["id"] {
+				case "lookup-call":
+					lookup = part
+				case "source-call":
+					source = part
+				}
+			}
+			if lookup == nil || lookup["type"] != "tool_use" {
+				t.Fatalf("lookup block = %v in %v", lookup, content)
+			}
+			missing := "Omitted caller metadata for tool lookup-call because source code execution tool source-call is missing from the conversation history."
+			if c.keepsCaller {
+				if !jsonEqual(t, lookup["caller"], map[string]interface{}{"type": "code_execution_20260120", "tool_id": "source-call"}) {
+					t.Errorf("caller = %v", lookup["caller"])
+				}
+				if len(res.Warnings) != 0 {
+					t.Errorf("warnings = %v", tsWarnTexts(res.Warnings))
+				}
+			} else {
+				if _, has := lookup["caller"]; has {
+					t.Errorf("caller kept: %v", lookup["caller"])
+				}
+				found := false
+				for _, w := range tsWarnTexts(res.Warnings) {
+					found = found || w == missing
+				}
+				if !found {
+					t.Errorf("warnings = %v, want %q", tsWarnTexts(res.Warnings), missing)
+				}
+			}
+			if c.toolName != "unsupported" {
+				if source == nil || !jsonEqual(t, source["caller"], map[string]interface{}{"type": "direct"}) {
+					t.Errorf("source block = %v, want caller direct", source)
+				}
+			}
+		})
+	}
+}
