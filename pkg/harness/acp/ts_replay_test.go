@@ -890,20 +890,24 @@ func TestTSReplay_PreservesBridgeCapabilityErrors(t *testing.T) {
 // TS 'resolves downstream Gateway credentials separately from bridge auth',
 // 'excludes resolved credentials from ... lifecycle state' and
 // 'excludes direct provider credentials from its authentication profile'.
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > resolves downstream Gateway credentials separately from bridge auth
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > resolves automatic provider authentication from the session-start environment
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > excludes resolved credentials from bootstrap and lifecycle state
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > excludes direct provider credentials from its authentication profile
 func TestTSReplay_ProviderAuthentication(t *testing.T) {
 	gatewayProfile := &ProviderAuthentication{GatewayEnv: map[string]any{"PROVIDER_API_KEY": map[string]any{"$source": "gateway-api-key"}}}
 	cases := []struct {
-		name  string
-		env   map[string]string
-		mut   func(*Settings)
-		check func(t *testing.T, spawn map[string]string, profile map[string]any, state string)
+		name string
+		env  map[string]string
+		// late: the environment is set after CreateACP and before DoStart (TS
+		// stubs it between createACP and doStart for the session-start case).
+		late bool
+		// lifecycle: the TS case also asserts the whole lifecycle state (not
+		// only its data) holds no secret, an agentIdentity string and a
+		// 64-hex authentication-profile digest.
+		lifecycle bool
+		mut       func(*Settings)
+		check     func(t *testing.T, spawn map[string]string, profile map[string]any, state string)
 	}{
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > resolves downstream Gateway credentials separately from bridge auth
 		{"gateway credentials separate from bridge auth",
-			map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example/custom"},
+			map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example/custom"}, false, false,
 			func(s *Settings) {
 				s.Auth = harness.Authentication{Mode: harness.AuthModeAIGateway}
 				s.ClientApp = ClientApp{Name: "custom-client", Version: "1.2.3"}
@@ -912,12 +916,13 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			},
 			func(t *testing.T, env map[string]string, _ map[string]any, _ string) {
 				if env["AI_SDK_ACP_GATEWAY_API_KEY"] != "gateway-key" || env["AI_SDK_ACP_GATEWAY_BASE_URL"] != "https://gateway.example/custom" ||
-					env["AI_SDK_ACP_CLIENT_APP_NAME"] != "custom-client" || env["AI_SDK_ACP_CLIENT_APP_VERSION"] != "1.2.3" || env["BRIDGE_CHANNEL_TOKEN"] == "gateway-key" || env["CODEX_API_KEY"] != "" {
+					env["AI_SDK_ACP_CLIENT_APP_NAME"] != "custom-client" || env["AI_SDK_ACP_CLIENT_APP_VERSION"] != "1.2.3" || env["BRIDGE_AUTH_PUBLIC_KEY"] == "gateway-key" || env["CODEX_API_KEY"] != "" {
 					t.Fatalf("env = %v", env)
 				}
 			}},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > excludes resolved credentials from bootstrap and lifecycle state
 		{"credentials excluded from lifecycle state (gateway)",
-			map[string]string{"PROVIDER_API_KEY": "direct-secret", "AI_GATEWAY_API_KEY": "gateway-secret", "AI_GATEWAY_BASE_URL": "https://gateway.example"},
+			map[string]string{"PROVIDER_API_KEY": "direct-secret", "AI_GATEWAY_API_KEY": "gateway-secret", "AI_GATEWAY_BASE_URL": "https://gateway.example"}, false, true,
 			func(s *Settings) {
 				s.Auth = harness.Authentication{Mode: harness.AuthModeAIGateway}
 				s.ForwardEnv = []string{"PROVIDER_API_KEY"}
@@ -935,8 +940,9 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 					t.Fatalf("profile = %v", profile)
 				}
 			}},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > excludes direct provider credentials from its authentication profile
 		{"direct credentials excluded from the profile",
-			map[string]string{"PROVIDER_API_KEY": "direct-profile-secret", "AI_GATEWAY_API_KEY": "unused-gateway-secret"},
+			map[string]string{"PROVIDER_API_KEY": "direct-profile-secret", "AI_GATEWAY_API_KEY": "unused-gateway-secret"}, false, true,
 			func(s *Settings) {
 				s.Auth = harness.Authentication{Mode: harness.AuthModeDirect}
 				s.ForwardEnv = []string{"PROVIDER_API_KEY"}
@@ -953,8 +959,9 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 					t.Fatalf("profile = %v", profile)
 				}
 			}},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > resolves automatic provider authentication from the session-start environment
 		{"automatic mode resolves from the session-start environment",
-			map[string]string{"AI_GATEWAY_API_KEY": "late-gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example/late"},
+			map[string]string{"AI_GATEWAY_API_KEY": "late-gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example/late"}, true, false,
 			func(s *Settings) {
 				s.ForwardEnv = nil
 				s.ProviderAuthentication = gatewayProfile
@@ -962,6 +969,14 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			func(t *testing.T, env map[string]string, profile map[string]any, _ string) {
 				if env["AI_SDK_ACP_GATEWAY_API_KEY"] != "late-gateway-key" || env["AI_SDK_ACP_GATEWAY_BASE_URL"] != "https://gateway.example/late" {
 					t.Fatalf("env = %v", env)
+				}
+				var cfg struct {
+					ProviderAuthentication struct {
+						Type string `json:"type"`
+					} `json:"providerAuthentication"`
+				}
+				if err := json.Unmarshal([]byte(env[BridgeConfigurationEnv]), &cfg); err != nil || cfg.ProviderAuthentication.Type != "ai-gateway" {
+					t.Fatalf("bridge configuration providerAuthentication = %+v, %v", cfg, err)
 				}
 				if profile["providerKind"] != "ai-gateway" || profile["providerMode"] != "auto" || profile["gatewayCredentialSource"] != "AI_GATEWAY_API_KEY" {
 					t.Fatalf("profile = %v", profile)
@@ -973,8 +988,13 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			for _, k := range []string{"AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "AI_GATEWAY_BASE_URL", "PROVIDER_API_KEY"} {
 				t.Setenv(k, "")
 			}
-			for k, v := range tc.env {
-				t.Setenv(k, v)
+			setEnv := func() {
+				for k, v := range tc.env {
+					t.Setenv(k, v)
+				}
+			}
+			if !tc.late {
+				setEnv()
 			}
 			sandbox := replaySandbox(t, "tok")
 			h, err := CreateACP(testSettings(func(s *Settings) {
@@ -983,6 +1003,9 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			}))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if tc.late {
+				setEnv()
 			}
 			sess, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: sandbox, SessionWorkDir: "/w"})
 			if err != nil {
@@ -996,6 +1019,20 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			_ = json.Unmarshal(state.Data, &data)
 			profile, _ := data["authenticationProfile"].(map[string]any)
 			tc.check(t, sandbox.spawnEnvs[0], profile, string(state.Data))
+			if tc.lifecycle {
+				whole, _ := json.Marshal(state)
+				for _, banned := range []string{"direct-secret", "gateway-secret", "direct-profile-secret", "unused-gateway-secret"} {
+					if strings.Contains(string(whole), banned) {
+						t.Fatalf("lifecycle state contains %q: %s", banned, whole)
+					}
+				}
+				if id, _ := data["agentIdentity"].(string); id == "" {
+					t.Fatalf("agentIdentity missing: %s", state.Data)
+				}
+				if d, _ := profile["digest"].(string); !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(d) {
+					t.Fatalf("profile digest = %v", profile["digest"])
+				}
+			}
 			if tc.name == "credentials excluded from lifecycle state (gateway)" {
 				// TS also asserts the immutable bootstrap carries none of the resolved credentials.
 				bootstrap, err := h.(harness.BootstrapProvider).GetBootstrap(context.Background())
