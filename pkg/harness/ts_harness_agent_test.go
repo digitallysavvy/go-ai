@@ -1640,3 +1640,98 @@ func TestTSHarnessAgentSessionDetachReturnsCoordsAndEndsLocalHandle(t *testing.T
 	// `surfaces resume status` (TS session.isResume) has no Go accessor on
 	// AgentSession; the adapter session's IsResume is the only form.
 }
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > normalizes prompt input — string passes through, message array is reduced to the last user message
+// Go idiom: TS also accepts `prompt` as a message array; Go's Prompt is a
+// string, so that form is the `Messages` field (the second and third TS calls
+// both reduce to their last user message).
+func TestTSHarnessAgentNormalizesPromptInput(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return tsHAFinishParts() }})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(ctx) }()
+	msg := func(role types.MessageRole, text string) types.Message {
+		return types.Message{Role: role, Content: []types.ContentPart{types.TextContent{Text: text}}}
+	}
+	for _, o := range []agent.AgentGenerateOptions{
+		{Prompt: "plain string"},
+		{Messages: []types.Message{msg(types.RoleSystem, "be terse"), msg(types.RoleUser, "older user turn — dropped"),
+			msg(types.RoleAssistant, "older assistant turn — dropped"), msg(types.RoleUser, "latest user turn")}},
+		{Messages: []types.Message{msg(types.RoleUser, "discarded"), msg(types.RoleAssistant, "discarded too"), msg(types.RoleUser, "final turn")}},
+	} {
+		o.HarnessSession = session
+		if _, err := a.Generate(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := func(p Prompt) string {
+		if p.Message != nil {
+			return string(p.Message.Role) + ":" + p.Message.Content[0].(types.TextContent).Text
+		}
+		return p.Text
+	}
+	var got []string
+	for _, p := range mock.prompts {
+		got = append(got, text(p))
+	}
+	if want := []string{"plain string", "user:latest user turn", "user:final turn"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("prompts = %q, want %q", got, want)
+	}
+	_, err = a.Generate(ctx, agent.AgentGenerateOptions{HarnessSession: session, Messages: []types.Message{
+		msg(types.RoleSystem, "no user message here"), msg(types.RoleAssistant, "nothing for the harness to run")}})
+	if err == nil || !strings.Contains(err.Error(), "at least one `role: \"user\"` entry") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.suspendTurn() returns raw continuation state and detaches the local handle
+func TestTSHarnessAgentSessionSuspendTurnReturnsRawContinuationState(t *testing.T) {
+	finish := make(chan struct{})
+	var once sync.Once
+	mock := newMockHarness(mockHarnessOptions{
+		script:     func(func(string, interface{})) []StreamPart { return nil },
+		promptDone: func() <-chan struct{} { return finish },
+	})
+	continueState, err := NewContinueTurnState("mock", map[string]any{"value": "saved"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := &tsHALifecycleSession{mockSession: mock.session.(*mockSession)}
+	ls.doSuspendTurn = func(context.Context) (*ContinueTurnState, error) {
+		once.Do(func() { close(finish) })
+		return continueState, nil
+	}
+	adapter := mock.harness.(*mockHarnessAdapter)
+	adapter.session = ls
+	a, err := NewAgent(AgentSettings{Harness: adapter})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "run", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := session.SuspendTurn(ctx)
+	if err != nil || got.Type != "continue-turn" || got.HarnessID != "mock" || string(got.Data) != string(continueState.Data) {
+		t.Fatalf("SuspendTurn = %+v, %v; want data %s", got, err, continueState.Data)
+	}
+	if ls.detaches != 0 || ls.stops != 0 {
+		t.Fatalf("detaches=%d stops=%d, want 0/0", ls.detaches, ls.stops)
+	}
+	if _, err := session.SuspendTurn(ctx); err == nil || !strings.Contains(err.Error(), "not active") {
+		t.Fatalf("second SuspendTurn err = %v", err)
+	}
+	_ = result.Err()
+}
