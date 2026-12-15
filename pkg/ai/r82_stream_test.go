@@ -754,31 +754,43 @@ func r82streamTwoStepRun(t *testing.T) (*StreamTextResult, OnFinishEvent, []OnSt
 // (finalStep.usage), 15313 (onFinish usage, totalUsage and finalStep), 15335
 // (finishReason) and 15339 (text) of "2 steps: initial, tool-result > value
 // promises".
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.totalUsage should contain total token usage
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.usage should contain total token usage
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.finalStep.usage should contain token usage from final step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > onFinishResult.usage should sum token usage and finalStep should contain final step usage
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.finishReason should contain finish reason from final step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.text should contain text from final step
 func TestR82streamTwoStepValuePromises(t *testing.T) {
 	r, end, _ := r82streamTwoStepRun(t)
 	const total = `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26}`
-	r75streamAssertJSON(t, "15255 totalUsage", r.TotalUsage(), total)
-	r75streamAssertJSON(t, "15274 usage", r.Usage(), total)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.totalUsage should contain total token usage
+	t.Run("result.totalUsage should contain total token usage", func(t *testing.T) {
+		r75streamAssertJSON(t, "15255 totalUsage", r.TotalUsage(), total)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.usage should contain total token usage
+	t.Run("result.usage should contain total token usage", func(t *testing.T) {
+		r75streamAssertJSON(t, "15274 usage", r.Usage(), total)
+	})
 	const final = `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13}`
-	r75streamAssertJSON(t, "15293 finalStep.usage", r.FinalStep().Usage, final)
-	r75streamAssertJSON(t, "15313 onFinish usage", end.Usage, total)
-	r75streamAssertJSON(t, "15313 onFinish totalUsage", end.TotalUsage, total)
-	r75streamAssertJSON(t, "15313 onFinish finalStep.usage", end.FinalStep.Usage, final)
-	if len(end.Steps) != 2 || end.Steps[1].Response.ID != end.FinalStep.Response.ID {
-		t.Fatalf("15313 finalStep is not the last step: %d steps", len(end.Steps))
-	}
-	if fr := r.FinishReason(); fr != types.FinishReasonStop {
-		t.Fatalf("15335 finishReason = %q", fr)
-	}
-	if txt := r.Text(); txt != "Hello, world!" {
-		t.Fatalf("15339 text = %q", txt)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.finalStep.usage should contain token usage from final step
+	t.Run("result.finalStep.usage should contain token usage from final step", func(t *testing.T) {
+		r75streamAssertJSON(t, "15293 finalStep.usage", r.FinalStep().Usage, final)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > onFinishResult.usage should sum token usage and finalStep should contain final step usage
+	t.Run("onFinishResult.usage should sum token usage and finalStep should contain final step usage", func(t *testing.T) {
+		r75streamAssertJSON(t, "15313 onFinish usage", end.Usage, total)
+		r75streamAssertJSON(t, "15313 onFinish totalUsage", end.TotalUsage, total)
+		r75streamAssertJSON(t, "15313 onFinish finalStep.usage", end.FinalStep.Usage, final)
+		if len(end.Steps) != 2 || end.Steps[1].Response.ID != end.FinalStep.Response.ID {
+			t.Fatalf("15313 finalStep is not the last step: %d steps", len(end.Steps))
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.finishReason should contain finish reason from final step
+	t.Run("result.finishReason should contain finish reason from final step", func(t *testing.T) {
+		if fr := r.FinishReason(); fr != types.FinishReasonStop {
+			t.Fatalf("15335 finishReason = %q", fr)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.text should contain text from final step
+	t.Run("result.text should contain text from final step", func(t *testing.T) {
+		if txt := r.Text(); txt != "Hello, world!" {
+			t.Fatalf("15339 text = %q", txt)
+		}
+	})
 	steps := r.Steps()
 	if fmt.Sprint(steps[0].Response.Headers, steps[1].Response.Headers) != "map[call:1] map[call:2]" {
 		t.Fatalf("step headers = %v %v", steps[0].Response.Headers, steps[1].Response.Headers)
