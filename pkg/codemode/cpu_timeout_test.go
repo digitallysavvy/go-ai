@@ -18,6 +18,7 @@ func cpuPolicy(cpuMs, wallMs int) *Options {
 	return &Options{ExecutionPolicy: &ExecutionPolicy{CPUTimeoutMs: cpuMs, TimeoutMs: wallMs}}
 }
 
+// TS: packages/code-mode/src/run-compatibility.test.ts :: run compatibility adapter > maps CPU time limit failures to CodeModeCpuTimeoutError
 func TestRunCodeModeMapsCPUTimeoutToCPUTimeoutError(t *testing.T) {
 	// Warm the engine up first so only the loop is timed (setup is slow under -race).
 	if _, err := RunCodeMode(context.Background(), RunInput{JS: `return 1;`, Tools: ToolSet{}}); err != nil {
@@ -59,6 +60,7 @@ func TestRunCodeModeWallTimeoutWinsWhenLowerThanCPUTimeout(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/run-compatibility.test.ts :: run compatibility adapter > does not count tool wait time toward cpuTimeoutMs
 func TestRunCodeModeToolWaitDoesNotCountTowardCPUTimeout(t *testing.T) {
 	tools := ToolSet{
 		"wait": {
@@ -66,7 +68,7 @@ func TestRunCodeModeToolWaitDoesNotCountTowardCPUTimeout(t *testing.T) {
 			Parameters: map[string]interface{}{"type": "object"},
 			Execute: func(ctx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
 				select {
-				case <-time.After(400 * time.Millisecond):
+				case <-time.After(200 * time.Millisecond):
 				case <-ctx.Done():
 				}
 				return "done", nil
@@ -76,10 +78,10 @@ func TestRunCodeModeToolWaitDoesNotCountTowardCPUTimeout(t *testing.T) {
 	got, err := RunCodeMode(context.Background(), RunInput{
 		JS:      `return await tools.wait({});`,
 		Tools:   tools,
-		Options: cpuPolicy(100, 10_000),
+		Options: cpuPolicy(50, 10_000),
 	})
 	if err != nil || got != "done" {
-		t.Fatalf("got %v, err %v; a 400ms tool wait must not exhaust a 100ms CPU budget", got, err)
+		t.Fatalf("got %v, err %v; a 200ms tool wait must not exhaust a 50ms CPU budget", got, err)
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 // TestContinueCodeModeInterrupt_GenericHostInterruption.
 
 // "replays completed calls without repeating their side effects".
+// TS: packages/code-mode/src/approval-continuation.test.ts :: code-mode approval continuations > replays completed calls without repeating their side effects
 func TestContinueCodeModeApproval_ReplaysCompletedCallsWithoutRepeatingSideEffects(t *testing.T) {
 	lookupCalls, sensitiveCalls := 0, 0
 	tools := ToolSet{
@@ -98,6 +99,7 @@ func TestContinueCodeModeApproval_ReplaysCompletedCallsWithoutRepeatingSideEffec
 }
 
 // "denies an approval without executing the pending tool".
+// TS: packages/code-mode/src/approval-continuation.test.ts :: code-mode approval continuations > denies an approval without executing the pending tool
 func TestContinueCodeModeApproval_DeniesWithoutExecutingPendingTool(t *testing.T) {
 	executed := false
 	tools := ToolSet{"sensitive": {
@@ -149,6 +151,7 @@ func TestContinueCodeModeApproval_DeniesWithoutExecutingPendingTool(t *testing.T
 // requires the complete interruption batch to be resolved together"
 // behavior exactly: neither tool has run at all until *both* approvals are
 // given.
+// TS: packages/code-mode/src/approval-continuation.test.ts :: code-mode approval continuations > exposes run approval batches one at a time
 func TestContinueCodeModeApproval_PromiseAllBatchesBothCallsTogether(t *testing.T) {
 	firstCalls, secondCalls := 0, 0
 	tools := ToolSet{
@@ -228,6 +231,7 @@ func TestContinueCodeModeApproval_PromiseAllBatchesBothCallsTogether(t *testing.
 }
 
 // "rejects interrupt envelopes that do not match the signed ledger".
+// TS: packages/code-mode/src/approval-continuation.test.ts :: code-mode approval continuations > rejects interrupt envelopes that do not match the signed ledger
 func TestIsCodeModeApprovalInterrupt_RejectsForgedInterrupt(t *testing.T) {
 	tools := ToolSet{"sensitive": {
 		Name:          "sensitive",

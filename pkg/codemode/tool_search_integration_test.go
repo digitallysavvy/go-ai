@@ -25,6 +25,7 @@ import (
 // Ports TypeScript's code-mode/src/tool-search.test.ts, "discovers tools
 // between sandbox executions and resets discovery between generations"
 // (verified against ai@7.0.118's packages/code-mode/src/tool-search.test.ts).
+// TS: packages/code-mode/src/tool-search.test.ts :: tool search through code mode > discovers tools between sandbox executions and resets discovery between generations
 func TestCodeModeWithToolSearch_DiscoversAndResetsPerGeneration(t *testing.T) {
 	executeCount := 0
 	getForecast := types.Tool{
@@ -58,7 +59,7 @@ func TestCodeModeWithToolSearch_DiscoversAndResetsPerGeneration(t *testing.T) {
 		},
 	}
 	codeMode := CodeModeTool(ToolCallerOptions{ToolDiscovery: ToolDiscoveryConversation})
-	toolSearch := ai.ToolSearch()
+	toolSearch := ai.ToolSearch(ai.ToolSearchConfig{Name: "tool_search"}) // TS registers it under tool_search
 
 	toolCallers := ai.ExperimentalToolCallers{
 		toolSearch.Name:  {codeMode.Name},
@@ -69,7 +70,7 @@ func TestCodeModeWithToolSearch_DiscoversAndResetsPerGeneration(t *testing.T) {
 	// Even guessing the name cannot call an undiscovered tool in this step
 	// (mirrors the TS test's own comment).
 	programs := []string{
-		`const matches = await tools.toolSearch({ query: "weather" }); ` +
+		`const matches = await tools.tool_search({ query: "weather" }); ` +
 			`try { await tools.getForecast({ city: "Bangalore" }); return { calledEarly: true }; } ` +
 			`catch (e) { return { matches, calledEarly: false }; }`,
 		`return await tools.getForecast({ city: "Bangalore" });`,
@@ -140,6 +141,9 @@ func TestCodeModeWithToolSearch_DiscoversAndResetsPerGeneration(t *testing.T) {
 			t.Fatalf("generation %d: second-step model tools = %v, want [%s]", generation, toolNamesForTest(secondTools), codeMode.Name)
 		}
 
+		// TS: expect(second.tools).toEqual(first.tools).
+		assertDeepEqual(t, secondTools, firstTools)
+
 		firstPrompt := marshalPromptForTest(t, model.GenerateCalls[0].Prompt)
 		secondPrompt := marshalPromptForTest(t, model.GenerateCalls[1].Prompt)
 		if strings.Contains(firstPrompt, "getForecast") {
@@ -173,6 +177,7 @@ func TestCodeModeWithToolSearch_DiscoversAndResetsPerGeneration(t *testing.T) {
 // uses the default 'description' discovery (no PrepareModelMessage to
 // announce catalog updates in conversation) must be rejected up front,
 // before the model is ever called.
+// TS: packages/code-mode/src/tool-search.test.ts :: tool search through code mode > rejects search with description discovery before calling the model
 func TestCodeModeWithToolSearch_RejectsDescriptionDiscoveryBeforeCallingModel(t *testing.T) {
 	model := &testutil.MockLanguageModel{}
 	codeMode := CodeModeTool(ToolCallerOptions{}) // default discovery: ToolDiscoveryDescription

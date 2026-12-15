@@ -222,6 +222,7 @@ func TestBuildCodeModeToolDescription_NestedJSONSchemaShapes(t *testing.T) {
 	assertWordCountAtMost(t, got, 100)
 }
 
+// TS: packages/code-mode/src/tool-prompt.test.ts :: code mode prompt > is explicit when no host tools are available
 func TestBuildCodeModeToolDescription_NoHostTools(t *testing.T) {
 	got := BuildCodeModeToolDescription(ToolSet{}, ToolDiscoveryDescription)
 	want := disabledFetchPrefix + "\n" + "No host tools. Do not call `tools.*`."
@@ -231,6 +232,7 @@ func TestBuildCodeModeToolDescription_NoHostTools(t *testing.T) {
 	assertWordCountAtMost(t, got, 65)
 }
 
+// TS: packages/code-mode/src/tool-prompt.test.ts :: code mode prompt > uses a stable description for conversation discovery
 func TestCodeModeTool_ConversationDiscoveryDescription(t *testing.T) {
 	tool := CodeModeTool(ToolCallerOptions{ToolDiscovery: ToolDiscoveryConversation})
 	want := "Execute code-mode TypeScript in an isolated sandbox.\n" +

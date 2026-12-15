@@ -14,12 +14,14 @@ import (
 // resolveExecutionPolicy's doc comment for why Go additionally accepts
 // zero (its "use the default" sentinel, since Go has no separate
 // "unset" representation for an int field).
+// TS: packages/code-mode/src/utils/options.test.ts :: options validation > rejects invalid positive integer option %s
 func TestRunCodeMode_RejectsNegativeExecutionPolicyOptions(t *testing.T) {
 	cases := []struct {
 		name  string
 		apply func(*ExecutionPolicy)
 	}{
 		{"timeoutMs", func(p *ExecutionPolicy) { p.TimeoutMs = -1 }},
+		{"cpuTimeoutMs", func(p *ExecutionPolicy) { p.CPUTimeoutMs = -1 }},
 		{"memoryLimitBytes", func(p *ExecutionPolicy) { p.MemoryLimitBytes = -1 }},
 		{"maxStackSizeBytes", func(p *ExecutionPolicy) { p.MaxStackSizeBytes = -1 }},
 		{"maxResultBytes", func(p *ExecutionPolicy) { p.MaxResultBytes = -1 }},
@@ -59,6 +61,7 @@ func TestSetMaxWorkers_RejectsNegativeValues(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/utils/options.test.ts :: options validation > rejects invalid maxWorkers values
 func TestSetMaxWorkers_RejectsZero(t *testing.T) {
 	// TS options.test.ts: setMaxWorkers(0) throws "maxWorkers must be a
 	// positive integer".

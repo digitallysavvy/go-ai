@@ -49,6 +49,7 @@ func r87ccarryDetached(t *testing.T, js string, tools ToolSet) *DetachedBridgeRe
 
 // exceptions.test.ts 110: names the tool for unawaited calls (ordinary
 // tools, no approval).
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > detached tool calls > names the tool for unawaited calls
 func TestR87ccarryDetachedNamesTheToolForUnawaitedCalls(t *testing.T) {
 	err := r87ccarryDetached(t, "tools.createSlide({}); return 1;", r87ccarryDetachedTools())
 	if got, want := err.Error(), "JavaScript runtime created an unawaited hostFunction bridge request: tools.createSlide."; got != want {
@@ -57,6 +58,7 @@ func TestR87ccarryDetachedNamesTheToolForUnawaitedCalls(t *testing.T) {
 }
 
 // exceptions.test.ts 122: names the tool for calls still pending on return.
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > detached tool calls > names the tool for calls still pending on return
 func TestR87ccarryDetachedNamesTheToolForCallsStillPendingOnReturn(t *testing.T) {
 	err := r87ccarryDetached(t,
 		"try { await Promise.all([tools.fail({}), tools['update-slide']({})]); } catch {} return 1;",
@@ -68,6 +70,7 @@ func TestR87ccarryDetachedNamesTheToolForCallsStillPendingOnReturn(t *testing.T)
 
 // exceptions.test.ts 134: inserts tool names containing $ patterns
 // literally.
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > detached tool calls > inserts tool names containing $ patterns literally
 func TestR87ccarryDetachedInsertsDollarPatternsLiterally(t *testing.T) {
 	err := r87ccarryDetached(t, "tools['slide$&']({}); return 1;", r87ccarryDetachedTools())
 	if got, want := err.Error(), `JavaScript runtime created an unawaited hostFunction bridge request: tools["slide$&"].`; got != want {

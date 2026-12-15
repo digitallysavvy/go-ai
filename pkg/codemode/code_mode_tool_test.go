@@ -10,6 +10,7 @@ import (
 
 // Ports TypeScript's code-mode/src/tool-invocation.test.ts, "returns an AI
 // SDK tool that executes code mode".
+// TS: packages/code-mode/src/tool-invocation.test.ts :: AI SDK tool bridge > returns an AI SDK tool that executes code mode
 func TestCreateCodeModeTool_ExecutesCodeMode(t *testing.T) {
 	tools := ToolSet{"add": {
 		Name:       "add",
