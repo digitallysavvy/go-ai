@@ -83,6 +83,8 @@ func TestTerminalRendererReadsPromptWithKeyEditing(t *testing.T) {
 // user-perceived character, not just one UTF-8 rune. Covers a ZWJ emoji
 // family sequence, a flag emoji (regional indicator pair), and a base +
 // combining-mark sequence, plus the TS-covered simple emoji + DEL/BS cases.
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > removes the complete final grapheme for $name
+// Rows 1-4 are the four TS rows (emoji+DEL, emoji+BS, e+U+0301, ZWJ family) with the TS input text and the TS expected prompt "hello "; the flag row is Go-only.
 func TestTerminalRendererBackspaceRemovesFullGraphemeCluster(t *testing.T) {
 	cases := []struct {
 		name      string
