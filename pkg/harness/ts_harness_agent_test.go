@@ -1465,7 +1465,10 @@ type tsHALifecycleSession struct {
 	compacts                  []string
 	detachState, stopState    *ResumeSessionState
 	detachErr                 error
+	isResume                  bool
 }
+
+func (s *tsHALifecycleSession) IsResume() bool { return s.isResume }
 
 func (s *tsHALifecycleSession) DoDetach(context.Context) (*ResumeSessionState, error) {
 	s.mu.Lock()
@@ -1623,6 +1626,10 @@ func TestTSHarnessAgentSessionDetachReturnsCoordsAndEndsLocalHandle(t *testing.T
 		t.Fatal(err)
 	}
 	ls.detachState = coords
+	ls.isResume = true
+	if r, ok := any(session).(interface{ IsResume() bool }); !ok || !r.IsResume() {
+		t.Fatalf("session.IsResume accessor present=%v, want present and true", ok)
+	}
 	got, err := session.Detach(ctx)
 	if err != nil || got.Type != "resume-session" || got.HarnessID != "mock" || got.SpecificationVersion != "harness-v1" {
 		t.Fatalf("Detach = %+v, %v", got, err)
@@ -1638,8 +1645,6 @@ func TestTSHarnessAgentSessionDetachReturnsCoordsAndEndsLocalHandle(t *testing.T
 	if _, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "after detach", HarnessSession: session}); err == nil || !strings.Contains(err.Error(), "has ended") {
 		t.Fatalf("generate after detach err = %v", err)
 	}
-	// `surfaces resume status` (TS session.isResume) has no Go accessor on
-	// AgentSession; the adapter session's IsResume is the only form.
 }
 
 // TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > normalizes prompt input — string passes through, message array is reduced to the last user message
