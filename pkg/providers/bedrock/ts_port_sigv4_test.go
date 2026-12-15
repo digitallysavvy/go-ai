@@ -40,12 +40,14 @@ const tsfAccessKeyID = "AKIAIOSFODNN7EXAMPLE"
 
 type tsfCapture struct {
 	calls  int
+	url    string
 	header http.Header
 	body   []byte
 }
 
 func (c *tsfCapture) RoundTrip(req *http.Request) (*http.Response, error) {
 	c.calls++
+	c.url = req.URL.Scheme + "://" + req.URL.Host + req.URL.RequestURI()
 	c.header = req.Header.Clone()
 	if req.Body != nil {
 		c.body, _ = io.ReadAll(req.Body)
