@@ -87,18 +87,33 @@ type promptControl struct {
 	err     error
 	done    chan struct{}
 	subs    harnessutil.Subscriptions
+	// owedTerminal pays the terminal debt this turn's abort recorded (nil: none).
+	owedTerminal func()
 }
 
-func (c *promptControl) settleSuccess() {
+// payOwedTerminal settles the terminal debt this turn's abort recorded, if any.
+func (c *promptControl) payOwedTerminal() {
+	c.mu.Lock()
+	pay := c.owedTerminal
+	c.mu.Unlock()
+	if pay != nil {
+		pay()
+	}
+}
+
+// settleSuccess settles the turn and reports whether this call did (false: the
+// turn had already settled).
+func (c *promptControl) settleSuccess() bool {
 	c.mu.Lock()
 	if c.settled {
 		c.mu.Unlock()
-		return
+		return false
 	}
 	c.settled = true
 	c.mu.Unlock()
 	c.subs.UnsubscribeAll()
 	c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
+	return true
 }
 
 // settleError settles the turn with err and reports whether this call did (false:
@@ -187,12 +202,16 @@ func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.Em
 		if f, ok := e.Message.(bridge.StreamPartFrame); ok {
 			forward(f.Part)
 		}
-		c.settleSuccess()
+		if !c.settleSuccess() {
+			c.payOwedTerminal() // the cancelled turn's own terminal, read before the abort
+		}
 	}))
 	c.subs.Add(on(harness.PartTypeError, func(e bridge.Event) {
 		f, ok := e.Message.(bridge.StreamPartFrame)
 		if !ok {
-			c.settleError(errors.New("deepagents: malformed error frame"))
+			if !c.settleError(errors.New("deepagents: malformed error frame")) {
+				c.payOwedTerminal()
+			}
 			return
 		}
 		forward(f.Part)
@@ -203,7 +222,9 @@ func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.Em
 		} else {
 			err = errors.New("deepagents: bridge reported an error")
 		}
-		c.settleError(err)
+		if !c.settleError(err) {
+			c.payOwedTerminal() // the cancelled turn's own terminal, read before the abort
+		}
 	}))
 
 	// A "suspended" close is a graceful slice-boundary freeze (suspend/detach
@@ -221,10 +242,18 @@ func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.Em
 		c.gate.Abort(func() { _ = channel.Send(bridge.AbortCommand{}) })
 		// The caller is released at once, but a turn the bridge was running
 		// still owes its terminal frame: the next prompt waits for it.
-		drain := channel.TurnDrain()
-		owed := c.bridgeTurn.Load() && drain.Owe(channel)
-		if !c.settleError(context.Cause(ctx)) && owed {
-			drain.Cancel() // the turn ended by its own terminal frame first
+		// The debt is recorded before the turn settles: a terminal the channel
+		// read while the turn was live still reaches the turn's own listeners
+		// (listeners are pinned per frame), which then pay it.
+		if c.bridgeTurn.Load() {
+			if pay, owed := channel.TurnDrain().OweTurn(channel); owed {
+				c.mu.Lock()
+				c.owedTerminal = pay
+				c.mu.Unlock()
+			}
+		}
+		if !c.settleError(context.Cause(ctx)) {
+			c.payOwedTerminal() // the turn ended by its own terminal frame first
 		}
 	})
 

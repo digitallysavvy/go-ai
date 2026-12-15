@@ -532,7 +532,9 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 		if f, ok := e.Message.(bridge.StreamPartFrame); ok {
 			pc.forward(f.Part)
 		}
-		pc.settleSuccess()
+		if !pc.settleSuccess() {
+			pc.payOwedTerminal() // the cancelled turn's own terminal, read before the abort
+		}
 	}))
 	pc.addUnsub(on(harness.PartTypeError, func(e bridge.Event) {
 		var cause = errors.New("codex bridge reported an error")
@@ -542,7 +544,9 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 				cause = ep.AsError()
 			}
 		}
-		pc.settleError(cause)
+		if !pc.settleError(cause) {
+			pc.payOwedTerminal() // the cancelled turn's own terminal, read before the abort
+		}
 	}))
 
 	pc.addUnsub(s.opts.channel.OnClose(func(_ int, reason string) {
@@ -557,10 +561,16 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 		pc.gate.Abort(func() { _ = s.opts.channel.Send(bridge.AbortCommand{}) })
 		// The caller is released at once, but a turn the bridge was running
 		// still owes its terminal frame: the next prompt waits for it.
-		drain := s.opts.channel.TurnDrain()
-		owed := pc.bridgeTurn.Load() && drain.Owe(s.opts.channel)
-		if !pc.settleError(context.Cause(ctx)) && owed {
-			drain.Cancel() // the turn ended by its own terminal frame first
+		// The debt is recorded before the turn settles: a terminal the channel
+		// read while the turn was live still reaches the turn's own listeners
+		// (listeners are pinned per frame), which then pay it.
+		if pc.bridgeTurn.Load() {
+			if pay, owed := s.opts.channel.TurnDrain().OweTurn(s.opts.channel); owed {
+				pc.owedTerminal.Store(&pay)
+			}
+		}
+		if !pc.settleError(context.Cause(ctx)) {
+			pc.payOwedTerminal() // the turn ended by its own terminal frame first
 		}
 	})
 
@@ -582,6 +592,8 @@ type promptControl struct {
 	// bridgeTurn is set once the bridge may be running this turn (its start was
 	// written, or it attached to a running one): a cancel then owes a terminal.
 	bridgeTurn atomic.Bool
+	// owedTerminal pays the terminal debt this turn's abort recorded (nil: none).
+	owedTerminal atomic.Pointer[func()]
 
 	once sync.Once
 	done chan struct{}
@@ -598,14 +610,26 @@ func (c *promptControl) addUnsub(u func()) { c.subs.Add(u) }
 
 func (c *promptControl) unsubscribeAll() { c.subs.UnsubscribeAll() }
 
-func (c *promptControl) settleSuccess() {
+// payOwedTerminal settles the terminal debt this turn's abort recorded, if any.
+func (c *promptControl) payOwedTerminal() {
+	if pay := c.owedTerminal.Load(); pay != nil {
+		(*pay)()
+	}
+}
+
+// settleSuccess settles the turn and reports whether this call did (false: the
+// turn had already settled).
+func (c *promptControl) settleSuccess() bool {
+	first := false
 	c.once.Do(func() {
+		first = true
 		c.unsubscribeAll()
 		if c.userMessages != nil {
 			c.userMessages.Close(nil)
 		}
 		c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 	})
+	return first
 }
 
 // settleError settles the turn with err and reports whether this call did (false:

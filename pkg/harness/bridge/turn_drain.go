@@ -37,10 +37,21 @@ type TurnDrain struct {
 // ignored (the first terminal settles the older turn, and the wait covers it);
 // it reports whether this call recorded the debt.
 func (d *TurnDrain) Owe(channel *Channel) bool {
+	_, owed := d.OweTurn(channel)
+	return owed
+}
+
+// OweTurn is Owe that also returns pay, which settles exactly the debt this
+// call recorded (nothing when it was already settled or given up, or when this
+// call recorded none). The cancelled turn's own terminal listeners call it: the
+// channel pins a frame's listeners when it reads the frame, so a terminal read
+// while the turn was live is delivered to the turn's listeners even after the
+// abort settled the turn, and never to the listeners Owe registers.
+func (d *TurnDrain) OweTurn(channel *Channel) (pay func(), recorded bool) {
 	d.mu.Lock()
 	if d.ch != nil {
 		d.mu.Unlock()
-		return false
+		return func() {}, false
 	}
 	owed := make(chan struct{})
 	d.ch = owed
@@ -63,11 +74,11 @@ func (d *TurnDrain) Owe(channel *Channel) bool {
 	if d.ch == owed {
 		d.stop = stop
 		d.mu.Unlock()
-		return true
+		return settle, true
 	}
 	d.mu.Unlock()
 	stop()
-	return true
+	return settle, true
 }
 
 // Cancel forgets an owed terminal that turned out not to be owed (the turn was
