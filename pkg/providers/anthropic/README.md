@@ -128,11 +128,12 @@ import "github.com/digitallysavvy/go-ai/pkg/providers/anthropic/tools"
 
 // The computer tool runs on your machine: install an executor with
 // tools.WithExecute (without one, the tool call is returned to you).
+enableZoom := true // *bool: nil sends no enable_zoom, a pointer to false sends false
 computerTool := tools.WithExecute(
     tools.Computer20251124(tools.Computer20251124Args{
         DisplayWidthPx:  1920,
         DisplayHeightPx: 1080,
-        EnableZoom:      true,
+        EnableZoom:      &enableZoom,
     }),
     func(ctx context.Context, input map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
         return runComputerAction(input) // your screen control

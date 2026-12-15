@@ -40,6 +40,7 @@ func TestR73prova_GatewaySendsAnthropicToolsAsProviderTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	disabled := false
+	zoomOn := true
 	stream, err := model.DoStream(context.Background(), &provider.GenerateOptions{
 		Prompt: types.Prompt{Text: "hi"},
 		Tools: []types.Tool{
@@ -49,7 +50,7 @@ func TestR73prova_GatewaySendsAnthropicToolsAsProviderTools(t *testing.T) {
 				UserLocation:   &anthropicTools.WebSearchUserLocation{Type: "approximate", City: "Paris"},
 			}),
 			anthropicTools.Bash20250124(),
-			anthropicTools.Computer20251124(anthropicTools.Computer20251124Args{DisplayWidthPx: 1024, DisplayHeightPx: 768, EnableZoom: true}),
+			anthropicTools.Computer20251124(anthropicTools.Computer20251124Args{DisplayWidthPx: 1024, DisplayHeightPx: 768, EnableZoom: &zoomOn}),
 			anthropicTools.WebFetch20260318(anthropicTools.WebFetch20260318Config{
 				Citations: &anthropicTools.WebFetchCitations{Enabled: true}, UseCache: &disabled, ResponseInclusion: "excluded",
 			}),

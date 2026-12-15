@@ -77,8 +77,11 @@ type Computer20251124Args struct {
 	// DisplayNumber is the display number to control (only relevant for X11 environments)
 	DisplayNumber *int
 
-	// EnableZoom enables the zoom action. Set to true to allow Claude to zoom into specific screen regions
-	EnableZoom bool
+	// EnableZoom enables the zoom action. Set it to a pointer to true to allow
+	// Claude to zoom into specific screen regions. nil leaves enable_zoom out
+	// of the request; a pointer to false sends enable_zoom: false (TS sends
+	// the key whenever enableZoom is defined).
+	EnableZoom *bool
 }
 
 // Computer20251124 creates a computer use tool that enables Claude to control computers
@@ -113,7 +116,7 @@ type Computer20251124Args struct {
 //	tool := anthropicTools.Computer20251124(Computer20251124Args{
 //	    DisplayWidthPx: 1920,
 //	    DisplayHeightPx: 1080,
-//	    EnableZoom: true,
+//	    EnableZoom: &enableZoom, // enableZoom := true
 //	})
 //
 // computer20251124Opts holds the per-instance configuration for computer_20251124 and
@@ -130,10 +133,9 @@ func (o *computer20251124Opts) ToAnthropicAPIMap() map[string]interface{} {
 		"display_width_px":  o.Args.DisplayWidthPx,
 		"display_height_px": o.Args.DisplayHeightPx,
 	}
-	// TS leaves enable_zoom out unless enableZoom is set (the API default is
-	// false); a Go bool cannot tell unset from false, so false is omitted.
-	if o.Args.EnableZoom {
-		m["enable_zoom"] = true
+	// TS sends enable_zoom whenever enableZoom is defined, false included.
+	if o.Args.EnableZoom != nil {
+		m["enable_zoom"] = *o.Args.EnableZoom
 	}
 	if o.Args.DisplayNumber != nil {
 		m["display_number"] = *o.Args.DisplayNumber
@@ -266,7 +268,7 @@ func buildComputerDescription(args Computer20251124Args) string {
 	baseDesc += "- wait: Wait for specified duration (seconds)\n"
 	baseDesc += "- screenshot: Take a screenshot of the screen\n"
 
-	if args.EnableZoom {
+	if args.EnableZoom != nil && *args.EnableZoom {
 		baseDesc += "- zoom: View a specific region [x1, y1, x2, y2] at full resolution for detailed inspection\n"
 	}
 

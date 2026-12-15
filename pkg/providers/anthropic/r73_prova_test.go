@@ -23,7 +23,7 @@ func r73provaIntPtr(v int) *int { return &v }
 func r73provaAllTools() []types.Tool {
 	no := false
 	return []types.Tool{
-		tools.Computer20251124(tools.Computer20251124Args{DisplayWidthPx: 1920, DisplayHeightPx: 1080, DisplayNumber: r73provaIntPtr(1), EnableZoom: true}),
+		tools.Computer20251124(tools.Computer20251124Args{DisplayWidthPx: 1920, DisplayHeightPx: 1080, DisplayNumber: r73provaIntPtr(1), EnableZoom: boolPtr(true)}),
 		tools.Bash20250124(),
 		tools.TextEditor20250728(tools.TextEditor20250728Args{MaxCharacters: r73provaIntPtr(1000)}),
 		tools.CodeExecution20250825(),

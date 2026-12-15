@@ -176,9 +176,7 @@ func TestR74prova_TSCasesPrepareToolsWithTSShapedTools(t *testing.T) {
 			"toolWarnings": tsfixture.WarningsToTS(out.warnings),
 			"betas":        map[string]interface{}{"__set": betas},
 		}, map[string]interface{}{"cacheControlValidator": r87dprovrestValidatorRoot(o.validator)}, nil
-	}, map[string]string{
-		"should correctly prepare computer_20251124 tool with enableZoom false": "enableZoom is a Go bool: explicit false is omitted like unset (same API default false)",
-	})
+	}, nil)
 }
 
 // advisor_20260301ArgsSchema requires model: a TS-shaped advisor tool

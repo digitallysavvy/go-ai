@@ -35,11 +35,12 @@ func main() {
 	// The computer tool runs on your machine, not on Anthropic's servers:
 	// install an executor with tools.WithExecute. Without one, the model's
 	// tool call is returned to you and the loop stops (as in the TS SDK).
+	enableZoom := true // nil would leave enable_zoom out of the request
 	computerTool := tools.WithExecute(
 		tools.Computer20251124(tools.Computer20251124Args{
 			DisplayWidthPx:  1920,
 			DisplayHeightPx: 1080,
-			EnableZoom:      true,
+			EnableZoom:      &enableZoom,
 		}),
 		func(ctx context.Context, input map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
 			// Replace with real screen control (screenshots, clicks, typing).

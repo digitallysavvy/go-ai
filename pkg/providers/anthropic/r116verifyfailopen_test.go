@@ -65,7 +65,7 @@ func TestR116verifyfailopenAnthropicConstructorArgsRoundTrip(t *testing.T) {
 		tools.WebFetch20250910(tools.WebFetch20260209Config{MaxUses: &n, AllowedDomains: []string{"a"}, BlockedDomains: []string{"b"}, Citations: cites, MaxContentTokens: &n}),
 		tools.WebFetch20260209(tools.WebFetch20260209Config{MaxUses: &n, AllowedDomains: []string{"a"}, BlockedDomains: []string{"b"}, Citations: cites, MaxContentTokens: &n}),
 		tools.WebFetch20260318(tools.WebFetch20260318Config{MaxUses: &n, AllowedDomains: []string{"a"}, BlockedDomains: []string{"b"}, Citations: cites, MaxContentTokens: &n, UseCache: &b, ResponseInclusion: "none"}),
-		tools.Computer20251124(tools.Computer20251124Args{DisplayWidthPx: 1, DisplayHeightPx: 2, DisplayNumber: &n, EnableZoom: true}),
+		tools.Computer20251124(tools.Computer20251124Args{DisplayWidthPx: 1, DisplayHeightPx: 2, DisplayNumber: &n, EnableZoom: boolPtr(true)}),
 		tools.Computer20250124(tools.Computer20241022Args{DisplayWidthPx: 1, DisplayHeightPx: 2, DisplayNumber: &n}),
 		tools.TextEditor20250728(tools.TextEditor20250728Args{MaxCharacters: &n}),
 		tools.Advisor20260301(tools.Advisor20260301Args{Model: "m", MaxUses: &n, MaxTokens: &n, Caching: &tools.Advisor20260301Caching{Type: "ephemeral", TTL: "5m"}}),

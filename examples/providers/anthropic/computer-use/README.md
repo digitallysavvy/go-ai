@@ -50,12 +50,13 @@ The computer use tool enables Claude to:
 ## Configuration
 
 ```go
+enableZoom := true // *bool: nil sends no enable_zoom, a pointer to false sends false
 computerTool := tools.WithExecute(
     tools.Computer20251124(tools.Computer20251124Args{
         DisplayWidthPx:  1920,  // Display width in pixels
         DisplayHeightPx: 1080,  // Display height in pixels
         DisplayNumber:   nil,   // Optional: X11 display number
-        EnableZoom:      true,  // Enable zoom action
+        EnableZoom:      &enableZoom,  // Enable zoom action
     }),
     func(ctx context.Context, input map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
         return runComputerAction(input) // your screen control
