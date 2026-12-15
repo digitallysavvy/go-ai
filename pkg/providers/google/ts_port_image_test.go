@@ -41,6 +41,22 @@ func TestTSPortGoogleImageDefaultMaxImagesPerCall(t *testing.T) {
 	}
 }
 
+// TS: packages/google/src/google-image-model.test.ts :: GoogleImageModel > maxImagesPerCall > should respect a custom setting
+func TestTSPortGoogleImageCustomMaxImagesPerCall(t *testing.T) {
+	five := 5
+	m := NewImageModelWithSettings(New(Config{APIKey: "k"}), "gemini-2.5-flash-image", &ImageModelSettings{MaxImagesPerCall: &five})
+	if got := m.MaxImagesPerCall(); got != 5 {
+		t.Fatalf("MaxImagesPerCall = %d, want 5", got)
+	}
+	// nil settings and an unset field keep the default of 1.
+	if got := NewImageModelWithSettings(New(Config{APIKey: "k"}), "gemini-2.5-flash-image", nil).MaxImagesPerCall(); got != 1 {
+		t.Fatalf("nil settings: MaxImagesPerCall = %d, want 1", got)
+	}
+	if got := NewImageModelWithSettings(New(Config{APIKey: "k"}), "gemini-2.5-flash-image", &ImageModelSettings{}).MaxImagesPerCall(); got != 1 {
+		t.Fatalf("unset field: MaxImagesPerCall = %d, want 1", got)
+	}
+}
+
 // TS: packages/google/src/google-image-model.test.ts :: GoogleImageModel > doGenerate > should reject non-Gemini model IDs before sending a request
 func TestTSPortGoogleImageRejectsNonGeminiModels(t *testing.T) {
 	p, c := capturedGoogle(Config{BaseURL: "https://api.example.com/v1beta"})

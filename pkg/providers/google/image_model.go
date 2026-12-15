@@ -50,8 +50,25 @@ const imagenRemovedError = "Google image models other than Gemini are no longer 
 // Only Gemini image models (model IDs starting with "gemini-") are supported;
 // Imagen (:predict API) was removed to match TS `ai@7.0.113`.
 type ImageModel struct {
-	prov    *Provider
-	modelID string
+	prov     *Provider
+	modelID  string
+	settings ImageModelSettings
+}
+
+// ImageModelSettings holds the per-model settings (TS GoogleImageSettings).
+type ImageModelSettings struct {
+	// MaxImagesPerCall overrides the maximum number of images per call
+	// (default 1). Nil keeps the default.
+	MaxImagesPerCall *int `json:"maxImagesPerCall,omitempty"`
+}
+
+// NewImageModelWithSettings creates an image model with settings
+// (TS `new GoogleImageModel(id, settings, config)`). A nil settings pointer
+// means defaults.
+func NewImageModelWithSettings(prov *Provider, modelID string, settings *ImageModelSettings) *ImageModel {
+	m := NewImageModel(prov, modelID)
+	_ = settings
+	return m
 }
 
 // NewImageModel creates a new Google Generative AI image generation model

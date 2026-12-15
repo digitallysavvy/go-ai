@@ -163,6 +163,31 @@ func TestTSPortGoogleProviderModels(t *testing.T) {
 		}
 	})
 
+	// TS: packages/google/src/google-provider.test.ts :: google-provider > should create an image model with custom maxImagesPerCall
+	// The TS assertion is on the mocked constructor arguments (id, settings,
+	// config{provider,headers,baseURL}); here the settings are asserted through
+	// MaxImagesPerCall and the config through Provider() and the request URL
+	// and API key header of a call.
+	t.Run("image custom maxImagesPerCall", func(t *testing.T) {
+		p, c := capturedGoogle(Config{})
+		three := 3
+		m, err := p.ImageModelWithSettings("gemini-2.5-flash-image", &ImageModelSettings{MaxImagesPerCall: &three})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Provider() != "google.generative-ai" {
+			t.Fatalf("provider = %q", m.Provider())
+		}
+		if got := m.(interface{ MaxImagesPerCall() int }).MaxImagesPerCall(); got != 3 {
+			t.Fatalf("MaxImagesPerCall = %d, want 3", got)
+		}
+		_, _ = m.DoGenerate(ctx, &provider.ImageGenerateOptions{Prompt: "a cat"})
+		r := c.first(t)
+		if !strings.HasPrefix(r.URL.String(), "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:") || r.Header.Get("x-goog-api-key") != "test-api-key" {
+			t.Fatalf("URL = %s, headers = %v", r.URL, r.Header)
+		}
+	})
+
 	// TS: packages/google/src/google-provider.test.ts :: google provider - custom provider name > should use custom provider name when specified
 	t.Run("custom name", func(t *testing.T) {
 		p, _ := capturedGoogle(Config{Name: "my-gemini-proxy"})

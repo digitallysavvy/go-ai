@@ -238,6 +238,15 @@ func (p *Provider) ImageModel(modelID string) (provider.ImageModel, error) {
 	return NewImageModel(p, modelID), nil
 }
 
+// ImageModelWithSettings returns an image generation model with settings
+// (TS `provider.image(id, { maxImagesPerCall })`).
+func (p *Provider) ImageModelWithSettings(modelID string, settings *ImageModelSettings) (provider.ImageModel, error) {
+	if modelID == "" {
+		return nil, fmt.Errorf("model ID cannot be empty")
+	}
+	return NewImageModelWithSettings(p, modelID, settings), nil
+}
+
 // SpeechModel returns a speech synthesis model by ID
 func (p *Provider) SpeechModel(modelID string) (provider.SpeechModel, error) {
 	return NewSpeechModel(p, modelID), nil
