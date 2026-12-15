@@ -9,6 +9,7 @@ package vercel
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
@@ -122,6 +123,10 @@ type fakeServer struct {
 	// snapshotListQueries records the query of each list call.
 	snapshotListQueries []url.Values
 
+	// requests logs every request (method, path, query, Authorization); the
+	// body only of snapshot requests, which are small and never streamed.
+	requests []loggedRequest
+
 	// forceCreateError, when set, makes every create request fail with this
 	// error instead of creating a sandbox.
 	forceCreateError *APIError
@@ -138,6 +143,26 @@ type fakeServer struct {
 	}
 }
 
+// loggedRequest is one request the fake received.
+type loggedRequest struct {
+	Method, Path, RawQuery, Authorization string
+	Body                                  []byte
+}
+
+// requestsTo returns the logged requests with the method whose path ends in
+// suffix.
+func (f *fakeServer) requestsTo(method, suffix string) []loggedRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []loggedRequest
+	for _, r := range f.requests {
+		if r.Method == method && strings.HasSuffix(r.Path, suffix) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func newFakeServer() *fakeServer {
 	f := &fakeServer{
 		byName:    map[string]*fakeSandboxState{},
@@ -149,7 +174,17 @@ func newFakeServer() *fakeServer {
 	mux.HandleFunc("/v3/sandboxes", f.handleCreateOrList)
 	mux.HandleFunc("/v2/sandboxes/snapshots", f.handleListSnapshots)
 	mux.HandleFunc("/v2/sandboxes/", f.handleSandboxPath)
-	f.srv = httptest.NewServer(mux)
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		entry := loggedRequest{Method: r.Method, Path: r.URL.Path, RawQuery: r.URL.RawQuery, Authorization: r.Header.Get("Authorization")}
+		if strings.HasSuffix(r.URL.Path, "/snapshot") {
+			entry.Body, _ = io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(entry.Body))
+		}
+		f.mu.Lock()
+		f.requests = append(f.requests, entry)
+		f.mu.Unlock()
+		mux.ServeHTTP(w, r)
+	}))
 	return f
 }
 
