@@ -469,23 +469,27 @@ func TestR87cgenResultReasoningText(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.sources > should contain sources
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should contain files
 // Rows: generate-text.test.ts 1474 / 1569.
 // generate-text.test.ts 1474 'result.sources' > 'should contain sources'
 // (snapshot) and 1569 'result.files' > 'should contain files' (snapshot).
 func TestR87cgenResultSourcesAndFiles(t *testing.T) {
-	res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithSources(), Prompt: "prompt"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r87cgenCheck(t, "sources", r87cgenRaw(t, res.Sources), `[{"id":"123","providerMetadata":{"provider":{"custom":"value"}},"sourceType":"url","title":"Example","type":"source","url":"https://example.com"},{"id":"456","providerMetadata":{"provider":{"custom":"value2"}},"sourceType":"url","title":"Example 2","type":"source","url":"https://example.com/2"}]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.sources > should contain sources
+	t.Run("should contain sources", func(t *testing.T) {
+		res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithSources(), Prompt: "prompt"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r87cgenCheck(t, "sources", r87cgenRaw(t, res.Sources), `[{"id":"123","providerMetadata":{"provider":{"custom":"value"}},"sourceType":"url","title":"Example","type":"source","url":"https://example.com"},{"id":"456","providerMetadata":{"provider":{"custom":"value2"}},"sourceType":"url","title":"Example 2","type":"source","url":"https://example.com/2"}]`)
 
-	res, err = GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithFiles(), Prompt: "prompt"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r87cgenCheck(t, "files", r87cgenFilesView(t, res.Files), `[{"base64Data":"AQID","mediaType":"image/png"},{"base64Data":"QkFVRw==","mediaType":"image/jpeg"}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should contain files
+	t.Run("should contain files", func(t *testing.T) {
+		res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithFiles(), Prompt: "prompt"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r87cgenCheck(t, "files", r87cgenFilesView(t, res.Files), `[{"base64Data":"AQID","mediaType":"image/png"},{"base64Data":"QkFVRw==","mediaType":"image/jpeg"}]`)
+	})
 }
 
 // TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should contain file content parts from all steps in result.content

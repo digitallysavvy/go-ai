@@ -90,24 +90,31 @@ func r80streamTextStream(t *testing.T, steps []provider.StreamChunk) []string {
 
 // stream-text.test.ts 555 / 591 / 619: result.textStream sends the text
 // deltas, drops empty ones, and leaves reasoning out.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.textStream > should send text deltas
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.textStream > should not include reasoning content in textStream
 func TestR80StreamTextStream(t *testing.T) {
-	if got := r80streamTextStream(t, r71streamHelloWorld); !reflect.DeepEqual(got, []string{"Hello", ", ", "world!"}) {
-		t.Fatalf("555 textStream = %q", got)
-	}
-	var withEmpty []provider.StreamChunk
-	withEmpty = append(withEmpty, provider.StreamChunk{Type: provider.ChunkTypeTextStart, ID: "1"})
-	for _, d := range []string{"", "Hello", "", ", ", "", "world!", ""} {
-		withEmpty = append(withEmpty, provider.StreamChunk{Type: provider.ChunkTypeText, ID: "1", Text: d})
-	}
-	withEmpty = append(withEmpty, provider.StreamChunk{Type: provider.ChunkTypeTextEnd, ID: "1"}, r77streamFinishStop())
-	if got := r80streamTextStream(t, withEmpty); !reflect.DeepEqual(got, []string{"Hello", ", ", "world!"}) {
-		t.Fatalf("591 textStream = %q", got)
-	}
-	if got := r80streamTextStream(t, r74streamReasoningSteps()); !reflect.DeepEqual(got, []string{"Hi", " there!"}) {
-		t.Fatalf("619 textStream = %q", got)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.textStream > should send text deltas
+	t.Run("should send text deltas", func(t *testing.T) {
+		if got := r80streamTextStream(t, r71streamHelloWorld); !reflect.DeepEqual(got, []string{"Hello", ", ", "world!"}) {
+			t.Fatalf("555 textStream = %q", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.textStream > should filter out empty text deltas
+	t.Run("should filter out empty text deltas", func(t *testing.T) {
+		var withEmpty []provider.StreamChunk
+		withEmpty = append(withEmpty, provider.StreamChunk{Type: provider.ChunkTypeTextStart, ID: "1"})
+		for _, d := range []string{"", "Hello", "", ", ", "", "world!", ""} {
+			withEmpty = append(withEmpty, provider.StreamChunk{Type: provider.ChunkTypeText, ID: "1", Text: d})
+		}
+		withEmpty = append(withEmpty, provider.StreamChunk{Type: provider.ChunkTypeTextEnd, ID: "1"}, r77streamFinishStop())
+		if got := r80streamTextStream(t, withEmpty); !reflect.DeepEqual(got, []string{"Hello", ", ", "world!"}) {
+			t.Fatalf("591 textStream = %q", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.textStream > should not include reasoning content in textStream
+	t.Run("should not include reasoning content in textStream", func(t *testing.T) {
+		if got := r80streamTextStream(t, r74streamReasoningSteps()); !reflect.DeepEqual(got, []string{"Hi", " there!"}) {
+			t.Fatalf("619 textStream = %q", got)
+		}
+	})
 }
 
 // r80streamPartsJSON extends r77streamPartsJSON with the reasoning and
@@ -219,8 +226,6 @@ func TestR80StreamFullStreamToolCalls(t *testing.T) {
 // tool execution, stream parts, and callbacks (the refined input reaches
 // Execute, the tool-call and tool-result parts, the model-call-end content
 // and the tool execution start event).
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should refine tool input before tool execution, stream parts, and callbacks
-// TS: packages/ai/src/generate-text/stream-language-model-call.test.ts :: streamLanguageModelCall > tool-call parts > should refine tool call input before emitting tool-call parts and model-call end content
 func TestR80StreamRefineToolInputEverywhere(t *testing.T) {
 	var (
 		mu        sync.Mutex
@@ -255,47 +260,77 @@ func TestR80StreamRefineToolInputEverywhere(t *testing.T) {
 			mu.Unlock()
 		},
 	})
-	mu.Lock()
-	defer mu.Unlock()
-	want := map[string]interface{}{"value": "raw"}
-	if !reflect.DeepEqual(execInput, want) {
-		t.Fatalf("execute input = %v", execInput)
-	}
-	var sawCall, sawResult bool
-	for _, p := range parts {
-		switch p.Type {
-		case provider.ChunkTypeToolCall:
-			sawCall = p.ToolCall.ID == "call-1" && p.ToolCall.ToolName == "tool1" && reflect.DeepEqual(p.ToolCall.Arguments, want)
-		case provider.ChunkTypeToolResult:
-			sawResult = p.ToolResult.ToolCallID == "call-1" && p.ToolResult.ToolName == "tool1" && reflect.DeepEqual(p.ToolResult.Input, want) && p.ToolResult.Result == "result:raw"
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should refine tool input before tool execution, stream parts, and callbacks
+	t.Run("should refine tool input before tool execution, stream parts, and callbacks", func(t *testing.T) {
+		mu.Lock()
+		defer mu.Unlock()
+		want := map[string]interface{}{"value": "raw"}
+		if !reflect.DeepEqual(execInput, want) {
+			t.Fatalf("execute input = %v", execInput)
 		}
-	}
-	if !sawCall || !sawResult {
-		t.Fatalf("tool-call refined = %v, tool-result refined = %v; parts = %v", sawCall, sawResult, r73streamNames(parts))
-	}
-	if len(endEvents) == 0 || len(endEvents[0].Content) == 0 {
-		t.Fatalf("model call end events = %+v", endEvents)
-	}
-	call, ok := endEvents[0].Content[0].(types.ToolCallContent)
-	if !ok {
-		if p, isPtr := endEvents[0].Content[0].(*types.ToolCallContent); isPtr {
-			call, ok = *p, true
+		var sawCall, sawResult bool
+		for _, p := range parts {
+			switch p.Type {
+			case provider.ChunkTypeToolCall:
+				sawCall = p.ToolCall.ID == "call-1" && p.ToolCall.ToolName == "tool1" && reflect.DeepEqual(p.ToolCall.Arguments, want)
+			case provider.ChunkTypeToolResult:
+				sawResult = p.ToolResult.ToolCallID == "call-1" && p.ToolResult.ToolName == "tool1" && reflect.DeepEqual(p.ToolResult.Input, want) && p.ToolResult.Result == "result:raw"
+			}
 		}
-	}
-	if !ok || !reflect.DeepEqual(call.Arguments, want) {
-		t.Fatalf("model call end content[0] = %#v", endEvents[0].Content[0])
-	}
-	if len(starts) != 1 || !reflect.DeepEqual(starts[0].ToolCall.Arguments, want) {
-		t.Fatalf("tool execution start = %+v", starts)
-	}
-	// The next prompt's assistant tool call carries the refined input.
-	msgs := r.ResponseMessages()
-	if len(msgs) == 0 || len(msgs[0].Content) == 0 {
-		t.Fatalf("response messages = %+v", msgs)
-	}
-	if rc, ok := msgs[0].Content[0].(types.ToolCallContent); !ok || !reflect.DeepEqual(rc.Arguments, want) {
-		t.Fatalf("response tool call = %#v", msgs[0].Content[0])
-	}
+		if !sawCall || !sawResult {
+			t.Fatalf("tool-call refined = %v, tool-result refined = %v; parts = %v", sawCall, sawResult, r73streamNames(parts))
+		}
+		if len(endEvents) == 0 || len(endEvents[0].Content) == 0 {
+			t.Fatalf("model call end events = %+v", endEvents)
+		}
+		call, ok := endEvents[0].Content[0].(types.ToolCallContent)
+		if !ok {
+			if p, isPtr := endEvents[0].Content[0].(*types.ToolCallContent); isPtr {
+				call, ok = *p, true
+			}
+		}
+		if !ok || !reflect.DeepEqual(call.Arguments, want) {
+			t.Fatalf("model call end content[0] = %#v", endEvents[0].Content[0])
+		}
+		if len(starts) != 1 || !reflect.DeepEqual(starts[0].ToolCall.Arguments, want) {
+			t.Fatalf("tool execution start = %+v", starts)
+		}
+		// The next prompt's assistant tool call carries the refined input.
+		msgs := r.ResponseMessages()
+		if len(msgs) == 0 || len(msgs[0].Content) == 0 {
+			t.Fatalf("response messages = %+v", msgs)
+		}
+		if rc, ok := msgs[0].Content[0].(types.ToolCallContent); !ok || !reflect.DeepEqual(rc.Arguments, want) {
+			t.Fatalf("response tool call = %#v", msgs[0].Content[0])
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-language-model-call.test.ts :: streamLanguageModelCall > tool-call parts > should refine tool call input before emitting tool-call parts and model-call end content
+	t.Run("should refine tool call input before emitting tool-call parts and model-call end content", func(t *testing.T) {
+		mu.Lock()
+		defer mu.Unlock()
+		want := map[string]interface{}{"value": "raw"}
+		var sawCall bool
+		for _, p := range parts {
+			if p.Type == provider.ChunkTypeToolCall {
+				sawCall = p.ToolCall.ID == "call-1" && p.ToolCall.ToolName == "tool1" && reflect.DeepEqual(p.ToolCall.Arguments, want)
+			}
+		}
+		if !sawCall {
+			t.Fatalf("tool-call refined = %v; parts = %v", sawCall, r73streamNames(parts))
+		}
+		if len(endEvents) == 0 || len(endEvents[0].Content) == 0 {
+			t.Fatalf("model call end events = %+v", endEvents)
+		}
+		call, ok := endEvents[0].Content[0].(types.ToolCallContent)
+		if !ok {
+			if p, isPtr := endEvents[0].Content[0].(*types.ToolCallContent); isPtr {
+				call, ok = *p, true
+			}
+		}
+		if !ok || !reflect.DeepEqual(call.Arguments, want) {
+			t.Fatalf("model call end content[0] = %#v", endEvents[0].Content[0])
+		}
+	})
 }
 
 // stream-text.test.ts 2629: result.stream > should send tool results (the
