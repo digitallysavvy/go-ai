@@ -14,6 +14,7 @@ import (
 	"golang.org/x/net/websocket"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/websocket/wstest"
 )
 
 // Ports of google-speech-translation-model.test.ts. The TS tests drive a
@@ -564,4 +565,34 @@ func TestTSPortSpeechTranslationCancelClosesSocketAndAudio(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("the audio stream was not cancelled")
+}
+
+// TS: packages/google/src/speech-translation/google-speech-translation-model.test.ts :: doStream > should error the stream with close diagnostics when the socket closes before finishing
+//
+// The server (wstest, a raw-frame WebSocket peer) sends a close frame with
+// status 1011 and reason "internal server error"; the stream error must carry
+// both, as the TS `ws` close event does.
+func TestTSPortSpeechTranslationCloseDiagnostics(t *testing.T) {
+	srv := wstest.Silent(t, `{"setupComplete":{}}`, `{"serverContent":{"outputTranscription":{"text":"Ho"}}}`)
+	model := newSpeechTranslationTestModel(t, srv.URL, 0)
+	result, err := model.DoStream(context.Background(), &provider.SpeechTranslationStreamOptions{
+		Audio:            newBlockingAudioStream(),
+		InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: intPtr(16000)},
+		TargetLanguage:   "es",
+	})
+	if err != nil {
+		t.Fatalf("DoStream() error = %v", err)
+	}
+	defer result.Stream.Close() //nolint:errcheck
+	<-srv.Accepted
+
+	reason := "internal server error"
+	frame := append([]byte{0x88, byte(2 + len(reason)), 0x03, 0xF3}, reason...) // 1011
+	srv.SendRaw(frame)
+
+	_, err = drainUntilTranslationFinishOrError(t, result.Stream)
+	want := "Google Live translation WebSocket closed unexpectedly before finishing (code 1011, reason: internal server error)."
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
 }
