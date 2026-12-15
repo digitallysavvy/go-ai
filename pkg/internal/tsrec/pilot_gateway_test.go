@@ -53,8 +53,7 @@ func gatewaySuite() tsfixture.WireSuite {
 // packages/gateway/src/gateway-language-model.test.ts through the wire engine
 // and checks the recorded assertions against what Go returned and sent.
 func TestPilotGatewayLanguageModel(t *testing.T) {
-	const f = "gateway__gateway-language-model.jsonl.gz"
-	files, _ := filepath.Glob(filepath.Join(recDir, "gateway__gateway-language-model*.jsonl.gz"))
+	files, _ := filepath.Glob(filepath.Join(recDir, "gateway__src-gateway-language-model*.jsonl.gz"))
 	if len(files) == 0 {
 		t.Fatal("no fixture")
 	}
@@ -70,7 +69,6 @@ func TestPilotGatewayLanguageModel(t *testing.T) {
 		rs := ReplayWire(t, "pkg/internal/tsfixture/testdata/tsrec/"+filepath.Base(file), "gateway", gatewaySuite(), recs)
 		all = append(all, rs...)
 	}
-	_ = f
 	p, fl, pa := Counts(all)
 	t.Logf("keys: %d proved, %d failed, %d partial (of %d)", p, fl, pa, len(all))
 	WriteEvidence(all)

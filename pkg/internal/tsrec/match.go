@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"reflect"
 	"regexp"
 	"sort"
@@ -277,6 +278,16 @@ func equals(a, b interface{}, m eqMode) (bool, error) {
 	if x, ok := isNum(a); ok {
 		y, ok2 := isNum(b)
 		return ok2 && (x == y || (math.IsNaN(x) && math.IsNaN(y))), nil
+	}
+	// A Go nil slice or map is a JSON null: where the TS side holds an empty
+	// array or object, null is its Go form (not under toStrictEqual).
+	if a == nil && !m.strict {
+		switch y := b.(type) {
+		case []interface{}:
+			return len(y) == 0, nil
+		case map[string]interface{}:
+			return len(y) == 0, nil
+		}
 	}
 	switch x := a.(type) {
 	case nil, string, bool:
@@ -910,7 +921,7 @@ func checkValue(matcher string, neg bool, r interface{}, exp []interface{}, a ts
 		return err
 	}
 	if ok == neg {
-		return mismatch("%s%s: received %s; expected %s", map[bool]string{true: "not.", false: ""}[neg], matcher, show(r), show(exp))
+		return mismatch("%s%s: received %s; expected %s%s", map[bool]string{true: "not.", false: ""}[neg], matcher, show(r), show(exp), debugTypes(r))
 	}
 	return nil
 }
@@ -967,4 +978,11 @@ func SortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func debugTypes(v interface{}) string {
+	if os.Getenv("TSREC_DEBUG") == "" {
+		return ""
+	}
+	return fmt.Sprintf(" [%#v]", v)
 }

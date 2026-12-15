@@ -70,8 +70,10 @@ func Load(o LoadOptions) (*Loaded, error) {
 		}
 		rep := Join(pkg, recs, st, snap.Rows)
 		var second map[string]Raw
+		var st2 VitestStatus
 		if o.Raw2 != "" {
 			if r2, err := ReadRaw(o.Raw2, pkg); err == nil {
+				st2, _ = ReadStatus(o.Raw2, pkg)
 				second = map[string]Raw{}
 				for _, r := range r2 {
 					second[fmt.Sprintf("%s|%d|%s", r.W.File, r.W.Seq, r.W.Test)] = r
@@ -87,17 +89,30 @@ func Load(o LoadOptions) (*Loaded, error) {
 			if second != nil {
 				k := fmt.Sprintf("%s|%d|%s", j.W.File, j.W.Seq, j.W.Test)
 				if r2, ok := second[k]; ok {
-					if same(j.Line, r2.Line, "calls", "http", "assertions") {
+					a1, a2 := stripLastCall(j.Line["assertions"]), stripLastCall(r2.Line["assertions"])
+					if same(j.Line, r2.Line, "calls", "http") && bytes.Equal(a1, a2) {
+						// pass 2 knows which unit call each assertion follows
 						e.W.FnCalls = r2.W.FnCalls
 						e.Line["fncalls"] = r2.Line["fncalls"]
+						e.Line["assertions"] = r2.Line["assertions"]
+						e.W.Assertions = r2.W.Assertions
+					} else if pass2Broke(r2, st2) {
+						e.Repro = "pass-2-failed"
 					} else {
-						e.Repro = "pass 2 differs in " + differing(j.Line, r2.Line, "calls", "http", "assertions")
+						d := differing(j.Line, r2.Line, "calls", "http")
+						if !bytes.Equal(a1, a2) {
+							d = strings.TrimPrefix(d+",assertions", ",")
+						}
+						e.Repro = "unstable: pass 2 differs in " + d
 					}
 				} else {
 					e.Repro = "no pass-2 record"
 				}
 			}
-			e.Partial = Reasons(j, perKey[j.Key])
+			e.Partial = Reasons(e.Joined, perKey[j.Key])
+			if strings.HasPrefix(e.Repro, "unstable") || e.Repro == "no pass-2 record" {
+				e.Partial = append(e.Partial, "not-reproducible")
+			}
 			e.Family = Family(e.W)
 			e.Complete = len(e.Partial) == 0
 			out.Entries = append(out.Entries, e)
@@ -106,6 +121,38 @@ func Load(o LoadOptions) (*Loaded, error) {
 		out.UnmatchedCases = append(out.UnmatchedCases, rep.UnmatchedCases...)
 	}
 	return out, nil
+}
+
+// stripLastCall returns the assertions array with the lastCall field of each
+// assertion removed (it is the one field that differs between the passes by
+// design), re-marshalled with sorted keys.
+func stripLastCall(raw json.RawMessage) []byte {
+	var as []map[string]json.RawMessage
+	if json.Unmarshal(raw, &as) != nil {
+		return raw
+	}
+	for _, a := range as {
+		delete(a, "lastCall")
+	}
+	b, _ := json.Marshal(as)
+	return b
+}
+
+// pass2Broke reports a pass-2 record of a test that failed there (wrapping
+// the unit functions breaks tests that spy on module exports): that says
+// nothing about the stability of the recording.
+func pass2Broke(r Raw, st VitestStatus) bool {
+	for _, a := range r.W.Assertions {
+		if a.Failed {
+			return true
+		}
+	}
+	for _, s := range st[r.W.File+" | "+r.W.Test] {
+		if s != "passed" {
+			return true
+		}
+	}
+	return false
 }
 
 func same(a, b map[string]json.RawMessage, keys ...string) bool {

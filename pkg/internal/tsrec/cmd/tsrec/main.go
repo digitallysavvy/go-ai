@@ -128,10 +128,10 @@ func writeYield(l *tsrec.Loaded, out, mapDir string) error {
 	}
 	keys := l.ByKey()
 	type agg struct {
-		missing, withRec, complete, partial, mockOnly int
-		fam                                           map[string]int
-		reasons                                       map[string]int
-		nonMissingWithRec, nonMissingComplete, total  int
+		missing, withRec, complete, partial, mockOnly, pureLinked int
+		fam                                                       map[string]int
+		reasons                                                   map[string]int
+		nonMissingWithRec, nonMissingComplete, total              int
 	}
 	files := map[string]*agg{}
 	pkgsA := map[string]*agg{}
@@ -174,6 +174,9 @@ func writeYield(l *tsrec.Loaded, out, mapDir string) error {
 			if ks.Complete {
 				a.complete++
 				a.fam[ks.Family]++
+				if ks.Family == tsrec.FamilyPure && keyLinked(ks) {
+					a.pureLinked++
+				}
 			} else {
 				a.partial++
 				if onlyMocks(ks.Reasons) {
@@ -213,20 +216,21 @@ func writeYield(l *tsrec.Loaded, out, mapDir string) error {
 				continue
 			}
 			tr = append(tr, []string{k, fmt.Sprint(a.missing), fmt.Sprint(a.withRec), fmt.Sprint(a.complete), fmt.Sprint(a.partial),
-				fmt.Sprint(a.fam[tsrec.FamilyWire]), fmt.Sprint(a.fam[tsrec.FamilyPure]), fmt.Sprint(a.fam[tsrec.FamilyPureCandidate]), fmt.Sprint(a.fam[tsrec.FamilyOther]), fmt.Sprint(a.mockOnly),
+				fmt.Sprint(a.fam[tsrec.FamilyWire]), fmt.Sprint(a.fam[tsrec.FamilyPure]), fmt.Sprint(a.pureLinked), fmt.Sprint(a.fam[tsrec.FamilyPureCandidate]), fmt.Sprint(a.fam[tsrec.FamilyOther]), fmt.Sprint(a.mockOnly),
 				topReasons(a.reasons)})
 			tot.missing += a.missing
 			tot.withRec += a.withRec
 			tot.complete += a.complete
 			tot.partial += a.partial
 			tot.mockOnly += a.mockOnly
+			tot.pureLinked += a.pureLinked
 			for f, n := range a.fam {
 				tot.fam[f] += n
 			}
 		}
 		tr = append(tr, []string{"TOTAL", fmt.Sprint(tot.missing), fmt.Sprint(tot.withRec), fmt.Sprint(tot.complete), fmt.Sprint(tot.partial),
-			fmt.Sprint(tot.fam[tsrec.FamilyWire]), fmt.Sprint(tot.fam[tsrec.FamilyPure]), fmt.Sprint(tot.fam[tsrec.FamilyPureCandidate]), fmt.Sprint(tot.fam[tsrec.FamilyOther]), fmt.Sprint(tot.mockOnly), ""})
-		return tsv(filepath.Join(out, name), first+"\tmissing_rows\twith_record\tcomplete\tpartial\ta_wire\tb_pure\tb_hook_needed\tc_not_mechanical\tpartial_only_vi_mock_or_fn\ttop_partial_reasons", tr)
+			fmt.Sprint(tot.fam[tsrec.FamilyWire]), fmt.Sprint(tot.fam[tsrec.FamilyPure]), fmt.Sprint(tot.pureLinked), fmt.Sprint(tot.fam[tsrec.FamilyPureCandidate]), fmt.Sprint(tot.fam[tsrec.FamilyOther]), fmt.Sprint(tot.mockOnly), ""})
+		return tsv(filepath.Join(out, name), first+"\tmissing_rows\twith_record\tcomplete\tpartial\ta_wire\tb_pure\tb_pure_linked\tb_hook_needed\tc_not_mechanical\tpartial_only_vi_mock_or_fn\ttop_partial_reasons", tr)
 	}
 	if err := emitTable("yield_by_map_file.tsv", files, "map_file"); err != nil {
 		return err
@@ -256,6 +260,15 @@ func onlyMocks(rs []string) bool {
 		}
 	}
 	return len(rs) > 0
+}
+
+func keyLinked(ks *tsrec.KeyState) bool {
+	for _, r := range ks.Records {
+		if ok, _ := tsrec.PureLinked(r.W); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func topReasons(m map[string]int) string {

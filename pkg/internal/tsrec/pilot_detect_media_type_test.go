@@ -55,7 +55,7 @@ var detectMediaTypeAdapters = map[string]PureFn{
 // runs the Go function on the recorded arguments and checks each recorded
 // assertion (matcher and the expected value written in the TS test).
 func TestPilotDetectMediaType(t *testing.T) {
-	const f = "provider-utils__detect-media-type.jsonl.gz"
+	const f = "provider-utils__src-detect-media-type.jsonl.gz"
 	h, recs, err := tsfixture.ReadRec(filepath.Join(recDir, f))
 	if err != nil {
 		t.Fatal(err)

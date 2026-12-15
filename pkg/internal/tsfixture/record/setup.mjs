@@ -101,14 +101,21 @@ globalThis.__recWrapFn = (file, name, fn) => {
   if (fn.prototype && Object.getOwnPropertyNames(fn.prototype).length > 1) return fn;
   const w = function (...args) {
     const c = globalThis.__recCur;
-    if (!c) return fn.apply(this, args);
+    // Only the outermost call of the unit is recorded (not the calls its own
+    // helpers make to other wrapped functions), with undefined kept.
+    if (!c || globalThis.__recDepth > 0) return fn.apply(this, args);
     const rec = { fn: name, file, args: undefined };
-    const a = withFlags(() => ser(args)); rec.args = a.out; if (a.flags.length) rec.argsFlags = a.flags;
+    const a = withFlags(() => ser(args), true); rec.args = a.out; if (a.flags.length) rec.argsFlags = a.flags;
     c.fncalls.push(rec);
     let r;
-    try { r = fn.apply(this, args); } catch (e) { rec.error = ser(e); throw e; }
-    if (r && typeof r.then === 'function') return r.then(v => { setRes(rec, 'result', v); return v; }, e => { rec.error = ser(e); throw e; });
-    setRes(rec, 'result', r);
+    globalThis.__recDepth = (globalThis.__recDepth ?? 0) + 1;
+    let async = false;
+    try { r = fn.apply(this, args); } catch (e) { rec.error = withFlags(() => ser(e), true).out; throw e; } finally { if (!async && !(r && typeof r.then === 'function')) globalThis.__recDepth--; }
+    if (r && typeof r.then === 'function') {
+      async = true;
+      return r.then(v => { globalThis.__recDepth--; setRes(rec, 'result', v, true); return v; }, e => { globalThis.__recDepth--; rec.error = withFlags(() => ser(e), true).out; throw e; });
+    }
+    setRes(rec, 'result', r, true);
     return r;
   };
   try { Object.defineProperty(w, 'name', { value: fn.name }); } catch (e) {}
@@ -219,8 +226,8 @@ function watchHeaders(c) {
 
 const names = ['doGenerate','doStream','doEmbed','doRerank','doStart','doStatus','doDecide','doExtract','doGetBatchResults','doStartBatch','doGetBatchStatus','doCancelBatch','doCreateClientSecret','doCreateWebRTCSession','parseServerEvent','serializeClientEvent'];
 let instSeq = 0;
-function setRes(rec, key, v) {
-  const a = withFlags(() => ser(v));
+function setRes(rec, key, v, assertMode = false) {
+  const a = withFlags(() => ser(v), assertMode);
   rec[key] = a.out;
   if (a.flags.length) rec.resultFlags = [...new Set([...(rec.resultFlags ?? []), ...a.flags])].sort();
 }
@@ -297,6 +304,7 @@ beforeEach(() => {
   fileSeq.set(st.testPath, n);
   cur = { seq: n, calls: [], http: [], fncalls: [], assertions: [], vi: {} };
   globalThis.__recCur = cur;
+  globalThis.__recDepth = 0;
 });
 afterEach(() => {
   const st = expect.getState();

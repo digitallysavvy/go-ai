@@ -8,6 +8,7 @@ package tsrec
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsmap"
@@ -36,11 +38,17 @@ func ReadRaw(dir, pkg string) ([]Raw, error) {
 		return nil, err
 	}
 	defer f.Close() //nolint:errcheck
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	center := st.ModTime()
 	br := bufio.NewReaderSize(f, 1<<20)
 	var out []Raw
 	for {
 		line, err := br.ReadBytes('\n')
 		if len(bytes.TrimSpace(line)) > 0 {
+			line = NormalizeVolatile(line, center)
 			r := Raw{Pkg: pkg}
 			if jerr := json.Unmarshal(line, &r.W); jerr != nil {
 				return nil, fmt.Errorf("%s: %v", pkg, jerr)
@@ -55,6 +63,42 @@ func ReadRaw(dir, pkg string) ([]Raw, error) {
 		}
 	}
 	return out, nil
+}
+
+var isoDate = regexp.MustCompile(`"\$date":"(\d{4}-\d\d-\d\dT[0-9:.]+Z)"`)
+
+var undiciBoundary = regexp.MustCompile(`formdata-undici-\d+`)
+var bodyB64 = regexp.MustCompile(`"bodyB64":"([A-Za-z0-9+/=]{16,})"`)
+
+// FixedDate replaces a wall-clock timestamp of the recording run.
+const FixedDate = "2000-01-01T00:00:00.000Z"
+
+// NormalizeVolatile replaces the timestamps the recording run itself created
+// (a `$date` within a day of center, the time the recorder wrote the file) by
+// FixedDate, so a second recording of the same tests is byte-identical there.
+// A fixed date a test wrote on purpose is far from the run time and is kept.
+func NormalizeVolatile(line []byte, center time.Time) []byte {
+	line = undiciBoundary.ReplaceAll(line, []byte("formdata-undici-000000000000"))
+	line = bodyB64.ReplaceAllFunc(line, func(m []byte) []byte {
+		sub := bodyB64.FindSubmatch(m)
+		raw, err := base64.StdEncoding.DecodeString(string(sub[1]))
+		if err != nil || !undiciBoundary.Match(raw) {
+			return m
+		}
+		raw = undiciBoundary.ReplaceAll(raw, []byte("formdata-undici-000000000000"))
+		return []byte(`"bodyB64":"` + base64.StdEncoding.EncodeToString(raw) + `"`)
+	})
+	return isoDate.ReplaceAllFunc(line, func(m []byte) []byte {
+		sub := isoDate.FindSubmatch(m)
+		t, err := time.Parse(time.RFC3339Nano, string(sub[1]))
+		if err != nil {
+			return m
+		}
+		if d := t.Sub(center); d > -24*time.Hour && d < 24*time.Hour {
+			return []byte(`"$date":"` + FixedDate + `"`)
+		}
+		return m
+	})
 }
 
 // VitestStatus maps "<file path> | <test name>" occurrences to vitest's result.

@@ -178,6 +178,31 @@ func findPaths(root interface{}, want interface{}) [][]pathStep {
 	return out
 }
 
+func lastKey(p []pathStep) string {
+	for i := len(p) - 1; i >= 0; i-- {
+		if p[i].idx < 0 {
+			return p[i].key
+		}
+	}
+	return ""
+}
+
+// rank orders equal observables: the request the model sent (http) before the
+// call result, then the shallower path.
+func rank(p []pathStep) int {
+	r := 1000
+	if len(p) > 0 && p[0].key == "http" {
+		r = 0
+	}
+	return r + len(p)
+}
+
+// choosePath picks the observable an assertion is about: the only holder of
+// the received value, or, among several, those whose last key the source
+// expression names, then the best ranked one when it is unique. The same
+// value at several places (the request body, which the result also echoes)
+// is one observable; a coincidental equality stays ambiguous and the
+// assertion is not proved.
 func choosePath(cands [][]pathStep, src string) ([]pathStep, string) {
 	switch len(cands) {
 	case 0:
@@ -185,23 +210,40 @@ func choosePath(cands [][]pathStep, src string) ([]pathStep, string) {
 	case 1:
 		return cands[0], ""
 	}
+	pool := cands
 	var keep [][]pathStep
 	for _, p := range cands {
-		last := ""
-		for i := len(p) - 1; i >= 0; i-- {
-			if p[i].idx < 0 {
-				last = p[i].key
-				break
-			}
-		}
-		if last != "" && regexp.MustCompile(`\b`+regexp.QuoteMeta(last)+`\b`).MatchString(src) {
+		if last := lastKey(p); last != "" && regexp.MustCompile(`\b`+regexp.QuoteMeta(last)+`\b`).MatchString(src) {
 			keep = append(keep, p)
 		}
 	}
 	if len(keep) == 1 {
 		return keep[0], ""
 	}
-	return nil, fmt.Sprintf("%d recorded observables hold the received value", len(cands))
+	if len(keep) > 1 {
+		pool = keep
+	}
+	best, n := pool[0], 0
+	for _, p := range pool {
+		switch {
+		case rank(p) < rank(best):
+			best, n = p, 1
+		case rank(p) == rank(best):
+			n++
+		}
+	}
+	if n == 1 || (n > 1 && rank(pool[0]) == rank(best) && n == 1) {
+		return best, ""
+	}
+	var ps []string
+	for i, p := range cands {
+		if i == 3 {
+			ps = append(ps, "...")
+			break
+		}
+		ps = append(ps, fmtPath(p))
+	}
+	return nil, fmt.Sprintf("%d recorded observables hold the received value (%s)", len(cands), strings.Join(ps, ", "))
 }
 
 // checkAssertions links each assertion of a replayed test to an observable of
@@ -246,6 +288,10 @@ func checkAssertions(w tsfixture.WireTest, ts, gv obs, v *recVerdict, errf func(
 		}
 		if len(p) >= 3 && p[0].key == "calls" && p[2].key == "stream" {
 			v.partial("assertion %d (%s): on stream parts, which need the stream canonicalisation", a.I, a.Matcher)
+			continue
+		}
+		if len(p) >= 3 && p[0].key == "calls" && p[2].key == "error" {
+			v.partial("assertion %d (%s): on a field of the thrown error (%s), which the Go error adapter does not map", a.I, a.Matcher, fmtPath(p))
 			continue
 		}
 		got := lookup(gv, p)

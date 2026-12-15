@@ -98,17 +98,28 @@ func Reasons(j Joined, recsOfKey int) []string {
 			}
 		}
 	}
-	for _, c := range w.FnCalls {
-		for _, f := range c.ArgsFlags {
-			switch f {
-			case "function":
-				add("callback-input")
-			case "spy":
-				add("spy-input")
-			case "stream":
-				add("stream-input")
-			case "truncated":
-				add("non-serialisable:truncated")
+	// Only the unit calls an assertion follows matter, and only when the
+	// test replays through them (a wire test's helper calls are not inputs).
+	if Family(w) == FamilyPure {
+		used := map[int]bool{}
+		for _, a := range w.Assertions {
+			used[a.LastCall] = true
+		}
+		for i, c := range w.FnCalls {
+			if !used[i] {
+				continue
+			}
+			for _, f := range c.ArgsFlags {
+				switch f {
+				case "function":
+					add("callback-input")
+				case "spy":
+					add("spy-input")
+				case "stream":
+					add("stream-input")
+				case "truncated":
+					add("non-serialisable:truncated")
+				}
 			}
 		}
 	}

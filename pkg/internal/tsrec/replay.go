@@ -164,6 +164,35 @@ func replayPureRecord(w tsfixture.WireTest, adapters map[string]PureFn) (*recVer
 	return v, errs
 }
 
+// PureLinked reports whether every assertion of a pure-function record is on
+// the result (or error) of the unit call it follows, which is what the
+// replay needs to check it; otherwise why not.
+func PureLinked(w tsfixture.WireTest) (bool, string) {
+	if len(w.Assertions) == 0 {
+		return false, "no assertions"
+	}
+	for _, a := range w.Assertions {
+		ci := a.LastCall
+		if ci < 0 || ci >= len(w.FnCalls) {
+			return false, "assertion follows no unit call"
+		}
+		fc := w.FnCalls[ci]
+		if strings.HasPrefix(a.Matcher, "toThrow") || hasMod(a.Mods, "rejects") {
+			if fc.Error == nil {
+				return false, "throw assertion on a call that did not throw"
+			}
+			continue
+		}
+		if fc.Error != nil {
+			return false, "assertion after a call that threw"
+		}
+		if eq, err := equals(Decode(a.Received), Decode(fc.Result), eqMode{}); err != nil || !eq {
+			return false, "assertion on a value derived from the result"
+		}
+	}
+	return true, ""
+}
+
 func hasMod(mods []string, m string) bool {
 	for _, x := range mods {
 		if x == m {
