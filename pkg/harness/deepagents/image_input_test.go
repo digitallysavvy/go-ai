@@ -60,7 +60,6 @@ func promptStartWithSkills(t *testing.T, prompt harness.Prompt, skills []harness
 	}
 }
 
-// TS: inline images reach the bridge as normalized text/image prompt parts.
 func TestDoPromptTurn_InlineImagesSentAsPromptParts(t *testing.T) {
 	raw, _ := base64.StdEncoding.DecodeString(tinyPNG)
 	prompt, err := promptStart(t, harness.Prompt{Message: &types.Message{Role: types.RoleUser, Content: []types.ContentPart{

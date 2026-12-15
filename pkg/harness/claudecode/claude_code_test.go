@@ -16,7 +16,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
-// TS: "declares the harness id and builtin tools"
 func TestBuiltinTools_Declared(t *testing.T) {
 	h, err := claudecode.New(claudecode.Settings{})
 	if err != nil {
@@ -90,7 +89,6 @@ func TestBuiltinTools_CompleteTable(t *testing.T) {
 	}
 }
 
-// TS: "throws HarnessCapabilityUnsupportedError when the network sandbox
 // session exposes no ports"
 func TestDoStart_NoPortsUnsupportedError(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: claudecode.R91carryTestKeys.PublicKey})
@@ -153,7 +151,6 @@ func startedHarness(t *testing.T, settings claudecode.Settings, onStart func(tur
 	return h, sess
 }
 
-// TS: "sends the per-turn model to the CLI" + "sends the thinking
 // configuration and effort to the bridge" + "sends environment configuration
 // to the bridge"
 func TestDoPromptTurn_SendsStartFields(t *testing.T) {
@@ -218,7 +215,6 @@ func TestDoPromptTurn_SendsStartFields(t *testing.T) {
 	}
 }
 
-// TS: "sends configured subagent activity options to the bridge"
 // (claude-code-harness.test.ts)
 func TestDoPromptTurn_SendsSubagentActivityOptions(t *testing.T) {
 	var captured map[string]any
@@ -260,7 +256,6 @@ func TestDoPromptTurn_SendsSubagentActivityOptions(t *testing.T) {
 	}
 }
 
-// TS: "does not start a bridge turn when the signal is already aborted"
 func TestDoPromptTurn_AbortedContextSkipsStart(t *testing.T) {
 	started := make(chan struct{}, 1)
 	_, sess := startedHarness(t, claudecode.Settings{}, func(turn *bridgetest.Turn, start map[string]any) {
@@ -427,7 +422,6 @@ func TestDoCompact_SendsUserMessageFireAndForget(t *testing.T) {
 	}
 }
 
-// TS: "uses a caller-minted bridge token and reuses it when attaching" +
 // "resumes the exact conversation after detaching and attaching" (rung 1 —
 // ATTACH, parked session: DoDetach persists live bridge coordinates; a later
 // DoStart with ResumeFrom reopens a socket to the same still-running bridge
@@ -495,7 +489,6 @@ func TestDoStart_AttachesToParkedBridge_NoRespawn(t *testing.T) {
 	}
 }
 
-// TS: attach rung 2 — a still-running bridge that has gone unreachable (bad
 // persisted token) falls through to a normal respawn using the resume/rerun
 // fallback (`continue`/`resumeSessionId`), exactly like a session with no
 // bridge coordinates at all.

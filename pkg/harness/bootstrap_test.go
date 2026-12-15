@@ -85,7 +85,6 @@ func TestBootstrapIdentityParityWithTS(t *testing.T) {
 	}
 }
 
-// TS: hashHarnessBootstrap "includes the harness state directory in the recipe identity".
 // TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > includes the harness state directory in the recipe identity
 func TestHashHarnessBootstrapInlineSnapshot(t *testing.T) {
 	if got := HashHarnessBootstrap(baseRecipe); got != "2b1b95adf78b2953" {

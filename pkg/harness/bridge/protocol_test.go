@@ -170,7 +170,6 @@ func TestInboundFrames(t *testing.T) {
 	}
 }
 
-// TS: harness-v1-bridge-protocol.test.ts user-message cases.
 func TestExperimentalUserMessage(t *testing.T) {
 	if err := ValidateExperimentalUserMessage(UserMessageCommand{Text: "Change course."}); err == nil {
 		t.Fatal("messageId is required")

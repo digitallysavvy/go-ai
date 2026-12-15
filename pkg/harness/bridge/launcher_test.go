@@ -23,7 +23,6 @@ func fixedResolver(_ int) func(context.Context, int) (harness.PortEndpoint, erro
 	}
 }
 
-// TS: Launch resolves once the bridge announces readiness on stdout, and the
 // returned endpoint carries the bridge token.
 func TestLaunchResolvesFromStdoutReadyLine(t *testing.T) {
 	sandbox := bridgetest.NewSandbox()

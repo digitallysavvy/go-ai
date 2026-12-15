@@ -99,7 +99,6 @@ func r85carryHarness(t *testing.T, settings claudecode.Settings, starts *r85carr
 	return h, sandbox
 }
 
-// TS: "sends strict MCP config and the budget limit to the bridge", "sends
 // skill overrides and host tool hints to the bridge", "sends the question
 // timeout and excludeDynamicSections to the bridge" (claude-code-harness.test.ts,
 // 09b3e1d166 / 6e3e99969d / 4ab93bbc91 / 31d83e2bd9).
@@ -121,7 +120,6 @@ func TestR85carryPromptStartSendsNewSettings(t *testing.T) {
 	}
 }
 
-// TS: "omits skill overrides when they are not configured".
 func TestR85carryPromptStartOmitsUnsetSettings(t *testing.T) {
 	starts := newR85carryStarts()
 	h, sandbox := r85carryHarness(t, claudecode.Settings{}, starts)
@@ -141,7 +139,6 @@ func TestR85carryPromptStartOmitsUnsetSettings(t *testing.T) {
 	}
 }
 
-// TS: an explicit false is sent (`strictMcpConfig !== undefined`), which the
 // pointer fields keep apart from unset.
 func TestR85carryExplicitFalseIsSent(t *testing.T) {
 	starts := newR85carryStarts()
@@ -183,7 +180,6 @@ func TestR85carryReadableSkillRoots(t *testing.T) {
 	})
 }
 
-// TS: "sends ... when rerunning a continued turn" (env, tool hints, skill
 // overrides, strict MCP config, budget, question timeout,
 // excludeDynamicSections) and ede06e32cf "resumes a deferred approval when
 // rerunning a continued turn" for continueFrom and resumeFrom.continueFrom.
@@ -259,7 +255,6 @@ func TestR85carryRerunWithoutBuiltinApproval(t *testing.T) {
 	}
 }
 
-// TS: "sends strict MCP config and the budget limit after attaching" and
 // "sends the question timeout and excludeDynamicSections after attaching".
 func TestR85carryAttachedSessionSendsNewSettings(t *testing.T) {
 	starts := newR85carryStarts()

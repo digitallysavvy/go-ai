@@ -154,7 +154,6 @@ func TestCreateOpenCodeRequestTransformations_GitLab(t *testing.T) {
 	})
 }
 
-// TS: "uses the resolved OpenAI route"
 func TestCreateOpenCodeRequestTransformations_OpenAI(t *testing.T) {
 	got, err := createOpenCodeRequestTransformations(createRequestTransformationsInput{
 		Env: map[string]string{
@@ -172,7 +171,6 @@ func TestCreateOpenCodeRequestTransformations_OpenAI(t *testing.T) {
 	assertBearerTransformation(t, got, "openai.example", "sandbox-openai-secret", "openai-secret")
 }
 
-// TS: "matches both supported Gateway credential headers"
 func TestCreateOpenCodeRequestTransformations_AIGateway(t *testing.T) {
 	got, err := createOpenCodeRequestTransformations(createRequestTransformationsInput{
 		Env: map[string]string{
@@ -200,7 +198,6 @@ func TestCreateOpenCodeRequestTransformations_AIGateway(t *testing.T) {
 	}
 }
 
-// TS: "injects both supported Anthropic credential headers"
 func TestCreateOpenCodeRequestTransformations_Anthropic(t *testing.T) {
 	got, err := createOpenCodeRequestTransformations(createRequestTransformationsInput{
 		Env: map[string]string{
@@ -229,7 +226,6 @@ func TestCreateOpenCodeRequestTransformations_Anthropic(t *testing.T) {
 	}
 }
 
-// TS: "brokers the Google API key header" (TS #21568).
 func TestCreateOpenCodeRequestTransformations_Google(t *testing.T) {
 	got, err := createOpenCodeRequestTransformations(createRequestTransformationsInput{
 		Env:        map[string]string{"GOOGLE_GENERATIVE_AI_API_KEY": "google-secret"},
@@ -267,7 +263,6 @@ func TestResolveProvider_Google(t *testing.T) {
 	}
 }
 
-// TS: "resolves Google credentials from a supplied authentication environment"
 func TestResolveEnv_GoogleSuppliedEnvironment(t *testing.T) {
 	auth := harness.AuthEnvironment(map[string]string{"GOOGLE_GENERATIVE_AI_API_KEY": "programmatic-google-key"})
 	want := map[string]string{"GOOGLE_GENERATIVE_AI_API_KEY": "programmatic-google-key"}
@@ -279,7 +274,6 @@ func TestResolveEnv_GoogleSuppliedEnvironment(t *testing.T) {
 	}
 }
 
-// TS: "ignores an empty ambient Google credential when selecting the fallback provider"
 func TestResolveEnv_IgnoresEmptyAmbientGoogleCredential(t *testing.T) {
 	processEnv := map[string]string{"GOOGLE_GENERATIVE_AI_API_KEY": ""}
 	if got := resolveEnv(harness.Authentication{}, "", "", processEnv); len(got) != 0 {
@@ -290,7 +284,6 @@ func TestResolveEnv_IgnoresEmptyAmbientGoogleCredential(t *testing.T) {
 	}
 }
 
-// TS: "selects a valid Google credential when unrelated provider credentials are empty"
 func TestResolveEnv_SelectsGoogleWithEmptyCompetingCredentials(t *testing.T) {
 	processEnv := map[string]string{
 		"GOOGLE_GENERATIVE_AI_API_KEY": "google-key",
@@ -313,7 +306,6 @@ func TestResolveEnv_SelectsGoogleWithEmptyCompetingCredentials(t *testing.T) {
 	}
 }
 
-// TS: "keeps explicit %s authentication authoritative over ambient Google credentials"
 func TestResolveEnv_ExplicitAuthBeatsAmbientGoogleCredential(t *testing.T) {
 	processEnv := map[string]string{
 		"ANTHROPIC_API_KEY":            "anthropic-key",
@@ -339,7 +331,6 @@ func TestResolveEnv_ExplicitAuthBeatsAmbientGoogleCredential(t *testing.T) {
 	}
 }
 
-// TS: "preserves the Anthropic fallback for mixed direct-provider credentials"
 func TestResolveEnv_PreservesAnthropicFallbackForMixedCredentials(t *testing.T) {
 	processEnv := map[string]string{
 		"ANTHROPIC_API_KEY":            "anthropic-key",

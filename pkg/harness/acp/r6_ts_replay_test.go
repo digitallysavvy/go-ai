@@ -28,7 +28,6 @@ func TestTSReplay_RejectsUnstableHarnessIDs(t *testing.T) {
 	}
 }
 
-// TS: 'requires an exact npm package version' (deprecated npm-simple shim).
 func TestTSReplay_RequiresExactNPMVersion(t *testing.T) {
 	_, err := CreateACP(testSettings(func(s *Settings) {
 		s.Source = Source{Type: SourceNPMSimple, PackageName: "test-acp-agent", PackageVersion: "^1.1.4"}
@@ -38,7 +37,6 @@ func TestTSReplay_RequiresExactNPMVersion(t *testing.T) {
 	}
 }
 
-// TS: 'resolves the latest dist-tag when no package version is pinned'.
 func TestTSReplay_UnpinnedPackageResolvesLatest(t *testing.T) {
 	h, err := CreateACP(testSettings(func(s *Settings) { s.Source = Source{Type: SourceNPMSimple, PackageName: "test-acp-agent"} }))
 	if err != nil {
@@ -59,7 +57,6 @@ func TestTSReplay_UnpinnedPackageResolvesLatest(t *testing.T) {
 	}
 }
 
-// TS: 'advertises approvals with and without a complete mapping' and
 // 'does not claim native filtering when approval mapping is complete'.
 func TestTSReplay_ApprovalAndFilteringCapabilities(t *testing.T) {
 	target := &PermissionModeTarget{Type: PermissionTargetSessionMode, ModeID: "full"}
@@ -86,7 +83,6 @@ func TestTSReplay_ApprovalAndFilteringCapabilities(t *testing.T) {
 	}
 }
 
-// TS: 'supports restrictive permission modes without a mapping' and
 // 'transports explicit unsupported permission mode mappings'.
 func TestTSReplay_PermissionModeOnStartFrame(t *testing.T) {
 	run := func(pm *PermissionModeMapping, mode harness.PermissionMode) map[string]any {
@@ -137,7 +133,6 @@ func newBasicSandbox(srv *bridgetest.Server) basicSandbox {
 	return basicSandbox{newFakeSandbox(srv)}
 }
 
-// TS: 'requires explicit bridge settings for a basic sandbox session',
 // 'uses a basic sandbox session with explicit bridge settings' and
 // 'requires a sandbox id for custom bridge token minting'.
 // TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > requires explicit bridge settings for a basic sandbox session
@@ -200,7 +195,6 @@ func startSession(t *testing.T, srv *bridgetest.Server) harness.Session {
 	return sess
 }
 
-// TS: 'rejects standard ACP v1 manual compaction without sending a command'.
 func TestTSReplay_CompactionUnsupported(t *testing.T) {
 	srv := newServer(t, "tok", func(*bridgetest.Turn, map[string]any) { t.Error("no frame expected") })
 	sess := startSession(t, srv)
@@ -213,7 +207,6 @@ func TestTSReplay_CompactionUnsupported(t *testing.T) {
 	}
 }
 
-// TS: 'keeps stop and destroy idempotent without stopping the framework sandbox'.
 // TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > keeps stop and destroy idempotent without stopping the framework sandbox
 func TestTSReplay_StopAndDestroyIdempotent(t *testing.T) {
 	var mu sync.Mutex
@@ -276,7 +269,6 @@ func TestTSReplay_StopAndDestroyIdempotent(t *testing.T) {
 	}
 }
 
-// TS: 'rejects a cancelled turn when the bridge connection fails': partial
 // blocks are closed and the turn rejects with the abort reason.
 // TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > rejects a cancelled turn when the bridge connection fails
 func TestTSReplay_CancelledTurnRejectsWhenConnectionFails(t *testing.T) {
@@ -343,7 +335,6 @@ func waitForParts(t *testing.T, get func() []string, n int) {
 	t.Fatalf("timed out waiting for %d parts, have %v", n, get())
 }
 
-// TS: 'suspends at an exact cursor and resumes a nested continuation by
 // replay only' and 'continues a terminal event replayed before the
 // continuation is wired'.
 // TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > suspends at an exact cursor and resumes a nested continuation by replay only

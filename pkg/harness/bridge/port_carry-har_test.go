@@ -180,7 +180,6 @@ func portcarryharChannel(t *testing.T, keepAlive time.Duration, onDebug func(Cha
 	return ch, c, k
 }
 
-// TS: "terminates after two unanswered pings and starts a fresh heartbeat on reconnect"
 // TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > terminates after two unanswered pings and starts a fresh heartbeat on reconnect
 func TestPortcarryharKeepAliveTerminatesSilentPeer(t *testing.T) {
 	var mu sync.Mutex
@@ -222,7 +221,6 @@ func TestPortcarryharKeepAliveTerminatesSilentPeer(t *testing.T) {
 	}
 }
 
-// TS: "keeps a responsive socket connected at the configured interval"
 // TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > keeps a responsive socket connected at the configured interval
 func TestPortcarryharKeepAliveKeepsRespondingPeer(t *testing.T) {
 	var dmu sync.Mutex
@@ -280,7 +278,6 @@ func TestPortcarryharKeepAliveCountsInboundBytes(t *testing.T) {
 	waitFor(t, portcarryharHang, func() bool { return c.count() == 2 })
 }
 
-// TS: "disables keepalive when keepAliveMs is zero"
 // TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > disables keepalive when keepAliveMs is zero
 func TestPortcarryharKeepAliveDisabled(t *testing.T) {
 	ch, c, k := portcarryharChannel(t, -1, nil)
@@ -293,7 +290,6 @@ func TestPortcarryharKeepAliveDisabled(t *testing.T) {
 	}
 }
 
-// TS: "leaves sockets without ping support unchanged"
 // TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > leaves sockets without ping support unchanged
 func TestPortcarryharKeepAliveSkipsConnWithoutPing(t *testing.T) {
 	cn := newConnector()
@@ -319,7 +315,6 @@ func (c *fakeConn) isClosedForTest() bool {
 	}
 }
 
-// TS: "cleans up keepalive on close / suspend / beginClose": the heartbeat
 // goroutine is over (its ticker stopped) and the socket was not pinged.
 // TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > cleans up keepalive on %s
 func TestPortcarryharKeepAliveStopsOnClose(t *testing.T) {
@@ -349,7 +344,6 @@ func TestPortcarryharKeepAliveStopsOnClose(t *testing.T) {
 	}
 }
 
-// TS: "cleans up a dropped socket on close / error"
 // TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > cleans up a dropped socket on %s
 func TestPortcarryharKeepAliveStopsOnDrop(t *testing.T) {
 	for _, event := range []string{"close", "error"} {
@@ -375,7 +369,6 @@ func TestPortcarryharKeepAliveStopsOnDrop(t *testing.T) {
 	}
 }
 
-// TS: "reconnects if sending a ping throws"
 // TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > reconnects if sending a ping throws
 func TestPortcarryharKeepAlivePingErrorReconnects(t *testing.T) {
 	ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
@@ -390,7 +383,6 @@ func TestPortcarryharKeepAlivePingErrorReconnects(t *testing.T) {
 	waitFor(t, portcarryharHang, func() bool { return c.count() == 2 })
 }
 
-// TS: "does not ping sockets that are no longer open" (a conn that reports
 // itself closed is skipped; the reader reports the drop).
 type portcarryharClosedHB struct {
 	*portcarryharHBConn

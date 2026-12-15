@@ -150,7 +150,6 @@ func TestR111ts2MatchesEquivalentAncestors(t *testing.T) {
 	}
 }
 
-// TS: 'requires approval when identity inspection is incomplete'.
 func TestR111ts2IncompleteIdentitiesFailClosed(t *testing.T) {
 	got := matchesWriteProtectedPath([]writeProtectionTarget{{path: "/work/MCP.JSON"}}, []string{"/work/mcp.json"},
 		writeProtectionIdentities{"/work/mcp.json": {exists: true, id: "1:2"}}, true)
@@ -165,7 +164,6 @@ func TestR111ts2IncompleteIdentitiesFailClosed(t *testing.T) {
 	}
 }
 
-// TS: 'keeps segment boundaries when identities are unavailable' and 'keeps
 // segment boundaries for missing names'.
 func TestR111ts2KeepsSegmentBoundaries(t *testing.T) {
 	if matchesWriteProtectedPath([]writeProtectionTarget{{path: "/work/notes.md"}}, []string{"/work/.agents/skills"},
@@ -222,7 +220,6 @@ func TestR111ts2SandboxMissingCaseVariants(t *testing.T) {
 	}
 }
 
-// TS: 'requires approval when sandbox identity inspection fails' (stat
 // shadowed by a function that always fails), and malformed I records.
 func TestR111ts2SandboxIdentityFailureAndMalformedRecords(t *testing.T) {
 	workDir := r111ts2Dir(t)
@@ -244,7 +241,6 @@ func TestR111ts2SandboxIdentityFailureAndMalformedRecords(t *testing.T) {
 	}
 }
 
-// TS: 'uses conservative matching when sandbox stat cannot report identities'.
 func TestR111ts2SandboxStatWithoutIdentities(t *testing.T) {
 	workDir := r111ts2Dir(t)
 	r111ts2Write(t, workDir+"/.agents/skills/test/SKILL.md", "---\nname: test\n---\n")
@@ -263,7 +259,6 @@ func TestR111ts2SandboxStatWithoutIdentities(t *testing.T) {
 	}
 }
 
-// TS: 'compares existing case variants using filesystem identity' (skips when
 // the temp filesystem is case-sensitive) and 'distinguishes existing case
 // variants on a case-sensitive filesystem' (skips when it is not).
 func TestR111ts2SandboxExistingCaseVariants(t *testing.T) {
@@ -317,7 +312,6 @@ func TestR111ts2SandboxCaseSensitiveDistinct(t *testing.T) {
 	}
 }
 
-// TS: 'fails closed for ambiguous missing Unicode names'.
 func TestR111ts2SandboxAmbiguousMissingUnicode(t *testing.T) {
 	workDir := r111ts2Dir(t)
 	if !r111ts2Check(t, &r111ts2Sandbox{}, workDir, []string{"cafe\u0301/settings.json"}, []string{"caf\u00e9"}) {

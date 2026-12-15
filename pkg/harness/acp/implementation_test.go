@@ -20,7 +20,6 @@ func simpleTestImplementation() implementation {
 	}
 }
 
-// TS: "rejects overlapping sensitive and non-secret environment keys"
 func TestValidateImplementation_RejectsOverlappingForwardEnvAndEnv(t *testing.T) {
 	impl := simpleTestImplementation()
 	impl.Env = map[string]string{"PROVIDER_API_KEY": "not-secret"}
@@ -33,7 +32,6 @@ func TestValidateImplementation_RejectsOverlappingForwardEnvAndEnv(t *testing.T)
 	}
 }
 
-// TS: "requires credential environment keys to be distinct from other
 // environment settings"
 func TestValidateImplementation_RequiresCredentialEnvDistinct(t *testing.T) {
 	t.Run("overlaps forwardEnv", func(t *testing.T) {
@@ -60,7 +58,6 @@ func TestValidateImplementation_RequiresCredentialEnvDistinct(t *testing.T) {
 	})
 }
 
-// TS: "rejects invalid forwarded environment-variable names"
 func TestValidateImplementation_RejectsInvalidForwardedEnvNames(t *testing.T) {
 	t.Run("forwardEnv", func(t *testing.T) {
 		impl := simpleTestImplementation()
@@ -86,7 +83,6 @@ func TestValidateImplementation_RejectsInvalidForwardedEnvNames(t *testing.T) {
 	})
 }
 
-// TS: "rejects invalid literal environment-variable names"
 func TestValidateImplementation_RejectsInvalidLiteralEnvNames(t *testing.T) {
 	impl := simpleTestImplementation()
 	impl.Env = map[string]string{"not-an-environment-variable": "value"}

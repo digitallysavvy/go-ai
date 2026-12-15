@@ -57,7 +57,6 @@ func bridgeConfig(t *testing.T, env map[string]string) map[string]any {
 	return cfg
 }
 
-// TS: with credential brokering the host pre-resolves the AI Gateway profile
 // into the sandbox process environment (credentials replaced by placeholders)
 // and tells the bridge `providerEnvironment: {}`.
 func TestDoStart_GatewayProfileResolvedWithBrokering(t *testing.T) {
@@ -87,7 +86,6 @@ func TestDoStart_GatewayProfileResolvedWithBrokering(t *testing.T) {
 	}
 }
 
-// TS: credentialForwarding also pre-resolves the gateway profile (and forwards
 // the credential through the callback).
 func TestDoStart_GatewayProfileResolvedWithForwarding(t *testing.T) {
 	env := startGateway(t, gatewaySettings(func(s *Settings) {

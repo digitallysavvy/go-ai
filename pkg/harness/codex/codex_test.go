@@ -16,7 +16,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/bridgeauthkeys"
 )
 
-// TS: "declares the harness id and builtin tools"
 func TestBuiltinTools_Declared(t *testing.T) {
 	h := codex.New(codex.Settings{})
 	if h.HarnessID() != "codex" {
@@ -95,7 +94,6 @@ func TestDoPromptTurn_ForwardsBuiltinToolFiltering(t *testing.T) {
 	}
 }
 
-// TS: "rejects built-in permission modes other than allow-all"
 func TestDoStart_RejectsNonAllowAllPermissionMode(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 	t.Cleanup(srv.Close)
@@ -111,7 +109,6 @@ func TestDoStart_RejectsNonAllowAllPermissionMode(t *testing.T) {
 	}
 }
 
-// TS: "throws HarnessCapabilityUnsupportedError when the network sandbox
 // session exposes no ports"
 func TestDoStart_NoPortsUnsupportedError(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
@@ -153,7 +150,6 @@ func finishFrame() map[string]any {
 	}
 }
 
-// TS: "falls back to the default model, overridden by the per-turn model" +
 // "sends configured Codex config to the bridge"
 func TestDoPromptTurn_SendsStartFields(t *testing.T) {
 	var captured map[string]any
@@ -202,7 +198,6 @@ func TestDoPromptTurn_SendsStartFields(t *testing.T) {
 	}
 }
 
-// TS: "falls back to the default model, overridden by the per-turn model"
 func TestDoPromptTurn_PerTurnModelOverridesDefault(t *testing.T) {
 	var captured map[string]any
 	captureDone := make(chan struct{})
@@ -225,7 +220,6 @@ func TestDoPromptTurn_PerTurnModelOverridesDefault(t *testing.T) {
 	}
 }
 
-// TS: "does not start a bridge turn when the signal is already aborted"
 // (mirrored from claude-code; codex has the same abort semantics).
 func TestDoPromptTurn_AbortedContextSkipsStart(t *testing.T) {
 	started := make(chan struct{}, 1)
@@ -307,7 +301,6 @@ func TestDoPromptTurn_ToolCallRoundTrip(t *testing.T) {
 	}
 }
 
-// TS: "does not support manual compaction"
 func TestDoCompact_Unsupported(t *testing.T) {
 	_, sess := startedHarness(t, codex.Settings{}, func(*bridgetest.Turn, map[string]any) {})
 	err := sess.DoCompact(context.Background(), "")
@@ -366,7 +359,6 @@ func TestDoStart_AttachesToParkedBridge_NoRespawn(t *testing.T) {
 	}
 }
 
-// TS: attach rung 2 — an unreachable persisted bridge (the process is gone;
 // its port no longer accepts connections) falls through to a normal respawn
 // using the resumeThreadId rerun fallback.
 func TestDoStart_AttachFailureFallsBackToRespawn(t *testing.T) {

@@ -43,7 +43,6 @@ func TestRunPrompt_SettledReplayOpensStep(t *testing.T) {
 	}
 }
 
-// TS: a terminal finish with an unclosed step calls onTurnFinished, then
 // result.finish() fails the result with an error part.
 func TestRunPrompt_FinishWithUnclosedStepFiresFinishedOnly(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{

@@ -125,7 +125,6 @@ func TestCreateDeepAgentsMetadata(t *testing.T) {
 	}
 }
 
-// TS: "ships the node bridge files and a pnpm install command in its bootstrap"
 func TestGetBootstrapShipsBridgeFilesAndInstallCommand(t *testing.T) {
 	b, err := GetBootstrap(context.Background())
 	if err != nil {
@@ -175,7 +174,6 @@ func TestGetBootstrapShipsBridgeFilesAndInstallCommand(t *testing.T) {
 	}
 }
 
-// TS: "caches the bootstrap across calls"
 func TestGetBootstrapCachesAcrossCalls(t *testing.T) {
 	a, err := GetBootstrap(context.Background())
 	if err != nil {
@@ -190,7 +188,6 @@ func TestGetBootstrapCachesAcrossCalls(t *testing.T) {
 	}
 }
 
-// TS: "passes the harness client app to the bridge environment"
 func TestDoStartSpawnsBridgeWithClientAppAndToken(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 	t.Cleanup(srv.Close)
@@ -327,7 +324,6 @@ func TestDoStartFullRoundTrip(t *testing.T) {
 	}
 }
 
-// TS: "loads the saved conversation checkpoint when spawning a resumed bridge"
 func TestDoStartResumeFromPassesResumeFlag(t *testing.T) {
 	const token = "resume-token"
 	srv := newServer(t, token, func(turn *bridgetest.Turn, _ map[string]any) {})
@@ -353,7 +349,6 @@ func TestDoStartResumeFromPassesResumeFlag(t *testing.T) {
 	}
 }
 
-// TS: "brokers credentials when the sandbox supports additive request
 // transformations"
 func TestDoStartBrokersCredentialsWhenSupported(t *testing.T) {
 	const token = "broker-token"
@@ -416,7 +411,6 @@ func TestDoStartBrokersCredentialsWhenSupported(t *testing.T) {
 	}
 }
 
-// TS: "passes configured MCP servers to the bridge"
 func TestDoStartPassesMCPServers(t *testing.T) {
 	const token = "mcp-token"
 	var captured map[string]any
@@ -465,7 +459,6 @@ func TestDoStartPassesMCPServers(t *testing.T) {
 	}
 }
 
-// TS: "resolves the turn when the channel closes with reason 'suspended'"
 // / "rejects the turn when the channel closes for any other reason"
 func TestSuspendResolvesTurnCleanly(t *testing.T) {
 	const token = "suspend-token"

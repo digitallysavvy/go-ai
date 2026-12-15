@@ -550,7 +550,6 @@ func r87carryHasFrame(frames <-chan string, want string, within time.Duration) b
 	}
 }
 
-// TS: "fails a silent turn after the startup deadline".
 func TestR87carryFailsSilentTurnAfterDeadline(t *testing.T) {
 	frames := make(chan string, 16)
 	sess, _ := r87carrySilentHarness(t, 100*time.Millisecond, frames)
@@ -567,7 +566,6 @@ func TestR87carryFailsSilentTurnAfterDeadline(t *testing.T) {
 	}
 }
 
-// TS: "clears the startup deadline on the first bridge event" and "clears
 // the startup deadline when the caller aborts".
 func TestR87carryDeadlineClearedByFirstEventOrAbort(t *testing.T) {
 	t.Run("first event", func(t *testing.T) {

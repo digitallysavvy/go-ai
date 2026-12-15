@@ -76,7 +76,6 @@ func (l *r87carryLog) waitFor(t *testing.T, want []string) {
 	}
 }
 
-// TS: "notifies sends asynchronously and after reconnect handlers for queued
 // frames".
 // TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > notifies sends asynchronously and after reconnect handlers for queued frames
 func TestR87carryOnSentAfterReconnectHandlersForQueuedFrames(t *testing.T) {
@@ -107,7 +106,6 @@ func TestR87carryOnSentAfterReconnectHandlersForQueuedFrames(t *testing.T) {
 	r85carryWaitSent(t, second, []string{r85carryResume, r85carryAbort})
 }
 
-// TS: "lets the caller own replay when the socket is disconnected" / "... 2"
 // / "... 3". A frame that cannot be written now is discarded and never
 // notified; the next connection gets only the resume.
 // TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > lets the caller own replay when the socket is %s
@@ -153,7 +151,6 @@ func TestR87carryCallerOwnsReplay(t *testing.T) {
 	}
 }
 
-// TS: "queues sends before the close event at readyState 2/3" (onSent
 // once, after the flush) and "retains unsent frames when a reconnecting socket
 // is closing/throwing during the flush" (each onSent exactly once).
 // TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > queues sends before the close event at readyState %s
