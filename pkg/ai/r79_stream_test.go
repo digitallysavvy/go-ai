@@ -226,6 +226,7 @@ func r79streamDescribe(content []types.ContentPart) string {
 
 // stream-text.test.ts 29421: a provider-executed deferred call answered by a
 // tool-error in the same step resolves the call; the run ends after one step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > deferred tool calls with tool-error > should resolve deferred tool call when tool-error is in the same step
 func TestR79StreamDeferredToolErrorSameStep(t *testing.T) {
 	step := []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "deferred_tool", Arguments: map[string]interface{}{"value": "test"}, RawArguments: `{ "value": "test" }`, ProviderExecuted: true}},
@@ -249,6 +250,7 @@ func TestR79StreamDeferredToolErrorSameStep(t *testing.T) {
 // next step and resolves it; the run ends after two steps. The final step's
 // content has the call (from the step it was made in) before its error,
 // whose input is undefined.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > deferred tool calls with tool-error > should resolve deferred tool call when tool-error arrives in a later step
 func TestR79StreamDeferredToolErrorLaterStep(t *testing.T) {
 	first := []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "deferred_tool", Arguments: map[string]interface{}{"value": "test"}, RawArguments: `{ "value": "test" }`, ProviderExecuted: true}},

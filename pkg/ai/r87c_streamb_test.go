@@ -1689,6 +1689,7 @@ func TestR87cstreambPreliminaryStepContent(t *testing.T) {
 
 // stream-text.test.ts 27670: programmatic tool calling > should stop an
 // interrupted stream with a deferred provider tool result.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > should stop an interrupted stream with a deferred provider tool result
 func TestR87cstreambInterruptedDeferredProviderResult(t *testing.T) {
 	var mu sync.Mutex
 	calls := 0
@@ -1740,7 +1741,27 @@ const (
 // difference "TS zod object schemas strip keys").
 func r87cstreambDiceRun(t *testing.T) (*StreamTextResult, []*provider.GenerateOptions, OnFinishEvent) {
 	t.Helper()
+	return r87cstreambDiceRunWith(t, r87cstreambDiceHooks{})
+}
+
+// r87cstreambDiceHooks observes a r87cstreambDiceRunWith run: the fixture
+// steps before the run, each rollDie execution, each prepareStep call (a copy
+// of the options), each finished step, and the full stream parts (when Parts
+// is set the stream is consumed through FullStream into it).
+type r87cstreambDiceHooks struct {
+	Steps     func([][]provider.StreamChunk)
+	OnRoll    func(player string)
+	OnPrepare func(PrepareStepOptions)
+	OnStepEnd func(OnStepFinishEvent)
+	Parts     *[]provider.StreamChunk
+}
+
+func r87cstreambDiceRunWith(t *testing.T, h r87cstreambDiceHooks) (*StreamTextResult, []*provider.GenerateOptions, OnFinishEvent) {
+	t.Helper()
 	steps := r81streamDiceSteps()
+	if h.Steps != nil {
+		h.Steps(steps)
+	}
 	last := steps[4]
 	tr := *last[1].ToolResult
 	tr.Result = map[string]interface{}{"type": "code_execution_result", "stdout": r87cstreambDiceStdout, "stderr": "", "return_code": float64(0), "content": []interface{}{}}
@@ -1766,6 +1787,9 @@ func r87cstreambDiceRun(t *testing.T) (*StreamTextResult, []*provider.GenerateOp
 				Parameters:      map[string]interface{}{"type": "object", "properties": map[string]interface{}{"player": map[string]interface{}{"type": "string", "enum": []interface{}{"player1", "player2"}}}, "required": []interface{}{"player"}, "additionalProperties": false},
 				ProviderOptions: map[string]interface{}{"anthropic": map[string]interface{}{"allowedCallers": []interface{}{"code_execution_20250825"}}},
 				Execute: func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+					if h.OnRoll != nil {
+						h.OnRoll(in["player"].(string))
+					}
 					if in["player"] == "player1" {
 						return 6, nil
 					}
@@ -1773,7 +1797,15 @@ func r87cstreambDiceRun(t *testing.T) (*StreamTextResult, []*provider.GenerateOp
 				}},
 		},
 		StopWhen: []StopCondition{IsStepCount(10)},
+		OnStepEndEvent: func(_ context.Context, e OnStepFinishEvent) {
+			if h.OnStepEnd != nil {
+				h.OnStepEnd(e)
+			}
+		},
 		PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
+			if h.OnPrepare != nil {
+				h.OnPrepare(s)
+			}
 			if s.StepNumber > 0 && len(s.Steps) > 0 {
 				if a, ok := s.Steps[len(s.Steps)-1].ProviderMetadata["anthropic"].(map[string]interface{}); ok {
 					if c, ok := a["container"].(map[string]interface{}); ok && c["id"] != nil {
@@ -1792,7 +1824,16 @@ func r87cstreambDiceRun(t *testing.T) (*StreamTextResult, []*provider.GenerateOp
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.ConsumeStream(); err != nil {
+	if h.Parts != nil {
+		fs := r.FullStream()
+		for {
+			c, err := fs.Next()
+			if err != nil {
+				break
+			}
+			*h.Parts = append(*h.Parts, *c)
+		}
+	} else if err := r.ConsumeStream(); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -1820,6 +1861,7 @@ const r87cstreambDiceFirstAssistant = `{"content":[{"text":"I'll help you simula
 // code_execution triggers client tool across multiple turns (dice game
 // fixture) > step inputs > should include all previous messages in step 3
 // prompt (round 2).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > step inputs > should include all previous messages in step 3 prompt (round 2)
 func TestR87cstreambDiceStep3Prompt(t *testing.T) {
 	_, calls, _ := r87cstreambDiceRun(t)
 	if len(calls) != 5 {
@@ -1850,6 +1892,7 @@ func r87cstreambDiceResponseMessages() string {
 // code_execution triggers client tool across multiple turns (dice game
 // fixture) > result.responseMessages > should contain response messages from
 // all steps.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.responseMessages > should contain response messages from all steps
 func TestR87cstreambDiceResponseMessages(t *testing.T) {
 	r, _, _ := r87cstreambDiceRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), r87cstreambDiceResponseMessages())
@@ -1859,6 +1902,7 @@ func TestR87cstreambDiceResponseMessages(t *testing.T) {
 // code_execution triggers client tool across multiple turns (dice game
 // fixture) > onFinish callback > should contain response messages from all
 // steps (9 messages).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should contain response messages from all steps
 func TestR87cstreambDiceOnFinishResponseMessages(t *testing.T) {
 	_, _, end := r87cstreambDiceRun(t)
 	if len(end.ResponseMessages) != 9 {
