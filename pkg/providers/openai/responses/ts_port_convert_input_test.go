@@ -367,3 +367,65 @@ func TestTSPortConvertInputSharedArgumentsWithoutCycle(t *testing.T) {
 	}
 	tsportATExpectInput(t, got, map[string]interface{}{"type": "function_call", "call_id": "call_shared", "name": "inspect", "arguments": `{"a":{"value":42},"b":{"value":42}}`})
 }
+
+// TS: packages/openai/src/responses/openai-responses-computer.test.ts :: OpenAI Responses computer tool > serializes screenshot output (store: $store, previous response: $hasPreviousResponseId)
+func TestTSPortConvertInputComputerScreenshotOutput(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		store, hasPrevious bool
+		expectedCall       map[string]interface{}
+	}{
+		{"store true", true, false, map[string]interface{}{"type": "item_reference", "id": "computer_item_123"}},
+		{"store false", false, false, map[string]interface{}{
+			"type": "computer_call", "id": "computer_item_123", "call_id": "computer_call_123", "status": "completed",
+			"actions":               []interface{}{map[string]interface{}{"type": "scroll", "x": float64(10), "y": float64(20), "scroll_x": float64(0), "scroll_y": float64(100)}},
+			"pending_safety_checks": []interface{}{map[string]interface{}{"id": "safety_123", "code": "confirm_action"}},
+		}},
+		{"store true, previous response", true, true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _, err := ConvertPromptToInputWithOptions(types.Prompt{Messages: []types.Message{
+				{Role: types.RoleAssistant, Content: []types.ContentPart{types.ToolCallContent{ToolCallID: "computer_call_123", ToolName: "computer",
+					Arguments: map[string]interface{}{
+						"actions":             []interface{}{map[string]interface{}{"type": "scroll", "x": float64(10), "y": float64(20), "scrollX": float64(0), "scrollY": float64(100)}},
+						"pendingSafetyChecks": []interface{}{map[string]interface{}{"id": "safety_123", "code": "confirm_action"}},
+						"status":              "completed",
+					},
+					ProviderOptions: tsportCIOpenAI(map[string]interface{}{"itemId": "computer_item_123"})}}},
+				{Role: types.RoleTool, Content: []types.ContentPart{tsportCITool("computer_call_123", "computer", types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]interface{}{
+					"output":                   map[string]interface{}{"type": "computer_screenshot", "imageUrl": "data:image/png;base64,c2NyZWVuc2hvdA==", "detail": "original"},
+					"acknowledgedSafetyChecks": []interface{}{map[string]interface{}{"id": "safety_123", "code": "confirm_action"}},
+				}}, nil)}},
+			}}, "system", ConvertOptions{ProviderOptionsName: "openai", Store: tc.store, HasPreviousResponseID: tc.hasPrevious, HasComputerTool: true, ProviderToolNames: map[string]string{"computer": "computer"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []interface{}
+			if tc.expectedCall != nil {
+				want = append(want, tc.expectedCall)
+			}
+			want = append(want, map[string]interface{}{
+				"type": "computer_call_output", "call_id": "computer_call_123",
+				"output":                     map[string]interface{}{"type": "computer_screenshot", "image_url": "data:image/png;base64,c2NyZWVuc2hvdA==", "detail": "original"},
+				"acknowledged_safety_checks": []interface{}{map[string]interface{}{"id": "safety_123", "code": "confirm_action"}},
+			})
+			tsportATExpectInput(t, got, want...)
+		})
+	}
+}
+
+// TS: packages/openai/src/responses/openai-responses-computer.test.ts :: OpenAI Responses computer tool > serializes file ID screenshot output
+func TestTSPortConvertInputComputerFileIDScreenshotOutput(t *testing.T) {
+	got, _, err := ConvertPromptToInputWithOptions(types.Prompt{Messages: []types.Message{
+		{Role: types.RoleTool, Content: []types.ContentPart{tsportCITool("computer_call_123", "computer", types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]interface{}{
+			"output": map[string]interface{}{"type": "computer_screenshot", "fileId": "file_screenshot_123"},
+		}}, nil)}},
+	}}, "system", ConvertOptions{ProviderOptionsName: "openai", Store: true, HasComputerTool: true, ProviderToolNames: map[string]string{"computer": "computer"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsportATExpectInput(t, got, map[string]interface{}{
+		"type": "computer_call_output", "call_id": "computer_call_123",
+		"output": map[string]interface{}{"type": "computer_screenshot", "file_id": "file_screenshot_123"},
+	})
+}

@@ -93,6 +93,7 @@ func TestR91provbTypedOptionReaders(t *testing.T) {
 
 // PB-03 (provc-04): an OpenAI-compatible wrapper has no input byte budget
 // (TS OpenAICompatibleEmbeddingModel has none); native OpenAI keeps 300000.
+// TS: packages/openai/src/embedding/openai-embedding-model.test.ts :: model limits > should expose the aggregate token limit
 func TestR91provbCompatEmbeddingByteBudget(t *testing.T) {
 	native, _ := New(Config{APIKey: "k"}).EmbeddingModel("text-embedding-3-small")
 	compat, _ := New(Config{APIKey: "k", Name: "acme", OpenAICompatible: true}).EmbeddingModel("e")
