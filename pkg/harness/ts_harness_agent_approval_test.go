@@ -29,7 +29,7 @@ func tsHAApprovalMessage(approvalID string, approved bool, reason string) types.
 func tsHACollectApprovalIDs(result *ai.StreamTextResult) []string {
 	var ids []string
 	for {
-		c, err := result.FullStream().Next()
+		c, err := result.Stream().Next()
 		if err != nil {
 			return ids
 		}
@@ -196,7 +196,7 @@ func TestTSHarnessAgentContinuesRestoredParallelApprovalBatchWithMixedUIDecision
 	}
 	var decisions []bool
 	for {
-		c, err := result.FullStream().Next()
+		c, err := result.Stream().Next()
 		if err != nil {
 			break
 		}
@@ -356,7 +356,7 @@ func TestTSHarnessAgentRetainsUnechoedHostResultAcrossRepeatedApprovalPausesAndS
 	}
 	hostParts := 0
 	for {
-		c, err := completed.FullStream().Next()
+		c, err := completed.Stream().Next()
 		if err != nil {
 			break
 		}

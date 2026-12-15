@@ -69,7 +69,7 @@ func (s *ccBridgeKillSandbox) Run(ctx context.Context, o providerutils.SandboxPr
 func (s *ccBridgeKillSandbox) commands() []string {
 	s.recSandbox.mu.Lock()
 	defer s.recSandbox.mu.Unlock()
-	return append([]string(nil), s.recSandbox.runs...)
+	return append([]string(nil), s.runs...)
 }
 
 func ccRefuseConn(n int) func(o *bridgetest.Options) {

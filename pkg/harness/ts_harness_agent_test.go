@@ -957,7 +957,7 @@ func tsHAAbortedStream(t *testing.T, a *Agent, session *AgentSession) []string {
 	}
 	var types_ []string
 	for {
-		c, err := aborted.FullStream().Next()
+		c, err := aborted.Stream().Next()
 		if err != nil {
 			break
 		}
@@ -1055,7 +1055,7 @@ func TestTSHarnessAgentStreamFullStreamEmitsTranslatedParts(t *testing.T) {
 	}
 	// TS fullStream part types `start`, `text-delta`, ... ; the Go chunk
 	// stream names the same parts through the UI message stream.
-	chunks, errs := ai.ToUIMessageStream(context.Background(), result.FullStream())
+	chunks, errs := ai.ToUIMessageStream(context.Background(), result.Stream())
 	var seen []string
 	for c := range chunks {
 		seen = append(seen, c["type"].(string))
@@ -1100,7 +1100,7 @@ func TestTSHarnessAgentContinueStreamContinuesInFlightTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	chunks, errs := ai.ToUIMessageStream(context.Background(), result.FullStream())
+	chunks, errs := ai.ToUIMessageStream(context.Background(), result.Stream())
 	seen := map[string]bool{}
 	for c := range chunks {
 		seen[c["type"].(string)] = true
@@ -1325,7 +1325,7 @@ func TestTSHarnessAgentSerializesAndResumesClientSideToolResultPause(t *testing.
 	}
 	var partTypes []string
 	for {
-		c, err := continued.FullStream().Next()
+		c, err := continued.Stream().Next()
 		if err != nil {
 			break
 		}
@@ -1470,7 +1470,7 @@ func TestTSHarnessAgentAutoDeniesInactiveBuiltinApprovalsWithoutApprovalStreamPa
 		t.Fatal(err)
 	}
 	for {
-		c, err := result.FullStream().Next()
+		c, err := result.Stream().Next()
 		if err != nil {
 			break
 		}

@@ -200,7 +200,7 @@ func TestTSHarnessAgentOnSessionRunsAfterWorkDirExistsAndBeforeHarnessStartWithB
 		t.Fatalf("onSession calls = %+v", got)
 	}
 	mk, on, st := tsHAIndex(sb, `run:mkdir -p "$WORK_DIR"`), tsHAIndex(sb, "onSession"), tsHAIndex(sb, "doStart")
-	if !(mk >= 0 && mk < on && on < st) {
+	if mk < 0 || mk >= on || on >= st {
 		t.Fatalf("event order mkdir=%d onSession=%d doStart=%d, want mkdir < onSession < doStart (%v)", mk, on, st, sb.events)
 	}
 }
@@ -280,7 +280,7 @@ func TestTSHarnessAgentSandboxSetupRunsOnFirstSandboxOperationNotAtCreateSession
 		t.Fatalf("setup after first operation: mkdir=%v onSession=%+v", tsHAMkdirEnv(sb, "/work/mock-s1"), got)
 	}
 	mk, on, rd := tsHAIndex(sb, `run:mkdir -p "$WORK_DIR"`), tsHAIndex(sb, "onSession"), tsHAIndex(sb, "read:/work/mock-s1/a.txt")
-	if !(mk >= 0 && mk < on && on < rd) {
+	if mk < 0 || mk >= on || on >= rd {
 		t.Fatalf("event order mkdir=%d onSession=%d read=%d, want mkdir < onSession < read (%v)", mk, on, rd, sb.events)
 	}
 }

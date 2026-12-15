@@ -43,14 +43,6 @@ func mustStableStringifyCodeUnit(v any) string {
 	return s
 }
 
-func mustFingerprintValue(v any) string {
-	s, err := fingerprintValue(v)
-	if err != nil {
-		panic(err)
-	}
-	return s
-}
-
 func mustInstructionsFingerprint(s string) string {
 	f, err := instructionsFingerprint(s)
 	if err != nil {

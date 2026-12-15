@@ -137,15 +137,14 @@ func tsPoPrerequisitePolicy(in DefaultOPAInput) map[string]any {
 }
 
 type tsPoRunOptions struct {
-	responses     [][]tsPoCall
-	policy        func(DefaultOPAInput) map[string]any
-	repeatIDs     bool
-	history       []types.Message
-	approvePend   bool
-	approval      any
-	prepareStep   func(context.Context, ai.PrepareStepOptions) ai.PrepareStepOptions
-	api           string
-	initialPrompt string
+	responses   [][]tsPoCall
+	policy      func(DefaultOPAInput) map[string]any
+	repeatIDs   bool
+	history     []types.Message
+	approvePend bool
+	approval    any
+	prepareStep func(context.Context, ai.PrepareStepOptions) ai.PrepareStepOptions
+	api         string
 }
 
 type tsPoOutcome struct {

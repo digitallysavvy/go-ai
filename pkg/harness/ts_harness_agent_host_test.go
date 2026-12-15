@@ -366,7 +366,7 @@ func TestTSHarnessAgentSessionDetachAfterToolApprovalPauseReturnsNestedContinuat
 	}
 	sawRequest := false
 	for {
-		c, err := result.FullStream().Next()
+		c, err := result.Stream().Next()
 		if err != nil {
 			break
 		}
@@ -423,7 +423,7 @@ func TestTSHarnessAgentSessionDetachFromUIStreamOnFinishUsesBetweenTurnResumeSta
 	}
 	var detach *ResumeSessionState
 	var detachErr error
-	chunks, errs := result.ToUIMessageStream(ctx, ai.UIMessageStreamResultOptions{OnFinish: func(map[string]interface{}) {
+	chunks, errs := ai.ToUIMessageStream(ctx, result.Stream(), ai.UIMessageStreamResultOptions{OnEnd: func(map[string]interface{}) {
 		detach, detachErr = session.Detach(ctx)
 	}})
 	n := 0
@@ -461,7 +461,7 @@ func TestTSHarnessAgentToUIMessageStreamEmitsStartChunkCarryingPersistenceModeMe
 	}
 	// Go idiom: OriginalMessages is the persistence-mode switch; its
 	// elements are chunk-shaped maps (the user message {id user-1, role user}).
-	chunks, errs := result.ToUIMessageStream(ctx, ai.UIMessageStreamResultOptions{
+	chunks, errs := ai.ToUIMessageStream(ctx, result.Stream(), ai.UIMessageStreamResultOptions{
 		OriginalMessages:  []ai.UIMessageChunk{{"id": "user-1", "role": "user", "parts": []interface{}{map[string]interface{}{"type": "text", "text": "ping"}}}},
 		GenerateMessageID: func() string { return "msg-server-id" },
 	})

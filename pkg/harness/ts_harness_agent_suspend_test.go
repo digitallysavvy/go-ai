@@ -62,16 +62,10 @@ func tsHARoundTrip[T any](t *testing.T, in *T) *T {
 	return out
 }
 
-func tsHAToolResultScript(calls []StreamPart, results []StreamPart) func(func(string, interface{})) []StreamPart {
-	return func(func(string, interface{})) []StreamPart {
-		return append(append([]StreamPart(nil), calls...), results...)
-	}
-}
-
 // collectTypes drains a fullStream into chunk types plus tool-error count.
 func tsHACollectTypes(result *ai.StreamTextResult) (types []string, toolErrors int) {
 	for {
-		c, err := result.FullStream().Next()
+		c, err := result.Stream().Next()
 		if err != nil {
 			return
 		}

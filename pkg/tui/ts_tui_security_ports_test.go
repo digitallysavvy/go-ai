@@ -124,15 +124,15 @@ func TestTSSecurityEscapesToolParts(t *testing.T) {
 func TestTSSecurityShowsInvisibleFormatCharacters(t *testing.T) {
 	out, renderer := newTSSecurityTerminal("n")
 	tsSecurityRender(t, renderer, tsSecurityToolResult(func(r *types.ToolResult) {
-		r.Title = "ti⁦tle"
-		r.Result = "admin​@example.com"
+		r.Title = "ti\u2066tle"
+		r.Result = "admin\u200b@example.com"
 	}), nil, TerminalSessionOptions{ContinueSession: true})
 
 	response, err := renderer.ReadToolApproval(context.Background(), AgentTUIToolApprovalRequest{
 		ApprovalID: "approval-1",
 		ToolCallID: "call-2",
-		ToolName:   "na⁧me",
-		Input:      "report_‮fdp.exe\U000e0041",
+		ToolName:   "na\u2067me",
+		Input:      "report_\u202efdp.exe\U000e0041",
 		PartIndex:  1,
 	}, TerminalSessionOptions{})
 	if err != nil || response.Approved {

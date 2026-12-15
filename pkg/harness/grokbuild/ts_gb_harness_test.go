@@ -139,7 +139,7 @@ func TestTSGBForwardsUserConfigurableSettings(t *testing.T) {
 	if v, err := cfg.CredentialForwarding(context.Background(), harness.CredentialForwardingOptions{Credential: "c"}); err != nil || v != "ephemeral-c" {
 		t.Fatalf("credentialForwarding = %q, %v", v, err)
 	}
-	if cfg.MintBridgeToken("sb") != "token-for-sb" {
+	if cfg.MintBridgeToken("sb") != "token-for-sb" { //nolint:staticcheck // the test covers the deprecated callback being forwarded, as TS
 		t.Fatal("mintBridgeToken not forwarded")
 	}
 }

@@ -272,7 +272,7 @@ func TestTSCCStartIdentifierDuringRecovery(t *testing.T) {
 				}
 			}})
 			if recovery == "replay" {
-				sc.sandbox.recSandbox.testSandbox.Sandbox.SetFile(
+				sc.sandbox.SetFile(
 					"/home/agent/.ai-sdk-harness/.agent-runs/s1/bridge/event-log.ndjson", "{\"type\":\"finish\"}\n")
 			}
 			// The first start spawns leg 1 (TS createBridgeSession).

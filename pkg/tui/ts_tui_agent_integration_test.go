@@ -210,7 +210,6 @@ func liveToolCall(id, name, rawInput string, args map[string]interface{}) []prov
 // deferredWeather is the TS weather tool: it waits for the deferred result.
 type deferredWeather struct {
 	result chan map[string]interface{}
-	once   sync.Once
 }
 
 func newDeferredWeather() *deferredWeather {

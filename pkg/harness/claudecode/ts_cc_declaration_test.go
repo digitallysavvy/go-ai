@@ -69,7 +69,7 @@ func TestTSCCDeclaresHarnessIDAndBuiltinTools(t *testing.T) {
 // TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > throws HarnessCapabilityUnsupportedError when the network sandbox session exposes no ports
 func TestTSCCNoPortsIsCapabilityUnsupported(t *testing.T) {
 	sc := newCCScenario(t, ccCase{settings: claudecode.Settings{Auth: harness.AuthEnvironment(map[string]string{"ANTHROPIC_API_KEY": "test-api-key"})}})
-	sc.sandbox.testSandbox.ports = nil
+	sc.sandbox.ports = nil
 	_, err := sc.h.DoStart(context.Background(), harness.StartOptions{SessionID: "s1", SandboxSession: sc.sandbox, SessionWorkDir: "/vercel/sandbox/claude-code-s1"})
 	if !harness.IsCapabilityUnsupportedError(err) {
 		t.Fatalf("err = %v, want a capability-unsupported error", err)

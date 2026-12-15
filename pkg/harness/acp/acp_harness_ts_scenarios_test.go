@@ -165,11 +165,6 @@ func (sc *tsScenario) waitFor(what string, cond func() bool) {
 	sc.t.Fatalf("timed out waiting for %s", what)
 }
 
-func (sc *tsScenario) waitStarts(n int) {
-	sc.t.Helper()
-	sc.waitFor("start frames", func() bool { return len(sc.startFrames()) >= n })
-}
-
 func (sc *tsScenario) waitToolResults(n int) []map[string]any {
 	sc.t.Helper()
 	sc.waitFor("tool-result frames", func() bool { sc.mu.Lock(); defer sc.mu.Unlock(); return len(sc.toolResults) >= n })
@@ -185,12 +180,6 @@ func (sc *tsScenario) env(i int) map[string]string {
 		sc.t.Fatalf("spawn %d: only %d spawns", i, len(sc.sb.spawnEnvs))
 	}
 	return sc.sb.spawnEnvs[i]
-}
-
-func (sc *tsScenario) spawnCount() int {
-	sc.sb.mu.Lock()
-	defer sc.sb.mu.Unlock()
-	return len(sc.sb.spawnEnvs)
 }
 
 func tsJSON(t *testing.T, v any) string {
@@ -231,8 +220,6 @@ func coldRestoreScript(n int, turn *bridgetest.Turn, start map[string]any) {
 	}
 	turn.Emit(tsFinishFrame("end_turn"))
 }
-
-const tsCase = "packages/harness-acp/src/acp-harness.test.ts :: createACP > "
 
 // TestTSACPHarnessScenarios drives the acp-harness.test.ts scenarios that need
 // a scripted bridge (cold restore, pending continuations, HarnessAgent-level

@@ -404,17 +404,17 @@ func TestTSRunPromptPublishesConcurrentHostToolLifecycleEventsAndResultsAsEachTo
 		return i
 	}
 	for _, l := range []string{"fast", "slow"} {
-		if !(idx("callback-start:"+l) < idx("execute-start:"+l)) {
+		if idx("callback-start:"+l) >= idx("execute-start:"+l) {
 			t.Errorf("%s: callback-start must precede execute-start: %v", l, log.snapshot())
 		}
-		if !(idx("execute-end:"+l) < idx("callback-end:"+l)) {
+		if idx("execute-end:"+l) >= idx("callback-end:"+l) {
 			t.Errorf("%s: execute-end must precede callback-end: %v", l, log.snapshot())
 		}
-		if !(idx("callback-end:"+l) < idx("stream-result:"+l)) {
+		if idx("callback-end:"+l) >= idx("stream-result:"+l) {
 			t.Errorf("%s: callback-end must precede stream-result: %v", l, log.snapshot())
 		}
 	}
-	if !(idx("stream-result:fast") < idx("execute-end:slow")) {
+	if idx("stream-result:fast") >= idx("execute-end:slow") {
 		t.Errorf("stream-result:fast must precede execute-end:slow: %v", log.snapshot())
 	}
 }
@@ -423,8 +423,8 @@ func TestTSRunPromptPublishesConcurrentHostToolLifecycleEventsAndResultsAsEachTo
 // start/done around it.
 type tsRPGatedIntegration struct {
 	telemetry.NoopTelemetryIntegration
-	log                          *tsRPEventLog
-	modelEnd, stepEnd, end, done chan struct{}
+	log                    *tsRPEventLog
+	modelEnd, stepEnd, end chan struct{}
 }
 
 func (g *tsRPGatedIntegration) OnLanguageModelCallEnd(context.Context, telemetry.LanguageModelCallEndEvent) {
