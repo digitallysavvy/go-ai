@@ -183,4 +183,39 @@ func TestTurnDrain(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	// WaitFor says how the wait ended; acp keys its cleanup on the grace.
+	t.Run("WaitFor reports how the wait ended", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			do   func(ch *bridge.Channel, conn *tfConn)
+			want bridge.DrainOutcome
+		}{
+			{"nothing owed", nil, bridge.DrainSettled},
+			{"terminal read", func(ch *bridge.Channel, conn *tfConn) { ch.TurnDrain().Owe(ch); conn.in <- finish }, bridge.DrainSettled},
+			{"channel closed", func(ch *bridge.Channel, conn *tfConn) { ch.TurnDrain().Owe(ch); ch.Close() }, bridge.DrainChannelDone},
+			{"grace ran out", func(ch *bridge.Channel, conn *tfConn) { ch.TurnDrain().Owe(ch) }, bridge.DrainGraceExpired},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ch, conn := tfChannel(t)
+				if tc.do != nil {
+					tc.do(ch, conn)
+				}
+				grace := 10 * time.Millisecond
+				if tc.want == bridge.DrainSettled && tc.do != nil {
+					grace = time.Minute
+				}
+				var got bridge.DrainOutcome
+				if err := waitDone(t, func() error {
+					var err error
+					got, err = ch.TurnDrain().WaitFor(context.Background(), ch, grace)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if got != tc.want {
+					t.Fatalf("outcome = %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
 }

@@ -15,8 +15,8 @@ import (
 // read, the terminal would be taken for the new turn's own and end it empty.
 // The cancelled turn therefore Owes a terminal, and the next prompt Waits until
 // it was read (or the bridge went away, or the grace ran out) before it starts.
-// It is the same rule acp's `waitForAbortedTurn` follows; a turn with a start
-// id (claude-code) does not need it.
+// acp uses it too (its in-flight flag stays the source of truth and cancels the
+// debt when it clears); a turn with a start id (claude-code) does not need it.
 //
 // The zero value is ready. Safe for concurrent use.
 type TurnDrain struct {
@@ -82,11 +82,13 @@ func (d *TurnDrain) Pending() bool {
 	return d.ch != nil
 }
 
-func (d *TurnDrain) clearIf(owed chan struct{}) {
+// clearIf settles the debt owed, if it is still the pending one, and reports
+// whether this call did.
+func (d *TurnDrain) clearIf(owed chan struct{}) bool {
 	d.mu.Lock()
 	if d.ch != owed {
 		d.mu.Unlock()
-		return
+		return false
 	}
 	stop := d.stop
 	d.ch, d.stop = nil, nil
@@ -95,27 +97,51 @@ func (d *TurnDrain) clearIf(owed chan struct{}) {
 	if stop != nil {
 		stop()
 	}
+	return true
 }
+
+// DrainOutcome says how a wait for an owed terminal ended.
+type DrainOutcome int
+
+const (
+	// DrainSettled: nothing was owed, or the terminal was read.
+	DrainSettled DrainOutcome = iota
+	// DrainChannelDone: the channel closed while the terminal was owed.
+	DrainChannelDone
+	// DrainGraceExpired: the grace ran out and this wait gave the debt up.
+	DrainGraceExpired
+)
 
 // Wait blocks until no terminal is owed, the channel is done, grace passed (the
 // owed terminal is then given up: a bridge that is alive but never answers an
 // abort must not wedge the session), or ctx ends (its cause is returned).
 func (d *TurnDrain) Wait(ctx context.Context, channel *Channel, grace time.Duration) error {
+	_, err := d.WaitFor(ctx, channel, grace)
+	return err
+}
+
+// WaitFor is Wait that also says how the wait ended. DrainGraceExpired is
+// reported only to the wait whose timer gave the debt up (a terminal that was
+// read at the same moment settles it first).
+func (d *TurnDrain) WaitFor(ctx context.Context, channel *Channel, grace time.Duration) (DrainOutcome, error) {
 	d.mu.Lock()
 	owed := d.ch
 	d.mu.Unlock()
 	if owed == nil {
-		return nil
+		return DrainSettled, nil
 	}
 	timer := time.NewTimer(grace)
 	defer timer.Stop()
 	select {
 	case <-owed:
 	case <-channel.Done():
+		return DrainChannelDone, nil
 	case <-timer.C:
-		d.clearIf(owed)
+		if d.clearIf(owed) {
+			return DrainGraceExpired, nil
+		}
 	case <-ctx.Done():
-		return context.Cause(ctx)
+		return DrainSettled, context.Cause(ctx)
 	}
-	return nil
+	return DrainSettled, nil
 }

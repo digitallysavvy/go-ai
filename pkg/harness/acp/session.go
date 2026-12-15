@@ -75,11 +75,11 @@ type session struct {
 	mu           sync.Mutex
 	stopped      bool
 	turnInFlight bool
-	// drain / abandonDrain exist while a cancelled turn has released its
-	// caller but the bridge's finish (or exit) is still owed: drain closes
-	// when the in-flight flag clears, abandonDrain removes the old turn's
-	// listeners when a later prompt stops waiting.
-	drain                   chan struct{}
+	// abandonDrain exists while a cancelled turn has released its caller but
+	// the bridge's finish (or exit) is still owed (the owed terminal itself is
+	// the channel's bridge.TurnDrain, cancelled when the in-flight flag
+	// clears): it removes the old turn's listeners when a later prompt stops
+	// waiting.
 	abandonDrain            func()
 	latestACPSessionID      string
 	bufferedQuestions       map[string]bufferedQuestionResult
@@ -92,14 +92,16 @@ type session struct {
 	lossyRerun              bool
 }
 
-// clearInFlightLocked clears the in-flight flag and wakes a prompt waiting
-// for a cancelled turn's owed finish. s.mu is held.
-func (s *session) clearInFlightLocked() {
+// clearInFlight clears the in-flight flag and cancels the owed terminal of a
+// cancelled turn (the flag clearing is the terminal), which wakes a prompt
+// waiting for it. s.mu must not be held: the channel's drain is touched
+// outside it.
+func (s *session) clearInFlight() {
+	s.mu.Lock()
 	s.turnInFlight = false
-	if s.drain != nil {
-		close(s.drain)
-		s.drain, s.abandonDrain = nil, nil
-	}
+	s.abandonDrain = nil
+	s.mu.Unlock()
+	s.p.channel.TurnDrain().Cancel()
 }
 
 // abortedTurnGrace bounds how long a prompt waits for the bridge to finish a
@@ -114,31 +116,17 @@ var abortedTurnGrace = 10 * time.Second
 // turn's listeners are then removed and its late events are no longer
 // awaited), or with the context's error.
 func (s *session) waitForAbortedTurn(ctx context.Context) error {
-	s.mu.Lock()
-	drain := s.drain
-	s.mu.Unlock()
-	if drain == nil {
-		return nil
+	outcome, err := s.p.channel.TurnDrain().WaitFor(ctx, s.p.channel, abortedTurnGrace)
+	if err != nil || outcome != bridge.DrainGraceExpired {
+		return err
 	}
-	timer := time.NewTimer(abortedTurnGrace)
-	defer timer.Stop()
-	select {
-	case <-drain:
-	case <-s.p.channel.Done():
-	case <-timer.C:
-		s.mu.Lock()
-		if s.drain == drain {
-			abandon := s.abandonDrain
-			s.clearInFlightLocked()
-			s.mu.Unlock()
-			if abandon != nil {
-				abandon()
-			}
-		} else {
-			s.mu.Unlock()
-		}
-	case <-ctx.Done():
-		return context.Cause(ctx)
+	// The grace ran out: the old turn's late events are no longer awaited.
+	s.mu.Lock()
+	abandon := s.abandonDrain
+	s.mu.Unlock()
+	s.clearInFlight()
+	if abandon != nil {
+		abandon()
 	}
 	return nil
 }
@@ -165,9 +153,7 @@ func newSession(p sessionParams) *session {
 	// the bridge after its abort.
 	if !p.turnInFlight {
 		markTurnFinished := func() {
-			s.mu.Lock()
-			s.clearInFlightLocked()
-			s.mu.Unlock()
+			s.clearInFlight()
 		}
 		s.p.channel.On(harness.PartTypeFinish, func(bridge.Event) { markTurnFinished() })
 		s.p.channel.On(harness.PartTypeError, func(bridge.Event) { markTurnFinished() })
@@ -709,9 +695,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 		}))
 	}
 	addUnsub(s.p.channel.On(harness.PartTypeFinish, func(e bridge.Event) {
-		s.mu.Lock()
-		s.clearInFlightLocked()
-		s.mu.Unlock()
+		s.clearInFlight()
 		closeForwardedBlock()
 		if f, ok := e.Message.(bridge.StreamPartFrame); ok {
 			forward(f.Part)
@@ -723,9 +707,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 		settle(nil)
 	}))
 	addUnsub(s.p.channel.On(harness.PartTypeError, func(e bridge.Event) {
-		s.mu.Lock()
-		s.clearInFlightLocked()
-		s.mu.Unlock()
+		s.clearInFlight()
 		closeForwardedBlock()
 		f, ok := e.Message.(bridge.StreamPartFrame)
 		if !ok {
@@ -751,9 +733,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 	}))
 
 	addUnsub(s.p.channel.OnClose(func(_ int, reason string) {
-		s.mu.Lock()
-		s.clearInFlightLocked()
-		s.mu.Unlock()
+		s.clearInFlight()
 		if reason == bridge.CloseReasonSuspended {
 			settle(nil)
 			return
@@ -784,16 +764,37 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 		// listeners stay until the bridge's finish / error / exit (which
 		// clears the in-flight flag), and a later prompt waits for that, up
 		// to abortedTurnGrace.
-		s.mu.Lock()
-		if s.turnInFlight && s.drain == nil {
-			s.drain, s.abandonDrain = make(chan struct{}), unsubscribeAll
-		}
-		s.mu.Unlock()
+		s.owePendingTerminal(unsubscribeAll)
 		releaseCaller()
 		c.settle(context.Cause(ctx))
 	})
 
 	return c, nil
+}
+
+// owePendingTerminal records that the turn just cancelled still owes its
+// finish (or exit) when its start was sent and the in-flight flag has not
+// cleared: the channel's TurnDrain holds the debt, abandon removes the old
+// turn's listeners if a later prompt gives the wait up. A second cancel while
+// a debt is pending changes nothing.
+func (s *session) owePendingTerminal(abandon func()) {
+	s.mu.Lock()
+	inFlight := s.turnInFlight
+	if inFlight && s.abandonDrain == nil {
+		s.abandonDrain = abandon
+	}
+	s.mu.Unlock()
+	if !inFlight || !s.p.channel.TurnDrain().Owe(s.p.channel) {
+		return
+	}
+	// The terminal may have cleared the flag between the check and the Owe
+	// (the old turn's own listeners saw it, the new ones did not).
+	s.mu.Lock()
+	cleared := !s.turnInFlight
+	s.mu.Unlock()
+	if cleared {
+		s.p.channel.TurnDrain().Cancel()
+	}
 }
 
 // instructionsFingerprint mirrors TS `fingerprintValue({ value:
@@ -1048,9 +1049,7 @@ func (s *session) doTurn(ctx context.Context, skills []harness.Skill, instructio
 			msg.OutputSchemaMapping = turnStartConfig.OutputSchemaMapping
 		}
 		if err := s.p.channel.Send(msg); err != nil {
-			s.mu.Lock()
-			s.clearInFlightLocked()
-			s.mu.Unlock()
+			s.clearInFlight()
 			return err
 		}
 		s.mu.Lock()

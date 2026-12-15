@@ -77,7 +77,7 @@ func TestR133ACPCancelIsBounded(t *testing.T) {
 				t.Fatal("no abort frame")
 			}
 			s.mu.Lock()
-			inFlight, draining := s.turnInFlight, s.drain != nil
+			inFlight, draining := s.turnInFlight, ch.TurnDrain().Pending()
 			s.mu.Unlock()
 			if !inFlight || !draining {
 				t.Fatalf("after release: turnInFlight=%v drain pending=%v, want both true (finish still owed)", inFlight, draining)
@@ -89,7 +89,7 @@ func TestR133ACPCancelIsBounded(t *testing.T) {
 				deadline := time.Now().Add(3 * time.Second)
 				for {
 					s.mu.Lock()
-					cleared := !s.turnInFlight && s.drain == nil
+					cleared := !s.turnInFlight && !ch.TurnDrain().Pending()
 					id := s.latestACPSessionID
 					s.mu.Unlock()
 					if cleared {
