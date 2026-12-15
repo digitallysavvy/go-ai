@@ -104,6 +104,10 @@ type Provider struct {
 
 var _ provider.Provider = (*Provider)(nil)
 
+// GoogleVertexXai is the default provider instance (TS googleVertexXai). It
+// reads the project, location and credentials lazily, like New.
+var GoogleVertexXai, _ = New(Config{})
+
 // New creates a new Google Vertex xAI provider.
 //
 // Base URL construction mirrors TS's `constructBaseURL`:

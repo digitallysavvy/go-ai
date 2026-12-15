@@ -1,14 +1,11 @@
-//go:build tsportred
-
 package xai
 
 import "testing"
 
 // TS: packages/google-vertex/src/xai/google-vertex-xai-provider-node.test.ts :: google-vertex-xai-provider-node > should export default googleVertexXai instance
 //
-// FAILS before the fix: the Go xai package exports no default provider
-// instance (TS exports googleVertexXai; the anthropic package exports
-// GoogleVertexAnthropic and the MaaS package VertexMaaS).
+// Added with the default instance GoogleVertexXai (previously missing; the
+// failing test was committed first under the tsportred tag).
 func TestTSPortXaiNodeDefaultInstance(t *testing.T) {
 	if GoogleVertexXai == nil {
 		t.Fatal("expected default provider")
