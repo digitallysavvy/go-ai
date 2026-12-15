@@ -1442,9 +1442,9 @@ func TestR87cstreamTelemetryRuntimeContext(t *testing.T) {
 		settings TelemetrySettings
 		want     string
 	}{
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should include configured runtimeContext properties in telemetry
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should include configured runtimeContext properties in telemetry
 		{9824, TelemetrySettings{IncludeRuntimeContext: map[string]bool{"requestId": true}}, `[{"requestId":"request-123"},{"requestId":"request-123"},{"requestId":"request-123"},{"requestId":"request-123"}]`},
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should exclude runtimeContext from telemetry by default
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should exclude runtimeContext from telemetry by default
 		{9931, TelemetrySettings{}, `[{},{},{},{}]`},
 	} {
 		rec := &r73streamCtxRecorder{}

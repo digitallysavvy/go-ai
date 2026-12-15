@@ -1455,8 +1455,8 @@ func TestR73StreamRuntimeAndToolsContextInCallbacksAndTelemetry(t *testing.T) {
 		wantRuntime interface{}
 		wantTools   interface{}
 	}{
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should pass full runtimeContext to callbacks
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should include configured toolsContext properties in telemetry
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should pass full runtimeContext to callbacks
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should include configured toolsContext properties in telemetry
 		{"included keys", TelemetrySettings{IncludeRuntimeContext: map[string]bool{"requestId": true}, IncludeToolsContext: map[string]map[string]bool{"weather": {"region": true}}},
 			map[string]interface{}{"requestId": "request-123"}, map[string]interface{}{"weather": map[string]interface{}{"region": "eu"}}},
 		{"excluded by default", TelemetrySettings{}, map[string]interface{}{}, map[string]interface{}{}},
