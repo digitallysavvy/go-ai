@@ -40,27 +40,46 @@ const (
 	OutFail                     // ran and failed (assertion, panic, timeout)
 	OutBuild                    // did not build
 	OutNoTest                   // no test matched
+	OutSkip                     // the selected test or an ancestor skipped
 	OutNotRun                   // could not be run at all
 )
 
 func (o RunOutcome) String() string {
-	return [...]string{"pass", "fail", "build error", "no test ran", "not run"}[o]
+	return [...]string{"pass", "fail", "build error", "no test ran", "skipped", "not run"}[o]
 }
 
 // ClassifyRun maps a go test exit status and combined output to an outcome.
-func ClassifyRun(exitOK bool, output string) RunOutcome {
-	switch {
-	case strings.Contains(output, "[build failed]") || strings.Contains(output, "[setup failed]") ||
-		regexp.MustCompile(`(?m)^# [^\n]+\n[^\n]*\.go:\d+:\d+: `).MatchString(output):
+func ClassifyRun(exitOK bool, output, run string) RunOutcome {
+	parts := strings.Split(run, "/")
+	for i, part := range parts {
+		parts[i] = strings.TrimSuffix(strings.TrimPrefix(part, "^"), "$")
+	}
+	if strings.Contains(output, "[build failed]") || strings.Contains(output, "[setup failed]") ||
+		regexp.MustCompile(`(?m)^# [^\n]+\n[^\n]*\.go:\d+:\d+: `).MatchString(output) {
 		return OutBuild
-	case exitOK && (strings.Contains(output, "no tests to run") || (!strings.Contains(output, "--- PASS") && !strings.Contains(output, "ok "))):
-		return OutNoTest
-	case exitOK:
+	}
+	for i := range parts {
+		if testStatus("SKIP", strings.Join(parts[:i+1], "/")).MatchString(output) {
+			if exitOK {
+				return OutSkip
+			}
+			return OutNotRun
+		}
+	}
+	switch {
+	case exitOK && testStatus("PASS", strings.Join(parts, "/")).MatchString(output):
 		return OutPass
+	case exitOK:
+		return OutNoTest
 	case strings.Contains(output, "--- FAIL") || strings.Contains(output, "panic:") || strings.Contains(output, "\nFAIL\t") || strings.Contains(output, "\nFAIL\n"):
 		return OutFail
 	}
 	return OutNotRun
+}
+
+// testStatus matches the testing package's verbose result for one test name.
+func testStatus(status, name string) *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^[\t ]*--- ` + status + `: ` + name + ` \(.*\)$`)
 }
 
 // Verdict names what a pair of runs proves.
@@ -71,6 +90,7 @@ const (
 	VerdictCompileDeclared Verdict = "COMPILE (declared)"
 	VerdictNotFailing      Verdict = "NOT PROVEN: the test passes without the fix"
 	VerdictBuild           Verdict = "NOT PROVEN: the test does not build without the fix (add Regression-Test-Compile: <why> if a new helper is the reason)"
+	VerdictSkipped         Verdict = "NOT PROVEN: the test skipped"
 	VerdictNoTest          Verdict = "NOT PROVEN: no such test"
 	VerdictBroken          Verdict = "NOT PROVEN: the test fails with the fix"
 	VerdictError           Verdict = "NOT PROVEN: could not run"
@@ -83,8 +103,10 @@ func Judge(without, with RunOutcome, compileDeclared bool) Verdict {
 		return VerdictNoTest
 	case with == OutNotRun || without == OutNotRun:
 		return VerdictError
-	case with != OutPass:
+	case with != OutPass && with != OutSkip:
 		return VerdictBroken
+	case with == OutSkip || without == OutSkip:
+		return VerdictSkipped
 	case without == OutFail:
 		return VerdictProven
 	case without == OutBuild && compileDeclared:
@@ -184,16 +206,20 @@ func RevertReport(rows []RevertRow, fixesWithoutTrailer []string) string {
 	return b.String()
 }
 
-func goTest(dir, pkg, run string) (RunOutcome, string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+func goTest(dir, pkg, run, goBin string) (RunOutcome, string) {
+	const testTimeout = 15 * time.Minute
+	ctx, cancel := context.WithTimeout(context.Background(), testTimeout+time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "-v", "-run", run, pkg)
+	cmd := exec.CommandContext(ctx, goBin, "test", "-count=1", "-v", "-timeout", testTimeout.String(), "-run", run, pkg)
+	if goBin != "go" {
+		cmd.Env = append(os.Environ(), "GOROOT=", "GOTOOLCHAIN=local")
+	}
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
-		return OutFail, "timed out after 15 minutes\n" + string(out)
+		return OutNotRun, "go test process exceeded its deadline\n" + string(out)
 	}
-	return ClassifyRun(err == nil, string(out)), string(out)
+	return ClassifyRun(err == nil, string(out), run), string(out)
 }
 
 func tail(s string, n int) string {
@@ -222,6 +248,7 @@ func runRevertRun(args []string) (int, error) {
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 
+	alternateGo := os.Getenv("REVERTRUN_ALTERNATE_GO")
 	var rows []RevertRow
 	var fixes []string
 	for i := len(commits) - 1; i >= 0; i-- { // oldest first
@@ -242,7 +269,14 @@ func runRevertRun(args []string) (int, error) {
 				rows = append(rows, row)
 				continue
 			}
-			row = revertOne(tmp, c, dir, run, compileDeclared, row)
+			primary := revertOne(tmp, c, dir, run, "go", compileDeclared, row)
+			if primary.Verdict == VerdictSkipped && alternateGo != "" {
+				row = revertOne(tmp, c, dir, run, alternateGo, compileDeclared, row)
+				row.Detail = fmt.Sprintf("Repeated both runs on Go 1.27 after the module toolchain results (without fix: %s, with fix: %s).\n%s",
+					primary.Without, primary.With, row.Detail)
+			} else {
+				row = primary
+			}
 			rows = append(rows, row)
 		}
 	}
@@ -259,7 +293,7 @@ func runRevertRun(args []string) (int, error) {
 }
 
 // revertOne runs steps 1 to 4 for one trailer of one commit.
-func revertOne(tmp string, c Commit, pkgDir, run string, compileDeclared bool, row RevertRow) RevertRow {
+func revertOne(tmp string, c Commit, pkgDir, run, goBin string, compileDeclared bool, row RevertRow) RevertRow {
 	wt := filepath.Join(tmp, c.short())
 	if _, err := git("worktree", "add", "--detach", wt, c.SHA); err != nil {
 		row.Verdict, row.Detail = VerdictError, err.Error()
@@ -284,7 +318,7 @@ func revertOne(tmp string, c Commit, pkgDir, run string, compileDeclared bool, r
 		}
 	}
 	var outWithout string
-	row.Without, outWithout = goTest(wt, pkgDir, run)
+	row.Without, outWithout = goTest(wt, pkgDir, run, goBin)
 	for _, op := range ops {
 		if _, err := gitIn(wt, "checkout", c.SHA, "--", op.File); err != nil {
 			row.Verdict, row.Detail = VerdictError, err.Error()
@@ -292,12 +326,15 @@ func revertOne(tmp string, c Commit, pkgDir, run string, compileDeclared bool, r
 		}
 	}
 	var outWith string
-	row.With, outWith = goTest(wt, pkgDir, run)
+	row.With, outWith = goTest(wt, pkgDir, run, goBin)
 	row.Verdict = Judge(row.Without, row.With, compileDeclared)
 	switch row.Verdict {
-	case VerdictNotFailing, VerdictBuild, VerdictNoTest:
+	case VerdictNotFailing, VerdictBuild:
 		row.Detail = "output without the fix:\n```\n" + tail(outWithout, 12) + "\n```"
-	case VerdictBroken, VerdictError:
+	case VerdictSkipped, VerdictNoTest, VerdictError:
+		row.Detail = "output without the fix:\n```\n" + tail(outWithout, 12) + "\n```\n" +
+			"output with the fix:\n```\n" + tail(outWith, 12) + "\n```"
+	case VerdictBroken:
 		row.Detail = "output with the fix:\n```\n" + tail(outWith, 12) + "\n```"
 	}
 	return row

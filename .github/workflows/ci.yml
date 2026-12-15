@@ -899,9 +899,10 @@ jobs:
   # "Regression-Test: <package path>.<TestName>" trailer, put the commit's
   # non-test files back to the parent's version and run that test, which must
   # fail (an assertion, a panic or a timeout; a build error needs
-  # "Regression-Test-Compile: <why>"); with the fix it must pass. The table is in
-  # the job summary. Not in `gate` yet: continue-on-error keeps a finding from
-  # failing the run. Move it into the gate once a few rounds of trailers
+  # "Regression-Test-Compile: <why>"); with the fix it must pass. If the
+  # module toolchain skips the test, both runs are repeated on Go 1.27. The
+  # table is in the job summary. Not in `gate` yet: continue-on-error keeps a
+  # finding from failing the run. Move it into the gate once a few rounds of trailers
   # have shown it has no false positives. Logic and tests:
   # .github/scripts/cichecks (revertrun).
   revert-and-run:
@@ -917,7 +918,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Go
+      - name: Set up Go 1.27 for skipped regression tests
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache: false
+
+      - name: Record the alternate Go executable
+        id: alternate-go-bin
+        run: echo "path=$(go env GOROOT)/bin/go" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go (go.mod)
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -927,6 +938,7 @@ jobs:
         env:
           BASE_SHA: ${{ needs.base.outputs.base }}
           HEAD_SHA: ${{ needs.base.outputs.head }}
+          REVERTRUN_ALTERNATE_GO: ${{ steps.alternate-go-bin.outputs.path }}
         run: go run ./.github/scripts/cichecks revertrun "$BASE_SHA" "$HEAD_SHA"
 
   # PLACEHOLDER (owner, round 108): a coverage job (gate on coverage of changed
