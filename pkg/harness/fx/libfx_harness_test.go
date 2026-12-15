@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -31,6 +32,7 @@ func doTurn(t *testing.T, s harness.Session, opts harness.PromptTurnOptions) err
 	return waitDone(t, c)
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > constructs without a bridge or bootstrap
 func TestLibfxConstructsWithoutBridgeOrBootstrap(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	if h.HarnessID() != "fx" || h.SpecificationVersion() != "harness-v1" {
@@ -56,6 +58,7 @@ func TestLibfxConstructsWithoutBridgeOrBootstrap(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: Gateway authentication > constructs without credentials
 func TestLibfxConstructsWithoutCredentials(t *testing.T) {
 	t.Setenv("AI_GATEWAY_API_KEY", "")
 	t.Setenv("VERCEL_OIDC_TOKEN", "")
@@ -65,6 +68,7 @@ func TestLibfxConstructsWithoutCredentials(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > leaves the model default to libfx and reapplies per-turn settings
 func TestLibfxReappliesPerTurnSettings(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	sb := newFakeSandbox()
@@ -106,6 +110,7 @@ func TestLibfxReappliesPerTurnSettings(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > forwards inline image file prompts to libfx
 func TestLibfxForwardsInlineImagePrompts(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	sb := newFakeSandbox()
@@ -127,6 +132,7 @@ func TestLibfxForwardsInlineImagePrompts(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > maps service tiers to mutually exclusive libfx flags
 func TestLibfxMapsServiceTiers(t *testing.T) {
 	type flags struct{ fast, ultrafast *bool }
 	var got []flags
@@ -169,6 +175,7 @@ func toolNames(o runtimeOptions) []string {
 	return names
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > filters tools before configuring the runtime and preserves recursive schemas
 func TestLibfxFiltersToolsAndPreservesRecursiveSchemas(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	start := startOpts(newFakeSandbox(), "filter")
@@ -195,6 +202,7 @@ func TestLibfxFiltersToolsAndPreservesRecursiveSchemas(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > registers included built-ins for $filtering
 func TestLibfxRegistersIncludedBuiltins(t *testing.T) {
 	all := []string{"read", "write", "edit", "bash", "grep", "glob", "ls", "askUserQuestions"}
 	cases := []struct {
@@ -224,6 +232,7 @@ func TestLibfxRegistersIncludedBuiltins(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > preserves custom tools that override filtered built-in names
 func TestLibfxCustomToolOverridesFilteredBuiltin(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	start := startOpts(newFakeSandbox(), "override")
@@ -242,6 +251,7 @@ func TestLibfxCustomToolOverridesFilteredBuiltin(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > cold-continues pending custom calls with original IDs and full model-facing results
 func TestLibfxColdContinuesPendingCustomCall(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	sb := newFakeSandbox()
@@ -338,6 +348,7 @@ func realpathSandbox(sb *fakeSandbox, run func(context.Context, providerutils.Sa
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > reports $name through tool events without workspace scans
 func TestLibfxReportsMutationsThroughToolEvents(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -396,6 +407,7 @@ func TestLibfxReportsMutationsThroughToolEvents(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > gates shell execution before touching the sandbox
 func TestLibfxGatesShellBeforeTouchingSandbox(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	sb := newFakeSandbox()
@@ -440,6 +452,7 @@ func TestLibfxGatesShellBeforeTouchingSandbox(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > reattaches a live pending tool without restarting the runtime
 func TestLibfxReattachesLivePendingTool(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	m.setRun(func(_ context.Context, o runtimeOptions) error {
@@ -489,6 +502,7 @@ func TestLibfxReattachesLivePendingTool(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > does not reexecute an interrupted shell call during cold continuation
 func TestLibfxDoesNotReexecuteInterruptedShellCall(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	sb := newFakeSandbox()
@@ -559,6 +573,7 @@ func TestLibfxDoesNotReexecuteInterruptedShellCall(t *testing.T) {
 
 type failurePhase string
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx turn failures > preserves the committed checkpoint and accepts a new prompt after %s failure
 func TestLibfxTurnFailuresPreserveCheckpoint(t *testing.T) {
 	for _, phase := range []failurePhase{"initialization", "prompt", "abort", "pre-aborted"} {
 		t.Run(string(phase), func(t *testing.T) {
@@ -627,6 +642,7 @@ func TestLibfxTurnFailuresPreserveCheckpoint(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx turn failures > clears the active turn when runtime close fails (prompt failed: %s)
 func TestLibfxCleanupFailureClearsActiveTurn(t *testing.T) {
 	for _, promptFailed := range []bool{false, true} {
 		h, m := newMockHarness(t, Settings{})
@@ -664,6 +680,7 @@ func TestLibfxCleanupFailureClearsActiveTurn(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx turn failures > accepts a fresh prompt after a cold-continued turn fails
 func TestLibfxFreshPromptAfterFailedColdContinuation(t *testing.T) {
 	h, m := newMockHarness(t, Settings{})
 	sb := newFakeSandbox()
@@ -729,25 +746,45 @@ func isolateHome(t *testing.T) {
 	t.Setenv("GROK_HOME", filepath.Join(home, ".grok"))
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: Gateway authentication > fails before sandbox access when credentials are missing: %s
 func TestLibfxGatewayAuthMissingFailsBeforeSandboxAccess(t *testing.T) {
 	isolateHome(t)
-	for _, key := range []string{"unset", ""} {
-		t.Setenv("VERCEL_OIDC_TOKEN", "")
-		t.Setenv("AI_GATEWAY_API_KEY", "")
-		_ = key
-		h, err := CreateFx(Settings{Runtime: RuntimeLibfx})
-		if err != nil {
-			t.Fatal(err)
-		}
-		sb := newFakeSandbox()
-		_, err = h.DoStart(context.Background(), startOpts(sb, "missing-auth"))
-		if err == nil || err.Error() != errNoGatewayCredential {
-			t.Errorf("DoStart = %v", err)
-		}
-		if len(sb.commandList()) != 0 || len(sb.files) != 0 || len(sb.reads) != 0 {
-			t.Error("touched the sandbox")
-		}
+	// TS stubs AI_GATEWAY_API_KEY as undefined and as ''.
+	for _, c := range []struct {
+		name  string
+		unset bool
+	}{{"unset", true}, {"empty", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("VERCEL_OIDC_TOKEN", "")
+			t.Setenv("AI_GATEWAY_API_KEY", "")
+			if c.unset {
+				_ = os.Unsetenv("AI_GATEWAY_API_KEY")
+				_ = os.Unsetenv("VERCEL_OIDC_TOKEN")
+			}
+			h, err := CreateFx(Settings{Runtime: RuntimeLibfx})
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := &mockRuntime{}
+			h.(*libfxHarness).newEngine = m.factory
+			sb := newFakeSandbox()
+			_, err = h.DoStart(context.Background(), startOpts(sb, "missing-auth"))
+			if err == nil || err.Error() != errNoGatewayCredential {
+				t.Errorf("DoStart = %v", err)
+			}
+			if len(sb.commandList()) != 0 || len(sb.files) != 0 || len(sb.reads) != 0 || len(sb.writes) != 0 {
+				t.Error("touched the sandbox")
+			}
+			if len(m.opts()) != 0 {
+				t.Error("started a runtime")
+			}
+		})
 	}
+}
+
+// TS: packages/harness-fx/src/fx-harness.test.ts :: Gateway authentication > does not read host credentials for an explicit empty authentication environment
+func TestLibfxExplicitEmptyAuthEnvironmentDoesNotReadHostCredentials(t *testing.T) {
+	isolateHome(t)
 	h, err := CreateFx(Settings{Runtime: RuntimeLibfx, Auth: harness.AuthEnvironment(map[string]string{})})
 	if err != nil {
 		t.Fatal(err)
@@ -802,16 +839,27 @@ func resolveAuthentication(auth AuthenticationMode, required string, env map[str
 	return resolveFxAuthentication(context.Background(), o)
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: Gateway authentication > %s resolves Gateway credentials
 func TestResolveFxEnvModes(t *testing.T) {
 	for _, mode := range []string{"auto", "direct", "ai-gateway"} {
-		got, err := resolveAuthentication(harness.AuthMode(mode), "", map[string]string{"VERCEL_OIDC_TOKEN": "oidc"})
-		if err != nil || got.APIKey != "oidc" {
-			t.Errorf("%s: %+v, %v", mode, got, err)
-		}
+		t.Run(mode, func(t *testing.T) {
+			got, err := resolveAuthentication(harness.AuthMode(mode), "", map[string]string{"VERCEL_OIDC_TOKEN": "oidc"})
+			if err != nil || got.APIKey != "oidc" {
+				t.Errorf("%s: %+v, %v", mode, got, err)
+			}
+		})
 	}
-	if _, err := resolveAuthentication(harness.AuthEnvironment(map[string]string{}), "", map[string]string{"AI_GATEWAY_API_KEY": "host-key"}); err == nil {
-		t.Error("an explicit auth environment read the host key")
+}
+
+// TS: packages/harness-fx/src/fx-harness.test.ts :: Gateway authentication > treats an explicit auth environment as isolated
+func TestResolveFxEnvExplicitAuthEnvironmentIsIsolated(t *testing.T) {
+	got, err := resolveAuthentication(harness.AuthEnvironment(map[string]string{}), "", map[string]string{"AI_GATEWAY_API_KEY": "host-key"})
+	if err == nil || got.APIKey != "" {
+		t.Errorf("an explicit auth environment read the host key: %+v, %v", got, err)
 	}
+}
+
+func TestResolveFxEnvPinnedSubscriptionUnderAIGateway(t *testing.T) {
 	if _, err := resolveAuthentication(harness.AuthMode("ai-gateway"), "codex", nil); err == nil || !strings.Contains(err.Error(), "does not allow the saved subscription provider") {
 		t.Errorf("pinned subscription under ai-gateway = %v", err)
 	}

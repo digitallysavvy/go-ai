@@ -11,15 +11,19 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-func drainStream(t *testing.T, r *ai.StreamTextResult) {
+func drainStream(t *testing.T, r *ai.StreamTextResult) []provider.ChunkType {
 	t.Helper()
+	var types []provider.ChunkType
 	stream := r.Stream()
 	for {
-		if _, err := stream.Next(); err != nil {
-			return
+		chunk, err := stream.Next()
+		if err != nil {
+			return types
 		}
+		types = append(types, chunk.Type)
 	}
 }
 
@@ -27,6 +31,7 @@ func drainStream(t *testing.T, r *ai.StreamTextResult) {
 // while %s cleanup is pending": the failed turn's stream settles while the
 // runtime is still closing, and the retry starts its runtime only once that
 // close has finished.
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx turn failures > allows an immediate HarnessAgent retry while %s cleanup is pending
 func TestLibfxAgentRetryWhileCleanupPending(t *testing.T) {
 	for _, outcome := range []string{"error", "abort"} {
 		t.Run(outcome, func(t *testing.T) {
@@ -78,7 +83,21 @@ func TestLibfxAgentRetryWhileCleanupPending(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			within(t, 10*time.Second, "the failed stream", func() { drainStream(t, first) })
+			var firstTypes []provider.ChunkType
+			within(t, 10*time.Second, "the failed stream", func() { firstTypes = drainStream(t, first) })
+			var terminal []provider.ChunkType
+			for _, ct := range firstTypes {
+				if ct == provider.ChunkTypeError || ct == provider.ChunkTypeAbort {
+					terminal = append(terminal, ct)
+				}
+			}
+			wantTerminal := provider.ChunkTypeError
+			if outcome == "abort" {
+				wantTerminal = provider.ChunkTypeAbort
+			}
+			if len(terminal) != 1 || terminal[0] != wantTerminal {
+				t.Errorf("error/abort chunks = %v, want [%s]", terminal, wantTerminal)
+			}
 			// An abort settles through the harness's abort chunk, whose
 			// error carries the caller's cause as text.
 			if err := first.Err(); err == nil || (!errors.Is(err, failure) && !strings.Contains(err.Error(), failure.Error())) {
@@ -114,7 +133,21 @@ func TestLibfxAgentRetryWhileCleanupPending(t *testing.T) {
 			if second.err != nil {
 				t.Fatal(second.err)
 			}
-			within(t, 10*time.Second, "the retry stream", func() { drainStream(t, second.r) })
+			var retryTypes []provider.ChunkType
+			within(t, 10*time.Second, "the retry stream", func() { retryTypes = drainStream(t, second.r) })
+			sawFinish := false
+			for _, ct := range retryTypes {
+				if ct == provider.ChunkTypeError || ct == provider.ChunkTypeAbort {
+					t.Errorf("retry stream carries a %s chunk", ct)
+				}
+				sawFinish = sawFinish || ct == provider.ChunkTypeFinish
+			}
+			if !sawFinish {
+				t.Errorf("retry stream chunks = %v, want a finish chunk", retryTypes)
+			}
+			if text := second.r.Text(); text != "" {
+				t.Errorf("retry text = %q, want empty", text)
+			}
 			if err := second.r.Err(); err != nil {
 				t.Errorf("retry error = %v", err)
 			}

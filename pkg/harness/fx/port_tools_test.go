@@ -57,6 +57,7 @@ func porttoolsProtectionSandbox(sb *fakeSandbox, workDir string, protectionRuns 
 
 // TS 71bef690f9 fx-harness.test.ts "requires approval=$approval for an
 // allow-edits write to $filePath".
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > requires approval=$approval for an allow-edits write to $filePath
 func TestPortToolsAllowEditsWriteApprovalForProtectedPaths(t *testing.T) {
 	for _, tc := range []struct {
 		filePath string
