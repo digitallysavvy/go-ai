@@ -1983,10 +1983,6 @@ func TestR87cgenTwoApprovedToolCalls(t *testing.T) {
 
 var r87cgenMCPTool = types.Tool{Name: "mcp_tool", Type: types.ToolTypeProviderDefined, ProviderExecuted: true, ProviderID: "test.mcp_tool", Parameters: r87cgenSchema("query")}
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should only execute 1 step when waiting for approval
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should have tool-calls finish reason
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should add tool approval request with providerExecuted tool call to content
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should include tool approval request in response messages
 // Rows: generate-text.test.ts 14226 / 14230 / 14234 / 14267.
 // generate-text.test.ts 'provider-executed tool (MCP) approval' > 'when a
 // provider-executed tool emits tool-approval-request': 14226 should only
@@ -2008,15 +2004,27 @@ func TestR87cgenMCPApprovalRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Steps) != 1 {
-		t.Errorf("14226 steps = %d", len(res.Steps))
-	}
-	if res.FinishReason != types.FinishReasonToolCalls {
-		t.Errorf("14230 finishReason = %s", res.FinishReason)
-	}
 	call := `{"input":{"query":"test"},"providerExecuted":true,"toolCallId":"mcp-call-1","toolName":"mcp_tool","type":"tool-call"}`
-	r87cgenCheck(t, "14234 content", r87cgenContentView(t, res.Content), `[`+call+`,{"approvalId":"mcp-approval-1","toolCall":`+call+`,"type":"tool-approval-request"}]`)
-	r87cgenCheck(t, "14267 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[`+call+`,{"approvalId":"mcp-approval-1","toolCallId":"mcp-call-1","type":"tool-approval-request"}],"role":"assistant"}]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should only execute 1 step when waiting for approval
+	t.Run("should only execute 1 step when waiting for approval", func(t *testing.T) {
+		if len(res.Steps) != 1 {
+			t.Errorf("14226 steps = %d", len(res.Steps))
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should have tool-calls finish reason
+	t.Run("should have tool-calls finish reason", func(t *testing.T) {
+		if res.FinishReason != types.FinishReasonToolCalls {
+			t.Errorf("14230 finishReason = %s", res.FinishReason)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should add tool approval request with providerExecuted tool call to content
+	t.Run("should add tool approval request with providerExecuted tool call to content", func(t *testing.T) {
+		r87cgenCheck(t, "14234 content", r87cgenContentView(t, res.Content), `[`+call+`,{"approvalId":"mcp-approval-1","toolCall":`+call+`,"type":"tool-approval-request"}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should include tool approval request in response messages
+	t.Run("should include tool approval request in response messages", func(t *testing.T) {
+		r87cgenCheck(t, "14267 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[`+call+`,{"approvalId":"mcp-approval-1","toolCallId":"mcp-call-1","type":"tool-approval-request"}],"role":"assistant"}]`)
+	})
 }
 
 // TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should include provider-executed tool result in content
@@ -2051,8 +2059,6 @@ func TestR87cgenMCPApprovedContent(t *testing.T) {
 		`{"text":"Here is your shortened URL: https://short.url/abc","type":"text"}]`)
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should include text response from model in content
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should have stop finish reason
 // Rows: generate-text.test.ts 14612 / 14623.
 // generate-text.test.ts 'when a provider-executed tool approval is denied':
 // 14612 should include text response from model in content, 14623 should
@@ -2069,8 +2075,14 @@ func TestR87cgenMCPDenied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r87cgenCheck(t, "14612 content", r87cgenContentView(t, res.Content), `[{"text":"I understand. The tool execution was not approved.","type":"text"}]`)
-	if res.FinishReason != types.FinishReasonStop {
-		t.Errorf("14623 finishReason = %s", res.FinishReason)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should include text response from model in content
+	t.Run("should include text response from model in content", func(t *testing.T) {
+		r87cgenCheck(t, "14612 content", r87cgenContentView(t, res.Content), `[{"text":"I understand. The tool execution was not approved.","type":"text"}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should have stop finish reason
+	t.Run("should have stop finish reason", func(t *testing.T) {
+		if res.FinishReason != types.FinishReasonStop {
+			t.Errorf("14623 finishReason = %s", res.FinishReason)
+		}
+	})
 }
