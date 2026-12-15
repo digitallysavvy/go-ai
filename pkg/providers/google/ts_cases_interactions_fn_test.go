@@ -372,6 +372,7 @@ func TestTSCasesInteractionsStreamTransform(t *testing.T) {
 			t.Errorf("last part = %v, TS finish with unified error", last)
 		}
 	})
+	// TS: packages/google/src/interactions/build-google-interactions-stream-transform.test.ts :: buildGoogleInteractionsStreamTransform — agentic video > emits processing steps as custom parts
 	t.Run("processing steps", func(t *testing.T) {
 		// Not extracted (the event list has no cast); events from the TS test.
 		_, parts, err := r83provaRunTransform(r83provaJSON(t, `[
@@ -397,6 +398,7 @@ func TestTSCasesInteractionsStreamTransform(t *testing.T) {
 		{"", "interrupted"}, {"in_progress", "interrupted"}, {"requires_action", "tool-calls"},
 		{"completed", "stop"}, {"cancelled", "other"}, {"unknown_status", "other"},
 	} {
+		// TS: packages/google/src/interactions/build-google-interactions-stream-transform.test.ts :: interrupted interactions > handles the last status %s as %s
 		t.Run("last status "+tc.status, func(t *testing.T) {
 			events := []interface{}{
 				r83provaJSON(t, `{"event_type":"interaction.created","interaction":{"id":"i1","status":"in_progress"}}`),
@@ -427,6 +429,7 @@ func TestTSCasesInteractionsStreamTransform(t *testing.T) {
 			check(t, fmt.Sprintf(`{"unified":%q,"raw":%s}`, tc.unified, r83provaJSONText(raw)), finish[0].(map[string]interface{})["finishReason"])
 		})
 	}
+	// TS: packages/google/src/interactions/build-google-interactions-stream-transform.test.ts :: interrupted interactions > preserves an explicit completion event without a status
 	t.Run("completion without status", func(t *testing.T) {
 		_, parts, err := r83provaRunTransform([]interface{}{r83provaJSON(t, `{"event_type":"interaction.completed","interaction":{"id":"i1"}}`)})
 		if err != nil {
