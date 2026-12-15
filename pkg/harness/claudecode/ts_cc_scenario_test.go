@@ -32,6 +32,8 @@ type ccScenario struct {
 	frames      []string
 	toolResults []map[string]any
 	approvals   []map[string]any
+	userTexts   []string
+	userIDs     []string
 }
 
 // ccCase is one row of a table: the TS title is the subtest name; the `// TS:`
@@ -67,6 +69,13 @@ func newCCScenario(t *testing.T, c ccCase) *ccScenario {
 			n := len(sc.starts)
 			sc.mu.Unlock()
 			script(n, turn, start)
+		},
+		OnUserMessage: func(messageID, text string) (bool, string) {
+			sc.mu.Lock()
+			sc.userIDs = append(sc.userIDs, messageID)
+			sc.userTexts = append(sc.userTexts, text)
+			sc.mu.Unlock()
+			return true, ""
 		},
 		OnFrame:        func(ft string) { sc.mu.Lock(); sc.frames = append(sc.frames, ft); sc.mu.Unlock() },
 		OnToolResult:   func(f map[string]any) { sc.mu.Lock(); sc.toolResults = append(sc.toolResults, f); sc.mu.Unlock() },
@@ -161,4 +170,18 @@ func (sc *ccScenario) waitFor(what string, cond func() bool) {
 func (sc *ccScenario) waitStarts(n int) {
 	sc.t.Helper()
 	sc.waitFor("start frames", func() bool { return len(sc.startFrames()) >= n })
+}
+
+// emit sends bridge events on the live turn (TS dispatchChannelEvent).
+func (sc *ccScenario) emit(frames ...map[string]any) {
+	sc.t.Helper()
+	sc.mu.Lock()
+	turn := sc.turn
+	sc.mu.Unlock()
+	if turn == nil {
+		sc.t.Fatal("no live bridge turn to emit on")
+	}
+	for _, f := range frames {
+		turn.Emit(f)
+	}
 }
