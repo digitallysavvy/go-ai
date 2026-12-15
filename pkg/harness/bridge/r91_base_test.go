@@ -167,12 +167,9 @@ func TestR91baseBridgeAuthProtocol(t *testing.T) {
 	})
 }
 
-// TS bridge/bridge-auth.test.ts (authenticateBridgeConnection).
-// The TS cases drive authenticateBridgeConnection (fake socket, close code
-// 1008, onAuthenticated). The Go host has only the pure decision,
-// bridge.VerifyBridgeAuthProof (the bridgetest server applies it and closes the
-// socket), so the units below assert the decision (true/false) and not the
-// close code, the callback or the timer.
+// The pure accept/reject decision, bridge.VerifyBridgeAuthProof. The TS
+// authenticateBridgeConnection cases (close code 1008, onAuthenticated, the
+// timeout) are ported at socket level in r133_auth_socket_test.go.
 func TestR91baseVerifyBridgeAuthProof(t *testing.T) {
 	kp := bridge.CreateBridgeAuthKeyPair()
 	pub := r91publicKey(t, kp)
@@ -180,13 +177,11 @@ func TestR91baseVerifyBridgeAuthProof(t *testing.T) {
 	proofFor := func(k bridge.BridgeAuthKeyPair, challenge string) []byte {
 		return []byte(r91proof(t, k, bridge.SerializeBridgeAuthChallengeFrame(challenge)))
 	}
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > accepts a valid proof for the current challenge
 	t.Run("accepts a valid proof for the current challenge", func(t *testing.T) {
 		if !bridge.VerifyBridgeAuthProof(pub, first, proofFor(kp, first), false) {
 			t.Fatal("valid proof rejected")
 		}
 	})
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > sends a fresh challenge for every connection
 	t.Run("sends a fresh challenge for every connection", func(t *testing.T) {
 		if first == second || !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(first) {
 			t.Fatalf("challenges %q %q", first, second)
@@ -195,19 +190,16 @@ func TestR91baseVerifyBridgeAuthProof(t *testing.T) {
 			t.Fatalf("challenge frame %s", f)
 		}
 	})
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects a proof replayed from another challenge
 	t.Run("rejects a proof replayed from another challenge", func(t *testing.T) {
 		if bridge.VerifyBridgeAuthProof(pub, second, proofFor(kp, first), false) {
 			t.Fatal("accepted")
 		}
 	})
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects a proof signed by another key
 	t.Run("rejects a proof signed by another key", func(t *testing.T) {
 		if bridge.VerifyBridgeAuthProof(pub, first, proofFor(bridge.CreateBridgeAuthKeyPair(), first), false) {
 			t.Fatal("accepted")
 		}
 	})
-	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
 	t.Run("rejects binary frames, oversized frames and commands", func(t *testing.T) {
 		proof := proofFor(kp, first)
 		for name, tc := range map[string]struct {

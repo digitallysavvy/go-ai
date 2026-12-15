@@ -1,8 +1,10 @@
 package bridgetest
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -92,7 +94,8 @@ type Server struct {
 	seq        float64
 	log        []entry
 	active     *serverConn
-	state      string // "waiting" | "running"
+	state      string   // "waiting" | "running"
+	raw        sync.Map // *http.Request -> net.Conn (hijacked)
 	handshakes []handshake
 	// lastStartID is the startId of the last start accepted.
 	lastStartID string
@@ -106,11 +109,40 @@ type serverConn struct {
 // NewServer starts the fake bridge. Call Close when done.
 func NewServer(opts Options) *Server {
 	s := &Server{opts: opts, state: "waiting"}
-	s.ts = httptest.NewServer(websocket.Server{
+	wss := websocket.Server{
 		Handshake: func(*websocket.Config, *http.Request) error { return nil },
 		Handler:   s.handle,
-	})
+	}
+	// The hijacked connection is kept per request so that terminate can end a
+	// socket without a close frame, like the TS ws.terminate().
+	s.ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wss.ServeHTTP(&hijackCapture{ResponseWriter: w, req: r, srv: s}, r)
+	}))
 	return s
+}
+
+// hijackCapture records the connection a WebSocket upgrade hijacks.
+type hijackCapture struct {
+	http.ResponseWriter
+	req *http.Request
+	srv *Server
+}
+
+func (h *hijackCapture) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	c, rw, err := h.ResponseWriter.(http.Hijacker).Hijack()
+	if err == nil {
+		h.srv.raw.Store(h.req, c)
+	}
+	return c, rw, err
+}
+
+// terminate closes the socket without a close frame (TS ws.terminate()).
+func (s *Server) terminate(ws *websocket.Conn) {
+	if c, ok := s.raw.LoadAndDelete(ws.Request()); ok {
+		_ = c.(net.Conn).Close()
+		return
+	}
+	_ = ws.Close()
 }
 
 // Addr returns the fake bridge's host:port.
@@ -199,7 +231,7 @@ func (s *Server) authenticate(ws *websocket.Conn) bool {
 			closeUnauthorized(ws)
 			return false
 		}
-		_ = ws.Close() // timeout or disconnect: TS ws.terminate()
+		s.terminate(ws) // timeout or disconnect: TS ws.terminate()
 		return false
 	}
 	_ = ws.SetReadDeadline(time.Time{})
