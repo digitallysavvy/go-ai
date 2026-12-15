@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,6 +14,7 @@ import (
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
 // TS getIssuePaths(error) lists the path of every Zod issue in the
@@ -286,4 +289,163 @@ func TestTSPortCore12_ValidateToolParts(t *testing.T) {
 		require.NotNil(t, p2.Approval.Approved)
 		assert.False(t, *p2.Approval.Approved)
 	})
+}
+
+// TS tool: inputSchema z.object({count: z.string().transform(Number)}). Go has
+// no schema transforms; the equivalent is the tool's input refinement
+// (ExperimentalRefineToolInput) turning the reconstructed string into a number,
+// with Parameters declaring the string input.
+func tsPC12CountTool() (types.Tool, map[string]ToolInputRefiner) {
+	tool := types.Tool{
+		Name: "count",
+		Parameters: map[string]interface{}{
+			"type":       "object",
+			"properties": map[string]interface{}{"count": map[string]interface{}{"type": "string"}},
+			"required":   []interface{}{"count"},
+		},
+	}
+	refine := map[string]ToolInputRefiner{
+		"count": func(ctx context.Context, opts ToolInputRefinementOptions) (map[string]interface{}, error) {
+			s, _ := opts.ToolCall.Arguments["count"].(string)
+			n, err := strconv.ParseFloat(s, 64)
+			if err != nil {
+				n = math.NaN()
+			}
+			return map[string]interface{}{"count": n}, nil
+		},
+	}
+	return tool, refine
+}
+
+func tsPC12CountMessages(state string, input interface{}) []interface{} {
+	part := map[string]interface{}{"type": "tool-count", "toolCallId": "1", "state": state, "input": input}
+	approval := map[string]interface{}{"id": "approval-1", "inputSchemaInput": map[string]interface{}{"count": "3"}}
+	if state != "approval-requested" {
+		approval["approved"] = state != "output-denied"
+	}
+	if state == "output-available" {
+		part["output"] = "ok"
+	}
+	if state == "output-error" {
+		part["errorText"] = "failed"
+	}
+	part["approval"] = approval
+	return []interface{}{map[string]interface{}{"id": "1", "role": "assistant", "parts": []interface{}{part}}}
+}
+
+var tsPC12ApprovalStates = []string{"approval-requested", "approval-responded", "output-available", "output-denied", "output-error"}
+
+// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > tool parts > transformed approval input in %s state > should preserve input matching the reconstructed schema output
+func TestTSPortCore12_ValidateTransformedApprovalInputMatches(t *testing.T) {
+	tool, refine := tsPC12CountTool()
+	for _, state := range tsPC12ApprovalStates {
+		t.Run(state, func(t *testing.T) {
+			messages := tsPC12CountMessages(state, map[string]interface{}{"count": 3})
+			msgs, err := ValidateUIMessages(context.Background(), ValidateUIMessagesOptions{Messages: messages, Tools: []types.Tool{tool}, ExperimentalRefineToolInput: refine})
+			require.NoError(t, err)
+			part, ok := msgs[0].Parts[0].(*ToolUIPart)
+			require.True(t, ok)
+			assert.Equal(t, "tool-count", part.Type)
+			assert.Equal(t, ToolUIPartState(state), part.State)
+			assert.Equal(t, map[string]interface{}{"count": float64(3)}, part.Input)
+		})
+	}
+}
+
+// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > tool parts > transformed approval input in %s state > should not expose mismatched input %j as a validated static tool part
+func TestTSPortCore12_ValidateTransformedApprovalInputMismatch(t *testing.T) {
+	tool, refine := tsPC12CountTool()
+	inputs := []map[string]interface{}{{"count": 4}, {"count": "not-a-number"}}
+	for _, state := range tsPC12ApprovalStates {
+		for _, input := range inputs {
+			raw, _ := json.Marshal(input)
+			t.Run(state+" "+string(raw), func(t *testing.T) {
+				messages := tsPC12CountMessages(state, input)
+				msgs, err := ValidateUIMessages(context.Background(), ValidateUIMessagesOptions{Messages: messages, Tools: []types.Tool{tool}, ExperimentalRefineToolInput: refine})
+				if state == "output-error" {
+					require.NoError(t, err)
+					part, ok := msgs[0].Parts[0].(*ToolUIPart)
+					require.True(t, ok)
+					assert.Equal(t, "dynamic-tool", part.Type)
+					assert.Equal(t, "count", part.ToolName)
+					wantInput := map[string]interface{}{}
+					for k, v := range input {
+						if n, isInt := v.(int); isInt {
+							v = float64(n)
+						}
+						wantInput[k] = v
+					}
+					assert.Equal(t, wantInput, part.Input)
+				} else {
+					require.Error(t, err)
+					assert.Regexp(t, `does not match the output reconstructed`, err.Error())
+				}
+				// TS also checks the caller's input object is left unchanged.
+				assert.Equal(t, input, messages[0].(map[string]interface{})["parts"].([]interface{})[0].(map[string]interface{})["input"])
+			})
+		}
+	}
+}
+
+// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: safeValidateUIMessages > should return failure result when metadata validation fails
+func TestTSPortCore12_SafeValidateMetadataFails(t *testing.T) {
+	result := SafeValidateUIMessages(context.Background(), ValidateUIMessagesOptions{
+		Messages: json.RawMessage(`[{"id":"1","role":"user","metadata":{"foo":123},"parts":[{"type":"text","text":"Hello, world!"}]}]`),
+		MetadataSchema: schema.NewSimpleJSONSchema(map[string]interface{}{
+			"type": "object", "properties": map[string]interface{}{"foo": map[string]interface{}{"type": "string"}}, "required": []interface{}{"foo"},
+		}),
+	})
+	require.False(t, result.Success)
+	var tve *providererrors.TypeValidationError
+	require.True(t, errors.As(result.Error, &tve), "error %T", result.Error) // TS: error.name AI_TypeValidationError
+	assert.Contains(t, result.Error.Error(), "Type validation failed")
+}
+
+// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: safeValidateUIMessages > should return completed empty input as a dynamic tool part when it no longer matches the tool schema
+func TestTSPortCore12_SafeValidateEmptyInputBecomesDynamic(t *testing.T) {
+	result := SafeValidateUIMessages(context.Background(), ValidateUIMessagesOptions{
+		Messages: json.RawMessage(`[{"id":"1","role":"assistant","parts":[{"type":"tool-foo","toolCallId":"1","state":"output-available","input":{},"output":{"result":"success"}}]}]`),
+		Tools:    []types.Tool{testFooTool()},
+	})
+	require.True(t, result.Success, "%v", result.Error)
+	part, ok := result.Data[0].Parts[0].(*ToolUIPart)
+	require.True(t, ok)
+	assert.Equal(t, "dynamic-tool", part.Type)
+	require.NotNil(t, part.Dynamic)
+	assert.False(t, *part.Dynamic)
+	assert.Equal(t, "foo", part.ToolName)
+	assert.Equal(t, "1", part.ToolCallID)
+	assert.Equal(t, ToolStateOutputAvailable, part.State)
+	assert.Equal(t, map[string]interface{}{}, part.Input)
+	assert.Equal(t, map[string]interface{}{"result": "success"}, part.Output)
+}
+
+// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > valid JSON values in metadata > should reject tool metadata that is not an object
+func TestTSPortCore12_ValidateToolMetadataNotObject(t *testing.T) {
+	issues := r100stream3Issues(t, `[{"id":"1","role":"assistant","parts":[{"type":"dynamic-tool","toolName":"foo","toolCallId":"1","state":"input-available","input":{},"toolMetadata":["value"]}]}]`)
+	assert.True(t, strings.HasPrefix(issues, "[0].parts[0].toolMetadata: "), issues)
+	assert.Equal(t, 1, strings.Count(issues, "\n")+1)
+}
+
+// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > valid JSON values in metadata > should reject provider metadata that is %s
+func TestTSPortCore12_ValidateProviderMetadataRejected(t *testing.T) {
+	// TS rows: an array, a provider without an object, an undefined provider.
+	// `{ provider: undefined }` has no Go JSON form: the nearest input is a null
+	// provider, so the TS undefined-vs-null distinction is not tested.
+	for name, providerMetadata := range map[string]string{
+		"an array":                     `[]`,
+		"a provider without an object": `{"provider":"value"}`,
+		"an undefined provider (null)": `{"provider":null}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			result := SafeValidateUIMessages(context.Background(), ValidateUIMessagesOptions{
+				Messages: json.RawMessage(`[{"id":"1","role":"assistant","parts":[{"type":"text","text":"Hello","providerMetadata":` + providerMetadata + `}]}]`),
+			})
+			require.False(t, result.Success)
+			var tve *providererrors.TypeValidationError
+			require.True(t, errors.As(result.Error, &tve), "error %T", result.Error)
+			_, issues, _ := strings.Cut(result.Error.Error(), "Error message: ")
+			assert.Equal(t, 1, strings.Count(issues, "\n")+1, issues) // TS: exactly one issue
+		})
+	}
 }
