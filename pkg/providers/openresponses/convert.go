@@ -128,6 +128,9 @@ func mergeAdjacentReasoning(items []interface{}, current ReasoningInputItem) boo
 	}
 	if current.Content != nil {
 		previous.Content = append(previous.Content, current.Content...)
+		if previous.Content == nil {
+			previous.Content = []ReasoningTextPart{}
+		}
 		items[last] = previous
 	}
 	return true
