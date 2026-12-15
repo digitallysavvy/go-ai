@@ -2,6 +2,7 @@ package harness
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -9,6 +10,7 @@ import (
 
 const testWorkDir = "/vercel/sandbox/claude-code-abc123"
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > strips the prefix from a tool-call input string
 func TestStripWorkDir_ToolCallInput(t *testing.T) {
 	input, _ := json.Marshal(map[string]any{"path": testWorkDir + "/src/foo.ts"})
 	part := &ToolCallPart{ToolCallID: "c1", ToolName: "readFile", Input: string(input)}
@@ -19,6 +21,7 @@ func TestStripWorkDir_ToolCallInput(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > strips the prefix from a tool-input delta
 func TestStripWorkDir_ToolInputDelta(t *testing.T) {
 	delta, _ := json.Marshal(map[string]any{"path": testWorkDir + "/src/foo.ts"})
 	part := &ToolInputDeltaPart{ID: "c1", Delta: string(delta)}
@@ -29,6 +32,7 @@ func TestStripWorkDir_ToolInputDelta(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > strips every occurrence in free-form tool-result string output
 func TestStripWorkDir_ToolResultFreeformString(t *testing.T) {
 	part := &ToolResultPart{ToolCallID: "c1", ToolName: "bash", Result: testWorkDir + "/a.ts\n" + testWorkDir + "/b.ts\n"}
 	out := StripWorkDir(part, testWorkDir).(*ToolResultPart)
@@ -37,6 +41,7 @@ func TestStripWorkDir_ToolResultFreeformString(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > strips paths nested in objects and arrays of a tool-result
 func TestStripWorkDir_ToolResultNested(t *testing.T) {
 	part := &ToolResultPart{
 		ToolCallID: "c1", ToolName: "grep",
@@ -49,16 +54,19 @@ func TestStripWorkDir_ToolResultNested(t *testing.T) {
 		},
 	}
 	out := StripWorkDir(part, testWorkDir).(*ToolResultPart)
-	result := out.Result.(map[string]any)
-	if result["cwd"] != "." {
-		t.Fatalf("cwd = %v, want '.'", result["cwd"])
+	want := map[string]any{
+		"matches": []any{
+			map[string]any{"file": "src/a.ts", "line": 1},
+			map[string]any{"file": "src/b.ts", "line": 2},
+		},
+		"cwd": ".",
 	}
-	matches := result["matches"].([]any)
-	if matches[0].(map[string]any)["file"] != "src/a.ts" || matches[1].(map[string]any)["file"] != "src/b.ts" {
-		t.Fatalf("matches = %+v", matches)
+	if !reflect.DeepEqual(out.Result, want) {
+		t.Fatalf("Result = %#v, want %#v", out.Result, want)
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > maps a bare reference to the work dir to "."
 func TestStripWorkDir_BareReferenceBecomesDot(t *testing.T) {
 	part := &FileChangePart{Event: FileChangeModify, Path: testWorkDir}
 	out := StripWorkDir(part, testWorkDir).(*FileChangePart)
@@ -67,6 +75,7 @@ func TestStripWorkDir_BareReferenceBecomesDot(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > maps a bare work dir followed by %s to "." in a complete value
 func TestStripWorkDir_BareWorkDirFollowedByDelimiter(t *testing.T) {
 	cases := []struct {
 		name, input, want string
@@ -86,6 +95,7 @@ func TestStripWorkDir_BareWorkDirFollowedByDelimiter(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > strips the prefix from a file-change path
 func TestStripWorkDir_FileChangePath(t *testing.T) {
 	part := &FileChangePart{Event: FileChangeCreate, Path: testWorkDir + "/notes.md"}
 	out := StripWorkDir(part, testWorkDir).(*FileChangePart)
@@ -94,6 +104,7 @@ func TestStripWorkDir_FileChangePath(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > preserves the work dir text inside longer path segments
 func TestStripWorkDir_PreservesLongerPathSegments(t *testing.T) {
 	part := &ToolResultPart{
 		ToolCallID: "c1", ToolName: "bash",
@@ -116,6 +127,7 @@ func TestStripWorkDir_PreservesLongerPathSegments(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > preserves repeated work dir text after an embedded occurrence in complete and streamed values
 func TestStripWorkDir_RepeatedWorkDirTextAfterEmbeddedOccurrence(t *testing.T) {
 	value := "origin/work/work/foo"
 
@@ -151,6 +163,7 @@ func TestStripWorkDir_RepeatedWorkDirTextAfterEmbeddedOccurrence(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > maps a streamed bare work dir followed by %s to "."
 func TestStripWorkDir_StreamedBareWorkDirFollowedByDelimiter(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -184,6 +197,7 @@ func TestStripWorkDir_StreamedBareWorkDirFollowedByDelimiter(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > preserves embedded work dir text split across tool-input deltas
 func TestStripWorkDir_PreservesEmbeddedWorkDirSplitAcrossDeltas(t *testing.T) {
 	strip := NewToolInputWorkDirStripper("/work")
 	parts := []StreamPart{
@@ -207,6 +221,7 @@ func TestStripWorkDir_PreservesEmbeddedWorkDirSplitAcrossDeltas(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > preserves a work dir prefix after a non-boundary character in a previous delta
 func TestStripWorkDir_PreservesWorkDirPrefixAfterNonBoundaryCharacter(t *testing.T) {
 	strip := NewToolInputWorkDirStripper("/work")
 	parts := []StreamPart{
@@ -228,6 +243,7 @@ func TestStripWorkDir_PreservesWorkDirPrefixAfterNonBoundaryCharacter(t *testing
 	}
 }
 
+// TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripWorkDir > passes through variants with no path-bearing fields unchanged
 func TestStripWorkDir_PassesThroughUnrelatedVariants(t *testing.T) {
 	part := &TextDeltaPart{ID: "t1", Delta: "wrote " + testWorkDir + "/foo.ts"}
 	out := StripWorkDir(part, testWorkDir)
