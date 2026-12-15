@@ -20,6 +20,12 @@ type InternalOptions struct {
 	GenerateID     IDGenerator
 	GenerateCallID IDGenerator
 
+	// recordPartials makes StreamText log every partial output its output
+	// stage publishes (result.partials), for any output kind, so a test can
+	// read the exact publication sequence TS partialOutputStream yields.
+	// Without it the log exists only for the built-in ArrayOutput.
+	recordPartials bool
+
 	// ContinueOnMissingProviderResult answers a provider-executed tool call
 	// that got no result in its response with an empty text result, with a
 	// warning, as TS WorkflowAgent does (resolveProviderToolResult). Like TS

@@ -989,7 +989,7 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 		result.skipTextAccumulation = !opts.collectContent
 	}
 	result.processingDone = make(chan struct{})
-	if !opts.lowMemory && isBuiltinArrayOutput(opts.Output) {
+	if !opts.lowMemory && (isBuiltinArrayOutput(opts.Output) || (opts.Internal != nil && opts.Internal.recordPartials)) {
 		result.partials = newPartialLog()
 		result.partialsOutput = opts.Output
 	}
