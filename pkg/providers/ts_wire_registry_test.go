@@ -208,7 +208,7 @@ var wireSuites = map[string]tsfixture.WireSuite{
 	})},
 	"xai": {LanguageResults: true, ReplayNoHTTPErrors: true, ProviderTool: xaiProviderTool, BatchPrefix: "/v1", Skip: map[string]string{
 		"XaiImageModel > doGenerate > should respect the abort signal":                "the TS test aborts its signal right after starting the call, before any request is served; the recording cannot carry the signal (ported with a cancelled context: pkg/providers/xai TestTSPortXAIImageRespectsAbortSignal)",
-		"xAI batch > uploads prepared JSONL requests and creates a file-backed batch": "provider headers are not captured in the batch recording config; JSONL line key order is semantically irrelevant (covered by xai batch unit tests)",
+		"xAI batch > uploads prepared JSONL requests and creates a file-backed batch": "provider headers are not captured in the batch recording config; ported with an in-memory transport at the TS inputs (pkg/providers/xai TestTSPortXAIBatchUploadsPreparedJSONL)",
 	}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return xai.New(xai.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},

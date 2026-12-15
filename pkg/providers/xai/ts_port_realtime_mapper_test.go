@@ -83,3 +83,12 @@ func TestTSPortXAIRealtimeMapperOmitsUsageWhenNone(t *testing.T) {
 		t.Fatalf("type=%q hasUsage=%v, want response-done with no usage", typ, has)
 	}
 }
+
+// TS: packages/xai/src/realtime/xai-realtime-event-mapper.test.ts :: parseXaiRealtimeServerEvent usage > retains duration usage on transcription completions
+func TestTSPortXAIRealtimeMapperRetainsDurationUsage(t *testing.T) {
+	typ, _, usage, has := tsXAIParseSingle(t, `{"type":"conversation.item.input_audio_transcription.completed","item_id":"item","transcript":"hello","usage":{"type":"duration","seconds":2}}`)
+	if typ != "input-transcription-completed" {
+		t.Fatalf("type = %q, want input-transcription-completed", typ)
+	}
+	tsXAIWantUsage(t, usage, has, `{"seconds":2}`)
+}
