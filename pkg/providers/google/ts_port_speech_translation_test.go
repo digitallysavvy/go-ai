@@ -387,6 +387,10 @@ func TestTSPortSpeechTranslationFinishWithoutFurther(t *testing.T) {
 func TestTSPortSpeechTranslationTrailingSilence(t *testing.T) {
 	run := stStart(t, 500*time.Millisecond, newChanAudioStream([]byte{1, 2, 3}), nil)
 	run.handshake()
+	// Trailing silence only counts once the client's audio has ended, so the
+	// peer must see audioStreamEnd (and the client the end signal) first.
+	run.srv.waitFor(t, hasRealtimeInputKey("audioStreamEnd"), 5*time.Second)
+	time.Sleep(50 * time.Millisecond)
 	run.send(`{"serverContent":{"inputTranscription":{"text":"Hello"},"outputTranscription":{"text":"Hola"}}}`)
 	run.send(`{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"AQA="}}]}}}`) // bytes [1, 0]
 	silence := pcm16Silence(6000)                                                          // 12,000 zero bytes
