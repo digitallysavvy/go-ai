@@ -39,9 +39,6 @@ func tsp3DicePrompt(t *testing.T, step int) string {
 	return msgs + `]`
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > step inputs > should send correct prompt in step 1
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > step inputs > should include assistant messages and tool results in step 2 prompt
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > step inputs > should include all previous messages in step 5 prompt (final step)
 func TestTSPortCore3_DiceStepPrompts(t *testing.T) {
 	_, calls, _ := r87cstreambDiceRun(t)
 	if len(calls) != 5 {
@@ -50,7 +47,14 @@ func TestTSPortCore3_DiceStepPrompts(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		step int
-	}{{"step 1", 0}, {"step 2", 1}, {"step 5", 4}} {
+	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > step inputs > should send correct prompt in step 1
+		{"should send correct prompt in step 1", 0},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > step inputs > should include assistant messages and tool results in step 2 prompt
+		{"should include assistant messages and tool results in step 2 prompt", 1},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > step inputs > should include all previous messages in step 5 prompt (final step)
+		{"should include all previous messages in step 5 prompt (final step)", 4},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r87cstreambAssert(t, "prompt", r87cstreambCallOptions(t, calls[tc.step])["prompt"], tsp3DicePrompt(t, tc.step))
 		})
@@ -116,10 +120,6 @@ func tsp3DiceRun(t *testing.T) (*StreamTextResult, *tsp3DiceObserved, OnFinishEv
 	return r, o, end
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.toolCalls and result.toolResults > should return toolCalls from all steps
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.toolCalls and result.toolResults > should return empty finalStep.toolCalls when final step has no tool calls
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.toolCalls and result.toolResults > should return toolResults from all steps
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.toolCalls and result.toolResults > should return final step toolResults from finalStep
 func TestTSPortCore3_DiceToolCallsAndResults(t *testing.T) {
 	r, _, _ := tsp3DiceRun(t)
 	var callIDs, resultIDs []string
@@ -129,15 +129,27 @@ func TestTSPortCore3_DiceToolCallsAndResults(t *testing.T) {
 	for _, tr := range r.ToolResults() {
 		resultIDs = append(resultIDs, tr.ToolCallID)
 	}
-	r87cstreambAssert(t, "toolCalls ids", callIDs, `["srvtoolu_01MzSrFWsmzBdcoQkGWLyRjK","toolu_019jKkXz4jAdwHweHBw92CVY","toolu_015dGLMbwBKv1ZRQr6KdJzeH","toolu_01YYqBNq5mk1wMtv3PAqY44m","toolu_018WxjDkQG8h7i63poySGT2x"]`)
-	r87cstreambAssert(t, "toolResults ids", resultIDs, `["toolu_019jKkXz4jAdwHweHBw92CVY","toolu_015dGLMbwBKv1ZRQr6KdJzeH","toolu_01YYqBNq5mk1wMtv3PAqY44m","toolu_018WxjDkQG8h7i63poySGT2x","srvtoolu_01MzSrFWsmzBdcoQkGWLyRjK"]`)
 	final := r.FinalStep()
-	if len(final.ToolCalls) != 0 {
-		t.Errorf("finalStep.toolCalls = %v, want []", final.ToolCalls)
-	}
-	// TS: dynamic and input are undefined on the deferred provider result.
-	r87cstreambAssert(t, "finalStep.toolResults", final.ToolResults, `[{"toolCallId":"srvtoolu_01MzSrFWsmzBdcoQkGWLyRjK","toolName":"code_execution","providerExecuted":true,
-		"result":{"content":[],"return_code":0,"stderr":"","stdout":`+tsp3JSONString(r87cstreambDiceStdout)+`,"type":"code_execution_result"}}]`)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.toolCalls and result.toolResults > should return toolCalls from all steps
+	t.Run("should return toolCalls from all steps", func(t *testing.T) {
+		r87cstreambAssert(t, "toolCalls ids", callIDs, `["srvtoolu_01MzSrFWsmzBdcoQkGWLyRjK","toolu_019jKkXz4jAdwHweHBw92CVY","toolu_015dGLMbwBKv1ZRQr6KdJzeH","toolu_01YYqBNq5mk1wMtv3PAqY44m","toolu_018WxjDkQG8h7i63poySGT2x"]`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.toolCalls and result.toolResults > should return empty finalStep.toolCalls when final step has no tool calls
+	t.Run("should return empty finalStep.toolCalls when final step has no tool calls", func(t *testing.T) {
+		if len(final.ToolCalls) != 0 {
+			t.Errorf("finalStep.toolCalls = %v, want []", final.ToolCalls)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.toolCalls and result.toolResults > should return toolResults from all steps
+	t.Run("should return toolResults from all steps", func(t *testing.T) {
+		r87cstreambAssert(t, "toolResults ids", resultIDs, `["toolu_019jKkXz4jAdwHweHBw92CVY","toolu_015dGLMbwBKv1ZRQr6KdJzeH","toolu_01YYqBNq5mk1wMtv3PAqY44m","toolu_018WxjDkQG8h7i63poySGT2x","srvtoolu_01MzSrFWsmzBdcoQkGWLyRjK"]`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.toolCalls and result.toolResults > should return final step toolResults from finalStep
+	t.Run("should return final step toolResults from finalStep", func(t *testing.T) {
+		// Idiom: dynamic and input are undefined on the deferred provider result.
+		r87cstreambAssert(t, "finalStep.toolResults", final.ToolResults, `[{"toolCallId":"srvtoolu_01MzSrFWsmzBdcoQkGWLyRjK","toolName":"code_execution","providerExecuted":true,
+			"result":{"content":[],"return_code":0,"stderr":"","stdout":`+tsp3JSONString(r87cstreambDiceStdout)+`,"type":"code_execution_result"}}]`)
+	})
 }
 
 func tsp3JSONString(s string) string {
@@ -153,91 +165,146 @@ func TestTSPortCore3_DiceRollDieExecutions(t *testing.T) {
 	r87cstreambAssert(t, "rollDie executions", o.rolls, `["player1","player2","player1","player2"]`)
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.steps > should contain 5 steps
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.steps > should have correct finishReason for each step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.text > should return final text from last step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.finishReason > should return stop from final step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.totalUsage > should sum token usage across all steps
 func TestTSPortCore3_DiceResultAccessors(t *testing.T) {
 	r, _, _ := tsp3DiceRun(t)
 	steps := r.Steps()
-	if len(steps) != 5 {
-		t.Fatalf("steps = %d, want 5", len(steps))
-	}
-	for i, want := range []types.FinishReason{"tool-calls", "tool-calls", "tool-calls", "tool-calls", "stop"} {
-		if steps[i].FinishReason != want {
-			t.Errorf("steps[%d].finishReason = %q, want %q", i, steps[i].FinishReason, want)
+	allFinish := []types.FinishReason{"tool-calls", "tool-calls", "tool-calls", "tool-calls", "stop"}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.steps > should contain 5 steps
+	t.Run("should contain 5 steps", func(t *testing.T) {
+		if len(steps) != 5 {
+			t.Fatalf("steps = %d, want 5", len(steps))
 		}
-	}
-	if !strings.Contains(r.Text(), "Game Results") {
-		t.Errorf("text = %q, want it to contain Game Results", r.Text())
-	}
-	if r.FinishReason() != types.FinishReasonStop {
-		t.Errorf("finishReason = %q, want stop", r.FinishReason())
-	}
-	r87cstreambAssert(t, "totalUsage", r.Usage(), `{"inputTokenDetails":{"noCacheTokens":7920},"inputTokens":7920,"outputTokenDetails":{"textTokens":922},"outputTokens":922,"totalTokens":8842}`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.steps > should have correct finishReason for each step
+	t.Run("should have correct finishReason for each step", func(t *testing.T) {
+		if len(steps) != 5 {
+			t.Fatalf("steps = %d, want 5", len(steps))
+		}
+		for i, want := range allFinish {
+			if steps[i].FinishReason != want {
+				t.Errorf("steps[%d].finishReason = %q, want %q", i, steps[i].FinishReason, want)
+			}
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.text > should return final text from last step
+	t.Run("should return final text from last step", func(t *testing.T) {
+		if !strings.Contains(r.Text(), "Game Results") {
+			t.Errorf("text = %q, want it to contain Game Results", r.Text())
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.finishReason > should return stop from final step
+	t.Run("should return stop from final step", func(t *testing.T) {
+		if r.FinishReason() != types.FinishReasonStop {
+			t.Errorf("finishReason = %q, want stop", r.FinishReason())
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.totalUsage > should sum token usage across all steps
+	t.Run("should sum token usage across all steps", func(t *testing.T) {
+		r87cstreambAssert(t, "totalUsage", r.Usage(), `{"inputTokenDetails":{"noCacheTokens":7920},"inputTokens":7920,"outputTokenDetails":{"textTokens":922},"outputTokens":922,"totalTokens":8842}`)
+	})
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > prepareStep calls > should call prepareStep for each step with correct stepNumber
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > prepareStep calls > should pass empty steps array for first prepareStep call
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > prepareStep calls > should pass accumulated steps to subsequent prepareStep calls
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > prepareStep calls > should pass accumulated messages to prepareStep
 func TestTSPortCore3_DicePrepareStepCalls(t *testing.T) {
 	_, o, _ := tsp3DiceRun(t)
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if len(o.prepares) != 5 {
-		t.Fatalf("prepareStep calls = %d, want 5", len(o.prepares))
-	}
-	for i, p := range o.prepares {
-		if p.StepNumber != i {
-			t.Errorf("prepareStep[%d].stepNumber = %d", i, p.StepNumber)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > prepareStep calls > should call prepareStep for each step with correct stepNumber
+	t.Run("should call prepareStep for each step with correct stepNumber", func(t *testing.T) {
+		if len(o.prepares) != 5 {
+			t.Fatalf("prepareStep calls = %d, want 5", len(o.prepares))
 		}
-		if len(p.Steps) != i {
-			t.Errorf("prepareStep[%d].steps = %d, want %d", i, len(p.Steps), i)
+		for i, p := range o.prepares {
+			if p.StepNumber != i {
+				t.Errorf("prepareStep[%d].stepNumber = %d", i, p.StepNumber)
+			}
 		}
-		if want := 1 + 2*i; len(p.Messages) != want {
-			t.Errorf("prepareStep[%d].messages = %d, want %d", i, len(p.Messages), want)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > prepareStep calls > should pass empty steps array for first prepareStep call
+	t.Run("should pass empty steps array for first prepareStep call", func(t *testing.T) {
+		if len(o.prepares) == 0 || len(o.prepares[0].Steps) != 0 {
+			t.Fatalf("first prepareStep steps = %v, want empty", o.prepares)
 		}
-	}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > prepareStep calls > should pass accumulated steps to subsequent prepareStep calls
+	t.Run("should pass accumulated steps to subsequent prepareStep calls", func(t *testing.T) {
+		if len(o.prepares) != 5 {
+			t.Fatalf("prepareStep calls = %d, want 5", len(o.prepares))
+		}
+		for i := 1; i < 5; i++ {
+			if len(o.prepares[i].Steps) != i {
+				t.Errorf("prepareStep[%d].steps = %d, want %d", i, len(o.prepares[i].Steps), i)
+			}
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > prepareStep calls > should pass accumulated messages to prepareStep
+	t.Run("should pass accumulated messages to prepareStep", func(t *testing.T) {
+		if len(o.prepares) != 5 {
+			t.Fatalf("prepareStep calls = %d, want 5", len(o.prepares))
+		}
+		for i, p := range o.prepares {
+			if want := 1 + 2*i; len(p.Messages) != want {
+				t.Errorf("prepareStep[%d].messages = %d, want %d", i, len(p.Messages), want)
+			}
+		}
+	})
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onStepFinish callback > should be called for each step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onStepFinish callback > should contain correct finishReason for each step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onStepFinish callback > should contain provider metadata with container ID for steps 1 and 2
 func TestTSPortCore3_DiceOnStepFinish(t *testing.T) {
 	_, o, _ := tsp3DiceRun(t)
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if len(o.stepEnds) != 5 {
-		t.Fatalf("onStepFinish calls = %d, want 5", len(o.stepEnds))
-	}
-	for i, want := range []types.FinishReason{"tool-calls", "tool-calls", "tool-calls", "tool-calls", "stop"} {
-		if o.stepEnds[i].FinishReason != want {
-			t.Errorf("onStepFinish[%d].finishReason = %q, want %q", i, o.stepEnds[i].FinishReason, want)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onStepFinish callback > should be called for each step
+	t.Run("should be called for each step", func(t *testing.T) {
+		if len(o.stepEnds) != 5 {
+			t.Fatalf("onStepFinish calls = %d, want 5", len(o.stepEnds))
 		}
-	}
-	for i := 0; i < 2; i++ {
-		r87cstreambAssert(t, fmt.Sprintf("onStepFinish[%d].providerMetadata", i), o.stepEnds[i].ProviderMetadata, `{"anthropic":{"container":{"id":"container_011CWHPPTDTn1XufeRB9uHeH"}}}`)
-	}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onStepFinish callback > should contain correct finishReason for each step
+	t.Run("should contain correct finishReason for each step", func(t *testing.T) {
+		if len(o.stepEnds) != 5 {
+			t.Fatalf("onStepFinish calls = %d, want 5", len(o.stepEnds))
+		}
+		for i, want := range []types.FinishReason{"tool-calls", "tool-calls", "tool-calls", "tool-calls", "stop"} {
+			if o.stepEnds[i].FinishReason != want {
+				t.Errorf("onStepFinish[%d].finishReason = %q, want %q", i, o.stepEnds[i].FinishReason, want)
+			}
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onStepFinish callback > should contain provider metadata with container ID for steps 1 and 2
+	t.Run("should contain provider metadata with container ID for steps 1 and 2", func(t *testing.T) {
+		if len(o.stepEnds) < 2 {
+			t.Fatalf("onStepFinish calls = %d, want at least 2", len(o.stepEnds))
+		}
+		for i := 0; i < 2; i++ {
+			r87cstreambAssert(t, fmt.Sprintf("onStepFinish[%d].providerMetadata", i), o.stepEnds[i].ProviderMetadata, `{"anthropic":{"container":{"id":"container_011CWHPPTDTn1XufeRB9uHeH"}}}`)
+		}
+	})
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should be called with correct text
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should be called with correct finishReason
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should contain all steps
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should contain correct usage
 func TestTSPortCore3_DiceOnFinish(t *testing.T) {
 	_, _, end := tsp3DiceRun(t)
-	if !strings.Contains(end.Text, "Game Results") {
-		t.Errorf("onFinish text = %q", end.Text)
-	}
-	if end.FinishReason != types.FinishReasonStop {
-		t.Errorf("onFinish finishReason = %q", end.FinishReason)
-	}
-	if len(end.Steps) != 5 {
-		t.Errorf("onFinish steps = %d, want 5", len(end.Steps))
-	}
-	r87cstreambAssert(t, "onFinish usage", end.Usage, `{"inputTokenDetails":{"noCacheTokens":7920},"inputTokens":7920,"outputTokenDetails":{"textTokens":922},"outputTokens":922,"totalTokens":8842}`)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should be called with correct text
+	t.Run("should be called with correct text", func(t *testing.T) {
+		if !strings.Contains(end.Text, "Game Results") {
+			t.Errorf("onFinish text = %q", end.Text)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should be called with correct finishReason
+	t.Run("should be called with correct finishReason", func(t *testing.T) {
+		if end.FinishReason != types.FinishReasonStop {
+			t.Errorf("onFinish finishReason = %q", end.FinishReason)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should contain all steps
+	t.Run("should contain all steps", func(t *testing.T) {
+		if len(end.Steps) != 5 {
+			t.Errorf("onFinish steps = %d, want 5", len(end.Steps))
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should contain correct usage
+	t.Run("should contain correct usage", func(t *testing.T) {
+		r87cstreambAssert(t, "onFinish usage", end.Usage, `{"inputTokenDetails":{"noCacheTokens":7920},"inputTokens":7920,"outputTokenDetails":{"textTokens":922},"outputTokens":922,"totalTokens":8842}`)
+	})
 }
 
 // TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > stream events > should emit correct stream parts including tool calls and deferred results
