@@ -1303,6 +1303,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		var stepDeliveredSteering []types.Message
 		stepStartNotified := false
 		stepStartRuntimeContext, stepStartToolsContext := runtimeContext, toolsContext
+		// The instructions the step started with (TS commits instructionsForNextStep
+		// only after the step ended, so a redo never sees a cancelled attempt's).
+		stepStartSystem, stepStartInstructionMessages := instructionsForNextStep, instructionMessagesForNextStep
 	stepAttempt:
 		stepModel := opts.Model
 		stepSystem := instructionsForNextStep
@@ -1697,6 +1700,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			// step is made again with the interrupting messages; the
 			// cancelled call is not counted in the usage.
 			runtimeContext, toolsContext = stepStartRuntimeContext, stepStartToolsContext
+			instructionsForNextStep, instructionMessagesForNextStep = stepStartSystem, stepStartInstructionMessages
 			if more := steeringRun.takeMessages(); len(more) > 0 {
 				steeringMessages = append(steeringMessages, more...)
 				currentMessages = append(append([]types.Message(nil), currentMessages...), more...)
