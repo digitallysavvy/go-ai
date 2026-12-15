@@ -101,6 +101,7 @@ func r111ts2SameFile(a, b string) bool {
 
 // TS write-protected-path-matching.test.ts: 'filesystem-aware write protection
 // matching' (identity table).
+// TS: packages/harness/src/utils/write-protected-path-matching.test.ts :: filesystem-aware write protection matching > $name
 func TestR111ts2MatchesByIdentity(t *testing.T) {
 	id := func(v string) writeProtectionIdentity { return writeProtectionIdentity{exists: true, id: v} }
 	missing := writeProtectionIdentity{}
