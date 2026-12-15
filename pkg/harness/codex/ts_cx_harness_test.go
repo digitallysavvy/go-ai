@@ -324,3 +324,85 @@ func TestTSCXSteeringWaitsForAcceptanceAndRejectsAfterFinish(t *testing.T) {
 		t.Fatalf("late SubmitUserMessage error = %v, want 'no longer accepting user messages'", err)
 	}
 }
+
+// TS pins the client app version to 0.0.0-test by build mock; Go reports its
+// real version, so only the product prefix is asserted for
+// AI_SDK_HARNESS_CLIENT_APP.
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > quotes dynamic startup paths in shell commands
+func TestTSCXQuotesDynamicStartupPaths(t *testing.T) {
+	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
+	t.Cleanup(srv.Close)
+	sandbox := newCXRecSandbox(srv)
+	session, err := codex.New(codex.Settings{StartupTimeout: 2 * time.Second}).DoStart(context.Background(), harness.StartOptions{
+		SessionID: "s1; env > /tmp/leak #", SandboxSession: sandbox,
+		SessionWorkDir: "/vercel/sandbox/codex-s1; env > /tmp/workdir-leak #",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.DoDestroy(context.Background()) })
+	stateDir := "/home/agent/.ai-sdk-harness/.agent-runs/s1%3B%20env%20%3E%20%2Ftmp%2Fleak%20%23"
+	wantMkdir := "mkdir -p '/vercel/sandbox/codex-s1; env > /tmp/workdir-leak #' '" + stateDir + "/bridge'"
+	wantSpawn := "node '/home/agent/.ai-sdk-harness/.harness-bootstrap/codex/bridge.mjs' --workdir '/vercel/sandbox/codex-s1; env > /tmp/workdir-leak #' --bridge-state-dir '" + stateDir + "/bridge'"
+	sandbox.mu.Lock()
+	records := append([]string(nil), sandbox.record...)
+	sandbox.mu.Unlock()
+	var mkdirs, spawns [][]string
+	for _, r := range records {
+		parts := strings.Split(r, "\x00")
+		switch {
+		case parts[0] == wantMkdir:
+			mkdirs = append(mkdirs, parts)
+		case strings.HasPrefix(parts[0], "node "):
+			spawns = append(spawns, parts)
+		}
+	}
+	if len(mkdirs) == 0 {
+		t.Fatalf("no run equals %q in %q", wantMkdir, records)
+	}
+	if len(spawns) != 1 || spawns[0][0] != wantSpawn {
+		t.Fatalf("spawns = %q, want exactly [%q]", spawns, wantSpawn)
+	}
+	env := strings.Join(spawns[0][1:], "\n")
+	if !regexp.MustCompile(`(?m)^AI_SDK_HARNESS_CLIENT_APP=ai-sdk-harness-codex/\S+$`).MatchString(env) ||
+		!regexp.MustCompile(`(?m)^BRIDGE_AUTH_PUBLIC_KEY=[A-Za-z0-9_-]{43}$`).MatchString(env) ||
+		strings.Contains(env, "BRIDGE_CHANNEL_TOKEN") {
+		t.Fatalf("spawn environment = %q", env)
+	}
+}
+
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > uses a basic sandbox session with explicit bridge settings
+func TestTSCXUsesBasicSandboxSessionWithExplicitBridgeSettings(t *testing.T) {
+	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
+	t.Cleanup(srv.Close)
+	rec := newCXRecSandbox(srv)
+	endpoint := harness.PortEndpoint{URL: srv.URL(), Headers: map[string]string{"authorization": "endpoint-token"}}
+	session, err := codex.New(codex.Settings{Port: 4319, PortEndpoint: &endpoint, StartupTimeout: 2 * time.Second}).DoStart(context.Background(), harness.StartOptions{
+		SessionID: "s1", SandboxSession: basicSandbox{rec}, SessionWorkDir: "/vercel/sandbox/codex-s1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rec.everything(), `printf "%s" "$HOME"`) {
+		t.Fatalf("the sandbox HOME was never resolved: %q", rec.everything())
+	}
+	conns := srv.Conns()
+	if len(conns) == 0 || conns[len(conns)-1].Header.Get("authorization") != "endpoint-token" {
+		t.Fatalf("connections = %+v, want the last one to carry the endpoint headers", conns)
+	}
+	resume, err := session.DoDetach(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data map[string]any
+	if err := json.Unmarshal(resume.Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	bridgeData, _ := data["bridge"].(map[string]any)
+	if len(data) != 1 || len(bridgeData) != 3 || bridgeData["port"] != float64(4319) || bridgeData["lastSeenEventId"] != float64(0) {
+		t.Fatalf("resume data = %s", resume.Data)
+	}
+	if key, _ := bridgeData["privateKey"].(string); key == "" {
+		t.Fatalf("resume data has no privateKey: %s", resume.Data)
+	}
+}
