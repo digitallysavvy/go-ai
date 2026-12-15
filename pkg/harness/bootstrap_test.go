@@ -547,22 +547,26 @@ func TestStateDirectoryPaths(t *testing.T) {
 	}
 }
 
-// TS: packages/harness/src/utils/sandbox-home-dir.test.ts :: resolveSandboxHomeDir > returns an absolute HOME directory
-// TS: packages/harness/src/utils/sandbox-home-dir.test.ts :: resolveSandboxHomeDir > rejects non-absolute output
 func TestResolveSandboxHomeDir(t *testing.T) {
-	sb := newMockSandbox()
-	sb.runFn = func(providerutils.SandboxProcessOptions) providerutils.SandboxRunResult {
-		return providerutils.SandboxRunResult{Stdout: "/home/vercel-sandbox\n"}
+	withStdout := func(out string) *mockSandbox {
+		sb := newMockSandbox()
+		sb.runFn = func(providerutils.SandboxProcessOptions) providerutils.SandboxRunResult {
+			return providerutils.SandboxRunResult{Stdout: out}
+		}
+		return sb
 	}
-	if got, err := ResolveSandboxHomeDir(context.Background(), sb); err != nil || got != "/home/vercel-sandbox" {
-		t.Fatal(got, err)
-	}
-	sb.runFn = func(providerutils.SandboxProcessOptions) providerutils.SandboxRunResult {
-		return providerutils.SandboxRunResult{Stdout: "home/user"}
-	}
-	if _, err := ResolveSandboxHomeDir(context.Background(), sb); err == nil || !strings.Contains(err.Error(), "Unable to resolve sandbox HOME directory") {
-		t.Fatal(err)
-	}
+	// TS: packages/harness/src/utils/sandbox-home-dir.test.ts :: resolveSandboxHomeDir > returns an absolute HOME directory
+	t.Run("returns an absolute HOME directory", func(t *testing.T) {
+		if got, err := ResolveSandboxHomeDir(context.Background(), withStdout("/home/vercel-sandbox\n")); err != nil || got != "/home/vercel-sandbox" {
+			t.Fatal(got, err)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-home-dir.test.ts :: resolveSandboxHomeDir > rejects non-absolute output
+	t.Run("rejects non-absolute output", func(t *testing.T) {
+		if _, err := ResolveSandboxHomeDir(context.Background(), withStdout("home/user")); err == nil || !strings.Contains(err.Error(), "Unable to resolve sandbox HOME directory") {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestResolveSandboxDefaultWorkingDirectory(t *testing.T) {
