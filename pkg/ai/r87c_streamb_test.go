@@ -395,6 +395,7 @@ func r87cstreambSteps(t *testing.T, steps []types.StepResult) []map[string]inter
 // stream-text.test.ts 20263: options.timeout > should clean up step timeout
 // when doStream throws an error (maxRetries 0, stepMs 10000): consumeStream
 // resolves right away instead of waiting for the step timer.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should clean up step timeout when doStream throws an error
 func TestR87cstreambStepTimeoutCleanedUpOnDoStreamError(t *testing.T) {
 	zero := 0
 	step := 10 * time.Second

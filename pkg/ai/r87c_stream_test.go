@@ -2279,6 +2279,7 @@ func TestR87cstreamAbortSignalToToolExecution(t *testing.T) {
 // when abort signal is aborted (an abort before doStream returns: the run
 // fails with the abort reason, context.Canceled in Go, and result.output
 // rejects with it).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should throw Timeout error when abort signal is aborted
 func TestR87cstreamAbortBeforeDoStreamReturns(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	release := make(chan struct{})
@@ -2331,7 +2332,9 @@ func TestR87cstreamTimeoutTotalAndStepDeadlines(t *testing.T) {
 		line int
 		cfg  *TimeoutConfig
 	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should support timeout object with totalMs
 		{19770, &TimeoutConfig{Total: r82streamDur(5000)}},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should forward stepMs as abort signal to each step
 		{19867, &TimeoutConfig{PerStep: r82streamDur(5000)}},
 	} {
 		var deadlines []bool
@@ -2345,6 +2348,7 @@ func TestR87cstreamTimeoutTotalAndStepDeadlines(t *testing.T) {
 // stream-text.test.ts 20144: options.timeout > should complete successfully
 // when chunks arrive within chunkMs timeout (the doStream context is not
 // cancelled by the chunk timer).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should complete successfully when chunks arrive within chunkMs timeout
 func TestR87cstreamChunkTimeoutNotFired(t *testing.T) {
 	var deadlines []bool
 	var ctxs []context.Context
@@ -2397,6 +2401,7 @@ func (s *r87cstreamStallStream) Close() error { return nil }
 
 // stream-text.test.ts 20177: options.timeout > should abort when chunk
 // timeout expires (the doStream context is cancelled with a TimeoutError).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should abort when chunk timeout expires
 func TestR87cstreamChunkTimeoutAbortsModelCall(t *testing.T) {
 	release := make(chan struct{})
 	var mu sync.Mutex
