@@ -307,6 +307,10 @@ func convertMoonshotFilePart(fc types.FileContent) (map[string]interface{}, erro
 		if err != nil {
 			if alt, ok := normalized.FileData.Reference["moonshot"]; ok {
 				ref, err = alt, nil
+			} else if _, present := normalized.FileData.Reference["moonshotai"]; present {
+				// TS resolveProviderReference returns the empty ID, which is
+				// then not an ms:// URL.
+				ref, err = "", nil
 			}
 		}
 		if err != nil {

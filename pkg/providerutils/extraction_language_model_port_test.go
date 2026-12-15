@@ -89,6 +89,7 @@ func portcarryNew(t *testing.T, maxFields *int, gen func(ctx context.Context, o 
 
 // TS extraction-language-model.test.ts: maps internal keys back to caller
 // field ids in one call.
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: maps internal keys back to caller field ids in one call
 func TestPortcarryExtractionLMMapsKeysBack(t *testing.T) {
 	s := portcarryNew(t, nil, nil)
 	res, err := s.model.DoExtract(context.Background(), portcarryOptions())
@@ -112,6 +113,7 @@ func TestPortcarryExtractionLMMapsKeysBack(t *testing.T) {
 }
 
 // TS: sends a nullable schema per field, the field options, and the state.
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: sends a nullable schema per field, the field options, and the state
 func TestPortcarryExtractionLMPrompt(t *testing.T) {
 	s := portcarryNew(t, nil, nil)
 	o := portcarryOptions()
@@ -151,6 +153,9 @@ func TestPortcarryExtractionLMPrompt(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: rejects nullable output with %s
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: rejects invalid JSON
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: rejects incomplete generations
 func TestPortcarryExtractionLMRejectsBadOutput(t *testing.T) {
 	for name, text := range map[string]string{
 		"missing values": `{"f0":"x"}`,
@@ -175,6 +180,10 @@ func TestPortcarryExtractionLMRejectsBadOutput(t *testing.T) {
 	_, err := s.model.DoExtract(context.Background(), portcarryOptions())
 	if err == nil || err.Error() != "Extraction did not complete: length." {
 		t.Fatalf("incomplete: %v", err)
+	}
+	var incomplete *providererrors.InvalidResponseDataError
+	if !errors.As(err, &incomplete) {
+		t.Fatalf("incomplete generation error type: %T", err)
 	}
 }
 
@@ -214,6 +223,9 @@ func portcarryRespond(o *provider.GenerateOptions) *types.GenerateResult {
 	return r
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: maxFieldsPerCall > sends every field in one call by default
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: maxFieldsPerCall > splits fields into parallel nullable calls and merges the answers
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: maxFieldsPerCall > reports unknown usage when any call does not report it
 func TestPortcarryExtractionLMMaxFieldsPerCall(t *testing.T) {
 	fields, order := portcarryMany()
 	o := portcarryOptions()
@@ -288,6 +300,7 @@ func TestPortcarryExtractionLMMaxFieldsPerCall(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: maxFieldsPerCall > keeps field ids that match object prototype properties when merging
 func TestPortcarryExtractionLMKeepsPrototypeFieldIDs(t *testing.T) {
 	s := portcarryNew(t, portcarryInt(1), func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
 		return portcarryResult(`{"f0":"x"}`), nil
@@ -304,6 +317,7 @@ func TestPortcarryExtractionLMKeepsPrototypeFieldIDs(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: maxFieldsPerCall > fails the whole call and aborts sibling calls when one call fails
 func TestPortcarryExtractionLMFailureAbortsSiblings(t *testing.T) {
 	boom := errors.New("first call failed")
 	var mu sync.Mutex
@@ -338,6 +352,7 @@ func TestPortcarryExtractionLMFailureAbortsSiblings(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: maxFieldsPerCall > forwards a caller abort to every call and removes its listener
 func TestPortcarryExtractionLMCallerAbortReachesEveryCall(t *testing.T) {
 	reason := errors.New("stopped by user")
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -366,6 +381,7 @@ func TestPortcarryExtractionLMCallerAbortReachesEveryCall(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: maxFieldsPerCall > rejects maxFieldsPerCall %s
 func TestPortcarryExtractionLMRejectsBadMaxFieldsPerCall(t *testing.T) {
 	for _, n := range []int{0, -1} {
 		_, err := NewExtractionLanguageModel(ExtractionLanguageModelOptions{Model: &testutil.MockLanguageModel{}, MaxFieldsPerCall: &n})
@@ -380,6 +396,7 @@ func TestPortcarryExtractionLMRejectsBadMaxFieldsPerCall(t *testing.T) {
 }
 
 // d99098a979: empty strings and lists pass through for core to normalize.
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: passes empty strings and lists through for core to normalize
 func TestPortcarryExtractionLMPassesEmptyValuesThrough(t *testing.T) {
 	s := portcarryNew(t, nil, func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
 		return portcarryResult(strings.NewReplacer(`"f0":"INV-2041"`, `"f0":""`, `"f3":"2027-03-03"`, `"f3":""`, `"f7":["Ana","Bo"]`, `"f7":[]`).Replace(portcarryValues)), nil
@@ -396,6 +413,7 @@ func TestPortcarryExtractionLMPassesEmptyValuesThrough(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: rounds numbers, durations, and number list items to decimals
 func TestPortcarryExtractionLMRoundsToDecimals(t *testing.T) {
 	s := portcarryNew(t, nil, func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
 		return portcarryResult(`{"f0":1250.004,"f1":0.30000000000000004,"f2":[1.256,2]}`), nil
@@ -432,6 +450,7 @@ func TestPortcarryExtractionToFixedTies(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: returns refusals for the fields of a refused call
 func TestPortcarryExtractionLMRefusals(t *testing.T) {
 	s := portcarryNew(t, portcarryInt(1), func(_ context.Context, g *provider.GenerateOptions) (*types.GenerateResult, error) {
 		if strings.Contains(g.Prompt.Messages[0].Content[0].(types.TextContent).Text, `"id":"a"`) {
@@ -454,6 +473,7 @@ func TestPortcarryExtractionLMRefusals(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: omits the reference date from the prompt when unset
 func TestPortcarryExtractionLMOmitsUnsetReferenceDate(t *testing.T) {
 	s := portcarryNew(t, nil, nil)
 	o := portcarryOptions()
@@ -466,6 +486,8 @@ func TestPortcarryExtractionLMOmitsUnsetReferenceDate(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: rejects with the abort reason without calling an aborted model
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: rejects with the abort reason when aborted while the model responds
 func TestPortcarryExtractionLMAbortReason(t *testing.T) {
 	reason := errors.New("aborted")
 	s := portcarryNew(t, nil, nil)
@@ -484,6 +506,7 @@ func TestPortcarryExtractionLMAbortReason(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: passes reasoning, limits, headers, and provider options through
 func TestPortcarryExtractionLMPassesCallOptionsThrough(t *testing.T) {
 	s := portcarryNew(t, nil, nil)
 	o := portcarryOptions()
@@ -501,6 +524,8 @@ func TestPortcarryExtractionLMPassesCallOptionsThrough(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: rejects unsupported file media types before calling the model
+// TS: packages/provider-utils/src/extraction-language-model.test.ts :: rejects an empty field map before calling the model
 func TestPortcarryExtractionLMRejectsBadCalls(t *testing.T) {
 	s := portcarryNew(t, nil, nil)
 	o := portcarryOptions()

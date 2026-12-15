@@ -283,27 +283,11 @@ func sniffImageMediaTypes(messages []types.Message) ([]types.Message, error) {
 				if f, ok, err = sniffFileContent(typed); ok {
 					replaced = f
 				}
-			case *types.FileContent:
-				if typed != nil {
-					var f types.FileContent
-					var ok bool
-					if f, ok, err = sniffFileContent(*typed); ok {
-						replaced = &f
-					}
-				}
 			case types.ToolResultContent:
 				var t types.ToolResultContent
 				var ok bool
 				if t, ok, err = sniffToolResult(typed); ok {
 					replaced = t
-				}
-			case *types.ToolResultContent:
-				if typed != nil {
-					var t types.ToolResultContent
-					var ok bool
-					if t, ok, err = sniffToolResult(*typed); ok {
-						replaced = &t
-					}
 				}
 			}
 			if err != nil {
@@ -369,15 +353,9 @@ func sniffToolResult(t types.ToolResultContent) (types.ToolResultContent, bool, 
 	var blocks []types.ToolResultContentBlock
 	for i, block := range t.Output.Content {
 		var b types.FileContentBlock
-		var isPtr bool
 		switch typed := block.(type) {
 		case types.FileContentBlock:
 			b = typed
-		case *types.FileContentBlock:
-			if typed == nil {
-				continue
-			}
-			b, isPtr = *typed, true
 		default:
 			continue
 		}
@@ -402,11 +380,7 @@ func sniffToolResult(t types.ToolResultContent) (types.ToolResultContent, bool, 
 		if blocks == nil {
 			blocks = append([]types.ToolResultContentBlock(nil), t.Output.Content...)
 		}
-		if isPtr {
-			blocks[i] = &b
-		} else {
-			blocks[i] = b
-		}
+		blocks[i] = b
 	}
 	if blocks == nil {
 		return t, false, nil
@@ -669,8 +643,6 @@ func applyDownloadedContent(role types.MessageRole, parts []types.ContentPart, d
 			}
 			converted := applyDownloadedToolResultPart(*typed, downloaded)
 			out[i] = &converted
-		default:
-			out[i] = part
 		}
 	}
 	return out
@@ -890,9 +862,9 @@ func NormalizeFileData(data types.FileData) (types.FileData, error) {
 		}
 		return data, nil
 	case types.FileDataTypeReference:
-		if len(data.Reference) == 0 {
-			return types.FileData{}, fmt.Errorf("file reference is required")
-		}
+		// TS convertToLanguageModelV4FilePart passes a reference through as
+		// given, an empty one included; the provider then fails with
+		// NoSuchProviderReferenceError when it resolves its own key.
 		return data, nil
 	case types.FileDataTypeText:
 		return data, nil

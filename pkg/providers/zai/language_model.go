@@ -161,10 +161,15 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	// OpenAICompatibleChatLanguageModel in TS, which supports video_url
 	// content parts (7dd9ec320c).
 	toOpenAIMessagesOpts := prompt.ToOpenAIMessagesOptions{AllowVideo: true, Provider: "zai", ThoughtSignatureKey: "zai", ReasoningKey: "reasoning_content", SpreadCompatMetadata: true, FileParts: prompt.FilePartsOpenAICompatible}
+	var messageWarnings []types.Warning
+	var convErr error
 	if opts.Prompt.IsMessages() {
-		body["messages"] = prompt.ToOpenAIMessages(opts.Prompt.Messages, toOpenAIMessagesOpts)
+		body["messages"], messageWarnings, convErr = prompt.ToOpenAIMessagesWithWarnings(opts.Prompt.Messages, toOpenAIMessagesOpts)
 	} else if opts.Prompt.IsSimple() {
-		body["messages"] = prompt.ToOpenAIMessages(prompt.SimpleTextToMessages(opts.Prompt.Text), toOpenAIMessagesOpts)
+		body["messages"], messageWarnings, convErr = prompt.ToOpenAIMessagesWithWarnings(prompt.SimpleTextToMessages(opts.Prompt.Text), toOpenAIMessagesOpts)
+	}
+	if convErr != nil {
+		return nil, nil, convErr
 	}
 	if opts.Prompt.System != "" {
 		messages, _ := body["messages"].([]map[string]interface{})
@@ -239,7 +244,7 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	compatibleOptions, resolveWarnings := providerutils.ResolveOpenAICompatibleProviderOptions("zai", opts.ProviderOptions)
 	// Shared chat model order: option warnings, topK, responseFormat, tool
 	// warnings; then the Z.AI wrapper's own.
-	warnings := append([]types.Warning(nil), resolveWarnings...)
+	warnings := append(append([]types.Warning(nil), messageWarnings...), resolveWarnings...)
 	if opts.TopK != nil {
 		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "topK"})
 	}

@@ -112,6 +112,7 @@ func TestR100provbChatFunctionToolsWithoutNoneEffort(t *testing.T) {
 // TS openai-language-model-capabilities.test.ts "openaiDiscontinuedModelIds >
 // %s stays listed in the catalog": a language ID has a matrix row, an image ID
 // has an image catalog entry.
+// TS: packages/openai/src/openai-language-model-capabilities.test.ts :: getOpenAILanguageModelCapabilities > openaiDiscontinuedModelIds > %s stays listed in the catalog
 func TestR100provbDiscontinuedModelsStayListed(t *testing.T) {
 	if len(DiscontinuedModelIDs) != 13 {
 		t.Fatalf("DiscontinuedModelIDs = %v", DiscontinuedModelIDs)

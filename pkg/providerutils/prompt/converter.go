@@ -1024,7 +1024,7 @@ func openAIFileContentPartResolving(file types.FileContent, allowVideo bool, ref
 	// A provider-reference file resolves to the provider's own file ID for
 	// any media type (TS #22466), keeping the part-level
 	// providerOptions.openaiCompatible metadata.
-	if refs != nil && refs.provider != "" && file.FileData.Type == types.FileDataTypeReference {
+	if refs != nil && file.FileData.Type == types.FileDataTypeReference {
 		id, err := providerutils.ResolveProviderReference(file.FileData.Reference, refs.provider)
 		if err == nil {
 			part := map[string]interface{}{

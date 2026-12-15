@@ -40,7 +40,7 @@ func TestR111tailConvertersRejectUnencodableToolParts(t *testing.T) {
 	for _, inResult := range []bool{false, true} {
 		msgs := r111tailBadMessages(inResult)
 		{
-			_, _, err := NewLanguageModel(&Provider{}, "command-r").toCohereMessages(msgs)
+			_, _, _, err := NewLanguageModel(&Provider{}, "command-r").toCohereMessages(msgs)
 			r111tailWantEncodeError(t, "cohere", err)
 		}
 

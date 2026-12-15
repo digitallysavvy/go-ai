@@ -196,6 +196,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	body := map[string]interface{}{"model": m.modelID}
 	var messages []map[string]interface{}
 	var documents []map[string]interface{}
+	var messageWarnings []types.Warning
 	if opts.Prompt.System != "" {
 		messages = append(messages, map[string]interface{}{
 			"role":    "system",
@@ -208,10 +209,11 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 			"content": opts.Prompt.Text,
 		})
 	} else if opts.Prompt.IsMessages() {
-		cohereMsgs, cohereDocs, err := m.toCohereMessages(opts.Prompt.Messages)
+		cohereMsgs, cohereDocs, convWarnings, err := m.toCohereMessages(opts.Prompt.Messages)
 		if err != nil {
 			return nil, nil, err
 		}
+		messageWarnings = convWarnings
 		messages = append(messages, cohereMsgs...)
 		documents = append(documents, cohereDocs...)
 	}
@@ -258,7 +260,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 
 	// tools:
 	cohereTools, cohereToolChoice, toolWarnings := prepareCohereTools(opts.Tools, opts.ToolChoice, opts.ToolChoice.Type != "")
-	var warnings []types.Warning
+	warnings := append([]types.Warning(nil), messageWarnings...)
 	warnings = append(warnings, toolWarnings...)
 	if cohereTools != nil {
 		body["tools"] = cohereTools
@@ -275,10 +277,11 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	return body, warnings, nil
 }
 
-func (m *LanguageModel) toCohereMessages(src []types.Message) ([]map[string]interface{}, []map[string]interface{}, error) {
+func (m *LanguageModel) toCohereMessages(src []types.Message) ([]map[string]interface{}, []map[string]interface{}, []types.Warning, error) {
 	if err := providerutils.CheckToolPartsEncodable(src); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
+	var warnings []types.Warning
 	out := make([]map[string]interface{}, 0, len(src))
 	documents := []map[string]interface{}{}
 	for _, msg := range src {
@@ -287,9 +290,14 @@ func (m *LanguageModel) toCohereMessages(src []types.Message) ([]map[string]inte
 			// (convert-to-cohere-chat-prompt.ts) sets
 			// `content: toolCalls.length > 0 ? undefined : text`, leaving the
 			// "content" key out entirely whenever any tool call is present.
-			out = append(out, prompt.ToOpenAIMessages([]types.Message{msg}, prompt.ToOpenAIMessagesOptions{
+			converted, convWarnings, convErr := prompt.ToOpenAIMessagesWithWarnings([]types.Message{msg}, prompt.ToOpenAIMessagesOptions{
 				AssistantToolCallContentMode: prompt.AssistantToolCallContentOmit,
-			})...)
+			})
+			if convErr != nil {
+				return nil, nil, nil, convErr
+			}
+			warnings = append(warnings, convWarnings...)
+			out = append(out, converted...)
 			continue
 		}
 		content := make([]map[string]interface{}, 0, len(msg.Content))
@@ -303,16 +311,16 @@ func (m *LanguageModel) toCohereMessages(src []types.Message) ([]map[string]inte
 			case types.ImageContent:
 				normalized, err := prompt.NormalizeImageContent(p)
 				if err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				url, err := fileDataToImageURL(normalized)
 				if err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				img := map[string]interface{}{"url": url}
 				detail, err := cohereImageDetail(normalized.ProviderOptions)
 				if err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				if detail != "" {
 					img["detail"] = detail
@@ -322,19 +330,19 @@ func (m *LanguageModel) toCohereMessages(src []types.Message) ([]map[string]inte
 			case types.FileContent:
 				normalized, err := prompt.NormalizeFileContent(p)
 				if err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				// TS getTopLevelMediaType(mediaType) === 'image': the text
 				// before the first slash, not a prefix match.
 				if cohereTopLevelMediaType(normalized.FileData.MediaType) == "image" {
 					url, err := fileDataToImageURL(normalized)
 					if err != nil {
-						return nil, nil, err
+						return nil, nil, nil, err
 					}
 					img := map[string]interface{}{"url": url}
 					detail, err := cohereImageDetail(normalized.ProviderOptions)
 					if err != nil {
-						return nil, nil, err
+						return nil, nil, nil, err
 					}
 					if detail != "" {
 						img["detail"] = detail
@@ -344,7 +352,7 @@ func (m *LanguageModel) toCohereMessages(src []types.Message) ([]map[string]inte
 				} else {
 					text, err := cohereDocumentText(normalized)
 					if err != nil {
-						return nil, nil, err
+						return nil, nil, nil, err
 					}
 					document := map[string]interface{}{
 						"data": map[string]interface{}{"text": text},
@@ -370,7 +378,7 @@ func (m *LanguageModel) toCohereMessages(src []types.Message) ([]map[string]inte
 		}
 		out = append(out, map[string]interface{}{"role": "user", "content": b.String()})
 	}
-	return out, documents, nil
+	return out, documents, warnings, nil
 }
 
 // cohereTopLevelMediaType mirrors TS getTopLevelMediaType: the media type up

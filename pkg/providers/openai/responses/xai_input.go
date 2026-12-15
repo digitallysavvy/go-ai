@@ -64,7 +64,8 @@ func ConvertPromptToXAIInput(prompt types.Prompt) ([]interface{}, []types.Warnin
 				default:
 					continue
 				}
-				output, err := xaiToolResultOutput(tr)
+				output, outputWarnings, err := xaiToolResultOutput(tr)
+				warnings = append(warnings, outputWarnings...)
 				if err != nil {
 					return nil, warnings, err
 				}
@@ -173,13 +174,9 @@ func convertXAIFilePart(p types.FileContent) (interface{}, error) {
 	}
 	switch fileDataType {
 	case types.FileDataTypeReference:
-		reference, err := resolveProviderReferenceStrict(p.FileData.Reference, "xai")
+		reference, err := providerutils.ResolveFileReference(p.FileData.Reference, p.Reference, "xai")
 		if err != nil {
 			return nil, err
-		}
-		reference = firstNonEmpty(reference, p.Reference)
-		if reference == "" {
-			return nil, nil
 		}
 		return map[string]interface{}{"type": "input_file", "file_id": reference}, nil
 	case types.FileDataTypeText:
@@ -334,33 +331,34 @@ func xaiUnsupportedAssistantPart(kind string) types.Warning {
 // xaiToolResultOutput maps a tool result to function_call_output.output:
 // text and error text verbatim, JSON values stringified, and content blocks
 // as input_text / input_image parts (other blocks are dropped).
-func xaiToolResultOutput(tr types.ToolResultContent) (interface{}, error) {
+func xaiToolResultOutput(tr types.ToolResultContent) (interface{}, []types.Warning, error) {
+	var warnings []types.Warning
 	out := tr.Output
 	if out == nil {
 		if tr.Error != "" {
-			return tr.Error, nil
+			return tr.Error, nil, nil
 		}
 		if s, ok := tr.Result.(string); ok {
-			return s, nil
+			return s, nil, nil
 		}
 		b, err := jsonstr.Marshal(tr.Result)
 		if err != nil {
-			return "", nil
+			return "", nil, nil
 		}
-		return string(b), nil
+		return string(b), nil, nil
 	}
 	switch out.Type {
 	case types.ToolResultOutputText, types.ToolResultOutputErrorText, types.ToolResultOutputError:
 		if s, ok := out.Value.(string); ok {
-			return s, nil
+			return s, nil, nil
 		}
 		b, _ := jsonstr.Marshal(out.Value)
-		return string(b), nil
+		return string(b), nil, nil
 	case types.ToolResultOutputExecutionDenied:
-		return out.ReasonOr("tool execution denied"), nil
+		return out.ReasonOr("tool execution denied"), nil, nil
 	case types.ToolResultOutputJSON, types.ToolResultOutputErrorJSON:
 		b, _ := jsonstr.Marshal(out.Value)
-		return string(b), nil
+		return string(b), nil, nil
 	case types.ToolResultOutputContent:
 		parts := []interface{}{}
 		for _, block := range out.Content {
@@ -373,33 +371,56 @@ func xaiToolResultOutput(tr types.ToolResultContent) (interface{}, error) {
 					"image_url": fmt.Sprintf("data:%s;base64,%s", b.MediaType, base64.StdEncoding.EncodeToString(b.Data)),
 				})
 			case types.FileContentBlock:
-				mediaType := firstNonEmpty(b.MediaType, b.FileData.MediaType)
-				if !isImageMediaType(mediaType) {
-					continue
+				before := len(parts)
+				var err error
+				if parts, err = appendXAIToolFileBlock(parts, b); err != nil {
+					return nil, warnings, err
 				}
-				switch {
-				case b.FileData.Type == types.FileDataTypeURL || (b.FileData.Type == "" && b.URL != ""):
-					if u := firstNonEmpty(b.FileData.URL, b.URL); u != "" {
-						parts = append(parts, map[string]interface{}{"type": "input_image", "image_url": u})
-					}
-				default:
-					if data := fileContentBlockDataBase64(b); data != "" {
-						// TS resolveFullMediaType sniffs a bare or wildcard type.
-						resolved, err := resolveInlineBase64MediaType(mediaType, data)
-						if err != nil {
-							return nil, err
-						}
-						mediaType = resolved
-						parts = append(parts, map[string]interface{}{
-							"type":      "input_image",
-							"image_url": fmt.Sprintf("data:%s;base64,%s", mediaType, data),
-						})
-					}
+				if len(parts) == before {
+					// TS drops a file the xAI tool output cannot carry without
+					// a word; Go says so.
+					warnings = append(warnings, types.Warning{Type: "other", Message: fmt.Sprintf("unsupported tool content part type: file with data type: %s", toolResultBlockDataType(b))})
 				}
 			}
 		}
-		return parts, nil
+		return parts, warnings, nil
 	}
 	// TS: an unknown output type sends "".
-	return "", nil
+	return "", nil, nil
+}
+
+// appendXAIToolFileBlock adds the input_image part of a tool-result file block
+// and leaves parts unchanged for a file the xAI tool output cannot carry.
+func appendXAIToolFileBlock(parts []interface{}, b types.FileContentBlock) ([]interface{}, error) {
+	// A reference with no file ID for xai is an error, not an empty output (a
+	// usable reference is skipped like any other file the xAI tool output
+	// cannot carry, as in TS, with a warning).
+	if toolResultBlockDataType(b) == types.FileDataTypeReference {
+		if _, err := providerutils.ResolveFileReference(b.FileData.Reference, b.Reference, "xai"); err != nil {
+			return parts, err
+		}
+	}
+	mediaType := firstNonEmpty(b.MediaType, b.FileData.MediaType)
+	if !isImageMediaType(mediaType) {
+		return parts, nil
+	}
+	switch {
+	case b.FileData.Type == types.FileDataTypeURL || (b.FileData.Type == "" && b.URL != ""):
+		if u := firstNonEmpty(b.FileData.URL, b.URL); u != "" {
+			parts = append(parts, map[string]interface{}{"type": "input_image", "image_url": u})
+		}
+	default:
+		if data := fileContentBlockDataBase64(b); data != "" {
+			// TS resolveFullMediaType sniffs a bare or wildcard type.
+			resolved, err := resolveInlineBase64MediaType(mediaType, data)
+			if err != nil {
+				return parts, err
+			}
+			parts = append(parts, map[string]interface{}{
+				"type":      "input_image",
+				"image_url": fmt.Sprintf("data:%s;base64,%s", resolved, data),
+			})
+		}
+	}
+	return parts, nil
 }
