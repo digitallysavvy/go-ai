@@ -16,6 +16,7 @@ import (
 // realtime/openai-realtime-factory.test.ts (WebSocket-only; WebRTC is
 // TS-only and not ported).
 
+// TS: packages/openai/src/realtime/openai-realtime-factory.test.ts :: OpenAI realtime factory > routes %s with %j
 func TestOpenAIRealtimeFactory_RoutesLiveAndRealtime(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 
