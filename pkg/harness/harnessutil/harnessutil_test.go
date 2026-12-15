@@ -320,88 +320,134 @@ func writeInstr(t *testing.T, sb *memSandbox, file, instructions string) *WriteI
 	return res
 }
 
+func instrMetaJSON(t *testing.T, sb *memSandbox, path string) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(sb.files[path]), &m); err != nil {
+		t.Fatalf("metadata %q: %v", path, err)
+	}
+	return m
+}
+
 func TestWriteInstructions(t *testing.T) {
 	const agents = "/home/user/AGENTS.md"
 	const meta = "/home/user/.AGENTS.md.ai-sdk-harness-instructions.json"
+	const metaCLAUDE = "/home/user/.CLAUDE.md.ai-sdk-harness-instructions.json"
+	// Go has no undefined: an empty Instructions string is the TS `undefined`/'' clear request.
+	has := func(sb *memSandbox, path string) bool { _, ok := sb.files[path]; return ok }
 
-	t.Run("writes to a non-existent file and creates companion metadata", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > writes instructions to a non-existent file and creates companion metadata
+	t.Run("writes instructions to a non-existent file and creates companion metadata", func(t *testing.T) {
 		sb := newMemSandbox()
 		res := writeInstr(t, sb, "AGENTS.md", "Always run tests.")
-		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) || sb.files[agents] != "Always run tests.\n" {
-			t.Fatal(res, sb.files[agents])
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
 		}
-		want := "{\n  \"version\": 1,\n  \"originalContent\": null,\n  \"instructions\": \"Always run tests.\",\n  \"appliedContent\": \"Always run tests.\\n\"\n}\n"
-		if sb.files[meta] != want {
-			t.Fatalf("%q", sb.files[meta])
+		if sb.files[agents] != "Always run tests.\n" {
+			t.Fatalf("file = %q", sb.files[agents])
+		}
+		want := map[string]any{"version": float64(1), "originalContent": nil, "instructions": "Always run tests.", "appliedContent": "Always run tests.\n"}
+		if got := instrMetaJSON(t, sb, meta); !reflect.DeepEqual(got, want) {
+			t.Fatalf("metadata = %#v, want %#v", got, want)
 		}
 	})
 
-	t.Run("appends to an existing file without overriding content", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > appends instructions to an existing file without overriding pre-existing content
+	t.Run("appends instructions to an existing file without overriding pre-existing content", func(t *testing.T) {
 		sb := newMemSandbox()
 		sb.files[agents] = "# Project Guidelines\n\nBe thorough."
-		writeInstr(t, sb, "AGENTS.md", "Always run tests.")
+		res := writeInstr(t, sb, "AGENTS.md", "Always run tests.")
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
 		if sb.files[agents] != "# Project Guidelines\n\nBe thorough.\n\nAlways run tests.\n" {
-			t.Fatal(sb.files[agents])
+			t.Fatalf("file = %q", sb.files[agents])
 		}
-		var m instructionsMetadata
-		_ = json.Unmarshal([]byte(sb.files[meta]), &m)
-		if m.OriginalContent == nil || *m.OriginalContent != "# Project Guidelines\n\nBe thorough." {
-			t.Fatal(m)
+		want := map[string]any{"version": float64(1), "originalContent": "# Project Guidelines\n\nBe thorough.", "instructions": "Always run tests.", "appliedContent": "# Project Guidelines\n\nBe thorough.\n\nAlways run tests.\n"}
+		if got := instrMetaJSON(t, sb, meta); !reflect.DeepEqual(got, want) {
+			t.Fatalf("metadata = %#v, want %#v", got, want)
 		}
 	})
 
-	t.Run("replaces previous instructions", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > subsequent call with different instructions replaces previous instructions
+	t.Run("subsequent call with different instructions replaces previous instructions", func(t *testing.T) {
 		sb := newMemSandbox()
-		sb.files[agents] = "# Base"
+		sb.files[agents] = "# Project Guidelines\n\nBe thorough."
 		writeInstr(t, sb, "AGENTS.md", "First instructions.")
-		writeInstr(t, sb, "AGENTS.md", "Updated instructions.")
-		if sb.files[agents] != "# Base\n\nUpdated instructions.\n" {
-			t.Fatal(sb.files[agents])
+		res := writeInstr(t, sb, "AGENTS.md", "Updated instructions.")
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
+		if sb.files[agents] != "# Project Guidelines\n\nBe thorough.\n\nUpdated instructions.\n" {
+			t.Fatalf("file = %q", sb.files[agents])
+		}
+		want := map[string]any{"version": float64(1), "originalContent": "# Project Guidelines\n\nBe thorough.", "instructions": "Updated instructions.", "appliedContent": "# Project Guidelines\n\nBe thorough.\n\nUpdated instructions.\n"}
+		if got := instrMetaJSON(t, sb, meta); !reflect.DeepEqual(got, want) {
+			t.Fatalf("metadata = %#v, want %#v", got, want)
 		}
 	})
 
-	t.Run("idempotent call returns changed false with zero writes", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > idempotent call with same instructions returns changed: false with zero writes
+	t.Run("idempotent call with same instructions returns changed: false with zero writes", func(t *testing.T) {
 		sb := newMemSandbox()
 		writeInstr(t, sb, "AGENTS.md", "Always run tests.")
-		writes := len(sb.writes)
-		if res := writeInstr(t, sb, "AGENTS.md", "Always run tests."); res.Changed || len(sb.writes) != writes {
-			t.Fatal("expected no-op")
+		writes, runs := len(sb.writes), len(sb.runs)
+		res := writeInstr(t, sb, "AGENTS.md", "Always run tests.")
+		if *res != (WriteInstructionsResult{Changed: false, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
+		if len(sb.writes) != writes || len(sb.runs) != runs {
+			t.Fatalf("writes %d->%d runs %d->%d", writes, len(sb.writes), runs, len(sb.runs))
 		}
 	})
 
-	t.Run("clearing restores pre-existing content and deletes metadata", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > clearing instructions restores pre-existing content and deletes companion metadata
+	t.Run("clearing instructions restores pre-existing content and deletes companion metadata", func(t *testing.T) {
 		sb := newMemSandbox()
-		sb.files[agents] = "# Base\n"
+		sb.files[agents] = "# Project Guidelines\n\nBe thorough.\n"
 		writeInstr(t, sb, "AGENTS.md", "Always run tests.")
 		res := writeInstr(t, sb, "AGENTS.md", "")
-		if !res.Changed || sb.files[agents] != "# Base\n" {
-			t.Fatal(sb.files[agents])
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
 		}
-		if _, ok := sb.files[meta]; ok {
+		if sb.files[agents] != "# Project Guidelines\n\nBe thorough.\n" {
+			t.Fatalf("file = %q", sb.files[agents])
+		}
+		if has(sb, meta) {
 			t.Fatal("metadata must be removed")
 		}
 	})
 
-	t.Run("clearing on a harness-created file removes file and metadata", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > clearing instructions on a harness-created file removes the file and metadata
+	t.Run("clearing instructions on a harness-created file removes the file and metadata", func(t *testing.T) {
 		sb := newMemSandbox()
 		writeInstr(t, sb, "AGENTS.md", "Temporary instructions.")
-		writeInstr(t, sb, "AGENTS.md", "  ")
-		if _, ok := sb.files[agents]; ok {
-			t.Fatal("file must be removed")
+		if !has(sb, agents) {
+			t.Fatal("file should exist before clearing")
 		}
-		if _, ok := sb.files[meta]; ok {
-			t.Fatal("metadata must be removed")
+		res := writeInstr(t, sb, "AGENTS.md", "")
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
+		if has(sb, agents) || has(sb, meta) {
+			t.Fatalf("file or metadata remains: %v %v", has(sb, agents), has(sb, meta))
 		}
 	})
 
-	t.Run("clearing without metadata is a no-op", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > clearing instructions when no metadata exists is a no-op
+	t.Run("clearing instructions when no metadata exists is a no-op", func(t *testing.T) {
 		sb := newMemSandbox()
 		sb.files[agents] = "# Unmanaged"
-		if res := writeInstr(t, sb, "AGENTS.md", ""); res.Changed || sb.files[agents] != "# Unmanaged" {
-			t.Fatal(res)
+		res := writeInstr(t, sb, "AGENTS.md", "")
+		if *res != (WriteInstructionsResult{Changed: false, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
+		if sb.files[agents] != "# Unmanaged" {
+			t.Fatalf("file = %q", sb.files[agents])
 		}
 	})
 
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > preserves external edits made while instructions were active
 	t.Run("preserves external edits made while instructions were active", func(t *testing.T) {
 		sb := newMemSandbox()
 		sb.files[agents] = "# Base\n"
@@ -417,31 +463,56 @@ func TestWriteInstructions(t *testing.T) {
 		}
 	})
 
-	t.Run("manages multiple and nested targets independently", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > manages multiple target files in the same directory independently
+	t.Run("manages multiple target files in the same directory independently", func(t *testing.T) {
 		sb := newMemSandbox()
 		writeInstr(t, sb, "AGENTS.md", "Codex instructions.")
 		writeInstr(t, sb, "CLAUDE.md", "Claude instructions.")
+		if sb.files[agents] != "Codex instructions.\n" || sb.files["/home/user/CLAUDE.md"] != "Claude instructions.\n" {
+			t.Fatalf("files = %q %q", sb.files[agents], sb.files["/home/user/CLAUDE.md"])
+		}
+		if !has(sb, meta) || !has(sb, metaCLAUDE) {
+			t.Fatal("both metadata files must exist")
+		}
 		writeInstr(t, sb, "CLAUDE.md", "")
-		if _, ok := sb.files["/home/user/CLAUDE.md"]; ok {
-			t.Fatal("CLAUDE.md must be removed")
+		if has(sb, "/home/user/CLAUDE.md") || has(sb, metaCLAUDE) {
+			t.Fatal("CLAUDE.md and its metadata must be removed")
 		}
-		if sb.files[agents] != "Codex instructions.\n" {
-			t.Fatal(sb.files[agents])
+		if sb.files[agents] != "Codex instructions.\n" || !has(sb, meta) {
+			t.Fatal("AGENTS.md and its metadata must remain")
 		}
+	})
+
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > manages nested target paths cleanly
+	t.Run("manages nested target paths cleanly", func(t *testing.T) {
+		sb := newMemSandbox()
 		res := writeInstr(t, sb, ".claude/CLAUDE.md", "Nested instructions.")
-		if res.FilePath != "/home/user/.claude/CLAUDE.md" {
-			t.Fatal(res.FilePath)
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: "/home/user/.claude/CLAUDE.md"}) {
+			t.Fatalf("result = %+v", res)
 		}
-		if _, ok := sb.files["/home/user/.claude/.CLAUDE.md.ai-sdk-harness-instructions.json"]; !ok {
+		if sb.files["/home/user/.claude/CLAUDE.md"] != "Nested instructions.\n" {
+			t.Fatalf("file = %q", sb.files["/home/user/.claude/CLAUDE.md"])
+		}
+		if !has(sb, "/home/user/.claude/.CLAUDE.md.ai-sdk-harness-instructions.json") {
 			t.Fatal("nested metadata missing")
 		}
 	})
 
-	t.Run("rejects invalid paths", func(t *testing.T) {
-		_, err := WriteInstructions(context.Background(), WriteInstructionsOptions{Sandbox: newMemSandbox(), HomePath: "", InstructionsFile: "AGENTS.md", Instructions: "Test"})
-		if err == nil || err.Error() != "Invalid homePath: expected a non-empty string." {
-			t.Fatal(err)
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > rejects invalid homePath
+	t.Run("rejects invalid homePath", func(t *testing.T) {
+		for home, want := range map[string]string{
+			"relative/home": `Invalid homePath "relative/home": expected an absolute POSIX path.`,
+			"   ":           "Invalid homePath: expected a non-empty string.",
+		} {
+			_, err := WriteInstructions(context.Background(), WriteInstructionsOptions{Sandbox: newMemSandbox(), HomePath: home, InstructionsFile: "AGENTS.md", Instructions: "Test"})
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("homePath %q: err = %v, want containing %q", home, err, want)
+			}
 		}
+	})
+
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > rejects invalid instructionsFile $instructionsFile ($reason)
+	t.Run("rejects invalid instructionsFile", func(t *testing.T) {
 		for _, file := range []string{"/AGENTS.md", `C:\AGENTS.md`, `sub\AGENTS.md`, "../AGENTS.md", "foo/../../bar.md", "", "   ", ".", "./", "sub/", "sub/.", "sub/.."} {
 			_, err := WriteInstructions(context.Background(), WriteInstructionsOptions{Sandbox: newMemSandbox(), HomePath: "/home/user", InstructionsFile: file, Instructions: "Test"})
 			if err == nil || !strings.Contains(err.Error(), "expected a relative POSIX path without traversal") {
@@ -517,6 +588,9 @@ func TestHeadersAndClientApp(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > wraps values in single quotes
+// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > escapes embedded single quotes
+// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > handles empty strings
 func TestShellQuoteAndOS(t *testing.T) {
 	for in, want := range map[string]string{"hello": `'hello'`, "it's": `'it'\''s'`, "": `''`} {
 		if got := ShellQuote(in); got != want {
