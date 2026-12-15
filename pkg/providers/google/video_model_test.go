@@ -28,6 +28,7 @@ func newTestVideoServer(t *testing.T, handler http.HandlerFunc) (*VideoModel, *h
 	return NewVideoModel(p, "veo-3.1-generate-preview"), srv
 }
 
+// TS: packages/google/src/google-video-model.test.ts :: GoogleVideoModel > constructor > should expose correct provider and model information
 func TestVideoModel_ConstructorInfo(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	model := NewVideoModel(prov, "veo-3.1-generate-preview")
