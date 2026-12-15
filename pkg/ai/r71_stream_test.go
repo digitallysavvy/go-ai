@@ -791,69 +791,119 @@ func TestR71StreamOnStartSystemAndMessages(t *testing.T) {
 }
 
 // TS 9998 / 10237: onStart, then onStepStart, run before doStream (each step).
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should be called before doStream
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should be called before doStream on each step
 func TestR71StreamOnStartAndStepStartBeforeDoStream(t *testing.T) {
-	order := &r71streamOrder{}
-	r71streamRun(t, StreamTextOptions{
-		Model:       r71streamModel(order, r71streamToolCallStep([2]string{"call-1", "test"}), r71streamHelloWorld),
-		Prompt:      "test-input",
-		Tools:       []types.Tool{r71streamTool1(true, nil, nil)},
-		StopWhen:    []StopCondition{IsStepCount(3)},
-		OnStart:     func(context.Context, OnStartEvent) { order.add("onStart") },
-		OnStepStart: func(context.Context, OnStepStartEvent) { order.add("onStepStart") },
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should be called before doStream
+	t.Run("should be called before doStream", func(t *testing.T) {
+		order := &r71streamOrder{}
+		r71streamRun(t, StreamTextOptions{
+			Model:   r71streamModel(order, r71streamHelloWorld),
+			Prompt:  "test-input",
+			OnStart: func(context.Context, OnStartEvent) { order.add("onStart") },
+		})
+		if got, want := order.get(), []string{"onStart", "doStream"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("order = %v, want %v", got, want)
+		}
 	})
-	want := []string{"onStart", "onStepStart", "doStream", "onStepStart", "doStream"}
-	if got := order.get(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("order = %v, want %v", got, want)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should be called before doStream on each step
+	t.Run("should be called before doStream on each step", func(t *testing.T) {
+		order := &r71streamOrder{}
+		r71streamRun(t, StreamTextOptions{
+			Model:       r71streamModel(order, r71streamHelloWorld),
+			Prompt:      "test-input",
+			OnStepStart: func(context.Context, OnStepStartEvent) { order.add("onStepStart") },
+		})
+		if got, want := order.get(), []string{"onStepStart", "doStream"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("order = %v, want %v", got, want)
+		}
+	})
+	t.Run("onStart then onStepStart on every step of a multi-step run (Go extra, no TS case)", func(t *testing.T) {
+		order := &r71streamOrder{}
+		r71streamRun(t, StreamTextOptions{
+			Model:       r71streamModel(order, r71streamToolCallStep([2]string{"call-1", "test"}), r71streamHelloWorld),
+			Prompt:      "test-input",
+			Tools:       []types.Tool{r71streamTool1(true, nil, nil)},
+			StopWhen:    []StopCondition{IsStepCount(3)},
+			OnStart:     func(context.Context, OnStartEvent) { order.add("onStart") },
+			OnStepStart: func(context.Context, OnStepStartEvent) { order.add("onStepStart") },
+		})
+		want := []string{"onStart", "onStepStart", "doStream", "onStepStart", "doStream"}
+		if got := order.get(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("order = %v, want %v", got, want)
+		}
+	})
 }
 
 // TS 10041 / 10280: a panicking onStart or onStepStart does not break generation.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should not break generation when callback throws
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should not break generation when callback throws
 func TestR71StreamStartCallbacksPanicDoNotBreak(t *testing.T) {
-	for name, opts := range map[string]StreamTextOptions{
-		"onStart":     {OnStart: func(context.Context, OnStartEvent) { panic(errors.New("callback error")) }},
-		"onStepStart": {OnStepStart: func(context.Context, OnStepStartEvent) { panic(errors.New("callback error")) }},
-	} {
-		opts.Model = r71streamModel(nil, r71streamHelloWorld)
-		opts.Prompt = "test-input"
-		if got := r71streamRun(t, opts).Text(); got != "Hello, world!" {
-			t.Fatalf("%s: text = %q", name, got)
-		}
-	}
+	t.Run("options.onStart", func(t *testing.T) {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should not break generation when callback throws
+		t.Run("should not break generation when callback throws", func(t *testing.T) {
+			opts := StreamTextOptions{OnStart: func(context.Context, OnStartEvent) { panic(errors.New("callback error")) }}
+			opts.Model = r71streamModel(nil, r71streamHelloWorld)
+			opts.Prompt = "test-input"
+			if got := r71streamRun(t, opts).Text(); got != "Hello, world!" {
+				t.Fatalf("text = %q", got)
+			}
+		})
+	})
+	t.Run("options.onStepStart", func(t *testing.T) {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should not break generation when callback throws
+		t.Run("should not break generation when callback throws", func(t *testing.T) {
+			opts := StreamTextOptions{OnStepStart: func(context.Context, OnStepStartEvent) { panic(errors.New("callback error")) }}
+			opts.Model = r71streamModel(nil, r71streamHelloWorld)
+			opts.Prompt = "test-input"
+			if got := r71streamRun(t, opts).Text(); got != "Hello, world!" {
+				t.Fatalf("text = %q", got)
+			}
+		})
+	})
 }
 
 // TS 10054 / 10078 / 10098: onStart exposes tools, toolChoice,
 // providerOptions and timeout.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should expose tools and toolChoice
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should expose providerOptions
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should expose timeout and stopWhen
 func TestR71StreamOnStartExposesSettings(t *testing.T) {
-	var got OnStartEvent
-	total, step := 5000*time.Millisecond, 1000*time.Millisecond
 	tool := types.Tool{Name: "myTool", Parameters: r71streamValueSchema}
-	r71streamRun(t, StreamTextOptions{
-		Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input",
-		Tools: []types.Tool{tool}, ToolChoice: types.AutoToolChoice(),
-		ProviderOptions: map[string]interface{}{"openai": map[string]interface{}{"logprobs": true}},
-		Timeout:         &TimeoutConfig{Total: &total, PerStep: &step},
-		StopWhen:        []StopCondition{IsStepCount(3)},
-		OnStart:         func(_ context.Context, e OnStartEvent) { got = e },
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should expose tools and toolChoice
+	t.Run("should expose tools and toolChoice", func(t *testing.T) {
+		var got OnStartEvent
+		r71streamRun(t, StreamTextOptions{
+			Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input",
+			Tools: []types.Tool{tool}, ToolChoice: types.AutoToolChoice(),
+			OnStart: func(_ context.Context, e OnStartEvent) { got = e },
+		})
+		if len(got.Tools) != 1 || got.Tools[0].Name != "myTool" || !reflect.DeepEqual(got.Tools[0].Parameters, r71streamValueSchema) {
+			t.Fatalf("tools = %#v", got.Tools)
+		}
+		if got.ToolChoice != types.AutoToolChoice() {
+			t.Fatalf("toolChoice = %#v", got.ToolChoice)
+		}
 	})
-	if len(got.Tools) != 1 || got.Tools[0].Name != "myTool" || !reflect.DeepEqual(got.Tools[0].Parameters, r71streamValueSchema) {
-		t.Fatalf("tools = %#v", got.Tools)
-	}
-	if got.ToolChoice != types.AutoToolChoice() {
-		t.Fatalf("toolChoice = %#v", got.ToolChoice)
-	}
-	if !reflect.DeepEqual(got.ProviderOptions, map[string]interface{}{"openai": map[string]interface{}{"logprobs": true}}) {
-		t.Fatalf("providerOptions = %#v", got.ProviderOptions)
-	}
-	if got.Timeout == nil || got.Timeout.Total == nil || *got.Timeout.Total != total || got.Timeout.PerStep == nil || *got.Timeout.PerStep != step {
-		t.Fatalf("timeout = %#v", got.Timeout)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should expose providerOptions
+	t.Run("should expose providerOptions", func(t *testing.T) {
+		var got OnStartEvent
+		r71streamRun(t, StreamTextOptions{
+			Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input",
+			ProviderOptions: map[string]interface{}{"openai": map[string]interface{}{"logprobs": true}},
+			OnStart:         func(_ context.Context, e OnStartEvent) { got = e },
+		})
+		if !reflect.DeepEqual(got.ProviderOptions, map[string]interface{}{"openai": map[string]interface{}{"logprobs": true}}) {
+			t.Fatalf("providerOptions = %#v", got.ProviderOptions)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should expose timeout and stopWhen
+	t.Run("should expose timeout and stopWhen", func(t *testing.T) {
+		var got OnStartEvent
+		total, step := 5000*time.Millisecond, 1000*time.Millisecond
+		r71streamRun(t, StreamTextOptions{
+			Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input",
+			Timeout:  &TimeoutConfig{Total: &total, PerStep: &step},
+			StopWhen: []StopCondition{IsStepCount(3)},
+			OnStart:  func(_ context.Context, e OnStartEvent) { got = e },
+		})
+		if got.Timeout == nil || got.Timeout.Total == nil || *got.Timeout.Total != total || got.Timeout.PerStep == nil || *got.Timeout.PerStep != step {
+			t.Fatalf("timeout = %#v", got.Timeout)
+		}
+	})
 }
 
 // TS 10119: onStepStart > should be called with correct data for a single step.
@@ -1102,38 +1152,67 @@ func TestR71StreamToolExecutionOrder(t *testing.T) {
 }
 
 // TS 11349 / 11763: panicking tool execution callbacks do not break the run.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should not break generation when callback throws
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should not break generation when callback throws
 func TestR71StreamToolExecutionCallbackPanics(t *testing.T) {
-	for name, opts := range map[string]StreamTextOptions{
-		"start": {OnToolExecutionStart: func(context.Context, OnToolCallStartEvent) { panic(errors.New("callback error")) }},
-		"end":   {OnToolExecutionEnd: func(context.Context, OnToolCallFinishEvent) { panic(errors.New("callback error")) }},
-	} {
-		opts.Model = r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test"}))
-		opts.Prompt = "test-input"
-		opts.Tools = []types.Tool{r71streamTool1(true, nil, nil)}
-		results := r71streamRun(t, opts).ToolResults()
-		if len(results) != 1 || results[0].Result != "test-result" {
-			t.Fatalf("%s: tool results = %#v", name, results)
-		}
-	}
+	t.Run("options.onToolExecutionStart", func(t *testing.T) {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should not break generation when callback throws
+		t.Run("should not break generation when callback throws", func(t *testing.T) {
+			opts := StreamTextOptions{OnToolExecutionStart: func(context.Context, OnToolCallStartEvent) { panic(errors.New("callback error")) }}
+			opts.Model = r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test"}))
+			opts.Prompt = "test-input"
+			opts.Tools = []types.Tool{r71streamTool1(true, nil, nil)}
+			results := r71streamRun(t, opts).ToolResults()
+			if len(results) != 1 || results[0].Result != "test-result" {
+				t.Fatalf("tool results = %#v", results)
+			}
+		})
+	})
+	t.Run("options.onToolExecutionEnd", func(t *testing.T) {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should not break generation when callback throws
+		t.Run("should not break generation when callback throws", func(t *testing.T) {
+			opts := StreamTextOptions{OnToolExecutionEnd: func(context.Context, OnToolCallFinishEvent) { panic(errors.New("callback error")) }}
+			opts.Model = r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test"}))
+			opts.Prompt = "test-input"
+			opts.Tools = []types.Tool{r71streamTool1(true, nil, nil)}
+			results := r71streamRun(t, opts).ToolResults()
+			if len(results) != 1 || results[0].Result != "test-result" {
+				t.Fatalf("tool results = %#v", results)
+			}
+		})
+	})
 }
 
 // TS 11394 / 11808: no tool execution callbacks for a tool without Execute.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should not fire for tools without execute
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should not fire for tools without execute
 func TestR71StreamToolExecutionCallbacksSkipToolsWithoutExecute(t *testing.T) {
-	starts, ends := 0, 0
-	r71streamRun(t, StreamTextOptions{
-		Model:                r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test"})),
-		Prompt:               "test-input",
-		Tools:                []types.Tool{r71streamTool1(false, nil, nil)},
-		OnToolExecutionStart: func(context.Context, OnToolCallStartEvent) { starts++ },
-		OnToolExecutionEnd:   func(context.Context, OnToolCallFinishEvent) { ends++ },
+	t.Run("options.onToolExecutionStart", func(t *testing.T) {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should not fire for tools without execute
+		t.Run("should not fire for tools without execute", func(t *testing.T) {
+			starts := 0
+			r71streamRun(t, StreamTextOptions{
+				Model:                r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test"})),
+				Prompt:               "test-input",
+				Tools:                []types.Tool{r71streamTool1(false, nil, nil)},
+				OnToolExecutionStart: func(context.Context, OnToolCallStartEvent) { starts++ },
+			})
+			if starts != 0 {
+				t.Fatalf("starts %d", starts)
+			}
+		})
 	})
-	if starts != 0 || ends != 0 {
-		t.Fatalf("starts %d ends %d", starts, ends)
-	}
+	t.Run("options.onToolExecutionEnd", func(t *testing.T) {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should not fire for tools without execute
+		t.Run("should not fire for tools without execute", func(t *testing.T) {
+			ends := 0
+			r71streamRun(t, StreamTextOptions{
+				Model:              r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test"})),
+				Prompt:             "test-input",
+				Tools:              []types.Tool{r71streamTool1(false, nil, nil)},
+				OnToolExecutionEnd: func(context.Context, OnToolCallFinishEvent) { ends++ },
+			})
+			if ends != 0 {
+				t.Fatalf("ends %d", ends)
+			}
+		})
+	})
 }
 
 // TS 12077: tool execution callbacks fire for each tool in a multi-step loop.
