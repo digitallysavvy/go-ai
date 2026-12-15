@@ -3,8 +3,10 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -731,5 +733,448 @@ func TestTSHarnessAgentStreamsArrayElementsFromTypedOutput(t *testing.T) {
 	want := []map[string]interface{}{{"answer": "yes"}, {"answer": "no"}}
 	if !reflect.DeepEqual(elements, want) {
 		t.Fatalf("elements = %v, want %v", elements, want)
+	}
+}
+
+// tsHAWrapTurns counts and records the turns the mock session starts.
+type tsHATurns struct {
+	mu        sync.Mutex
+	prompts   []string
+	continues []ContinueTurnOptions
+}
+
+func tsHAWrapTurns(mock *mockHarnessResult, onPrompt func(n int) error) *tsHATurns {
+	rec := &tsHATurns{}
+	sess := mock.session.(*mockSession)
+	origPrompt, origContinue := sess.doPromptTurn, sess.doContinueTurn
+	sess.doPromptTurn = func(ctx context.Context, o PromptTurnOptions) (PromptControl, error) {
+		rec.mu.Lock()
+		rec.prompts = append(rec.prompts, o.Prompt.Text)
+		n := len(rec.prompts)
+		rec.mu.Unlock()
+		if onPrompt != nil {
+			if err := onPrompt(n); err != nil {
+				return nil, err
+			}
+		}
+		return origPrompt(ctx, o)
+	}
+	sess.doContinueTurn = func(ctx context.Context, o ContinueTurnOptions) (PromptControl, error) {
+		rec.mu.Lock()
+		rec.continues = append(rec.continues, o)
+		rec.mu.Unlock()
+		return origContinue(ctx, o)
+	}
+	return rec
+}
+
+func tsHAContinueState(t *testing.T) *ContinueTurnState {
+	t.Helper()
+	cf, err := NewContinueTurnState("mock", map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cf
+}
+
+func tsHAFinishParts() []StreamPart {
+	return []StreamPart{tsHAStopStep(), tsHAFinish()}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > releases the session after a turn-start failure
+func TestTSHarnessAgentReleasesSessionAfterTurnStartFailure(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: finishEventsScript})
+	tsHAWrapTurns(mock, func(n int) error {
+		if n == 1 {
+			return errors.New("failed to start turn")
+		}
+		return nil
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(ctx) }()
+	failed, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "fail", HarnessSession: session}})
+	if err == nil {
+		err = failed.Err()
+	}
+	if err == nil || !strings.Contains(err.Error(), "failed to start turn") {
+		t.Fatalf("err = %v, want failed to start turn", err)
+	}
+	if session.HasUnfinishedTurn() {
+		t.Fatal("session still has an unfinished turn")
+	}
+	if _, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "recover", HarnessSession: session}); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > releases the session after a continued turn stream error
+func TestTSHarnessAgentReleasesSessionAfterContinuedTurnStreamError(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{
+		script: finishEventsScript,
+		continueScript: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&ErrorPart{Error: "continued turn failed"}}
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: testSandbox(), ContinueFrom: tsHAContinueState(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(ctx) }()
+	failed, err := a.ContinueStream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session}}, nil, nil)
+	if err == nil {
+		err = failed.Err()
+	}
+	if err == nil || !strings.Contains(err.Error(), "continued turn failed") {
+		t.Fatalf("err = %v, want continued turn failed", err)
+	}
+	if session.HasUnfinishedTurn() {
+		t.Fatal("session still has an unfinished turn")
+	}
+	if _, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "recover", HarnessSession: session}); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > releases the session after an aborted turn closes without finish
+// Go idiom: context cancellation is the AbortSignal; the first turn stays open
+// until the caller cancels, then closes without a finish part.
+func TestTSHarnessAgentReleasesSessionAfterAbortedTurnClosesWithoutFinish(t *testing.T) {
+	var mu sync.Mutex
+	turn := 0
+	firstDone := make(chan struct{})
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			mu.Lock()
+			defer mu.Unlock()
+			if turn == 1 {
+				return nil
+			}
+			return finishEventsScript(nil)
+		},
+		promptDone: func() <-chan struct{} {
+			mu.Lock()
+			defer mu.Unlock()
+			if turn > 1 {
+				c := make(chan struct{})
+				close(c)
+				return c
+			}
+			return firstDone
+		},
+	})
+	tsHAWrapTurns(mock, func(n int) error { mu.Lock(); turn = n; mu.Unlock(); return nil })
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	ctx, cancel := context.WithCancel(context.Background())
+	aborted, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "abort", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	close(firstDone)
+	_ = aborted.Err() // consumeStream: drain; the aborted turn may report its cancellation
+	if session.HasUnfinishedTurn() {
+		t.Fatal("session still has an unfinished turn")
+	}
+	if _, err := a.Generate(context.Background(), agent.AgentGenerateOptions{Prompt: "recover", HarnessSession: session}); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > keeps a turn unfinished when suspension closes its stream mid-step
+func TestTSHarnessAgentKeepsTurnUnfinishedWhenSuspensionClosesStreamMidStep(t *testing.T) {
+	finish := make(chan struct{})
+	var once sync.Once
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&TextStartPart{ID: "t1"}, &TextDeltaPart{ID: "t1", Delta: "partial"}}
+		},
+		promptDone: func() <-chan struct{} { return finish },
+		doSuspendTurn: func(context.Context) (*ContinueTurnState, error) {
+			once.Do(func() { close(finish) })
+			return NewContinueTurnState("mock", map[string]any{})
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := a.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "work", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	continueFrom, err := session.SuspendTurn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = result.Err()
+	raw, _ := json.Marshal(continueFrom)
+	var got, want map[string]any
+	_ = json.Unmarshal(raw, &got)
+	_ = json.Unmarshal([]byte(`{"type":"continue-turn","harnessId":"mock","specificationVersion":"harness-v1","data":{},"turnSettings":{"skills":[],"tools":[]}}`), &want)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("continueFrom = %s", raw)
+	}
+	if !session.HasUnfinishedTurn() || len(result.Steps()) != 0 {
+		t.Fatalf("unfinished=%v steps=%d, want true / 0", session.HasUnfinishedTurn(), len(result.Steps()))
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > settles an aborted turn with an abort part and releases the session for the next turn
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > does not log a bridge error to stderr for a turn the caller aborted
+func TestTSHarnessAgentAbortedTurnSettlesAndIsNotLogged(t *testing.T) {
+	logs := captureTurnLogs(t)
+	var mu sync.Mutex
+	turn := 0
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			mu.Lock()
+			defer mu.Unlock()
+			if turn == 1 {
+				return []StreamPart{&ErrorPart{Error: "AbortError: This operation was aborted"}}
+			}
+			return finishEventsScript(nil)
+		},
+	})
+	tsHAWrapTurns(mock, func(n int) error { mu.Lock(); turn = n; mu.Unlock(); return nil })
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the signal is already aborted when the turn starts
+	aborted, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "abort", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types_ []string
+	for {
+		c, err := aborted.FullStream().Next()
+		if err != nil {
+			break
+		}
+		types_ = append(types_, string(c.Type))
+	}
+	sawAbort, sawError := false, false
+	for _, ty := range types_ {
+		sawAbort = sawAbort || ty == "abort"
+		sawError = sawError || ty == "error"
+	}
+	if !sawAbort || sawError {
+		t.Fatalf("part types = %v, want an abort part and no error part", types_)
+	}
+	if session.HasUnfinishedTurn() {
+		t.Fatal("session still has an unfinished turn")
+	}
+	for _, l := range logs() {
+		if strings.Contains(l, "harness stream error") {
+			t.Fatalf("aborted turn logged %q", l)
+		}
+	}
+	if _, err := a.Generate(context.Background(), agent.AgentGenerateOptions{Prompt: "recover", HarnessSession: session}); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > stream() returns a result whose fullStream emits translated parts
+func TestTSHarnessAgentStreamFullStreamEmitsTranslatedParts(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&StreamStartPart{}, &TextDeltaPart{ID: "t1", Delta: "Hi"}, tsHAStopStep(), tsHAFinish()}
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	result, err := a.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "hi", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// TS fullStream part types `start`, `text-delta`, ... ; the Go chunk
+	// stream names the same parts through the UI message stream.
+	chunks, errs := ai.ToUIMessageStream(context.Background(), result.FullStream())
+	var seen []string
+	for c := range chunks {
+		seen = append(seen, c["type"].(string))
+	}
+	if err := <-errs; err != nil {
+		t.Fatal(err)
+	}
+	has := func(ty string) bool {
+		for _, s := range seen {
+			if s == ty {
+				return true
+			}
+		}
+		return false
+	}
+	if len(seen) == 0 || seen[0] != "start" || !has("text-delta") || !has("finish-step") || !has("finish") || result.Text() != "Hi" {
+		t.Fatalf("part types = %v text=%q", seen, result.Text())
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > continueStream() continues an in-flight turn and streams translated parts
+func TestTSHarnessAgentContinueStreamContinuesInFlightTurn(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart { return nil },
+		continueScript: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&StreamStartPart{}, &TextDeltaPart{ID: "t1", Delta: "Still running"}, tsHAStopStep(), tsHAFinish()}
+		},
+	})
+	rec := tsHAWrapTurns(mock, nil)
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, Instructions: &types.Message{Role: types.RoleSystem,
+		Content:         []types.ContentPart{types.TextContent{Text: "Be concise."}},
+		ProviderOptions: map[string]interface{}{"test": map[string]interface{}{"cache": true}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox(), ContinueFrom: tsHAContinueState(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	result, err := a.ContinueStream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunks, errs := ai.ToUIMessageStream(context.Background(), result.FullStream())
+	seen := map[string]bool{}
+	for c := range chunks {
+		seen[c["type"].(string)] = true
+	}
+	if err := <-errs; err != nil {
+		t.Fatal(err)
+	}
+	if !seen["text-delta"] || !seen["finish-step"] || !seen["finish"] || result.Text() != "Still running" {
+		t.Fatalf("parts = %v text=%q", seen, result.Text())
+	}
+	if len(rec.prompts) != 0 || len(rec.continues) != 1 || rec.continues[0].Instructions != "Be concise." {
+		t.Fatalf("prompts=%v continues=%d", rec.prompts, len(rec.continues))
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > continueGenerate() continues an in-flight turn and returns generated text
+func TestTSHarnessAgentContinueGenerateContinuesInFlightTurn(t *testing.T) {
+	three, one := 3, 1
+	usage := Usage{InputTokens: InputTokenUsage{Total: &three, NoCache: &three}, OutputTokens: OutputTokenUsage{Total: &one, Text: &one}}
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart { return nil },
+		continueScript: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&StreamStartPart{}, &TextStartPart{ID: "t1"}, &TextDeltaPart{ID: "t1", Delta: "Completed"}, &TextEndPart{ID: "t1"},
+				&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, Usage: usage},
+				&FinishPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, TotalUsage: usage}}
+		},
+	})
+	rec := tsHAWrapTurns(mock, nil)
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox(), ContinueFrom: tsHAContinueState(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	res, err := a.ContinueGenerate(context.Background(), agent.AgentGenerateOptions{HarnessSession: session}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != "Completed" || res.FinishReason != types.FinishReasonStop || res.RawFinishReason != "end_turn" ||
+		res.Usage.InputTokens == nil || *res.Usage.InputTokens != 3 || res.Usage.OutputTokens == nil || *res.Usage.OutputTokens != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	if len(rec.prompts) != 0 || len(rec.continues) != 1 {
+		t.Fatalf("prompts=%v continues=%d", rec.prompts, len(rec.continues))
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > continueStream() rejects when there is no unfinished turn
+func TestTSHarnessAgentContinueStreamRejectsWithoutUnfinishedTurn(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	_, err = a.ContinueStream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session}}, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "no unfinished turn to continue") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > resumeFrom.continueFrom resumes a session that must continue before accepting a new prompt
+func TestTSHarnessAgentResumeFromContinueFromMustContinueBeforeNewPrompt(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&TextDeltaPart{ID: "t2", Delta: "after"}, tsHAStopStep(), tsHAFinish()}
+		},
+		continueScript: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&TextDeltaPart{ID: "t1", Delta: "continued"}, tsHAStopStep(), tsHAFinish()}
+		},
+	})
+	rec := tsHAWrapTurns(mock, nil)
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	resume := &ResumeSessionState{Type: "resume-session", HarnessID: "mock", SpecificationVersion: "harness-v1", Data: json.RawMessage(`{}`), ContinueFrom: tsHAContinueState(t)}
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SessionID: "s1", SandboxSession: testSandbox(), ResumeFrom: resume})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(ctx) }()
+	if _, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "new prompt too early", HarnessSession: session}); err == nil || !strings.Contains(err.Error(), "must be continued") {
+		t.Fatalf("early generate err = %v", err)
+	}
+	continued, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: session}, nil, nil)
+	if err != nil || continued.Text != "continued" {
+		t.Fatalf("continued = %v, %v", continued, err)
+	}
+	after, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "new prompt now", HarnessSession: session})
+	if err != nil || after.Text != "after" {
+		t.Fatalf("after = %v, %v", after, err)
+	}
+	if len(rec.continues) != 1 || !reflect.DeepEqual(rec.prompts, []string{"new prompt now"}) {
+		t.Fatalf("continues=%d prompts=%v", len(rec.continues), rec.prompts)
 	}
 }
