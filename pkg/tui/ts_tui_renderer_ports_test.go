@@ -409,3 +409,250 @@ func TestTSTerminalRendererAutoCollapse(t *testing.T) {
 		tsAbsent(t, last, "thinking")
 	})
 }
+
+// stepStream plays chunks and holds each chunk whose index has a gate until
+// the gate is closed; reached[i] is closed when the renderer asks for chunk i
+// (every earlier chunk was consumed).
+type stepStream struct {
+	chunks  []provider.StreamChunk
+	gates   map[int]chan struct{}
+	reached map[int]chan struct{}
+	i       int
+}
+
+func newStepStream(chunks []provider.StreamChunk, gateAt ...int) *stepStream {
+	s := &stepStream{chunks: chunks, gates: map[int]chan struct{}{}, reached: map[int]chan struct{}{}}
+	for i := range chunks {
+		s.reached[i] = make(chan struct{})
+	}
+	for _, g := range gateAt {
+		s.gates[g] = make(chan struct{})
+	}
+	return s
+}
+
+func (s *stepStream) Next() (*provider.StreamChunk, error) {
+	if s.i >= len(s.chunks) {
+		return nil, io.EOF
+	}
+	close(s.reached[s.i])
+	if g, ok := s.gates[s.i]; ok {
+		<-g
+	}
+	c := s.chunks[s.i]
+	s.i++
+	return &c, nil
+}
+func (s *stepStream) Err() error   { return nil }
+func (s *stepStream) Close() error { return nil }
+
+func waitUntil(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func waitClosed(t *testing.T, what string, ch chan struct{}) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for %s", what)
+	}
+}
+
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > only follows new output while already scrolled to the bottom
+func TestTSTerminalRendererOnlyFollowsNewOutputAtBottom(t *testing.T) {
+	out := &recordingWriter{}
+	useSync := false
+	frame := NewTerminalFrameBuffer(out, TerminalFrameBufferOptions{UseSynchronizedUpdates: &useSync})
+	input := newTestKeyInput()
+	r := NewTerminalRenderer(TerminalRendererOptions{Input: input, Output: out, FrameBuffer: frame, Columns: 40, Rows: 10})
+	// chunk 2 is the TS secondText, chunk 3 the thirdText
+	stream := newStepStream([]provider.StreamChunk{
+		{Type: provider.ChunkTypeTextStart, ID: "text-1"},
+		{Type: provider.ChunkTypeText, ID: "text-1", Text: "one\ntwo\nthree\nfour\nfive"},
+		{Type: provider.ChunkTypeText, ID: "text-1", Text: "\nsix\nseven"},
+		{Type: provider.ChunkTypeText, ID: "text-1", Text: "\neight"},
+		{Type: provider.ChunkTypeTextEnd, ID: "text-1"},
+		{Type: provider.ChunkTypeFinish},
+	}, 2, 3)
+	src := NewStreamRenderSourceFromTextStream(stream, nil, types.StepResult{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.RenderStream(context.Background(), AgentTUIStreamResult{Stream: src}, TerminalSessionOptions{Title: "Test", WaitForExit: false, WaitForExitSet: true})
+		done <- err
+	}()
+	frameHas := func(s string) func() bool {
+		return func() bool { return strings.Contains(stripANSI(frame.LastFrame()), s) }
+	}
+
+	waitUntil(t, "five", frameHas("five"))
+	input.Push(TerminalKey{Type: TerminalKeyUp})
+	waitUntil(t, "three after scrolling up", frameHas("three"))
+
+	close(stream.gates[2])
+	waitClosed(t, "second chunk consumed", stream.reached[3])
+	// reached[3] fires as soon as the pump asks for chunk 3, which can be
+	// before the renderer applied chunk 2: wait until the renderer's own
+	// section content has "seven" (TS secondChunkConsumed), then the paint
+	// of that chunk is done (the apply and the paint share one lock hold).
+	waitUntil(t, "second chunk consumed by the renderer", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		for _, s := range r.sections {
+			if strings.Contains(s.content, "seven") {
+				return true
+			}
+		}
+		return false
+	})
+	scrolled := stripANSI(frame.LastFrame())
+	tsContains(t, scrolled, "three", "five")
+	tsAbsent(t, scrolled, "seven")
+
+	input.Push(TerminalKey{Type: TerminalKeyDown})
+	input.Push(TerminalKey{Type: TerminalKeyDown})
+	input.Push(TerminalKey{Type: TerminalKeyDown})
+	waitUntil(t, "seven after scrolling down", frameHas("seven"))
+
+	close(stream.gates[3])
+	if err := <-done; err != nil {
+		t.Fatalf("RenderStream: %v", err)
+	}
+	bottom := stripANSI(frame.LastFrame())
+	tsContains(t, bottom, "eight")
+	tsAbsent(t, bottom, "three")
+}
+
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > shows tool execution and tool-result processing statuses before streaming
+func TestTSTerminalRendererToolStatusesBeforeStreaming(t *testing.T) {
+	out := &lockedWriter{}
+	useSync := false
+	r := NewTerminalRenderer(TerminalRendererOptions{
+		Input: strings.NewReader(""), Output: out, Columns: 40, Rows: 10,
+		FrameBuffer: NewTerminalFrameBuffer(out, TerminalFrameBufferOptions{UseSynchronizedUpdates: &useSync}),
+	})
+	// 0 start, 1 tool call, [gate toolFinished] 2 tool result, 3 start-step,
+	// [gate nextTextStarted] 4.. text
+	stream := newStepStream([]provider.StreamChunk{
+		{Type: provider.ChunkTypeStart},
+		tsWeatherCall(),
+		tsWeatherResult(),
+		{Type: provider.ChunkTypeStartStep},
+		{Type: provider.ChunkTypeTextStart, ID: "text-1"},
+		{Type: provider.ChunkTypeText, ID: "text-1", Text: "hello"},
+		{Type: provider.ChunkTypeTextEnd, ID: "text-1"},
+		{Type: provider.ChunkTypeFinish},
+	}, 2, 4)
+	src := NewStreamRenderSourceFromTextStream(stream, nil, types.StepResult{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.RenderStream(context.Background(), AgentTUIStreamResult{Stream: src}, TerminalSessionOptions{Title: "Test", WaitForExit: false, WaitForExitSet: true})
+		done <- err
+	}()
+	// output written since a mark, like TS output.chunks.slice(index)
+	since := func(mark int) string { return stripANSI(out.String()[mark:]) }
+
+	waitUntil(t, "Executing tools...", func() bool { return strings.Contains(since(0), "Executing tools...") })
+	tsAbsent(t, since(0), "Streaming...")
+
+	mark := len(out.String())
+	close(stream.gates[2])
+	waitUntil(t, "Processing tool results...", func() bool { return strings.Contains(since(mark), "Processing tool results...") })
+
+	waitClosed(t, "next step started", stream.reached[4])
+	mark = len(out.String())
+	close(stream.gates[4])
+	if err := <-done; err != nil {
+		t.Fatalf("RenderStream: %v", err)
+	}
+	tsContains(t, since(mark), "Streaming...")
+}
+
+func TestTSTerminalRendererApprovalPrompt(t *testing.T) {
+	request := AgentTUIToolApprovalRequest{ApprovalID: "approval-1", ToolCallID: "call-1", ToolName: "shell", Input: map[string]interface{}{"command": "date"}}
+	// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > reads tool approval decisions from the status prompt
+	t.Run("reads tool approval decisions from the status prompt", func(t *testing.T) {
+		tt := portcarrytuiNew(nil, 40, 10, "")
+		var before string
+		tt.renderer.input = &portcarrytuiKeys{keys: []string{"y"}, before: func(i int) {
+			if i == 0 {
+				before = stripANSI(tt.out.String())
+			}
+		}}
+		got, err := tt.renderer.ReadToolApproval(context.Background(), request, TerminalSessionOptions{Title: "Test"})
+		if err != nil || got != (AgentTUIToolApprovalResponse{Approved: true}) {
+			t.Fatalf("got %+v, %v", got, err)
+		}
+		tsContains(t, before, "Approve tool shell? y/n")
+		tsContains(t, stripANSI(tt.out.String()), "Approved")
+	})
+	// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > denies tool approval decisions from the status prompt
+	t.Run("denies tool approval decisions from the status prompt", func(t *testing.T) {
+		tt := portcarrytuiNew(&portcarrytuiKeys{keys: []string{"n"}}, 40, 10, "")
+		got, err := tt.renderer.ReadToolApproval(context.Background(), request, TerminalSessionOptions{Title: "Test"})
+		if err != nil || got != (AgentTUIToolApprovalResponse{Approved: false, Reason: "Denied by user."}) {
+			t.Fatalf("got %+v, %v", got, err)
+		}
+		tsContains(t, stripANSI(tt.out.String()), "Denied")
+	})
+}
+
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > keeps the terminal session open between turns
+// Not made: the TS rawModes assertion (setRawMode called once with true)
+// needs a TTY input; this input is a plain reader.
+func TestTSTerminalRendererKeepsSessionOpenBetweenTurns(t *testing.T) {
+	out, r := newTSRenderer("next\r", nil)
+	opts := TerminalSessionOptions{Title: "Test", ContinueSession: true}
+	tsRenderTSStream(t, r, tsStatsStream([]string{"hello"}, nil, nil, nil, nil), opts)
+	tsContains(t, out.String(), "Done · Enter another prompt")
+	prompt, ok, err := r.ReadPrompt(context.Background(), TerminalSessionOptions{Title: "Test"})
+	if err != nil || !ok || prompt != "next" {
+		t.Fatalf("ReadPrompt = %q, %v, %v", prompt, ok, err)
+	}
+	tsContains(t, stripANSI(out.String()), "│ > next█")
+}
+
+func TestTSTerminalRendererFullRepaint(t *testing.T) {
+	// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > fully repaints unchanged lines on resize
+	t.Run("fully repaints unchanged lines on resize", func(t *testing.T) {
+		tt := portcarrytuiNew(nil, 40, 10, "")
+		tt.renderer.input = &portcarrytuiKeys{keys: []string{"\r"}, before: func(i int) {
+			if i != 0 {
+				return
+			}
+			tt.renderer.mu.Lock()
+			tt.renderer.handleResizeLocked() // the output's resize event
+			tt.renderer.mu.Unlock()
+			last := tt.out.Last()
+			tsContains(t, last, "\x1b[H\x1b[2J")
+			tsContains(t, stripANSI(last), "┌ Test ")
+		}}
+		prompt, ok, err := tt.renderer.ReadPrompt(context.Background(), TerminalSessionOptions{Title: "Test"})
+		if err != nil || !ok || prompt != "" {
+			t.Fatalf("ReadPrompt = %q, %v, %v", prompt, ok, err)
+		}
+	})
+	// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > fully repaints unchanged lines when Ctrl+L is pressed
+	t.Run("fully repaints unchanged lines when Ctrl+L is pressed", func(t *testing.T) {
+		tt := portcarrytuiNew(nil, 40, 10, "")
+		tt.renderer.input = &portcarrytuiKeys{keys: []string{"\u000c", "\r"}, before: func(i int) {
+			if i != 1 { // read 1 is after the Ctrl+L was handled
+				return
+			}
+			last := tt.out.Last()
+			tsContains(t, last, "\x1b[H\x1b[2J")
+			tsContains(t, stripANSI(last), "┌ Test ")
+		}}
+		prompt, ok, err := tt.renderer.ReadPrompt(context.Background(), TerminalSessionOptions{Title: "Test"})
+		if err != nil || !ok || prompt != "" {
+			t.Fatalf("ReadPrompt = %q, %v, %v", prompt, ok, err)
+		}
+	})
+}

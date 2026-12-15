@@ -550,6 +550,8 @@ func TestTerminalRendererDoesNotRenderEmptyReasoningParts(t *testing.T) {
 	}
 }
 
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > interrupts streaming immediately while waiting for the next chunk
+// Ctrl+C while the stream waits: RenderStream returns the Interrupted error and the frame shows Interrupted (the TS assertions).
 func TestTerminalRendererInterruptsStreamingWhileWaitingForNextChunk(t *testing.T) {
 	out := &recordingWriter{}
 	useSync := false

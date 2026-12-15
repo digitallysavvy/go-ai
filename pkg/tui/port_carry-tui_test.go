@@ -120,6 +120,7 @@ func TestPortcarrytuiApprovalInputWithoutMarkdown(t *testing.T) {
 func TestPortcarrytuiApprovalMarkerSurvivesLongTitle(t *testing.T) {
 	for name, tc := range map[string]struct{ title, want string }{
 		"long": {"Run a shell command in the workspace", "╭ Tool · Run a shel…  approve? y/n ╮"},
+		// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > keeps the approval marker visible when the tool title has wide characters
 		"wide": {"シェルコマンドを実行する", "╭ Tool · シェルコマ…  approve? y/n ╮"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -281,6 +282,7 @@ func TestPortcarrytuiApprovalStaysInViewOnResize(t *testing.T) {
 
 // TS 25972d7857 "approves a tool input that is taller than the viewport only
 // after its end was shown".
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > approves a tool input that is taller than the viewport only after its end was shown
 func TestPortcarrytuiTallInputApprovedOnlyAfterEndShown(t *testing.T) {
 	steps := make([]string, 12)
 	for i := range steps {
@@ -318,6 +320,10 @@ func TestPortcarrytuiTallInputApprovedOnlyAfterEndShown(t *testing.T) {
 	if !strings.Contains(s1, `"step 6"`) || !strings.Contains(s1, "Scroll to the end to approve") {
 		t.Fatalf("after one line down:\n%s", s1)
 	}
+	r100carryaCompare(t, "approves a tool input that is taller than the viewport only after its end was shown", 0, s0)
+	if !strings.Contains(s2, `"step 6"`) || strings.Contains(s2, `"step 12"`) {
+		t.Fatalf("after the second y the screen must still show step 6 and not step 12:\n%s", s2)
+	}
 	if !strings.Contains(s2, "Scroll to the end to approve") {
 		t.Fatalf("y approved before the end was shown:\n%s", s2)
 	}
@@ -327,6 +333,7 @@ func TestPortcarrytuiTallInputApprovedOnlyAfterEndShown(t *testing.T) {
 }
 
 // TS "denies a tool input that is taller than the viewport without scrolling".
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > denies a tool input that is taller than the viewport without scrolling
 func TestPortcarrytuiTallInputDeniedWithoutScrolling(t *testing.T) {
 	steps := make([]string, 12)
 	for i := range steps {
