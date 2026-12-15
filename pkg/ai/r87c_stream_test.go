@@ -1143,21 +1143,25 @@ func r87cstreamBodyModel() *testutil.MockLanguageModel {
 // stream-text.test.ts 8078 / 8109: result.request > should accept deprecated
 // experimental_include as an alias for include; should prefer include over
 // deprecated experimental_include.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should accept deprecated experimental_include as an alias for include
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should prefer include over deprecated experimental_include
 func TestR87cstreamRequestExperimentalInclude(t *testing.T) {
-	r := r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input", ExperimentalInclude: &IncludeOptions{RequestBody: true}})
-	r75streamAssertJSON(t, "8078 request", r.Request(), `{"body":"test body"}`)
-	if r.Request().Messages != nil {
-		t.Fatalf("8078 messages = %v", r.Request().Messages)
-	}
-	r = r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input", Include: &IncludeOptions{RequestBody: false}, ExperimentalInclude: &IncludeOptions{RequestBody: true}})
-	if req := r.Request(); req.Body != nil || req.Messages != nil {
-		t.Fatalf("8109 request = %+v", req)
-	}
-	if req := r.Request(); !reflect.DeepEqual(req, types.StepRequest{}) {
-		t.Fatalf("8109 request = %#v, want empty request metadata", req)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should accept deprecated experimental_include as an alias for include
+	t.Run("should accept deprecated experimental_include as an alias for include", func(t *testing.T) {
+		r := r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input", ExperimentalInclude: &IncludeOptions{RequestBody: true}})
+		r75streamAssertJSON(t, "8078 request", r.Request(), `{"body":"test body"}`)
+		if r.Request().Messages != nil {
+			t.Fatalf("8078 messages = %v", r.Request().Messages)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should prefer include over deprecated experimental_include
+	t.Run("should prefer include over deprecated experimental_include", func(t *testing.T) {
+		r := r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input", Include: &IncludeOptions{RequestBody: false}, ExperimentalInclude: &IncludeOptions{RequestBody: true}})
+		if req := r.Request(); req.Body != nil || req.Messages != nil {
+			t.Fatalf("8109 request = %+v", req)
+		}
+		if req := r.Request(); !reflect.DeepEqual(req, types.StepRequest{}) {
+			t.Fatalf("8109 request = %#v, want empty request metadata", req)
+		}
+	})
 }
 
 // stream-text.test.ts 8175: result.request > should resolve with messages
@@ -1619,22 +1623,26 @@ func TestR87cstreamOnFinishDoesNotSwallowError(t *testing.T) {
 // stream-text.test.ts 13972 / 14006: result.responseMessages > should
 // contain assistant response message when there are no tool calls; and
 // tool message when there are tool calls with results.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.responseMessages > should contain assistant response message when there are no tool calls
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.responseMessages > should contain assistant response message and tool message when there are tool calls with results
 func TestR87cstreamResponseMessagesTextAndTools(t *testing.T) {
 	text := []provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "1"}, {Type: provider.ChunkTypeText, ID: "1", Text: "Hello, "}, {Type: provider.ChunkTypeText, ID: "1", Text: "world!"}, {Type: provider.ChunkTypeTextEnd, ID: "1"}}
-	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, append(append([]provider.StreamChunk(nil), text...), r87cstreamFinish(types.FinishReasonStop, "stop"))), Prompt: "test-input"})
-	r87cstreamAssert(t, "13972", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.responseMessages > should contain assistant response message when there are no tool calls
+	t.Run("should contain assistant response message when there are no tool calls", func(t *testing.T) {
+		r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, append(append([]provider.StreamChunk(nil), text...), r87cstreamFinish(types.FinishReasonStop, "stop"))), Prompt: "test-input"})
+		r87cstreamAssert(t, "13972", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
 
-	withTool := append(append([]provider.StreamChunk(nil), text...),
-		provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "value" }`}},
-		r87cstreamFinish(types.FinishReasonStop, "stop"))
-	tool := r71streamTool1(false, nil, nil)
-	tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
-		return "result1", nil
-	}
-	r = r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, withTool), Tools: []types.Tool{tool}, Prompt: "test-input"})
-	r87cstreamAssert(t, "14006", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"Hello, world!","type":"text"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}]`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.responseMessages > should contain assistant response message and tool message when there are tool calls with results
+	t.Run("should contain assistant response message and tool message when there are tool calls with results", func(t *testing.T) {
+		withTool := append(append([]provider.StreamChunk(nil), text...),
+			provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "value" }`}},
+			r87cstreamFinish(types.FinishReasonStop, "stop"))
+		tool := r71streamTool1(false, nil, nil)
+		tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return "result1", nil
+		}
+		r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, withTool), Tools: []types.Tool{tool}, Prompt: "test-input"})
+		r87cstreamAssert(t, "14006", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"Hello, world!","type":"text"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}]`)
+	})
 }
 
 // r87cstreamTestUsage2 is TS testUsage2 (cache 0, reasoning 10).
