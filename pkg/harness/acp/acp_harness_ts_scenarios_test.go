@@ -1,0 +1,588 @@
+package acp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/bridgeauthkeys"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+)
+
+// Scripted fake-bridge scenario shared by the cold-restore, pending
+// continuation and HarnessAgent-level cases of acp-harness.test.ts. TS builds
+// one mock SandboxChannel per bridge connection (harnessUtilsMocks.channels[n])
+// and drives it with channel.emit(...); Go drives one in-process bridgetest
+// server: `script` is called for every `start` frame (n is the 1-based start
+// index, the analogue of the channel index) and emits the bridge events, and
+// every inbound frame the host sends is recorded in order.
+type tsScenario struct {
+	t   *testing.T
+	srv *bridgetest.Server
+	sb  *tsScenarioSandbox
+
+	mu          sync.Mutex
+	starts      []map[string]any
+	toolResults []map[string]any
+	approvals   []map[string]any
+	frames      []string
+}
+
+// tsScenarioSandbox is the shared fake sandbox that also remembers every
+// spawned (fake) bridge process, so a test can count the processes the host
+// terminated (TS `kills`).
+type tsScenarioSandbox struct {
+	*fakeSandbox
+	pmu    sync.Mutex
+	procs  []*bridgetest.Process
+	nwrite int // WriteTextFile calls (TS `writes.length`)
+}
+
+func (s *tsScenarioSandbox) WriteTextFile(ctx context.Context, opts providerutils.SandboxWriteTextFileOptions) error {
+	s.pmu.Lock()
+	s.nwrite++
+	s.pmu.Unlock()
+	return s.fakeSandbox.WriteTextFile(ctx, opts)
+}
+
+func (s *tsScenarioSandbox) writes() int {
+	s.pmu.Lock()
+	defer s.pmu.Unlock()
+	return s.nwrite
+}
+
+func (s *tsScenarioSandbox) Spawn(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxProcess, error) {
+	p, err := s.fakeSandbox.Spawn(ctx, opts)
+	if pr, ok := p.(*bridgetest.Process); ok {
+		s.pmu.Lock()
+		s.procs = append(s.procs, pr)
+		s.pmu.Unlock()
+	}
+	return p, err
+}
+
+// Restricted returns the wrapper itself: the host spawns the bridge through
+// the restricted view, which must be the recording one.
+func (s *tsScenarioSandbox) Restricted() providerutils.SandboxSession { return s }
+
+func (s *tsScenarioSandbox) killed() int {
+	s.pmu.Lock()
+	defer s.pmu.Unlock()
+	n := 0
+	for _, p := range s.procs {
+		if p.Killed() {
+			n++
+		}
+	}
+	return n
+}
+
+func tsFinishFrame(raw string) map[string]any {
+	return map[string]any{"type": "finish", "finishReason": map[string]any{"unified": "stop", "raw": raw},
+		"totalUsage": map[string]any{"inputTokens": map[string]any{}, "outputTokens": map[string]any{}}}
+}
+
+func tsUnknownUsage() map[string]any {
+	return map[string]any{"inputTokens": map[string]any{}, "outputTokens": map[string]any{}}
+}
+
+func newTSScenario(t *testing.T, script func(n int, turn *bridgetest.Turn, start map[string]any)) *tsScenario {
+	t.Helper()
+	sc := &tsScenario{t: t}
+	sc.srv = bridgetest.NewServer(bridgetest.Options{
+		PublicKey: bridgeauthkeys.Testing().PublicKey,
+		OnStart: func(turn *bridgetest.Turn, start map[string]any) {
+			sc.mu.Lock()
+			sc.starts = append(sc.starts, start)
+			n := len(sc.starts)
+			sc.mu.Unlock()
+			if script != nil {
+				script(n, turn, start)
+			}
+		},
+		OnFrame:        func(ft string) { sc.mu.Lock(); sc.frames = append(sc.frames, ft); sc.mu.Unlock() },
+		OnToolResult:   func(f map[string]any) { sc.mu.Lock(); sc.toolResults = append(sc.toolResults, f); sc.mu.Unlock() },
+		OnToolApproval: func(f map[string]any) { sc.mu.Lock(); sc.approvals = append(sc.approvals, f); sc.mu.Unlock() },
+	})
+	t.Cleanup(sc.srv.Close)
+	sc.sb = &tsScenarioSandbox{fakeSandbox: newFakeSandbox(sc.srv)}
+	return sc
+}
+
+func (sc *tsScenario) startFrames() []map[string]any {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	return append([]map[string]any(nil), sc.starts...)
+}
+
+func (sc *tsScenario) frameTypes() []string {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	return append([]string(nil), sc.frames...)
+}
+
+// waitFor polls cond for up to five seconds (TS vi.waitFor).
+func (sc *tsScenario) waitFor(what string, cond func() bool) {
+	sc.t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if cond() {
+			return
+		}
+	}
+	sc.t.Fatalf("timed out waiting for %s", what)
+}
+
+func (sc *tsScenario) waitStarts(n int) {
+	sc.t.Helper()
+	sc.waitFor("start frames", func() bool { return len(sc.startFrames()) >= n })
+}
+
+func (sc *tsScenario) waitToolResults(n int) []map[string]any {
+	sc.t.Helper()
+	sc.waitFor("tool-result frames", func() bool { sc.mu.Lock(); defer sc.mu.Unlock(); return len(sc.toolResults) >= n })
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	return append([]map[string]any(nil), sc.toolResults...)
+}
+
+func (sc *tsScenario) env(i int) map[string]string {
+	sc.sb.mu.Lock()
+	defer sc.sb.mu.Unlock()
+	if i >= len(sc.sb.spawnEnvs) {
+		sc.t.Fatalf("spawn %d: only %d spawns", i, len(sc.sb.spawnEnvs))
+	}
+	return sc.sb.spawnEnvs[i]
+}
+
+func (sc *tsScenario) spawnCount() int {
+	sc.sb.mu.Lock()
+	defer sc.sb.mu.Unlock()
+	return len(sc.sb.spawnEnvs)
+}
+
+func tsJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func tsAwait(t *testing.T, c harness.PromptControl) {
+	t.Helper()
+	select {
+	case <-c.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("turn did not settle")
+	}
+	if c.Err() != nil {
+		t.Fatalf("turn error: %v", c.Err())
+	}
+}
+
+// coldRestoreScript is the bridge side of a cold restore: the first start
+// establishes the native session, a later start (the restore, prompt-free)
+// answers with the restoration event (TS emitColdRestoration).
+func coldRestoreScript(n int, turn *bridgetest.Turn, start map[string]any) {
+	if n == 1 {
+		turn.Emit(map[string]any{"type": "bridge-thread", "threadId": "acp-session-1"})
+		turn.Emit(tsFinishFrame("end_turn"))
+		return
+	}
+	if rm, _ := start["recoveryMode"].(map[string]any); rm != nil && rm["type"] == "cold-restore" {
+		turn.Emit(map[string]any{"type": "bridge-thread", "threadId": "acp-session-1"})
+		turn.Emit(map[string]any{"type": "raw", "rawValue": map[string]any{"type": "acp-session-restored", "method": "resume"}})
+		turn.Emit(tsFinishFrame("acp-session-restored"))
+		return
+	}
+	turn.Emit(tsFinishFrame("end_turn"))
+}
+
+const tsCase = "packages/harness-acp/src/acp-harness.test.ts :: createACP > "
+
+// TestTSACPHarnessScenarios drives the acp-harness.test.ts scenarios that need
+// a scripted bridge (cold restore, pending continuations, HarnessAgent-level
+// runs) from one table: each row is one TS case, run against its own scenario.
+func TestTSACPHarnessScenarios(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > materializes install-command skills relative to the private agent home
+		{"install-command skills relative to the private agent home", tsScenarioInstallCommandSkills},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > persists prompt-free cold state and restores with fresh Gateway credentials before the next turn
+		{"prompt-free cold state restores with fresh Gateway credentials", tsScenarioColdStateFreshGatewayCredentials},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > propagates an unsupported cold restore error and terminates the replacement bridge
+		{"unsupported cold restore error terminates the replacement bridge", tsScenarioUnsupportedColdRestore},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses new placeholders after a brokered cold restore changes credential names
+		{"new placeholders after a brokered cold restore", tsScenarioNewPlaceholdersAfterColdRestore},
+	} {
+		t.Run(row.name, row.run)
+	}
+}
+
+// Go idiom: the fake sandbox's $HOME is /home/vercel-sandbox (TS: /home/agent),
+// so the expected path is the TS path with that home.
+func tsScenarioInstallCommandSkills(t *testing.T) {
+	sc := newTSScenario(t, func(_ int, turn *bridgetest.Turn, _ map[string]any) { turn.Emit(tsFinishFrame("end_turn")) })
+	h, err := CreateACP(testSettings(func(s *Settings) {
+		s.HarnessID = "cursor-skills-acp"
+		s.Source = Source{Type: SourceInstallCommand, Command: "curl https://cursor.com/install -fsS | bash"}
+		s.Executable = "agent"
+		s.Args = []string{"--disable-auto-update", "acp"}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: sc.sb, SessionWorkDir: "/workspace/user-project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.DoDestroy(context.Background()) }()
+	ctl, err := sess.DoPromptTurn(context.Background(), harness.PromptTurnOptions{
+		TurnSettings: harness.TurnSettings{Skills: []harness.Skill{{Name: "release-notes", Description: "Prepare release notes.", Content: "Use active voice."}}, Tools: []harness.ToolSpec{}},
+		Prompt:       harness.TextPrompt("Draft release notes."), Emit: func(harness.StreamPart) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsAwait(t, ctl)
+	path := "/home/vercel-sandbox/.ai-sdk-harness/.harness-bootstrap/cursor-skills-acp/home/.agents/skills/release-notes/SKILL.md"
+	want := "---\nname: release-notes\ndescription: Prepare release notes.\n---\n\nUse active voice."
+	sc.sb.mu.Lock()
+	got, ok := sc.sb.files[path]
+	sc.sb.mu.Unlock()
+	if !ok || got != want {
+		t.Fatalf("SKILL.md at %s = %q (present %v), want %q", path, got, ok, want)
+	}
+}
+
+func tsScenarioUnsupportedColdRestore(t *testing.T) {
+	const message = "Cold ACP session restoration requires the agent to advertise sessionCapabilities.resume or loadSession; a fresh unrelated ACP session will not be created."
+	sc := newTSScenario(t, func(n int, turn *bridgetest.Turn, _ map[string]any) {
+		if n == 1 {
+			turn.Emit(map[string]any{"type": "bridge-thread", "threadId": "acp-session-1"})
+			turn.Emit(tsFinishFrame("end_turn"))
+			return
+		}
+		turn.Emit(map[string]any{"type": "error", "error": map[string]any{"name": "AI_HarnessBridgeCapabilityUnsupportedError", "message": message}})
+	})
+	h, err := CreateACP(testSettings(func(s *Settings) { s.HarnessID = "unsupported-cold-acp" }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	first, err := h.DoStart(ctx, harness.StartOptions{SessionID: "session-1", SandboxSession: sc.sb, SessionWorkDir: "/workspace/user-project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl, err := first.DoPromptTurn(ctx, harness.PromptTurnOptions{Prompt: harness.TextPrompt("Establish a native session."), Emit: func(harness.StreamPart) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsAwait(t, ctl)
+	resumeFrom, err := first.DoStop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	framesBefore := len(sc.frameTypes())
+
+	_, err = h.DoStart(ctx, harness.StartOptions{SessionID: "session-1", SandboxSession: sc.sb, SessionWorkDir: "/workspace/user-project", ResumeFrom: resumeFrom})
+	var unsupported *harness.CapabilityUnsupportedError
+	if !errors.As(err, &unsupported) {
+		t.Fatalf("DoStart error = %v, want *CapabilityUnsupportedError", err)
+	}
+	// The replacement bridge received the cold-restore start, then destroy.
+	sc.waitFor("destroy frame", func() bool {
+		f := sc.frameTypes()
+		return len(f) >= framesBefore+2 && f[len(f)-1] == "destroy"
+	})
+	f := sc.frameTypes()[framesBefore:]
+	if len(f) != 2 || f[0] != "start" || f[1] != "destroy" {
+		t.Fatalf("replacement bridge frames = %v, want [start destroy]", f)
+	}
+	starts := sc.startFrames()
+	if !reflect.DeepEqual(starts[1]["recoveryMode"], map[string]any{"type": "cold-restore", "acpSessionId": "acp-session-1"}) {
+		t.Fatalf("recoveryMode = %v", starts[1]["recoveryMode"])
+	}
+	if k := sc.sb.killed(); k != 2 {
+		t.Fatalf("killed bridge processes = %d, want 2", k)
+	}
+}
+
+func tsScenarioNewPlaceholdersAfterColdRestore(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "old-github-secret")
+	t.Setenv("GITLAB_TOKEN", "")
+	sc := newTSScenario(t, coldRestoreScript)
+	h, err := CreateACP(testSettings(func(s *Settings) {
+		s.HarnessID = "changing-credentials-acp"
+		s.ForwardEnv = []string{}
+		s.CredentialEnv = []string{"GITHUB_TOKEN", "GITLAB_TOKEN"}
+		s.PermissionModeMapping = tsACPCodexMapping()
+		s.CredentialBrokering = func(env, sandboxEnv, _ map[string]string) []harness.RequestTransformation {
+			var out []harness.RequestTransformation
+			for _, name := range []string{"GITHUB_TOKEN", "GITLAB_TOKEN"} {
+				if env[name] == "" || sandboxEnv[name] == "" {
+					continue
+				}
+				out = append(out, bearerTransformation("tokens.example", "", sandboxEnv[name], env[name]))
+			}
+			return out
+		}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	first, err := h.DoStart(ctx, harness.StartOptions{SessionID: "session-1", SandboxSession: sc.sb, SessionWorkDir: "/workspace/user-project", PermissionMode: harness.PermissionModeAllowEdits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstPlaceholder := sc.env(0)["GITHUB_TOKEN"]
+	if !placeholderRE.MatchString(firstPlaceholder) {
+		t.Fatalf("first placeholder = %q", firstPlaceholder)
+	}
+	ctl, err := first.DoPromptTurn(ctx, harness.PromptTurnOptions{Prompt: harness.TextPrompt("Remember this."), Emit: func(harness.StreamPart) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsAwait(t, ctl)
+	resumeFrom, err := first.DoStop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data struct {
+		SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment"`
+	}
+	if err := json.Unmarshal(resumeFrom.Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(data.SandboxCredentialEnvironment, map[string]string{"GITHUB_TOKEN": firstPlaceholder}) {
+		t.Fatalf("sandboxCredentialEnvironment = %v", data.SandboxCredentialEnvironment)
+	}
+
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("GITLAB_TOKEN", "new-gitlab-secret")
+	resumed, err := h.DoStart(ctx, harness.StartOptions{SessionID: "session-1", SandboxSession: sc.sb, SessionWorkDir: "/workspace/user-project", ResumeFrom: resumeFrom, PermissionMode: harness.PermissionModeAllowEdits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resumed.DoDestroy(ctx) }()
+	env := sc.env(1)
+	newPlaceholder := env["GITLAB_TOKEN"]
+	if !placeholderRE.MatchString(newPlaceholder) {
+		t.Fatalf("new placeholder = %q", newPlaceholder)
+	}
+	if v, has := env["GITHUB_TOKEN"]; has && v != "" {
+		t.Fatalf("GITHUB_TOKEN in the replacement bridge env = %q, want absent", v)
+	}
+	if strings.Contains(tsJSON(t, env), "new-gitlab-secret") {
+		t.Fatal("the replacement bridge env contains the real secret")
+	}
+	sc.sb.addReqTransMu.Lock()
+	calls := append([][]harness.RequestTransformation(nil), sc.sb.addReqTrans...)
+	sc.sb.addReqTransMu.Unlock()
+	if len(calls) < 2 || !reflect.DeepEqual(calls[1], []harness.RequestTransformation{bearerTransformation("tokens.example", "", newPlaceholder, "new-gitlab-secret")}) {
+		t.Fatalf("addRequestTransformations calls = %+v, want the 2nd to be the new placeholder rule", calls)
+	}
+	next, err := resumed.DoStop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nextData struct {
+		SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment"`
+	}
+	if err := json.Unmarshal(next.Data, &nextData); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(nextData.SandboxCredentialEnvironment, map[string]string{"GITLAB_TOKEN": newPlaceholder}) {
+		t.Fatalf("sandboxCredentialEnvironment after restore = %v", nextData.SandboxCredentialEnvironment)
+	}
+}
+
+// Go idiom: client-app version is the package Version (the TS test pins
+// 0.0.0-test); $HOME of the fake sandbox is /home/vercel-sandbox (TS /home/agent).
+func tsScenarioColdStateFreshGatewayCredentials(t *testing.T) {
+	t.Setenv("AI_GATEWAY_API_KEY", "gateway-key-before-stop")
+	t.Setenv("AI_GATEWAY_BASE_URL", "https://gateway.example/custom")
+	sc := newTSScenario(t, func(n int, turn *bridgetest.Turn, start map[string]any) {
+		if n == 3 {
+			turn.Emit(map[string]any{"type": "text-start", "id": "answer"})
+			turn.Emit(map[string]any{"type": "text-delta", "id": "answer", "delta": "cedar-lantern"})
+			turn.Emit(map[string]any{"type": "text-end", "id": "answer"})
+			turn.Emit(tsFinishFrame("end_turn"))
+			return
+		}
+		coldRestoreScript(n, turn, start)
+	})
+	var prepared int
+	var pmu sync.Mutex
+	h, err := CreateACP(testSettings(func(s *Settings) {
+		s.HarnessID = "cold-gateway-acp"
+		s.PrepareSandbox = func(context.Context, PrepareSandboxOptions) error { pmu.Lock(); prepared++; pmu.Unlock(); return nil }
+		s.Auth = harness.Authentication{Mode: harness.AuthModeAIGateway}
+		s.ForwardEnv = []string{}
+		s.SessionMeta = map[string]any{"profile": "restored"}
+		s.PermissionModeMapping = tsACPCodexMapping()
+		s.ProviderAuthentication = &ProviderAuthentication{GatewayEnv: map[string]any{}}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	skills := []harness.Skill{{Name: "cold-context", Description: "Preserve cold context.", Content: "Use the restored context."}}
+	firstSession, err := h.DoStart(ctx, harness.StartOptions{SessionID: "session-1", SandboxSession: sc.sb, SessionWorkDir: "/workspace/user-project", PermissionMode: harness.PermissionModeAllowEdits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl, err := firstSession.DoPromptTurn(ctx, harness.PromptTurnOptions{
+		TurnSettings: harness.TurnSettings{Skills: skills, Instructions: "Retain facts across native session restoration.",
+			Tools: []harness.ToolSpec{{Name: "firstTool", Description: "The first-turn tool.", InputSchema: map[string]any{"type": "object", "properties": map[string]any{"value": map[string]any{"type": "string"}}}}}},
+		Prompt: harness.TextPrompt("Remember the private phrase cedar-lantern."), Emit: func(harness.StreamPart) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsAwait(t, ctl)
+
+	stopped, err := firstSession.DoStop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serializedStopped := tsJSON(t, stopped)
+	var sdata map[string]any
+	if err := json.Unmarshal(stopped.Data, &sdata); err != nil {
+		t.Fatal(err)
+	}
+	cold, _ := sdata["coldSession"].(map[string]any)
+	tools, _ := cold["tools"].([]any)
+	if sdata["acpSessionId"] != "acp-session-1" || cold["version"] != float64(1) || cold["permissionMode"] != "allow-edits" ||
+		len(tools) != 1 || tools[0].(map[string]any)["name"] != "firstTool" || sdata["initialGuidanceApplied"] != true ||
+		sdata["skillsDirectory"] != "/home/vercel-sandbox/.agents/skills" {
+		t.Fatalf("stopped data = %v", sdata)
+	}
+	for _, absent := range []string{"bridge", "turnStartConfig"} {
+		if _, has := sdata[absent]; has {
+			t.Fatalf("stopped data has %q", absent)
+		}
+	}
+	for _, secret := range []string{"Remember the private phrase cedar-lantern.", "gateway-key-before-stop", "clientApp"} {
+		if strings.Contains(serializedStopped, secret) {
+			t.Fatalf("stopped state contains %q: %s", secret, serializedStopped)
+		}
+	}
+	if f := sc.frameTypes(); f[len(f)-1] != "stop" {
+		t.Fatalf("last frame sent = %q, want stop", f[len(f)-1])
+	}
+	writeCount := sc.sb.writes()
+
+	t.Setenv("AI_GATEWAY_API_KEY", "gateway-key-after-stop")
+	type started struct {
+		sess harness.Session
+		err  error
+	}
+	done := make(chan started, 1)
+	go func() {
+		s, err := h.DoStart(ctx, harness.StartOptions{SessionID: "session-1", SandboxSession: sc.sb, SessionWorkDir: "/workspace/user-project", ResumeFrom: stopped, PermissionMode: harness.PermissionModeAllowEdits})
+		done <- started{s, err}
+	}()
+	var resumed started
+	select {
+	case resumed = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("cold restore did not finish")
+	}
+	if resumed.err != nil {
+		t.Fatal(resumed.err)
+	}
+	defer func() { _ = resumed.sess.DoDestroy(ctx) }()
+	pmu.Lock()
+	if prepared != 2 {
+		t.Fatalf("PrepareSandbox calls = %d, want 2", prepared)
+	}
+	pmu.Unlock()
+	restore := sc.startFrames()[1]
+	serializedRestore := tsJSON(t, restore)
+	rtools, _ := restore["tools"].([]any)
+	tsc, _ := restore["turnStartConfig"].(map[string]any)
+	if restore["type"] != "start" || len(restore["prompt"].([]any)) != 0 || restore["permissionMode"] != "allow-edits" ||
+		len(rtools) != 1 || rtools[0].(map[string]any)["name"] != "firstTool" ||
+		tsc == nil || len(tsc["prompt"].([]any)) != 0 ||
+		!reflect.DeepEqual(restore["recoveryMode"], map[string]any{"type": "cold-restore", "acpSessionId": "acp-session-1"}) {
+		t.Fatalf("restore frame = %s", serializedRestore)
+	}
+	for _, secret := range []string{"gateway-key-before-stop", "clientApp", "gateway-key-after-stop"} {
+		if strings.Contains(serializedRestore, secret) {
+			t.Fatalf("restore frame contains %q", secret)
+		}
+	}
+	if _, has := restore["sessionMeta"]; has {
+		t.Fatal("restore frame has sessionMeta")
+	}
+	env := sc.env(1)
+	var bridgeConfig map[string]any
+	if err := json.Unmarshal([]byte(env[BridgeConfigurationEnv]), &bridgeConfig); err != nil {
+		t.Fatal(err)
+	}
+	pa, _ := bridgeConfig["providerAuthentication"].(map[string]any)
+	meta, _ := bridgeConfig["sessionMeta"].(map[string]any)
+	if pa["type"] != "ai-gateway" || !reflect.DeepEqual(pa["env"], map[string]any{}) || meta["profile"] != "restored" {
+		t.Fatalf("bridge configuration = %v", bridgeConfig)
+	}
+	if env["AI_SDK_ACP_GATEWAY_API_KEY"] != "gateway-key-after-stop" || env["AI_SDK_ACP_GATEWAY_BASE_URL"] != "https://gateway.example/custom" ||
+		env["AI_SDK_ACP_CLIENT_APP_NAME"] != "ai-sdk-harness-acp" || env["AI_SDK_ACP_CLIENT_APP_VERSION"] != Version {
+		t.Fatalf("spawn env = %v", env)
+	}
+	if got := sc.sb.writes(); got != writeCount {
+		t.Fatalf("sandbox writes = %d, want %d (no rewrite on restore)", got, writeCount)
+	}
+
+	var evMu sync.Mutex
+	var events []string
+	ctl2, err := resumed.sess.DoPromptTurn(ctx, harness.PromptTurnOptions{
+		TurnSettings: harness.TurnSettings{Skills: skills, Instructions: "Retain facts across native session restoration.",
+			Tools: []harness.ToolSpec{{Name: "secondTool", Description: "A legitimate next-turn catalog change.", InputSchema: map[string]any{"type": "object", "properties": map[string]any{}}}}},
+		Prompt: harness.TextPrompt("What phrase did I ask you to remember?"),
+		Emit:   func(p harness.StreamPart) { evMu.Lock(); events = append(events, p.PartType()); evMu.Unlock() }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsAwait(t, ctl2)
+	next := sc.startFrames()[2]
+	ntools, _ := next["tools"].([]any)
+	if !reflect.DeepEqual(promptTexts(next), []string{"What phrase did I ask you to remember?"}) || len(ntools) != 1 || ntools[0].(map[string]any)["name"] != "secondTool" {
+		t.Fatalf("second turn start = %s", tsJSON(t, next))
+	}
+	if strings.Contains(tsJSON(t, next), "<session-guidance>") {
+		t.Fatal("the second turn start carries prompt guidance")
+	}
+	evMu.Lock()
+	if !reflect.DeepEqual(events, []string{"text-start", "text-delta", "text-end", "finish"}) {
+		t.Fatalf("events = %v", events)
+	}
+	evMu.Unlock()
+
+	restopped, err := resumed.sess.DoStop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rdata map[string]any
+	if err := json.Unmarshal(restopped.Data, &rdata); err != nil {
+		t.Fatal(err)
+	}
+	rest, _ := rdata["restoration"].(map[string]any)
+	rcold, _ := rdata["coldSession"].(map[string]any)
+	rctools, _ := rcold["tools"].([]any)
+	if rest["method"] != "resume" || len(rctools) != 1 || rctools[0].(map[string]any)["name"] != "secondTool" {
+		t.Fatalf("restopped data = %v", rdata)
+	}
+	if strings.Contains(tsJSON(t, restopped), "gateway-key-after-stop") {
+		t.Fatal("restopped state contains the gateway key")
+	}
+}
