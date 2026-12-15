@@ -133,9 +133,7 @@ var wireSuites = map[string]tsfixture.WireSuite{
 			// adds nothing to a response without test_field.
 			MetadataExtractor: wireTestMetadataExtractor{}}), nil
 	}},
-	"cohere": {RootBase: true, LanguageResults: true, SkipResults: map[string]string{
-		"doStream > tool call > rejects prototype keys in streamed tool call arguments": "known difference \"JSON payloads with __proto__\": Go JSON has no prototype keys to reject",
-	}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
+	"cohere": {RootBase: true, LanguageResults: true, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return cohere.New(cohere.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},
 	"mistral": {
