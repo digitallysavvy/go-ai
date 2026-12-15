@@ -1286,11 +1286,6 @@ func TestR73StreamDeniedWithExistingExecutionDeniedResult(t *testing.T) {
 // approval resumed from messages: the approval response reaches the model
 // exactly once (the request is not sent), and the content holds the provider
 // result (approved) or only the model's text (denied).
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should send tool-approval-response to the model exactly once
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should include provider-executed tool result in content
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should send denied tool-approval-response to the model exactly once
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should include text response from model in content
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should have stop finish reason
 func TestR73StreamProviderExecutedApprovalResume(t *testing.T) {
 	mcp := types.Tool{Name: "mcp_tool", Type: types.ToolTypeProviderDefined, ProviderID: "test.mcp_tool", ProviderExecuted: true,
 		Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"query": map[string]interface{}{"type": "string"}}, "required": []interface{}{"query"}}}
@@ -1335,43 +1330,58 @@ func TestR73StreamProviderExecutedApprovalResume(t *testing.T) {
 		}
 		var prompts [][]types.Message
 		r := r71streamRun(t, StreamTextOptions{Model: r73streamPromptModel(&prompts, step), Messages: history(true, ""), Tools: []types.Tool{mcp}, Internal: r72streamIDs()})
-		if len(prompts) != 1 {
-			t.Fatalf("model calls = %d", len(prompts))
-		}
-		checkPrompt(t, prompts[0], true, "")
-		content := r.Content()
-		if len(content) != 3 {
-			t.Fatalf("content = %#v", content)
-		}
-		if c, ok := content[0].(types.ToolCallContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted || !reflect.DeepEqual(c.Arguments, map[string]interface{}{"query": "test"}) {
-			t.Errorf("content[0] = %#v", content[0])
-		}
-		if c, ok := content[1].(types.ToolResultContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted || c.Output == nil ||
-			!reflect.DeepEqual(c.Output.Value, map[string]interface{}{"shortened_url": "https://short.url/abc"}) || !reflect.DeepEqual(c.Input, map[string]interface{}{"query": "test"}) {
-			t.Errorf("content[1] = %#v", content[1])
-		}
-		if c, ok := content[2].(types.TextContent); !ok || c.Text != "Here is your shortened URL: https://short.url/abc" {
-			t.Errorf("content[2] = %#v", content[2])
-		}
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should send tool-approval-response to the model exactly once
+		t.Run("should send tool-approval-response to the model exactly once", func(t *testing.T) {
+			if len(prompts) != 1 {
+				t.Fatalf("model calls = %d", len(prompts))
+			}
+			checkPrompt(t, prompts[0], true, "")
+		})
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should include provider-executed tool result in content
+		t.Run("should include provider-executed tool result in content", func(t *testing.T) {
+			content := r.Content()
+			if len(content) != 3 {
+				t.Fatalf("content = %#v", content)
+			}
+			if c, ok := content[0].(types.ToolCallContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted || !reflect.DeepEqual(c.Arguments, map[string]interface{}{"query": "test"}) {
+				t.Errorf("content[0] = %#v", content[0])
+			}
+			if c, ok := content[1].(types.ToolResultContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted || c.Output == nil ||
+				!reflect.DeepEqual(c.Output.Value, map[string]interface{}{"shortened_url": "https://short.url/abc"}) || !reflect.DeepEqual(c.Input, map[string]interface{}{"query": "test"}) {
+				t.Errorf("content[1] = %#v", content[1])
+			}
+			if c, ok := content[2].(types.TextContent); !ok || c.Text != "Here is your shortened URL: https://short.url/abc" {
+				t.Errorf("content[2] = %#v", content[2])
+			}
+		})
 	})
 	t.Run("denied", func(t *testing.T) {
 		step := r73streamTextStep("I understand. The tool execution was not approved.")
 		var prompts [][]types.Message
 		r := r71streamRun(t, StreamTextOptions{Model: r73streamPromptModel(&prompts, step), Messages: history(false, "User denied the request"), Tools: []types.Tool{mcp}, Internal: r72streamIDs()})
-		if len(prompts) != 1 {
-			t.Fatalf("model calls = %d", len(prompts))
-		}
-		checkPrompt(t, prompts[0], false, "User denied the request")
-		content := r.Content()
-		if len(content) != 1 {
-			t.Fatalf("content = %#v", content)
-		}
-		if c, ok := content[0].(types.TextContent); !ok || c.Text != "I understand. The tool execution was not approved." {
-			t.Errorf("content[0] = %#v", content[0])
-		}
-		if r.FinishReason() != types.FinishReasonStop {
-			t.Errorf("finishReason = %q", r.FinishReason())
-		}
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should send denied tool-approval-response to the model exactly once
+		t.Run("should send denied tool-approval-response to the model exactly once", func(t *testing.T) {
+			if len(prompts) != 1 {
+				t.Fatalf("model calls = %d", len(prompts))
+			}
+			checkPrompt(t, prompts[0], false, "User denied the request")
+		})
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should include text response from model in content
+		t.Run("should include text response from model in content", func(t *testing.T) {
+			content := r.Content()
+			if len(content) != 1 {
+				t.Fatalf("content = %#v", content)
+			}
+			if c, ok := content[0].(types.TextContent); !ok || c.Text != "I understand. The tool execution was not approved." {
+				t.Errorf("content[0] = %#v", content[0])
+			}
+		})
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should have stop finish reason
+		t.Run("should have stop finish reason", func(t *testing.T) {
+			if r.FinishReason() != types.FinishReasonStop {
+				t.Errorf("finishReason = %q", r.FinishReason())
+			}
+		})
 	})
 }
 
