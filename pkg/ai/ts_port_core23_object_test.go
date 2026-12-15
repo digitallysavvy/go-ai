@@ -1,0 +1,397 @@
+package ai
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
+	"github.com/digitallysavvy/go-ai/pkg/testutil"
+)
+
+const core23GO = "packages/ai/src/generate-object/generate-object.test.ts"
+
+// core23ObjModel is the TS MockLanguageModelV4 with dummyResponseValues: finish stop/stop, usage
+// input 10 / output 20, response {id-1, 123ms, m-1}, no warnings; text is the one text content part.
+func core23ObjModel(text string, edit func(*types.GenerateResult), seen func(*provider.GenerateOptions)) *testutil.MockLanguageModel {
+	return &testutil.MockLanguageModel{
+		ProviderName: "mock-provider", ModelName: "mock-model-id",
+		StructuredSupport: true,
+		DoGenerateFunc: func(_ context.Context, o *provider.GenerateOptions) (*types.GenerateResult, error) {
+			if seen != nil {
+				seen(o)
+			}
+			res := &types.GenerateResult{
+				Text: text, FinishReason: types.FinishReasonStop, RawFinishReason: "stop", Usage: *usage(10, 20),
+				ResponseMetadata: &types.ResponseMetadata{ID: "id-1", Timestamp: time.UnixMilli(123), ModelID: "m-1"},
+			}
+			if edit != nil {
+				edit(res)
+			}
+			return res, nil
+		},
+	}
+}
+
+// core23ContentSchema is z.object({content: z.string()}) as zod 4 emits it (draft-07 $schema included).
+func core23ContentSchema() schema.Schema {
+	return schema.NewSimpleJSONSchema(core23WantSchema())
+}
+
+// core23WantSchema is the JSON schema zod produces for z.object({content: z.string()}).
+func core23WantSchema() map[string]interface{} {
+	return map[string]interface{}{
+		"$schema": "http://json-schema.org/draft-07/schema#", "additionalProperties": false,
+		"properties": map[string]interface{}{"content": map[string]interface{}{"type": "string"}},
+		"required":   []interface{}{"content"}, "type": "object",
+	}
+}
+
+func core23LogWarnings(t *testing.T) func() []LogWarningsOptions {
+	t.Helper()
+	var mu sync.Mutex
+	var got []LogWarningsOptions
+	SetLogWarnings(func(o LogWarningsOptions) { mu.Lock(); got = append(got, o); mu.Unlock() })
+	t.Cleanup(func() { SetLogWarnings(nil) })
+	return func() []LogWarningsOptions {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]LogWarningsOptions(nil), got...)
+	}
+}
+
+func core23GenObj(t *testing.T, model provider.LanguageModel, edit func(*GenerateObjectOptions)) (*GenerateObjectResult, error) {
+	t.Helper()
+	o := GenerateObjectOptions{Model: model, Schema: core23ContentSchema(), Prompt: "prompt"}
+	if edit != nil {
+		edit(&o)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return GenerateObject(ctx, o)
+}
+
+func core23Obj(t *testing.T, v interface{}, want map[string]interface{}) {
+	t.Helper()
+	if !reflect.DeepEqual(v, want) {
+		t.Fatalf("object = %#v, want %#v", v, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > result.object > should parse structured output text while preserving raw callback text and response metadata
+func TestTSPortCore23ObjectStructuredOutputText(t *testing.T) {
+	draft, final := `{"content":"draft"}`, `{"content":"final"}`
+	body := map[string]interface{}{"output": []interface{}{draft, final}}
+	model := core23ObjModel(draft+final, func(r *types.GenerateResult) {
+		r.StructuredOutputText = &final
+		r.Content = []types.ContentPart{types.ReasoningContent{Text: "Checking both answers."}, types.TextContent{Text: draft}, types.TextContent{Text: final}}
+		r.RawResponse = body
+	}, nil)
+	var mu sync.Mutex
+	var step ObjectOnStepFinishEvent
+	var steps int
+	res, err := core23GenObj(t, model, func(o *GenerateObjectOptions) {
+		o.OnStepEnd = func(_ context.Context, e ObjectOnStepFinishEvent) { mu.Lock(); step = e; steps++; mu.Unlock() }
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "final"})
+	if res.Reasoning != "Checking both answers." {
+		t.Fatalf("reasoning = %q", res.Reasoning)
+	}
+	if !reflect.DeepEqual(res.Response.Body, body) {
+		t.Fatalf("response body = %#v, want %#v", res.Response.Body, body)
+	}
+	if !reflect.DeepEqual(res.Usage, *usage(10, 20)) {
+		t.Fatalf("usage = %+v", res.Usage)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if steps != 1 {
+		t.Fatalf("onStepEnd calls = %d, want 1", steps)
+	}
+	// TS: objectContaining {objectText: draft+final, reasoning, response: result.response, usage: result.usage}.
+	if step.ObjectText != draft+final || step.Reasoning != "Checking both answers." || !reflect.DeepEqual(step.Usage, res.Usage) || !reflect.DeepEqual(step.Response.Body, res.Response.Body) {
+		t.Fatalf("step event text=%q reasoning=%q usage=%+v body=%v", step.ObjectText, step.Reasoning, step.Usage, step.Response.Body)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > result.object > should generate object
+func TestTSPortCore23ObjectGenerateObject(t *testing.T) {
+	logged := core23LogWarnings(t)
+	var seen *provider.GenerateOptions
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, nil, func(o *provider.GenerateOptions) { seen = o })
+	res, err := core23GenObj(t, model, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := logged()
+	if len(calls) == 0 || !reflect.DeepEqual(calls[0].Warnings, []types.Warning{{Type: "deprecated", Setting: "generateObject", Message: "Use generateText with an output setting instead."}}) {
+		t.Fatalf("first logWarnings call = %+v", calls)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
+	wantPrompt := []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "prompt"}}}}
+	if !reflect.DeepEqual(seen.Prompt.Messages, wantPrompt) {
+		t.Fatalf("prompt = %+v, want %+v", seen.Prompt.Messages, wantPrompt)
+	}
+	rf := seen.ResponseFormat
+	if rf == nil || rf.Type != "json" || rf.Name != "" || rf.Description != "" {
+		t.Fatalf("responseFormat = %+v, want type json without name/description", rf)
+	}
+	if got := responseFormatSchema(t, rf); !reflect.DeepEqual(got, core23WantSchema()) {
+		t.Fatalf("response schema = %v, want %v", got, core23WantSchema())
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > result.object > should use name and description
+func TestTSPortCore23ObjectNameAndDescription(t *testing.T) {
+	var seen *provider.GenerateOptions
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, nil, func(o *provider.GenerateOptions) { seen = o })
+	res, err := core23GenObj(t, model, func(o *GenerateObjectOptions) { o.SchemaName = "test-name"; o.SchemaDescription = "test description" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	rf := seen.ResponseFormat
+	if rf == nil || rf.Type != "json" || rf.Name != "test-name" || rf.Description != "test description" ||
+		!reflect.DeepEqual(responseFormatSchema(t, rf), core23WantSchema()) {
+		t.Fatalf("responseFormat = %+v", rf)
+	}
+	wantPrompt := []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "prompt"}}}}
+	if !reflect.DeepEqual(seen.Prompt.Messages, wantPrompt) {
+		t.Fatalf("prompt = %+v", seen.Prompt.Messages)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > should return warnings
+func TestTSPortCore23ObjectReturnsWarnings(t *testing.T) {
+	core23LogWarnings(t)
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, func(r *types.GenerateResult) {
+		r.Warnings = []types.Warning{{Type: "other", Message: "Setting is not supported"}}
+	}, nil)
+	res, err := core23GenObj(t, model, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []types.Warning{{Type: "other", Message: "Setting is not supported"}}; !reflect.DeepEqual(res.Warnings, want) {
+		t.Fatalf("warnings = %+v, want %+v", res.Warnings, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > should call logWarnings with the correct warnings
+func TestTSPortCore23ObjectLogWarningsCorrect(t *testing.T) {
+	logged := core23LogWarnings(t)
+	want := []types.Warning{
+		{Type: "other", Message: "Setting is not supported"},
+		{Type: "unsupported", Feature: "temperature", Details: "Temperature parameter not supported"},
+	}
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, func(r *types.GenerateResult) { r.Warnings = want }, nil)
+	if _, err := core23GenObj(t, model, nil); err != nil {
+		t.Fatal(err)
+	}
+	calls := logged()
+	if len(calls) != 2 {
+		t.Fatalf("logWarnings calls = %d, want 2 (deprecation, then the model warnings)", len(calls))
+	}
+	if !reflect.DeepEqual(calls[1].Warnings, want) || calls[1].Provider != "mock-provider" || calls[1].Model != "mock-model-id" {
+		t.Fatalf("second call = %+v, want warnings %+v for mock-provider/mock-model-id", calls[1], want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > options.headers > should pass headers to model
+func TestTSPortCore23ObjectHeaders(t *testing.T) {
+	var seen *provider.GenerateOptions
+	model := core23ObjModel(`{ "content": "headers test" }`, nil, func(o *provider.GenerateOptions) { seen = o })
+	res, err := core23GenObj(t, model, func(o *GenerateObjectOptions) {
+		o.Headers = map[string]string{"custom-request-header": "request-header-value"}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// TS toStrictEqual {custom-request-header, user-agent: 'ai/0.0.0-test'}; the Go version string
+	// differs (the TS test mocks VERSION), so the user-agent is checked to start with "ai/".
+	if len(seen.Headers) != 2 || seen.Headers["custom-request-header"] != "request-header-value" || len(seen.Headers["user-agent"]) < 4 || seen.Headers["user-agent"][:3] != "ai/" {
+		t.Fatalf("headers = %v", seen.Headers)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "headers test"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > options.providerOptions > should pass provider options to model
+func TestTSPortCore23ObjectProviderOptions(t *testing.T) {
+	var seen *provider.GenerateOptions
+	model := core23ObjModel(`{ "content": "provider metadata test" }`, nil, func(o *provider.GenerateOptions) { seen = o })
+	po := map[string]interface{}{"aProvider": map[string]interface{}{"someKey": "someValue"}}
+	res, err := core23GenObj(t, model, func(o *GenerateObjectOptions) { o.ProviderOptions = po })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(seen.ProviderOptions, po) {
+		t.Fatalf("providerOptions = %v, want %v", seen.ProviderOptions, po)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "provider metadata test"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > result.request > should contain request information
+func TestTSPortCore23ObjectRequestInfo(t *testing.T) {
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, func(r *types.GenerateResult) { r.RawRequest = "test body" }, nil)
+	res, err := core23GenObj(t, model, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Request.Body != "test body" {
+		t.Fatalf("request = %+v, want body \"test body\"", res.Request)
+	}
+}
+
+func core23NoObject(t *testing.T, err error, message string) {
+	t.Helper()
+	var nog *NoObjectGeneratedError
+	if !errors.As(err, &nog) {
+		t.Fatalf("error = %v (%T), want NoObjectGeneratedError", err, err)
+	}
+	if nog.Message != message {
+		t.Fatalf("message = %q, want %q", nog.Message, message)
+	}
+	// TS verifyNoObjectGeneratedError: response {id-1, 123ms, m-1}, usage 10/20/30 with details, finishReason stop.
+	if nog.Response == nil || nog.Response.ID != "id-1" || !nog.Response.Timestamp.Equal(time.UnixMilli(123)) || nog.Response.ModelID != "m-1" {
+		t.Fatalf("response = %+v, want id-1 / 123ms / m-1", nog.Response)
+	}
+	if nog.Usage == nil || nog.Usage.InputTokens == nil || *nog.Usage.InputTokens != 10 || nog.Usage.OutputTokens == nil || *nog.Usage.OutputTokens != 20 || nog.Usage.TotalTokens == nil || *nog.Usage.TotalTokens != 30 {
+		t.Fatalf("usage = %+v, want 10/20/30", nog.Usage)
+	}
+	if nog.FinishReason != types.FinishReasonStop {
+		t.Fatalf("finishReason = %v, want stop", nog.FinishReason)
+	}
+}
+
+func TestTSPortCore23ObjectErrorHandling(t *testing.T) {
+	rows := []struct {
+		name    string
+		text    string
+		repair  RepairTextFunc
+		message string
+	}{
+		// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when schema validation fails
+		{"schema-validation", `{ "content": 123 }`, nil, "No object generated: response did not match schema."},
+		// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when parsing fails
+		{"parsing", `{ broken json`, nil, "No object generated: could not parse the response."},
+		// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when parsing fails with repairResponse
+		{"parsing-repair", `{ broken json`, func(_ context.Context, text string, _ error) (*string, error) { s := text + "{"; return &s, nil }, "No object generated: could not parse the response."},
+		// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > error handling > should throw NoObjectGeneratedError when no text is available
+		{"no-text", ``, nil, "No object generated: the model did not return a response."},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			core23LogWarnings(t)
+			_, err := core23GenObj(t, core23ObjModel(r.text, nil, nil), func(o *GenerateObjectOptions) { o.RepairText = r.repair })
+			core23NoObject(t, err, r.message)
+		})
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > options.repairText > should be able to repair a JSONParseError
+func TestTSPortCore23ObjectRepairJSONParseError(t *testing.T) {
+	var gotText string
+	var gotErr error
+	text := `{ "content": "provider metadata test" `
+	res, err := core23GenObj(t, core23ObjModel(text, nil, nil), func(o *GenerateObjectOptions) {
+		o.RepairText = func(_ context.Context, text string, e error) (*string, error) {
+			gotText, gotErr = text, e
+			s := text + "}"
+			return &s, nil
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotText != text {
+		t.Fatalf("repair text = %q, want %q", gotText, text)
+	}
+	if _, ok := errorsAsJSONParse(gotErr); !ok {
+		t.Fatalf("repair error = %v (%T), want a JSONParseError", gotErr, gotErr)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "provider metadata test"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > options.repairText > should be able to repair a TypeValidationError
+func TestTSPortCore23ObjectRepairTypeValidationError(t *testing.T) {
+	var gotText string
+	var gotErr error
+	text := `{ "content-a": "provider metadata test" }`
+	res, err := core23GenObj(t, core23ObjModel(text, nil, nil), func(o *GenerateObjectOptions) {
+		o.RepairText = func(_ context.Context, text string, e error) (*string, error) {
+			gotText, gotErr = text, e
+			s := `{ "content": "provider metadata test" }`
+			return &s, nil
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotText != text {
+		t.Fatalf("repair text = %q, want %q", gotText, text)
+	}
+	if _, ok := errorsAsTypeValidation(gotErr); !ok {
+		t.Fatalf("repair error = %v (%T), want a TypeValidationError", gotErr, gotErr)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "provider metadata test"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > options.repairText > should be able to handle repair that returns null
+func TestTSPortCore23ObjectRepairReturnsNull(t *testing.T) {
+	var gotText string
+	var gotErr error
+	text := `{ "content-a": "provider metadata test" }`
+	_, err := core23GenObj(t, core23ObjModel(text, nil, nil), func(o *GenerateObjectOptions) {
+		o.RepairText = func(_ context.Context, text string, e error) (*string, error) {
+			gotText, gotErr = text, e
+			return nil, nil
+		}
+	})
+	if err == nil || err.Error() != "No object generated: response did not match schema." {
+		t.Fatalf("err = %v, want No object generated: response did not match schema.", err)
+	}
+	if _, ok := errorsAsTypeValidation(gotErr); gotText != text || !ok {
+		t.Fatalf("repair got %q, %v (%T)", gotText, gotErr, gotErr)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > options.repairText > should support the deprecated experimental_repairText option
+func TestTSPortCore23ObjectDeprecatedRepairText(t *testing.T) {
+	res, err := core23GenObj(t, core23ObjModel(`{ "content": "repaired"`, nil, nil), func(o *GenerateObjectOptions) { o.ExperimentalRepairText = repairWith(" }") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "repaired"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > options.repairText > should prefer repairText over experimental_repairText
+func TestTSPortCore23ObjectPreferRepairText(t *testing.T) {
+	res, err := core23GenObj(t, core23ObjModel(`{ "content": "repaired"`, nil, nil), func(o *GenerateObjectOptions) {
+		o.RepairText = repairWith(" }")
+		o.ExperimentalRepairText = func(context.Context, string, error) (*string, error) {
+			return nil, errors.New("deprecated alias should not be called")
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "repaired"})
+}
+
+func errorsAsJSONParse(err error) (*providererrors.JSONParseError, bool) {
+	var e *providererrors.JSONParseError
+	return e, errors.As(err, &e)
+}
+
+func errorsAsTypeValidation(err error) (*providererrors.TypeValidationError, bool) {
+	var e *providererrors.TypeValidationError
+	return e, errors.As(err, &e)
+}
