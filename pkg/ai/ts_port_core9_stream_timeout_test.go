@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
@@ -70,6 +71,13 @@ func tstoChunks(cs ...provider.StreamChunk) []tstoStep {
 		out = append(out, tstoStep{chunk: &c})
 	}
 	return out
+}
+
+// tstoDelayed is tstoChunks whose first chunk arrives after d.
+func tstoDelayed(d time.Duration, cs ...provider.StreamChunk) []tstoStep {
+	steps := tstoChunks(cs...)
+	steps[0].delay = d
+	return steps
 }
 
 func tstoFinish(r types.FinishReason) provider.StreamChunk {
@@ -481,5 +489,158 @@ func TestTSPortCore9_OutputTimersClearedOnTerminalBeforeSlowProcessing(t *testin
 				t.Fatalf("model call aborted by a timer: %q", msg)
 			}
 		})
+	}
+}
+
+func tstoErrChunk(msg string) provider.StreamChunk {
+	return provider.StreamChunk{Type: provider.ChunkTypeError, Err: errors.New(msg), Text: msg}
+}
+
+func tstoTextAll(id, text string) []provider.StreamChunk {
+	return append(tstoText(id, text), tstoFinish(types.FinishReasonStop))
+}
+
+// TS: packages/ai/src/generate-text/stream-text-timeout.test.ts :: streamText model output timeout boundaries > should give a ${retryKind} retry a fresh firstChunkMs budget
+func TestTSPortCore9_RetryGetsFreshFirstChunkBudget(t *testing.T) {
+	for _, kind := range []string{"stream", "callback"} {
+		t.Run(kind, func(t *testing.T) {
+			m := &tstoModel{}
+			model := m.model(func(n int, ctx context.Context) (provider.TextStream, error) {
+				if n == 1 {
+					return &tstoStream{ctx: ctx, steps: tstoDelayed(40*time.Millisecond, tstoErrChunk("retryable stream error"))}, nil
+				}
+				return &tstoStream{ctx: ctx, steps: tstoDelayed(40*time.Millisecond, tstoTextAll("1", "Hello")...)}, nil
+			})
+			opts := StreamTextOptions{Model: model, Prompt: "test", Timeout: &TimeoutConfig{FirstChunk: tstoMs(50), PerChunk: tstoMs(50)},
+				Internal: tstoInstantRetry()}
+			if kind == "stream" {
+				opts.StreamRetries = intPtr(1)
+				opts.OnError = tstoNoop
+			} else {
+				opts.StreamRetries = intPtr(0)
+				opts.OnErrorRetry = func(context.Context, StreamTextOnErrorRetryEvent) bool { return true }
+			}
+			res, _ := tstoRun(t, opts)
+			if m.calls() != 2 || tstoCauseMessage(m.ctx(1)) != "" || res.Text() != "Hello" {
+				t.Fatalf("calls = %d, cause = %q, text = %q, err = %v", m.calls(), tstoCauseMessage(m.ctx(1)), res.Text(), res.Err())
+			}
+		})
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-timeout.test.ts :: streamText model output timeout boundaries > should start chunkMs only after output begins in the next ${continuation}
+func TestTSPortCore9_ChunkMsStartsAfterOutputInNextContinuation(t *testing.T) {
+	for _, continuation := range []string{"step", "retry"} {
+		t.Run(continuation, func(t *testing.T) {
+			m := &tstoModel{}
+			var abortedAtOutput = "unset"
+			model := m.model(func(n int, ctx context.Context) (provider.TextStream, error) {
+				if n == 1 {
+					if continuation == "step" {
+						return &tstoStream{ctx: ctx, steps: tstoChunks(tstoToolCall("slow"), tstoFinish(types.FinishReasonToolCalls))}, nil
+					}
+					return &tstoStream{ctx: ctx, steps: tstoChunks(append(tstoText("1", "Hello"), tstoErrChunk("retryable error"))...)}, nil
+				}
+				steps := []tstoStep{{delay: 100 * time.Millisecond, chunk: &provider.StreamChunk{Type: provider.ChunkTypeTextStart, ID: "2"},
+					before: func() { abortedAtOutput = tstoCauseMessage(ctx) }},
+					{chunk: &provider.StreamChunk{Type: provider.ChunkTypeText, ID: "2", Text: "Next"}}, {hang: true}}
+				return &tstoStream{ctx: ctx, steps: steps}, nil
+			})
+			slow := tstoSlowTool("slow", func(ctx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+				select {
+				case <-time.After(100 * time.Millisecond):
+					return "done", nil
+				case <-ctx.Done():
+					return nil, context.Cause(ctx)
+				}
+			})
+			retries := 0
+			if continuation == "retry" {
+				retries = 1
+			}
+			_, parts := tstoRun(t, StreamTextOptions{Model: model, Prompt: "test", Tools: []types.Tool{slow}, StopWhen: []StopCondition{IsStepCount(2)},
+				Timeout: &TimeoutConfig{FirstChunk: tstoMs(150), PerChunk: tstoMs(50)}, StreamRetries: &retries, OnError: tstoNoop, Internal: tstoInstantRetry()})
+			if m.calls() != 2 || abortedAtOutput != "" {
+				t.Fatalf("calls = %d, aborted before the next output = %q", m.calls(), abortedAtOutput)
+			}
+			if got := tstoCauseMessage(m.ctx(1)); got != "Chunk timeout of 50ms exceeded" {
+				t.Fatalf("cause = %q", got)
+			}
+			if parts[len(parts)-1] != "abort" {
+				t.Fatalf("last part = %q (%v)", parts[len(parts)-1], parts)
+			}
+		})
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-timeout.test.ts :: streamText model output timeout boundaries > should re-arm firstChunkMs after retrying an attempt that produced output
+func TestTSPortCore9_FirstChunkRearmedAfterRetryOfAttemptWithOutput(t *testing.T) {
+	m := &tstoModel{}
+	model := m.model(func(n int, ctx context.Context) (provider.TextStream, error) {
+		if n == 1 {
+			return &tstoStream{ctx: ctx, steps: tstoChunks(append(tstoText("1", "Hello"), tstoErrChunk("retryable error"))...)}, nil
+		}
+		return &tstoStream{ctx: ctx, steps: []tstoStep{{hang: true}}}, nil
+	})
+	retries := 1
+	tstoRun(t, StreamTextOptions{Model: model, Prompt: "test", Timeout: &TimeoutConfig{FirstChunk: tstoMs(50)}, StreamRetries: &retries, OnError: tstoNoop, Internal: tstoInstantRetry()})
+	if m.calls() != 2 || tstoCauseMessage(m.ctx(1)) != "First chunk timeout of 50ms exceeded" {
+		t.Fatalf("calls = %d, cause = %v", m.calls(), context.Cause(m.ctx(1)))
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-timeout.test.ts :: streamText model output timeout boundaries > should keep stepMs cumulative across ${retryKind} retries
+func TestTSPortCore9_StepMsCumulativeAcrossRetries(t *testing.T) {
+	for _, kind := range []string{"request", "stream"} {
+		t.Run(kind, func(t *testing.T) {
+			m := &tstoModel{}
+			retryable := &providererrors.ProviderError{Message: "retryable error", StatusCode: 429, ResponseHeaders: map[string]string{"retry-after-ms": "0"}}
+			model := m.model(func(n int, ctx context.Context) (provider.TextStream, error) {
+				select {
+				case <-time.After(40 * time.Millisecond):
+				case <-ctx.Done():
+					return nil, context.Cause(ctx)
+				}
+				if n == 1 {
+					if kind == "request" {
+						return nil, retryable
+					}
+					return &tstoStream{ctx: ctx, steps: tstoChunks(provider.StreamChunk{Type: provider.ChunkTypeError, Err: retryable, Text: "retryable error"})}, nil
+				}
+				return &tstoStream{ctx: ctx, steps: tstoChunks(tstoTextAll("1", "Hello")...)}, nil
+			})
+			opts := StreamTextOptions{Model: model, Prompt: "test", Timeout: &TimeoutConfig{PerStep: tstoMs(60), FirstChunk: tstoMs(50)},
+				MaxRetries: intPtr(1), OnError: tstoNoop}
+			if kind == "stream" {
+				opts.StreamRetries = intPtr(1)
+				opts.Internal = tstoInstantRetry()
+			} else {
+				opts.StreamRetries = intPtr(0)
+			}
+			tstoRun(t, opts)
+			if m.calls() != 2 || tstoCauseMessage(m.ctx(1)) != "Step timeout of 60ms exceeded" {
+				t.Fatalf("calls = %d, cause = %v", m.calls(), context.Cause(m.ctx(1)))
+			}
+		})
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-timeout.test.ts :: streamText model output timeout boundaries > should keep chunkMs active during provider-executed tools without resetting on their results
+func TestTSPortCore9_ChunkMsActiveDuringProviderExecutedTools(t *testing.T) {
+	m := &tstoModel{}
+	model := m.model(func(_ int, ctx context.Context) (provider.TextStream, error) {
+		call := tstoToolCall("slow")
+		call.ToolCall.ProviderExecuted = true
+		steps := tstoChunks(call)
+		steps = append(steps,
+			tstoStep{delay: 40 * time.Millisecond, chunk: &provider.StreamChunk{Type: provider.ChunkTypeToolResult,
+				ToolResult: &types.ToolResult{ToolCallID: "call-1", ToolName: "slow", Result: "progress", Preliminary: true}}},
+			tstoStep{hang: true})
+		return &tstoStream{ctx: ctx, steps: steps}, nil
+	})
+	slow := types.Tool{Name: "slow", Parameters: map[string]interface{}{"type": "object"}, ProviderExecuted: true}
+	tstoRun(t, StreamTextOptions{Model: model, Prompt: "test", Tools: []types.Tool{slow}, Timeout: &TimeoutConfig{PerChunk: tstoMs(50)}, OnError: tstoNoop})
+	if got := tstoCauseMessage(m.ctx(0)); got != "Chunk timeout of 50ms exceeded" {
+		t.Fatalf("cause = %q (%v)", got, context.Cause(m.ctx(0)))
 	}
 }
