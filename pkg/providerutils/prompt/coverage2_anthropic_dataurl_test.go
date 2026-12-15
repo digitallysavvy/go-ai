@@ -30,3 +30,28 @@ func TestCoverage2AnthropicDataURLMediaTypeWinsOverDeclared(t *testing.T) {
 		},
 	})
 }
+
+// TS split-data-url: header.split(';')[0].split(':')[1] is "" for "data:;base64,x"
+// and "data:,x", and `dataUrlMediaType ?? part.mediaType` falls back only on
+// null or undefined. An empty media type written in a data: URL therefore wins
+// over the declared one, in the Anthropic converter as in core normalization.
+func TestCoverage3AnthropicEmptyDataURLMediaTypeWins(t *testing.T) {
+	for _, url := range []string{"data:;base64,aGk=", "data:,aGk="} {
+		for _, declared := range []string{"", "application/pdf", "image/png"} {
+			f, err := resolveAnthropicFile(types.FileData{}, nil, url, "", "", declared, "")
+			if err != nil {
+				t.Fatalf("url %q declared %q: %v", url, declared, err)
+			}
+			if f.mediaType != "" {
+				t.Errorf("url %q declared %q: resolveAnthropicFile media type = %q, want the empty one of the URL", url, declared, f.mediaType)
+			}
+			n, err := NormalizeFileContent(types.FileContent{URL: url, MediaType: declared})
+			if err != nil {
+				t.Fatalf("url %q declared %q: normalize: %v", url, declared, err)
+			}
+			if n.MediaType != f.mediaType {
+				t.Errorf("url %q declared %q: normalize media type %q differs from the Anthropic converter's %q", url, declared, n.MediaType, f.mediaType)
+			}
+		}
+	}
+}
