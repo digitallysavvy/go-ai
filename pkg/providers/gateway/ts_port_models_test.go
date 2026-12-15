@@ -39,6 +39,8 @@ func TestTSPortModelsO11yHeaders(t *testing.T) {
 	t.Run("speech", func(t *testing.T) { tsgwO11y(t, "speech") })
 	// TS: packages/gateway/src/gateway-video-model.test.ts :: GatewayVideoModel > doGenerate > should include o11y headers
 	t.Run("video", func(t *testing.T) { tsgwO11y(t, "video") })
+	// TS: packages/gateway/src/gateway-transcription-model.test.ts :: GatewayTranscriptionModel > doGenerate > should include o11y headers
+	t.Run("transcription", func(t *testing.T) { tsgwO11y(t, "transcription") })
 }
 
 func TestTSPortImageVideoConstructors(t *testing.T) {
