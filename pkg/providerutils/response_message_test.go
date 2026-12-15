@@ -616,8 +616,7 @@ func TestConvertToResponseMessagesSerializesProviderExecutedToolErrorAsErrorJSON
 	}
 }
 
-// TS to-response-messages.test.ts "should serialize parallel tool results in
-// tool call order".
+// TS: packages/ai/src/generate-text/to-response-messages.test.ts :: toResponseMessages > should serialize parallel tool results in tool call order
 func TestConvertToResponseMessages_ToolResultsInToolCallOrder(t *testing.T) {
 	content := []types.ContentPart{
 		types.TextContent{Text: "Using tools"},
@@ -629,6 +628,9 @@ func TestConvertToResponseMessages_ToolResultsInToolCallOrder(t *testing.T) {
 	msgs := ConvertToResponseMessages(nil, content, nil)
 	if len(msgs) != 2 {
 		t.Fatalf("expected 2 messages, got %d", len(msgs))
+	}
+	if msgs[1].Role != types.RoleTool {
+		t.Fatalf("message 1 role = %q, want tool", msgs[1].Role)
 	}
 	var ids []string
 	for _, p := range msgs[1].Content {
