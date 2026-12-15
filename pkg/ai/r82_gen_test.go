@@ -298,12 +298,6 @@ func TestR82genNeedsApprovalFunction(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically rejected > should continue to a second step with text and not execute the tool
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically rejected > should call the model again for the second step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically rejected > should produce response messages
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically approved > should continue to a second step and execute the tool
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically approved > should call the model again for the second step with the tool result
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically approved > should produce response messages with automatic approval metadata
 // generate-text.test.ts 13646 / 13652 / 13715 / 13840 / 13853 / 13916:
 // 'when a single tool is automatically rejected' 13646 / 13652 / 13715 and
 // 'automatically approved' 13840 / 13853 / 13916: the run continues to a
@@ -312,52 +306,97 @@ func TestR82genNeedsApprovalFunction(t *testing.T) {
 // the response messages carry the automatic request (isAutomatic) and the
 // response with its reason.
 func TestR82genAutomaticApproval(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		status   types.ToolApprovalStatus
-		reason   string
+	type autoRun struct {
+		prompts  [][]types.Message
 		executed int32
-		output   r71genObj
-	}{
-		{"rejected", types.ToolApprovalStatusDenied, "blocked by policy", 0, r71genObj{"type": "execution-denied", "reason": "blocked by policy"}},
-		{"approved", types.ToolApprovalStatusApproved, "trusted internal tool", 1, r71genObj{"type": "text", "value": "result1"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var prompts [][]types.Message
-			var executed int32
-			reason := tc.reason
-			res, err := GenerateText(context.Background(), GenerateTextOptions{
-				Model:        r82genApprovalModel(&prompts, "value"),
-				Tools:        []types.Tool{r82genValueTool(&executed, func(map[string]interface{}) interface{} { return "result1" })},
-				ToolApproval: map[string]types.ToolApprovalValue{"tool1": types.ToolApprovalResult{Status: tc.status, Reason: &reason}},
-				StopWhen:     []StopCondition{IsStepCount(3)},
-				Prompt:       "test-input",
-				Internal:     &InternalOptions{GenerateID: r82genMockID()},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if executed != tc.executed || res.Text != "Hello, world!" || len(res.Steps) != 2 {
-				t.Fatalf("executed=%d text=%q steps=%d", executed, res.Text, len(res.Steps))
-			}
-			r71genCheckJSON(t, "prompts", r82genPromptsJSON(t, prompts), []interface{}{
-				[]interface{}{r82genUserPrompt},
-				[]interface{}{r82genUserPrompt,
-					r71genObj{"role": "assistant", "content": []interface{}{r82genCall("call-1", "value")}},
-					r71genObj{"role": "tool", "content": []interface{}{r82genResult("call-1", tc.output)}},
-				},
-			})
-			approved := tc.status == types.ToolApprovalStatusApproved
-			r71genCheckJSON(t, "responseMessages", r71genJSON(t, res.ResponseMessages), []interface{}{
-				r71genObj{"role": "assistant", "content": []interface{}{r82genCall("call-1", "value"), r82genRequest("call-1", "id-1", true)}},
-				r71genObj{"role": "tool", "content": []interface{}{
-					r71genObj{"type": "tool-approval-response", "approvalId": "id-1", "approved": approved, "reason": tc.reason},
-					r82genResult("call-1", tc.output),
-				}},
-				r82genHello,
-			})
+		gotInput map[string]interface{}
+		gotOpts  types.ToolExecutionOptions
+		res      *GenerateTextResult
+	}
+	run := func(t *testing.T, status types.ToolApprovalStatus, reason string) *autoRun {
+		r := &autoRun{}
+		tool := r82genValueTool(&r.executed, func(map[string]interface{}) interface{} { return "result1" })
+		inner := tool.Execute
+		tool.Execute = func(ctx context.Context, in map[string]interface{}, o types.ToolExecutionOptions) (interface{}, error) {
+			r.gotInput, r.gotOpts = in, o
+			return inner(ctx, in, o)
+		}
+		res, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model:        r82genApprovalModel(&r.prompts, "value"),
+			Tools:        []types.Tool{tool},
+			ToolApproval: map[string]types.ToolApprovalValue{"tool1": types.ToolApprovalResult{Status: status, Reason: &reason}},
+			StopWhen:     []StopCondition{IsStepCount(3)},
+			Prompt:       "test-input",
+			Internal:     &InternalOptions{GenerateID: r82genMockID()},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.res = res
+		return r
+	}
+	checkPrompts := func(t *testing.T, r *autoRun, output r71genObj) {
+		r71genCheckJSON(t, "prompts", r82genPromptsJSON(t, r.prompts), []interface{}{
+			[]interface{}{r82genUserPrompt},
+			[]interface{}{r82genUserPrompt,
+				r71genObj{"role": "assistant", "content": []interface{}{r82genCall("call-1", "value")}},
+				r71genObj{"role": "tool", "content": []interface{}{r82genResult("call-1", output)}},
+			},
 		})
 	}
+	checkResponse := func(t *testing.T, r *autoRun, approved bool, reason string, output r71genObj) {
+		r71genCheckJSON(t, "responseMessages", r71genJSON(t, r.res.ResponseMessages), []interface{}{
+			r71genObj{"role": "assistant", "content": []interface{}{r82genCall("call-1", "value"), r82genRequest("call-1", "id-1", true)}},
+			r71genObj{"role": "tool", "content": []interface{}{
+				r71genObj{"type": "tool-approval-response", "approvalId": "id-1", "approved": approved, "reason": reason},
+				r82genResult("call-1", output),
+			}},
+			r82genHello,
+		})
+	}
+	t.Run("rejected", func(t *testing.T) {
+		const reason = "blocked by policy"
+		output := r71genObj{"type": "execution-denied", "reason": reason}
+		r := run(t, types.ToolApprovalStatusDenied, reason)
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically rejected > should continue to a second step with text and not execute the tool
+		t.Run("should continue to a second step with text and not execute the tool", func(t *testing.T) {
+			if r.executed != 0 || r.res.Text != "Hello, world!" || len(r.res.Steps) != 2 {
+				t.Fatalf("executed=%d text=%q steps=%d", r.executed, r.res.Text, len(r.res.Steps))
+			}
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically rejected > should call the model again for the second step
+		t.Run("should call the model again for the second step", func(t *testing.T) {
+			checkPrompts(t, r, output)
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically rejected > should produce response messages
+		t.Run("should produce response messages", func(t *testing.T) {
+			checkResponse(t, r, false, reason, output)
+		})
+	})
+	t.Run("approved", func(t *testing.T) {
+		const reason = "trusted internal tool"
+		output := r71genObj{"type": "text", "value": "result1"}
+		r := run(t, types.ToolApprovalStatusApproved, reason)
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically approved > should continue to a second step and execute the tool
+		t.Run("should continue to a second step and execute the tool", func(t *testing.T) {
+			if r.executed != 1 || r.res.Text != "Hello, world!" || len(r.res.Steps) != 2 {
+				t.Fatalf("executed=%d text=%q steps=%d", r.executed, r.res.Text, len(r.res.Steps))
+			}
+			// TS assertion: toHaveBeenCalledWith({value:'value'}, objectContaining({toolCallId:'call-1', messages: any Array})).
+			// abortSignal: undefined has no Go equivalent (context is passed separately).
+			if !reflect.DeepEqual(r.gotInput, map[string]interface{}{"value": "value"}) || r.gotOpts.ToolCallID != "call-1" || len(r.gotOpts.Messages) == 0 {
+				t.Fatalf("execute called with %v, %+v", r.gotInput, r.gotOpts)
+			}
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically approved > should call the model again for the second step with the tool result
+		t.Run("should call the model again for the second step with the tool result", func(t *testing.T) {
+			checkPrompts(t, r, output)
+		})
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically approved > should produce response messages with automatic approval metadata
+		t.Run("should produce response messages with automatic approval metadata", func(t *testing.T) {
+			checkResponse(t, r, true, reason, output)
+		})
+	})
 }
 
 // 'provider-executed tool (MCP) approval' > 'when a provider-executed tool
