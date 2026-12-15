@@ -150,7 +150,8 @@ func TestTSPortInjectFetchHeaders(t *testing.T) {
 		}
 		return c.req.Header
 	}
-	// TS: packages/amazon-bedrock/src/inject-fetch-headers.test.ts :: injectFetchHeaders > should inject custom headers into fetch request
+	// Not a settling unit for 'should inject custom headers into fetch request': the TS input authorization 'Bearer token' is
+	// not made here; the unchanged-input port is TestTSPortRedAuthorization (tag tsportred).
 	t.Run("custom headers and user agent", func(t *testing.T) {
 		// TS injectFetchHeaders is a test helper over a fetch; Go's counterpart is the provider's Headers option
 		// sent with the request plus the ai-sdk-amazon-bedrock user agent. The user agent text is checked by prefix

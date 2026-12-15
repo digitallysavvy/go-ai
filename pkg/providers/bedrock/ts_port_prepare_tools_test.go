@@ -64,15 +64,15 @@ func TestTSPortPrepareTools(t *testing.T) {
 		if len(r.ToolConfig.Tools) != 0 || r.ToolConfig.ToolChoice != nil {
 			t.Fatalf("toolConfig = %+v, want empty", r.ToolConfig)
 		}
-		// TS mocks the Anthropic tool preparation so its warnings are exactly [bedrock's]; Go runs the real
-		// preparation, which adds "provider-defined tool anthropic.unknown_tool", so the bedrock warning is
-		// asserted as one of the warnings (exact list equality is not made).
-		want := types.Warning{Type: "unsupported", Feature: "tool anthropic.unknown_tool"}
-		found := false
-		for _, w := range r.Warnings {
-			found = found || w == want
+		// TS mocks the Anthropic prepareTools (vi.mock returns toolWarnings: []), so its list is exactly the bedrock
+		// warning. Without the mock TS runs the real Anthropic prepareTools, whose default case adds
+		// 'provider-defined tool anthropic.unknown_tool' first, then bedrock pushes 'tool anthropic.unknown_tool':
+		// two warnings, in this order, which is what Go returns. The exact list is asserted.
+		want := []types.Warning{
+			{Type: "unsupported", Feature: "provider-defined tool anthropic.unknown_tool"},
+			{Type: "unsupported", Feature: "tool anthropic.unknown_tool"},
 		}
-		if !found {
+		if !reflect.DeepEqual(r.Warnings, want) {
 			t.Fatalf("warnings = %#v", r.Warnings)
 		}
 	})
