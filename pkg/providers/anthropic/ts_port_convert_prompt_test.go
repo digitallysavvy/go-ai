@@ -478,3 +478,42 @@ func TestTSPortAnthropicPromptCodeExecution20250825(t *testing.T) { tsCodeExecut
 
 // TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: assistant messages > code_execution 20260120 > should convert anthropic code_execution tool call and result parts
 func TestTSPortAnthropicPromptCodeExecution20260120(t *testing.T) { tsCodeExecutionConvert(t) }
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: toolsets > should retain malformed toolset calls and their existing error results: %j
+func TestTSPortAnthropicPromptRetainsMalformedToolsetCalls(t *testing.T) {
+	cases := []struct {
+		name     string
+		call     types.ToolCallContent
+		toolName string
+		input    string
+	}{
+		{`{"input":{"coordinate":[1,2]},"toolName":"computer"}`, types.ToolCallContent{Arguments: map[string]interface{}{"coordinate": []interface{}{1, 2}}}, "computer", `{"coordinate":[1,2]}`},
+		{`{"input":{"action":null,"coordinate":[1,2]},"toolName":"computer"}`, types.ToolCallContent{Arguments: map[string]interface{}{"action": nil, "coordinate": []interface{}{1, 2}}}, "computer", `{"action":null,"coordinate":[1,2]}`},
+		{`{"input":"invalid JSON","toolName":"computer"}`, types.ToolCallContent{Input: "invalid JSON"}, "computer", `{"rawInvalidInput":"invalid JSON"}`},
+		{`{"input":{"action":null},"toolName":"desktop"}`, types.ToolCallContent{Arguments: map[string]interface{}{"action": nil}}, "desktop", `{"action":null}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			call := c.call
+			call.ToolCallID, call.ToolName = "toolu_bad", c.toolName
+			res := tsAnthropicConvert(t, []types.Message{
+				{Role: types.RoleAssistant, Content: []types.ContentPart{call}},
+				{Role: types.RoleTool, Content: []types.ContentPart{types.ToolResultContent{
+					ToolCallID: "toolu_bad", ToolName: c.toolName,
+					Output: &types.ToolResultOutput{Type: types.ToolResultOutputErrorText, Value: "Invalid input for tool computer"},
+				}}},
+			}, prompt.AnthropicPromptOptions{
+				// TS toolsetToolNameMapping: the provider tool computer_toolset_20260801 named computer.
+				ToProviderToolName: func(name string) string { return name },
+				ToolsetNames:       map[string]string{c.toolName: "computer"},
+			})
+			assertJSONEqual(t, "messages", res.Messages, `[
+				{"role":"assistant","content":[{"type":"tool_use","id":"toolu_bad","name":"computer","toolset_name":"computer","input":`+c.input+`}]},
+				{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_bad","toolset_name":"computer","content":"Invalid input for tool computer","is_error":true}]}]`)
+			want := []string{"toolset tool call for tool " + c.toolName + " is missing the action"}
+			if got := tsWarnTexts(res.Warnings); !reflect.DeepEqual(got, want) {
+				t.Errorf("warnings = %v, want %v", got, want)
+			}
+		})
+	}
+}
