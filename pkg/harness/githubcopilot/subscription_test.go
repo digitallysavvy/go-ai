@@ -277,6 +277,7 @@ func TestReadSubscription_MalformedConfig(t *testing.T) {
 }
 
 // Mirrors findHostGitHubCliExecutable "finds an executable in a Unix PATH".
+// TS: packages/harness-github-copilot/src/github-copilot-subscription.test.ts :: findHostGitHubCliExecutable > finds an executable in a Unix PATH
 func TestFindGitHubCliExecutable_Unix(t *testing.T) {
 	dir := t.TempDir()
 	executable := filepath.Join(dir, "gh")
@@ -293,6 +294,7 @@ func TestFindGitHubCliExecutable_Unix(t *testing.T) {
 }
 
 // Mirrors "returns undefined without a host PATH".
+// TS: packages/harness-github-copilot/src/github-copilot-subscription.test.ts :: findHostGitHubCliExecutable > returns undefined without a host PATH
 func TestFindGitHubCliExecutable_NoPath(t *testing.T) {
 	got, err := FindGitHubCliExecutable(context.Background(), map[string]string{}, "linux")
 	if err != nil {
