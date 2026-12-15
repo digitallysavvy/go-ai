@@ -220,6 +220,7 @@ func TestR80StreamFullStreamToolCalls(t *testing.T) {
 // Execute, the tool-call and tool-result parts, the model-call-end content
 // and the tool execution start event).
 // TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should refine tool input before tool execution, stream parts, and callbacks
+// TS: packages/ai/src/generate-text/stream-language-model-call.test.ts :: streamLanguageModelCall > tool-call parts > should refine tool call input before emitting tool-call parts and model-call end content
 func TestR80StreamRefineToolInputEverywhere(t *testing.T) {
 	var (
 		mu        sync.Mutex
