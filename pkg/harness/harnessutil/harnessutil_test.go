@@ -602,6 +602,11 @@ func TestShellQuoteAndOS(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > preserves the environment when no callback is provided
+// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > forwards each present credential separately
+// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > propagates callback errors without using the original credential
+// TS: packages/harness/src/utils/credential-forwarding.test.ts :: resolveSandboxCredentialEnvironment > forwards generated placeholders and returns the exact results
+// TS: packages/harness/src/utils/credential-forwarding.test.ts :: resolveSandboxCredentialEnvironment > does not add absent credential variables
 func TestCredentialForwarding(t *testing.T) {
 	ctx := context.Background()
 	env := map[string]string{"API_KEY": "real-secret", "BASE_URL": "https://api.example.com"}
