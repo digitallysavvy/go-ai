@@ -354,20 +354,21 @@ const r72streamHelloUI = `
 // TS 30594 and 30872: tool execution approval > when a single tool is
 // automatically rejected / approved > the automatic approval (with its
 // reason) in the ui message stream, then the second step.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically rejected > should include automatic approval denial in the ui message stream
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should include automatic approval in the ui message stream
 func TestR72StreamUIAutomaticApproval(t *testing.T) {
 	for _, tc := range []struct {
+		name    string
 		status  types.ToolApprovalStatus
 		reason  string
 		outcome string
 	}{
-		{types.ToolApprovalStatusDenied, "blocked by policy", `{"approvalId":"id-1","approved":false,"reason":"blocked by policy","type":"tool-approval-response"},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically rejected > should include automatic approval denial in the ui message stream
+		{"should include automatic approval denial in the ui message stream", types.ToolApprovalStatusDenied, "blocked by policy", `{"approvalId":"id-1","approved":false,"reason":"blocked by policy","type":"tool-approval-response"},
 		{"toolCallId":"call-1","type":"tool-output-denied"},`},
-		{types.ToolApprovalStatusApproved, "trusted internal tool", `{"approvalId":"id-1","approved":true,"reason":"trusted internal tool","type":"tool-approval-response"},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should include automatic approval in the ui message stream
+		{"should include automatic approval in the ui message stream", types.ToolApprovalStatusApproved, "trusted internal tool", `{"approvalId":"id-1","approved":true,"reason":"trusted internal tool","type":"tool-approval-response"},
 		{"output":"result1","toolCallId":"call-1","type":"tool-output-available"},`},
 	} {
-		t.Run(string(tc.status), func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			executed := 0
 			var mu sync.Mutex
 			tool := types.Tool{Name: "tool1", Parameters: r71streamValueSchema, Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
@@ -435,19 +436,19 @@ func TestR72StreamUIUserDefinedApprovalFunction(t *testing.T) {
 // TS 31717 and 32172: tool execution approval > when a call from a single
 // tool (with preliminary results) that needs approval is approved > the tool
 // result (preliminary outputs first) comes before the first step.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the ui message stream
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool with preliminary results that needs approval is approved > should include the tool result in the ui message stream
 func TestR72StreamUIApprovedResumeToolResult(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		execute types.ToolExecutor
 		outputs string
 	}{
-		{"plain", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the ui message stream
+		{"should include the tool result in the ui message stream", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
 			return "result1", nil
 		},
 			`{"output":"result1","toolCallId":"call-1","type":"tool-output-available"},`},
-		{"preliminary", types.StreamingExecutor(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool with preliminary results that needs approval is approved > should include the tool result in the ui message stream
+		{"should include the tool result in the ui message stream", types.StreamingExecutor(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
 			return func(yield func(interface{}, error) bool) {
 				if !yield("preliminary-result", nil) {
 					return
@@ -1053,8 +1054,6 @@ func TestR72StreamTransformedProviderMetadata(t *testing.T) {
 // TS 17879 / 17883: options.stopWhen > 2 stop conditions: every condition is
 // called with the recorded steps (not short-circuited), and the run stops
 // after one step.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 stop conditions > result.steps should contain a single step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 stop conditions > stopConditionCalls should be called for each stop condition
 func TestR72StreamTwoStopConditions(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "id-0", ModelID: "mock-model-id", Headers: map[string]string{"call": "1"}}},
@@ -1079,28 +1078,34 @@ func TestR72StreamTwoStopConditions(t *testing.T) {
 			func(s StopConditionState) string { calls = append(calls, call{1, s.Steps}); return "stop" },
 		},
 	})
-	if n := len(r.Steps()); n != 1 {
-		t.Fatalf("steps = %d, want 1", n)
-	}
-	if len(calls) != 2 || calls[0].number != 0 || calls[1].number != 1 {
-		t.Fatalf("stop condition calls = %+v", calls)
-	}
-	for _, c := range calls {
-		if len(c.steps) != 1 {
-			t.Fatalf("condition %d steps = %d", c.number, len(c.steps))
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 stop conditions > result.steps should contain a single step
+	t.Run("result.steps should contain a single step", func(t *testing.T) {
+		if n := len(r.Steps()); n != 1 {
+			t.Fatalf("steps = %d, want 1", n)
 		}
-		s := c.steps[0]
-		if s.CallID != "test-telemetry-call-id" || s.FinishReason != types.FinishReasonToolCalls || s.Model.ModelID != "mock-model-id" ||
-			s.Response.ID != "id-0" || s.Response.Headers["call"] != "1" || len(s.Content) != 3 || len(s.ResponseMessages) != 2 {
-			t.Fatalf("condition %d step = %+v", c.number, s)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 stop conditions > stopConditionCalls should be called for each stop condition
+	t.Run("stopConditionCalls should be called for each stop condition", func(t *testing.T) {
+		if len(calls) != 2 || calls[0].number != 0 || calls[1].number != 1 {
+			t.Fatalf("stop condition calls = %+v", calls)
 		}
-		if rc, ok := s.Content[0].(types.ReasoningContent); !ok || rc.Text != "thinking" {
-			t.Fatalf("content[0] = %#v", s.Content[0])
+		for _, c := range calls {
+			if len(c.steps) != 1 {
+				t.Fatalf("condition %d steps = %d", c.number, len(c.steps))
+			}
+			s := c.steps[0]
+			if s.CallID != "test-telemetry-call-id" || s.FinishReason != types.FinishReasonToolCalls || s.Model.ModelID != "mock-model-id" ||
+				s.Response.ID != "id-0" || s.Response.Headers["call"] != "1" || len(s.Content) != 3 || len(s.ResponseMessages) != 2 {
+				t.Fatalf("condition %d step = %+v", c.number, s)
+			}
+			if rc, ok := s.Content[0].(types.ReasoningContent); !ok || rc.Text != "thinking" {
+				t.Fatalf("content[0] = %#v", s.Content[0])
+			}
+			if tr, ok := s.Content[2].(types.ToolResultContent); !ok || tr.ToolCallID != "call-1" {
+				t.Fatalf("content[2] = %#v", s.Content[2])
+			}
 		}
-		if tr, ok := s.Content[2].(types.ToolResultContent); !ok || tr.ToolCallID != "call-1" {
-			t.Fatalf("content[2] = %#v", s.Content[2])
-		}
-	}
+	})
 }
 
 // TS 22669: options.onStepEnd should be preferred over deprecated
