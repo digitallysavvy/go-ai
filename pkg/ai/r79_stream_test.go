@@ -304,6 +304,7 @@ func TestR79StreamMultiStepTextIDRemapped(t *testing.T) {
 
 // stream-text.test.ts 4162: without stream retries an error part reaches
 // onChunk before onError.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should preserve onChunk before onError ordering when retries are disabled
 func TestR79StreamOnChunkBeforeOnErrorWithoutRetries(t *testing.T) {
 	var mu sync.Mutex
 	var order []string

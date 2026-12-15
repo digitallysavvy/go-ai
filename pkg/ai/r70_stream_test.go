@@ -184,6 +184,7 @@ func r70Cat(groups ...[]provider.StreamChunk) []provider.StreamChunk {
 }
 
 // TS 3076: should retry the current step after a provider error stream part.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should retry the current step after a provider error stream part
 func TestR70TSStreamRetryAfterProviderErrorPart(t *testing.T) {
 	var calls int
 	model := r69Model(
@@ -210,6 +211,7 @@ func TestR70TSStreamRetryAfterProviderErrorPart(t *testing.T) {
 }
 
 // TS 3115: should exclude failed-attempt text from structured output state.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should exclude failed-attempt text from structured output state
 func TestR70TSStreamRetryExcludesFailedAttemptFromOutput(t *testing.T) {
 	model := r69Model(
 		r70Chunks(r70Cat(r70StreamText("1", `{"x":`), []provider.StreamChunk{r70ErrPart})...),
@@ -234,6 +236,8 @@ func TestR70TSStreamRetryExcludesFailedAttemptFromOutput(t *testing.T) {
 
 // TS 3154 and 3358: the recovered attempt's request body, response metadata
 // and content make up the step, also when a transform rebuilds the parts.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should preserve attempt isolation when a transform reconstructs recovered parts
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should use request and response metadata from the recovered attempt
 func TestR70TSStreamRetryUsesRecoveredAttemptMetadata(t *testing.T) {
 	for _, withTransform := range []bool{false, true} {
 		t.Run(fmt.Sprintf("transform=%v", withTransform), func(t *testing.T) {
@@ -294,6 +298,7 @@ func TestR70TSStreamRetryUsesRecoveredAttemptMetadata(t *testing.T) {
 
 // TS 3259: should reset failed-attempt state when the recovered stream ends
 // without output.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should reset failed-attempt state when the recovered stream ends without output
 func TestR70TSStreamRetryRecoveredStreamWithoutOutput(t *testing.T) {
 	var calls int
 	model := r69Model(
@@ -358,6 +363,7 @@ func r70ToolCall(id string) provider.StreamChunk {
 var r70ToolCallsFinish = provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, RawFinishReason: "tool-calls"}
 
 // TS 3419: should retry the current step when onError requests a retry.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should retry the current step when onError requests a retry
 func TestR70TSStreamCallbackRetry(t *testing.T) {
 	var calls, onErrors, retryAsks atomic.Int32
 	model := r69Model(
@@ -385,6 +391,7 @@ func TestR70TSStreamCallbackRetry(t *testing.T) {
 }
 
 // TS 3455: should allow at most one callback-directed retry per logical step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should allow at most one callback-directed retry per logical step
 func TestR70TSStreamAtMostOneCallbackRetry(t *testing.T) {
 	var calls atomic.Int32
 	model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
@@ -419,6 +426,7 @@ func TestR70TSStreamAtMostOneCallbackRetry(t *testing.T) {
 
 // TS 3488: should use only recovered transformed content in the next step
 // context.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should use only recovered transformed content in the next step context
 func TestR70TSStreamRetryNextStepContextFromRecoveredTransformedContent(t *testing.T) {
 	var mu sync.Mutex
 	var nextPrompts []string
@@ -478,6 +486,7 @@ func TestR70TSStreamRetryNextStepContextFromRecoveredTransformedContent(t *testi
 }
 
 // TS 3599: should preserve completed steps when retrying a later step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should preserve completed steps when retrying a later step
 func TestR70TSStreamRetryPreservesCompletedSteps(t *testing.T) {
 	var executed, prepares atomic.Int32
 	model := r69Model(
@@ -511,6 +520,7 @@ func TestR70TSStreamRetryPreservesCompletedSteps(t *testing.T) {
 }
 
 // TS 3721-ish: should discard tool calls from a failed attempt.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should discard tool calls from a failed attempt
 func TestR70TSStreamRetryDiscardsFailedAttemptToolCalls(t *testing.T) {
 	var executed atomic.Int32
 	model := r69Model(
@@ -533,6 +543,7 @@ func TestR70TSStreamRetryDiscardsFailedAttemptToolCalls(t *testing.T) {
 
 // TS 3721: should execute a repeated tool call id only from the recovered
 // attempt.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should execute a repeated tool call id only from the recovered attempt
 func TestR70TSStreamRetryRepeatedToolCallIDExecutesOnce(t *testing.T) {
 	var executed atomic.Int32
 	model := r69Model(
@@ -554,6 +565,7 @@ func TestR70TSStreamRetryRepeatedToolCallIDExecutesOnce(t *testing.T) {
 }
 
 // TS 3776: should discard tool callbacks and approvals from a failed attempt.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should discard tool callbacks and approvals from a failed attempt
 func TestR70TSStreamRetryDiscardsFailedAttemptToolCallbacks(t *testing.T) {
 	var starts, deltas, available, approvals atomic.Int32
 	model := r69Model(
@@ -589,6 +601,7 @@ func TestR70TSStreamRetryDiscardsFailedAttemptToolCallbacks(t *testing.T) {
 
 // TS 3845: should scope lifecycle callbacks to logical steps and completed
 // model calls.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should scope lifecycle callbacks to logical steps and completed model calls
 func TestR70TSStreamRetryLifecycleCallbackScope(t *testing.T) {
 	var stepStarts, callStarts, callEnds atomic.Int32
 	model := r69Model(
@@ -613,6 +626,7 @@ func TestR70TSStreamRetryLifecycleCallbackScope(t *testing.T) {
 }
 
 // TS 3887: should close partial text and reasoning before recovered UI output.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should close partial text and reasoning before recovered UI output
 func TestR70TSStreamRetryClosesPartialBlocksInUIMessage(t *testing.T) {
 	model := r69Model(
 		r70Chunks(
@@ -677,6 +691,8 @@ func (s *r70ChanStream) Close() error { return nil }
 
 // TS 3981 and 4055: tool parts stream incrementally when stream recovery is
 // not configured, also with an onError observer.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should stream tool parts incrementally when recovery is not configured
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should stream tool parts incrementally for an existing onError observer
 func TestR70TSStreamToolPartsIncrementalWithoutRecovery(t *testing.T) {
 	for _, withOnError := range []bool{false, true} {
 		t.Run(fmt.Sprintf("onError=%v", withOnError), func(t *testing.T) {
@@ -739,6 +755,7 @@ func TestR70TSStreamToolPartsIncrementalWithoutRecovery(t *testing.T) {
 
 // TS 4129: should not retry from an existing onError observer without
 // streamRetries.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should not retry from an existing onError observer without streamRetries
 func TestR70TSStreamNoCallbackRetryWithoutStreamRetries(t *testing.T) {
 	var calls, onErrors atomic.Int32
 	model := r69Model(
@@ -764,6 +781,7 @@ func TestR70TSStreamNoCallbackRetryWithoutStreamRetries(t *testing.T) {
 }
 
 // TS 4192: should emit the final error after stream retries are exhausted.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should emit the final error after stream retries are exhausted
 func TestR70TSStreamFinalErrorAfterRetriesExhausted(t *testing.T) {
 	var calls, onErrors atomic.Int32
 	model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
@@ -788,6 +806,7 @@ func TestR70TSStreamFinalErrorAfterRetriesExhausted(t *testing.T) {
 
 // TS 4223: should emit a normal terminal error when a recovery call fails to
 // start.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should emit a normal terminal error when a recovery call fails to start
 func TestR70TSStreamRecoveryCallFailsToStart(t *testing.T) {
 	var calls atomic.Int32
 	model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
@@ -833,6 +852,7 @@ func TestR70TSStreamRecoveryCallFailsToStart(t *testing.T) {
 }
 
 // TS 4280: should reject invalid streamRetries values.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should reject invalid streamRetries values
 func TestR70TSStreamRejectsNegativeStreamRetries(t *testing.T) {
 	neg := -1
 	_, err := StreamText(context.Background(), StreamTextOptions{Model: &testutil.MockLanguageModel{}, Prompt: "test-input", StreamRetries: &neg})
@@ -843,6 +863,7 @@ func TestR70TSStreamRejectsNegativeStreamRetries(t *testing.T) {
 
 // TS 4306: should expose the same normalized provider error to onError and
 // stream consumers.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should expose the same normalized provider error to onError and stream consumers
 func TestR70TSStreamSameProviderErrorForOnErrorAndStream(t *testing.T) {
 	status := 529
 	provErr := &providererrors.StreamProviderError{Provider: "anthropic.messages", Message: "Overloaded", Type: "overloaded_error", Code: "provider_overloaded", StatusCode: &status, IsRetryable: true}
@@ -959,6 +980,8 @@ func r70ToolCallModelThen(rest ...func() (provider.TextStream, error)) *testutil
 // telemetry onError, finish reason "other". A later step whose settings fail
 // validation (TS streamStep throws before onStepStart) ends the same way,
 // without onStepError.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should invoke onError callback when error is thrown in 2nd step
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report a provider failure on a continuation step to onStepError and end the call once
 func TestR70TSStreamContinuationStepFailureEndsTheCall(t *testing.T) {
 	providerErr := errors.New("provider failure")
 	bad := 0
@@ -1177,6 +1200,8 @@ func TestR70UIErrorPartThenSourceFailureWritesBothErrors(t *testing.T) {
 
 // TS 2908 and 3010: a doStream that throws is a `start` and an `error` part,
 // and onError gets the error.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should forward error in doStream as error stream part
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should invoke onError callback when error is thrown
 func TestR70TSStreamDoStreamThrows(t *testing.T) {
 	testErr := errors.New("test error")
 	rec := &r70Recorder{}
@@ -1203,6 +1228,7 @@ func TestR70TSStreamDoStreamThrows(t *testing.T) {
 }
 
 // TS 3032: should call onFinish even when error chunk occurs mid-stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should call onFinish even when error chunk occurs mid-stream
 func TestR70TSStreamOnEndAfterMidStreamErrorPart(t *testing.T) {
 	chunkErr := errors.New("chunk error")
 	var mu sync.Mutex
@@ -1230,6 +1256,9 @@ func TestR70TSStreamOnEndAfterMidStreamErrorPart(t *testing.T) {
 // TS 4435 and 4480: a provider stream that closes before its finish chunk
 // rejects with the no-finish error, reaches onError and onStepError (with the
 // step's start event), and never onStepEnd.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should reject when provider stream closes before finish chunk
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should call onStepError when provider stream closes before finish chunk
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report a stream that closes before finish chunk to telemetry onError
 func TestR70TSStreamClosesBeforeFinishChunk(t *testing.T) {
 	rec := &r70Recorder{}
 	var startEvent OnStepStartEvent
@@ -1275,6 +1304,8 @@ func TestR70TSStreamClosesBeforeFinishChunk(t *testing.T) {
 
 // TS 4526 and 4551: a provider call that throws reaches onStepError for step
 // 0 with the error, and the telemetry gets onStepError before onError.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should call onStepError when the provider call throws
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report the step error to telemetry before onError when the provider call throws
 func TestR70TSStreamProviderCallThrowsStepError(t *testing.T) {
 	providerErr := errors.New("provider failure")
 	rec := &r70Recorder{}
@@ -1300,6 +1331,7 @@ func TestR70TSStreamProviderCallThrowsStepError(t *testing.T) {
 
 // TS 4580: a provider stream that errors mid-step reaches onStepError, not
 // onStepEnd.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should call onStepError when the provider stream errors
 func TestR70TSStreamProviderStreamErrorsStepError(t *testing.T) {
 	providerErr := errors.New("provider stream failure")
 	rec := &r70Recorder{}
@@ -1318,6 +1350,7 @@ func TestR70TSStreamProviderStreamErrorsStepError(t *testing.T) {
 
 // TS 4618: should report the error of the failed step instead of an earlier
 // step error.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should report the error of the failed step instead of an earlier step error
 func TestR70TSStreamReportsFailedStepError(t *testing.T) {
 	rec := &r70Recorder{}
 	r := r70Run(t, rec, StreamTextOptions{
@@ -1340,6 +1373,7 @@ func TestR70TSStreamReportsFailedStepError(t *testing.T) {
 
 // TS 4675: an abort, the total timeout and the step timeout end the step with
 // onAbort instead of onStepError.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should end the step with onAbort instead of onStepError on %s
 func TestR70TSStreamAbortEndsStepWithOnAbort(t *testing.T) {
 	blocking := func(ctx context.Context, _ *provider.GenerateOptions) (provider.TextStream, error) {
 		<-ctx.Done()
@@ -1386,6 +1420,7 @@ func TestR70TSStreamAbortEndsStepWithOnAbort(t *testing.T) {
 func r70Duration(d time.Duration) *time.Duration { return &d }
 
 // TS 4719: should end the step with onStepEnd when stream retries run out.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should end the step with onStepEnd when stream retries run out
 func TestR70TSStreamRetriesRunOutEndsStepWithOnStepEnd(t *testing.T) {
 	var attempts atomic.Int32
 	rec := &r70Recorder{}
@@ -1405,6 +1440,7 @@ func TestR70TSStreamRetriesRunOutEndsStepWithOnStepEnd(t *testing.T) {
 
 // TS 4880: should resolve with partial output when the provider stream
 // closes before its finish chunk after producing output.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should resolve with partial output when provider stream closes before finish chunk after producing output
 func TestR70TSStreamTruncatedAfterOutputResolves(t *testing.T) {
 	rec := &r70Recorder{}
 	r := r70Run(t, rec, StreamTextOptions{Model: r69Model(r70Chunks(
@@ -1425,6 +1461,7 @@ func TestR70TSStreamTruncatedAfterOutputResolves(t *testing.T) {
 
 // TS 4913: should reject result promises when the provider stream errors
 // after metadata.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should reject result promises when provider stream errors after metadata
 func TestR70TSStreamErrorsAfterMetadata(t *testing.T) {
 	streamErr := errors.New("simulated provider stream error")
 	r, err := StreamText(context.Background(), StreamTextOptions{Prompt: "test-input", Model: r69Model(func() (provider.TextStream, error) {
@@ -1444,6 +1481,7 @@ func TestR70TSStreamErrorsAfterMetadata(t *testing.T) {
 
 // TS 4957: should reject when the provider stream is incomplete on a
 // continuation step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should reject when provider stream is incomplete on a continuation step
 func TestR70TSStreamIncompleteContinuationStepRejects(t *testing.T) {
 	rec := &r70Recorder{}
 	r := r70Run(t, rec, StreamTextOptions{

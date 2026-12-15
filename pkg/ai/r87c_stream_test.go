@@ -429,6 +429,7 @@ func r87cstreamThrowingModel() *testutil.MockLanguageModel {
 
 // stream-text.test.ts 2892: errors > should swallow error to prevent server
 // crash (the textStream snapshot is `[]`).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should swallow error to prevent server crash
 func TestR87cstreamSwallowErrorTextStream(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r87cstreamThrowingModel(), Prompt: "test-input", OnError: func(context.Context, error) {}})
 	if err != nil {
@@ -448,6 +449,7 @@ func TestR87cstreamSwallowErrorTextStream(t *testing.T) {
 // stream-text.test.ts 4411: errors > should reject text promise when error is
 // thrown. Go's accessors do not reject: Text() is empty, and OutputErr()
 // reports the NoOutputGeneratedError TS rejects result.output with.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should reject text promise when error is thrown
 func TestR87cstreamRejectTextWhenErrorThrown(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r87cstreamThrowingModel(), Prompt: "test-input", OnError: func(context.Context, error) {}})
 	if err != nil {
@@ -475,6 +477,7 @@ func TestR87cstreamRejectTextWhenErrorThrown(t *testing.T) {
 
 // stream-text.test.ts 5099: retries > should retry after a 500 error and
 // stream the successful response.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > retries > should retry after a 500 error and stream the successful response
 func TestR87cstreamRetryAfter500(t *testing.T) {
 	calls := 0
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id", DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {

@@ -3,11 +3,13 @@ package ai
 import (
 	"context"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
 // TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > tool choice enforcement > should withhold tool parts with none and not repair or refine tool calls
@@ -142,4 +144,75 @@ func TestTSPortCore2_ToolChoiceViolationNotRetried(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("provider calls = %d, want 1", calls)
 	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should not call onStepError when the step completes
+func TestTSPortCore2_OnStepErrorNotCalledWhenStepCompletes(t *testing.T) {
+	var calls atomic.Int32
+	r, err := StreamText(context.Background(), StreamTextOptions{
+		Model:       r71streamModel(nil, r71streamHelloWorld, r77streamFinishStopSlice()),
+		Prompt:      "test-input",
+		OnStepError: func(context.Context, OnStepErrorEvent) { calls.Add(1) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.ConsumeStream()
+	if r.Text() != "Hello, world!" || calls.Load() != 0 {
+		t.Fatalf("text = %q, onStepError calls = %d; want Hello, world! and 0", r.Text(), calls.Load())
+	}
+}
+
+func r77streamFinishStopSlice() []provider.StreamChunk {
+	return []provider.StreamChunk{r77streamFinishStop()}
+}
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > retries > should preserve allowSystemInMessages when retrying after a 500 error
+func TestTSPortCore2_RetryKeepsAllowSystemInMessages(t *testing.T) {
+	var prompts [][]types.Message
+	var mu sync.Mutex
+	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id", DoStreamFunc: func(_ context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
+		mu.Lock()
+		prompts = append(prompts, o.Prompt.Messages)
+		n := len(prompts)
+		mu.Unlock()
+		if n == 1 {
+			return nil, r87cstreamAPICallError500()
+		}
+		return testutil.NewMockTextStream([]provider.StreamChunk{
+			{Type: provider.ChunkTypeTextStart, ID: "1"},
+			{Type: provider.ChunkTypeText, ID: "1", Text: "hello"},
+			{Type: provider.ChunkTypeText, ID: "1", Text: " "},
+			{Type: provider.ChunkTypeText, ID: "1", Text: "world"},
+			{Type: provider.ChunkTypeTextEnd, ID: "1"},
+			r87cstreamFinish(types.FinishReasonStop, "stop"),
+		}), nil
+	}}
+	r, err := StreamText(context.Background(), StreamTextOptions{
+		Model:                 model,
+		AllowSystemInMessages: true,
+		Messages: []types.Message{
+			{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: "INSTRUCTIONS"}}},
+			{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "test-input"}}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, errCh := ToTextStream(context.Background(), r.FullStream())
+	got := []string{}
+	for s := range out {
+		got = append(got, s)
+	}
+	if err := <-errCh; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(got, "|") != "hello| |world" || len(got) != 3 || len(prompts) != 2 {
+		t.Fatalf("textStream = %q, doStream calls = %d; want hello| |world and 2", got, len(prompts))
+	}
+	want := `[{"role":"system","content":[{"type":"text","text":"INSTRUCTIONS"}]},{"role":"user","content":[{"type":"text","text":"test-input"}]}]`
+	r71streamAssertJSON(t, "first prompt", r76streamRoleText(prompts[0]), want)
+	r71streamAssertJSON(t, "retry prompt", r76streamRoleText(prompts[1]), want)
 }
