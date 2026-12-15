@@ -473,6 +473,9 @@ func (c *APIClient) UpdateSessionNetworkPolicy(ctx context.Context, sessionID st
 // RunCommandWaitResult is the accumulated result of a blocking (wait=true,
 // logs=true) command run.
 type RunCommandWaitResult struct {
+	// Started is set once the API has sent the started command: a failure
+	// before that means the command did not run.
+	Started bool
 	Command commandWire
 	Stdout  string
 	Stderr  string
@@ -541,6 +544,7 @@ func (c *APIClient) RunCommandWait(ctx context.Context, sessionID string, req ru
 				return err
 			}
 			started = &first.Command
+			result.Started = true
 			return nil
 		}
 		// `if (chunk.value?.command) return CommandFinishedResponse.parse(...)`.

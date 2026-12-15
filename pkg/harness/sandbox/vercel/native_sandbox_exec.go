@@ -27,11 +27,18 @@ type RunResult struct {
 // command never reported one) rather than being zeroed out — see
 // RunCommandWait's doc comment.
 func (s *Sandbox) RunCommand(ctx context.Context, cmd string, args []string, cwd string, env map[string]string) (RunResult, error) {
-	result, err := s.client.RunCommandWait(ctx, s.sessionID, runCommandRequest{
-		Command: cmd,
-		Args:    args,
-		CWD:     cwd,
-		Env:     env,
+	var result *RunCommandWaitResult
+	err := s.withSession(ctx, func(id string) (bool, error) {
+		var err error
+		result, err = s.client.RunCommandWait(ctx, id, runCommandRequest{
+			Command: cmd,
+			Args:    args,
+			CWD:     cwd,
+			Env:     env,
+		})
+		// Only a refused start may be retried; a command that started
+		// must not run twice.
+		return err != nil && !result.Started, err
 	})
 	if err != nil {
 		if result != nil {
@@ -85,19 +92,26 @@ func (s *Sandbox) SpawnCommandWithStdin(ctx context.Context, cmd string, args []
 }
 
 func (s *Sandbox) spawnCommand(ctx context.Context, cmd string, args []string, cwd string, env map[string]string, attachStdin bool) (*RemoteProcess, error) {
-	created, err := s.client.RunCommandDetached(ctx, s.sessionID, runCommandRequest{
-		Command: cmd, Args: args, CWD: cwd, Env: env, AttachStdin: attachStdin,
+	var created *commandWire
+	var sessionID string
+	err := s.withSession(ctx, func(id string) (bool, error) {
+		var err error
+		sessionID = id
+		created, err = s.client.RunCommandDetached(ctx, id, runCommandRequest{
+			Command: cmd, Args: args, CWD: cwd, Env: env, AttachStdin: attachStdin,
+		})
+		return true, err
 	})
 	if err != nil {
 		return nil, err
 	}
 	p := &RemoteProcess{
-		client: s.client, sessionID: s.sessionID, cmdID: created.ID,
+		client: s.client, sessionID: sessionID, cmdID: created.ID,
 		stdout: newStreamBuffer(), stderr: newStreamBuffer(),
 		logsDone: make(chan struct{}), exitCode: -1,
 	}
 	if attachStdin {
-		p.stdin = &commandStdin{ctx: ctx, client: s.client, sessionID: s.sessionID, cmdID: created.ID}
+		p.stdin = &commandStdin{ctx: ctx, client: s.client, sessionID: sessionID, cmdID: created.ID}
 	}
 	logsCtx, cancelLogs := context.WithCancel(ctx)
 	p.cancelLogs = cancelLogs
@@ -196,7 +210,12 @@ func (p *RemoteProcess) ExitCode() (int, bool) {
 // ReadFileToBuffer reads path (resolved against cwd when relative) fully
 // into memory. Returns nil, nil when the file does not exist.
 func (s *Sandbox) ReadFileToBuffer(ctx context.Context, filePath, cwd string) ([]byte, error) {
-	rc, err := s.client.ReadFile(ctx, s.sessionID, filePath, cwd)
+	var rc io.ReadCloser
+	err := s.withSession(ctx, func(id string) (bool, error) {
+		var err error
+		rc, err = s.client.ReadFile(ctx, id, filePath, cwd)
+		return true, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +245,10 @@ func (s *Sandbox) WriteFiles(ctx context.Context, files []WriteFileInput, cwd st
 		}
 		toWrite[i] = FileToWrite{Name: name, Content: f.Content, Mode: f.Mode}
 	}
-	return s.client.WriteFiles(ctx, s.sessionID, "/", toWrite)
+	return s.withSession(ctx, func(id string) (bool, error) {
+		err := s.client.WriteFiles(ctx, id, "/", toWrite)
+		return true, err
+	})
 }
 
 // normalizePath ports TS `normalizePath`: relative paths resolve against cwd;

@@ -63,7 +63,11 @@ func (s *Session) Run(ctx context.Context, opts providerutils.SandboxProcessOpti
 	if opts.MaxOutputLength != 0 {
 		return s.runBounded(ctx, opts)
 	}
-	result, err := s.sandbox.RunCommand(ctx, "bash", []string{"-c", opts.Command}, s.resolveWorkingDirectory(opts.WorkingDirectory), opts.Env)
+	cwd, err := s.resolveWorkingDirectory(ctx, opts.WorkingDirectory)
+	if err != nil {
+		return providerutils.SandboxRunResult{}, err
+	}
+	result, err := s.sandbox.RunCommand(ctx, "bash", []string{"-c", opts.Command}, cwd, opts.Env)
 	return providerutils.SandboxRunResult{Stdout: result.Stdout, Stderr: result.Stderr, ExitCode: result.ExitCode}, err
 }
 
@@ -108,16 +112,21 @@ func (s *Session) runBounded(ctx context.Context, opts providerutils.SandboxProc
 // resolveWorkingDirectory makes a relative working directory absolute
 // against the session cwd: the Vercel API resolves a relative cwd against
 // "/" instead (TS resolveWorkingDirectory, 5c247e9b85). The paths are joined
-// as text, not cleaned, so symbolic links are followed.
-func (s *Session) resolveWorkingDirectory(workingDirectory string) string {
+// as text, not cleaned, so symbolic links are followed. A stopped sandbox is
+// resumed first, because its cwd is the resumed session's (TS runs a command
+// to resume it before reading `currentSession().cwd`).
+func (s *Session) resolveWorkingDirectory(ctx context.Context, workingDirectory string) (string, error) {
 	if workingDirectory == "" || strings.HasPrefix(workingDirectory, "/") {
-		return workingDirectory
+		return workingDirectory, nil
+	}
+	if err := s.sandbox.ensureRunning(ctx); err != nil {
+		return "", err
 	}
 	cwd := s.sandbox.CWD()
 	if cwd == "" || cwd == "/" {
-		return "/" + workingDirectory
+		return "/" + workingDirectory, nil
 	}
-	return cwd + "/" + workingDirectory
+	return cwd + "/" + workingDirectory, nil
 }
 
 // Spawn starts opts.Command via `bash -c`, detached, streaming output live.
@@ -132,7 +141,11 @@ func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 	if ctx.Err() != nil { // TS abortSignal?.throwIfAborted()
 		return nil, context.Cause(ctx)
 	}
-	proc, err := s.sandbox.spawnCommand(ctx, "bash", []string{"-c", opts.Command}, s.resolveWorkingDirectory(opts.WorkingDirectory), opts.Env, opts.Stdin)
+	cwd, err := s.resolveWorkingDirectory(ctx, opts.WorkingDirectory)
+	if err != nil {
+		return nil, err
+	}
+	proc, err := s.sandbox.spawnCommand(ctx, "bash", []string{"-c", opts.Command}, cwd, opts.Env, opts.Stdin)
 	if err != nil {
 		return nil, err
 	}
@@ -306,6 +319,10 @@ func (s *Session) WriteBinaryFile(ctx context.Context, path string, content []by
 		if _, err := s.sandbox.RunCommand(ctx, "mkdir", []string{"-p", parent}, "", nil); err != nil {
 			return err
 		}
+	}
+	// The cwd that relative paths resolve against is the resumed session's.
+	if err := s.sandbox.ensureRunning(ctx); err != nil {
+		return err
 	}
 	return s.sandbox.WriteFiles(ctx, []WriteFileInput{{Path: path, Content: content}}, s.sandbox.CWD())
 }
