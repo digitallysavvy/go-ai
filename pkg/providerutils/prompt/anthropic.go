@@ -615,6 +615,37 @@ func isAnthropicComputerTool(tool types.Tool) bool {
 	return providerutils.IsProviderToolType(tool) && strings.HasPrefix(providerutils.ProviderToolID(tool), "anthropic.computer_")
 }
 
+// anthropicSystemOptions is anthropicOptions for a system message, except that
+// a types.Tool (or *types.Tool) given as the tool of a toolChanges entry stays
+// the Go value: the JSON form of types.Tool names its schema "parameters", not
+// the TS "inputSchema", so the normalized copy could not be read back as a tool.
+func anthropicSystemOptions(providerOptions map[string]interface{}) map[string]interface{} {
+	opts := anthropicOptions(providerOptions)
+	rawNamespace, _ := providerOptions["anthropic"].(map[string]interface{})
+	rawChanges, _ := rawNamespace["toolChanges"].([]interface{})
+	changes, _ := opts["toolChanges"].([]interface{})
+	if len(rawChanges) == 0 || len(rawChanges) != len(changes) {
+		return opts
+	}
+	for i, rawChange := range rawChanges {
+		rawMap, ok := rawChange.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		switch rawMap["tool"].(type) {
+		case types.Tool, *types.Tool:
+		default:
+			continue
+		}
+		// A normalized copy is a fresh value (only a map without Go values is
+		// returned as is, and then it holds no types.Tool to replace).
+		if change, ok := changes[i].(map[string]interface{}); ok {
+			change["tool"] = rawMap["tool"]
+		}
+	}
+	return opts
+}
+
 // validateAnthropicSystemMessageOptions mirrors TS parseProviderOptions with
 // anthropicSystemMessageProviderOptions: clearAt, effort and toolChanges are
 // schema-checked and a violation is an InvalidArgumentError. A toolChanges
@@ -702,7 +733,7 @@ func AnthropicInlineTools(messages []types.Message) ([]types.Tool, error) {
 		if msg.Role != types.RoleSystem || msg.ProviderOptions == nil {
 			continue
 		}
-		changes, err := validateAnthropicSystemMessageOptions(anthropicOptions(msg.ProviderOptions))
+		changes, err := validateAnthropicSystemMessageOptions(anthropicSystemOptions(msg.ProviderOptions))
 		if err != nil {
 			return nil, err
 		}
@@ -719,7 +750,7 @@ func (c *anthropicConverter) convertSystemBlock(block anthropicBlock, index int,
 	converted := make([]anthropicSystemMessage, 0, len(block.messages))
 	for _, msg := range block.messages {
 		text := messageText(msg)
-		sysOpts := anthropicOptions(msg.ProviderOptions)
+		sysOpts := anthropicSystemOptions(msg.ProviderOptions)
 		toolChanges, err := validateAnthropicSystemMessageOptions(sysOpts)
 		if err != nil {
 			return err
