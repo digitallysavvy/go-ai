@@ -1150,6 +1150,7 @@ func r82streamOutcome(t *testing.T, h *SteerHandle) SteeringOutcome {
 // (after the stream finished), 341 (kept out of response messages) and 440
 // (no continuation after a provider error: reason error).
 func TestR82streamSteeringOutcomes(t *testing.T) {
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should deliver messages sent before the stream starts in the first step
 	t.Run("177 before start", func(t *testing.T) {
 		s := NewSteering()
 		h := s.Steer("Answer in French.")
@@ -1163,6 +1164,7 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages while a tool approval is pending
 	t.Run("230 approval pending", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1180,6 +1182,7 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages when the stream is aborted
 	t.Run("259 aborted", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1202,7 +1205,14 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 		if o := r82streamOutcome(t, h); o.Delivered || o.Reason != SteeringAborted {
 			t.Fatalf("outcome = %+v", o)
 		}
+		if o := r82streamOutcome(t, s.Steer("after the abort")); o.Delivered || o.Reason != SteeringAborted {
+			t.Fatalf("steer after the abort: outcome = %+v", o)
+		}
+		if o := r82streamOutcome(t, s.Queue("queued after the abort")); o.Delivered || o.Reason != SteeringAborted {
+			t.Fatalf("queue after the abort: outcome = %+v", o)
+		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages sent after the stream finished
 	t.Run("324 after finish", func(t *testing.T) {
 		s := NewSteering()
 		var prompts [][]types.Message
@@ -1211,6 +1221,7 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should keep steering messages out of response messages
 	t.Run("341 response messages", func(t *testing.T) {
 		s := NewSteering()
 		var prompts [][]types.Message
@@ -1229,6 +1240,7 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 			t.Fatalf("response message roles = %v", roles)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not continue for a steering message after a provider error
 	t.Run("440 provider error", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1280,6 +1292,7 @@ func (s *r82streamErrStream) Close() error { return nil }
 // sees the steering messages once and the rebuilt prompts keep them), 535
 // (removed by PrepareStep) and 569 (two streams at once).
 func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages when the stream fails
 	t.Run("290 stream fails", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1295,6 +1308,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages when the arguments are invalid
 	t.Run("480 invalid arguments", func(t *testing.T) {
 		s := NewSteering()
 		h := s.Steer("hello")
@@ -1308,6 +1322,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages when the prompt is invalid
 	t.Run("499 invalid prompt", func(t *testing.T) {
 		s := NewSteering()
 		h := s.Steer("hello")
@@ -1321,6 +1336,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should pass steering messages to prepareStep so rebuilt messages keep them in later steps
 	t.Run("368 prepareStep keeps them", func(t *testing.T) {
 		s := NewSteering()
 		steered := false
@@ -1370,6 +1386,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			}
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages that prepareStep removes
 	t.Run("535 removed by prepareStep", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1394,6 +1411,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			t.Fatalf("steps = %d, step 1 steering = %v", len(steps), steps[1].ExperimentalSteeringMessages)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should throw when the steering object is used by two streams at once
 	t.Run("569 two streams at once", func(t *testing.T) {
 		s := NewSteering()
 		var prompts [][]types.Message

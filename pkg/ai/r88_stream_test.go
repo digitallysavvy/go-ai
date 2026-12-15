@@ -339,6 +339,7 @@ func r88streamTypes(parts []provider.StreamChunk) []string {
 // stream-text-steering.test.ts 'steering message stream part' > should
 // stream a delivered message before the output of its step.
 // Appendix A: stream-text-steering.test.ts 700 (TS 0f3a85f92d).
+// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > steering message stream part > should stream a delivered message before the output of its step
 func TestR88streamSteeringPartBeforeItsStep(t *testing.T) {
 	steering := NewSteering()
 	r := r88streamStart(t, StreamTextOptions{
@@ -369,6 +370,7 @@ func TestR88streamSteeringPartBeforeItsStep(t *testing.T) {
 // ... should stream a message sent before the stream starts before the first
 // step.
 // Appendix A: stream-text-steering.test.ts 756 (TS 0f3a85f92d).
+// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > steering message stream part > should stream a message sent before the stream starts before the first step
 func TestR88streamSteeringPartBeforeFirstStep(t *testing.T) {
 	steering := NewSteering()
 	steering.Steer("Use Celsius.", WithSteerID("steer-1"))
@@ -384,6 +386,7 @@ func TestR88streamSteeringPartBeforeFirstStep(t *testing.T) {
 }
 
 // ... should stream queued messages when they are delivered.
+// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > steering message stream part > should stream queued messages when they are delivered
 func TestR88streamSteeringPartForQueuedMessage(t *testing.T) {
 	steering := NewSteering()
 	steering.Queue("Then update the readme.", WithSteerID("queued-1"))
@@ -401,6 +404,7 @@ func TestR88streamSteeringPartForQueuedMessage(t *testing.T) {
 }
 
 // ... should not stream messages that prepareStep removes.
+// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > steering message stream part > should not stream messages that prepareStep removes
 func TestR88streamSteeringPartNotStreamedWhenPrepareStepRemovesIt(t *testing.T) {
 	steering := NewSteering()
 	r := r88streamStart(t, StreamTextOptions{
@@ -437,6 +441,7 @@ func r88streamReadUIMessage(t *testing.T, r *StreamTextResult) UIMessage {
 // ... should keep provider options of delivered messages in converted model
 // messages.
 // Appendix A: stream-text-steering.test.ts 867 (TS 0f3a85f92d).
+// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > steering message stream part > should keep provider options of delivered messages in converted model messages
 func TestR88streamSteeringProviderOptionsRoundTrip(t *testing.T) {
 	steering := NewSteering()
 	if _, err := steering.SteerMessage(types.Message{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{
@@ -465,6 +470,7 @@ func TestR88streamSteeringProviderOptionsRoundTrip(t *testing.T) {
 // ... should add delivered messages to the ui message and keep them in
 // converted model messages.
 // Appendix A: stream-text-steering.test.ts 913 (TS 0f3a85f92d).
+// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > steering message stream part > should add delivered messages to the ui message and keep them in converted model messages
 func TestR88streamSteeringUIMessageAndModelMessages(t *testing.T) {
 	steering := NewSteering()
 	var mu sync.Mutex

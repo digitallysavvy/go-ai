@@ -46,6 +46,7 @@ func r85integStream(t *testing.T, opts StreamTextOptions) *StreamTextResult {
 // one per task in order, never after a length / content-filter finish, and
 // not when the default stop condition ends the stream.
 func TestR85integStreamTextSteeringQueue(t *testing.T) {
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > queue > should wait until the current task is done to deliver a queued message
 	t.Run("waits until the current task is done", func(t *testing.T) {
 		steering := NewSteering()
 		var handle *SteerHandle
@@ -83,6 +84,7 @@ func TestR85integStreamTextSteeringQueue(t *testing.T) {
 		}
 	})
 
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > queue > should deliver one queued message per task in order
 	t.Run("one queued message per task in order", func(t *testing.T) {
 		steering := NewSteering()
 		first := steering.Queue("Then update the readme.")
@@ -116,6 +118,7 @@ func TestR85integStreamTextSteeringQueue(t *testing.T) {
 	})
 
 	for _, reason := range []types.FinishReason{types.FinishReasonLength, types.FinishReasonContentFilter} {
+		// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > queue > should not deliver a queued message when the response finished with %s
 		t.Run("not after "+string(reason), func(t *testing.T) {
 			steering := NewSteering()
 			h := steering.Queue("Then update the readme.")
@@ -137,6 +140,7 @@ func TestR85integStreamTextSteeringQueue(t *testing.T) {
 		})
 	}
 
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > queue > should not deliver a queued message when the default stop condition ends the stream
 	t.Run("default stop condition ends the stream", func(t *testing.T) {
 		steering := NewSteering()
 		h := steering.Queue("Then update the readme.")
