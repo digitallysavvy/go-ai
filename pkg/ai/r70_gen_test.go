@@ -125,62 +125,76 @@ func r70MessageTexts(t *testing.T, label string, msgs []types.Message, want []ty
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStart > should send correct information with system and messages
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStart > should pass runtimeContext
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStart > should be called before doGenerate
-// options.onStart > should send correct information with system and messages
-// (and should pass runtimeContext, should be called before doGenerate).
+// options.onStart > should send correct information with system and messages,
+// should pass runtimeContext, should be called before doGenerate. Each TS
+// case is its own generateText run with its own options.
 func TestR70Gen_OnStart_SystemAndMessages(t *testing.T) {
-	var order []string
-	var mu sync.Mutex
-	model := r70Model(func() *types.GenerateResult {
-		mu.Lock()
-		order = append(order, "doGenerate")
-		mu.Unlock()
-		return r70Text("Hello!")()
-	})
-	maxTokens, temp := 100, 0.5
-	instructions := "you are a helpful assistant"
-	var ev OnStartEvent
-	_, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model:          model,
-		Instructions:   &instructions,
-		Messages:       []types.Message{r70UserMessage("test-message")},
-		MaxTokens:      &maxTokens,
-		Temperature:    &temp,
-		RuntimeContext: map[string]interface{}{"userId": "test-user", "sessionId": "123"},
-		OnStart: func(_ context.Context, e OnStartEvent) {
+	run := func(t *testing.T, opts GenerateTextOptions) (OnStartEvent, []string) {
+		t.Helper()
+		var order []string
+		var mu sync.Mutex
+		opts.Model = r70Model(func() *types.GenerateResult {
+			mu.Lock()
+			order = append(order, "doGenerate")
+			mu.Unlock()
+			return r70Text("Hello!")()
+		})
+		var ev OnStartEvent
+		opts.OnStart = func(_ context.Context, e OnStartEvent) {
 			mu.Lock()
 			order = append(order, "onStart")
 			mu.Unlock()
 			ev = e
-		},
+		}
+		if _, err := GenerateText(context.Background(), opts); err != nil {
+			t.Fatal(err)
+		}
+		return ev, order
+	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStart > should send correct information with system and messages
+	t.Run("should send correct information with system and messages", func(t *testing.T) {
+		maxTokens, temp := 100, 0.5
+		instructions := "you are a helpful assistant"
+		ev, _ := run(t, GenerateTextOptions{
+			Instructions: &instructions,
+			Messages:     []types.Message{r70UserMessage("test-message")},
+			MaxTokens:    &maxTokens,
+			Temperature:  &temp,
+		})
+		if ev.Provider != "mock-provider" || ev.ModelID != "mock-model-id" {
+			t.Errorf("provider/modelId = %q/%q", ev.Provider, ev.ModelID)
+		}
+		if ev.Instructions != instructions {
+			t.Errorf("Instructions = %q", ev.Instructions)
+		}
+		r70MessageTexts(t, "Messages", ev.Messages, []types.Message{r70UserMessage("test-message")})
+		if ev.MaxTokens == nil || *ev.MaxTokens != 100 {
+			t.Errorf("MaxTokens = %v, want 100", ev.MaxTokens)
+		}
+		if ev.Temperature == nil || *ev.Temperature != 0.5 {
+			t.Errorf("Temperature = %v, want 0.5", ev.Temperature)
+		}
+		if ev.MaxRetries != 2 {
+			t.Errorf("MaxRetries = %d, want 2", ev.MaxRetries)
+		}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ev.Provider != "mock-provider" || ev.ModelID != "mock-model-id" {
-		t.Errorf("provider/modelId = %q/%q", ev.Provider, ev.ModelID)
-	}
-	if ev.Instructions != instructions {
-		t.Errorf("Instructions = %q", ev.Instructions)
-	}
-	r70MessageTexts(t, "Messages", ev.Messages, []types.Message{r70UserMessage("test-message")})
-	if ev.MaxTokens == nil || *ev.MaxTokens != 100 {
-		t.Errorf("MaxTokens = %v, want 100", ev.MaxTokens)
-	}
-	if ev.Temperature == nil || *ev.Temperature != 0.5 {
-		t.Errorf("Temperature = %v, want 0.5", ev.Temperature)
-	}
-	if ev.MaxRetries != 2 {
-		t.Errorf("MaxRetries = %d, want 2", ev.MaxRetries)
-	}
-	if !reflect.DeepEqual(ev.RuntimeContext, map[string]interface{}{"userId": "test-user", "sessionId": "123"}) {
-		t.Errorf("RuntimeContext = %#v", ev.RuntimeContext)
-	}
-	if !reflect.DeepEqual(order, []string{"onStart", "doGenerate"}) {
-		t.Errorf("order = %v", order)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStart > should pass runtimeContext
+	t.Run("should pass runtimeContext", func(t *testing.T) {
+		ev, _ := run(t, GenerateTextOptions{
+			Prompt:         "test-input",
+			RuntimeContext: map[string]interface{}{"userId": "test-user", "sessionId": "123"},
+		})
+		if !reflect.DeepEqual(ev.RuntimeContext, map[string]interface{}{"userId": "test-user", "sessionId": "123"}) {
+			t.Errorf("RuntimeContext = %#v", ev.RuntimeContext)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStart > should be called before doGenerate
+	t.Run("should be called before doGenerate", func(t *testing.T) {
+		_, order := run(t, GenerateTextOptions{Prompt: "test-input"})
+		if !reflect.DeepEqual(order, []string{"onStart", "doGenerate"}) {
+			t.Errorf("order = %v", order)
+		}
+	})
 }
 
 // options.onStepStart > should be called with correct data for a single step;
@@ -403,48 +417,57 @@ func TestR70Gen_OnStepStart_PrepareStepToolsContext(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should use experimental_onToolCallStart as a fallback
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should prefer onToolExecutionStart over experimental_onToolCallStart
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should use experimental_onToolCallFinish as a fallback
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should prefer onToolExecutionEnd over experimental_onToolCallFinish
 // options.onToolExecutionStart > should use experimental_onToolCallStart as a
 // fallback; should prefer onToolExecutionStart over experimental_onToolCallStart.
 // options.onToolExecutionEnd: the same for experimental_onToolCallFinish.
 // TS resolves `onToolExecutionStart ?? experimental_onToolCallStart`: only one
-// of the two runs.
+// of the two runs. Each TS case sets only the callbacks it names and expects
+// exactly one recorded call.
 func TestR70Gen_ToolExecutionCallbacks_DeprecatedFallback(t *testing.T) {
-	run := func(t *testing.T, setNew bool) []string {
-		var mu sync.Mutex
-		var calls []string
-		record := func(name string) {
-			mu.Lock()
-			calls = append(calls, name)
-			mu.Unlock()
-		}
-		opts := GenerateTextOptions{
-			Model: r70Model(r70ToolCalls(r70Call("call-1", "test"))),
-			Tools: []types.Tool{r70Tool1()},
-			OnToolCallStart: func(context.Context, OnToolCallStartEvent) {
-				record("experimental_onToolCallStart")
-			},
-			OnToolCallFinish: func(context.Context, OnToolCallFinishEvent) {
-				record("experimental_onToolCallFinish")
-			},
-		}
-		if setNew {
-			opts.OnToolExecutionStart = func(context.Context, OnToolCallStartEvent) { record("onToolExecutionStart") }
-			opts.OnToolExecutionEnd = func(context.Context, OnToolCallFinishEvent) { record("onToolExecutionEnd") }
-		}
-		if _, err := GenerateText(context.Background(), r70Settings(opts)); err != nil {
-			t.Fatal(err)
-		}
-		return calls
-	}
-	if got := run(t, false); !reflect.DeepEqual(got, []string{"experimental_onToolCallStart", "experimental_onToolCallFinish"}) {
-		t.Errorf("fallback only: calls = %v", got)
-	}
-	if got := run(t, true); !reflect.DeepEqual(got, []string{"onToolExecutionStart", "onToolExecutionEnd"}) {
-		t.Errorf("both set: calls = %v, want only the new callbacks", got)
+	for _, tc := range []struct {
+		name string
+		set  func(o *GenerateTextOptions, record func(string))
+		want string
+	}{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should use experimental_onToolCallStart as a fallback
+		{"should use experimental_onToolCallStart as a fallback", func(o *GenerateTextOptions, record func(string)) {
+			o.OnToolCallStart = func(context.Context, OnToolCallStartEvent) { record("experimental_onToolCallStart") }
+		}, "experimental_onToolCallStart"},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should prefer onToolExecutionStart over experimental_onToolCallStart
+		{"should prefer onToolExecutionStart over experimental_onToolCallStart", func(o *GenerateTextOptions, record func(string)) {
+			o.OnToolCallStart = func(context.Context, OnToolCallStartEvent) { record("experimental_onToolCallStart") }
+			o.OnToolExecutionStart = func(context.Context, OnToolCallStartEvent) { record("onToolExecutionStart") }
+		}, "onToolExecutionStart"},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should use experimental_onToolCallFinish as a fallback
+		{"should use experimental_onToolCallFinish as a fallback", func(o *GenerateTextOptions, record func(string)) {
+			o.OnToolCallFinish = func(context.Context, OnToolCallFinishEvent) { record("experimental_onToolCallFinish") }
+		}, "experimental_onToolCallFinish"},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should prefer onToolExecutionEnd over experimental_onToolCallFinish
+		{"should prefer onToolExecutionEnd over experimental_onToolCallFinish", func(o *GenerateTextOptions, record func(string)) {
+			o.OnToolCallFinish = func(context.Context, OnToolCallFinishEvent) { record("experimental_onToolCallFinish") }
+			o.OnToolExecutionEnd = func(context.Context, OnToolCallFinishEvent) { record("onToolExecutionEnd") }
+		}, "onToolExecutionEnd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var calls []string
+			record := func(name string) {
+				mu.Lock()
+				calls = append(calls, name)
+				mu.Unlock()
+			}
+			opts := GenerateTextOptions{
+				Model: r70Model(r70ToolCalls(r70Call("call-1", "test"))),
+				Tools: []types.Tool{r70Tool1()},
+			}
+			tc.set(&opts, record)
+			if _, err := GenerateText(context.Background(), r70Settings(opts)); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(calls, []string{tc.want}) {
+				t.Errorf("calls = %v, want [%s]", calls, tc.want)
+			}
+		})
 	}
 }
 
@@ -850,8 +873,6 @@ func TestR70Gen_OnEnd_Payload(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onEnd > should support onFinish as a deprecated alias
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onEnd > should prefer onEnd over onFinish
 // options.onEnd > should support onFinish as a deprecated alias; should
 // prefer onEnd over onFinish (both the structured event and the result
 // callbacks).
@@ -873,12 +894,18 @@ func TestR70Gen_OnEnd_DeprecatedAlias(t *testing.T) {
 		sort.Strings(calls)
 		return calls
 	}
-	if got := run(false); !reflect.DeepEqual(got, []string{"onFinish", "onFinishEvent"}) {
-		t.Errorf("alias only: %v", got)
-	}
-	if got := run(true); !reflect.DeepEqual(got, []string{"onEnd", "onEndEvent"}) {
-		t.Errorf("both: %v, want only onEnd/onEndEvent", got)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onEnd > should support onFinish as a deprecated alias
+	t.Run("should support onFinish as a deprecated alias", func(t *testing.T) {
+		if got := run(false); !reflect.DeepEqual(got, []string{"onFinish", "onFinishEvent"}) {
+			t.Errorf("alias only: %v", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onEnd > should prefer onEnd over onFinish
+	t.Run("should prefer onEnd over onFinish", func(t *testing.T) {
+		if got := run(true); !reflect.DeepEqual(got, []string{"onEnd", "onEndEvent"}) {
+			t.Errorf("both: %v, want only onEnd/onEndEvent", got)
+		}
+	})
 }
 
 // StreamText shares executeTools: the deprecated OnToolCallStart /
