@@ -155,6 +155,10 @@ func r78genToolCallModel(inputs ...string) *testutil.MockLanguageModel {
 
 type r78genSandbox struct{ name string }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should send context to tool execution
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should pass sandbox to tool execution
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should pass runtimeContext to prepareStep
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should use sandbox returned from prepareStep for that step only
 // Ports of generate-text.test.ts "context" (11129-11365) and options.output
 // text (8932), the partial rows of ts-test-port-coverage.md Appendix A.
 func TestR78Gen_GenerateContextPorts(t *testing.T) {

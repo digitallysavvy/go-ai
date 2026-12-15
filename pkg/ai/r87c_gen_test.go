@@ -469,6 +469,8 @@ func TestR87cgenResultReasoningText(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.sources > should contain sources
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should contain files
 // Rows: generate-text.test.ts 1474 / 1569.
 // generate-text.test.ts 1474 'result.sources' > 'should contain sources'
 // (snapshot) and 1569 'result.files' > 'should contain files' (snapshot).
@@ -486,6 +488,7 @@ func TestR87cgenResultSourcesAndFiles(t *testing.T) {
 	r87cgenCheck(t, "files", r87cgenFilesView(t, res.Files), `[{"base64Data":"AQID","mediaType":"image/png"},{"base64Data":"QkFVRw==","mediaType":"image/jpeg"}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should contain file content parts from all steps in result.content
 // generate-text.test.ts 1764 'result.files' > 'should contain file content
 // parts from all steps in result.content'.
 func TestR87cgenFileContentFromAllSteps(t *testing.T) {
@@ -525,6 +528,9 @@ func TestR87cgenFileContentFromAllSteps(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should add the reasoning from the model response to the step result
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should contain sources
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should contain files
 // Rows: generate-text.test.ts 1835 / 1848 / 1861.
 // generate-text.test.ts 1835 'result.steps' > 'should add the reasoning from
 // the model response to the step result', 1848 'should contain sources' and
@@ -551,6 +557,7 @@ func TestR87cgenResultStepsSnapshots(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should expose the final step
 // generate-text.test.ts 1874 'result.steps' > 'should expose the final
 // step': finalStep is the last step.
 func TestR87cgenExposeFinalStep(t *testing.T) {
@@ -659,6 +666,7 @@ func TestR87cgenToolChoiceNoneRejects(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.toolCalls > should contain tool calls
 // generate-text.test.ts 2349 'result.toolCalls' > 'should contain tool
 // calls': the model gets both tools, tool choice required and the user
 // prompt; result.toolCalls is the parsed call.
@@ -679,6 +687,7 @@ func TestR87cgenResultToolCalls(t *testing.T) {
 	r87cgenCheck(t, "toolCalls", r87cgenToolCallsView(t, res.ToolCalls), `[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.toolResults > should contain tool results
 // generate-text.test.ts 2494 'result.toolResults' > 'should contain tool
 // results': tool choice auto, the tool gets the parsed input, and
 // result.toolResults is the static result.
@@ -704,6 +713,9 @@ func TestR87cgenResultToolResults(t *testing.T) {
 	r87cgenCheck(t, "toolResults", r87cgenToolResultsView(t, res.ToolResults), `[{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain assistant response message when there are no tool calls
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain assistant response message and tool message when there are tool calls with results
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain reasoning
 // generate-text.test.ts 2685 / 2699 / 2734 'result.responseMessages' >
 // (assistant response message, no tool calls),
 // '... and tool message when there are tool calls with results' (the tool
@@ -785,6 +797,7 @@ func TestR87cgenStartEventsRuntimeContext(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should not break generation when callback throws
 // generate-text.test.ts 3258 'options.onStepStart' > 'should not break
 // generation when callback throws' (a Go callback panics).
 func TestR87cgenOnStepStartPanicDoesNotBreakGeneration(t *testing.T) {
@@ -917,6 +930,7 @@ func TestR87cgenOnToolExecutionStartBeforeExecute(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should not break generation when callback throws
 // generate-text.test.ts 5146 'options.onToolExecutionEnd' > 'should not
 // break generation when callback throws' (a Go callback panics).
 func TestR87cgenOnToolExecutionEndPanicDoesNotBreakGeneration(t *testing.T) {
@@ -1487,6 +1501,7 @@ func TestR87cgenTextOutputKeepsAllText(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > programmatic tool calling > should stop an interrupted response with a deferred provider tool result
 // generate-text.test.ts 9743 'programmatic tool calling' > 'should stop an
 // interrupted response with a deferred provider tool result': one model
 // call, one step, finish reason interrupted.
@@ -1604,6 +1619,9 @@ func (i r87cgenContextIntegration) OnEnd(_ context.Context, e telemetry.Telemetr
 	i.pick(e.RuntimeContext, e.ToolsContext)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should include configured toolsContext properties in telemetry
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should exclude toolsContext properties from telemetry by default
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should exclude runtimeContext from telemetry by default
 // Rows: generate-text.test.ts 11463 / 11527 / 11581.
 // generate-text.test.ts 11463 'context' > 'should include configured
 // toolsContext properties in telemetry', 11527 'should exclude toolsContext
@@ -1682,6 +1700,7 @@ const (
 	r87cgenHelloMessage  = `{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}`
 )
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should call the needsApproval function with the correct input and options
 // Rows: generate-text.test.ts 12433 / 12437 / 12491 / 12543.
 // generate-text.test.ts 'tool execution approval' > 'when a single tool has
 // a needsApproval function' (beforeEach: call-1 needs approval, call-2 does
@@ -1741,6 +1760,9 @@ func TestR87cgenNeedsApprovalFunction(t *testing.T) {
 		`{"input":{"value":"value-no-approval"},"options":{"messages":[`+r87cgenUserTestInput+`],"runtimeContext":{},"toolCallId":"call-2"}}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should execute the tool
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should call the model with a prompt that includes the tool result
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the response messages
 // Rows: generate-text.test.ts 12657 / 12668 / 12719.
 // generate-text.test.ts 'when a call from a single tool that needs approval
 // is approved': 12657 should execute the tool (input, no abort signal: no
@@ -1778,6 +1800,7 @@ func TestR87cgenApprovedToolCall(t *testing.T) {
 	r87cgenCheck(t, "12719 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+toolResult+`,`+r87cgenHelloMessage+`]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > should work without a secret (backward compatible)
 // generate-text.test.ts 13160 'when experimental_toolApprovalSecret is
 // configured' > 'should work without a secret (backward compatible)': an
 // unsigned approval request is executed once when no secret is set.
@@ -1807,6 +1830,9 @@ func TestR87cgenApprovalWithoutSecret(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should not execute the tool
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should call the model with a prompt that includes the tool error
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should include the tool error in the response messages
 // Rows: generate-text.test.ts 13405 / 13409 / 13460.
 // generate-text.test.ts 'when a call from a single tool that needs approval
 // is denied': 13405 should not execute the tool, 13409 should call the model
@@ -1837,6 +1863,8 @@ func TestR87cgenDeniedToolCall(t *testing.T) {
 	r87cgenCheck(t, "13460 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+denied+`,`+r87cgenHelloMessage+`]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when two calls from a single tool that needs approval are approved > should call the model with a prompt that includes the tool results
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when two calls from a single tool that needs approval are approved > should include the tool results in the response messages
 // generate-text.test.ts 14141 'when two calls from a single tool that needs
 // approval are approved' > 'should include the tool results in the response
 // messages'.
@@ -1865,13 +1893,20 @@ func TestR87cgenTwoApprovedToolCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[`+
-		`{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"},`+
-		`{"output":{"type":"text","value":"result1"},"toolCallId":"call-2","toolName":"tool1","type":"tool-result"}],"role":"tool"},`+r87cgenHelloMessage+`]`)
+	toolResults := `{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"},` +
+		`{"output":{"type":"text","value":"result1"},"toolCallId":"call-2","toolName":"tool1","type":"tool-result"}],"role":"tool"}`
+	r87cgenCheck(t, "prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,{"content":[`+
+		`{"input":{"value":"value1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},`+
+		`{"input":{"value":"value2"},"toolCallId":"call-2","toolName":"tool1","type":"tool-call"}],"role":"assistant"},`+toolResults+`]]`)
+	r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+toolResults+`,`+r87cgenHelloMessage+`]`)
 }
 
 var r87cgenMCPTool = types.Tool{Name: "mcp_tool", Type: types.ToolTypeProviderDefined, ProviderExecuted: true, ProviderID: "test.mcp_tool", Parameters: r87cgenSchema("query")}
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should only execute 1 step when waiting for approval
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should have tool-calls finish reason
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should add tool approval request with providerExecuted tool call to content
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should include tool approval request in response messages
 // Rows: generate-text.test.ts 14226 / 14230 / 14234 / 14267.
 // generate-text.test.ts 'provider-executed tool (MCP) approval' > 'when a
 // provider-executed tool emits tool-approval-request': 14226 should only
@@ -1904,6 +1939,7 @@ func TestR87cgenMCPApprovalRequest(t *testing.T) {
 	r87cgenCheck(t, "14267 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[`+call+`,{"approvalId":"mcp-approval-1","toolCallId":"mcp-call-1","type":"tool-approval-request"}],"role":"assistant"}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should include provider-executed tool result in content
 // generate-text.test.ts 14441 'when a provider-executed tool approval is
 // approved' > 'should include provider-executed tool result in content'.
 func TestR87cgenMCPApprovedContent(t *testing.T) {
@@ -1935,6 +1971,8 @@ func TestR87cgenMCPApprovedContent(t *testing.T) {
 		`{"text":"Here is your shortened URL: https://short.url/abc","type":"text"}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should include text response from model in content
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should have stop finish reason
 // Rows: generate-text.test.ts 14612 / 14623.
 // generate-text.test.ts 'when a provider-executed tool approval is denied':
 // 14612 should include text response from model in content, 14623 should

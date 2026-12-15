@@ -61,6 +61,7 @@ func r72genValueTool(name string) types.Tool {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should expose a tool call serialized as text for opt-in recovery
 // generate-text.test.ts 2219 'should expose a tool call serialized as text
 // for opt-in recovery': the violation error carries the response content.
 func TestR72Gen_ToolChoiceViolationExposesContent(t *testing.T) {
@@ -85,6 +86,8 @@ func TestR72Gen_ToolChoiceViolationExposesContent(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should enforce the tool choice returned by prepareStep
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should allow prepareStep to replace a required tool choice
 // generate-text.test.ts 2302 'should enforce the tool choice returned by
 // prepareStep' and 2326 'should allow prepareStep to replace a required tool
 // choice'.
@@ -116,6 +119,9 @@ func TestR72Gen_PrepareStepToolChoiceIsEnforced(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should pass stepNumber 0 for a single step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should have matching stepNumber between onStepStart and onStepFinish
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should pass correct stepNumber for each step in a multi-step tool loop
 // generate-text.test.ts 4166 'should pass stepNumber 0 for a single step',
 // 4187 multi-step stepNumbers and 4248 'should have matching stepNumber
 // between onStepStart and onStepFinish'.
@@ -151,6 +157,7 @@ func TestR72Gen_StepNumbers(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should send files from all steps to onFinish
 // generate-text.test.ts 1690 'should send files from all steps to onFinish'.
 func TestR72Gen_OnEndFilesFromAllSteps(t *testing.T) {
 	step0 := r72genCalls(types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{}`})
@@ -190,6 +197,7 @@ func TestR72Gen_OnEndFilesFromAllSteps(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.repairToolCall > should support the deprecated experimental_repairToolCall option
 // generate-text.test.ts 8357 'should support the deprecated
 // experimental_repairToolCall option'.
 func TestR72Gen_DeprecatedRepairToolCall(t *testing.T) {
@@ -214,6 +222,7 @@ func TestR72Gen_DeprecatedRepairToolCall(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.repairToolCall > should not execute a repaired tool when aborted during input validation
 // generate-text.test.ts 8321 'should not execute a repaired tool when aborted
 // during input validation': the call is aborted while the repair runs, so the
 // repaired call never executes and GenerateText fails with the abort.
@@ -323,6 +332,7 @@ func TestR72Gen_OrderedSchemaToolIsValidated(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > should not parse mixed text and tool calls as output
 // generate-text.test.ts 9043 'should parse the output when the finish reason
 // is missing' and 9504 'should not parse mixed text and tool calls as output'.
 func TestR72Gen_OutputParsingByFinishReason(t *testing.T) {
@@ -427,6 +437,7 @@ func TestR72Gen_OutputParseDiagnostics(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should pass full runtimeContext to callbacks
 // generate-text.test.ts 11371 'should pass full runtimeContext to callbacks'
 // (telemetry filtering does not reach the callbacks).
 func TestR72Gen_FullRuntimeContextInCallbacks(t *testing.T) {
@@ -448,6 +459,7 @@ func TestR72Gen_FullRuntimeContextInCallbacks(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > logWarnings > should call logWarnings once for each step with warnings from that step
 // generate-text.test.ts 12026 'should call logWarnings once for each step
 // with warnings from that step' and 12091 (no warnings: nothing logged, the
 // TS logWarnings returns early for an empty list).

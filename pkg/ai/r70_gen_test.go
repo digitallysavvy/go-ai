@@ -125,6 +125,9 @@ func r70MessageTexts(t *testing.T, label string, msgs []types.Message, want []ty
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStart > should send correct information with system and messages
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStart > should pass runtimeContext
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStart > should be called before doGenerate
 // options.onStart > should send correct information with system and messages
 // (and should pass runtimeContext, should be called before doGenerate).
 func TestR70Gen_OnStart_SystemAndMessages(t *testing.T) {
@@ -180,6 +183,10 @@ func TestR70Gen_OnStart_SystemAndMessages(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should be called with correct data for a single step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should provide empty steps array on first step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should pass runtimeContext
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should be called before doGenerate on each step
 // options.onStepStart > should be called with correct data for a single step;
 // should provide empty steps array on first step; should pass runtimeContext;
 // should be called before doGenerate on each step.
@@ -226,6 +233,9 @@ func TestR70Gen_OnStepStart_SingleStep(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should provide previous step results in steps array for subsequent steps
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should be called once per step in a multi-step tool loop
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should provide steps with correct text content from prior steps
 // options.onStepStart > should provide previous step results in steps array
 // for subsequent steps; should be called once per step in a multi-step tool
 // loop; should provide steps with correct text content from prior steps.
@@ -271,6 +281,7 @@ func TestR70Gen_OnStepStart_PreviousSteps(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should pass updated runtimeContext from prepareStep
 // options.onStepStart > should pass updated runtimeContext from prepareStep.
 func TestR70Gen_OnStepStart_PrepareStepRuntimeContext(t *testing.T) {
 	model := r70Model(r70ToolCalls(r70Call("call-1", "test")), r70Text("Done."))
@@ -299,6 +310,7 @@ func TestR70Gen_OnStepStart_PrepareStepRuntimeContext(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should pass updated toolsContext from prepareStep
 // options.onStepStart > should pass updated toolsContext from prepareStep.
 func TestR70Gen_OnStepStart_PrepareStepToolsContext(t *testing.T) {
 	model := r70Model(r70ToolCalls(r70Call("call-1", "test")), r70Text("Done."))
@@ -342,6 +354,10 @@ func TestR70Gen_OnStepStart_PrepareStepToolsContext(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should use experimental_onToolCallStart as a fallback
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should prefer onToolExecutionStart over experimental_onToolCallStart
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should use experimental_onToolCallFinish as a fallback
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should prefer onToolExecutionEnd over experimental_onToolCallFinish
 // options.onToolExecutionStart > should use experimental_onToolCallStart as a
 // fallback; should prefer onToolExecutionStart over experimental_onToolCallStart.
 // options.onToolExecutionEnd: the same for experimental_onToolCallFinish.
@@ -393,6 +409,11 @@ func r70CheckToolCall(t *testing.T, label string, got types.ToolCall, id, value 
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should be called with correct tool name, id, and input
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should be called once per tool call in a multi-tool step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should pass context
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should not fire for tools without execute
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should be called before tool execution
 // options.onToolExecutionStart > should be called with correct tool name, id,
 // and input; should be called once per tool call in a multi-tool step; should
 // pass context; should not fire for tools without execute; should be called
@@ -527,6 +548,11 @@ func r70CheckToolOutput(t *testing.T, label string, got types.ToolResult, id, va
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should be called with correct data on success
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should be called with error data when tool execution fails
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should have a positive toolExecutionMs
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should pass context on success
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should pass context on error
 // options.onToolExecutionEnd > should be called with correct data on success;
 // with error data when tool execution fails; should pass context on success /
 // on error; should have a positive toolExecutionMs.
@@ -642,6 +668,7 @@ func TestR70Gen_ToolExecutionCallbacks_MultiStepMessages(t *testing.T) {
 	step1Prompt(t, "end[1].Messages", ends[1].Messages)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onEnd > should send correct information
 // options.onEnd > should send correct information (inline snapshot, field by
 // field).
 func TestR70Gen_OnEnd_Payload(t *testing.T) {
@@ -761,6 +788,8 @@ func TestR70Gen_OnEnd_Payload(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onEnd > should support onFinish as a deprecated alias
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onEnd > should prefer onEnd over onFinish
 // options.onEnd > should support onFinish as a deprecated alias; should
 // prefer onEnd over onFinish (both the structured event and the result
 // callbacks).

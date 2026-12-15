@@ -279,6 +279,8 @@ func portgenCallApprovalTool(c portgenApprovalCall, secret []byte) (*GenerateTex
 	})
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > when the model calls a tool > should sign the approval request when the tool approval status is %s
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > when the model calls a tool > should not sign the approval request when the tool call is denied automatically
 // Port of generate-text.test.ts 'should sign the approval request when the
 // tool approval status is %s' and 'should not sign the approval request when
 // the tool call is denied automatically' (TS 63593a7f6a).
@@ -312,6 +314,7 @@ func TestPortgenGenerateTextSignsApprovalsExceptAutomaticDenials(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > when the model calls a tool > should continue a conversation that ends with an automatic denial
 // Port of 'should reject an approved response to a tool call that was denied
 // automatically' and 'should continue a conversation that ends with an
 // automatic denial'.
@@ -416,6 +419,8 @@ func portgenSameSlice(a, b []types.Message) bool {
 	return len(a) > 0 && len(b) > 0 && &a[0] == &b[0]
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > messages array passed to the approval function > should be the same for all tool calls of a step and new for every step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > messages array passed to the approval function > should be new for every step when prepareStep returns the same messages array
 func TestPortgenApprovalMessagesSliceIsPerStep(t *testing.T) {
 	t.Run("same for the calls of a step and new for every step", func(t *testing.T) {
 		got := portgenCollectApprovalMessages(t, nil)

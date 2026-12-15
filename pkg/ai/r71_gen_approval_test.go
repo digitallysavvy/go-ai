@@ -57,6 +57,7 @@ func r71genToolMessage(output r71genObj) r71genObj {
 	return r71genObj{"role": "tool", "content": []interface{}{r71genObj{"type": "tool-result", "toolCallId": "call-1", "toolName": "tool1", "output": output}}}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should pass the initial tool result in responseMessages to prepareStep
 // generate-text.test.ts 'tool execution approval' > 'when a call from a single
 // tool that needs approval is approved': the tool runs once, the model's
 // prompt holds the tool result without the approval parts, the response
@@ -93,6 +94,7 @@ func TestR71Gen_ApprovedToolCallResume(t *testing.T) {
 	r71genCheckJSON(t, "prepareStep responseMessages", prepareResponse, []interface{}{[]interface{}{toolResult}})
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved and the tool throws > should serialize the tool error as error-text in the continuation prompt
 // generate-text.test.ts 13288 (13305 at 30548ee7f9): 'when a call from a
 // single tool that needs approval is approved and the tool throws' > 'should
 // serialize the tool error as error-text in the continuation prompt'.
@@ -116,6 +118,7 @@ func TestR71Gen_ApprovedToolThrowsErrorTextInPrompt(t *testing.T) {
 	}})
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > should not duplicate an existing execution-denied result
 // 'should not duplicate an existing execution-denied result': a denied
 // approval whose execution-denied result is already in the history reaches
 // the model once and adds nothing to the response messages.
@@ -169,6 +172,7 @@ var (
 	r71genMCPCall = r71genObj{"role": "assistant", "content": []interface{}{r71genObj{"type": "tool-call", "toolCallId": "mcp-call-1", "toolName": "mcp_tool", "input": r71genObj{"query": "test"}, "providerExecuted": true}}}
 )
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should send tool-approval-response to the model exactly once
 // 'provider-executed tool (MCP) approval' > 'when a provider-executed tool
 // approval is approved': the approval response reaches the model exactly
 // once (no local execution, no synthetic result), and the provider's call,
@@ -220,6 +224,7 @@ func TestR71Gen_ProviderExecutedApprovalApprovedResume(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should send denied tool-approval-response to the model exactly once
 // 'when a provider-executed tool approval is denied': the denied response and
 // an execution-denied result carrying the OpenAI approval id reach the model
 // once; the content is the model's text and the run stops.

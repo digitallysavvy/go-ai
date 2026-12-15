@@ -149,6 +149,14 @@ func r82genResult(id string, output r71genObj) r71genObj {
 	return r71genObj{"type": "tool-result", "toolCallId": id, "toolName": "tool1", "output": output}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should only execute 1 step when the tool needs approval
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should have tool-calls finish reason
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should add a tool approval request to the content
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (user-defined) > should include tool approval request in response messages
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should only execute 1 step when the tool needs approval
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should have tool-calls finish reason
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should add a tool approval request to the content
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool needs approval (tool-defined) > should include tool approval request in response messages
 // generate-text.test.ts 'tool execution approval' > 'when a single tool needs
 // approval (user-defined)' 12201 / 12205 / 12209 / 12242 and '(tool-defined)'
 // 12307 / 12311 / 12315 / 12348: one step, finish reason tool-calls, the
@@ -195,6 +203,10 @@ func TestR82genSingleToolNeedsApproval(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should only execute 1 step when the tool needs approval
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should have tool-calls finish reason
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should add a tool approval request to the content
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should include tool approval request in response messages
 // 'when a single tool has a needsApproval function' 12433 / 12437 / 12491 /
 // 12543: only call-1 needs approval; call-2 runs. The content is both calls,
 // call-2's result, then call-1's request; the response messages are the
@@ -254,6 +266,12 @@ func TestR82genNeedsApprovalFunction(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically rejected > should continue to a second step with text and not execute the tool
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically rejected > should call the model again for the second step
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically rejected > should produce response messages
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically approved > should continue to a second step and execute the tool
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically approved > should call the model again for the second step with the tool result
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool is automatically approved > should produce response messages with automatic approval metadata
 // generate-text.test.ts 13646 / 13652 / 13715 / 13840 / 13853 / 13916:
 // 'when a single tool is automatically rejected' 13646 / 13652 / 13715 and
 // 'automatically approved' 13840 / 13853 / 13916: the run continues to a
@@ -451,6 +469,10 @@ func r82genHelloOnly() *testutil.MockLanguageModel {
 	}}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should call per-call integration listeners for all lifecycle events
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should call integration listeners alongside user callbacks
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should not break generation when an integration listener throws
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should support multiple per-call integrations as an array
 // generate-text.test.ts 14771 / 14896 / 14941 / 14968:
 // 'telemetry integrations' 14771 'should call per-call integration listeners
 // for all lifecycle events', 14896 'alongside user callbacks', 14941 'should
