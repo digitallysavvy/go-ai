@@ -18,9 +18,14 @@ on:
     branches:
       - main
       - 'ci/**'
+      # ci/nightly-** runs the nightly workflow only (nightly.yml).
+      - '!ci/nightly-**'
+  # Pull requests run for the base branches main and release/** (a release
+  # branch gets its own pull requests, on both Go versions).
   pull_request:
     branches:
       - main
+      - 'release/**'
   workflow_dispatch:
     inputs:
       base:
@@ -64,6 +69,9 @@ env:
   # Fuzz job: seconds per target, and the longest a shard may run (minutes).
   FUZZ_SECONDS: '10'
   FUZZ_BUDGET_MIN: '5'
+  # Coverage profiles the Coverage job expects: the 7 groups of test-coverage-linux
+  # and of test-macos-plain.
+  COVER_PROFILES: '14'
 
 jobs:
   # The base the comparing jobs use (see the header). Pull requests: the PR's
@@ -126,7 +134,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Check that the shards are a partition of go list ./...
@@ -191,7 +200,8 @@ jobs:
         if: matrix.go == 'mod'
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Set up Go ${{ matrix.go }}
@@ -199,6 +209,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -256,10 +267,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/testlogs"
           echo "go test -timeout $TEST_TIMEOUT per package ($SLOW_TEST_TIMEOUT for the slow ones)"
           status=0
-          xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard.log" || status=1
+          xargs go test -v -race -timeout "$TEST_TIMEOUT" -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard.log" || status=1
           if [ -s "$RUNNER_TEMP/packages-slow.txt" ]; then
-            xargs go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -coverprofile=coverage-slow.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard-slow.log" || status=1
-            if [ -f coverage-slow.out ]; then tail -n +2 coverage-slow.out >> coverage.out; fi
+            xargs go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard-slow.log" || status=1
           fi
           exit "$status"
 
@@ -275,13 +285,6 @@ jobs:
           .github/scripts/kinds-matrix.sh -v -race -timeout "$SLOW_TEST_TIMEOUT" < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds-slow.log" || status=1
           exit "$status"
 
-      - name: Upload coverage profile
-        if: matrix.go == 'mod' && matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-shard-${{ matrix.shard }}
-          path: coverage.out
-          retention-days: 1
 
       - name: Upload the test logs
         if: failure()
@@ -317,7 +320,8 @@ jobs:
         if: matrix.go == 'mod'
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Set up Go ${{ matrix.go }}
@@ -325,6 +329,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -340,7 +345,7 @@ jobs:
             ai-*|workflow-*|provider-*|telemetry-*|cycleguard-*) TEST_TIMEOUT="$SLOW_TEST_TIMEOUT" ;;
           esac
           echo "go test -timeout $TEST_TIMEOUT"
-          .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out 2>&1 | tee "$RUNNER_TEMP/testlogs/split.log"
+          .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" 2>&1 | tee "$RUNNER_TEMP/testlogs/split.log"
 
       # As in the shards: the rest group's package runs its kind matrix
       # without coverage (the named groups never select it).
@@ -351,13 +356,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/testlogs"
           .github/scripts/test-splits.sh package "${{ matrix.group }}" | .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds.log"
 
-      - name: Upload coverage profile
-        if: matrix.go == 'mod' && matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-shard-${{ matrix.group }}
-          path: coverage.out
-          retention-days: 1
 
       - name: Upload the test logs
         if: failure()
@@ -394,7 +392,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -419,7 +418,8 @@ jobs:
   # TestTSWire wire recordings (some wait for a call timeout, which is 2 minutes
   # under -race) in WIRE_GROUPS groups selected with TSWIRE_PKG, "heavy" (the
   # tests named in PROVIDERS_HEAVY) and "rest" (every other test). The shards-prove job checks the split. The package has
-  # no non-test code, so there is no coverage profile to merge.
+  # no non-test code, so there is no coverage profile to merge here (the
+  # coverage runs below cover it).
   test-providers:
     name: Test providers (${{ matrix.go }}, ${{ matrix.group }})${{ matrix.os == 'macos-latest' && ' on macOS' || '' }}
     runs-on: ${{ matrix.os }}
@@ -441,7 +441,8 @@ jobs:
         if: matrix.go == 'mod'
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Set up Go ${{ matrix.go }}
@@ -449,6 +450,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -470,6 +472,7 @@ jobs:
               TSWIRE_PKG="$TSWIRE_PKG" go test -v -race -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
             fi
           } 2>&1 | tee "$RUNNER_TEMP/testlogs/providers.log"
+
 
       - name: Upload the test logs
         if: failure()
@@ -501,7 +504,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -523,7 +527,15 @@ jobs:
           esac
           echo "$group: $(wc -l < "$RUNNER_TEMP/packages.txt") packages, go test -timeout $timeout"
           cat "$RUNNER_TEMP/packages.txt"
-          xargs go test -v -count=1 -timeout "$timeout" < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log"
+          # shellcheck disable=SC2046
+          go test -v -count=1 -timeout "$timeout" -covermode=set -coverpkg=./pkg/... -coverprofile=coverage.out $(cat "$RUNNER_TEMP/packages.txt") 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log"
+
+      - name: Upload coverage profile
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-profile-macos-${{ matrix.group }}
+          path: coverage.out
+          retention-days: 1
 
       - name: Upload the test logs
         if: failure()
@@ -534,12 +546,95 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The coverage profiles of Linux: the whole module without -race in the same
+  # 7 groups as the macOS job above, -covermode=set -coverpkg=./pkg/... (a test
+  # counts for the code it runs in other packages; set mode and no race
+  # detector keep the instrumentation cheap, so the time-bounded tests of the
+  # race jobs are not slowed by it). The coverage job merges these profiles and
+  # the macOS ones.
+  test-coverage-linux:
+    name: Coverage run on Linux, without -race (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [shard-0, shard-1, shard-2, shard-3, shard-4, split-packages, providers]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      # The libfx runtime tests boot the real fx-core.wasm (see the test job).
+      - name: Read the fx-core.wasm pin
+        id: fxpin
+        run: |
+          pin=pkg/harness/fx/internal/libfx/pin_gen.go
+          version=$(sed -n 's/^[[:space:]]*Version *= *"\([^"]*\)"/\1/p' "$pin")
+          sha256=$(sed -n 's/^[[:space:]]*WasmSHA256 *= *"\([0-9a-f]*\)"/\1/p' "$pin")
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || ! printf '%s' "$sha256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "could not read the fx-core.wasm pin from $pin" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Cache fx-core.wasm
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-ai/fx/${{ steps.fxpin.outputs.version }}/fx-core.wasm
+          key: fx-wasm-${{ runner.os }}-${{ steps.fxpin.outputs.sha256 }}
+
+      - name: Run the tests without -race
+        env:
+          GOAI_FX_WASM_TEST: '1'
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          module="$(go list -m)"
+          group="${{ matrix.group }}"
+          timeout="$TEST_TIMEOUT"
+          case "$group" in
+            shard-*) go list ./... | grep -v -x "$module/pkg/providers" | .github/scripts/shard-packages.sh "${group#shard-}" "$SHARDS" > "$RUNNER_TEMP/packages.txt" ;;
+            split-packages) .github/scripts/test-splits.sh packages > "$RUNNER_TEMP/packages.txt"; timeout="$SLOW_TEST_TIMEOUT" ;;
+            providers) echo "$module/pkg/providers" > "$RUNNER_TEMP/packages.txt"; timeout="$SLOW_TEST_TIMEOUT" ;;
+          esac
+          echo "$group: $(wc -l < "$RUNNER_TEMP/packages.txt") packages, go test -timeout $timeout"
+          cat "$RUNNER_TEMP/packages.txt"
+          # shellcheck disable=SC2046
+          go test -v -count=1 -timeout "$timeout" -covermode=set -coverpkg=./pkg/... -coverprofile=coverage.out $(cat "$RUNNER_TEMP/packages.txt") 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log"
+
+      - name: Upload coverage profile
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-profile-linux-${{ matrix.group }}
+          path: coverage.out
+          retention-days: 1
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-coverage-linux-${{ matrix.group }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Merges the shards' coverage profiles (the shards share no package; the two
   # halves of a split package report the same blocks, whose counts are added),
   # writes the summary, and publishes the badge from main.
   coverage:
     name: Coverage
-    needs: [base, test, test-split]
+    needs: [base, test-coverage-linux, test-macos-plain]
     # Runs after a failed test job too (so the changed-line report of a ci/**
     # push still appears); the profiles of the failed jobs are then missing, the
     # summary says so, and the badge is published only from a green run.
@@ -559,28 +654,48 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Download coverage profiles
         uses: actions/download-artifact@v8
         with:
-          pattern: coverage-shard-*
+          pattern: coverage-profile-*
           path: profiles
 
+      # Every profile is built with -coverpkg=./pkg/... (a test counts for the
+      # code it runs in other packages), -covermode=set, without -race. The same
+      # block in several profiles has its counts added. scripts/covergate merge.
       - name: Merge profiles
         run: |
           set -e
-          first=$(ls profiles/*/coverage.out | head -n 1)
-          head -n 1 "$first" > coverage.out
-          for f in profiles/*/coverage.out; do tail -n +2 "$f"; done |
-            awk '{ k = $1 " " $2; if (!(k in c)) order[++n] = k; c[k] += $3 } END { for (i = 1; i <= n; i++) print order[i], c[order[i]] }' >> coverage.out
+          ls profiles | sort
+          echo "profiles: $(ls profiles | wc -l | tr -d ' ')"
+          scripts/covergate merge -o coverage.out profiles/*/coverage.out
+
+      # The per-package table and the report of what is uncovered (kept as an
+      # artifact; scripts/coverage/baseline.tsv is made from one of these).
+      - name: Coverage baseline table and report
+        run: |
+          mkdir -p covout
+          scripts/covergate baseline -profile coverage.out -tsv covout/baseline.tsv -md covout/coverage-baseline.md \
+            -info "CI run ${GITHUB_RUN_ID}, commit ${GITHUB_SHA}, $(ls profiles | wc -l | tr -d ' ') profiles."
+          cp coverage.out covout/merged.cov
+          cat covout/coverage-baseline.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the coverage tables
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-tables
+          path: covout
+          retention-days: 7
 
       # Coverage of the SDK packages (pkg/...), written to the run's Summary page.
       - name: Coverage summary
         env:
-          TEST_RESULT: ${{ needs.test.result }}
-          SPLIT_RESULT: ${{ needs.test-split.result }}
+          TEST_RESULT: ${{ needs.test-coverage-linux.result }}
+          SPLIT_RESULT: ${{ needs.test-macos-plain.result }}
         run: |
           grep -v -E '/(examples|pkg/testutil|pkg/internal/third_party)/' coverage.out > sdk.cov
           total=$(go tool cover -func=sdk.cov | awk '/^total:/ {print $3}')
@@ -588,7 +703,7 @@ jobs:
             echo "## Test coverage: ${total}"
             echo
             if [ "$TEST_RESULT" != success ] || [ "$SPLIT_RESULT" != success ]; then
-              echo "**Partial: a test job failed (test: $TEST_RESULT, test-split: $SPLIT_RESULT), so its profile is missing.**"
+              echo "**Partial: a test job failed (Linux coverage run: $TEST_RESULT, macOS: $SPLIT_RESULT), so its profile is missing.**"
               echo
             fi
             echo "SDK packages only (pkg/..., excluding test helpers and vendored code)."
@@ -602,24 +717,36 @@ jobs:
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Report only (M2): coverage of the lines this pull request (or a ci/**
-      # push, against its resolved base) adds to
-      # non-test Go files under pkg/, per package, in the job summary. It never
-      # fails (the step is continue-on-error and the program exits 0); the data
-      # is for choosing a threshold later. Only a package's own tests count
-      # (no -coverpkg), so code exercised mostly by other packages' tests
-      # reads low. Logic and tests: .github/scripts/cichecks (changedcov).
-      - name: Changed-line coverage (report only)
-        if: github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ci/')
-        continue-on-error: true
+      # The coverage gate (scripts/covergate check, logic and tests in
+      # .github/scripts/covergate): (a) no package's percent below its row in
+      # scripts/coverage/baseline.tsv (tolerance 0; a higher baseline is a
+      # deliberate edit of that file); (b) every statement the change adds or
+      # edits in a non-test pkg file is covered, except lines with
+      # `//cover:ignore <reason>` (reason of 15 characters or more; a stale
+      # annotation fails; all annotations are printed); (c) the module total,
+      # the gap to 100% and the 20 largest uncovered functions. Without a base
+      # (a push to main) only (a) and the annotations run. All 14 coverage
+      # profiles must be there, else the gate fails: a missing profile would
+      # read as a drop.
+      - name: Coverage gate
+        if: ${{ !cancelled() }}
         env:
           BASE_SHA: ${{ needs.base.outputs.base }}
-          HEAD_SHA: ${{ needs.base.outputs.head }}
-        run: go run ./.github/scripts/cichecks changedcov "$BASE_SHA" "$HEAD_SHA" sdk.cov
+        run: |
+          n=$(ls profiles | wc -l | tr -d ' ')
+          if [ "$n" != "$COVER_PROFILES" ]; then
+            echo "coverage gate: $n profiles, expected $COVER_PROFILES (a coverage job failed, or the matrix changed: update COVER_PROFILES)" >&2
+            exit 1
+          fi
+          if [ -n "$BASE_SHA" ]; then
+            scripts/covergate check -profile coverage.out -baseline scripts/coverage/baseline.tsv -base "$BASE_SHA"
+          else
+            scripts/covergate check -profile coverage.out -baseline scripts/coverage/baseline.tsv
+          fi
 
       # README badge: shields.io reads badges/coverage.json from the `badges` branch.
       - name: Publish coverage badge
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.test-split.result == 'success'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test-coverage-linux.result == 'success' && needs.test-macos-plain.result == 'success'
         continue-on-error: true
         run: |
           pct=$(go tool cover -func=sdk.cov | awk '/^total:/ {sub("%", "", $3); print $3}')
@@ -639,6 +766,53 @@ jobs:
             commit -q -m "coverage: ${pct}%"
           git push -q origin badges
 
+  # Mutation test of the changed lines (not blocking yet: continue-on-error, so
+  # the job never fails the run; the coordinator makes it blocking by removing
+  # that line and adding the job to `gate`). Each changed statement of a
+  # non-test pkg file is mutated (a condition negated, a comparison flipped, a
+  # call removed, a result zeroed) and the package's own tests run against the
+  # mutant (go test -overlay, no file edited), at most 150 mutants per run
+  # chosen by hash. A survivor means the line can change unnoticed. Logic and
+  # tests: .github/scripts/mutchanged.
+  mutation-changed:
+    name: Mutation test of the changed lines (not blocking)
+    needs: base
+    if: ${{ !cancelled() && (github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ci/')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Mutate the changed lines
+        env:
+          BASE_SHA: ${{ needs.base.outputs.base }}
+        run: |
+          mkdir -p mutation
+          go run ./.github/scripts/mutchanged -base "$BASE_SHA" -max 150 -timeout 120s -workers 4 -out mutation/mutation.md -survivors mutation/survivors.tsv
+
+      - name: Upload the mutation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report
+          path: mutation
+          if-no-files-found: ignore
+          retention-days: 14
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -650,7 +824,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: gofmt
@@ -681,7 +856,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Build
@@ -708,7 +884,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Vet
@@ -728,7 +905,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Build examples
@@ -755,7 +933,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Find packages changed without a test change
@@ -777,7 +956,7 @@ jobs:
   ci-scripts:
     name: CI scripts
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -785,13 +964,20 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Vet and test the scripts
         run: |
           go vet ./.github/scripts/...
           go test -race -timeout "$TEST_TIMEOUT" ./.github/scripts/...
+
+      # The nightly mutation job names functions of pkg/; a renamed function
+      # failed all its jobs until the first night it ran. `list` parses every
+      # target without running a mutant.
+      - name: The nightly mutation targets still exist
+        run: go run ./.github/scripts/mutate list > /dev/null
 
   # Pull requests and ci/** pushes (M9): the spec tables (pkg/internal/registrylint/*.tsv,
   # pkg/providers/options_exceptions.tsv) and the seeds (testdata/fuzz, golden
@@ -813,7 +999,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Reject removed rows and files
@@ -847,7 +1034,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: List the fuzz targets
@@ -871,7 +1059,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Fuzz this shard's targets
@@ -931,7 +1120,8 @@ jobs:
       - name: Set up Go (go.mod)
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Revert each fix and run its regression test
@@ -953,7 +1143,7 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [base, shards-prove, test, test-split, test-norace, test-providers, test-macos-plain, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
+    needs: [base, shards-prove, test, test-split, test-norace, test-providers, test-macos-plain, test-coverage-linux, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

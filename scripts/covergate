@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The coverage tool: merge shard profiles, write the baseline, run the gate.
+#   scripts/covergate merge -o merged.cov a.cov b.cov ...
+#   scripts/covergate baseline -profile merged.cov -tsv scripts/coverage/baseline.tsv -md report.md
+#   scripts/covergate check -profile merged.cov -baseline scripts/coverage/baseline.tsv [-base <rev>]
+# See .github/scripts/covergate/main.go. Paths are relative to the repository root.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+exec go run ./.github/scripts/covergate "$@" </dev/null

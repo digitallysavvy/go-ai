@@ -88,9 +88,14 @@ func TestTestSplitsMatchWorkflows(t *testing.T) {
 	if got := strs(ci.Jobs["test-providers"].Strategy.Matrix["group"]); !reflect.DeepEqual(got, wantProv) {
 		t.Errorf("ci.yml test-providers matrix group = %v, want %v", got, wantProv)
 	}
-	for _, j := range []string{"gate", "coverage"} {
-		if !contains(strs(ci.Jobs[j].Needs), "test-split") {
-			t.Errorf("ci.yml job %s does not need test-split", j)
+	if !contains(strs(ci.Jobs["gate"].Needs), "test-split") {
+		t.Errorf("ci.yml job gate does not need test-split")
+	}
+	// The coverage job merges the profiles of the non-race coverage runs
+	// (Linux, and macOS in test-macos-plain), not those of the race jobs.
+	for _, j := range []string{"test-coverage-linux", "test-macos-plain"} {
+		if !contains(strs(ci.Jobs["coverage"].Needs), j) || !contains(strs(ci.Jobs["gate"].Needs), j) {
+			t.Errorf("ci.yml jobs coverage and gate must need %s", j)
 		}
 	}
 	if !contains(strs(ci.Jobs["gate"].Needs), "test") || !contains(strs(ci.Jobs["gate"].Needs), "test-providers") {
@@ -105,7 +110,7 @@ func TestTestSplitsMatchWorkflows(t *testing.T) {
 	}
 	text := string(b)
 	for _, want := range []string{
-		`-coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt"`,
+		`-timeout "$TEST_TIMEOUT" -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt"`,
 		`.github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"`,
 		`SPLIT_SKIP_ALSO: TestAdversarialKinds`,
 		`.github/scripts/test-splits.sh package "${{ matrix.group }}" | .github/scripts/kinds-matrix.sh -v -race`,
