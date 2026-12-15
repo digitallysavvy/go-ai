@@ -26,6 +26,9 @@ type AWSSigner struct {
 	sessionToken    string
 	region          string
 	service         string
+	// now returns the signing time; nil means time.Now. Test seam (fixed-time
+	// signature vectors).
+	now func() time.Time
 }
 
 // NewAWSSigner creates a new AWS signer
@@ -52,7 +55,11 @@ func NewAWSSignerForService(accessKeyID, secretAccessKey, sessionToken, region, 
 
 // SignRequest signs an HTTP request with AWS Signature V4
 func (s *AWSSigner) SignRequest(req *http.Request, payload []byte) error {
-	now := time.Now().UTC()
+	clock := s.now
+	if clock == nil {
+		clock = time.Now
+	}
+	now := clock().UTC()
 
 	// Set required headers
 	req.Header.Set("Host", req.URL.Host)
