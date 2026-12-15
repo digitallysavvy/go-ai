@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/ai"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -146,9 +147,11 @@ func tsErr(err error) interface{} {
 	}
 	name := "Error"
 	var (
-		ve *providererrors.ValidationError
-		ia *providererrors.InvalidArgumentError
-		ip *providererrors.InvalidPromptError
+		ve  *providererrors.ValidationError
+		ia  *providererrors.InvalidArgumentError
+		ip  *providererrors.InvalidPromptError
+		ita *ai.InvalidToolApprovalError
+		tnf *ai.ToolCallNotFoundForApprovalError
 	)
 	switch {
 	case errors.As(err, &ve):
@@ -157,6 +160,19 @@ func tsErr(err error) interface{} {
 		name = "AI_InvalidArgumentError"
 	case errors.As(err, &ip):
 		name = "AI_InvalidPromptError"
+	case errors.As(err, &ita):
+		name = "AI_InvalidToolApprovalError"
+	case errors.As(err, &tnf):
+		name = "AI_ToolCallNotFoundForApprovalError"
 	}
 	return &ErrVal{Name: name, Message: err.Error(), Fields: map[string]interface{}{}}
+}
+
+// tsNamedErr keeps a Go error as the thrown error but names its TS class (for
+// the toThrow family, which reads the message).
+func tsNamedErr(err error) error {
+	if e, ok := tsErr(err).(*ErrVal); ok {
+		return tsErrPayload{name: e.Name, msg: e.Message}
+	}
+	return err
 }
