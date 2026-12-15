@@ -69,6 +69,27 @@ type FnCall struct {
 	Error      interface{} `json:"error"`
 	ArgsFlags  []string    `json:"argsFlags,omitempty"`
 	ResultFlag []string    `json:"resultFlags,omitempty"`
+	// ArgsRaw is the arguments exactly as recorded (JSON text, object key
+	// order kept); Args decodes them into maps, which lose the key order.
+	ArgsRaw json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON decodes a unit call and keeps the raw arguments.
+func (c *FnCall) UnmarshalJSON(b []byte) error {
+	type plain FnCall
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	var raw struct {
+		Args json.RawMessage `json:"args"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*c = FnCall(p)
+	c.ArgsRaw = append(json.RawMessage(nil), raw.Args...)
+	return nil
 }
 
 // RecAssertion is one expect(...) call of a TS test: the matcher and its

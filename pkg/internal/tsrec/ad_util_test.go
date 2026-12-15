@@ -9,31 +9,6 @@ import (
 // Helpers shared by the adapter tables (adapters only translate
 // representation: they never look at an expected value or a case key).
 
-// jsonable converts a decoded recorder value back to plain JSON values:
-// Undefined becomes a missing property (or null in a list).
-func jsonable(v interface{}) interface{} {
-	switch x := v.(type) {
-	case Undefined:
-		return nil
-	case []interface{}:
-		out := make([]interface{}, len(x))
-		for i, e := range x {
-			out[i] = jsonable(e)
-		}
-		return out
-	case map[string]interface{}:
-		out := make(map[string]interface{}, len(x))
-		for k, e := range x {
-			if _, u := e.(Undefined); u {
-				continue
-			}
-			out[k] = jsonable(e)
-		}
-		return out
-	}
-	return v
-}
-
 // into converts a decoded recorded argument into a Go value through JSON.
 func into(arg interface{}, dst interface{}) error {
 	b, err := json.Marshal(jsonable(arg))
