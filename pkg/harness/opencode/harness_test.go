@@ -279,7 +279,6 @@ func TestDoStartFullRoundTrip(t *testing.T) {
 	}
 }
 
-// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > drains an aborted turn through error and finish before attaching the next turn
 // TestDoPromptTurn_DrainsAbortedTurnBeforeNextTurn ports TS "drains an
 // aborted turn through error and finish before attaching the next turn"
 // (opencode-harness.test.ts, TS #21683 "stop aborted OpenCode turns before
@@ -287,6 +286,7 @@ func TestDoStartFullRoundTrip(t *testing.T) {
 // aborted turn to fully drain (its stray post-abort events dropped, a
 // draining error swallowed, then the trailing finish) before the bridge
 // ever sees the replacement turn's own `start` frame.
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > drains an aborted turn through error and finish before attaching the next turn
 func TestDoPromptTurn_DrainsAbortedTurnBeforeNextTurn(t *testing.T) {
 	const token = "fixed-test-token"
 	var mu sync.Mutex

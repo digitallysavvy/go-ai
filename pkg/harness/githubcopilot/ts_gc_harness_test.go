@@ -40,11 +40,11 @@ func gcContains(list []harness.RequestTransformation, want harness.RequestTransf
 	return false
 }
 
-// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: createGitHubCopilot > configures the GitHub Copilot ACP agent
 // Go differences: the TS inline snapshot pins the mocked client version
 // 0.0.0-test and settings.version 'v1'; Go asserts the client app name and its
 // own version constant and has no version field (that assertion is not made).
 // builtinToolNames is compared as a set (a Go map has no key order).
+// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: createGitHubCopilot > configures the GitHub Copilot ACP agent
 func TestTSGCConfiguresACPAgent(t *testing.T) {
 	cfg := gcConfig(t, Settings{})
 	if !reflect.DeepEqual(cfg.NonTextContentTypes, []acp.NonTextContentType{acp.NonTextContentImage}) {
@@ -168,10 +168,10 @@ func TestTSGCRoutesInstructionsToHomeInstructionsFile(t *testing.T) {
 	}
 }
 
-// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: createGitHubCopilot > forwards launch and bridge settings
 // Go differences: durations are time.Duration (the TS milliseconds), and the
 // deprecated mintBridgeToken is compared by calling the forwarded function
 // (functions are not comparable); reconnect/portEndpoint are compared by value.
+// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: createGitHubCopilot > forwards launch and bridge settings
 func TestTSGCForwardsLaunchAndBridgeSettings(t *testing.T) {
 	var calls []harness.CredentialForwardingOptions
 	forwarding := func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
@@ -273,8 +273,8 @@ func gcConfigNoT() acp.Settings {
 	return cfg
 }
 
-// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: resolveHostToolCall > resolves the captured host tool call update
 // Go difference: ToolKind and ToolCallStatus are typed strings.
+// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: resolveHostToolCall > resolves the captured host tool call update
 func TestTSGCResolveHostToolCallResolvesCapturedUpdate(t *testing.T) {
 	got := gcResolve(acp.ToolCall{ToolCallID: "call-1", Title: "ai-sdk-harness-tools-get_weather", Kind: "read", Status: "pending", RawInput: map[string]any{"city": "Austin"}})
 	if got == nil || got.ToolName != "get_weather" || !reflect.DeepEqual(got.Input, map[string]any{"city": "Austin"}) {
@@ -289,8 +289,8 @@ func TestTSGCResolveHostToolCallIgnoresShortenedPermissionTitle(t *testing.T) {
 	}
 }
 
-// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: resolveHostToolCall > does not resolve a mismatched tool call: %j
 // Go difference: the TS `rawInput: null` row is a nil RawInput.
+// TS: packages/harness-github-copilot/src/github-copilot-harness.test.ts :: resolveHostToolCall > does not resolve a mismatched tool call: %j
 func TestTSGCResolveHostToolCallIgnoresMismatchedCalls(t *testing.T) {
 	for _, tc := range []acp.ToolCall{
 		{ToolCallID: "call-1", Title: "github-mcp-server-get_weather", RawInput: map[string]any{"city": "Austin"}},

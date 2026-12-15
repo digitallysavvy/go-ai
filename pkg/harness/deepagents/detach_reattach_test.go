@@ -270,6 +270,7 @@ func TestDoStart_CustomForwardingSuppressesBrokeringWarning(t *testing.T) {
 // Port of TS `lifecycleStateSchema` coverage: ValidateLifecycleStateData
 // must accept empty/absent state and well-formed resume data, and reject
 // malformed JSON and type-mismatched fields.
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > exposes a lifecycle state schema for resume payloads
 func TestValidateLifecycleStateData(t *testing.T) {
 	h := CreateDeepAgents(Settings{})
 	validator, ok := h.(harness.LifecycleStateValidator)

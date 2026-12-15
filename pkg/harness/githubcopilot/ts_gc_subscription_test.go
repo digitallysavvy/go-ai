@@ -30,8 +30,8 @@ func (c *gcReadCalls) read(context.Context, ReadSubscriptionOptions) (*Subscript
 }
 
 func TestTSGCResolveSubscriptionEnvironment(t *testing.T) {
-	// TS: packages/harness-github-copilot/src/github-copilot-subscription.test.ts :: resolveGitHubCopilotSubscriptionEnvironment > uses an explicit authentication environment without native discovery
 	// Go idiom: TS `toBe(auth)` is object identity; here the same map (pointer) must come back.
+	// TS: packages/harness-github-copilot/src/github-copilot-subscription.test.ts :: resolveGitHubCopilotSubscriptionEnvironment > uses an explicit authentication environment without native discovery
 	t.Run("uses an explicit authentication environment without native discovery", func(t *testing.T) {
 		auth := map[string]string{"COPILOT_GITHUB_TOKEN": "explicit-token"}
 		read := &gcReadCalls{}
@@ -214,8 +214,8 @@ func TestTSGCReadSubscription(t *testing.T) {
 			t.Fatalf("secure credential reads = %v, err %v", accounts, err)
 		}
 	})
-	// TS: packages/harness-github-copilot/src/github-copilot-subscription.test.ts :: readGitHubCopilotSubscription > falls back to the plaintext token without writing native state
 	// Go: "without writing native state" is not asserted by the TS test either; only the result.
+	// TS: packages/harness-github-copilot/src/github-copilot-subscription.test.ts :: readGitHubCopilotSubscription > falls back to the plaintext token without writing native state
 	t.Run("falls back to the plaintext token without writing native state", func(t *testing.T) {
 		dir := gcHome(t, `{"lastLoggedInUser":{"host":"https://github.com","login":"octocat"},"copilotTokens":{"https://github.com:octocat":"plaintext-token"}}`)
 		sub, err := ReadSubscription(context.Background(), ReadSubscriptionOptions{
@@ -303,8 +303,8 @@ func TestTSGCReadSubscription(t *testing.T) {
 			t.Fatalf("sub = %+v, err %v, gh called %v", sub, err, called)
 		}
 	})
-	// TS: packages/harness-github-copilot/src/github-copilot-subscription.test.ts :: readGitHubCopilotSubscription > returns no token when gh returns %j
 	// Go input difference: TS `undefined` stdout has no Go string equivalent; it is the empty string here (the same row as ''). The other row is '   '.
+	// TS: packages/harness-github-copilot/src/github-copilot-subscription.test.ts :: readGitHubCopilotSubscription > returns no token when gh returns %j
 	t.Run("returns no token when gh returns nothing, an empty string or blanks", func(t *testing.T) {
 		for _, stdout := range []string{"", "   "} {
 			sub, err := ReadSubscription(context.Background(), ReadSubscriptionOptions{

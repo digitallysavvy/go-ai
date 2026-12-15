@@ -46,6 +46,7 @@ func TestR88toolsDeepAgentsSpawnPassesHomeDir(t *testing.T) {
 }
 
 // TS bb8aa09ec8 "registers the native delete tool as a mutation".
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > registers the native delete tool as a mutation
 func TestR88toolsDeepAgentsDeleteBuiltin(t *testing.T) {
 	tool, ok := BuiltinTools()["delete"]
 	if !ok {
@@ -71,6 +72,7 @@ func TestR88toolsDeepAgentsDeleteBuiltin(t *testing.T) {
 
 // TS bb8aa09ec8 "forwards individual active skill directories as readable
 // roots"; without skills the key is absent.
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > forwards individual active skill directories as readable roots
 func TestR88toolsDeepAgentsReadableSkillRoots(t *testing.T) {
 	for _, skills := range [][]harness.Skill{
 		{{Name: "demo", Description: "Demo skill.", Content: "Read reference.md."}},
@@ -109,6 +111,7 @@ func TestR88toolsDeepAgentsReadableSkillRoots(t *testing.T) {
 
 // TS a54f0fd8c6 "passes hostDisconnectTimeoutMs %s to the bridge": the flag
 // follows --resume true / --bootstrap-dir.
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > passes hostDisconnectTimeoutMs %s to the bridge
 func TestR88toolsDeepAgentsHostDisconnectTimeout(t *testing.T) {
 	if cmd := r88toolsSpawn(t, Settings{HostDisconnectTimeout: 60 * time.Second}); !strings.HasSuffix(cmd, "/deepagents' --host-disconnect-timeout-ms '60000'") {
 		t.Fatalf("spawn command = %q", cmd)
