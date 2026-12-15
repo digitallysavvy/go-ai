@@ -34,14 +34,6 @@ func tsPortCore1HelloStep() []provider.StreamChunk {
 	return append(r87cstreambText("1", "Hello"), r87cstreambFinish(types.FinishReasonStop, "stop"))
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should forward timeout as abort signal to model
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should merge timeout with abort signal
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should pass undefined when no timeout or abortSignal provided
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should merge timeout object with abort signal
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should pass undefined when timeout object has no totalMs
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should support both totalMs and stepMs together
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should forward chunkMs as abort signal to model
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should support chunkMs alongside totalMs and stepMs
 func TestTSPortCore1_StreamTimeoutSignalForwarding(t *testing.T) {
 	ms := func(d int) *time.Duration { v := time.Duration(d) * time.Millisecond; return &v }
 	for _, tc := range []struct {
@@ -50,13 +42,21 @@ func TestTSPortCore1_StreamTimeoutSignalForwarding(t *testing.T) {
 		callerCancel bool
 		wantDeadline bool
 	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should forward timeout as abort signal to model
 		{"timeout as total", &TimeoutConfig{Total: ms(5000)}, false, true},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should merge timeout with abort signal
 		{"timeout merged with caller context", &TimeoutConfig{Total: ms(5000)}, true, true},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should pass undefined when no timeout or abortSignal provided
 		{"no timeout, no context deadline", nil, false, false},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should merge timeout object with abort signal
 		{"timeout object merged with caller context", &TimeoutConfig{Total: ms(5000)}, true, true},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should pass undefined when timeout object has no totalMs
 		{"empty timeout object", &TimeoutConfig{}, false, false},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should support both totalMs and stepMs together
 		{"totalMs and stepMs", &TimeoutConfig{Total: ms(10000), PerStep: ms(5000)}, false, true},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should forward chunkMs as abort signal to model
 		{"chunkMs only: no deadline, call context not aborted", &TimeoutConfig{PerChunk: ms(5000)}, false, false},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should support chunkMs alongside totalMs and stepMs
 		{"totalMs, stepMs and chunkMs", &TimeoutConfig{Total: ms(30000), PerStep: ms(10000), PerChunk: ms(5000)}, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

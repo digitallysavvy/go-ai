@@ -528,9 +528,6 @@ func TestR87cgenFileContentFromAllSteps(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should add the reasoning from the model response to the step result
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should contain sources
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should contain files
 // Rows: generate-text.test.ts 1835 / 1848 / 1861.
 // generate-text.test.ts 1835 'result.steps' > 'should add the reasoning from
 // the model response to the step result', 1848 'should contain sources' and
@@ -543,8 +540,11 @@ func TestR87cgenResultStepsSnapshots(t *testing.T) {
 		model *testutil.MockLanguageModel
 		want  string
 	}{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should add the reasoning from the model response to the step result
 		{"reasoning", r87cgenModelWithReasoning(), `[{"callId":"test-telemetry-call-id","content":[{"providerMetadata":{"testProvider":{"signature":"signature"}},"text":"I will open the conversation with witty banter.","type":"reasoning"},{"providerMetadata":{"testProvider":{"redactedData":"redacted-reasoning-data"}},"text":"","type":"reasoning"},{"text":"Hello, world!","type":"text"}],` + common + `,"response":{"id":"id-0","messages":[{"content":[{"providerOptions":{"testProvider":{"signature":"signature"}},"text":"I will open the conversation with witty banter.","type":"reasoning"},{"providerOptions":{"testProvider":{"redactedData":"redacted-reasoning-data"}},"text":"","type":"reasoning"},{"text":"Hello, world!","type":"text"}],"role":"assistant"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"}}]`},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should contain sources
 		{"sources", r87cgenModelWithSources(), `[{"callId":"test-telemetry-call-id","content":[{"text":"Hello, world!","type":"text"},{"id":"123","providerMetadata":{"provider":{"custom":"value"}},"sourceType":"url","title":"Example","type":"source","url":"https://example.com"},{"id":"456","providerMetadata":{"provider":{"custom":"value2"}},"sourceType":"url","title":"Example 2","type":"source","url":"https://example.com/2"}],` + common + `,"response":{"id":"id-0","messages":[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"}}]`},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should contain files
 		{"files", r87cgenModelWithFiles(), `[{"callId":"test-telemetry-call-id","content":[{"text":"Hello, world!","type":"text"},{"file":{"base64Data":"AQID","mediaType":"image/png"},"type":"file"},{"file":{"base64Data":"QkFVRw==","mediaType":"image/jpeg"},"type":"file"}],` + common + `,"response":{"id":"id-0","messages":[{"content":[{"text":"Hello, world!","type":"text"},{"data":"AQID","mediaType":"image/png","type":"file"},{"data":"QkFVRw==","mediaType":"image/jpeg","type":"file"}],"role":"assistant"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"}}]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

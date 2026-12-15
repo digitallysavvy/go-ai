@@ -29,9 +29,6 @@ func tsp3Collect(t *testing.T, opts StreamTextOptions) (*StreamTextResult, []pro
 	return r73streamParts(t, opts)
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > messages array passed to the approval function > should be the same for all tool calls of a step and new for every step
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > messages array passed to the approval function > should be new for every step when prepareStep returns the same messages array
-//
 // TS compares array identity (toBe); Go compares the address of the first
 // element, which identifies the backing array of a slice.
 func TestTSPortCore3_ApprovalMessagesArrayIdentity(t *testing.T) {
@@ -41,7 +38,9 @@ func TestTSPortCore3_ApprovalMessagesArrayIdentity(t *testing.T) {
 		prepare  func(context.Context, PrepareStepOptions) PrepareStepOptions
 		prepared bool
 	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > messages array passed to the approval function > should be the same for all tool calls of a step and new for every step
 		{name: "same for all tool calls of a step and new for every step"},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > messages array passed to the approval function > should be new for every step when prepareStep returns the same messages array
 		{name: "new for every step when prepareStep returns the same messages array", prepared: true,
 			prepare: func(context.Context, PrepareStepOptions) PrepareStepOptions {
 				return PrepareStepOptions{Messages: prepared}

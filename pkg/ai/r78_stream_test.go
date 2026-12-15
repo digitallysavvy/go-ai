@@ -316,15 +316,15 @@ func TestR78StreamInvalidToolErrorBeforeToolChoiceViolation(t *testing.T) {
 // stream-text.test.ts 7347 / 7367: result.toUIMessageStreamResponse masks a
 // stream error by default and uses the onError text when given (Go: sorted
 // JSON keys, known difference "UI message stream JSON key order").
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should mask error messages by default
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should support custom error messages
 func TestR78StreamToUIMessageStreamResponseErrorText(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		opts    []UIMessageStreamResultOptions
 		errText string
 	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should mask error messages by default
 		{"mask by default", nil, "An error occurred."},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should support custom error messages
 		{"custom", []UIMessageStreamResultOptions{{OnError: func(err error) string { return "custom error message: " + err.Error() }}}, "custom error message: error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

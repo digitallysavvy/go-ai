@@ -250,8 +250,6 @@ func tsPortCore2TextPart(t *testing.T, e map[string]interface{}) map[string]inte
 // stops reading the UI stream (reader.cancel(), leaving a for-await loop).
 // Go analog: cancelling the context the UI stream was started with. TS
 // "stream was cancelled, not aborted": isAborted false.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStream > should call onFinish when reader.cancel() is called
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStream > should call onFinish when async iteration stops mid-stream
 func TestTSPortCore2_UIStreamConsumerStops(t *testing.T) {
 	partial := func(id string, deltas ...string) []provider.StreamChunk {
 		out := []provider.StreamChunk{
@@ -270,7 +268,9 @@ func TestTSPortCore2_UIStreamConsumerStops(t *testing.T) {
 		wantText  string
 		id        string
 	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStream > should call onFinish when reader.cancel() is called
 		{"reader cancel", 4, partial("msg-2", "Streaming", " content", " that", " will", " be", " cancelled"), "Streaming", ""},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStream > should call onFinish when async iteration stops mid-stream
 		{"async iteration stops", 5, append(partial("msg-4", "First", " chunk", " of", " text", " that", " will", " be", " interrupted"),
 			provider.StreamChunk{Type: provider.ChunkTypeTextEnd, ID: "1"}), "First chunk", "msg-async-iter"},
 	} {
