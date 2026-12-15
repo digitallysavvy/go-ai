@@ -44,23 +44,21 @@ func (t *authTransport) roundTrip(req *http.Request) (*http.Response, error) {
 	_, noCallCT := clone.Header[http.CanonicalHeaderKey(noCallContentTypeHeader)]
 	clone.Header.Del(noCallUserAgentHeader)
 	clone.Header.Del(noCallContentTypeHeader)
-	if !providerutils.IsSameOrigin(req.URL.String(), t.baseURL) {
+	// Nothing is added to a hop to another origin, nor to a hop back to the
+	// API origin after one (A -> B -> A): the SDK drops every credential and
+	// configured header for the rest of a chain that left the first origin.
+	if !providerutils.IsSameOrigin(req.URL.String(), t.baseURL) || providerutils.IsCrossOriginRedirectHop(req) {
 		return t.base.RoundTrip(clone)
 	}
 	// TS config headers: {Authorization: Bearer <token>, ...options.headers},
 	// combined below the call headers (combineHeaders(configHeaders,
 	// headers, betas)), so a header the request already carries wins.
 	config := http.Header{}
-	// A hop back to the API origin after a foreign hop (A -> B -> A) gets
-	// no token: fetch dropped Authorization on the foreign hop and never
-	// adds it back (the other headers it keeps).
-	if !providerutils.IsCrossOriginRedirectHop(req) {
-		token, err := t.tokenFunc(req.Context())
-		if err != nil {
-			return nil, internalhttp.RejectFetch(err)
-		}
-		config.Set("Authorization", "Bearer "+token)
+	token, err := t.tokenFunc(req.Context())
+	if err != nil {
+		return nil, internalhttp.RejectFetch(err)
 	}
+	config.Set("Authorization", "Bearer "+token)
 	for k, v := range internalhttp.MergeHeaders(t.headers) {
 		config.Set(k, v)
 	}
