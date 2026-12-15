@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/agent"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"iter"
 	"reflect"
 	"strings"
 	"sync"
@@ -29,6 +33,7 @@ type tsScenario struct {
 	sb  *tsScenarioSandbox
 
 	mu          sync.Mutex
+	turn        *bridgetest.Turn // the bridge's handle from the latest start (TS: the channel the test emits on)
 	starts      []map[string]any
 	toolResults []map[string]any
 	approvals   []map[string]any
@@ -107,6 +112,7 @@ func newTSScenario(t *testing.T, script func(n int, turn *bridgetest.Turn, start
 		OnStart: func(turn *bridgetest.Turn, start map[string]any) {
 			sc.mu.Lock()
 			sc.starts = append(sc.starts, start)
+			sc.turn = turn
 			n := len(sc.starts)
 			sc.mu.Unlock()
 			if script != nil {
@@ -120,6 +126,20 @@ func newTSScenario(t *testing.T, script func(n int, turn *bridgetest.Turn, start
 	t.Cleanup(sc.srv.Close)
 	sc.sb = &tsScenarioSandbox{fakeSandbox: newFakeSandbox(sc.srv)}
 	return sc
+}
+
+// emit sends bridge events on the live turn (TS channel.emit).
+func (sc *tsScenario) emit(frames ...map[string]any) {
+	sc.t.Helper()
+	sc.mu.Lock()
+	turn := sc.turn
+	sc.mu.Unlock()
+	if turn == nil {
+		sc.t.Fatal("no live bridge turn to emit on")
+	}
+	for _, f := range frames {
+		turn.Emit(f)
+	}
 }
 
 func (sc *tsScenario) startFrames() []map[string]any {
@@ -226,6 +246,18 @@ func TestTSACPHarnessScenarios(t *testing.T) {
 		{"install-command skills relative to the private agent home", tsScenarioInstallCommandSkills},
 		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > persists prompt-free cold state and restores with fresh Gateway credentials before the next turn
 		{"prompt-free cold state restores with fresh Gateway credentials", tsScenarioColdStateFreshGatewayCredentials},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > submits converted output once while preserving raw results and complete response content
+		{"converted output is submitted once", tsScenarioConvertedOutputSubmittedOnce},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves a pending client tool result across cross-process continuation with conversion %s
+		{"pending client tool result across cross-process continuation, conversion false", func(t *testing.T) { tsScenarioPendingClientToolResult(t, false) }},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves a pending client tool result across cross-process continuation with conversion %s
+		{"pending client tool result across cross-process continuation, conversion true", func(t *testing.T) { tsScenarioPendingClientToolResult(t, true) }},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves a pending native approval across cross-process continuation
+		{"pending native approval across cross-process continuation", tsScenarioPendingNativeApproval},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > executes host tools in the framework and returns only the final generator value
+		{"host tools run in the framework, only the final generator value returns", tsScenarioHostToolGenerator},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > pauses a non-executable tool and continues the same live ACP turn
+		{"non-executable tool pauses and continues the same live turn", tsScenarioPauseNonExecutableTool},
 		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > propagates an unsupported cold restore error and terminates the replacement bridge
 		{"unsupported cold restore error terminates the replacement bridge", tsScenarioUnsupportedColdRestore},
 		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses new placeholders after a brokered cold restore changes credential names
@@ -590,5 +622,392 @@ func tsScenarioColdStateFreshGatewayCredentials(t *testing.T) {
 	}
 	if strings.Contains(tsJSON(t, restopped), "gateway-key-after-stop") {
 		t.Fatal("restopped state contains the gateway key")
+	}
+}
+
+// ---- HarnessAgent-level scenarios ------------------------------------------
+
+// tsHostInputStep is the bridge's pause: a tool-calls finish-step with the
+// raw reason "host-input" (the bridge waits for the host).
+func tsHostInputStep() map[string]any {
+	return map[string]any{"type": "finish-step", "finishReason": map[string]any{"unified": "tool-calls", "raw": "host-input"},
+		"usage": tsUnknownUsage(), "harnessMetadata": map[string]any{"acp": map[string]any{"inferredStep": true}}}
+}
+
+func tsToolsFinish() []map[string]any {
+	return []map[string]any{
+		{"type": "finish-step", "finishReason": map[string]any{"unified": "tool-calls", "raw": "tool-calls"}, "usage": tsUnknownUsage()},
+		tsFinishFrame("end_turn"),
+	}
+}
+
+func tsNewAgent(t *testing.T, h harness.Harness, perm harness.PermissionMode, tools map[string]types.Tool) *harness.Agent {
+	t.Helper()
+	a, err := harness.NewAgent(harness.AgentSettings{Harness: h, PermissionMode: perm, UserTools: tools})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func tsNewSession(t *testing.T, a *harness.Agent, sc *tsScenario, opts harness.CreateSessionOptions) *harness.AgentSession {
+	t.Helper()
+	opts.SandboxSession = sc.sb
+	s, err := a.CreateSession(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Destroy(context.Background()) })
+	return s
+}
+
+// tsCollect reads a stream to its end and returns every chunk.
+func tsCollect(t *testing.T, r interface{ FullStream() provider.TextStream }) []provider.StreamChunk {
+	t.Helper()
+	var out []provider.StreamChunk
+	for {
+		c, err := r.FullStream().Next()
+		if err != nil {
+			return out
+		}
+		out = append(out, *c)
+	}
+}
+
+func tsContentOutput() *types.ToolResultOutput {
+	return &types.ToolResultOutput{Type: types.ToolResultOutputContent, Content: []types.ToolResultContentBlock{
+		types.TextContentBlock{Text: "marker"},
+		types.FileContentBlock{MediaType: "image/png", Data: []byte{1, 2, 3}},
+	}}
+}
+
+// the wire form of tsContentOutput (TS `output`)
+func tsContentOutputWire() map[string]any {
+	return map[string]any{"type": "content", "value": []any{
+		map[string]any{"type": "text", "text": "marker"},
+		map[string]any{"type": "file", "mediaType": "image/png", "data": map[string]any{"type": "data", "data": "AQID"}},
+	}}
+}
+
+func tsAcpHarness(t *testing.T, mut ...func(*Settings)) harness.Harness {
+	t.Helper()
+	h, err := CreateACP(testSettings(append([]func(*Settings){func(s *Settings) { s.HarnessID = "codex-acp" }}, mut...)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func tsScenarioConvertedOutputSubmittedOnce(t *testing.T) {
+	var executes, converts int
+	var cmu sync.Mutex
+	var sc *tsScenario
+	sc = newTSScenario(t, func(_ int, turn *bridgetest.Turn, _ map[string]any) {
+		turn.Emit(map[string]any{"type": "stream-start"})
+		turn.Emit(map[string]any{"type": "tool-call", "toolCallId": "call", "toolName": "inspect", "input": "{}", "providerExecuted": false})
+		sc.waitToolResults(1)
+		turn.Emit(map[string]any{"type": "tool-result", "toolCallId": "call", "toolName": "inspect", "result": map[string]any{"status": "ready"}})
+		for _, f := range tsToolsFinish() {
+			turn.Emit(f)
+		}
+	})
+	a := tsNewAgent(t, tsAcpHarness(t), "", map[string]types.Tool{"inspect": {
+		Name: "inspect", Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
+		Execute: func(context.Context, map[string]any, types.ToolExecutionOptions) (any, error) {
+			cmu.Lock()
+			executes++
+			cmu.Unlock()
+			return map[string]any{"status": "ready"}, nil
+		},
+		ToModelOutput: func(context.Context, types.ToModelOutputOptions) (*types.ToolResultOutput, error) {
+			cmu.Lock()
+			converts++
+			cmu.Unlock()
+			return tsContentOutput(), nil
+		},
+	}})
+	session := tsNewSession(t, a, sc, harness.CreateSessionOptions{})
+	res, err := a.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "Inspect the image.", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tsCollect(t, res)
+	if err := res.Err(); err != nil {
+		t.Fatal(err)
+	}
+	frame := sc.waitToolResults(1)[0]
+	want := map[string]any{"type": "tool-result", "toolCallId": "call", "output": map[string]any{"status": "ready"},
+		"toolResult": map[string]any{"type": "tool-result", "toolCallId": "call", "toolName": "inspect", "output": tsContentOutputWire()}}
+	if !reflect.DeepEqual(frame, want) {
+		t.Fatalf("tool-result frame = %s\nwant %s", tsJSON(t, frame), tsJSON(t, want))
+	}
+	cmu.Lock()
+	if executes != 1 || converts != 1 {
+		t.Fatalf("execute calls = %d, toModelOutput calls = %d, want 1 and 1", executes, converts)
+	}
+	cmu.Unlock()
+	if trs := res.ToolResults(); len(trs) != 1 || !reflect.DeepEqual(trs[0].Result, map[string]any{"status": "ready"}) {
+		t.Fatalf("toolResults = %+v", trs)
+	}
+	found := false
+	for _, m := range res.ResponseMessages() {
+		var j map[string]any
+		_ = json.Unmarshal([]byte(tsJSON(t, m)), &j)
+		content, _ := j["content"].([]any)
+		if j["role"] == "tool" && len(content) == 1 {
+			c, _ := content[0].(map[string]any)
+			if c["type"] == "tool-result" && c["toolCallId"] == "call" && c["toolName"] == "inspect" && reflect.DeepEqual(c["output"], tsContentOutputWire()) {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("response messages lack the tool message with the converted output: %s", tsJSON(t, res.ResponseMessages()))
+	}
+}
+
+func tsScenarioPendingClientToolResult(t *testing.T, convert bool) {
+	var converts int
+	var cmu sync.Mutex
+	sc := newTSScenario(t, func(_ int, turn *bridgetest.Turn, _ map[string]any) {
+		turn.Emit(map[string]any{"type": "stream-start"})
+		turn.Emit(map[string]any{"type": "tool-call", "toolCallId": "client-call", "toolName": "clientTool", "input": `{"key":"answer"}`, "providerExecuted": false})
+		turn.Emit(tsHostInputStep())
+	})
+	clientTool := types.Tool{Name: "clientTool", Description: "Get a value from the client.", Parameters: map[string]any{"type": "object", "properties": map[string]any{"key": map[string]any{"type": "string"}}, "required": []any{"key"}}}
+	if convert {
+		clientTool.ToModelOutput = func(context.Context, types.ToModelOutputOptions) (*types.ToolResultOutput, error) {
+			cmu.Lock()
+			converts++
+			cmu.Unlock()
+			return tsContentOutput(), nil
+		}
+	}
+	h := tsAcpHarness(t)
+	tools := map[string]types.Tool{"clientTool": clientTool}
+	firstAgent := tsNewAgent(t, h, "", tools)
+	firstSession := tsNewSession(t, firstAgent, sc, harness.CreateSessionOptions{SessionID: "session-1"})
+	first, err := firstAgent.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "Use the client tool.", HarnessSession: firstSession}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tsCollect(t, first)
+	continueFrom, err := firstSession.SuspendTurn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(continueFrom.PendingToolResults, []harness.PendingToolResult{{ToolCallID: "client-call", ToolName: "clientTool", Input: `{"key":"answer"}`}}) {
+		t.Fatalf("pendingToolResults = %+v", continueFrom.PendingToolResults)
+	}
+
+	secondAgent := tsNewAgent(t, h, "", tools)
+	secondSession := tsNewSession(t, secondAgent, sc, harness.CreateSessionOptions{SessionID: "session-1", ContinueFrom: continueFrom})
+	output := &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]any{"value": float64(42)}}
+	wantOutput, wantWire := any(map[string]any{"value": float64(42)}), any(map[string]any{"type": "json", "value": map[string]any{"value": float64(42)}})
+	if convert {
+		output, wantOutput, wantWire = tsContentOutput(), tsContentOutputWire(), tsContentOutputWire()
+	}
+	type contResult struct {
+		chunks []provider.StreamChunk
+		err    error
+	}
+	done := make(chan contResult, 1)
+	go func() {
+		continued, err := secondAgent.ContinueStream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: secondSession}}, nil,
+			[]types.ToolResultContent{{ToolCallID: "client-call", ToolName: "clientTool", Output: output}})
+		if err != nil {
+			done <- contResult{err: err}
+			return
+		}
+		done <- contResult{chunks: tsCollect(t, continued), err: continued.Err()}
+	}()
+	frame := sc.waitToolResults(1)[0]
+	want := map[string]any{"type": "tool-result", "toolCallId": "client-call", "output": wantOutput,
+		"toolResult": map[string]any{"type": "tool-result", "toolCallId": "client-call", "toolName": "clientTool", "output": wantWire}}
+	if !reflect.DeepEqual(frame, want) {
+		t.Fatalf("tool-result frame = %s\nwant %s", tsJSON(t, frame), tsJSON(t, want))
+	}
+	sc.emit(map[string]any{"type": "tool-result", "toolCallId": "client-call", "toolName": "clientTool", "result": wantOutput, "providerExecuted": false})
+	sc.emit(tsToolsFinish()...)
+	select {
+	case r := <-done:
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("continued turn did not finish")
+	}
+	cmu.Lock()
+	defer cmu.Unlock()
+	if converts != 0 {
+		t.Fatalf("toModelOutput calls = %d, want 0 (the continuation output is already converted)", converts)
+	}
+}
+
+func tsScenarioPendingNativeApproval(t *testing.T) {
+	sc := newTSScenario(t, func(_ int, turn *bridgetest.Turn, _ map[string]any) {
+		turn.Emit(map[string]any{"type": "stream-start"})
+		turn.Emit(map[string]any{"type": "tool-call", "toolCallId": "native-call", "toolName": "bash", "input": `{"command":"pwd"}`, "providerExecuted": true})
+		turn.Emit(map[string]any{"type": "tool-approval-request", "approvalId": "native-approval", "toolCallId": "native-call"})
+		turn.Emit(tsHostInputStep())
+	})
+	bash := harness.BuiltinTool{NativeName: "shell", ToolUseKind: harness.BuiltinToolUseKindBash}
+	bash.Name = "bash"
+	bash.Description = "Execute a command"
+	bash.Parameters = map[string]any{"type": "object", "properties": map[string]any{"command": map[string]any{"type": "string"}}, "required": []any{"command"}}
+	h := tsAcpHarness(t, func(s *Settings) {
+		s.BuiltinTools = map[string]harness.BuiltinTool{"bash": bash}
+		s.PermissionModeMapping = tsACPCodexMapping()
+	})
+	firstAgent := tsNewAgent(t, h, harness.PermissionModeAllowEdits, nil)
+	firstSession := tsNewSession(t, firstAgent, sc, harness.CreateSessionOptions{SessionID: "session-1"})
+	first, err := firstAgent.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "Run pwd.", HarnessSession: firstSession}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tsCollect(t, first)
+	continueFrom, err := firstSession.SuspendTurn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	if !reflect.DeepEqual(continueFrom.PendingToolApprovals, []harness.PendingToolApproval{{ApprovalID: "native-approval", ToolCallID: "native-call", ToolName: "bash", Input: `{"command":"pwd"}`, Kind: "builtin", ProviderExecuted: &yes}}) {
+		t.Fatalf("pendingToolApprovals = %+v", continueFrom.PendingToolApprovals)
+	}
+	secondAgent := tsNewAgent(t, h, harness.PermissionModeAllowEdits, nil)
+	secondSession := tsNewSession(t, secondAgent, sc, harness.CreateSessionOptions{SessionID: "session-1", ContinueFrom: continueFrom})
+	done := make(chan error, 1)
+	go func() {
+		continued, err := secondAgent.ContinueStream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: secondSession}},
+			[]types.ToolApprovalResponseContent{{ApprovalID: "native-approval", Approved: true}}, nil)
+		if err != nil {
+			done <- err
+			return
+		}
+		_ = tsCollect(t, continued)
+		// TS awaits only the collected parts; its tool-result then finish without
+		// a finish-step makes result.finish() fail the result with an error part
+		// (unclosed step content), which collectStream does not throw. Go reports
+		// the same condition from Err(), so Err() is not asserted here.
+		done <- nil
+	}()
+	sc.waitFor("tool-approval-response frame", func() bool { sc.mu.Lock(); defer sc.mu.Unlock(); return len(sc.approvals) >= 1 })
+	sc.mu.Lock()
+	got := sc.approvals[0]
+	sc.mu.Unlock()
+	if !reflect.DeepEqual(got, map[string]any{"type": "tool-approval-response", "approvalId": "native-approval", "approved": true}) {
+		t.Fatalf("approval frame = %v", got)
+	}
+	sc.emit(map[string]any{"type": "tool-result", "toolCallId": "native-call", "toolName": "bash", "result": map[string]any{"output": "/workspace/user-project"}, "providerExecuted": true},
+		tsFinishFrame("end_turn"))
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("continued turn did not finish")
+	}
+}
+
+func tsScenarioHostToolGenerator(t *testing.T) {
+	var sc *tsScenario
+	sc = newTSScenario(t, func(_ int, turn *bridgetest.Turn, _ map[string]any) {
+		turn.Emit(map[string]any{"type": "stream-start"})
+		turn.Emit(map[string]any{"type": "tool-call", "toolCallId": "weather-call", "toolName": "weather", "input": `{"city":"Lima"}`, "providerExecuted": false})
+		sc.waitToolResults(1)
+		turn.Emit(map[string]any{"type": "tool-result", "toolCallId": "weather-call", "toolName": "weather", "result": map[string]any{"state": "ready", "celsius": float64(19)}})
+		for _, f := range tsToolsFinish() {
+			turn.Emit(f)
+		}
+	})
+	a := tsNewAgent(t, tsAcpHarness(t), "", map[string]types.Tool{"weather": {
+		Name: "weather", Parameters: map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}, "required": []any{"city"}},
+		Execute: types.StreamingExecutor(func(context.Context, map[string]any, types.ToolExecutionOptions) iter.Seq2[any, error] {
+			return func(yield func(any, error) bool) {
+				if !yield(map[string]any{"state": "loading"}, nil) {
+					return
+				}
+				yield(map[string]any{"state": "ready", "celsius": float64(19)}, nil)
+			}
+		}),
+	}})
+	session := tsNewSession(t, a, sc, harness.CreateSessionOptions{})
+	res, err := a.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "Use weather for Lima.", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunks := tsCollect(t, res)
+	if err := res.Err(); err != nil {
+		t.Fatal(err)
+	}
+	frames := sc.waitToolResults(1)
+	if len(frames) != 1 || !reflect.DeepEqual(frames[0], map[string]any{"type": "tool-result", "toolCallId": "weather-call", "output": map[string]any{"state": "ready", "celsius": float64(19)}}) {
+		t.Fatalf("tool-result frames = %s, want exactly the final generator value", tsJSON(t, frames))
+	}
+	var prelim []any
+	for _, c := range chunks {
+		if c.Type == provider.ChunkTypeToolResult && c.ToolResult != nil && c.ToolResult.Preliminary {
+			prelim = append(prelim, c.ToolResult.Result)
+		}
+	}
+	if !reflect.DeepEqual(prelim, []any{map[string]any{"state": "loading"}, map[string]any{"state": "ready", "celsius": float64(19)}}) {
+		t.Fatalf("preliminary results = %s", tsJSON(t, prelim))
+	}
+	if n := len(res.ToolCalls()); n != 1 {
+		t.Fatalf("toolCalls = %d, want 1", n)
+	}
+}
+
+func tsScenarioPauseNonExecutableTool(t *testing.T) {
+	sc := newTSScenario(t, func(_ int, turn *bridgetest.Turn, _ map[string]any) {
+		turn.Emit(map[string]any{"type": "stream-start"})
+		turn.Emit(map[string]any{"type": "tool-call", "toolCallId": "client-call", "toolName": "clientTool", "input": `{"question":"name"}`, "providerExecuted": false})
+		turn.Emit(tsHostInputStep())
+	})
+	a := tsNewAgent(t, tsAcpHarness(t), "", map[string]types.Tool{"clientTool": {Name: "clientTool",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{"question": map[string]any{"type": "string"}}, "required": []any{"question"}}}})
+	session := tsNewSession(t, a, sc, harness.CreateSessionOptions{})
+	first, err := a.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "Use the client tool.", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tsCollect(t, first)
+	if !session.HasUnfinishedTurn() {
+		t.Fatal("the paused turn is not unfinished")
+	}
+	output := &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]any{"answer": "Ada"}}
+	done := make(chan error, 1)
+	go func() {
+		continued, err := a.ContinueStream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session}}, nil,
+			[]types.ToolResultContent{{ToolCallID: "client-call", ToolName: "clientTool", Output: output}})
+		if err != nil {
+			done <- err
+			return
+		}
+		_ = tsCollect(t, continued)
+		done <- continued.Err()
+	}()
+	frame := sc.waitToolResults(1)[0]
+	want := map[string]any{"type": "tool-result", "toolCallId": "client-call", "output": map[string]any{"answer": "Ada"},
+		"toolResult": map[string]any{"type": "tool-result", "toolCallId": "client-call", "toolName": "clientTool", "output": map[string]any{"type": "json", "value": map[string]any{"answer": "Ada"}}}}
+	if !reflect.DeepEqual(frame, want) {
+		t.Fatalf("tool-result frame = %s\nwant %s", tsJSON(t, frame), tsJSON(t, want))
+	}
+	if f := sc.frameTypes(); f[len(f)-1] != "tool-result" {
+		t.Fatalf("last frame sent = %q, want tool-result", f[len(f)-1])
+	}
+	sc.emit(map[string]any{"type": "tool-result", "toolCallId": "client-call", "toolName": "clientTool", "result": map[string]any{"answer": "Ada"}})
+	sc.emit(tsToolsFinish()...)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("continued turn did not finish")
+	}
+	if session.HasUnfinishedTurn() {
+		t.Fatal("the session still has an unfinished turn")
 	}
 }
