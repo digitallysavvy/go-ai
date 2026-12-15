@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 	"reflect"
 	"sync"
 	"testing"
@@ -552,7 +553,9 @@ func TestTSHarnessAgentGenerateReturnsTextAndSteps(t *testing.T) {
 // TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > preserves response message order across tool and text steps
 func TestTSHarnessAgentPreservesResponseMessageOrderAcrossToolAndTextSteps(t *testing.T) {
 	lookup := types.Tool{Name: "lookup", Parameters: map[string]any{"type": "object"},
-		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return 42, nil }}
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return 42, nil
+		}}
 	mock := newScriptedHarness(
 		func(emit func(StreamPart)) {
 			emit(&ToolCallPart{ToolCallID: "lookup-call", ToolName: "lookup", Input: "{}"})
@@ -597,5 +600,136 @@ func TestTSHarnessAgentPreservesResponseMessageOrderAcrossToolAndTextSteps(t *te
 	txt, ok := m[2].Content[0].(types.TextContent)
 	if !ok || txt.Text != "The answer is 42." || txt.ProviderOptions != nil {
 		t.Fatalf("message 2 content = %#v", m[2].Content[0])
+	}
+}
+
+func tsHAStructuredScript(delta string) func(func(string, interface{})) []StreamPart {
+	return func(func(string, interface{})) []StreamPart {
+		return []StreamPart{
+			&TextStartPart{ID: "structured"}, &TextDeltaPart{ID: "structured", Delta: delta}, &TextEndPart{ID: "structured"},
+			tsHAStopStep(), tsHAFinish(),
+		}
+	}
+}
+
+func tsHAAnswerSchema() schema.Schema {
+	return schema.NewSimpleJSONSchema(map[string]interface{}{
+		"type":       "object",
+		"properties": map[string]interface{}{"answer": map[string]interface{}{"type": "string"}},
+		"required":   []interface{}{"answer"},
+	})
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > reports whether typed output is configured
+func TestTSHarnessAgentReportsWhetherTypedOutputIsConfigured(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
+	text, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	typed, err := NewAgent(AgentSettings{Harness: mock.harness, Output: ai.ObjectOutput[map[string]interface{}](ai.ObjectOutputOptions{Schema: tsHAAnswerSchema()})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text.HasOutput() || !typed.HasOutput() {
+		t.Fatalf("HasOutput text=%v typed=%v, want false / true", text.HasOutput(), typed.HasOutput())
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > generates typed output and sends its response format on every turn
+func TestTSHarnessAgentGeneratesTypedOutputAndSendsResponseFormatEveryTurn(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: tsHAStructuredScript(`{"answer":"yes"}`)})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, Output: ai.ObjectOutput[map[string]interface{}](ai.ObjectOutputOptions{
+		Name: "answer", Description: "A yes or no answer.", Schema: tsHAAnswerSchema()})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	want := map[string]interface{}{"answer": "yes"}
+	for _, prompt := range []string{"answer", "answer again"} {
+		res, err := a.Generate(context.Background(), agent.AgentGenerateOptions{Prompt: prompt, HarnessSession: session})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(res.Output, want) {
+			t.Fatalf("Output = %#v, want %v", res.Output, want)
+		}
+	}
+	if len(mock.responseFormats) != 2 {
+		t.Fatalf("responseFormats = %d, want 2", len(mock.responseFormats))
+	}
+	wantSchema := map[string]any{"type": "object", "properties": map[string]any{"answer": map[string]any{"type": "string"}}, "required": []any{"answer"}}
+	for i, rf := range mock.responseFormats {
+		if rf == nil || rf.Type != ResponseFormatJSON || rf.Name != "answer" || rf.Description != "A yes or no answer." {
+			t.Fatalf("responseFormat[%d] = %+v", i, rf)
+		}
+		got, _ := json.Marshal(rf.Schema)
+		exp, _ := json.Marshal(wantSchema)
+		var g, e map[string]any
+		_ = json.Unmarshal(got, &g)
+		_ = json.Unmarshal(exp, &e)
+		for k, v := range e { // toMatchObject: extra schema keys are allowed
+			if !reflect.DeepEqual(g[k], v) {
+				t.Fatalf("responseFormat[%d].schema[%q] = %v, want %v", i, k, g[k], v)
+			}
+		}
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > streams partial typed output
+func TestTSHarnessAgentStreamsPartialTypedOutput(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: tsHAStructuredScript(`{"answer":"yes"}`)})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, Output: ai.ObjectOutput[map[string]interface{}](ai.ObjectOutputOptions{Schema: tsHAAnswerSchema()})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	result, err := a.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "answer", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := result.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// Go idiom: PartialOutput() holds the latest partial (TS collects the
+	// partialOutputStream, whose single entry here is the same value).
+	want := map[string]interface{}{"answer": "yes"}
+	if !reflect.DeepEqual(result.PartialOutput(), want) || !reflect.DeepEqual(result.Output(), want) || result.OutputErr() != nil {
+		t.Fatalf("partial=%#v output=%#v err=%v", result.PartialOutput(), result.Output(), result.OutputErr())
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > streams array elements from typed output
+func TestTSHarnessAgentStreamsArrayElementsFromTypedOutput(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{script: tsHAStructuredScript(`{"elements":[{"answer":"yes"},{"answer":"no"}]}`)})
+	output := ai.ArrayOutput[map[string]interface{}](ai.ArrayOutputOptions[map[string]interface{}]{ElementSchema: tsHAAnswerSchema()})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, Output: output})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(context.Background()) }()
+	result, err := a.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "answer twice", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var elements []map[string]interface{}
+	for e := range ai.ElementStreamWithOutput(result, output) {
+		elements = append(elements, e.Element)
+	}
+	want := []map[string]interface{}{{"answer": "yes"}, {"answer": "no"}}
+	if !reflect.DeepEqual(elements, want) {
+		t.Fatalf("elements = %v, want %v", elements, want)
 	}
 }
