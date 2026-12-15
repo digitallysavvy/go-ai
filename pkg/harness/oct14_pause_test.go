@@ -33,6 +33,7 @@ func contentTypes(step types.StepResult) []string {
 
 // Ports TS #23260 "surfaces the rest of the step and pauses at the next
 // finish-step".
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host input pauses > surfaces the rest of the step and pauses at the next finish-step
 func TestRunPrompt_HostInputPauseSurfacesRestOfStep(t *testing.T) {
 	var pending []PendingToolApproval
 	mock := newMockHarness(mockHarnessOptions{
@@ -89,6 +90,7 @@ func TestRunPrompt_HostInputPauseSurfacesRestOfStep(t *testing.T) {
 }
 
 // Ports "ignores a finish-step while a host tool has not been echoed yet".
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host input pauses > ignores a finish-step while a host tool has not been echoed yet
 func TestRunPrompt_FinishStepIgnoredUntilHostToolEchoed(t *testing.T) {
 	mock := newScriptedHarness(
 		func(emit func(StreamPart)) {
@@ -123,6 +125,7 @@ func TestRunPrompt_FinishStepIgnoredUntilHostToolEchoed(t *testing.T) {
 }
 
 // Ports "waits for the echo of host tool results before pausing".
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host input pauses > waits for the echo of host tool results before pausing
 func TestRunPrompt_PauseWaitsForHostToolEcho(t *testing.T) {
 	local := weatherTool()
 	local.Name = "local"
@@ -176,6 +179,7 @@ func TestRunPrompt_PauseWaitsForHostToolEcho(t *testing.T) {
 }
 
 // Ports "closes a step whose finish-step was ignored when the turn finishes".
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host input pauses > closes a step whose finish-step was ignored when the turn finishes
 func TestRunPrompt_IgnoredFinishStepClosedAtTurnFinish(t *testing.T) {
 	stop := FinishReason{Unified: FinishReasonStop}
 	mock := newMockHarness(mockHarnessOptions{
