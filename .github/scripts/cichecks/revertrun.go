@@ -66,12 +66,23 @@ func ClassifyRun(exitOK bool, output, run string) RunOutcome {
 			return OutNotRun
 		}
 	}
-	switch {
-	case exitOK && testStatus("PASS", strings.Join(parts, "/")).MatchString(output):
-		return OutPass
-	case exitOK:
+	name := strings.Join(parts, "/")
+	passed := testStatus("PASS", name).MatchString(output)
+	if exitOK {
+		if passed {
+			return OutPass
+		}
 		return OutNoTest
-	case strings.Contains(output, "--- FAIL") || strings.Contains(output, "panic:") || strings.Contains(output, "\nFAIL\t") || strings.Contains(output, "\nFAIL\n"):
+	}
+	if passed {
+		// A package can fail after the selected test passes, such as in TestMain.
+		return OutNotRun
+	}
+	// The test runner reports panics from a test as FAIL for that test. Its
+	// timeout panic instead lists the tests that were running at the deadline.
+	timedOut := regexp.MustCompile(`(?m)^panic: test timed out after [^\n]+\nrunning tests:\n(?:\t[^\n]+\n)*\t` +
+		name + `(?:/[^\n]+)? \([^\n]+\)$`)
+	if testStatus("FAIL", name).MatchString(output) || timedOut.MatchString(output) {
 		return OutFail
 	}
 	return OutNotRun

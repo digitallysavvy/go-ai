@@ -35,7 +35,10 @@ func TestClassifyRun(t *testing.T) {
 		{"pass", true, "=== RUN   TestX\n--- PASS: TestX (0.00s)\nPASS\nok  \tpkg/a\t0.01s\n", OutPass},
 		{"assertion", false, "=== RUN   TestX\n    x_test.go:9: got 1\n--- FAIL: TestX (0.00s)\nFAIL\nFAIL\tpkg/a\t0.01s\n", OutFail},
 		{"panic", false, "--- FAIL: TestX (0.00s)\npanic: boom\n", OutFail},
-		{"timeout", false, "panic: test timed out after 1s\nFAIL\tpkg/a\t1.0s\n", OutFail},
+		{"timeout", false, "panic: test timed out after 1s\nrunning tests:\n\tTestOther (1s)\n\tTestX (1s)\n\nFAIL\tpkg/a\t1.0s\n", OutFail},
+		{"unattributed timeout", false, "panic: test timed out after 1s\nFAIL\tpkg/a\t1.0s\n", OutNotRun},
+		{"unattributed panic", false, "=== RUN   TestX\npanic: boom\nFAIL\tpkg/a\t0.1s\n", OutNotRun},
+		{"package fails after test passes", false, "--- PASS: TestX (0.00s)\nFAIL\tpkg/a\t0.1s\n", OutNotRun},
 		{"build error", false, "# pkg/a [pkg/a.test]\npkg/a/x_test.go:9:2: undefined: helper\nFAIL\tpkg/a [build failed]\n", OutBuild},
 		{"setup failed", false, "FAIL\tpkg/a [setup failed]\n", OutBuild},
 		{"no tests", true, "testing: warning: no tests to run\nPASS\nok  \tpkg/a\t0.01s [no tests to run]\n", OutNoTest},
@@ -61,6 +64,25 @@ func TestClassifyRunSubtest(t *testing.T) {
 		{"--- SKIP: TestX (0.00s)\n", OutSkip},
 	} {
 		if got := ClassifyRun(true, tc.output, "^TestX$/^case$"); got != tc.want {
+			t.Errorf("%q classified as %v, want %v", tc.output, got, tc.want)
+		}
+	}
+}
+
+func TestClassifyRunSubtestFailure(t *testing.T) {
+	for _, tc := range []struct {
+		output string
+		want   RunOutcome
+	}{
+		{"=== RUN   TestX\n--- FAIL: TestX (0.00s)\nFAIL\tpkg/a\t0.1s\n", OutNotRun},
+		{"--- FAIL: TestX (0.00s)\n    --- PASS: TestX/case (0.00s)\n", OutNotRun},
+		{"--- FAIL: TestX (0.00s)\n    --- FAIL: TestX/case2 (0.00s)\n", OutNotRun},
+		{"--- FAIL: TestX (0.00s)\n    --- FAIL: TestX/case (0.00s)\n", OutFail},
+		{"panic: test timed out after 1s\nrunning tests:\n\tTestX (1s)\n", OutNotRun},
+		{"panic: test timed out after 1s\nrunning tests:\n\tTestX/case (1s)\n", OutFail},
+		{"panic: test timed out after 1s\nrunning tests:\n\tTestX/case/nested (1s)\n", OutFail},
+	} {
+		if got := ClassifyRun(false, tc.output, "^TestX$/^case$"); got != tc.want {
 			t.Errorf("%q classified as %v, want %v", tc.output, got, tc.want)
 		}
 	}
