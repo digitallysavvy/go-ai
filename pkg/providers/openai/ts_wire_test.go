@@ -87,7 +87,13 @@ func TestTSWire(t *testing.T) {
 			continue
 		}
 		f := f
-		t.Run(strings.TrimSuffix(filepath.Base(f), ".jsonl.gz"), func(t *testing.T) { tsfixture.RunWire(t, f, suite) })
+		t.Run(strings.TrimSuffix(filepath.Base(f), ".jsonl.gz"), func(t *testing.T) {
+			runSuite := suite
+			if filepath.Base(f) == openAIResponsesWireFile {
+				runSuite = prepareOpenAIResponsesWire(t, runSuite)
+			}
+			tsfixture.RunWire(t, f, runSuite)
+		})
 	}
 }
 
