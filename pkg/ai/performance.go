@@ -117,11 +117,17 @@ func nearestRankPercentile(sorted []int64, percentile float64) int64 {
 }
 
 func finishStepPerformance(performance types.StepPerformance, stepStart time.Time, toolExecutionMs map[string]int64) types.StepPerformance {
+	return finishStepPerformanceAt(performance, stepStart, time.Now(), toolExecutionMs)
+}
+
+// finishStepPerformanceAt is finishStepPerformance with the step's end time
+// given (GenerateText takes it from InternalOptions.now).
+func finishStepPerformanceAt(performance types.StepPerformance, stepStart, stepEnd time.Time, toolExecutionMs map[string]int64) types.StepPerformance {
 	if toolExecutionMs == nil {
 		toolExecutionMs = map[string]int64{}
 	}
 	performance.ToolExecutionMs = toolExecutionMs
-	performance.StepTimeMs = time.Since(stepStart).Milliseconds()
+	performance.StepTimeMs = stepEnd.Sub(stepStart).Milliseconds()
 	return performance
 }
 

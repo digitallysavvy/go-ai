@@ -185,6 +185,11 @@ type InternalOptions struct {
 	// Tests only.
 	now func() time.Time
 
+	// toolNow replaces time.Now for GenerateText's tool execution times,
+	// which TS takes from performance.now, not from _internal.now. Tests
+	// only.
+	toolNow func() time.Time
+
 	// retryWait replaces the wait before a stream retry (the exponential
 	// backoff of StreamRetries). Tests only.
 	retryWait streamRetryWaitFunc

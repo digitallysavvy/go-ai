@@ -1113,6 +1113,15 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	// Extract telemetry info once for all callback events
 	cbFuncID, cbMeta := telemetryCallbackInfo(telemetrySettings)
 	generateID := internalGenerateID(opts.Internal)
+	// genNow is the clock of step, model-call and tool timings:
+	// InternalOptions.now (TS _internal.now), else time.Now.
+	genNow, genToolNow := time.Now, time.Now
+	if opts.Internal != nil && opts.Internal.now != nil {
+		genNow = opts.Internal.now
+	}
+	if opts.Internal != nil && opts.Internal.toolNow != nil {
+		genToolNow = opts.Internal.toolNow
+	}
 	// callID was already computed above (H5: before FireOnStart) — reused
 	// here rather than generating a second, different id.
 
@@ -1597,7 +1606,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// just before onLanguageModelCallStart, and measures both the step
 		// time and the model call's response time from it (retries
 		// included).
-		stepStart := time.Now()
+		stepStart := genNow()
 		Notify(stepCtx, LanguageModelCallStartEvent{
 			CallID:              callID,
 			Provider:            stepModel.Provider(),
@@ -1710,7 +1719,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		lastResponseHeaders = genResult.ResponseHeaders
 
 		modelCallUsage := telemetryUsageFromUsage(genResult.Usage)
-		performance := stepPerformance(modelCallStart, genResult.Usage, nil, nil)
+		performance := stepPerformanceFor(modelCallStart, genNow().Sub(modelCallStart).Milliseconds(), genResult.Usage, nil, nil)
 
 		// Parse (validate / repair) the tool calls of this model call before
 		// the language-model-call-end event (TS parseToolCall).
@@ -1931,6 +1940,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				telemetrySettings:   telemetrySettings,
 				experimentalSandbox: stepSandbox,
 				toolExecutionMs:     map[string]int64{},
+				now:                 genToolNow,
 				generateID:          generateID,
 				approvalID:          approvalIDs.approvalID,
 				executionBlocked:    !isToolExecutionAllowedFinishReason(genResult.FinishReason),
@@ -1985,7 +1995,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			attachToolApprovalSignatures(toolResults, opts.ExperimentalToolApprovalSecret)
 			contentResults := invalidToolErrorsFirst(withApprovedUnexecutedCalls(toolResults, toolsToExecute, stepExecutionTools, preApprovals), toolsToExecute)
 			stepResult.Content = append(stepResult.Content, attachInputSchemaInputs(toolResultsToContentParts(contentResults, opts.ExperimentalToolApprovalSecret), inputSchemaInputs(preRefinementCalls, genResult.ToolCalls))...)
-			stepResult.Performance = finishStepPerformance(stepResult.Performance, stepStart, toolCallbacks.toolExecutionMs)
+			stepResult.Performance = finishStepPerformanceAt(stepResult.Performance, stepStart, genNow(), toolCallbacks.toolExecutionMs)
 			result.ToolResults = append(result.ToolResults, publicResults...)
 			result.StaticToolResults = filterStaticToolResults(result.ToolResults)
 			result.DynamicToolResults = filterDynamicToolResults(result.ToolResults)
@@ -2029,7 +2039,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			stepResult.ResponseMessages = stepResponseMsgs
 			stepResult.Response.Messages = stepResponseMsgs
 		} else {
-			stepResult.Performance = finishStepPerformance(stepResult.Performance, stepStart, nil)
+			stepResult.Performance = finishStepPerformanceAt(stepResult.Performance, stepStart, genNow(), nil)
 			// No more tool calls, we're done
 			result.Text = genResult.Text
 			result.Reasoning = stepReasoning
@@ -2571,6 +2581,13 @@ func finalStepModel(steps []types.StepResult, provider, modelID string) (string,
 // and their associated metadata. All fields are optional (nil-safe).
 // fallbackStart/fallbackFinish are the deprecated OnToolCallStart/
 // OnToolCallFinish; each runs only when onStart/onFinish is nil.
+func (c toolCallEventCallbacks) nowOrDefault() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
+}
+
 type toolCallEventCallbacks struct {
 	callID string
 	// ctxParents are the contexts the call's ctx was derived from, the
@@ -2593,6 +2610,9 @@ type toolCallEventCallbacks struct {
 	telemetrySettings   *TelemetrySettings
 	experimentalSandbox interface{}
 	toolExecutionMs     map[string]int64
+	// now is the clock of tool execution times (InternalOptions.toolNow); nil
+	// uses time.Now.
+	now func() time.Time
 	// generateID creates approval IDs (TS generateId, InternalOptions.GenerateID
 	// here); nil uses a random ID.
 	generateID IDGenerator
@@ -3154,7 +3174,7 @@ func executeTools(ctx context.Context, toolCalls []types.ToolCall, availableTool
 				execCtx, execCancel = context.WithTimeoutCause(toolCtx, *toolTimeout, NewToolTimeoutError(*toolTimeout, context.DeadlineExceeded))
 			}
 
-			toolStarted := time.Now()
+			toolStarted := callbacks.nowOrDefault()
 			toolResult, toolErr := telemetry.FireExecuteToolWithSettings(
 				execCtx,
 				callbacks.telemetrySettings,
@@ -3164,7 +3184,7 @@ func executeTools(ctx context.Context, toolCalls []types.ToolCall, availableTool
 					return tool.Execute(execCtx, args, execOptions)
 				},
 			)
-			durationMs := time.Since(toolStarted).Milliseconds()
+			durationMs := callbacks.nowOrDefault().Sub(toolStarted).Milliseconds()
 			if callbacks.toolExecutionMs != nil {
 				callbacks.toolExecutionMs[call.ID] = durationMs
 			}
