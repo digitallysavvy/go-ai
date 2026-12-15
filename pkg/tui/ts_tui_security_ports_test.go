@@ -91,7 +91,7 @@ func TestTSSecurityEscapesToolParts(t *testing.T) {
 	payload := securityPayload
 	reason := payload
 	cases := []struct {
-				name   string
+		name   string
 		mutate func(*types.ToolResult)
 	}{
 		{"tool name", func(r *types.ToolResult) { r.ToolName = payload }},
