@@ -785,6 +785,7 @@ func TestR87cstreambDefaultTextPartialOutputStream(t *testing.T) {
 
 // stream-text.test.ts 22838: options.output > text output (default) > should
 // resolve output promise with the correct content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > text output (default) > should resolve output promise with the correct content
 func TestR87cstreambDefaultTextOutput(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r87cstreambHelloWorldStep()), Prompt: "prompt"})
 	if err != nil {
@@ -807,6 +808,7 @@ func TestR87cstreambTextOutputPartialOutputStream(t *testing.T) {
 
 // stream-text.test.ts 22933: options.output > text output > should resolve
 // output promise with the correct content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > text output > should resolve output promise with the correct content
 func TestR87cstreambTextOutputOutput(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r87cstreambHelloWorldStep()), Prompt: "prompt", Output: TextOutput()})
 	if err != nil {
@@ -839,10 +841,14 @@ var r87cstreambSixDeltas = []string{`{ `, `"value": `, `"Hello, `, `world`, `!"`
 
 // stream-text.test.ts 22957: options.output > object output > should set
 // responseFormat to json and send schema as part of the responseFormat.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > object output > should set responseFormat to json and send schema as part of the responseFormat
 func TestR87cstreambObjectOutputCallOptions(t *testing.T) {
 	var got map[string]interface{}
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id",
-		DoStreamFunc: func(_ context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
+		DoStreamFunc: func(ctx context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
+			if ctx == nil || r87cgenHasDeadline(ctx) || ctx.Err() != nil {
+				t.Errorf("provider context = %v, want an active context with no deadline", ctx)
+			}
 			got = r87cstreambCallOptions(t, o)
 			return testutil.NewMockTextStream(r87cstreambObjectStep(r87cstreambSixDeltas...)), nil
 		}}
@@ -884,6 +890,7 @@ var r87cstreambFiveDeltas = []string{`{ `, `"value": `, `"Hello, `, `world!" `, 
 
 // stream-text.test.ts 23217: options.output > object output > should resolve
 // text promise with the correct content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > object output > should resolve text promise with the correct content
 func TestR87cstreambObjectOutputText(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r87cstreambObjectStep(r87cstreambFiveDeltas...)), Output: r87cstreambValueOutput(), Prompt: "prompt"})
 	if err != nil {
@@ -899,6 +906,7 @@ func TestR87cstreambObjectOutputText(t *testing.T) {
 
 // stream-text.test.ts 23244: options.output > object output > should resolve
 // output promise with the correct content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > object output > should resolve output promise with the correct content
 func TestR87cstreambObjectOutputOutput(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r87cstreambObjectStep(r87cstreambFiveDeltas...)), Output: r87cstreambValueOutput(), Prompt: "prompt"})
 	if err != nil {
@@ -912,6 +920,7 @@ func TestR87cstreambObjectOutputOutput(t *testing.T) {
 
 // stream-text.test.ts 23271: options.output > object output > should expose
 // parsed output to onEnd after the stream completes.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > object output > should expose parsed output to onEnd after the stream completes
 func TestR87cstreambObjectOutputOnEnd(t *testing.T) {
 	var mu sync.Mutex
 	var got interface{}
@@ -1123,6 +1132,7 @@ func TestR87cstreambArray3ElementStream(t *testing.T) {
 
 // stream-text.test.ts 23862: options.output > array output > array with 3
 // elements > should resolve output promise with the correct content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > array output > array with 3 elements > should resolve output promise with the correct content
 func TestR87cstreambArray3Output(t *testing.T) {
 	r := r87cstreambArrayRun(t, r87cstreambArray3)
 	if err := r.ConsumeStream(); err != nil {
@@ -1133,6 +1143,7 @@ func TestR87cstreambArray3Output(t *testing.T) {
 
 // stream-text.test.ts 23870: options.output > array output > array with 3
 // elements > should resolve text promise with the correct text.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > array output > array with 3 elements > should resolve text promise with the correct text
 func TestR87cstreambArray3Text(t *testing.T) {
 	r := r87cstreambArrayRun(t, r87cstreambArray3)
 	if err := r.ConsumeStream(); err != nil {
@@ -1162,6 +1173,7 @@ func TestR87cstreambArray2ElementStream(t *testing.T) {
 // stream-text.test.ts 23943: options.output > array output > array with 2
 // elements streamed in 1 chunk > should resolve output promise with the
 // correct content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > array output > array with 2 elements streamed in 1 chunk > should resolve output promise with the correct content
 func TestR87cstreambArray2Output(t *testing.T) {
 	r := r87cstreambArrayRun(t, r87cstreambArray2)
 	if err := r.ConsumeStream(); err != nil {
@@ -1173,6 +1185,7 @@ func TestR87cstreambArray2Output(t *testing.T) {
 // stream-text.test.ts 23950: options.output > array output > array with 2
 // elements streamed in 1 chunk > should resolve text promise with the
 // correct text.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > array output > array with 2 elements streamed in 1 chunk > should resolve text promise with the correct text
 func TestR87cstreambArray2Text(t *testing.T) {
 	r := r87cstreambArrayRun(t, r87cstreambArray2)
 	if err := r.ConsumeStream(); err != nil {
@@ -1198,6 +1211,7 @@ func TestR87cstreambChoicePartialOutputStream(t *testing.T) {
 
 // stream-text.test.ts 24154: options.output > choice output > should resolve
 // text promise with the correct text.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > choice output > should resolve text promise with the correct text
 func TestR87cstreambChoiceText(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r87cstreambObjectStep(r87cstreambSunny...)), Output: r87cstreambWeather(), Prompt: "prompt"})
 	if err != nil {
@@ -1213,6 +1227,7 @@ func TestR87cstreambChoiceText(t *testing.T) {
 
 // stream-text.test.ts 24184: options.output > choice output > should resolve
 // output promise with the correct content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > choice output > should resolve output promise with the correct content
 func TestR87cstreambChoiceOutput(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r87cstreambObjectStep(r87cstreambSunny...)), Output: r87cstreambWeather(), Prompt: "prompt"})
 	if err != nil {

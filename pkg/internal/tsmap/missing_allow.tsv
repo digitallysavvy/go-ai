@@ -700,14 +700,12 @@ fe1c147a449b	packages/ai/src/generate-text/generate-text-steering.test.ts
 105e4614309c	packages/ai/src/generate-text/generate-text.test.ts
 106d16616c06	packages/ai/src/generate-text/generate-text.test.ts
 10904f9884f6	packages/ai/src/generate-text/generate-text.test.ts
-1147f0910d89	packages/ai/src/generate-text/generate-text.test.ts
 1148f13eec27	packages/ai/src/generate-text/generate-text.test.ts
 11c057343c03	packages/ai/src/generate-text/generate-text.test.ts
 12bd1ebad8a9	packages/ai/src/generate-text/generate-text.test.ts
 1412982632e2	packages/ai/src/generate-text/generate-text.test.ts
 1557c1f1bc61	packages/ai/src/generate-text/generate-text.test.ts
 16b6389fbf71	packages/ai/src/generate-text/generate-text.test.ts
-16e80f1ae068	packages/ai/src/generate-text/generate-text.test.ts
 1767a307eb59	packages/ai/src/generate-text/generate-text.test.ts
 19b491002a19	packages/ai/src/generate-text/generate-text.test.ts
 19cceb76728a	packages/ai/src/generate-text/generate-text.test.ts
@@ -733,7 +731,6 @@ fe1c147a449b	packages/ai/src/generate-text/generate-text-steering.test.ts
 25fdd42d6c3b	packages/ai/src/generate-text/generate-text.test.ts
 27251aa06f9f	packages/ai/src/generate-text/generate-text.test.ts
 2ad60bf5004c	packages/ai/src/generate-text/generate-text.test.ts
-2b846ea786a4	packages/ai/src/generate-text/generate-text.test.ts
 2bac7b28f3a0	packages/ai/src/generate-text/generate-text.test.ts
 2bc462ea7fad	packages/ai/src/generate-text/generate-text.test.ts
 2c80a8399aa1	packages/ai/src/generate-text/generate-text.test.ts
@@ -744,7 +741,6 @@ fe1c147a449b	packages/ai/src/generate-text/generate-text-steering.test.ts
 33f1514e92df	packages/ai/src/generate-text/generate-text.test.ts
 347f5432236b	packages/ai/src/generate-text/generate-text.test.ts
 358bbb1665aa	packages/ai/src/generate-text/generate-text.test.ts
-3703827f5287	packages/ai/src/generate-text/generate-text.test.ts
 372ef94f38d2	packages/ai/src/generate-text/generate-text.test.ts
 377ae9bd875a	packages/ai/src/generate-text/generate-text.test.ts
 38140962a934	packages/ai/src/generate-text/generate-text.test.ts
@@ -752,7 +748,6 @@ fe1c147a449b	packages/ai/src/generate-text/generate-text-steering.test.ts
 392dbd52c6dd	packages/ai/src/generate-text/generate-text.test.ts
 3a711da43106	packages/ai/src/generate-text/generate-text.test.ts
 3b875275b82a	packages/ai/src/generate-text/generate-text.test.ts
-3eb6537ed1f0	packages/ai/src/generate-text/generate-text.test.ts
 3f39d5fd0c8f	packages/ai/src/generate-text/generate-text.test.ts
 3faf5e7e9d14	packages/ai/src/generate-text/generate-text.test.ts
 3ff8dcaa641e	packages/ai/src/generate-text/generate-text.test.ts
@@ -772,8 +767,6 @@ fe1c147a449b	packages/ai/src/generate-text/generate-text-steering.test.ts
 48376adc7e07	packages/ai/src/generate-text/generate-text.test.ts
 48f4c2e7f5f9	packages/ai/src/generate-text/generate-text.test.ts
 4954780cd990	packages/ai/src/generate-text/generate-text.test.ts
-4c70113d8285	packages/ai/src/generate-text/generate-text.test.ts
-4e79a19ab687	packages/ai/src/generate-text/generate-text.test.ts
 4eb682d853c0	packages/ai/src/generate-text/generate-text.test.ts
 508728634070	packages/ai/src/generate-text/generate-text.test.ts
 544761eb5721	packages/ai/src/generate-text/generate-text.test.ts
@@ -782,7 +775,6 @@ fe1c147a449b	packages/ai/src/generate-text/generate-text-steering.test.ts
 57bbd72926bb	packages/ai/src/generate-text/generate-text.test.ts
 581804687098	packages/ai/src/generate-text/generate-text.test.ts
 582af3f38967	packages/ai/src/generate-text/generate-text.test.ts
-588e64a93132	packages/ai/src/generate-text/generate-text.test.ts
 5cc665d20a11	packages/ai/src/generate-text/generate-text.test.ts
 5cf99b4a562c	packages/ai/src/generate-text/generate-text.test.ts
 5d28ed22806b	packages/ai/src/generate-text/generate-text.test.ts
@@ -796,7 +788,6 @@ fe1c147a449b	packages/ai/src/generate-text/generate-text-steering.test.ts
 65fec7a99504	packages/ai/src/generate-text/generate-text.test.ts
 66011dade2f0	packages/ai/src/generate-text/generate-text.test.ts
 66132898f57d	packages/ai/src/generate-text/generate-text.test.ts
-69475a02fd5a	packages/ai/src/generate-text/generate-text.test.ts
 69f264cc593e	packages/ai/src/generate-text/generate-text.test.ts
 6a6c24a1cc20	packages/ai/src/generate-text/generate-text.test.ts
 6a813f5aed50	packages/ai/src/generate-text/generate-text.test.ts
@@ -835,8 +826,6 @@ fe1c147a449b	packages/ai/src/generate-text/generate-text-steering.test.ts
 816314b76e34	packages/ai/src/generate-text/generate-text.test.ts
 8293f7a09cf7	packages/ai/src/generate-text/generate-text.test.ts
 860cf28a350a	packages/ai/src/generate-text/generate-text.test.ts
-8687c65f1c08	packages/ai/src/generate-text/generate-text.test.ts
-868997e8aab2	packages/ai/src/generate-text/generate-text.test.ts
 88dff9d6f61e	packages/ai/src/generate-text/generate-text.test.ts
 896a901f8d86	packages/ai/src/generate-text/generate-text.test.ts
 898854502bc3	packages/ai/src/generate-text/generate-text.test.ts
@@ -851,7 +840,6 @@ fe1c147a449b	packages/ai/src/generate-text/generate-text-steering.test.ts
 9065a0db058f	packages/ai/src/generate-text/generate-text.test.ts
 9358889ff525	packages/ai/src/generate-text/generate-text.test.ts
 944614d8ae4c	packages/ai/src/generate-text/generate-text.test.ts
-9750be889bc5	packages/ai/src/generate-text/generate-text.test.ts
 98025416e24f	packages/ai/src/generate-text/generate-text.test.ts
 98521f2be694	packages/ai/src/generate-text/generate-text.test.ts
 985d0cb71b50	packages/ai/src/generate-text/generate-text.test.ts
@@ -878,7 +866,6 @@ a9d4a87284ba	packages/ai/src/generate-text/generate-text.test.ts
 aa31d9f5f98a	packages/ai/src/generate-text/generate-text.test.ts
 aaf41437e6fe	packages/ai/src/generate-text/generate-text.test.ts
 ab06869f7bed	packages/ai/src/generate-text/generate-text.test.ts
-abce1ef3023a	packages/ai/src/generate-text/generate-text.test.ts
 ac48f6382acb	packages/ai/src/generate-text/generate-text.test.ts
 ac60968efe76	packages/ai/src/generate-text/generate-text.test.ts
 ae0e55a19d0f	packages/ai/src/generate-text/generate-text.test.ts
@@ -916,7 +903,6 @@ cc62152161fd	packages/ai/src/generate-text/generate-text.test.ts
 cd4423560fa7	packages/ai/src/generate-text/generate-text.test.ts
 cf64c55a5101	packages/ai/src/generate-text/generate-text.test.ts
 cfbc98eaa9f4	packages/ai/src/generate-text/generate-text.test.ts
-cfff7769e7c4	packages/ai/src/generate-text/generate-text.test.ts
 d1d39239af15	packages/ai/src/generate-text/generate-text.test.ts
 d1d5f8478105	packages/ai/src/generate-text/generate-text.test.ts
 d20f7fb128f0	packages/ai/src/generate-text/generate-text.test.ts
@@ -925,8 +911,6 @@ d2989272f81d	packages/ai/src/generate-text/generate-text.test.ts
 d2e9097da766	packages/ai/src/generate-text/generate-text.test.ts
 d3a92b917306	packages/ai/src/generate-text/generate-text.test.ts
 d413289e6eac	packages/ai/src/generate-text/generate-text.test.ts
-d45cbdf00dc9	packages/ai/src/generate-text/generate-text.test.ts
-d66c9dab017a	packages/ai/src/generate-text/generate-text.test.ts
 d73d937265ad	packages/ai/src/generate-text/generate-text.test.ts
 d75c20d914af	packages/ai/src/generate-text/generate-text.test.ts
 d8e21aa00051	packages/ai/src/generate-text/generate-text.test.ts
@@ -940,9 +924,7 @@ e35b5dbd2bb2	packages/ai/src/generate-text/generate-text.test.ts
 e3e24c0c3e09	packages/ai/src/generate-text/generate-text.test.ts
 e47a4fcd852e	packages/ai/src/generate-text/generate-text.test.ts
 e48666827d98	packages/ai/src/generate-text/generate-text.test.ts
-e56fccff60a9	packages/ai/src/generate-text/generate-text.test.ts
 e5aa6c1cdccd	packages/ai/src/generate-text/generate-text.test.ts
-e652569aa4fb	packages/ai/src/generate-text/generate-text.test.ts
 e7a86a25bb92	packages/ai/src/generate-text/generate-text.test.ts
 e978f505553c	packages/ai/src/generate-text/generate-text.test.ts
 ea7d2f5374e8	packages/ai/src/generate-text/generate-text.test.ts
@@ -959,7 +941,6 @@ f1220817c563	packages/ai/src/generate-text/generate-text.test.ts
 f13165f75c77	packages/ai/src/generate-text/generate-text.test.ts
 f183b71cf996	packages/ai/src/generate-text/generate-text.test.ts
 f203885d1551	packages/ai/src/generate-text/generate-text.test.ts
-f24f0e896b81	packages/ai/src/generate-text/generate-text.test.ts
 f2ad37121f4e	packages/ai/src/generate-text/generate-text.test.ts
 f2ce54026242	packages/ai/src/generate-text/generate-text.test.ts
 f2ef82fcef4f	packages/ai/src/generate-text/generate-text.test.ts
@@ -1360,7 +1341,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 0c58e482158b	packages/ai/src/generate-text/stream-text.test.ts
 0dc53d5cb1a8	packages/ai/src/generate-text/stream-text.test.ts
 0e14988c462c	packages/ai/src/generate-text/stream-text.test.ts
-10c318f0c314	packages/ai/src/generate-text/stream-text.test.ts
 117a417db455	packages/ai/src/generate-text/stream-text.test.ts
 13bc91329488	packages/ai/src/generate-text/stream-text.test.ts
 13cbc6658d51	packages/ai/src/generate-text/stream-text.test.ts
@@ -1386,7 +1366,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 1ed884e32fc3	packages/ai/src/generate-text/stream-text.test.ts
 1f419ab48ec8	packages/ai/src/generate-text/stream-text.test.ts
 2036cb85c934	packages/ai/src/generate-text/stream-text.test.ts
-2235cdf7ab15	packages/ai/src/generate-text/stream-text.test.ts
 22cd63046aa8	packages/ai/src/generate-text/stream-text.test.ts
 22e18cb2be8c	packages/ai/src/generate-text/stream-text.test.ts
 23a3aad7584f	packages/ai/src/generate-text/stream-text.test.ts
@@ -1404,7 +1383,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 291dd5b1ea7a	packages/ai/src/generate-text/stream-text.test.ts
 2a2c6542b8a9	packages/ai/src/generate-text/stream-text.test.ts
 2a6cf5d996cc	packages/ai/src/generate-text/stream-text.test.ts
-2b5ab9a4fef6	packages/ai/src/generate-text/stream-text.test.ts
 2bde1d20b2fb	packages/ai/src/generate-text/stream-text.test.ts
 2bf04b261c72	packages/ai/src/generate-text/stream-text.test.ts
 2c55a887fcce	packages/ai/src/generate-text/stream-text.test.ts
@@ -1412,7 +1390,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 2ce7da6f96a0	packages/ai/src/generate-text/stream-text.test.ts
 2d17c2bfd5c0	packages/ai/src/generate-text/stream-text.test.ts
 2dfc7ec68739	packages/ai/src/generate-text/stream-text.test.ts
-2e0f1c177ccd	packages/ai/src/generate-text/stream-text.test.ts
 2e75748da3f2	packages/ai/src/generate-text/stream-text.test.ts
 2e7fe3362587	packages/ai/src/generate-text/stream-text.test.ts
 2ef7cde2e7a9	packages/ai/src/generate-text/stream-text.test.ts
@@ -1422,7 +1399,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 2fd99a5726ae	packages/ai/src/generate-text/stream-text.test.ts
 302759bd0eab	packages/ai/src/generate-text/stream-text.test.ts
 303444158e4c	packages/ai/src/generate-text/stream-text.test.ts
-311d8d545736	packages/ai/src/generate-text/stream-text.test.ts
 316ce5525717	packages/ai/src/generate-text/stream-text.test.ts
 31d45f3fa157	packages/ai/src/generate-text/stream-text.test.ts
 320a15bee558	packages/ai/src/generate-text/stream-text.test.ts
@@ -1443,11 +1419,8 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 3c15d0387b3e	packages/ai/src/generate-text/stream-text.test.ts
 3c2fea0d7b97	packages/ai/src/generate-text/stream-text.test.ts
 3cd4c3bbaa06	packages/ai/src/generate-text/stream-text.test.ts
-3d8ed105881a	packages/ai/src/generate-text/stream-text.test.ts
 3da7e7f0cd34	packages/ai/src/generate-text/stream-text.test.ts
 3ef57fe914fe	packages/ai/src/generate-text/stream-text.test.ts
-3f5c1c3dfcc4	packages/ai/src/generate-text/stream-text.test.ts
-405899101404	packages/ai/src/generate-text/stream-text.test.ts
 42d9e77dacf1	packages/ai/src/generate-text/stream-text.test.ts
 46037b9f4cba	packages/ai/src/generate-text/stream-text.test.ts
 4604a5cbf740	packages/ai/src/generate-text/stream-text.test.ts
@@ -1472,7 +1445,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 53ac841f1c32	packages/ai/src/generate-text/stream-text.test.ts
 541a070814b7	packages/ai/src/generate-text/stream-text.test.ts
 54612f47c657	packages/ai/src/generate-text/stream-text.test.ts
-547ffa1034f1	packages/ai/src/generate-text/stream-text.test.ts
 54c0d76e9dca	packages/ai/src/generate-text/stream-text.test.ts
 56a95add8aef	packages/ai/src/generate-text/stream-text.test.ts
 56faa160984d	packages/ai/src/generate-text/stream-text.test.ts
@@ -1494,7 +1466,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 5f4009f15ece	packages/ai/src/generate-text/stream-text.test.ts
 5f4664dec5eb	packages/ai/src/generate-text/stream-text.test.ts
 605f43583253	packages/ai/src/generate-text/stream-text.test.ts
-607358bab643	packages/ai/src/generate-text/stream-text.test.ts
 60a55406eac0	packages/ai/src/generate-text/stream-text.test.ts
 626978b1e287	packages/ai/src/generate-text/stream-text.test.ts
 62f8b9b37864	packages/ai/src/generate-text/stream-text.test.ts
@@ -1516,7 +1487,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 6a91f1256593	packages/ai/src/generate-text/stream-text.test.ts
 6a9888f85a97	packages/ai/src/generate-text/stream-text.test.ts
 6b59372b5fce	packages/ai/src/generate-text/stream-text.test.ts
-6d63734962c3	packages/ai/src/generate-text/stream-text.test.ts
 6f398e0f834e	packages/ai/src/generate-text/stream-text.test.ts
 6fa2a4081191	packages/ai/src/generate-text/stream-text.test.ts
 705091390952	packages/ai/src/generate-text/stream-text.test.ts
@@ -1526,7 +1496,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 7229642fa4b6	packages/ai/src/generate-text/stream-text.test.ts
 72f3eb72734c	packages/ai/src/generate-text/stream-text.test.ts
 7433fc9592f5	packages/ai/src/generate-text/stream-text.test.ts
-74eca5cc93c1	packages/ai/src/generate-text/stream-text.test.ts
 75153f3efc0a	packages/ai/src/generate-text/stream-text.test.ts
 75247e3a416f	packages/ai/src/generate-text/stream-text.test.ts
 7670005e5ef8	packages/ai/src/generate-text/stream-text.test.ts
@@ -1587,7 +1556,6 @@ f302fc2094a9	packages/ai/src/generate-text/stream-text-with-minimal-retention.te
 97a76eb4f251	packages/ai/src/generate-text/stream-text.test.ts
 986767c08fae	packages/ai/src/generate-text/stream-text.test.ts
 995fc226a59a	packages/ai/src/generate-text/stream-text.test.ts
-9a8d75d3296b	packages/ai/src/generate-text/stream-text.test.ts
 9b27f75cfd71	packages/ai/src/generate-text/stream-text.test.ts
 9b5d5ab913e3	packages/ai/src/generate-text/stream-text.test.ts
 9c13a9269461	packages/ai/src/generate-text/stream-text.test.ts
@@ -1605,7 +1573,6 @@ a1fd127ddade	packages/ai/src/generate-text/stream-text.test.ts
 a224fc72509c	packages/ai/src/generate-text/stream-text.test.ts
 a410883930d2	packages/ai/src/generate-text/stream-text.test.ts
 a45a56228f80	packages/ai/src/generate-text/stream-text.test.ts
-a47dbb13cd6f	packages/ai/src/generate-text/stream-text.test.ts
 a4ba3044e074	packages/ai/src/generate-text/stream-text.test.ts
 a5b248da53c6	packages/ai/src/generate-text/stream-text.test.ts
 a61ed4267b79	packages/ai/src/generate-text/stream-text.test.ts
@@ -1624,7 +1591,6 @@ ab438c230017	packages/ai/src/generate-text/stream-text.test.ts
 ab7f538e0b12	packages/ai/src/generate-text/stream-text.test.ts
 ab933c1b0d0c	packages/ai/src/generate-text/stream-text.test.ts
 abad4bbb5f9e	packages/ai/src/generate-text/stream-text.test.ts
-ac22ddbb9de7	packages/ai/src/generate-text/stream-text.test.ts
 ac4320d708c3	packages/ai/src/generate-text/stream-text.test.ts
 ad0fa964000d	packages/ai/src/generate-text/stream-text.test.ts
 ad91e4b46e1c	packages/ai/src/generate-text/stream-text.test.ts
@@ -1643,13 +1609,11 @@ b115ff3d688c	packages/ai/src/generate-text/stream-text.test.ts
 b1bc5dc2492b	packages/ai/src/generate-text/stream-text.test.ts
 b44c097c405e	packages/ai/src/generate-text/stream-text.test.ts
 b46479cc228d	packages/ai/src/generate-text/stream-text.test.ts
-b4d707796e1c	packages/ai/src/generate-text/stream-text.test.ts
 b52d8f82afd9	packages/ai/src/generate-text/stream-text.test.ts
 b5fa0a2dbf1b	packages/ai/src/generate-text/stream-text.test.ts
 b699fc87c806	packages/ai/src/generate-text/stream-text.test.ts
 b725715ab308	packages/ai/src/generate-text/stream-text.test.ts
 b7ef27d4eb44	packages/ai/src/generate-text/stream-text.test.ts
-b8de369554e1	packages/ai/src/generate-text/stream-text.test.ts
 b9345c0689cb	packages/ai/src/generate-text/stream-text.test.ts
 b97e3a8b2505	packages/ai/src/generate-text/stream-text.test.ts
 baf6924db5c6	packages/ai/src/generate-text/stream-text.test.ts
@@ -1696,10 +1660,8 @@ d0674853e3a7	packages/ai/src/generate-text/stream-text.test.ts
 d178827f2f53	packages/ai/src/generate-text/stream-text.test.ts
 d20a70dd181f	packages/ai/src/generate-text/stream-text.test.ts
 d28495f4379f	packages/ai/src/generate-text/stream-text.test.ts
-d2984bc429e2	packages/ai/src/generate-text/stream-text.test.ts
 d307f956b2aa	packages/ai/src/generate-text/stream-text.test.ts
 d3286c73ce26	packages/ai/src/generate-text/stream-text.test.ts
-d3729b13ea16	packages/ai/src/generate-text/stream-text.test.ts
 d3eb0ed37fa0	packages/ai/src/generate-text/stream-text.test.ts
 d4080177bcb6	packages/ai/src/generate-text/stream-text.test.ts
 d5dd55594d9e	packages/ai/src/generate-text/stream-text.test.ts
@@ -1713,12 +1675,10 @@ d70646455c2b	packages/ai/src/generate-text/stream-text.test.ts
 d706d9cf867d	packages/ai/src/generate-text/stream-text.test.ts
 d72d2becc894	packages/ai/src/generate-text/stream-text.test.ts
 d797fa2cfef2	packages/ai/src/generate-text/stream-text.test.ts
-d8851b075109	packages/ai/src/generate-text/stream-text.test.ts
 d8e3300b1672	packages/ai/src/generate-text/stream-text.test.ts
 d92ac07b7a98	packages/ai/src/generate-text/stream-text.test.ts
 da5791882fe7	packages/ai/src/generate-text/stream-text.test.ts
 db73f1db5a19	packages/ai/src/generate-text/stream-text.test.ts
-db8a3679ac11	packages/ai/src/generate-text/stream-text.test.ts
 dbdd73e269b8	packages/ai/src/generate-text/stream-text.test.ts
 dc4477b6b898	packages/ai/src/generate-text/stream-text.test.ts
 dcf4eb2e8f78	packages/ai/src/generate-text/stream-text.test.ts
@@ -1790,7 +1750,6 @@ f9b08cce5827	packages/ai/src/generate-text/stream-text.test.ts
 f9fe07609f54	packages/ai/src/generate-text/stream-text.test.ts
 fa0bf019e157	packages/ai/src/generate-text/stream-text.test.ts
 fac0873a5252	packages/ai/src/generate-text/stream-text.test.ts
-fb39f23d3513	packages/ai/src/generate-text/stream-text.test.ts
 fbbfcec5ff09	packages/ai/src/generate-text/stream-text.test.ts
 fc2403b07f78	packages/ai/src/generate-text/stream-text.test.ts
 fc76fccba65d	packages/ai/src/generate-text/stream-text.test.ts
