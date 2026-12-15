@@ -2687,3 +2687,305 @@ func TestTSRunPromptToUIMessageStreamEmitsAbortChunkSkipsOnErrorAndReportsIsAbor
 		t.Fatalf("onEnd isAborted calls = %v, want [true]", onEnd)
 	}
 }
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host input pauses > pauses for a host approval before waiting for another host result echo
+func TestTSRunPromptPausesForHostApprovalBeforeWaitingForAnotherHostResultEcho(t *testing.T) {
+	var gatedCalls, allowedCalls atomic.Int32
+	valueSchema := tsRPObjectSchema([]string{"value"}, map[string]string{"value": "string"})
+	gated := types.Tool{Name: "gated_write", Parameters: valueSchema, Execute: func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+		gatedCalls.Add(1)
+		return map[string]interface{}{"value": in["value"]}, nil
+	}}
+	allowed := types.Tool{Name: "allowed_write", Parameters: valueSchema, Execute: func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+		allowedCalls.Add(1)
+		return map[string]interface{}{"value": in["value"]}, nil
+	}}
+	var mu sync.Mutex
+	var pendingApprovals []PendingToolApproval
+	var pendingResults []PendingToolResult
+	var submitted []ToolResultSubmission
+	resultEchoReceived, pendingResultBeforeEcho := false, false
+	echoCancel := make(chan struct{})
+	defer close(echoCancel)
+	mock := newScriptedHarness(
+		func(emit func(StreamPart)) {
+			emit(&StreamStartPart{ModelID: "fake-model"})
+			emit(&ToolCallPart{ToolCallID: "gated-1", ToolName: "gated_write", Input: `{"value":"gated"}`})
+			emit(&ToolCallPart{ToolCallID: "allowed-1", ToolName: "allowed_write", Input: `{"value":"allowed"}`})
+			emit(hostInputBoundary(6))
+		},
+		func(sub ToolResultSubmission, emit func(StreamPart)) {
+			mu.Lock()
+			submitted = append(submitted, sub)
+			mu.Unlock()
+			go func() {
+				select {
+				case <-time.After(100 * time.Millisecond):
+				case <-echoCancel:
+					return
+				}
+				mu.Lock()
+				resultEchoReceived = true
+				mu.Unlock()
+				emit(&ToolResultPart{ToolCallID: sub.ToolCallID, ToolName: "allowed_write", Result: sub.Output})
+			}()
+		},
+	)
+	tools := map[string]types.Tool{"gated_write": gated, "allowed_write": allowed}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(), Tools: tools, ActiveTools: tools,
+		ToolApproval: ToolApprovalConfiguration{"gated_write": ai.ToolApprovalStatusUserApproval, "allowed_write": ai.ToolApprovalStatusApproved},
+		OnPendingToolApproval: func(a PendingToolApproval) {
+			mu.Lock()
+			pendingApprovals = append(pendingApprovals, a)
+			mu.Unlock()
+		},
+		OnPendingToolResult: func(p PendingToolResult) {
+			mu.Lock()
+			pendingResults = append(pendingResults, p)
+			pendingResultBeforeEcho = pendingResultBeforeEcho || !resultEchoReceived
+			mu.Unlock()
+		},
+	})
+	chunks := drainRunPrompt(t, out)
+	mu.Lock()
+	defer mu.Unlock()
+	if gatedCalls.Load() != 0 || allowedCalls.Load() != 1 {
+		t.Fatalf("gated=%d allowed=%d executions, want 0/1", gatedCalls.Load(), allowedCalls.Load())
+	}
+	if len(submitted) != 1 || submitted[0].ToolCallID != "allowed-1" || !reflect.DeepEqual(submitted[0].Output, map[string]interface{}{"value": "allowed"}) {
+		t.Fatalf("submitted = %+v", submitted)
+	}
+	if len(pendingApprovals) != 1 || pendingApprovals[0].ToolCallID != "gated-1" || pendingApprovals[0].ToolName != "gated_write" || pendingApprovals[0].Kind != PendingToolApprovalCustom {
+		t.Fatalf("pending approvals = %+v", pendingApprovals)
+	}
+	if len(pendingResults) != 1 || pendingResults[0].ToolCallID != "allowed-1" || pendingResults[0].ToolName != "allowed_write" || pendingResults[0].Input != `{"value":"allowed"}` ||
+		pendingResults[0].CompletedResult == nil || !reflect.DeepEqual(pendingResults[0].CompletedResult.Output, map[string]interface{}{"value": "allowed"}) {
+		t.Fatalf("pending results = %+v", pendingResults)
+	}
+	if !pendingResultBeforeEcho || resultEchoReceived {
+		t.Fatalf("pendingResultBeforeEcho=%v resultEchoReceived=%v, want true/false", pendingResultBeforeEcho, resultEchoReceived)
+	}
+	if n := len(chunksOfType(chunks, provider.ChunkTypeToolApprovalRequest)); n != 1 {
+		t.Fatalf("approval requests = %d, want 1", n)
+	}
+	var ids []string
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolResult) {
+		ids = append(ids, c.ToolResult.ToolCallID)
+	}
+	if !reflect.DeepEqual(ids, []string{"allowed-1"}) {
+		t.Fatalf("tool-result ids = %v, want [allowed-1]", ids)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host input pauses > pauses for repeated built-in approvals without a host result echo (approved: $approved, fails: $fails, replay: $replay)
+func TestTSRunPromptPausesForRepeatedBuiltinApprovalsWithoutHostResultEcho(t *testing.T) {
+	for _, approved := range []bool{true, false} {
+		for _, fails := range []bool{false, true} {
+			for _, replay := range []bool{false, true} {
+				t.Run(fmt.Sprintf("approved=%v/fails=%v/replay=%v", approved, fails, replay), func(t *testing.T) {
+					tsRPRepeatedBuiltinApprovals(t, approved, fails, replay)
+				})
+			}
+		}
+	}
+}
+
+func tsRPRepeatedBuiltinApprovals(t *testing.T, approved, fails, replay bool) {
+	const workDir = "/vercel/sandbox/claude-code-abc123"
+	var executes atomic.Int32
+	var mu sync.Mutex
+	var submitted []ToolResultSubmission
+	bash := types.Tool{Name: "bash", Parameters: tsRPObjectSchema([]string{"command"}, map[string]string{"command": "string"})}
+	listTickets := types.Tool{
+		Name: "listProjectTickets", Parameters: map[string]interface{}{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			executes.Add(1)
+			time.Sleep(10 * time.Millisecond)
+			if fails {
+				return nil, errors.New("Ticket lookup failed")
+			}
+			return []interface{}{map[string]interface{}{"id": "AI-23503"}}, nil
+		},
+		ToModelOutput: func(_ context.Context, o types.ToModelOutputOptions) (*types.ToolResultOutput, error) {
+			return &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]interface{}{"tickets": o.Output}}, nil
+		},
+	}
+	bashCall := func(id string) *ToolCallPart {
+		return &ToolCallPart{ToolCallID: id, ToolName: "bash", NativeName: "Bash", Input: `{"command":"pwd"}`, ProviderExecuted: true}
+	}
+	hostCall := func() *ToolCallPart {
+		return &ToolCallPart{ToolCallID: "host-1", ToolName: "listProjectTickets", Input: "{}", ProviderExecuted: false,
+			ProviderMetadata: ProviderMetadata{"test": map[string]any{"source": "original-call"}}}
+	}
+	mock := newScriptedHarness(
+		func(emit func(StreamPart)) {
+			emit(&StreamStartPart{ModelID: "fake-model"})
+			emit(bashCall("bash-1"))
+			emit(hostCall())
+			emit(&ToolApprovalRequestPart{ApprovalID: "bash-1", ToolCallID: "bash-1"})
+			emit(hostInputBoundary(7))
+		},
+		func(sub ToolResultSubmission, _ func(StreamPart)) {
+			mu.Lock()
+			submitted = append(submitted, sub)
+			mu.Unlock()
+		},
+	)
+	adapter := mock.harness.(*mockHarnessAdapter)
+	adapter.supportsApproval = true
+	adapter.builtinTools = map[string]BuiltinTool{"bash": {Tool: bash}}
+	sess := mock.session.(*mockSession)
+	tools := map[string]types.Tool{"bash": bash, "listProjectTickets": listTickets}
+	base := runPromptInput{
+		Harness: mock.harness, Session: mock.session, SandboxSession: testSandbox(), Tools: tools, ActiveTools: tools, SessionWorkDir: workDir,
+	}
+	continueWith := func(parts func() []StreamPart) {
+		sess.doContinueTurn = func(_ context.Context, o ContinueTurnOptions) (PromptControl, error) {
+			done := make(chan struct{})
+			ctl := &mockPromptControl{
+				toolResults: &mock.toolResults, toolApprovals: &mock.toolApprovals, done: done,
+				onSubmitResult: func(s ToolResultSubmission) { mu.Lock(); submitted = append(submitted, s); mu.Unlock() },
+			}
+			go func() {
+				for _, p := range parts() {
+					o.Emit(p)
+				}
+				close(done)
+			}()
+			return ctl, nil
+		}
+	}
+
+	// Phase 1: pause on the built-in approval while the host result is completed.
+	var pendingApprovals []PendingToolApproval
+	var pendingResults []PendingToolResult
+	in := base
+	in.Prompt = TextPrompt("Run Bash and list the project tickets.")
+	in.ToolApproval = ToolApprovalConfiguration{"listProjectTickets": ai.ToolApprovalStatusApproved}
+	in.OnPendingToolApproval = func(a PendingToolApproval) { pendingApprovals = append(pendingApprovals, a) }
+	in.OnPendingToolResult = func(p PendingToolResult) { pendingResults = append(pendingResults, p) }
+	paused := runPrompt(context.Background(), in)
+	chunks := drainRunPrompt(t, paused)
+	if executes.Load() != 1 || len(submitted) != 1 {
+		t.Fatalf("phase 1: executes=%d submitted=%d, want 1/1", executes.Load(), len(submitted))
+	}
+	if len(pendingApprovals) != 1 || pendingApprovals[0].ApprovalID != "bash-1" || pendingApprovals[0].ToolCallID != "bash-1" || pendingApprovals[0].Kind != PendingToolApprovalBuiltin {
+		t.Fatalf("pending approvals = %+v", pendingApprovals)
+	}
+	if len(pendingResults) != 1 || pendingResults[0].ToolCallID != "host-1" ||
+		!reflect.DeepEqual(pendingResults[0].ProviderOptions, map[string]map[string]any{"test": {"source": "original-call"}}) ||
+		pendingResults[0].CompletedResult == nil || !reflect.DeepEqual(pendingResults[0].CompletedResult.Output, submitted[0].Output) {
+		t.Fatalf("pending results = %+v", pendingResults)
+	}
+	if n := len(chunksOfType(chunks, provider.ChunkTypeToolApprovalRequest)); n != 1 {
+		t.Fatalf("approval request chunks = %d, want 1", n)
+	}
+	var outcomes []*types.ToolResult
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolResult) {
+		if (c.ToolResult.Error != nil) == fails {
+			outcomes = append(outcomes, c.ToolResult)
+		}
+	}
+	if len(outcomes) != 1 || outcomes[0].ToolCallID != "host-1" {
+		t.Fatalf("host outcomes = %+v, want exactly one for host-1", outcomes)
+	}
+	outcomeType := "tool-result"
+	if fails {
+		outcomeType = "tool-error"
+	}
+	steps := paused.Result.Steps()
+	if len(steps) != 1 || steps[0].Usage.InputTokens == nil || *steps[0].Usage.InputTokens != 7 || steps[0].FinishReason != types.FinishReasonToolCalls ||
+		!reflect.DeepEqual(tsRPContentTypes(steps[0]), []string{"tool-call", "tool-call", "tool-approval-request", outcomeType}) {
+		t.Fatalf("steps = %+v", steps)
+	}
+
+	// Phase 2: approve bash-1, hit a second built-in approval.
+	var settledResults []string
+	var nextApprovals []PendingToolApproval
+	var nextResults []PendingToolResult
+	continueWith(func() []StreamPart {
+		out := []StreamPart{}
+		if replay {
+			out = append(out, hostCall())
+		}
+		return append(out, bashCall("bash-2"), &ToolApprovalRequestPart{ApprovalID: "bash-2", ToolCallID: "bash-2"}, hostInputBoundary(3))
+	})
+	in2 := base
+	in2.Mode = "continue"
+	in2.PendingToolApprovals, in2.PendingToolResults = pendingApprovals, pendingResults
+	in2.ToolApprovalContinuations = []types.ToolApprovalResponseContent{{ApprovalID: "bash-1", ToolCallID: "bash-1", Approved: approved}}
+	in2.OnPendingToolApproval = func(a PendingToolApproval) { nextApprovals = append(nextApprovals, a) }
+	in2.OnPendingToolResult = func(p PendingToolResult) { nextResults = append(nextResults, p) }
+	in2.OnToolResultSettled = func(id string) { settledResults = append(settledResults, id) }
+	pausedAgain := runPrompt(context.Background(), in2)
+	againChunks := drainRunPrompt(t, pausedAgain)
+	if !reflect.DeepEqual(nextResults, pendingResults) {
+		t.Fatalf("phase 2 pending results = %+v, want %+v", nextResults, pendingResults)
+	}
+	if len(nextApprovals) != 1 || nextApprovals[0].ApprovalID != "bash-2" || nextApprovals[0].Kind != PendingToolApprovalBuiltin {
+		t.Fatalf("phase 2 pending approvals = %+v", nextApprovals)
+	}
+	for _, c := range againChunks {
+		if (c.ToolCall != nil && c.ToolCall.ID == "host-1") || (c.ToolResult != nil && c.ToolResult.ToolCallID == "host-1") {
+			t.Fatalf("phase 2 chunk %s mentions host-1", c.Type)
+		}
+	}
+	if executes.Load() != 1 || len(submitted) != 2 {
+		t.Fatalf("phase 2: executes=%d submitted=%d, want 1/2", executes.Load(), len(submitted))
+	}
+
+	// Phase 3: approve bash-2 and finish the turn.
+	continueWith(func() []StreamPart {
+		echo := func() StreamPart {
+			return &ToolResultPart{ToolCallID: "host-1", ToolName: "listProjectTickets", Result: submitted[0].Output, IsError: fails}
+		}
+		bashResult := workDir
+		if !approved {
+			bashResult = "Denied"
+		}
+		return append([]StreamPart{
+			bashCall("bash-2"), hostCall(), &ToolApprovalRequestPart{ApprovalID: "bash-2", ToolCallID: "bash-2"},
+			&ToolResultPart{ToolCallID: "bash-2", ToolName: "bash", Result: bashResult},
+			echo(), echo(), hostCall(), hostInputBoundary(0),
+			&TextStartPart{ID: "t1"}, &TextDeltaPart{ID: "t1", Delta: "Done"}, &TextEndPart{ID: "t1"},
+		}, tsRPFinishEvents()...)
+	})
+	in3 := base
+	in3.Mode = "continue"
+	in3.PendingToolApprovals, in3.PendingToolResults = nextApprovals, nextResults
+	in3.ToolApprovalContinuations = []types.ToolApprovalResponseContent{{ApprovalID: "bash-2", ToolCallID: "bash-2", Approved: approved}}
+	in3.OnToolResultSettled = func(id string) { settledResults = append(settledResults, id) }
+	resumed := runPrompt(context.Background(), in3)
+	resumedChunks := drainRunPrompt(t, resumed)
+
+	want := []recordedApproval{{ApprovalID: "bash-1", Approved: approved}, {ApprovalID: "bash-2", Approved: approved}}
+	if !reflect.DeepEqual(mock.toolApprovals, want) {
+		t.Fatalf("submitted approvals = %+v, want %+v", mock.toolApprovals, want)
+	}
+	if executes.Load() != 1 {
+		t.Fatalf("executions = %d, want 1", executes.Load())
+	}
+	if !reflect.DeepEqual(settledResults, []string{"host-1", "host-1"}) {
+		t.Fatalf("settled results = %v, want [host-1 host-1]", settledResults)
+	}
+	if len(submitted) != 3 || !reflect.DeepEqual(submitted[1], submitted[0]) || !reflect.DeepEqual(submitted[2], submitted[0]) {
+		t.Fatalf("submitted = %+v, want three identical submissions", submitted)
+	}
+	if !fails {
+		mo, _ := pendingResults[0].CompletedResult.ToolResult.(*ModelToolResult)
+		if mo == nil || !tsRPJSONEqual(t, mo.Output, `{"type":"json","value":{"tickets":[{"id":"AI-23503"}]}}`) {
+			t.Fatalf("completedResult.toolResult = %#v", pendingResults[0].CompletedResult.ToolResult)
+		}
+	}
+	for _, c := range resumedChunks {
+		switch {
+		case c.Type == provider.ChunkTypeToolCall, c.Type == provider.ChunkTypeToolApprovalRequest,
+			c.ToolResult != nil && c.ToolResult.ToolCallID == "host-1":
+			t.Fatalf("resumed turn surfaced %s (host-1 / replay must be suppressed)", c.Type)
+		}
+	}
+	if resumed.Result.Text() != "Done" || resumed.Result.FinishReason() != types.FinishReasonStop {
+		t.Fatalf("text=%q finishReason=%q, want Done/stop", resumed.Result.Text(), resumed.Result.FinishReason())
+	}
+}
