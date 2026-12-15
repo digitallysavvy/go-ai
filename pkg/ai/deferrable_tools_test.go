@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -107,6 +108,9 @@ func TestDeferrableTools_ProviderExecutedTool(t *testing.T) {
 			if got := second[0]; got.ToolCallID != "call_1" || got.ToolName != searchTool.Name || !got.ProviderExecuted ||
 				!reflect.DeepEqual(got.Result, map[string]interface{}{"results": []string{"result"}}) {
 				t.Fatalf("second step tool result = %+v, want provider result for call_1", got)
+			}
+			if want := slices.Concat(first, second); !reflect.DeepEqual(result.ToolResults, want) {
+				t.Errorf("aggregate tool results = %+v, want step results in order %+v", result.ToolResults, want)
 			}
 		})
 	}
@@ -462,6 +466,9 @@ func TestDeferrableTools_MixedLocalAndProvider(t *testing.T) {
 			}
 			if got := second[0]; got.ToolCallID != "call_2" || got.ToolName != providerTool.Name || !got.ProviderExecuted || got.Result != "found" {
 				t.Fatalf("second step tool result = %+v, want deferred provider result for call_2", got)
+			}
+			if want := slices.Concat(first, second); !reflect.DeepEqual(result.ToolResults, want) {
+				t.Errorf("aggregate tool results = %+v, want step results in order %+v", result.ToolResults, want)
 			}
 		})
 	}
