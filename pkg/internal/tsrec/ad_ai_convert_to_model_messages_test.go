@@ -8,18 +8,20 @@ import (
 
 func init() {
 	pureFiles = append(pureFiles, pureFile{Pkg: "ai", TestFile: "src/ui/convert-to-model-messages.test.ts", Spec: PureSpec{Adapters: map[string]PureFn{
-		"convertToModelMessages": func(args []interface{}) (interface{}, error) {
-			ms, opts, err := convertArgs(args)
-			if err != nil {
-				return nil, err
-			}
-			out, err := ai.ConvertToModelMessages(context.Background(), ms, opts)
-			if err != nil {
-				return nil, err
-			}
-			return goModelMessagesToTS(out), nil
-		},
+		"convertToModelMessages": convertToModelMessagesAdapter,
 	}}})
+}
+
+func convertToModelMessagesAdapter(args []interface{}) (interface{}, error) {
+	ms, opts, err := convertArgs(args)
+	if err != nil {
+		return nil, err
+	}
+	out, err := ai.ConvertToModelMessages(context.Background(), ms, opts)
+	if err != nil {
+		return nil, err
+	}
+	return goModelMessagesToTS(out), nil
 }
 
 func convertArgs(args []interface{}) ([]ai.UIMessage, ai.ConvertToModelMessagesOptions, error) {
