@@ -67,6 +67,61 @@ type Options struct {
 	// respect to later frames on the same connection, so a test can wait for
 	// a later frame and know every earlier one has been observed.
 	OnFrame func(frameType string)
+	// OnConnection, when set, hands every authenticated connection (a "leg")
+	// to the test instead of the built-in bridge behaviour: no automatic
+	// bridge-hello and no start/resume/user-message handling. The test sends
+	// every frame itself (Leg.Send, including the hello) and receives every
+	// inbound frame through Leg.OnMessage, like the TS start.integration
+	// WebSocketServer. It is called synchronously after the proof was
+	// verified, before the read loop starts.
+	OnConnection func(leg *Leg)
+	// RefuseConn, when set, is asked for every connection attempt (n is
+	// 1-based, counting refused attempts); true answers the HTTP upgrade
+	// with 503, so the host sees a failed connection (a TS socket "error").
+	RefuseConn func(n int) bool
+}
+
+// ConnInfo describes one connection attempt the server saw.
+type ConnInfo struct {
+	URL           string
+	Header        http.Header
+	Refused       bool
+	Authenticated bool
+	// Frames are the types of the frames received after authentication.
+	Frames []string
+	// Closed is true once the host closed the connection (or it dropped).
+	Closed bool
+}
+
+// Leg is one authenticated connection handed to Options.OnConnection.
+type Leg struct {
+	// N is the 1-based number of this leg among the accepted connections.
+	N int
+
+	c         *serverConn
+	onMessage func(frame map[string]any)
+}
+
+// OnMessage registers the handler for every decoded inbound frame of this
+// leg, called in arrival order from the read loop.
+func (l *Leg) OnMessage(fn func(frame map[string]any)) { l.onMessage = fn }
+
+// Send writes one JSON frame to the host.
+func (l *Leg) Send(frame map[string]any) {
+	data, err := jsonstr.StdMarshal(frame)
+	if err == nil {
+		_ = l.c.sendRaw(data)
+	}
+}
+
+// Close closes the leg with a WebSocket close frame (TS socket.close(code,
+// reason)).
+func (l *Leg) Close(code int, reason string) {
+	l.c.writeMu.Lock()
+	l.c.ws.PayloadType = websocket.CloseFrame
+	_, _ = l.c.ws.Write(append([]byte{byte(code >> 8), byte(code)}, reason...))
+	l.c.writeMu.Unlock()
+	_ = l.c.ws.Close()
 }
 
 type entry struct {
@@ -96,7 +151,10 @@ type Server struct {
 	active     *serverConn
 	state      string   // "waiting" | "running"
 	raw        sync.Map // *http.Request -> net.Conn (hijacked)
+	connInfo   sync.Map // *http.Request -> *ConnInfo
 	handshakes []handshake
+	conns      []*ConnInfo
+	legs       int
 	// lastStartID is the startId of the last start accepted.
 	lastStartID string
 }
@@ -116,6 +174,19 @@ func NewServer(opts Options) *Server {
 	// The hijacked connection is kept per request so that terminate can end a
 	// socket without a close frame, like the TS ws.terminate().
 	s.ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		info := &ConnInfo{URL: r.URL.String(), Header: r.Header.Clone()}
+		s.mu.Lock()
+		s.conns = append(s.conns, info)
+		n := len(s.conns)
+		s.mu.Unlock()
+		if s.opts.RefuseConn != nil && s.opts.RefuseConn(n) {
+			s.mu.Lock()
+			info.Refused = true
+			s.mu.Unlock()
+			http.Error(w, "refused", http.StatusServiceUnavailable)
+			return
+		}
+		s.connInfo.Store(r, info)
 		wss.ServeHTTP(&hijackCapture{ResponseWriter: w, req: r, srv: s}, r)
 	}))
 	return s
@@ -178,6 +249,26 @@ func (s *Server) HandshakeHeaders() []http.Header {
 		out[i] = h.headers
 	}
 	return out
+}
+
+// Conns returns a snapshot of every connection attempt, in arrival order.
+func (s *Server) Conns() []ConnInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]ConnInfo, len(s.conns))
+	for i, c := range s.conns {
+		out[i] = *c
+		out[i].Frames = append([]string(nil), c.Frames...)
+	}
+	return out
+}
+
+func (s *Server) updateConn(ws *websocket.Conn, fn func(*ConnInfo)) {
+	if v, ok := s.connInfo.Load(ws.Request()); ok {
+		s.mu.Lock()
+		fn(v.(*ConnInfo))
+		s.mu.Unlock()
+	}
 }
 
 // DropActive abruptly closes the current active connection (the one that
@@ -266,7 +357,33 @@ func (s *Server) handle(ws *websocket.Conn) {
 		return
 	}
 
+	s.updateConn(ws, func(i *ConnInfo) { i.Authenticated = true })
+	defer s.updateConn(ws, func(i *ConnInfo) { i.Closed = true })
+
 	c := &serverConn{ws: ws}
+	if s.opts.OnConnection != nil {
+		s.mu.Lock()
+		s.legs++
+		leg := &Leg{N: s.legs, c: c}
+		s.handshakes = append(s.handshakes, handshake{headers: ws.Request().Header})
+		s.mu.Unlock()
+		s.opts.OnConnection(leg)
+		for {
+			var raw string
+			if err := websocket.Message.Receive(ws, &raw); err != nil {
+				return
+			}
+			var frame map[string]any
+			if json.Unmarshal([]byte(raw), &frame) != nil {
+				continue
+			}
+			ft, _ := frame["type"].(string)
+			s.updateConn(ws, func(i *ConnInfo) { i.Frames = append(i.Frames, ft) })
+			if leg.onMessage != nil {
+				leg.onMessage(frame)
+			}
+		}
+	}
 	s.mu.Lock()
 	lastSeq := s.seq
 	state := s.state
@@ -309,6 +426,7 @@ func (s *Server) handleInbound(c *serverConn, raw []byte) {
 	s.mu.Lock()
 	onFrame := s.opts.OnFrame
 	s.mu.Unlock()
+	s.updateConn(c.ws, func(i *ConnInfo) { i.Frames = append(i.Frames, probe.Type) })
 	if onFrame != nil {
 		onFrame(probe.Type)
 	}

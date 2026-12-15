@@ -39,11 +39,13 @@ type ccScenario struct {
 // ccCase is one row of a table: the TS title is the subtest name; the `// TS:`
 // directive sits on the line above the row.
 type ccCase struct {
-	name     string
-	settings claudecode.Settings
-	plain    bool                                                     // the sandbox has no addRequestTransformations
-	script   func(n int, turn *bridgetest.Turn, start map[string]any) // nil: finish every turn
-	run      func(t *testing.T, sc *ccScenario)
+	name       string
+	settings   claudecode.Settings
+	settingsFn func(srv *bridgetest.Server) claudecode.Settings         // settings that need the server's URL (replaces settings)
+	server     func(o *bridgetest.Options)                              // adjusts the server options (per-leg scripts, refused connections)
+	plain      bool                                                     // the sandbox has no addRequestTransformations
+	script     func(n int, turn *bridgetest.Turn, start map[string]any) // nil: finish every turn
+	run        func(t *testing.T, sc *ccScenario)
 }
 
 func ccFinish(raw string) map[string]any {
@@ -60,7 +62,7 @@ func newCCScenario(t *testing.T, c ccCase) *ccScenario {
 	if script == nil {
 		script = func(_ int, turn *bridgetest.Turn, _ map[string]any) { turn.Emit(ccFinish("stop")) }
 	}
-	sc.srv = bridgetest.NewServer(bridgetest.Options{
+	opts := bridgetest.Options{
 		PublicKey: claudecode.R91carryTestKeys.PublicKey,
 		OnStart: func(turn *bridgetest.Turn, start map[string]any) {
 			sc.mu.Lock()
@@ -80,11 +82,19 @@ func newCCScenario(t *testing.T, c ccCase) *ccScenario {
 		OnFrame:        func(ft string) { sc.mu.Lock(); sc.frames = append(sc.frames, ft); sc.mu.Unlock() },
 		OnToolResult:   func(f map[string]any) { sc.mu.Lock(); sc.toolResults = append(sc.toolResults, f); sc.mu.Unlock() },
 		OnToolApproval: func(f map[string]any) { sc.mu.Lock(); sc.approvals = append(sc.approvals, f); sc.mu.Unlock() },
-	})
+	}
+	if c.server != nil {
+		c.server(&opts)
+	}
+	sc.srv = bridgetest.NewServer(opts)
 	t.Cleanup(sc.srv.Close)
 	sc.sandbox = &recAdderSandbox{recSandbox: newRecSandbox(sc.srv)}
 	sc.plain = c.plain
-	sc.h = replayHarness(t, c.settings)
+	settings := c.settings
+	if c.settingsFn != nil {
+		settings = c.settingsFn(sc.srv)
+	}
+	sc.h = replayHarness(t, settings)
 	return sc
 }
 
@@ -97,9 +107,11 @@ func runCCCases(t *testing.T, cases []ccCase) {
 // start is TS startSession: doStart against the fake network sandbox.
 func (sc *ccScenario) start(opts harness.StartOptions) harness.Session {
 	sc.t.Helper()
-	opts.SandboxSession = sc.sandbox
-	if sc.plain {
-		opts.SandboxSession = sc.sandbox.recSandbox
+	if opts.SandboxSession == nil {
+		opts.SandboxSession = sc.sandbox
+		if sc.plain {
+			opts.SandboxSession = sc.sandbox.recSandbox
+		}
 	}
 	if opts.SessionID == "" {
 		opts.SessionID = "s1"
