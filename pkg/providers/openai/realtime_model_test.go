@@ -318,6 +318,7 @@ func TestRealtimeParseErrorClientEventID(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/realtime/openai-realtime-event-mapper.test.ts :: buildOpenAISessionConfig > enables input audio transcription with a default model
 func TestRealtimeSessionConfigInputTranscription(t *testing.T) {
 	m := NewRealtimeModel(New(Config{APIKey: "k"}), "gpt-realtime")
 	session, _ := m.BuildSessionConfig(provider.RealtimeSessionConfig{InputAudioTranscription: &provider.RealtimeAudioTranscriptionConfig{}}).(map[string]interface{})
