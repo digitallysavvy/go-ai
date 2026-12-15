@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsontag"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/jsonparser"
@@ -977,7 +977,7 @@ func outputValueAs[T any](v interface{}) (T, error) {
 	data, err := jsonstr.StdMarshalRecovering(v)
 	if err != nil {
 		var unsupported *json.UnsupportedValueError
-		if !errors.As(err, &unsupported) {
+		if !errwalk.AsTarget(err, &unsupported) {
 			return typed, err
 		}
 		if same, ok := v.(T); ok {

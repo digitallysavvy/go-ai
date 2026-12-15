@@ -59,17 +59,6 @@ type abortCauseShape struct {
 // cyclic reports a shape whose Unwrap chain contains a cycle.
 func (s abortCauseShape) cyclic() bool { return strings.Contains(s.name, "cycle") }
 
-// abortCauseShapesWhere returns the shapes with (or without) a cycle.
-func abortCauseShapesWhere(cyclic bool) []abortCauseShape {
-	var out []abortCauseShape
-	for _, s := range abortCauseShapes() {
-		if s.cyclic() == cyclic {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func abortCauseShapes() []abortCauseShape {
 	return []abortCauseShape{
 		{"bare abort", func() error { return context.Canceled }, true},
@@ -203,7 +192,7 @@ func (o *abortCauseObserver) counts() (aborts, fails int) {
 }
 
 func TestAbortCauseGenerateText(t *testing.T) {
-	abortCauseGenerateText(t, abortCauseShapesWhere(false))
+	abortCauseGenerateText(t, abortCauseShapes())
 }
 
 func abortCauseGenerateText(t *testing.T, shapes []abortCauseShape) {
@@ -232,7 +221,7 @@ func abortCauseGenerateText(t *testing.T, shapes []abortCauseShape) {
 }
 
 func TestAbortCauseStreamTextOpenError(t *testing.T) {
-	abortCauseStreamTextOpenError(t, abortCauseShapesWhere(false))
+	abortCauseStreamTextOpenError(t, abortCauseShapes())
 }
 
 func abortCauseStreamTextOpenError(t *testing.T, shapes []abortCauseShape) {
@@ -267,7 +256,7 @@ func abortCauseStreamTextOpenError(t *testing.T, shapes []abortCauseShape) {
 // StreamText where the stream opens and then fails on read: the error comes
 // from the provider stream, not from the call that opens it.
 func TestAbortCauseStreamTextReadError(t *testing.T) {
-	abortCauseStreamTextReadError(t, abortCauseShapesWhere(false))
+	abortCauseStreamTextReadError(t, abortCauseShapes())
 }
 
 func abortCauseStreamTextReadError(t *testing.T, shapes []abortCauseShape) {
@@ -333,7 +322,7 @@ func TestAbortCauseStreamChunksEndOnEOFShapes(t *testing.T) {
 // other half of its decision reads typed errors with errors.As and is not an
 // abort decision: shapes without a cycle only).
 func TestAbortCauseIsGatewayCallRetryable(t *testing.T) {
-	for _, tc := range abortCauseShapesWhere(false) {
+	for _, tc := range abortCauseShapes() {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.abort && IsGatewayCallRetryable(tc.err()) {
 				t.Error("an abort is reported as retryable")

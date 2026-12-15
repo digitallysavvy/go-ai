@@ -3,11 +3,11 @@ package ai
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -110,7 +110,7 @@ func (e *NoSpeechGeneratedError) Error() string {
 // IsNoSpeechGeneratedError reports whether err is a NoSpeechGeneratedError.
 func IsNoSpeechGeneratedError(err error) bool {
 	var target *NoSpeechGeneratedError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // GenerateSpeech converts text to speech audio.

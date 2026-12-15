@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"strings"
@@ -105,11 +106,11 @@ func isGatewayCallRetryable(err error) bool {
 		return false
 	}
 	var gatewayErr gatewayerrors.GatewayError
-	if errors.As(err, &gatewayErr) {
+	if errwalk.AsTarget(err, &gatewayErr) {
 		return gatewayErr.IsRetryable()
 	}
 	var providerErr *providererrors.ProviderError
-	if errors.As(err, &providerErr) {
+	if errwalk.AsTarget(err, &providerErr) {
 		// An explicit override wins (TS APICallError.isRetryable): e.g.
 		// Bedrock's modelStreamErrorException is retryable at status 424,
 		// and an overloaded stream error is retryable by type.
@@ -121,7 +122,7 @@ func isGatewayCallRetryable(err error) bool {
 			// A provider wrapped a cause that classifies itself (e.g. a
 			// failure to connect to the API).
 			var retryable interface{ IsRetryable() bool }
-			if errors.As(providerErr.Cause, &retryable) {
+			if errwalk.AsTarget(providerErr.Cause, &retryable) {
 				return retryable.IsRetryable()
 			}
 		}
@@ -130,14 +131,14 @@ func isGatewayCallRetryable(err error) bool {
 	// Errors that classify themselves (e.g. a failure to connect to the API,
 	// which TS treats as a retryable APICallError).
 	var retryable interface{ IsRetryable() bool }
-	if errors.As(err, &retryable) {
+	if errwalk.AsTarget(err, &retryable) {
 		return retryable.IsRetryable()
 	}
 	// A provider error that carries its HTTP response (e.g. KlingAI and
 	// ByteDance API errors) follows the TS APICallError rule: only 408, 409,
 	// 429 and 5xx are retryable.
 	var httpErr providererrors.HTTPStatusDetails
-	if errors.As(err, &httpErr) {
+	if errwalk.AsTarget(err, &httpErr) {
 		if code, _, _ := httpErr.HTTPStatusDetails(); code != 0 {
 			return code == 408 || code == 409 || code == 429 || code >= 500
 		}
@@ -1977,7 +1978,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 					err = opts.Timeout.timeoutError(TimeoutReasonTotal, err)
 				}
 				var conversionErr *toolResultModelOutputError
-				if errors.As(err, &conversionErr) {
+				if errwalk.AsTarget(err, &conversionErr) {
 					return nil, conversionErr.Unwrap()
 				}
 				return nil, err
@@ -2748,7 +2749,7 @@ func (e *toolCallFailureError) Unwrap() error { return e.err }
 // nil when err is not one.
 func unwrapToolCallFailure(err error) error {
 	var failure *toolCallFailureError
-	if errors.As(err, &failure) {
+	if errwalk.AsTarget(err, &failure) {
 		return failure.err
 	}
 	return nil

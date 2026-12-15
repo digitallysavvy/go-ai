@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -1266,7 +1267,7 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 					// error after the part. TS's source stream ends normally
 					// there, so the part's own error chunk is the only one and
 					// the outcome stays the part's failed outcome.
-					if lastPartErr == nil || !errors.Is(err, lastPartErr) {
+					if lastPartErr == nil || !errwalk.Is(err, lastPartErr) {
 						failSourceOutcome(err)
 						appendErrorChunk(onError, safeEnqueue, err)
 					}
@@ -2348,7 +2349,7 @@ func uiJSONObject(v interface{}) (map[string]interface{}, bool) {
 	// goes first, the plain one only for a value it could not drop members of.
 	b, err := jsonstr.StdMarshalOmittingUnsupported(v)
 	var unsupported *json.UnsupportedValueError
-	if errors.As(err, &unsupported) {
+	if errwalk.AsTarget(err, &unsupported) {
 		b, err = jsonstr.Marshal(v)
 	}
 	if err != nil || len(b) == 0 || b[0] != '{' {
@@ -2728,7 +2729,7 @@ func (e *UIMessageStreamError) Error() string {
 // IsUIMessageStreamError reports whether err is a *UIMessageStreamError.
 func IsUIMessageStreamError(err error) bool {
 	var target *UIMessageStreamError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // The report functions build TS's template-literal messages: the id is quoted
@@ -4395,7 +4396,7 @@ func convertProviderChunkToUIMessageChunks(chunk provider.StreamChunk, opts resu
 				"toolCallId": chunk.ToolResult.ToolCallID,
 				"errorText":  errorText,
 			}
-			if chunk.ToolResult.ProviderExecuted && chunk.ToolResult.Result == nil && errors.Is(chunk.ToolResult.Error, errProviderToolNoValue) {
+			if chunk.ToolResult.ProviderExecuted && chunk.ToolResult.Result == nil && errwalk.Is(chunk.ToolResult.Error, errProviderToolNoValue) {
 				// TS JSON.stringify(undefined) for a provider tool error
 				// without a value: the chunk has no errorText.
 				delete(part, "errorText")

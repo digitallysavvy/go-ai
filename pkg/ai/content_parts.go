@@ -9,6 +9,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -781,7 +782,7 @@ func toolResultContentFromToolResult(result types.ToolResult) types.ContentPart 
 				// error: Err stays nil.
 				errValue = result.Result
 				typedErr = nil
-			} else if errors.Is(result.Error, errProviderToolNoValue) {
+			} else if errwalk.Is(result.Error, errProviderToolNoValue) {
 				// TS keeps the tool-error's error undefined.
 				errValue = nil
 				typedErr = nil

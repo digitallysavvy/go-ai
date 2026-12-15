@@ -3,8 +3,8 @@ package workflow
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"io"
 	"log"
@@ -382,10 +382,10 @@ func (t *WorkflowChatTransport) reconnectLoop(ctx context.Context, chatID, runID
 		lastErr := "Error: Reconnect stream ended without receiving chunks."
 		var parseErr *uiChunkJSONParseError
 		var typeErr *uiChunkTypeError
-		if errors.As(streamErr, &parseErr) {
+		if errwalk.AsTarget(streamErr, &parseErr) {
 			// TS throws chunk.error, an AI_JSONParseError.
 			lastErr = parseErr.toString()
-		} else if errors.As(streamErr, &typeErr) {
+		} else if errwalk.AsTarget(streamErr, &typeErr) {
 			// TS throws chunk.error, an AI_TypeValidationError.
 			lastErr = typeErr.toString()
 		} else if streamErr != nil {
@@ -501,7 +501,7 @@ func (t *WorkflowChatTransport) pumpChunkStream(ctx context.Context, body io.Rea
 	for {
 		event, err := parser.Next()
 		if err != nil {
-			if errors.Is(err, io.EOF) {
+			if errwalk.Is(err, io.EOF) {
 				return read, gotFinish, nil
 			}
 			return read, gotFinish, err
@@ -531,7 +531,7 @@ func (t *WorkflowChatTransport) pumpChunkStream(ctx context.Context, body io.Rea
 			// runs, matching TS instead of dropping one frame and continuing
 			// on the same (possibly desynced) connection.
 			var parseErr *jsonexact.JSONParseError
-			if errors.As(err, &parseErr) {
+			if errwalk.AsTarget(err, &parseErr) {
 				err = parseErr.Cause
 			}
 			return read, gotFinish, &uiChunkJSONParseError{text: data, cause: err}

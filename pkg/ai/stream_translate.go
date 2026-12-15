@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -44,7 +45,7 @@ func (e *NoTranslationGeneratedError) Unwrap() error { return e.Cause }
 // NoTranslationGeneratedError.
 func IsNoTranslationGeneratedError(err error) bool {
 	var target *NoTranslationGeneratedError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // StreamSpeechTranslationOptions configures StreamSpeechTranslation.

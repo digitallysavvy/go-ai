@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"reflect"
@@ -1118,7 +1119,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 			if err != nil {
 				cancelStepTimeout()
 				var conversionErr *toolResultModelOutputError
-				if errors.As(err, &conversionErr) {
+				if errwalk.AsTarget(err, &conversionErr) {
 					failStep(conversionErr.Unwrap())
 				} else {
 					failStep(err)
@@ -2000,12 +2001,12 @@ func cloneAgentStringAnyMap(in map[string]interface{}) map[string]interface{} {
 // validateAgentPromptOptions sets (the *ValidationError v0.5.2 returned).
 func withAgentPromptCause(err error, prompt string, messages []types.Message) error {
 	var invalid *providererrors.InvalidPromptError
-	if err == nil || !errors.As(err, &invalid) || invalid.Cause != nil {
+	if err == nil || !errwalk.AsTarget(err, &invalid) || invalid.Cause != nil {
 		return err
 	}
 	if inputErr := validateAgentPromptOptions(prompt, messages); inputErr != nil {
 		var own *providererrors.InvalidPromptError
-		if errors.As(inputErr, &own) && own.Message == invalid.Message {
+		if errwalk.AsTarget(inputErr, &own) && own.Message == invalid.Message {
 			invalid.Cause = own.Cause
 		}
 	}
@@ -2018,7 +2019,7 @@ func validateAgentPromptOptions(prompt string, messages []types.Message) error {
 	// v0.5.2 returned, so errors.As on either type matches.
 	if err := promptutils.ValidatePromptInput(prompt, messages); err != nil {
 		var invalid *providererrors.InvalidPromptError
-		if errors.As(err, &invalid) {
+		if errwalk.AsTarget(err, &invalid) {
 			invalid.Cause = providererrors.NewValidationErrorWithContext(
 				map[string]interface{}{"prompt": prompt, "messages": messages},
 				invalid.Message,

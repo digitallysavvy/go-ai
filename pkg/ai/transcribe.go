@@ -2,11 +2,11 @@ package ai
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
@@ -123,7 +123,7 @@ func (e *NoTranscriptGeneratedError) Unwrap() error { return e.Cause }
 // IsNoTranscriptGeneratedError reports whether err is a NoTranscriptGeneratedError.
 func IsNoTranscriptGeneratedError(err error) bool {
 	var target *NoTranscriptGeneratedError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // Transcribe converts audio to text.

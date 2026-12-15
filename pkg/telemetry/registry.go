@@ -3,8 +3,8 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -2061,7 +2061,7 @@ func runtimeContextObject(value interface{}) ([]string, func(string) interface{}
 		if f := guard.CallIsolated(context.Background(), "struct marshaler", func() {
 			b, err = jsonstr.StdMarshalOmittingUnsupported(rv.Interface())
 			var unsupported *json.UnsupportedValueError
-			if errors.As(err, &unsupported) {
+			if errwalk.AsTarget(err, &unsupported) {
 				b, err = jsonstr.StdMarshalRecovering(rv.Interface())
 			}
 		}, nil); f != nil || err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"math"
@@ -390,7 +391,7 @@ func uiMessagesToJSONValue(messages interface{}) (interface{}, error) {
 			// A Go value cannot reach JSON with a non-finite number: the
 			// whole value fails with that issue.
 			var unsupported *json.UnsupportedValueError
-			if errors.As(err, &unsupported) {
+			if errwalk.AsTarget(err, &unsupported) {
 				// A value that contains itself is reported at the path of
 				// the back reference, like TS normalizeJsonValue.
 				var cyclePath []string
@@ -570,7 +571,7 @@ func uiInvalidJSONPath(rv reflect.Value, depth int, path *cycleguard.Path, trail
 	}
 	ref, err := path.EnterValue(rv)
 	if err != nil {
-		return cycles && errors.Is(err, cycleguard.ErrCycle)
+		return cycles && errwalk.Is(err, cycleguard.ErrCycle)
 	}
 	defer path.Leave(ref)
 	defer func() {

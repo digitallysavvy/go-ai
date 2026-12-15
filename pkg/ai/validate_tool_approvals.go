@@ -9,6 +9,7 @@ import (
 	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -35,7 +36,7 @@ func (e *InvalidToolInputError) Unwrap() error { return e.Cause }
 // IsInvalidToolInputError reports whether err is an InvalidToolInputError.
 func IsInvalidToolInputError(err error) bool {
 	var target *InvalidToolInputError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // InvalidToolApproval is an approved tool approval whose input failed

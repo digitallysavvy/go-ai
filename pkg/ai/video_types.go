@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -276,5 +276,5 @@ func (e *NoVideoGeneratedError) Error() string {
 // IsNoVideoGeneratedError reports whether err is a NoVideoGeneratedError.
 func IsNoVideoGeneratedError(err error) bool {
 	var target *NoVideoGeneratedError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }

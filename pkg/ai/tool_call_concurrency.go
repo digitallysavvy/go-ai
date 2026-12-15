@@ -2,9 +2,9 @@ package ai
 
 import (
 	"context"
-	"errors"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/ordered"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -91,7 +91,7 @@ func executeToolsLimited(ctx context.Context, calls []types.ToolCall, tools []ty
 		// executeToolCall) and converts the outputs afterwards, so the first
 		// conversion error is returned once all calls ran.
 		var conversionErr *toolResultModelOutputError
-		if errors.As(err, &conversionErr) {
+		if errwalk.AsTarget(err, &conversionErr) {
 			return nil
 		}
 		return err

@@ -75,7 +75,9 @@ func abortCauseShapes(cyclic bool) []abortCauseShape {
 	return out
 }
 
-func TestAbortCauseGenerateShapes(t *testing.T) { abortCauseGenerate(t, abortCauseShapes(false)) }
+func TestAbortCauseGenerateShapes(t *testing.T) {
+	abortCauseGenerate(t, append(abortCauseShapes(false), abortCauseShapes(true)...))
+}
 
 func abortCauseGenerate(t *testing.T, shapes []abortCauseShape) {
 	for _, tc := range shapes {

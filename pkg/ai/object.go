@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -397,7 +398,7 @@ func parseObjectResult(result *types.GenerateResult, mode ObjectOutputMode, s sc
 		var syntaxErr *json.SyntaxError
 		var unmarshalTypeErr *json.UnmarshalTypeError
 		switch {
-		case errors.As(err, &syntaxErr), errors.As(err, &unmarshalTypeErr), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, securejson.ErrForbiddenPrototype):
+		case errwalk.AsTarget(err, &syntaxErr), errwalk.AsTarget(err, &unmarshalTypeErr), errwalk.Is(err, io.ErrUnexpectedEOF), errwalk.Is(err, securejson.ErrForbiddenPrototype):
 			message = "No object generated: could not parse the response."
 			// TS: the cause (and the error repairText gets) is a
 			// JSONParseError; the parser error stays reachable through
@@ -420,7 +421,7 @@ func attemptRepair(
 	}
 	cause := parseErr
 	var noObjErr *NoObjectGeneratedError
-	if errors.As(parseErr, &noObjErr) {
+	if errwalk.AsTarget(parseErr, &noObjErr) {
 		// TS only repairs a JSONParseError / TypeValidationError cause; a
 		// NoObjectGeneratedError without one (the model returned no text
 		// part at all) is rethrown as is.

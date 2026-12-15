@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"io"
@@ -494,7 +495,7 @@ func (e *NoOutputGeneratedError) Unwrap() error {
 // IsNoOutputGeneratedError reports whether err is a NoOutputGeneratedError.
 func IsNoOutputGeneratedError(err error) bool {
 	var target *NoOutputGeneratedError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 func newIncompleteModelStreamError() error {
@@ -1892,7 +1893,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		// errors.As is allocated where it is declared, once per chunk)
 		if c.Type == provider.ChunkTypeError {
 			var orphanErr *orphanBlockPartError
-			if errors.As(c.Err, &orphanErr) {
+			if errwalk.AsTarget(c.Err, &orphanErr) {
 				return
 			}
 		}
@@ -2407,7 +2408,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				}
 				if c.Type == provider.ChunkTypeError {
 					var failure *streamTransformFailure
-					if errors.As(c.Err, &failure) {
+					if errwalk.AsTarget(c.Err, &failure) {
 						transformFailErr = failure.err
 						transformStopped = true
 						return
@@ -4415,7 +4416,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			// cancellation errors are handled by the abort/timeout checks
 			// below.
 			var conversionErr *toolResultModelOutputError
-			if errors.As(toolsErr, &conversionErr) && deferApprovalRequests(opts.Internal) {
+			if errwalk.AsTarget(toolsErr, &conversionErr) && deferApprovalRequests(opts.Internal) {
 				// WorkflowAgent converts inside its mapWithConcurrency
 				// execute (TS workflow-agent.ts executeToolWithCallbacks):
 				// the throw rejects the step's tool execution before
@@ -4425,7 +4426,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				cancelStep()
 				break
 			}
-			if errors.As(toolsErr, &conversionErr) {
+			if errwalk.AsTarget(toolsErr, &conversionErr) {
 				if stepModelOutputErr == nil {
 					stepModelOutputErr = conversionErr.Unwrap()
 				}
@@ -4444,7 +4445,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			if failure := unwrapToolCallFailure(toolsErr); failure != nil {
 				r.err = failure
 				var tcf *toolCallFailureError
-				if errors.As(toolsErr, &tcf) && tcf.toolContext && opts.OnError != nil {
+				if errwalk.AsTarget(toolsErr, &tcf) && tcf.toolContext && opts.OnError != nil {
 					_ = guard.Call("callback", func() { opts.OnError(ctx, failure) })
 				}
 				cancelStep()

@@ -2,9 +2,9 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/ordered"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -98,7 +98,7 @@ func (a *ToolLoopAgent) runToolCalls(ctx context.Context, toolCalls []types.Tool
 		// started (TS runs every call, then converts the outputs); the first
 		// error is returned once all calls ran.
 		var conversionErr *toolResultModelOutputError
-		if errors.As(errs[i], &conversionErr) {
+		if errwalk.AsTarget(errs[i], &conversionErr) {
 			return nil
 		}
 		return errs[i]

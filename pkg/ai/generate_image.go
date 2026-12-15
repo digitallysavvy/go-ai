@@ -3,7 +3,6 @@ package ai
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"math/big"
 	"regexp"
@@ -11,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
@@ -91,7 +91,7 @@ func (e *NoImageGeneratedError) Error() string {
 // IsNoImageGeneratedError reports whether err is a NoImageGeneratedError.
 func IsNoImageGeneratedError(err error) bool {
 	var target *NoImageGeneratedError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // retryableNoImageResultError signals that a model call returned zero images
@@ -107,7 +107,7 @@ func (e *retryableNoImageResultError) Error() string {
 
 func isRetryableNoImageResultError(err error) bool {
 	var target *retryableNoImageResultError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // GenerateImage generates one or more images using the provided image model.

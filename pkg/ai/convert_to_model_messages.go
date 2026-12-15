@@ -2,11 +2,11 @@ package ai
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -28,7 +28,7 @@ func (e *MessageConversionError) Unwrap() error { return e.Cause }
 // IsMessageConversionError reports whether err is a MessageConversionError.
 func IsMessageConversionError(err error) bool {
 	var target *MessageConversionError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // ConvertToModelMessagesOptions configures ConvertToModelMessages.

@@ -1,9 +1,9 @@
 package ai
 
 import (
-	"errors"
 	"fmt"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -44,7 +44,7 @@ func (e *ToolChoiceViolationError) Error() string {
 // IsToolChoiceViolationError reports whether err is a ToolChoiceViolationError.
 func IsToolChoiceViolationError(err error) bool {
 	var target *ToolChoiceViolationError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // enforcedToolChoice returns choice when its type constrains the model's tool
