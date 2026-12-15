@@ -77,12 +77,18 @@ type gatewayTranscriptionTestServer struct {
 
 	toSend    chan interface{}
 	closeConn chan struct{}
+
+	// handlerDone is closed when the server side of the (single) WebSocket
+	// connection ends, which happens once the client closed the socket.
+	handlerDone chan struct{}
+	doneOnce    sync.Once
 }
 
 func newGatewayTranscriptionTestServer(t *testing.T) *gatewayTranscriptionTestServer {
 	t.Helper()
-	s := &gatewayTranscriptionTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{})}
+	s := &gatewayTranscriptionTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{}), handlerDone: make(chan struct{})}
 	handlerFn := func(conn *websocket.Conn) {
+		defer s.doneOnce.Do(func() { close(s.handlerDone) })
 		s.mu.Lock()
 		s.protocolHeader = conn.Request().Header.Get("Sec-Websocket-Protocol")
 		s.requestHeaders = conn.Request().Header.Clone()
