@@ -236,11 +236,18 @@ func TestR70TSStreamRetryExcludesFailedAttemptFromOutput(t *testing.T) {
 
 // TS 3154 and 3358: the recovered attempt's request body, response metadata
 // and content make up the step, also when a transform rebuilds the parts.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should preserve attempt isolation when a transform reconstructs recovered parts
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should use request and response metadata from the recovered attempt
 func TestR70TSStreamRetryUsesRecoveredAttemptMetadata(t *testing.T) {
-	for _, withTransform := range []bool{false, true} {
-		t.Run(fmt.Sprintf("transform=%v", withTransform), func(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		withTransform bool
+	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should use request and response metadata from the recovered attempt
+		{"should use request and response metadata from the recovered attempt", false},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should preserve attempt isolation when a transform reconstructs recovered parts
+		{"should preserve attempt isolation when a transform reconstructs recovered parts", true},
+	} {
+		withTransform := tc.withTransform
+		t.Run(tc.name, func(t *testing.T) {
 			meta := func(id, model string, ts int64, call string) provider.StreamChunk {
 				return provider.StreamChunk{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{
 					ID: id, ModelID: model, Timestamp: time.UnixMilli(ts), Headers: map[string]string{"call": call}}}
@@ -691,11 +698,18 @@ func (s *r70ChanStream) Close() error { return nil }
 
 // TS 3981 and 4055: tool parts stream incrementally when stream recovery is
 // not configured, also with an onError observer.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should stream tool parts incrementally when recovery is not configured
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should stream tool parts incrementally for an existing onError observer
 func TestR70TSStreamToolPartsIncrementalWithoutRecovery(t *testing.T) {
-	for _, withOnError := range []bool{false, true} {
-		t.Run(fmt.Sprintf("onError=%v", withOnError), func(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		withOnError bool
+	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should stream tool parts incrementally when recovery is not configured
+		{"should stream tool parts incrementally when recovery is not configured", false},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should stream tool parts incrementally for an existing onError observer
+		{"should stream tool parts incrementally for an existing onError observer", true},
+	} {
+		withOnError := tc.withOnError
+		t.Run(tc.name, func(t *testing.T) {
 			src := &r70ChanStream{ch: make(chan provider.StreamChunk, 4)}
 			model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
 				return src, nil
