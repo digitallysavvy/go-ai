@@ -210,6 +210,19 @@ func TestCloneNoAliasing(t *testing.T) {
 		{Row: "pkg/ai.cloneStepMessages", Fixtures: messages, Depth: 1, Copy: func(v any) any {
 			return cloneStepMessages(v.([]types.Message))
 		}},
+		// deep copies (TS cloneModelMessages): every nested map, slice and byte slice is a new one
+		{Row: "pkg/ai.CloneModelMessages", Fixtures: messages, Copy: func(v any) any { return CloneModelMessages(v.([]types.Message)) }},
+		{Row: "pkg/ai.cloneModelStruct", Fixtures: messages, Copy: func(v any) any {
+			in := v.([]types.Message)
+			out := make([]types.Message, len(in))
+			for i := range in {
+				out[i] = cloneModelStruct(reflect.ValueOf(in[i]), cycleguard.New()).Interface().(types.Message)
+			}
+			return out
+		}},
+		{Row: "pkg/ai.cloneModelValue", Fixtures: messages, Copy: func(v any) any {
+			return cloneModelValue(reflect.ValueOf(v.([]types.Message)), cycleguard.New()).Interface()
+		}},
 		{Row: "pkg/ai.cloneStringAnyMap", Fixtures: kindsmatrix.MapAnyFixtures, Depth: 1, Copy: asMapArg(cloneStringAnyMap)},
 	})
 }
