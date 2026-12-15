@@ -90,11 +90,16 @@ type liveTranscriptionTestServer struct {
 
 	toSend    chan interface{}
 	closeConn chan struct{}
+
+	// clientGone is closed when the client side of the socket ends (the SDK
+	// closed it), so a test can observe `ws.close` of the TS mock.
+	clientGone     chan struct{}
+	clientGoneOnce sync.Once
 }
 
 func newLiveTranscriptionTestServer(t *testing.T) *liveTranscriptionTestServer {
 	t.Helper()
-	s := &liveTranscriptionTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{})}
+	s := &liveTranscriptionTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{}), clientGone: make(chan struct{})}
 	wsHandlerFn := func(conn *websocket.Conn) {
 		go func() {
 			for msg := range s.toSend {
@@ -114,6 +119,7 @@ func newLiveTranscriptionTestServer(t *testing.T) *liveTranscriptionTestServer {
 		for {
 			var raw string
 			if err := websocket.Message.Receive(conn, &raw); err != nil {
+				s.clientGoneOnce.Do(func() { close(s.clientGone) })
 				return
 			}
 			var decoded map[string]interface{}
