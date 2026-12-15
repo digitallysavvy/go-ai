@@ -1,6 +1,7 @@
 package tsrec
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -63,9 +64,13 @@ func (v *recVerdict) failAssert(a tsfixture.RecAssertion, loc string, err error)
 	if mods != "" {
 		mods += "."
 	}
+	expText := fmt.Sprint(exp)
+	if b, jerr := json.Marshal(jsonable(exp)); jerr == nil {
+		expText = string(b)
+	}
 	v.fail("assertion %d (%s, line %d): %v", a.I, a.Matcher, a.Line, err)
 	v.failures = append(v.failures, Failure{
-		Expected: oneLine(fmt.Sprintf("%s%s %s", mods, a.Matcher, fmt.Sprint(exp))),
+		Expected: oneLine(fmt.Sprintf("%s%s %s", mods, a.Matcher, expText)),
 		Actual:   oneLine(fmt.Sprintf("%s%v", loc, err)),
 	})
 }
@@ -108,10 +113,17 @@ func ReplayPure(t *testing.T, fixture string, recs []tsfixture.WireTest, adapter
 // unit name). Assertion failures are not t.Errors here: they are returned in
 // the results and judged by CheckKnown against known_failures.tsv.
 type PureSpec struct {
-	Adapters  map[string]PureFn
+	Adapters map[string]PureFn
+	// Raw adapters get the arguments as recorded JSON text as well (for a
+	// unit whose result depends on object key order, which decoded maps lose).
+	// A unit is listed in Adapters or Raw, not both.
+	Raw       map[string]PureFnRaw
 	NoGo      map[string]string
 	NeedsHook map[string]string
 }
+
+// PureFnRaw is a PureFn that also gets the recorded argument list as JSON.
+type PureFnRaw func(args []interface{}, raw json.RawMessage) (interface{}, error)
 
 // ReplayPureSpec is ReplayPure with the full adapter table.
 func ReplayPureSpec(t *testing.T, fixture string, recs []tsfixture.WireTest, spec PureSpec) []Result {
@@ -214,6 +226,10 @@ func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []strin
 			continue
 		}
 		fn := spec.Adapters[fc.Fn]
+		if rf := spec.Raw[fc.Fn]; rf != nil {
+			raw := fc.ArgsRaw
+			fn = func(args []interface{}) (interface{}, error) { return rf(args, raw) }
+		}
 		if fn == nil {
 			v.fail("assertion %d: unknown operation %s (no adapter)", a.I, fc.Fn)
 			errs = append(errs, fmt.Sprintf("%s: unknown operation %s", w.Key, fc.Fn))

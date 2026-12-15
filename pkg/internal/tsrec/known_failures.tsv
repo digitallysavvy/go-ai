@@ -1,5 +1,6 @@
 key	expected	actual	since
-a2571e3fd6f5	toEqual [map[text:Hello, World! type:text]]	.calls[0].result.content: toEqual: received [{"text":"Hello, World!","type":"text"}]; expected [{"text":"Hello, World!","type":"text"}]	11e50a7d6
-b51e64c3908e	toEqual [map[completion_tokens:20 prompt_tokens:10]]	.calls[0].result.usage: toEqual: received {"inputTokens":{"total":null},"outputTokens":{"total":null}}; expected [{"completion_tokens":20,"prompt_tokens":10}]	11e50a7d6
-e1c6ce1b68a0	toEqual [map[text:Test response type:text]]	.calls[0].result.content: toEqual: received [{"text":"Test response","type":"text"}]; expected [{"text":"Test response","type":"text"}]	11e50a7d6
-9a1024cd4f99	toThrow [test error]	toThrow: nothing was thrown	3251e91ac
+4ebac201af7f	toBe [""]	toBe: received "You MUST answer with JSON."; expected [""]	02ae1eb1e
+9a1024cd4f99	toThrow ["test error"]	toThrow: nothing was thrown	3251e91ac
+a2571e3fd6f5	toEqual [{"text":"Hello, World!","type":"text"}]	.calls[0].result.content: toEqual: received [{"text":"Hello, World!","type":"text"}]; expected [{"text":"Hello, World!","type":"text"}]	11e50a7d6
+b51e64c3908e	toEqual [{"completion_tokens":20,"prompt_tokens":10}]	.calls[0].result.usage: toEqual: received {"inputTokens":{"total":null},"outputTokens":{"total":null}}; expected [{"completion_tokens":20,"prompt_tokens":10}]	11e50a7d6
+e1c6ce1b68a0	toEqual [{"text":"Test response","type":"text"}]	.calls[0].result.content: toEqual: received [{"text":"Test response","type":"text"}]; expected [{"text":"Test response","type":"text"}]	11e50a7d6
