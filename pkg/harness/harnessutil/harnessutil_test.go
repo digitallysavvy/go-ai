@@ -522,24 +522,28 @@ func TestWriteInstructions(t *testing.T) {
 	})
 }
 
-// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > prefers AI_GATEWAY_API_KEY over VERCEL_OIDC_TOKEN
-// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > reads AI_GATEWAY_BASE_URL from env
-// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > falls back to VERCEL_OIDC_TOKEN
-// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > returns undefined apiKey when no gateway auth env is configured
 func TestGetAIGatewayAuthFromEnv(t *testing.T) {
+	// Go idiom: an unset apiKey (TS undefined) is the empty string.
 	cases := []struct {
+		name string
 		env  map[string]string
 		want AIGatewayAuth
 	}{
-		{map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "VERCEL_OIDC_TOKEN": "oidc-token"}, AIGatewayAuth{"gateway-key", DefaultAIGatewayBaseURL}},
-		{map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example.com"}, AIGatewayAuth{"gateway-key", "https://gateway.example.com"}},
-		{map[string]string{"VERCEL_OIDC_TOKEN": "oidc-token"}, AIGatewayAuth{"oidc-token", DefaultAIGatewayBaseURL}},
-		{map[string]string{}, AIGatewayAuth{"", DefaultAIGatewayBaseURL}},
+		// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > prefers AI_GATEWAY_API_KEY over VERCEL_OIDC_TOKEN
+		{"prefers AI_GATEWAY_API_KEY over VERCEL_OIDC_TOKEN", map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "VERCEL_OIDC_TOKEN": "oidc-token"}, AIGatewayAuth{"gateway-key", "https://ai-gateway.vercel.sh"}},
+		// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > reads AI_GATEWAY_BASE_URL from env
+		{"reads AI_GATEWAY_BASE_URL from env", map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example.com"}, AIGatewayAuth{"gateway-key", "https://gateway.example.com"}},
+		// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > falls back to VERCEL_OIDC_TOKEN
+		{"falls back to VERCEL_OIDC_TOKEN", map[string]string{"VERCEL_OIDC_TOKEN": "oidc-token"}, AIGatewayAuth{"oidc-token", "https://ai-gateway.vercel.sh"}},
+		// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > returns undefined apiKey when no gateway auth env is configured
+		{"returns undefined apiKey when no gateway auth env is configured", map[string]string{}, AIGatewayAuth{"", "https://ai-gateway.vercel.sh"}},
 	}
 	for _, tc := range cases {
-		if got := GetAIGatewayAuthFromEnv(tc.env); got != tc.want {
-			t.Errorf("%v => %+v", tc.env, got)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := GetAIGatewayAuthFromEnv(tc.env); got != tc.want {
+				t.Errorf("%v => %+v", tc.env, got)
+			}
+		})
 	}
 }
 
@@ -593,18 +597,27 @@ func TestHeadersAndClientApp(t *testing.T) {
 	}
 }
 
-// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > wraps values in single quotes
-// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > escapes embedded single quotes
-// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > handles empty strings
 func TestShellQuoteAndOS(t *testing.T) {
-	for in, want := range map[string]string{"hello": `'hello'`, "it's": `'it'\''s'`, "": `''`} {
-		if got := ShellQuote(in); got != want {
-			t.Errorf("ShellQuote(%q) = %s", in, got)
+	rows := []struct{ name, in, want string }{
+		// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > wraps values in single quotes
+		{"wraps values in single quotes", "hello", `'hello'`},
+		// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > escapes embedded single quotes
+		{"escapes embedded single quotes", "it's", `'it'\''s'`},
+		// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > handles empty strings
+		{"handles empty strings", "", `''`},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			if got := ShellQuote(r.in); got != r.want {
+				t.Errorf("ShellQuote(%q) = %s", r.in, got)
+			}
+		})
+	}
+	t.Run("os predicates (Go-only)", func(t *testing.T) {
+		if !IsMacOS("darwin") || !IsLinux("linux") || !IsWindows("win32") || !IsWindows("windows") || IsMacOS("linux") {
+			t.Fatal("os predicates")
 		}
-	}
-	if !IsMacOS("darwin") || !IsLinux("linux") || !IsWindows("win32") || !IsWindows("windows") || IsMacOS("linux") {
-		t.Fatal("os predicates")
-	}
+	})
 }
 
 func TestCredentialForwarding(t *testing.T) {
