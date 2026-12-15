@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package gateway
 
 import (
@@ -11,8 +9,7 @@ import (
 	gatewayerrors "github.com/digitallysavvy/go-ai/pkg/providers/gateway/errors"
 )
 
-// RED (finding): Provider.handleErrorWithContext returns a *providererrors.ProviderError
-// unchanged (IsProviderError branch); TS asGatewayError converts an APICallError into a
+// TS asGatewayError converts an APICallError into a
 // GatewayResponseError that keeps the status (200), the retryability and the original error as cause.
 func TestTSPortAsGatewayErrorAPICallErrorRetryable(t *testing.T) {
 	// TS: packages/gateway/src/errors/as-gateway-error.test.ts :: asGatewayError > APICallError with timeout cause > should preserve retryability for transport errors after response headers

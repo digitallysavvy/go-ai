@@ -1,18 +1,15 @@
-//go:build tsportred
-
 package gateway
 
 import (
 	"context"
 	"errors"
-	"net/http"
 	"testing"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	gatewayerrors "github.com/digitallysavvy/go-ai/pkg/providers/gateway/errors"
 )
 
-// RED: every APICallError (providererrors.ProviderError) must become a gateway
+// Every APICallError (providererrors.ProviderError) must become a gateway
 // error through TS asGatewayError -> createGatewayErrorFromResponse, with the
 // APICallError as cause and isRetryable = (error.isRetryable && status < 400) ? true : default.
 func TestTSPortAsGatewayErrorAPICallErrorClass(t *testing.T) {
@@ -64,5 +61,4 @@ func TestTSPortAsGatewayErrorAPICallErrorClass(t *testing.T) {
 			}
 		})
 	}
-	_ = http.StatusOK
 }
