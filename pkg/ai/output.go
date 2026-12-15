@@ -513,6 +513,8 @@ type sfTags struct {
 	exMax    *float64
 	length   *float64
 	oneof    []string
+	// eq is the operand of validate:"eq=...", written as a const (zod z.literal).
+	eq *string
 }
 
 var sfOneofRE = regexp.MustCompile(`'[^']*'|\S+`)
@@ -530,6 +532,10 @@ func sfParseValidate(tag string) sfTags {
 		switch name {
 		case "required":
 			t.required = true
+			continue
+		case "eq":
+			v := param
+			t.eq = &v
 			continue
 		case "oneof":
 			for _, v := range sfOneofRE.FindAllString(param, -1) {
@@ -611,6 +617,28 @@ func (t sfTags) applySize(s map[string]interface{}, minKey, maxKey string) {
 	}
 	if hi != nil {
 		s[maxKey] = *hi
+	}
+}
+
+// applyConst writes validate:"eq=..." as a const, as TS zod z.literal is
+// written, when the operand reads as a value of the field's kind.
+func (t sfTags) applyConst(s map[string]interface{}, kind reflect.Kind) {
+	if t.eq == nil {
+		return
+	}
+	switch kind {
+	case reflect.String:
+		s["const"] = *t.eq
+	case reflect.Bool:
+		if b, err := strconv.ParseBool(*t.eq); err == nil {
+			s["const"] = b
+		}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Float32, reflect.Float64:
+		if n, err := strconv.ParseFloat(*t.eq, 64); err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) {
+			s["const"] = sfNumber(n)
+		}
 	}
 }
 
@@ -842,6 +870,7 @@ func (b *sfBuilder) typeSchema(t reflect.Type, tags sfTags, root bool) map[strin
 	switch t.Kind() {
 	case reflect.Bool:
 		s["type"] = "boolean"
+		tags.applyConst(s, reflect.Bool)
 	case reflect.String:
 		s["type"] = "string"
 		lo, hi := tags.sizeBounds()
@@ -852,13 +881,16 @@ func (b *sfBuilder) typeSchema(t reflect.Type, tags sfTags, root bool) map[strin
 			s["maxLength"] = *hi
 		}
 		tags.applyEnum(s, false)
+		tags.applyConst(s, reflect.String)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		s["type"] = "integer"
 		tags.applyNumber(s, t.Kind())
+		tags.applyConst(s, t.Kind())
 	case reflect.Float32, reflect.Float64:
 		s["type"] = "number"
 		tags.applyNumber(s, t.Kind())
+		tags.applyConst(s, t.Kind())
 	case reflect.Slice, reflect.Array:
 		if t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 && !sfAnyJSON(t.Elem()) && !sfText(t.Elem()) {
 			// encoding/json: a []byte is a base64 string.
@@ -883,9 +915,12 @@ func (b *sfBuilder) typeSchema(t reflect.Type, tags sfTags, root bool) map[strin
 		if !keyOK {
 			return nil // encoding/json cannot write or read this map
 		}
+		// zod z.record writes propertyNames next to additionalProperties.
+		names := map[string]interface{}{"type": "string"}
 		if keyPattern != "" {
-			s["propertyNames"] = map[string]interface{}{"type": "string", "pattern": keyPattern}
+			names["pattern"] = keyPattern
 		}
+		s["propertyNames"] = names
 		if e := t.Elem(); e.Kind() == reflect.Interface && sfDeref(e) == e {
 			s["additionalProperties"] = true
 		} else {
