@@ -1424,6 +1424,7 @@ func TestR87cgenTimeoutCauses(t *testing.T) {
 // every sampling setting, providerOptions, reasoning, seed, stopSequences and
 // tools undefined; toolChoice auto; responseFormat text; the plain user
 // prompt). TS mocks VERSION as 0.0.0-test; Go sends its own version.
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > text output > should set responseFormat to text and not change the prompt
 func TestR87cgenTextOutputCallOptions(t *testing.T) {
 	var opts *provider.GenerateOptions
 	var hasDeadline bool
@@ -1459,6 +1460,7 @@ func TestR87cgenTextOutputCallOptions(t *testing.T) {
 // generate-text.test.ts 9281 'options.output' > 'provider-selected structured
 // output' > 'should preserve all text for $name output' (default and text
 // output): structuredOutputText does not narrow text output.
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > provider-selected structured output > should preserve all text for $name output
 func TestR87cgenTextOutputKeepsAllText(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

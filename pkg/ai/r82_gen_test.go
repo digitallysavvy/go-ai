@@ -376,8 +376,11 @@ func TestR82genIncludeAlias(t *testing.T) {
 		include, experimental *IncludeOptions
 		want                  interface{}
 	}{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.request > should accept deprecated experimental_include as an alias for include
 		{"experimental alias", nil, &IncludeOptions{RequestBody: true}, "test body"},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.request > should prefer include over deprecated experimental_include
 		{"include wins", &IncludeOptions{RequestBody: false}, &IncludeOptions{RequestBody: true}, nil},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.request > should exclude request body and request messages by default
 		{"default", nil, nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -591,6 +594,7 @@ func TestR82genTelemetryStepToolChoiceDefaultsToAuto(t *testing.T) {
 // response messages (each text and reasoning part with its provider
 // metadata as providerOptions) keep every part, in the result, the final
 // step, the model-call end and step end events and OnFinish.
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > provider-selected structured output > should parse the selected text while preserving content, messages, and callbacks
 func TestR82genProviderSelectedStructuredOutput(t *testing.T) {
 	source := types.SourceContent{SourceType: "url", ID: "source-1", URL: "https://example.com", Title: "Example"}
 	draftMeta := json.RawMessage(`{"testProvider":{"itemId":"draft","phase":"commentary","annotations":[{"type":"url_citation","url":"https://example.com","title":"Example"}]}}`)

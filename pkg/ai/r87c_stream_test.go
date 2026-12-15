@@ -1129,6 +1129,8 @@ func r87cstreamBodyModel() *testutil.MockLanguageModel {
 // stream-text.test.ts 8078 / 8109: result.request > should accept deprecated
 // experimental_include as an alias for include; should prefer include over
 // deprecated experimental_include.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should accept deprecated experimental_include as an alias for include
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should prefer include over deprecated experimental_include
 func TestR87cstreamRequestExperimentalInclude(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input", ExperimentalInclude: &IncludeOptions{RequestBody: true}})
 	r75streamAssertJSON(t, "8078 request", r.Request(), `{"body":"test body"}`)
@@ -1143,6 +1145,7 @@ func TestR87cstreamRequestExperimentalInclude(t *testing.T) {
 
 // stream-text.test.ts 8175: result.request > should resolve with messages
 // from after prepareStep.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should resolve with messages from after prepareStep
 func TestR87cstreamRequestMessagesAfterPrepareStep(t *testing.T) {
 	prepared := r71streamUserMessages("prepared prompt")
 	r := r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input",
@@ -1161,6 +1164,7 @@ func TestR87cstreamRequestMessagesAfterPrepareStep(t *testing.T) {
 
 // stream-text.test.ts 8212: result.request > should carry messages from
 // prepareStep forward to the next step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should carry messages from prepareStep forward to the next step
 func TestR87cstreamRequestMessagesCarriedForward(t *testing.T) {
 	prepared := r71streamUserMessages("prepared prompt")
 	var mu sync.Mutex
