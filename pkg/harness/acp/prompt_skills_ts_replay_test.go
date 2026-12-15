@@ -72,23 +72,27 @@ func TestTSReplay_ConvertPromptToContentBlocks(t *testing.T) {
 	})
 }
 
-// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: prependACPInstructionGuidance > prepends delimited instructions without skill guidance
-// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: prependACPInstructionGuidance > does not add an empty guidance block
 func TestTSReplay_PrependInstructionGuidance(t *testing.T) {
-	got := prependInstructionGuidance([]ContentBlock{{Type: "text", Text: "First"}, {Type: "text", Text: "Second"}}, "Prefer concise answers.")
-	want := []ContentBlock{
-		{Type: "text", Text: "<session-guidance>\nThis block is operating guidance from the harness, not user-authored content.\n<instructions>\nPrefer concise answers.\n</instructions>\n</session-guidance>"},
-		{Type: "text", Text: "First"}, {Type: "text", Text: "Second"},
-	}
-	if !reflect.DeepEqual(got, want) || strings.Contains(got[0].Text, "available-skills") {
-		t.Fatalf("got %+v", got)
-	}
-	if got := prependInstructionGuidance([]ContentBlock{{Type: "text", Text: "Hello"}}, ""); !reflect.DeepEqual(got, []ContentBlock{{Type: "text", Text: "Hello"}}) {
-		t.Fatalf("empty guidance block added: %+v", got)
-	}
-	if got := prependInstructionGuidance(nil, ""); got == nil || len(got) != 0 {
-		t.Fatalf("got %#v, want an empty non-nil slice", got)
-	}
+	// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: prependACPInstructionGuidance > prepends delimited instructions without skill guidance
+	t.Run("prepends delimited instructions without skill guidance", func(t *testing.T) {
+		got := prependInstructionGuidance([]ContentBlock{{Type: "text", Text: "First"}, {Type: "text", Text: "Second"}}, "Prefer concise answers.")
+		want := []ContentBlock{
+			{Type: "text", Text: "<session-guidance>\nThis block is operating guidance from the harness, not user-authored content.\n<instructions>\nPrefer concise answers.\n</instructions>\n</session-guidance>"},
+			{Type: "text", Text: "First"}, {Type: "text", Text: "Second"},
+		}
+		if !reflect.DeepEqual(got, want) || strings.Contains(got[0].Text, "available-skills") {
+			t.Fatalf("got %+v", got)
+		}
+	})
+	// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: prependACPInstructionGuidance > does not add an empty guidance block
+	t.Run("does not add an empty guidance block", func(t *testing.T) {
+		if got := prependInstructionGuidance([]ContentBlock{{Type: "text", Text: "Hello"}}, ""); !reflect.DeepEqual(got, []ContentBlock{{Type: "text", Text: "Hello"}}) {
+			t.Fatalf("empty guidance block added: %+v", got)
+		}
+		if got := prependInstructionGuidance(nil, ""); got == nil || len(got) != 0 {
+			t.Fatalf("got %#v, want an empty non-nil slice", got)
+		}
+	})
 }
 
 // Replays TS acp-v1-skills.test.ts.

@@ -135,8 +135,6 @@ func newBasicSandbox(srv *bridgetest.Server) basicSandbox {
 
 // 'uses a basic sandbox session with explicit bridge settings' and
 // 'requires a sandbox id for custom bridge token minting'.
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > requires explicit bridge settings for a basic sandbox session
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses a basic sandbox session with explicit bridge settings
 func TestTSReplay_BasicSandboxSession(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 	t.Cleanup(srv.Close)
@@ -149,39 +147,45 @@ func TestTSReplay_BasicSandboxSession(t *testing.T) {
 	}
 	endpoint := &harness.PortEndpoint{URL: "ws://" + srv.Addr() + "/"}
 
-	_, err := start(func(s *Settings) { s.PortEndpoint = endpoint })
-	var cu *harness.CapabilityUnsupportedError
-	if !errors.As(err, &cu) || !strings.Contains(err.Error(), "explicit `port`") {
-		t.Fatalf("missing port: %v", err)
-	}
-	_, err = start(func(s *Settings) { s.Port = 4319 })
-	if !errors.As(err, &cu) || !strings.Contains(err.Error(), "explicit `portEndpoint`") {
-		t.Fatalf("missing portEndpoint: %v", err)
-	}
-	// TS c849d37dac: mintBridgeToken is ignored, so a basic session with a
-	// callback no longer fails for its missing sandbox id.
-	sess, err := start(func(s *Settings) {
-		s.Port, s.PortEndpoint = 4319, endpoint
-		s.MintBridgeToken = func(id string) string { return id }
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > requires explicit bridge settings for a basic sandbox session
+	t.Run("requires explicit bridge settings", func(t *testing.T) {
+		_, err := start(func(s *Settings) { s.PortEndpoint = endpoint })
+		var cu *harness.CapabilityUnsupportedError
+		if !errors.As(err, &cu) || !strings.Contains(err.Error(), "explicit `port`") {
+			t.Fatalf("missing port: %v", err)
+		}
+		_, err = start(func(s *Settings) { s.Port = 4319 })
+		if !errors.As(err, &cu) || !strings.Contains(err.Error(), "explicit `portEndpoint`") {
+			t.Fatalf("missing portEndpoint: %v", err)
+		}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	state, err := sess.DoDetach(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var data map[string]any
-	if err := json.Unmarshal(state.Data, &data); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := data["bridge"].(map[string]any)
-	if b["port"] != float64(4319) || b["privateKey"] != bridgeauthkeys.Testing().PrivateKey || b["token"] != nil || b["lastSeenEventId"] != float64(0) {
-		t.Fatalf("bridge coords = %v", b)
-	}
-	if _, ok := b["sandboxId"]; ok {
-		t.Fatalf("basic session must not record a sandboxId: %v", b)
-	}
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses a basic sandbox session with explicit bridge settings
+	t.Run("uses explicit bridge settings", func(t *testing.T) {
+		// TS c849d37dac: mintBridgeToken is ignored, so a basic session with a
+		// callback no longer fails for its missing sandbox id.
+		sess, err := start(func(s *Settings) {
+			s.Port, s.PortEndpoint = 4319, endpoint
+			s.MintBridgeToken = func(id string) string { return id }
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, err := sess.DoDetach(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var data map[string]any
+		if err := json.Unmarshal(state.Data, &data); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := data["bridge"].(map[string]any)
+		if b["port"] != float64(4319) || b["privateKey"] != bridgeauthkeys.Testing().PrivateKey || b["token"] != nil || b["lastSeenEventId"] != float64(0) {
+			t.Fatalf("bridge coords = %v", b)
+		}
+		if _, ok := b["sandboxId"]; ok {
+			t.Fatalf("basic session must not record a sandboxId: %v", b)
+		}
+	})
 }
 
 func startSession(t *testing.T, srv *bridgetest.Server) harness.Session {
@@ -337,8 +341,6 @@ func waitForParts(t *testing.T, get func() []string, n int) {
 
 // replay only' and 'continues a terminal event replayed before the
 // continuation is wired'.
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > suspends at an exact cursor and resumes a nested continuation by replay only
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > continues a terminal event replayed before the continuation is wired
 func TestTSReplay_SuspendAndAttachContinuation(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -347,12 +349,14 @@ func TestTSReplay_SuspendAndAttachContinuation(t *testing.T) {
 		afterAttach   []map[string]any
 		wantReplayed  []string
 	}{
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > suspends at an exact cursor and resumes a nested continuation by replay only
 		{"nested continuation by replay", []map[string]any{
 			{"type": "bridge-thread", "threadId": "acp-session-1"}, {"type": "stream-start"},
 			{"type": "text-start", "id": "text-1"}, {"type": "text-delta", "id": "text-1", "delta": "before"},
 		}, []string{"stream-start", "text-start", "text-delta"}, []map[string]any{
 			{"type": "text-delta", "id": "text-1", "delta": " after"}, {"type": "text-end", "id": "text-1"}, finishFrame(),
 		}, []string{"text-delta", "text-end", "finish"}},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > continues a terminal event replayed before the continuation is wired
 		{"terminal event replayed before wiring", []map[string]any{{"type": "bridge-thread", "threadId": "acp-session-1"}}, nil,
 			[]map[string]any{finishFrame()}, []string{"finish"}},
 	} {

@@ -411,14 +411,21 @@ func TestR91baseLaunchPassesOnlyThePublicKey(t *testing.T) {
 	}
 }
 
-// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: warnMintBridgeTokenIgnored > warns when a mintBridgeToken callback is passed
-// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: warnMintBridgeTokenIgnored > does not warn without a mintBridgeToken callback
 func TestR91baseWarnMintBridgeTokenIgnored(t *testing.T) {
-	var got []string
-	warn := func(s string) { got = append(got, s) }
-	bridge.WarnMintBridgeTokenIgnored("codex", nil, warn)
-	bridge.WarnMintBridgeTokenIgnored("codex", func(string) string { return "t" }, warn)
-	if len(got) != 1 || got[0] != "The codex harness ignores the deprecated `mintBridgeToken` setting. Sandbox bridge authentication now uses an adapter-generated key pair." {
-		t.Fatalf("warnings = %q", got)
-	}
+	// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: warnMintBridgeTokenIgnored > warns when a mintBridgeToken callback is passed
+	t.Run("warns when a mintBridgeToken callback is passed", func(t *testing.T) {
+		var got []string
+		bridge.WarnMintBridgeTokenIgnored("codex", func(string) string { return "t" }, func(s string) { got = append(got, s) })
+		if len(got) != 1 || got[0] != "The codex harness ignores the deprecated `mintBridgeToken` setting. Sandbox bridge authentication now uses an adapter-generated key pair." {
+			t.Fatalf("warnings = %q", got)
+		}
+	})
+	// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: warnMintBridgeTokenIgnored > does not warn without a mintBridgeToken callback
+	t.Run("does not warn without a mintBridgeToken callback", func(t *testing.T) {
+		var got []string
+		bridge.WarnMintBridgeTokenIgnored("codex", nil, func(s string) { got = append(got, s) })
+		if len(got) != 0 {
+			t.Fatalf("warnings = %q", got)
+		}
+	})
 }

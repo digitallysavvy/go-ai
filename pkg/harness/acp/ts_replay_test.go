@@ -465,10 +465,9 @@ func TestTSReplay_CustomizesDirectAndGatewayCredentials(t *testing.T) {
 
 // TS 'aborts before spawning when credential forwarding fails' / 'aborts before
 // attach or spawn when credential brokering fails'.
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > aborts before spawning when credential forwarding fails
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > aborts before attach or spawn when credential brokering fails
 func TestTSReplay_CredentialFailuresAbortBeforeSpawn(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "direct-secret")
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > aborts before spawning when credential forwarding fails
 	t.Run("forwarding", func(t *testing.T) {
 		sandbox := replaySandbox(t, "tok")
 		boom := errors.New("credential forwarding failed")
@@ -483,6 +482,7 @@ func TestTSReplay_CredentialFailuresAbortBeforeSpawn(t *testing.T) {
 			t.Fatalf("err = %v, spawns = %d", err, len(sandbox.spawnCommands))
 		}
 	})
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > aborts before attach or spawn when credential brokering fails
 	t.Run("brokering", func(t *testing.T) {
 		srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 		t.Cleanup(srv.Close)
@@ -655,9 +655,8 @@ func TestTSReplay_SkillsMaterializedNatively(t *testing.T) {
 
 // TS 'uses native instructions initially and prompt guidance when they change'
 // and 'materializes instructions into the filesystem and never prepends prompt guidance'.
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses native instructions initially and prompt guidance when they change
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > materializes instructions into the filesystem and never prepends prompt guidance
 func TestTSReplay_InstructionMappings(t *testing.T) {
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses native instructions initially and prompt guidance when they change
 	t.Run("session-meta", func(t *testing.T) {
 		srv, starts := finishingServer(t)
 		sandbox := newFakeSandbox(srv)
@@ -686,6 +685,7 @@ func TestTSReplay_InstructionMappings(t *testing.T) {
 			t.Fatalf("second start = %v", second)
 		}
 	})
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > materializes instructions into the filesystem and never prepends prompt guidance
 	t.Run("filesystem", func(t *testing.T) {
 		srv, starts := finishingServer(t)
 		sandbox := newFakeSandbox(srv)
@@ -742,41 +742,45 @@ func TestTSReplay_ChangedSkillsReplaced(t *testing.T) {
 
 // TS 'rejects structured output when the ACP profile has no schema mapping' and
 // 'passes structured output configuration to a mapped ACP profile'.
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > rejects structured output when the ACP profile has no schema mapping
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > passes structured output configuration to a mapped ACP profile
 func TestTSReplay_StructuredOutputMapping(t *testing.T) {
-	srv, starts := finishingServer(t)
-	sandbox := newFakeSandbox(srv)
 	rf := &harness.ResponseFormat{Type: harness.ResponseFormatJSON, Schema: map[string]any{"type": "object", "properties": map[string]any{"answer": map[string]any{"type": "string"}}, "required": []any{"answer"}}}
-	h, _ := CreateACP(testSettings(func(*Settings) {}))
-	sess, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: sandbox, SessionWorkDir: "/w"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sess.DoDestroy(context.Background()) })
-	_, err = sess.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("Answer."), ResponseFormat: rf, Emit: func(harness.StreamPart) {}})
-	var unsupported *harness.CapabilityUnsupportedError
-	if !errors.As(err, &unsupported) || len(starts()) != 0 {
-		t.Fatalf("err = %v, starts = %d", err, len(starts()))
-	}
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > rejects structured output when the ACP profile has no schema mapping
+	t.Run("rejects structured output when the ACP profile has no schema mapping", func(t *testing.T) {
+		srv, starts := finishingServer(t)
+		sandbox := newFakeSandbox(srv)
+		h, _ := CreateACP(testSettings(func(*Settings) {}))
+		sess, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: sandbox, SessionWorkDir: "/w"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sess.DoDestroy(context.Background()) })
+		_, err = sess.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("Answer."), ResponseFormat: rf, Emit: func(harness.StreamPart) {}})
+		var unsupported *harness.CapabilityUnsupportedError
+		if !errors.As(err, &unsupported) || len(starts()) != 0 {
+			t.Fatalf("err = %v, starts = %d", err, len(starts()))
+		}
 
-	srv2, starts2 := finishingServer(t)
-	h2, _ := CreateACP(testSettings(func(s *Settings) {
-		s.OutputSchemaMapping = &OutputSchemaMapping{Path: []string{"outputSchema"}}
-	}))
-	sess2, err := h2.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: newFakeSandbox(srv2), SessionWorkDir: "/w"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sess2.DoDestroy(context.Background()) })
-	runTurn(t, sess2, harness.PromptTurnOptions{Prompt: harness.TextPrompt("Answer."), ResponseFormat: rf})
-	start := starts2()[0]
-	if !reflect.DeepEqual(start["outputSchemaMapping"], map[string]any{"type": "session-prompt-meta", "path": []any{"outputSchema"}}) {
-		t.Fatalf("outputSchemaMapping = %v", start["outputSchemaMapping"])
-	}
-	if rfm, _ := start["responseFormat"].(map[string]any); rfm["type"] != "json" {
-		t.Fatalf("responseFormat = %v", start["responseFormat"])
-	}
+	})
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > passes structured output configuration to a mapped ACP profile
+	t.Run("passes structured output configuration to a mapped ACP profile", func(t *testing.T) {
+		srv2, starts2 := finishingServer(t)
+		h2, _ := CreateACP(testSettings(func(s *Settings) {
+			s.OutputSchemaMapping = &OutputSchemaMapping{Path: []string{"outputSchema"}}
+		}))
+		sess2, err := h2.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: newFakeSandbox(srv2), SessionWorkDir: "/w"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sess2.DoDestroy(context.Background()) })
+		runTurn(t, sess2, harness.PromptTurnOptions{Prompt: harness.TextPrompt("Answer."), ResponseFormat: rf})
+		start := starts2()[0]
+		if !reflect.DeepEqual(start["outputSchemaMapping"], map[string]any{"type": "session-prompt-meta", "path": []any{"outputSchema"}}) {
+			t.Fatalf("outputSchemaMapping = %v", start["outputSchemaMapping"])
+		}
+		if rfm, _ := start["responseFormat"].(map[string]any); rfm["type"] != "json" {
+			t.Fatalf("responseFormat = %v", start["responseFormat"])
+		}
+	})
 }
 
 // TS 'detaches between turns and attaches without spawning or reapplying

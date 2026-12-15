@@ -47,21 +47,25 @@ func tsIdentity(mut func(*agentIdentityInput)) string {
 }
 
 // Replays acp-v1-bootstrap.test.ts: launch resolution and the install script.
-// TS: packages/harness-acp/src/v1/acp-v1-bootstrap.test.ts :: resolveACPAgentLaunch > launches a locked agent from the bridge installation
-// TS: packages/harness-acp/src/v1/acp-v1-bootstrap.test.ts :: resolveACPAgentLaunch > launches an installed agent with its private home
 func TestTSReplay_AgentLaunch(t *testing.T) {
-	locked := tsSimple()
-	got := resolveAgentLaunch("/home/agent/.harness-bootstrap/example-acp", locked)
-	want := agentLaunch{Command: "/home/agent/.harness-bootstrap/example-acp/node_modules/.bin/acp-agent", Args: []string{"stdio"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("locked launch = %+v, want %+v", got, want)
-	}
-	ic := implementation{Source: Source{Type: SourceInstallCommand, Command: "install"}, Executable: "agent"}
-	got = resolveAgentLaunch("/home/agent/.harness-bootstrap/cursor-acp", ic)
-	want = agentLaunch{Command: "/home/agent/.harness-bootstrap/cursor-acp/home/.local/bin/agent", Args: []string{}, Home: "/home/agent/.harness-bootstrap/cursor-acp/home"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("install-command launch = %+v, want %+v", got, want)
-	}
+	// TS: packages/harness-acp/src/v1/acp-v1-bootstrap.test.ts :: resolveACPAgentLaunch > launches a locked agent from the bridge installation
+	t.Run("locked", func(t *testing.T) {
+		locked := tsSimple()
+		got := resolveAgentLaunch("/home/agent/.harness-bootstrap/example-acp", locked)
+		want := agentLaunch{Command: "/home/agent/.harness-bootstrap/example-acp/node_modules/.bin/acp-agent", Args: []string{"stdio"}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("locked launch = %+v, want %+v", got, want)
+		}
+	})
+	// TS: packages/harness-acp/src/v1/acp-v1-bootstrap.test.ts :: resolveACPAgentLaunch > launches an installed agent with its private home
+	t.Run("install-command", func(t *testing.T) {
+		ic := implementation{Source: Source{Type: SourceInstallCommand, Command: "install"}, Executable: "agent"}
+		got := resolveAgentLaunch("/home/agent/.harness-bootstrap/cursor-acp", ic)
+		want := agentLaunch{Command: "/home/agent/.harness-bootstrap/cursor-acp/home/.local/bin/agent", Args: []string{}, Home: "/home/agent/.harness-bootstrap/cursor-acp/home"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("install-command launch = %+v, want %+v", got, want)
+		}
+	})
 	script := createInstallScript("curl https://example.com/install -fsS | bash")
 	for _, want := range []string{"#!/usr/bin/env bash\nset -euo pipefail\n", `ACP_BOOTSTRAP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"`, `export HOME="$ACP_BOOTSTRAP_DIR/home"`, `export PATH="$HOME/.local/bin:$PATH"`, `cd "$HOME"`, "curl https://example.com/install -fsS | bash\n"} {
 		if !strings.Contains(script, want) {
@@ -108,8 +112,6 @@ func TestTSReplay_ImplementationValidation(t *testing.T) {
 	}
 }
 
-// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: resolveACPAgentEnvironment > forwards only configured non-empty values and literal values
-// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: resolveACPAgentEnvironment > reads credential environment keys from the credential environment
 func TestTSReplay_ResolveImplementationEnvironment(t *testing.T) {
 	base := tsSimple()
 	split := tsSimple()
@@ -121,6 +123,10 @@ func TestTSReplay_ResolveImplementationEnvironment(t *testing.T) {
 		env, credEnv map[string]string
 		want         map[string]string
 	}{
+		// The TS case's own input: the second forwarded variable is the empty string and is dropped.
+		// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: resolveACPAgentEnvironment > forwards only configured non-empty values and literal values
+		{"forwards only configured non-empty values", base, map[string]string{"PROVIDER_API_KEY": "provider-secret", "SECOND_PROVIDER_API_KEY": "", "UNRELATED_SECRET": "unrelated-secret"}, map[string]string{},
+			map[string]string{"PROVIDER_API_KEY": "provider-secret", "PROVIDER_BASE_URL": "https://provider.example"}},
 		{"forwards configured variables only", base, map[string]string{"PROVIDER_API_KEY": "provider-secret", "SECOND_PROVIDER_API_KEY": "second-provider-secret", "UNRELATED_SECRET": "unrelated-secret"}, nil,
 			map[string]string{"PROVIDER_API_KEY": "provider-secret", "SECOND_PROVIDER_API_KEY": "second-provider-secret", "PROVIDER_BASE_URL": "https://provider.example"}},
 		{"empty env", base, map[string]string{}, nil, map[string]string{"PROVIDER_BASE_URL": "https://provider.example"}},
@@ -128,6 +134,7 @@ func TestTSReplay_ResolveImplementationEnvironment(t *testing.T) {
 			map[string]string{"SECOND_PROVIDER_API_KEY": "second-provider-secret", "PROVIDER_BASE_URL": "https://provider.example"}},
 		{"credential env is never read from the ambient env", split, map[string]string{"PROVIDER_API_KEY": "provider-secret", "SECOND_PROVIDER_API_KEY": "second-provider-secret"}, nil,
 			map[string]string{"SECOND_PROVIDER_API_KEY": "second-provider-secret", "PROVIDER_BASE_URL": "https://provider.example"}},
+		// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: resolveACPAgentEnvironment > reads credential environment keys from the credential environment
 		{"programmatic credential env wins", split, map[string]string{"PROVIDER_API_KEY": "ambient-provider-secret", "SECOND_PROVIDER_API_KEY": "forwarded-value"},
 			map[string]string{"PROVIDER_API_KEY": "programmatic-provider-secret"},
 			map[string]string{"PROVIDER_API_KEY": "programmatic-provider-secret", "SECOND_PROVIDER_API_KEY": "forwarded-value", "PROVIDER_BASE_URL": "https://provider.example"}},

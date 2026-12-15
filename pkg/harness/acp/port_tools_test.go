@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -63,18 +64,22 @@ func TestPortToolsBridgeEnvironmentWriteProtectedPaths(t *testing.T) {
 
 // TS acp-v1-settings.test.ts "accepts relative write-protected paths" and
 // "rejects write-protected path %j".
-// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: validateACPV1Settings > accepts relative write-protected paths
-// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: validateACPV1Settings > rejects write-protected path %j
 func TestPortToolsValidateWriteProtectedPaths(t *testing.T) {
-	if _, err := CreateACP(testSettings(func(s *Settings) {
-		s.WriteProtectedPaths = []string{".github/hooks", ".mcp.json", ".cursor"}
-	})); err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range []string{"", " ", "/abs", "../x", "a/../b", "./a", "a//b", "a/", "a\x00b"} {
-		_, err := CreateACP(testSettings(func(s *Settings) { s.WriteProtectedPaths = []string{entry} }))
-		if err == nil || !strings.Contains(err.Error(), "ACP writeProtectedPaths entries must be relative paths inside the working directory") {
-			t.Errorf("entry %q: err = %v", entry, err)
+	// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: validateACPV1Settings > accepts relative write-protected paths
+	t.Run("accepts relative write-protected paths", func(t *testing.T) {
+		if _, err := CreateACP(testSettings(func(s *Settings) {
+			s.WriteProtectedPaths = []string{".github/hooks", ".mcp.json", ".cursor"}
+		})); err != nil {
+			t.Fatal(err)
 		}
+	})
+	for _, entry := range []string{"", " ", "/abs", "../x", "a/../b", "./a", "a//b", "a/", "a\x00b"} {
+		// TS: packages/harness-acp/src/v1/acp-v1-settings.test.ts :: validateACPV1Settings > rejects write-protected path %j
+		t.Run(fmt.Sprintf("rejects %q", entry), func(t *testing.T) {
+			_, err := CreateACP(testSettings(func(s *Settings) { s.WriteProtectedPaths = []string{entry} }))
+			if err == nil || !strings.Contains(err.Error(), "ACP writeProtectedPaths entries must be relative paths inside the working directory") {
+				t.Errorf("entry %q: err = %v", entry, err)
+			}
+		})
 	}
 }

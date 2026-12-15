@@ -153,9 +153,9 @@ func TestR87carryCallerOwnsReplay(t *testing.T) {
 
 // once, after the flush) and "retains unsent frames when a reconnecting socket
 // is closing/throwing during the flush" (each onSent exactly once).
-// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > queues sends before the close event at readyState %s
-// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > retains unsent frames when a reconnecting socket is %s during the flush
 func TestR87carryQueuedFramesNotifiedOnce(t *testing.T) {
+	// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > queues sends before the close event at readyState %s
+	// Go: one not-open state (a socket that reports not open before its close event); TS runs it for each readyState.
 	t.Run("queued before close event", func(t *testing.T) {
 		first, second := newR85carryConn(), newR85carryConn()
 		s := &r85carrySockets{conns: []*r85carryConn{first, second}}
@@ -175,7 +175,11 @@ func TestR87carryQueuedFramesNotifiedOnce(t *testing.T) {
 		r85carryWaitSent(t, second, []string{r85carryResume, r85carryAbort})
 		log.waitFor(t, []string{"abort"})
 	})
-	for _, mode := range []string{"closing", "throwing"} {
+	for _, mode := range []string{
+		"closing",
+		"throwing",
+	} {
+		// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > retains unsent frames when a reconnecting socket is %s during the flush
 		t.Run(mode, func(t *testing.T) {
 			first, second, third := newR85carryConn(), newR85carryConn(), newR85carryConn()
 			second.onSend = func(data []byte) error {

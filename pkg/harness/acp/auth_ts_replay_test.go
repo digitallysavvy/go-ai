@@ -153,31 +153,38 @@ func TestTSReplay_ProviderAuthenticationCompatibility(t *testing.T) {
 }
 
 // Replays TS `createACPAuthenticationProfileIdentity`.
-// TS: packages/harness-acp/src/acp-auth.test.ts :: createACPAuthenticationProfileIdentity > persists only named selection facts and a digest
-// TS: packages/harness-acp/src/acp-auth.test.ts :: createACPAuthenticationProfileIdentity > keeps its digest stable across secret rotation at the same source
 func TestTSReplay_AuthenticationProfileIdentity(t *testing.T) {
-	env := map[string]any{"PROVIDER_API_KEY": map[string]any{"$source": "gateway-api-key"}, "AUTHENTICATED_HEADER": "authenticated-header-secret"}
-	pa := &ProviderAuthentication{GatewayEnv: env}
-	c := resolveProviderAuthenticationCompatibility(harness.Authentication{Mode: harness.AuthModeAIGateway}, pa, map[string]string{"VERCEL_OIDC_TOKEN": "resolved-oidc-secret"})
-	id := mustCreateAuthenticationProfileIdentity(&Authentication{MethodID: "api-key", Meta: map[string]any{"token": "acp-authentication-secret"},
-		ClientCapabilities: map[string]any{"headers": map[string]any{"Authorization": "client-capability-secret"}}}, c)
-	b, _ := json.Marshal(id)
-	s := string(b)
-	if id.ACPMethodID != "api-key" || id.ProviderKind != "ai-gateway" || id.ProviderMode != "ai-gateway" || id.GatewayCredentialSource != "VERCEL_OIDC_TOKEN" || len(id.Digest) != 64 {
-		t.Fatalf("identity = %+v", id)
+	// The TS input is `{...gatewayEnv, AUTHENTICATED_HEADER: ...}` (gatewayEnv also maps PROVIDER_BASE_URL).
+	env := map[string]any{"AUTHENTICATED_HEADER": "authenticated-header-secret"}
+	for k, v := range tsGatewayEnv {
+		env[k] = v
 	}
-	for _, secret := range []string{"resolved-oidc-secret", "authenticated-header-secret", "acp-authentication-secret", "client-capability-secret", "Authorization"} {
-		if strings.Contains(s, secret) {
-			t.Fatalf("identity leaked %q: %s", secret, s)
+	// TS: packages/harness-acp/src/acp-auth.test.ts :: createACPAuthenticationProfileIdentity > persists only named selection facts and a digest
+	t.Run("persists only named selection facts and a digest", func(t *testing.T) {
+		pa := &ProviderAuthentication{GatewayEnv: env}
+		c := resolveProviderAuthenticationCompatibility(harness.Authentication{Mode: harness.AuthModeAIGateway}, pa, map[string]string{"VERCEL_OIDC_TOKEN": "resolved-oidc-secret"})
+		id := mustCreateAuthenticationProfileIdentity(&Authentication{MethodID: "api-key", Meta: map[string]any{"token": "acp-authentication-secret"},
+			ClientCapabilities: map[string]any{"headers": map[string]any{"Authorization": "client-capability-secret"}}}, c)
+		b, _ := json.Marshal(id)
+		s := string(b)
+		if id.ACPMethodID != "api-key" || id.ProviderKind != "ai-gateway" || id.ProviderMode != "ai-gateway" || id.GatewayCredentialSource != "VERCEL_OIDC_TOKEN" || len(id.Digest) != 64 {
+			t.Fatalf("identity = %+v", id)
 		}
-	}
-	// The digest is stable across secret rotation at the same source.
-	pa2 := &ProviderAuthentication{GatewayEnv: tsGatewayEnv}
-	a := mustCreateAuthenticationProfileIdentity(&Authentication{MethodID: "api-key"}, resolveProviderAuthenticationCompatibility(harness.Authentication{}, pa2, map[string]string{"AI_GATEWAY_API_KEY": "first-secret"}))
-	b2 := mustCreateAuthenticationProfileIdentity(&Authentication{MethodID: "api-key"}, resolveProviderAuthenticationCompatibility(harness.Authentication{}, pa2, map[string]string{"AI_GATEWAY_API_KEY": "rotated-secret"}))
-	if !reflect.DeepEqual(a, b2) {
-		t.Fatalf("digest changed across rotation: %+v vs %+v", a, b2)
-	}
+		for _, secret := range []string{"resolved-oidc-secret", "authenticated-header-secret", "acp-authentication-secret", "client-capability-secret", "Authorization"} {
+			if strings.Contains(s, secret) {
+				t.Fatalf("identity leaked %q: %s", secret, s)
+			}
+		}
+	})
+	// TS: packages/harness-acp/src/acp-auth.test.ts :: createACPAuthenticationProfileIdentity > keeps its digest stable across secret rotation at the same source
+	t.Run("keeps its digest stable across secret rotation at the same source", func(t *testing.T) {
+		pa2 := &ProviderAuthentication{GatewayEnv: tsGatewayEnv}
+		a := mustCreateAuthenticationProfileIdentity(&Authentication{MethodID: "api-key"}, resolveProviderAuthenticationCompatibility(harness.Authentication{}, pa2, map[string]string{"AI_GATEWAY_API_KEY": "first-secret"}))
+		b2 := mustCreateAuthenticationProfileIdentity(&Authentication{MethodID: "api-key"}, resolveProviderAuthenticationCompatibility(harness.Authentication{}, pa2, map[string]string{"AI_GATEWAY_API_KEY": "rotated-secret"}))
+		if !reflect.DeepEqual(a, b2) {
+			t.Fatalf("digest changed across rotation: %+v vs %+v", a, b2)
+		}
+	})
 }
 
 // TS: packages/harness-acp/src/acp-auth.test.ts :: resolveACPEnv > returns the environment for the resolved selection

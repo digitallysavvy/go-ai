@@ -14,8 +14,6 @@ import (
 // basicSandbox hides the network surface of a sandbox (TS `restricted()`).
 type basicSandbox struct{ providerutils.SandboxSession }
 
-// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: validateBridgeSandboxSettings > requires a port setting for a basic sandbox session
-// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: validateBridgeSandboxSettings > requires a portEndpoint setting for a basic sandbox session
 func TestValidateBridgeSandboxSettings(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{})
 	t.Cleanup(srv.Close)
@@ -32,7 +30,9 @@ func TestValidateBridgeSandboxSettings(t *testing.T) {
 		mint      harness.MintBridgeTokenCallback
 		want      string
 	}{
+		// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: validateBridgeSandboxSettings > requires a port setting for a basic sandbox session
 		{"basic without port", basic, "", 0, endpoint, nil, "The harness requires an explicit `port` setting when using a basic sandbox session."},
+		// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: validateBridgeSandboxSettings > requires a portEndpoint setting for a basic sandbox session
 		{"basic without endpoint", basic, "", 4319, nil, nil, "The harness requires an explicit `portEndpoint` setting when using a basic sandbox session."},
 		{"mint without sandbox id", basic, "", 4319, endpoint, mint, "The harness cannot use `mintBridgeToken` with a sandbox session that does not expose an id."},
 		{"basic with explicit settings", basic, "", 4319, endpoint, nil, ""},

@@ -200,10 +200,13 @@ func tsACPFirstStartWith(t *testing.T, s Settings, turn harness.TurnSettings) ma
 	return start
 }
 
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > maps the HarnessAgent model into per-turn session settings
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > sends the model mapping without a model so the bridge can report the agent default
 func TestTSACPHarnessModelMappingInStartFrame(t *testing.T) {
-	for _, tc := range []struct{ name, model string }{{"with model", "agent-model"}, {"without model", ""}} {
+	for _, tc := range []struct{ name, model string }{
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > maps the HarnessAgent model into per-turn session settings
+		{"with model", "agent-model"},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > sends the model mapping without a model so the bridge can report the agent default
+		{"without model", ""},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			start := tsACPFirstStartWith(t, testSettings(func(s *Settings) {
 				s.HarnessID = "model-mapping-acp"
