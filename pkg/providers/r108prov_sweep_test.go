@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/anthropic"
@@ -430,17 +431,13 @@ func r108provSweepKey(t *testing.T, key string) (map[string]r108provResult, stri
 		var buf bytes.Buffer
 		cmd.Stdout = &buf
 		cmd.Stderr = &buf
-		done := make(chan error, 1)
-		if err := cmd.Start(); err != nil {
-			t.Fatalf("start child: %v", err)
-		}
-		go func() { done <- cmd.Wait() }()
-		var werr error
-		select {
-		case werr = <-done:
-		case <-time.After(10 * time.Minute):
-			_ = cmd.Process.Kill()
-			<-done
+		// procgroup stops the child at the deadline while it is provably
+		// unreaped (no handle kill racing the reap; kill-audit-2).
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		werr := procgroup.Run(ctx, cmd, 5*time.Second)
+		timedOut := ctx.Err() != nil
+		cancel()
+		if timedOut {
 			t.Fatalf("%s: child did not finish", key)
 		}
 		out := buf.String()

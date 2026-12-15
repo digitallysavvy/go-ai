@@ -238,7 +238,8 @@ func TestR116Sweep2bLocalProcessExits(t *testing.T) {
 	})
 	t.Run("grandchild-in-the-group-dies-with-the-leader", func(t *testing.T) {
 		s := r116lNew(t)
-		p, err := s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: "sleep 30 & echo $!; wait"})
+		hold, record := r116hold(t)
+		p, err := s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: hold + " & echo $!; wait"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -250,18 +251,19 @@ func TestR116Sweep2bLocalProcessExits(t *testing.T) {
 		if pid <= 0 {
 			t.Fatalf("no grandchild pid in %q", line[:n])
 		}
+		record(pid)
 		deadline := time.Now().Add(3 * time.Second)
-		for r116pidAlive(pid) && time.Now().Before(deadline) {
+		for r116running(t, pid) && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
-		if r116pidAlive(pid) {
-			r116pidKill(pid) // clean up the PID this cell started
-			t.Errorf("grandchild %d survived the group kill", pid)
+		if r116running(t, pid) {
+			t.Errorf("grandchild %d survived the group kill (left to the release, not killed)", pid)
 		}
 	})
 	t.Run("leader-exits-first-leftover-group-member-is-a-known-limitation", func(t *testing.T) {
 		s := r116lNew(t)
-		p, err := s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: "sleep 30 & echo $!; exit 0"})
+		hold, record := r116hold(t)
+		p, err := s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: hold + " & echo $!; exit 0"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -275,9 +277,10 @@ func TestR116Sweep2bLocalProcessExits(t *testing.T) {
 		if pid <= 0 {
 			t.Fatalf("no grandchild pid in %q", line[:n])
 		}
-		alive := r116pidAlive(pid)
+		record(pid)
+		alive := r116running(t, pid)
 		if alive {
-			r116pidKill(pid) // the PID this cell started
+			// It ends at the test's release; it is not signalled here.
 			// KNOWN LIMITATION (low, not fixed): once the leader exited the session
 			// forgets the process group; killing it by number later could hit an
 			// unrelated group that reused the number, which is worse than the leak.

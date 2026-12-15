@@ -114,3 +114,67 @@ func TestShapesWaitForTheRelease(t *testing.T) {
 		}
 	}
 }
+
+// Waiter runs until the release and RunningIn recognises it only by its
+// directory. The waiter is this test's direct child and ends without a signal.
+func TestWaiterEndsOnTheReleaseAndRunningInKnowsIt(t *testing.T) {
+	dir := t.TempDir()
+	cmd := exec.Command("sh", "-c", "exec "+Waiter(dir))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	deadline := time.Now().Add(5 * time.Second)
+	for !RunningIn(pid, dir) {
+		if time.Now().After(deadline) {
+			_ = os.WriteFile(filepath.Join(dir, "release"), nil, 0o600)
+			_ = cmd.Wait()
+			t.Fatal("the waiter is not seen running in its directory")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if RunningIn(pid, t.TempDir()) {
+		t.Fatal("the waiter is taken for a process of another directory")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "release"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("waiter: %v", err)
+	}
+}
+
+// Tree releases what it recorded at the end of the (sub)test, and Running
+// sees a recorded process only while it runs. Nothing is signalled: the
+// waiter is this test's direct child and exits at the release.
+func TestTreeReleasesItsProcessesAtTheEnd(t *testing.T) {
+	var cmd *exec.Cmd
+	t.Run("tree", func(t *testing.T) {
+		dir, record := Tree(t)
+		cmd = exec.Command("sh", "-c", "exec "+Waiter(dir))
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		record(cmd.Process.Pid)
+		deadline := time.Now().Add(5 * time.Second)
+		for !Running(t, cmd.Process.Pid) {
+			if time.Now().After(deadline) {
+				t.Fatal("the recorded waiter is not seen running")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+	if cmd == nil || cmd.Process == nil {
+		t.Fatal("the subtest started nothing")
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("waiter: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the waiter was not released at the end of the subtest")
+	}
+}

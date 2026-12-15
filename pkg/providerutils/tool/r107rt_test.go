@@ -1,12 +1,15 @@
 package tool
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -43,14 +46,16 @@ func TestR107rtSanitizeCyclicValidatorSchema(t *testing.T) {
 	for name := range r107rtProbes() {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestR107rtProbeChild$")
 		cmd.Env = append(os.Environ(), "R107RT_PROBE="+name)
-		done := make(chan struct{})
-		var out []byte
-		var err error
-		go func() { out, err = cmd.CombinedOutput(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(60 * time.Second):
-			_ = cmd.Process.Kill()
+		// procgroup stops the probe at the deadline while it is provably
+		// unreaped (no handle kill racing the reap; kill-audit-2).
+		var buf bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &buf, &buf
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		err := procgroup.Run(ctx, cmd, 5*time.Second)
+		timedOut := ctx.Err() != nil
+		cancel()
+		out := buf.Bytes()
+		if timedOut {
 			t.Fatalf("%s: did not finish", name)
 		}
 		if err != nil && strings.Contains(string(out), "stack") {

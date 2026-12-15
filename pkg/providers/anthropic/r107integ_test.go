@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
@@ -59,15 +61,15 @@ func TestR107integProbeChild(t *testing.T) {
 func TestR107integDirectStructuredOutputCyclicSchemaIsAnError(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestR107integProbeChild$")
 	cmd.Env = append(os.Environ(), "R107INTEG_PROBE=1")
-	var out []byte
-	var err error
-	done := make(chan struct{})
-	go func() { out, err = cmd.CombinedOutput(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(90 * time.Second):
-		_ = cmd.Process.Kill()
-		<-done
+	// procgroup stops the probe at the deadline while it is provably
+	// unreaped (no handle kill racing the reap; kill-audit-2).
+	var buf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	err := procgroup.Run(ctx, cmd, 5*time.Second)
+	out := buf.Bytes()
+	if ctx.Err() != nil {
 		t.Fatal("probe did not finish")
 	}
 	if err != nil {

@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -39,6 +40,76 @@ const waiterPerl = `my $r = shift; my $end = time + 300; select(undef, undef, un
 // waiter is the shell command of a waiter bound to dir.
 func waiter(dir string) string {
 	return "perl -e " + q(waiterPerl) + " " + q(filepath.Join(dir, releaseFile))
+}
+
+// Waiter is a shell command that runs one process (perl, no children) which
+// waits for the release of Cleanup(t, dir) and then exits, at most five
+// minutes: the stand-in for `sleep N` in a test that must not signal it. Its
+// command line names dir, so RunningIn recognises it.
+func Waiter(dir string) string { return waiter(dir) }
+
+// RunningIn reports whether pid is a live process (not a zombie) whose command
+// line names dir. It only reads the process table, so a pid that another
+// process took is not mistaken for a process of the test.
+func RunningIn(pid int, dir string) bool { return runningIn(pid, dir) }
+
+// Tree makes a release directory for processes that are not of a Shape (a
+// test's own commands built with Waiter, or re-executed test binaries that
+// name the directory in their arguments) and registers its release: at the
+// end of the test dir/release is created, the pids given to record are
+// awaited for ten seconds, and the ones still running in dir fail the test
+// with t.Errorf and are left running. Nothing is signalled.
+func Tree(t testing.TB) (dir string, record func(pid int)) {
+	t.Helper()
+	dir = t.TempDir()
+	var mu sync.Mutex
+	var pids []int
+	t.Cleanup(func() {
+		_ = os.WriteFile(filepath.Join(dir, releaseFile), nil, 0o600)
+		deadline := time.Now().Add(releaseWait)
+		for {
+			mu.Lock()
+			var left []string
+			for _, pid := range pids {
+				if runningIn(pid, dir) {
+					left = append(left, strconv.Itoa(pid))
+				}
+			}
+			mu.Unlock()
+			if len(left) == 0 {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Errorf("proctest: still running %s after the release (not signalled: a pid read back may name another process)", strings.Join(left, ", "))
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+	return dir, func(pid int) {
+		if pid <= 0 {
+			return
+		}
+		mu.Lock()
+		pids = append(pids, pid)
+		mu.Unlock()
+		treePids.Store(pid, dir)
+	}
+}
+
+// treePids maps a recorded pid to its Tree directory.
+var treePids sync.Map
+
+// Running reports whether a pid recorded by a Tree is still that tree's
+// process: live, not a zombie, its command line naming the directory. It
+// only reads the process table. An unrecorded pid fails the test.
+func Running(t testing.TB, pid int) bool {
+	t.Helper()
+	dir, ok := treePids.Load(pid)
+	if !ok {
+		t.Fatalf("proctest: pid %d was not recorded by a Tree", pid)
+	}
+	return runningIn(pid, dir.(string))
 }
 
 // SetsidDaemon is a shell command that forks a daemon which leaves the

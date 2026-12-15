@@ -1,6 +1,7 @@
 package google
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
@@ -80,15 +82,16 @@ func TestR107integResponseSchemaCyclicValidatorIsAnError(t *testing.T) {
 	for _, name := range []string{"simple", "validator"} {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestR107integProbeChild$")
 		cmd.Env = append(os.Environ(), "R107INTEG_PROBE="+name)
-		var out []byte
-		var err error
-		done := make(chan struct{})
-		go func() { out, err = cmd.CombinedOutput(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(90 * time.Second):
-			_ = cmd.Process.Kill()
-			<-done
+		// procgroup stops the probe at the deadline while it is provably
+		// unreaped (no handle kill racing the reap; kill-audit-2).
+		var buf bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &buf, &buf
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		err := procgroup.Run(ctx, cmd, 5*time.Second)
+		timedOut := ctx.Err() != nil
+		cancel()
+		out := buf.Bytes()
+		if timedOut {
 			t.Fatalf("%s: probe did not finish", name)
 		}
 		if err != nil {

@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -51,12 +50,12 @@ func r117ChildMain() {
 		}
 	}
 	if shape == "leaf" {
-		time.Sleep(10 * time.Minute)
+		mcpTestHold(nil)
 		os.Exit(0)
 	}
 	gc := 0
 	if mode := os.Getenv("R117_GC"); mode != "" {
-		c := exec.Command(os.Args[0])
+		c := exec.Command(os.Args[0], os.Args[1:]...) // keeps mcptest-dir
 		c.Env = append(os.Environ(), "R117_SHAPE=leaf")
 		if mode == "inherit" {
 			c.Stdout, c.Stderr = os.Stdout, os.Stderr
@@ -76,11 +75,11 @@ func r117ChildMain() {
 	case "slow":
 		ch := make(chan os.Signal, 1)
 		signal.Notify(ch, syscall.SIGTERM)
-		<-ch
+		mcpTestHold(ch)
 		time.Sleep(3 * time.Second)
 		os.Exit(0)
 	}
-	time.Sleep(10 * time.Minute)
+	mcpTestHold(nil)
 	os.Exit(0)
 }
 
@@ -109,8 +108,9 @@ func r117Shapes() []r117Shape {
 
 func r117Start(t *testing.T, sh r117Shape) (tr *StdioTransport, child, gc int) {
 	t.Helper()
+	dir, record := mcpTestTree(t)
 	env := append([]string{"R117_SHAPE=child"}, sh.env...)
-	tr = NewStdioTransport(StdioTransportConfig{Command: os.Args[0], Env: env})
+	tr = NewStdioTransport(StdioTransportConfig{Command: os.Args[0], Args: []string{mcpTestDirArg + dir}, Env: env})
 	if err := tr.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -134,28 +134,15 @@ func r117Start(t *testing.T, sh r117Shape) (tr *StdioTransport, child, gc int) {
 	if _, err := fmt.Sscanf(string(line), "R117PIDS %d %d", &child, &gc); err != nil {
 		t.Fatalf("pids %q: %v", line, err)
 	}
-	t.Cleanup(func() {
-		if gc > 0 {
-			_ = syscall.Kill(gc, syscall.SIGKILL)
-		}
-		_ = syscall.Kill(-child, syscall.SIGKILL)
-		_ = syscall.Kill(child, syscall.SIGKILL)
-	})
+	record(child)
+	record(gc)
 	return
-}
-
-func r117Alive(pid int) bool {
-	if pid <= 0 || syscall.Kill(pid, 0) != nil {
-		return false
-	}
-	out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
-	return err == nil && !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
 }
 
 func r117Gone(t *testing.T, what string, pid int) {
 	t.Helper()
 	deadline := time.Now().Add(8 * time.Second)
-	for r117Alive(pid) {
+	for mcpTestRunning(t, pid) {
 		if time.Now().After(deadline) {
 			t.Fatalf("%s (pid %d) still running after the transport ended", what, pid)
 		}

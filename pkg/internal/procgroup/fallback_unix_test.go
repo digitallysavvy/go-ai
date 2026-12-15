@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,12 +34,20 @@ func pgForceFallback(t *testing.T, p **Proc) *pgKills {
 	rawKillTree = func(cmd *exec.Cmd) {
 		// called with p.mu held by killTree
 		k.raw.Add(1)
-		if (*p).noRawKill {
+		marked := (*p).noRawKill
+		if marked {
 			k.rawAfterMark.Add(1)
 		}
 		// the pid is gone: the child was really reaped (the window of the old code)
-		if (*p).reaped || syscall.Kill(cmd.Process.Pid, 0) == syscall.ESRCH {
+		reaped := (*p).reaped || syscall.Kill(cmd.Process.Pid, 0) == syscall.ESRCH
+		if reaped {
 			k.rawAfterReaped.Add(1)
+		}
+		if marked || reaped {
+			// recorded only: after the mark the waiter may reap at any time,
+			// so the kill is never forwarded to a pid that may be reused
+			// (kill-audit-2 L-5)
+			return
 		}
 		oldR(cmd)
 	}
@@ -47,15 +56,19 @@ func pgForceFallback(t *testing.T, p **Proc) *pgKills {
 	return k
 }
 
-func pgStartChild(t *testing.T, script string) *exec.Cmd {
+// pgStartChild starts script in a group of its own and returns its Proc. The
+// end-of-test net stops it through the Proc (procgroup's own ordering: no
+// signal once it was reaped), never by a raw group id (kill-audit-2 Q4).
+func pgStartChild(t *testing.T, script string) *Proc {
 	t.Helper()
 	cmd := exec.Command("sh", "-c", script)
 	Setup(cmd)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) })
-	return cmd
+	p := New(cmd)
+	t.Cleanup(func() { p.Kill(); _ = p.Reap(true) })
+	return p
 }
 
 // Contract: in the fallback branch, once the waiter has marked noRawKill
@@ -64,8 +77,7 @@ func pgStartChild(t *testing.T, script string) *exec.Cmd {
 func TestPGFallbackNoRawKillAfterMark(t *testing.T) {
 	var p *Proc
 	k := pgForceFallback(t, &p)
-	cmd := pgStartChild(t, "sleep 30")
-	p = New(cmd)
+	p = pgStartChild(t, "sleep 30")
 	done := make(chan struct{})
 	go func() { _ = p.Reap(true); close(done) }()
 	for dl := time.Now().Add(10 * time.Second); ; { // wait for the mark
@@ -99,8 +111,7 @@ func TestPGFallbackNoRawKillAfterMark(t *testing.T) {
 func TestPGFallbackCloseBeforeWaiterKillsGroup(t *testing.T) {
 	var p *Proc
 	k := pgForceFallback(t, &p)
-	cmd := pgStartChild(t, "sleep 30 & sleep 30 & wait")
-	p = New(cmd)
+	p = pgStartChild(t, "sleep 30 & sleep 30 & wait")
 	time.Sleep(100 * time.Millisecond)
 	p.Kill()
 	_ = p.Reap(true)
@@ -121,8 +132,7 @@ func TestPGFallbackCloseRacesWaiter(t *testing.T) {
 		n = 30
 	}
 	for i := 0; i < n; i++ {
-		cmd := pgStartChild(t, "sleep 0.0"+string(rune('0'+rng.Intn(4))))
-		p = New(cmd)
+		p = pgStartChild(t, "sleep 0.0"+string(rune('0'+rng.Intn(4))))
 		var wg sync.WaitGroup
 		wg.Add(2)
 		d1 := time.Duration(rng.Intn(3000)) * time.Microsecond
@@ -136,10 +146,10 @@ func TestPGFallbackCloseRacesWaiter(t *testing.T) {
 	}
 }
 
-// The three hooks are assigned only by tests: no production file in package procgroup
+// The hooks are assigned only by tests: no production file in package procgroup
 // assigns them (the declaration is the only mention on a left-hand side).
 func TestPGHooksAssignedOnlyByTests(t *testing.T) {
-	hooks := map[string]bool{"waitUnreaped": true, "rawKillTree": true, "handleKill": true}
+	hooks := map[string]bool{"waitUnreaped": true, "rawKillTree": true, "rawKillLeftovers": true, "handleKill": true, "sigchldIgnored": true, "procStat": true}
 	files, _ := filepath.Glob("*.go")
 	fset := token.NewFileSet()
 	seen := 0
@@ -170,7 +180,11 @@ func TestPGHooksAssignedOnlyByTests(t *testing.T) {
 			return true
 		})
 	}
-	if seen != 3 {
-		t.Fatalf("saw %d hook declarations, want 3", seen)
+	want := 5
+	if runtime.GOOS == "darwin" {
+		want++ // procStat
+	}
+	if seen != want {
+		t.Fatalf("saw %d hook declarations, want %d", seen, want)
 	}
 }

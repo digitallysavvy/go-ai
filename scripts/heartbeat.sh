@@ -116,11 +116,18 @@ use strict; use POSIX ();
 my ($stop, $done, $grace, $dry) = splice(@ARGV, 0, 4);
 my %orig = map { $_ => (defined $SIG{$_} ? $SIG{$_} : "DEFAULT") } qw(TERM INT HUP);
 $SIG{$_} = "IGNORE" for qw(TERM INT HUP);
+# With SIGCHLD ignored (inherited) the kernel would reap the child by itself
+# and its pid could be reused before a signal: only waitpid here may reap it.
+# The command gets the inherited disposition back (kill-audit-2 L-4).
+my $chld = POSIX::SigAction->new;
+POSIX::sigaction(POSIX::SIGCHLD(), undef, $chld);
+POSIX::sigaction(POSIX::SIGCHLD(), POSIX::SigAction->new("DEFAULT"));
 my $own = getpgrp() == $$;
 my $pid = fork;
 defined $pid or die "heartbeat: fork: $!\n";
 if (!$pid) {
   $SIG{$_} = $orig{$_} for keys %orig;
+  POSIX::sigaction(POSIX::SIGCHLD(), $chld);
   open(STDIN, "<", "/dev/null");
   { no warnings; exec { $ARGV[0] } @ARGV; }
   print STDERR "heartbeat: $ARGV[0]: $!\n";

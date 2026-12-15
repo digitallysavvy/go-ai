@@ -9,13 +9,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup/proctest"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -160,27 +159,31 @@ func TestR121harnessL1CancelDuringDrain(t *testing.T) {
 
 // A Wait error that cannot be read stops the process (its group): without the
 // Kill a background child outlives the command.
+//
+// The background child is a proctest waiter that names wd in its argv: the
+// test observes that it is gone and never signals it; a survivor is reported
+// and ends at the release (kill-audit-2 Q4).
 func TestR121harnessL1UnreadableWaitErrorStopsTheProcessGroup(t *testing.T) {
 	var kills atomic.Int32
 	base, wd := newSandbox(t)
-	sb := r121sb{SandboxSession: base, err: &r121waitErr{method: "Is", fire: func() { panic("Is boom") }}, early: true, ready: filepath.Join(wd, "child.pid"), kills: &kills}
-	_, err := r121exec(t, sb, Options{}, context.Background(), "sleep 60 & echo $! > child.pid; wait")
+	proctest.Cleanup(t, wd)
+	sb := r121sb{SandboxSession: base, err: &r121waitErr{method: "Is", fire: func() { panic("Is boom") }}, early: true, ready: filepath.Join(wd, "gc.pid"), kills: &kills}
+	_, err := r121exec(t, sb, Options{}, context.Background(), proctest.Waiter(wd)+" & echo $! > gc.pid; wait")
 	if !errors.Is(err, errWaitErrorUnreadable) {
 		t.Fatalf("err = %v", err)
 	}
 	if kills.Load() == 0 {
 		t.Fatal("the process was not killed")
 	}
-	b, rerr := os.ReadFile(filepath.Join(wd, "child.pid"))
-	if rerr != nil {
-		t.Fatalf("the command did not write its child's pid: %v", rerr)
+	pid := proctest.ReadPIDNow(wd, "gc.pid")
+	if pid <= 0 {
+		t.Fatal("the command did not write its child's pid")
 	}
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
 	deadline := time.Now().Add(10 * time.Second)
-	for syscall.Kill(pid, 0) == nil {
+	for proctest.RunningIn(pid, wd) {
 		if time.Now().After(deadline) {
-			_ = syscall.Kill(pid, syscall.SIGKILL) // the test's own child
-			t.Fatal("the process group was not stopped")
+			t.Errorf("the process group was not stopped: %d still runs (left to the release, not killed)", pid)
+			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

@@ -18,8 +18,12 @@ import (
 
 // Round 116 sweep-lifecycle3, local.Session (stopped + procs). Real /bin/sh
 // children; a child records its own pid in a file of its session directory
-// (`echo $$ > f; exec sleep`: $$ is the sleeper), and only those pids are
-// checked or killed.
+// (`echo $$ > f; exec HOLD`: $$ is the waiter), and only those pids are
+// checked, from the process table. They are never signalled by the test: the
+// waiter ends at the test's release (kill-audit-2 Q4).
+
+// r116sl3Record maps a pid file of r116sl3Spawn to its tree's record.
+var r116sl3Record sync.Map
 
 func r116sl3Pid(t *testing.T, s *Session, name string) int {
 	t.Helper()
@@ -29,6 +33,9 @@ func r116sl3Pid(t *testing.T, s *Session, name string) int {
 		b, err := os.ReadFile(path)
 		if err == nil {
 			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 {
+				if record, ok := r116sl3Record.Load(path); ok {
+					record.(func(int))(pid)
+				}
 				return pid
 			}
 		}
@@ -42,10 +49,9 @@ func r116sl3Pid(t *testing.T, s *Session, name string) int {
 func r116sl3Gone(t *testing.T, pid int, what string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for r116pidAlive(pid) {
+	for r116running(t, pid) {
 		if time.Now().After(deadline) {
-			r116pidKill(pid) // a pid this cell started
-			t.Fatalf("%s: pid %d still alive", what, pid)
+			t.Fatalf("%s: pid %d still alive (left to the release, not killed)", what, pid)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -54,10 +60,20 @@ func r116sl3Gone(t *testing.T, pid int, what string) {
 func r116sl3Spawn(t *testing.T, s *Session, ctx context.Context, i int) (providerutils.SandboxProcess, string) {
 	t.Helper()
 	name := "pid" + strconv.Itoa(i)
-	p, err := s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: "echo $$ > " + name + "; exec sleep 60"})
+	hold, record := r116hold(t)
+	p, err := s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: "echo $$ > " + name + "; exec " + hold})
 	if err != nil {
 		t.Fatal(err)
 	}
+	pidFile := filepath.Join(s.workDir, name)
+	r116sl3Record.Store(pidFile, record)
+	t.Cleanup(func() { // the waiter's pid, for the release check
+		if b, err := os.ReadFile(pidFile); err == nil {
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+				record(pid)
+			}
+		}
+	})
 	go func() { _, _ = io.Copy(io.Discard, p.Stdout()) }()
 	go func() { _, _ = io.Copy(io.Discard, p.Stderr()) }()
 	return p, name
@@ -144,12 +160,13 @@ func TestR116SweepLifecycle3LocalSession(t *testing.T) {
 	t.Run("destroy-racing-spawn", func(t *testing.T) {
 		for i := 0; i < 20; i++ {
 			s := r116lNew(t)
+			hold, _ := r116hold(t)
 			var wg sync.WaitGroup
 			var p providerutils.SandboxProcess
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
-				p, _ = s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: "exec sleep 60"})
+				p, _ = s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: "exec " + hold})
 			}()
 			go func() { defer wg.Done(); _ = s.Destroy(ctx) }()
 			r116lWithin(t, 5*time.Second, "race", wg.Wait)
