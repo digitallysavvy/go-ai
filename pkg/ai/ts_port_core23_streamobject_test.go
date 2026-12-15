@@ -502,3 +502,348 @@ func TestTSPortCore23StreamObjectNoSchema(t *testing.T) {
 		t.Fatalf("responseFormat = %+v", rf)
 	}
 }
+
+func core23StreamText(text string) []provider.StreamChunk {
+	return append(textChunks(text), finishChunk())
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > options.repairText > should be able to repair a JSONParseError
+func TestTSPortCore23StreamObjectRepairJSONParseError(t *testing.T) {
+	var gotErr error
+	var gotText string
+	text := `{ "content": "provider metadata test" `
+	res, err := core23StreamObj(t, core23StreamModel(nil, core23StreamText(text)...), func(o *StreamObjectOptions) {
+		o.RepairText = func(_ context.Context, text string, e error) (*string, error) {
+			gotText, gotErr = text, e
+			s := text + "}"
+			return &s, nil
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := errorsAsJSONParse(gotErr); !ok || gotText != text {
+		t.Fatalf("repair got %q, %v (%T)", gotText, gotErr, gotErr)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "provider metadata test"})
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > options.repairText > should be able to repair a TypeValidationError
+func TestTSPortCore23StreamObjectRepairTypeValidationError(t *testing.T) {
+	var gotErr error
+	text := `{ "content-a": "provider metadata test" }`
+	res, err := core23StreamObj(t, core23StreamModel(nil, core23StreamText(text)...), func(o *StreamObjectOptions) {
+		o.RepairText = func(_ context.Context, _ string, e error) (*string, error) {
+			gotErr = e
+			s := `{ "content": "provider metadata test" }`
+			return &s, nil
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := errorsAsTypeValidation(gotErr); !ok {
+		t.Fatalf("repair error = %v (%T), want TypeValidationError", gotErr, gotErr)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "provider metadata test"})
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > options.repairText > should be able to handle repair that returns null
+func TestTSPortCore23StreamObjectRepairNull(t *testing.T) {
+	_, err := core23StreamObj(t, core23StreamModel(nil, core23StreamText(`{ "content-a": "x" }`)...), func(o *StreamObjectOptions) {
+		o.RepairText = func(context.Context, string, error) (*string, error) { return nil, nil }
+	})
+	var nog *NoObjectGeneratedError
+	if !errors.As(err, &nog) || nog.Error() != "No object generated: response did not match schema." {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > options.repairText > should be able to repair JSON wrapped with markdown code blocks
+func TestTSPortCore23StreamObjectRepairMarkdown(t *testing.T) {
+	res, err := core23StreamObj(t, core23StreamModel(nil, core23StreamText("```json\n{ \"content\": \"test message\" }\n```")...), func(o *StreamObjectOptions) {
+		o.RepairText = func(_ context.Context, text string, _ error) (*string, error) {
+			s := strings.TrimSuffix(strings.TrimPrefix(text, "```json\n"), "\n```")
+			return &s, nil
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "test message"})
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > options.repairText > should throw NoObjectGeneratedError when parsing fails with repairText
+func TestTSPortCore23StreamObjectRepairStillFails(t *testing.T) {
+	_, err := core23StreamObj(t, core23StreamModel(nil, core23StreamText(`{ broken json`)...), func(o *StreamObjectOptions) {
+		o.RepairText = func(_ context.Context, text string, _ error) (*string, error) { s := text + "{"; return &s, nil }
+	})
+	var nog *NoObjectGeneratedError
+	if !errors.As(err, &nog) || nog.Error() != "No object generated: could not parse the response." {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > options.repairText > should support the deprecated experimental_repairText option
+func TestTSPortCore23StreamObjectDeprecatedRepairText(t *testing.T) {
+	res, err := core23StreamObj(t, core23StreamModel(nil, core23StreamText(`{ "content": "repaired"`)...), func(o *StreamObjectOptions) { o.ExperimentalRepairText = repairWith(" }") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "repaired"})
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > options.repairText > should prefer repairText over experimental_repairText
+func TestTSPortCore23StreamObjectPreferRepairText(t *testing.T) {
+	res, err := core23StreamObj(t, core23StreamModel(nil, core23StreamText(`{ "content": "repaired"`)...), func(o *StreamObjectOptions) {
+		o.RepairText = repairWith(" }")
+		o.ExperimentalRepairText = func(context.Context, string, error) (*string, error) {
+			return nil, errors.New("deprecated alias should not be called")
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "repaired"})
+}
+
+func core23WarnChunks(w []types.Warning) []provider.StreamChunk {
+	return append([]provider.StreamChunk{{Type: provider.ChunkTypeStreamStart, Warnings: w}}, core23StreamText(`{ "content": "Hello, world!" }`)...)
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > warnings > should resolve warnings promise with undefined when no warnings are present
+func TestTSPortCore23StreamObjectNoWarnings(t *testing.T) {
+	core23LogWarnings(t)
+	res, err := core23StreamObj(t, core23StreamModel(nil, core23WarnChunks(nil)...), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Warnings) != 0 {
+		t.Fatalf("warnings = %+v, want none", res.Warnings)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > warnings > should resolve warnings promise with warnings when warnings are present
+func TestTSPortCore23StreamObjectResultWarnings(t *testing.T) {
+	core23LogWarnings(t)
+	want := []types.Warning{
+		{Type: "unsupported", Feature: "frequency_penalty", Details: "This model does not support the frequency_penalty setting."},
+		{Type: "other", Message: "Test warning message"},
+	}
+	res, err := core23StreamObj(t, core23StreamModel(nil, core23WarnChunks(want)...), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(res.Warnings, want) {
+		t.Fatalf("warnings = %+v, want %+v", res.Warnings, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > warnings > should call logWarnings with the correct warnings
+func TestTSPortCore23StreamObjectLogWarnings(t *testing.T) {
+	logged := core23LogWarnings(t)
+	want := []types.Warning{{Type: "other", Message: "Setting is not supported"}, {Type: "unsupported", Feature: "temperature", Details: "Temperature parameter not supported"}}
+	if _, err := core23StreamObj(t, core23StreamModel(nil, core23WarnChunks(want)...), nil); err != nil {
+		t.Fatal(err)
+	}
+	calls := logged()
+	if len(calls) != 2 || !reflect.DeepEqual(calls[1].Warnings, want) || calls[1].Provider != "mock-provider" || calls[1].Model != "mock-model-id" {
+		t.Fatalf("logWarnings calls = %+v", calls)
+	}
+}
+
+func core23StreamOrder(t *testing.T, set func(o *StreamObjectOptions, ev func(string)), want []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var events []string
+	ev := func(s string) { mu.Lock(); events = append(events, s); mu.Unlock() }
+	model := core23StreamModel(func(*provider.GenerateOptions) { ev("doStream") }, core23HelloChunks()...)
+	if _, err := core23StreamObj(t, model, func(o *StreamObjectOptions) { set(o, ev) }); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !reflect.DeepEqual(events, want) {
+		t.Fatalf("events = %v, want %v", events, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > callbacks > onStart > should call onStart before the model call
+func TestTSPortCore23StreamObjectOnStartBeforeModel(t *testing.T) {
+	core23StreamOrder(t, func(o *StreamObjectOptions, ev func(string)) {
+		o.OnStart = func(context.Context, ObjectOnStartEvent) { ev("onStart") }
+	}, []string{"onStart", "doStream"})
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > callbacks > onStart > should send correct information with text prompt
+func TestTSPortCore23StreamObjectOnStartInfo(t *testing.T) {
+	var ev ObjectOnStartEvent
+	temp, maxTok := 0.5, 100
+	model := core23StreamModel(nil, core23HelloChunks()...)
+	model.ProviderName, model.ModelName = "test-provider", "test-model"
+	_, err := core23StreamObj(t, model, func(o *StreamObjectOptions) {
+		o.SchemaName, o.SchemaDescription, o.Prompt, o.Temperature, o.MaxTokens = "test-schema", "A test schema", "test-prompt", &temp, &maxTok
+		o.OnStart = func(_ context.Context, e ObjectOnStartEvent) { ev = e }
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.CallID == "" || ev.OperationID != "ai.streamObject" || ev.Provider != "test-provider" || ev.ModelID != "test-model" || ev.Output != ObjectModeObject ||
+		ev.Prompt != "test-prompt" || ev.SchemaName != "test-schema" || ev.SchemaDescription != "A test schema" || ev.MaxRetries != 2 || len(ev.Messages) != 0 ||
+		ev.Temperature == nil || *ev.Temperature != 0.5 || ev.MaxOutputTokens == nil || *ev.MaxOutputTokens != 100 ||
+		ev.TopP != nil || ev.TopK != nil || ev.Seed != nil || ev.ProviderOptions != nil || ev.System != "" {
+		t.Fatalf("start event = %+v", ev)
+	}
+	if !reflect.DeepEqual(core23NormAny(t, ev.Schema), core23NormAny(t, core23WantSchema())) {
+		t.Fatalf("schema = %v", ev.Schema)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > callbacks > onStepStart > should call onStepStart before the model call
+func TestTSPortCore23StreamObjectOnStepStartBeforeModel(t *testing.T) {
+	core23StreamOrder(t, func(o *StreamObjectOptions, ev func(string)) {
+		o.OnStepStart = func(context.Context, ObjectOnStepStartEvent) { ev("onStepStart") }
+	}, []string{"onStepStart", "doStream"})
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > callbacks > onStepStart > should provide stepNumber 0 and model info
+func TestTSPortCore23StreamObjectOnStepStartInfo(t *testing.T) {
+	var ev ObjectOnStepStartEvent
+	model := core23StreamModel(nil, core23HelloChunks()...)
+	model.ProviderName, model.ModelName = "test-provider", "test-model"
+	if _, err := core23StreamObj(t, model, func(o *StreamObjectOptions) {
+		o.OnStepStart = func(_ context.Context, e ObjectOnStepStartEvent) { ev = e }
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ev.StepNumber != 0 || ev.Provider != "test-provider" || ev.ModelID != "test-model" || ev.CallID == "" || ev.PromptMessages == nil {
+		t.Fatalf("step start event = %+v", ev)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > callbacks > onStepFinish > should call onStepFinish after streaming completes
+func TestTSPortCore23StreamObjectOnStepFinishAfterStream(t *testing.T) {
+	core23StreamOrder(t, func(o *StreamObjectOptions, ev func(string)) {
+		o.OnStepFinish = func(context.Context, ObjectOnStepFinishEvent) { ev("onStepFinish") }
+	}, []string{"doStream", "onStepFinish"})
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > callbacks > onStepFinish > should provide the raw objectText and usage
+func TestTSPortCore23StreamObjectOnStepFinishRawText(t *testing.T) {
+	var ev ObjectOnStepFinishEvent
+	model := core23StreamModel(nil, core23HelloChunks()...)
+	model.ProviderName, model.ModelName = "test-provider", "test-model"
+	if _, err := core23StreamObj(t, model, func(o *StreamObjectOptions) {
+		o.OnStepFinish = func(_ context.Context, e ObjectOnStepFinishEvent) { ev = e }
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ev.StepNumber != 0 || ev.Provider != "test-provider" || ev.ModelID != "test-model" || ev.ObjectText != `{ "content": "Hello, world!" }` ||
+		ev.FinishReason != types.FinishReasonStop || !reflect.DeepEqual(ev.Usage, *usage(3, 10)) || ev.CallID == "" {
+		t.Fatalf("step finish event = %+v", ev)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > callbacks > callback ordering > should fire callbacks in order: onStart -> onStepStart -> doStream -> onStepFinish -> onFinish
+func TestTSPortCore23StreamObjectCallbackOrdering(t *testing.T) {
+	core23StreamOrder(t, func(o *StreamObjectOptions, ev func(string)) {
+		o.OnStart = func(context.Context, ObjectOnStartEvent) { ev("onStart") }
+		o.OnStepStart = func(context.Context, ObjectOnStepStartEvent) { ev("onStepStart") }
+		o.OnStepFinish = func(context.Context, ObjectOnStepFinishEvent) { ev("onStepFinish") }
+		o.OnFinishEvent = func(context.Context, ObjectOnFinishEvent) { ev("onFinish") }
+	}, []string{"onStart", "onStepStart", "doStream", "onStepFinish", "onFinish"})
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > callbacks > callback ordering > should correlate all events with the same callId
+func TestTSPortCore23StreamObjectCallbackCallID(t *testing.T) {
+	var mu sync.Mutex
+	set := map[string]bool{}
+	n := 0
+	add := func(id string) { mu.Lock(); set[id] = true; n++; mu.Unlock() }
+	if _, err := core23StreamObj(t, core23StreamModel(nil, core23HelloChunks()...), func(o *StreamObjectOptions) {
+		o.OnStart = func(_ context.Context, e ObjectOnStartEvent) { add(e.CallID) }
+		o.OnStepStart = func(_ context.Context, e ObjectOnStepStartEvent) { add(e.CallID) }
+		o.OnStepFinish = func(_ context.Context, e ObjectOnStepFinishEvent) { add(e.CallID) }
+		o.OnFinishEvent = func(_ context.Context, e ObjectOnFinishEvent) { add(e.CallID) }
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if n != 4 || len(set) != 1 {
+		t.Fatalf("callIds = %v over %d events", set, n)
+	}
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > callbacks > error handling in callbacks > should not break the stream when a callback throws
+func TestTSPortCore23StreamObjectCallbackThrows(t *testing.T) {
+	res, err := core23StreamObj(t, core23StreamModel(nil, core23HelloChunks()...), func(o *StreamObjectOptions) {
+		o.OnStart = func(context.Context, ObjectOnStartEvent) { panic("onStart error") }
+		o.OnStepStart = func(context.Context, ObjectOnStepStartEvent) { panic("onStepStart error") }
+		o.OnStepFinish = func(context.Context, ObjectOnStepFinishEvent) { panic("onStepFinish error") }
+		o.OnFinishEvent = func(context.Context, ObjectOnFinishEvent) { panic("onFinish error") }
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
+}
+
+type core23CloseSpy struct {
+	provider.TextStream
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (s *core23CloseSpy) Close() error {
+	s.once.Do(func() { close(s.closed) })
+	return s.TextStream.Close()
+}
+
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "object" > error handling > should not emit background errors when cancelled before the provider stream is registered
+func TestTSPortCore23StreamObjectCancelBeforeProviderStream(t *testing.T) {
+	gate := make(chan struct{})
+	entered := make(chan struct{})
+	spy := &core23CloseSpy{TextStream: testutil.NewMockTextStream(nil), closed: make(chan struct{})}
+	var mu sync.Mutex
+	var onErrors []error
+	model := &testutil.MockLanguageModel{
+		ProviderName: "mock-provider", ModelName: "mock-model-id", StructuredSupport: true,
+		DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
+			close(entered)
+			select {
+			case <-gate:
+			case <-time.After(10 * time.Second):
+			}
+			return spy, nil
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := StreamObject(ctx, StreamObjectOptions{Model: model, Schema: core23ContentSchema(), Prompt: "prompt",
+			OnError: func(_ context.Context, e error) { mu.Lock(); onErrors = append(onErrors, e); mu.Unlock() }})
+		done <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("doStream never called")
+	}
+	cancel()
+	close(gate)
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("cancelled StreamObject returned no error")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("StreamObject did not return after cancellation")
+	}
+	// The provider stream that appears after the cancel must be closed, not leaked.
+	select {
+	case <-spy.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("provider stream created after cancellation was never closed")
+	}
+}
