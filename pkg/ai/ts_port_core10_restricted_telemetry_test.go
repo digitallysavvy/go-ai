@@ -128,3 +128,47 @@ func TestTSPortCore10_RTD_StepErrorContextsFilteredAndErrorKept(t *testing.T) {
 	}
 	rtdUnmutated(t, rc, tc)
 }
+
+// StreamText builds the same step start and step error events: previous steps
+// (restricted) on the second step start, and on a failing second step the
+// step's contexts and previous steps.
+func TestTSPortCore10_RTD_StreamStepStartAndErrorCarryRestrictedSteps(t *testing.T) {
+	boom := errors.New("step failure")
+	rec := &rtd10Recorder{}
+	rc, tc := rtdRuntime(), rtdTools()
+	calls := 0
+	model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
+		calls++
+		if calls == 1 {
+			return r59ToolCallStream(), nil
+		}
+		return nil, boom
+	}}
+	tool := types.Tool{Name: "t", Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return "r", nil
+	}}
+	res, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "hi", Tools: []types.Tool{tool}, StopWhen: []StopCondition{IsStepCount(3)},
+		RuntimeContext: rc, ToolsContext: tc,
+		Telemetry: &telemetry.Options{IncludeRuntimeContext: rtdIncludeRuntime, IncludeToolsContext: rtdIncludeTools, Integrations: []telemetry.TelemetryIntegration{rec}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = r58FullStreamParts(t, res)
+	want := map[string]interface{}{"requestId": "request-123"}
+	if len(rec.stepStarts) != 2 || len(rec.stepStarts[0].Steps) != 0 || len(rec.stepStarts[1].Steps) != 1 {
+		t.Fatalf("step starts = %d", len(rec.stepStarts))
+	}
+	rtdMapEqual(t, "previous step runtime context", rec.stepStarts[1].Steps[0].RuntimeContext, want)
+	rtdMapEqual(t, "previous step tools context", rec.stepStarts[1].Steps[0].ToolsContext, rtdFilteredTools)
+	if len(rec.stepErrs) != 1 {
+		t.Fatalf("step errors = %d", len(rec.stepErrs))
+	}
+	e := rec.stepErrs[0]
+	rtdMapEqual(t, "step error runtime context", e.RuntimeContext, want)
+	rtdMapEqual(t, "step error tools context", e.ToolsContext, rtdFilteredTools)
+	if len(e.Steps) != 1 || !errors.Is(e.Error, boom) {
+		t.Fatalf("step error event = %+v", e)
+	}
+	rtdMapEqual(t, "step error previous step runtime context", e.Steps[0].RuntimeContext, want)
+	rtdUnmutated(t, rc, tc)
+}

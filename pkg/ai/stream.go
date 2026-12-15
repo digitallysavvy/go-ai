@@ -1771,9 +1771,9 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 			// TS notifyStepError(wrapGatewayError(error)) feeds both onStepError
 			// and telemetry onStepError; telemetry onError gets the original.
 			// TS notify runs [onStepError, telemetry onStepError] in order.
-			if r.openStep != nil {
+			if failedStep := r.openStep; failedStep != nil {
 				r.notifyStepError(ctx, opts.OnStepError, wrapGatewayError(err))
-				telemetry.FireOnStepError(modelCallCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: wrapGatewayError(err)})
+				telemetry.FireOnStepError(modelCallCtx, stepErrorTelemetryEvent(telemetrySettings, callID, failedStep, r.cbSensitiveRuntimeCtx, wrapGatewayError(err)))
 			}
 			r.fireRootError(telemetryCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: err})
 		}
@@ -2867,6 +2867,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				StepTools:      nextTools,
 				RuntimeContext: telemetryRuntimeContextWithSensitivity(r.telemetrySettings, r.cbRuntimeCtx, r.cbSensitiveRuntimeCtx),
 				ToolsContext:   telemetryToolsContext(r.telemetrySettings, r.cbToolsCtx),
+				Steps:          telemetry.RestrictStepContexts(allSteps, r.telemetrySettings, r.cbSensitiveRuntimeCtx),
 			}))
 		}
 		r.stepReopenTelemetryStepCtx = nextTelemetryStepCtx
@@ -5052,6 +5053,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		if r.openStep == nil {
 			return
 		}
+		failedStep := r.openStep
 		r.notifyStepError(ctx, opts.OnStepError, stepErr)
 		stepCtx := stepErrorTelemetryCtx
 		if stepCtx == nil {
@@ -5060,7 +5062,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		if stepCtx == nil {
 			stepCtx = r.telemetryCtx
 		}
-		telemetry.FireOnStepError(stepCtx, telemetry.TelemetryErrorEvent{Settings: r.telemetrySettings, CallID: r.cbCallID, Error: stepErr})
+		telemetry.FireOnStepError(stepCtx, stepErrorTelemetryEvent(r.telemetrySettings, r.cbCallID, failedStep, r.cbSensitiveRuntimeCtx, stepErr))
 	}
 
 	// A later step that failed to prepare or open ended the stream with its

@@ -1086,7 +1086,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				// TS notifies telemetry onStepError with it too, for every
 				// failure of a started step, before telemetry onError.
 				if openStepTelemetryCtx != nil {
-					telemetry.FireOnStepError(openStepTelemetryCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: wrapGatewayError(err)})
+					telemetry.FireOnStepError(openStepTelemetryCtx, stepErrorTelemetryEvent(telemetrySettings, callID, &step, opts.SensitiveRuntimeContext, wrapGatewayError(err)))
 					openStepTelemetryCtx = nil
 				}
 			}
@@ -1610,6 +1610,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				StepTools:      stepTools,
 				RuntimeContext: telemetryRuntimeContextWithSensitivity(telemetrySettings, runtimeContext, opts.SensitiveRuntimeContext),
 				ToolsContext:   telemetryToolsContext(telemetrySettings, toolsContext),
+				Steps:          telemetry.RestrictStepContexts(result.Steps, telemetrySettings, opts.SensitiveRuntimeContext),
 			})
 		}
 		stepStartNotified = true

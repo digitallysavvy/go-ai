@@ -212,6 +212,12 @@ type TelemetryStepStartEvent struct {
 	ToolChoice     types.ToolChoice
 	RuntimeContext map[string]interface{}
 	ToolsContext   map[string]interface{}
+	// Steps are the results of the previous steps, empty for the first step
+	// (TS GenerateTextStepStartEvent.steps). Their runtime and tools
+	// contexts hold only the keys the call's Options include
+	// (RestrictStepContexts; TS restrictStepResult), whatever the
+	// recording flags.
+	Steps []types.StepResult
 	// PromptMessages carries the exact prompt sent to the provider for this
 	// step, emitted as ai.prompt.messages (input-gated, JSON-encoded) by
 	// LegacyOpenTelemetry.OnStepStart, mirroring TS's onStepStart
@@ -756,6 +762,13 @@ type TelemetryFinishEvent struct {
 type TelemetryErrorEvent struct {
 	Settings *Settings
 	Error    error
+	// RuntimeContext, ToolsContext and Steps are set on step errors only
+	// (OnStepError): TS GenerateTextStepErrorEvent is the step start event
+	// plus the error. They hold only what the call's Options include, as on
+	// TelemetryStepStartEvent. Root errors leave them nil.
+	RuntimeContext map[string]interface{}
+	ToolsContext   map[string]interface{}
+	Steps          []types.StepResult
 	// CallID, when set, lets an integration defensively close a nested span
 	// it opened for this call (e.g. the "ai.decide.doDecide" span from
 	// OnDecisionModelCallStart) that would otherwise leak because the

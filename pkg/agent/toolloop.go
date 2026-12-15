@@ -978,7 +978,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		}
 
 		// Open the step telemetry span; tools and the model call run under it.
-		stepTel := a.startStepTelemetry(ctx, lt, stepIndex, callConfig)
+		stepTel := a.startStepTelemetry(ctx, lt, stepIndex, callConfig, result.Steps)
 		// The per-step timeout (a PrepareCall override included) spans the
 		// model call and the step's tool execution, as TS generateText's
 		// step timeout aborts mergedAbortSignal, which executeTools uses.
