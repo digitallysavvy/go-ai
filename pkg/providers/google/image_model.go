@@ -67,7 +67,9 @@ type ImageModelSettings struct {
 // means defaults.
 func NewImageModelWithSettings(prov *Provider, modelID string, settings *ImageModelSettings) *ImageModel {
 	m := NewImageModel(prov, modelID)
-	_ = settings
+	if settings != nil {
+		m.settings = *settings
+	}
 	return m
 }
 
@@ -98,10 +100,14 @@ func (m *ImageModel) ModelID() string {
 }
 
 // MaxImagesPerCall returns the maximum number of images generated per
-// DoGenerate call. Gemini image models generate exactly one image per call
+// DoGenerate call: the ImageModelSettings override when set (TS
+// settings.maxImagesPerCall), else 1. Gemini image models generate exactly one image per call
 // (TS google-image-model.ts has no N/count concept at all); the core
 // GenerateImage helper splits a larger request into multiple calls.
 func (m *ImageModel) MaxImagesPerCall() int {
+	if m.settings.MaxImagesPerCall != nil {
+		return *m.settings.MaxImagesPerCall
+	}
 	return 1
 }
 
