@@ -443,11 +443,7 @@ func normalizeOrphanedAnthropicCallers(out []map[string]interface{}, lastUserMes
 	}
 
 	warnedToolCallIDs := map[string]bool{}
-	limit := lastUserMessageIndex
-	if limit > len(out) {
-		limit = len(out)
-	}
-	for i := 0; i < limit; i++ {
+	for i := 0; i < lastUserMessageIndex; i++ {
 		m := out[i]
 		if m["role"] != "assistant" {
 			continue
@@ -1967,9 +1963,6 @@ func (c *anthropicConverter) convertAssistantText(content *[]map[string]interfac
 	}
 
 	if textMetadata["type"] == "compaction" {
-		if p.Text == "" {
-			return
-		}
 		signature, hasSignature := textMetadata["signature"].(string)
 		if hasSignature {
 			c.addBeta(AnthropicBetaCompact)
@@ -2974,12 +2967,6 @@ func interfaceSlice(value interface{}) []interface{} {
 	switch v := value.(type) {
 	case []interface{}:
 		return v
-	case []map[string]interface{}:
-		out := make([]interface{}, len(v))
-		for i := range v {
-			out[i] = v[i]
-		}
-		return out
 	default:
 		return nil
 	}
