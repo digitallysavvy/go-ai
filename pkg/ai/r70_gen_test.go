@@ -409,19 +409,17 @@ func r70CheckToolCall(t *testing.T, label string, got types.ToolCall, id, value 
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should be called with correct tool name, id, and input
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should be called once per tool call in a multi-tool step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should pass context
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should not fire for tools without execute
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should be called before tool execution
 // options.onToolExecutionStart > should be called with correct tool name, id,
 // and input; should be called once per tool call in a multi-tool step; should
 // pass context; should not fire for tools without execute; should be called
 // before tool execution.
 func TestR70Gen_OnToolExecutionStart_Payload(t *testing.T) {
-	t.Run("single", func(t *testing.T) {
-		var events []OnToolCallStartEvent
-		var order []string
+	// The single-call TS cases (correct tool name/id/input, called before
+	// tool execution) share one run: both facts are recorded from it and each
+	// subtest asserts its own.
+	var events []OnToolCallStartEvent
+	var order []string
+	{
 		var mu sync.Mutex
 		tool := r70Tool1()
 		exec := tool.Execute
@@ -444,6 +442,9 @@ func TestR70Gen_OnToolExecutionStart_Payload(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should be called with correct tool name, id, and input
+	t.Run("should be called with correct tool name, id, and input", func(t *testing.T) {
 		if len(events) != 1 {
 			t.Fatalf("%d events", len(events))
 		}
@@ -456,11 +457,15 @@ func TestR70Gen_OnToolExecutionStart_Payload(t *testing.T) {
 		if e.ToolContext != nil {
 			t.Errorf("ToolContext = %#v, want nil", e.ToolContext)
 		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should be called before tool execution
+	t.Run("should be called before tool execution", func(t *testing.T) {
 		if !reflect.DeepEqual(order, []string{"onToolExecutionStart", "execute"}) {
 			t.Errorf("order = %v", order)
 		}
 	})
-	t.Run("multi-tool step", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should be called once per tool call in a multi-tool step
+	t.Run("should be called once per tool call in a multi-tool step", func(t *testing.T) {
 		var mu sync.Mutex
 		var events []OnToolCallStartEvent
 		_, err := GenerateText(context.Background(), r70Settings(GenerateTextOptions{
@@ -492,7 +497,8 @@ func TestR70Gen_OnToolExecutionStart_Payload(t *testing.T) {
 			}
 		}
 	})
-	t.Run("context", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should pass context
+	t.Run("should pass context", func(t *testing.T) {
 		tool := r70Tool1()
 		tool.ContextSchema = schema.NewSimpleJSONSchema(map[string]interface{}{
 			"type": "object", "properties": map[string]interface{}{"context": map[string]interface{}{"type": "string"}}, "required": []string{"context"},
@@ -511,7 +517,8 @@ func TestR70Gen_OnToolExecutionStart_Payload(t *testing.T) {
 		}
 		r70CheckToolCall(t, "start", events[0].ToolCall, "call-1", "test")
 	})
-	t.Run("no execute", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart > should not fire for tools without execute
+	t.Run("should not fire for tools without execute", func(t *testing.T) {
 		tool := r70Tool1()
 		tool.Execute = nil
 		var starts, ends int
@@ -548,11 +555,6 @@ func r70CheckToolOutput(t *testing.T, label string, got types.ToolResult, id, va
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should be called with correct data on success
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should be called with error data when tool execution fails
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should have a positive toolExecutionMs
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should pass context on success
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should pass context on error
 // options.onToolExecutionEnd > should be called with correct data on success;
 // with error data when tool execution fails; should pass context on success /
 // on error; should have a positive toolExecutionMs.
@@ -562,6 +564,7 @@ func TestR70Gen_OnToolExecutionEnd_Payload(t *testing.T) {
 	})
 	cases := []struct {
 		name     string
+		prompt   string
 		value    string
 		fail     bool
 		withCtx  bool
@@ -569,10 +572,16 @@ func TestR70Gen_OnToolExecutionEnd_Payload(t *testing.T) {
 		wantErr  string
 		wantTCtx interface{}
 	}{
-		{name: "success", value: "test-arg", wantOut: "test-arg-result"},
-		{name: "error", value: "test", fail: true, wantErr: "tool execution failed"},
-		{name: "context on success", value: "test", withCtx: true, wantOut: "test-result", wantTCtx: map[string]interface{}{"context": "test"}},
-		{name: "context on error", value: "test", fail: true, withCtx: true, wantErr: "tool execution failed", wantTCtx: map[string]interface{}{"context": "test"}},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should be called with correct data on success
+		{name: "should be called with correct data on success", value: "test-arg", wantOut: "test-arg-result"},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should be called with error data when tool execution fails
+		{name: "should be called with error data when tool execution fails", value: "test", fail: true, wantErr: "tool execution failed"},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should have a positive toolExecutionMs
+		{name: "should have a positive toolExecutionMs", prompt: "test-input", value: "test", wantOut: "test-result"},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should pass context on success
+		{name: "should pass context on success", value: "test", withCtx: true, wantOut: "test-result", wantTCtx: map[string]interface{}{"context": "test"}},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should pass context on error
+		{name: "should pass context on error", value: "test", fail: true, withCtx: true, wantErr: "tool execution failed", wantTCtx: map[string]interface{}{"context": "test"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -583,7 +592,7 @@ func TestR70Gen_OnToolExecutionEnd_Payload(t *testing.T) {
 				}
 			}
 			opts := GenerateTextOptions{
-				Model: r70Model(r70ToolCalls(r70Call("call-1", tc.value))),
+				Model: r70Model(r70ToolCalls(r70Call("call-1", tc.value))), Prompt: tc.prompt,
 			}
 			if tc.withCtx {
 				tool.ContextSchema = ctxSchema
@@ -602,7 +611,11 @@ func TestR70Gen_OnToolExecutionEnd_Payload(t *testing.T) {
 			if e.CallID != "test-telemetry-call-id" {
 				t.Errorf("CallID = %q", e.CallID)
 			}
-			r70MessageTexts(t, "Messages", e.Messages, []types.Message{r70UserMessage("prompt")})
+			wantPrompt := "prompt"
+			if tc.prompt != "" {
+				wantPrompt = tc.prompt
+			}
+			r70MessageTexts(t, "Messages", e.Messages, []types.Message{r70UserMessage(wantPrompt)})
 			r70CheckToolCall(t, "end", e.ToolCall, "call-1", tc.value)
 			if !reflect.DeepEqual(e.ToolContext, tc.wantTCtx) {
 				t.Errorf("ToolContext = %#v, want %#v", e.ToolContext, tc.wantTCtx)
