@@ -1289,6 +1289,18 @@ func (p *Provider) requestAuthMethod(ctx context.Context) string {
 			return ""
 		}
 	}
+	// A caller-set ai-gateway-auth-method header is spread after the resolved
+	// one (see roundTrip) and TS parseAuthMethod reads it from those headers:
+	// "api-key" and "oidc" are taken as they are, any other value (case and
+	// whitespace matter) is no method. An empty value counts as unset.
+	for k, v := range p.headers {
+		if strings.EqualFold(k, "ai-gateway-auth-method") && v != "" {
+			if v == "api-key" || v == "oidc" {
+				return v
+			}
+			return ""
+		}
+	}
 	if p.config.APIKeyFunc != nil {
 		return "api-key"
 	}
