@@ -27,3 +27,6 @@ dd97572fa03c	toMatchSnapshot []	toMatchSnapshot: received [{"content":[{"input":
 44d2fb1b3ddd	toBe ["Error"]	toBe: received "Error: "; expected ["Error"]	a958c7b35
 d94b166b0619	toBe ["CustomError"]	toBe: received "CustomError: "; expected ["CustomError"]	a958c7b35
 f9bf68565e25	toBe ["TypeError"]	toBe: received "TypeError: "; expected ["TypeError"]	a958c7b35
+003d11b31d1d	toEqual [{"bindings":[{"headerName":"Region","path":["region"],"valueType":"string"},{"headerName":"Dry-Run","path":["options","dryRun"],"valueType":"boolean"}],"success":true}]	toEqual: received {"bindings":[{"headerName":"Dry-Run","path":["options","dryRun"],"valueType":"boolean"},{"headerName":"Region","path":["region"],"valueType":"string"}],"success":true}; expected [{"bindings":[{"headerName":"Region","path":["region"],"valueType":"string"},{"headerName":"Dry-Run","path":["options","dryRun"],"valueType":"boolean"}],"success":true}]	d2adce191
+7d61cf526f49	toEqual [{"type":"not-applicable"}]	toEqual: received {"reason":"policy returned no result","type":"denied"}; expected [{"type":"not-applicable"}]	d2adce191
+c7559757fbaf	toEqual [{"type":"not-applicable"}]	toEqual: received {"reason":"policy returned no result","type":"denied"}; expected [{"type":"not-applicable"}]	d2adce191
