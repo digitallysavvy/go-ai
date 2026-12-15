@@ -149,15 +149,9 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 				if schema.IsNone(dataSchema) {
 					return fail(uiValidationError(dataPart.Data, fmt.Errorf("No data schema found for data part %s", dataName), field, dataName, dataPart.ID)) //nolint:staticcheck // matches TS SDK's exact error text
 				}
-				// Apply defaults before validating (see the metadata
-				// handling above for why): a missing field with a default
-				// must not fail validation.
-				defaultedData, err := schema.ApplyDefaultsErr(dataPart.Data, dataSchema)
-				if err == nil {
-					err = dataSchema.Validator().Validate(defaultedData)
-				}
+				defaultedData, err := validateUIDataValue(dataSchema, dataPart.Data, field, dataName, dataPart.ID)
 				if err != nil {
-					return fail(uiValidationError(dataPart.Data, err, field, dataName, dataPart.ID))
+					return fail(err)
 				}
 				dataPart.Data = defaultedData
 			}
@@ -316,6 +310,24 @@ func applyDefaultsForValidator(value interface{}, validator schema.Validator) (i
 		return value, nil
 	}
 	return schema.ApplyDefaultsErr(value, schema.NewSimpleJSONSchema(validator.JSONSchema()))
+}
+
+// validateUIDataValue validates one data part value against its schema and
+// returns the value with schema defaults applied. It is the one validation
+// routine for data parts: ValidateUIMessages (DataSchemas) and the UI message
+// stream reader (ReadUIMessagesOptions.DataSchemas) both call it. Defaults are
+// applied before validating, so a missing field with a default does not fail
+// validation (see the metadata handling in SafeValidateUIMessages). The error
+// is a type validation error carrying field, entity name and entity id.
+func validateUIDataValue(dataSchema schema.Schema, data interface{}, field, entityName, entityID string) (interface{}, error) {
+	defaulted, err := schema.ApplyDefaultsErr(data, dataSchema)
+	if err == nil {
+		err = dataSchema.Validator().Validate(defaulted)
+	}
+	if err != nil {
+		return nil, uiValidationError(data, err, field, entityName, entityID)
+	}
+	return defaulted, nil
 }
 
 func uiValidationError(value interface{}, cause error, field, entityName, entityID string) error {

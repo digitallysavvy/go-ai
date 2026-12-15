@@ -31,6 +31,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
 // UIMessageChunk is a lightweight JSON-compatible chunk shape.
@@ -1797,6 +1798,11 @@ type uiMessageCallbackState struct {
 	// from an unrelated assistant turn. Mirrors TS processUIMessageStream's
 	// resetStateOnMessageIdChange.
 	resetOnMessageIDChange bool
+
+	// dataSchemas validate data chunks by name (without the `data-` prefix)
+	// before they are applied (TS dataPartSchemas). Only the UI message reader
+	// sets it.
+	dataSchemas map[string]schema.Schema
 }
 
 type uiPartialToolCall struct {
@@ -2182,6 +2188,12 @@ func (s *uiMessageCallbackState) apply(chunk UIMessageChunk, onError func(error)
 		}
 	default:
 		if strings.HasPrefix(chunkType, "data-") {
+			if err := s.validateDataChunk(chunk); err != nil {
+				if onError != nil {
+					_ = onError(err)
+				}
+				return
+			}
 			if transient, _ := chunk["transient"].(bool); transient {
 				return
 			}
@@ -2326,6 +2338,34 @@ func (s *uiMessageCallbackState) appendPart(part UIMessageChunk) {
 	}
 	parts, _ := s.message["parts"].([]interface{})
 	s.message["parts"] = append(parts, part)
+}
+
+// validateDataChunk validates a data chunk against its schema, when one is
+// registered for its name. The field index is that of the existing part with
+// the same type and id, else the number of parts (TS processUIMessageStream).
+func (s *uiMessageCallbackState) validateDataChunk(chunk UIMessageChunk) error {
+	if len(s.dataSchemas) == 0 {
+		return nil
+	}
+	chunkType := stringValue(chunk["type"])
+	dataSchema := s.dataSchemas[strings.TrimPrefix(chunkType, "data-")]
+	if schema.IsNone(dataSchema) {
+		return nil
+	}
+	id, hasID := chunk["id"].(string)
+	parts := uiParts(s.message)
+	index := len(parts)
+	if hasID {
+		for i, raw := range parts {
+			part := asUIPartChunk(raw)
+			if part != nil && part["type"] == chunkType && part["id"] == id {
+				index = i
+				break
+			}
+		}
+	}
+	_, err := validateUIDataValue(dataSchema, chunk["data"], fmt.Sprintf("message.parts[%d].data", index), chunkType, id)
+	return err
 }
 
 func (s *uiMessageCallbackState) upsertDataPart(chunk UIMessageChunk) {

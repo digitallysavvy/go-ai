@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
 // ReadUIMessagesOptions configures ReadUIMessages.
@@ -21,6 +22,18 @@ type ReadUIMessagesOptions struct {
 	// TerminateOnError stops reading and reports the first error on the
 	// error channel.
 	TerminateOnError bool
+	// DataSchemas validate each data chunk (`data-<name>`, including transient
+	// ones) as it is read, by name without the `data-` prefix. A chunk whose
+	// name has no schema is not validated (unlike ValidateUIMessagesOptions,
+	// where a missing schema is an error). A failing chunk is reported like any
+	// other processing error: to OnError, on the error channel when
+	// TerminateOnError is set, and it ends the stream; the part is not added.
+	// The error is a type validation error for `message.parts[i].data`
+	// naming the chunk type and id. The same schema type and validation
+	// routine as ValidateUIMessagesOptions.DataSchemas. Mirrors TS
+	// processUIMessageStream's dataPartSchemas; the chunk data is kept as
+	// received (schema defaults are not applied to the stream, as in TS).
+	DataSchemas map[string]schema.Schema
 }
 
 // ReadUIMessages transforms a stream of UI message chunks into a stream of
@@ -64,6 +77,7 @@ func ReadUIMessages(ctx context.Context, opts ReadUIMessagesOptions) (<-chan UIM
 			// A start chunk with a different message ID begins a separate
 			// response: discard the seeded message instead of adopting it (TS #22194).
 			state.resetOnMessageIDChange = true
+			state.dataSchemas = opts.DataSchemas
 
 			for {
 				// A cancelled ctx wins over a ready chunk (non-blocking check
