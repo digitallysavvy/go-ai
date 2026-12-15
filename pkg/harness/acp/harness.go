@@ -416,13 +416,19 @@ func (h *acpHarness) DoStart(ctx context.Context, opts harness.StartOptions) (ha
 	}
 
 	compat := resolveProviderAuthenticationCompatibility(settings.Auth, settings.ProviderAuthentication, authenticationEnvironment)
-	agentIdentity := createAgentIdentity(agentIdentityInput{
+	agentIdentity, err := createAgentIdentity(agentIdentityInput{
 		HarnessID: settings.HarnessID, Implementation: h.impl, ClientApp: h.clientApp,
 		ClientCapabilities: settings.ClientCapabilities, ModelMapping: settings.ModelMapping,
 		ProviderAuthentication: compat, PermissionModeMapping: h.settings.PermissionModeMapping,
 		NonTextContentTypes: settings.NonTextContentTypes,
 	})
-	authProfile := createAuthenticationProfileIdentity(settings.Authentication, compat)
+	if err != nil {
+		return nil, err
+	}
+	authProfile, err := createAuthenticationProfileIdentity(settings.Authentication, compat)
+	if err != nil {
+		return nil, err
+	}
 	resolvedProviderAuth, err := resolveProviderAuthentication(settings.Auth, settings.ProviderAuthentication, h.clientApp, authenticationEnvironment, compat)
 	if err != nil {
 		return nil, err

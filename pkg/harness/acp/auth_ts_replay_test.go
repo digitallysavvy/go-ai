@@ -159,7 +159,7 @@ func TestTSReplay_AuthenticationProfileIdentity(t *testing.T) {
 	env := map[string]any{"PROVIDER_API_KEY": map[string]any{"$source": "gateway-api-key"}, "AUTHENTICATED_HEADER": "authenticated-header-secret"}
 	pa := &ProviderAuthentication{GatewayEnv: env}
 	c := resolveProviderAuthenticationCompatibility(harness.Authentication{Mode: harness.AuthModeAIGateway}, pa, map[string]string{"VERCEL_OIDC_TOKEN": "resolved-oidc-secret"})
-	id := createAuthenticationProfileIdentity(&Authentication{MethodID: "api-key", Meta: map[string]any{"token": "acp-authentication-secret"},
+	id := mustCreateAuthenticationProfileIdentity(&Authentication{MethodID: "api-key", Meta: map[string]any{"token": "acp-authentication-secret"},
 		ClientCapabilities: map[string]any{"headers": map[string]any{"Authorization": "client-capability-secret"}}}, c)
 	b, _ := json.Marshal(id)
 	s := string(b)
@@ -173,8 +173,8 @@ func TestTSReplay_AuthenticationProfileIdentity(t *testing.T) {
 	}
 	// The digest is stable across secret rotation at the same source.
 	pa2 := &ProviderAuthentication{GatewayEnv: tsGatewayEnv}
-	a := createAuthenticationProfileIdentity(&Authentication{MethodID: "api-key"}, resolveProviderAuthenticationCompatibility(harness.Authentication{}, pa2, map[string]string{"AI_GATEWAY_API_KEY": "first-secret"}))
-	b2 := createAuthenticationProfileIdentity(&Authentication{MethodID: "api-key"}, resolveProviderAuthenticationCompatibility(harness.Authentication{}, pa2, map[string]string{"AI_GATEWAY_API_KEY": "rotated-secret"}))
+	a := mustCreateAuthenticationProfileIdentity(&Authentication{MethodID: "api-key"}, resolveProviderAuthenticationCompatibility(harness.Authentication{}, pa2, map[string]string{"AI_GATEWAY_API_KEY": "first-secret"}))
+	b2 := mustCreateAuthenticationProfileIdentity(&Authentication{MethodID: "api-key"}, resolveProviderAuthenticationCompatibility(harness.Authentication{}, pa2, map[string]string{"AI_GATEWAY_API_KEY": "rotated-secret"}))
 	if !reflect.DeepEqual(a, b2) {
 		t.Fatalf("digest changed across rotation: %+v vs %+v", a, b2)
 	}

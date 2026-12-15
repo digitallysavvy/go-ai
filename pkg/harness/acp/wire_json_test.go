@@ -66,7 +66,7 @@ func TestWireJSON_LegacyEncodingStillDecodes(t *testing.T) {
 // The bridge schema declares `builtinTools`/`tools`/`prompt` as arrays with a
 // default only for undefined, so an empty list must encode as [] never null.
 func TestWireJSON_EmptyListsEncodeAsArrays(t *testing.T) {
-	cfg := createTurnStartConfig(createTurnStartConfigInput{
+	cfg := mustCreateTurnStartConfig(createTurnStartConfigInput{
 		Prompt: []TextContentBlock{}, Tools: []harness.ToolSpec{}, BuiltinTools: []BuiltinToolMapping{},
 		PermissionMode: harness.PermissionModeAllowAll, ModelMapping: ModelMapping{Type: ModelMappingSessionModel, Path: "model"},
 	})

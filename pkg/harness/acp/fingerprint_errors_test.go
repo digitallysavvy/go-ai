@@ -67,3 +67,26 @@ func TestFingerprintUnencodableValuesReturnErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestStableStringifyUnencodableValuesReturnErrors(t *testing.T) {
+	for name, v := range unencodableSchemas() {
+		t.Run(name, func(t *testing.T) {
+			for fn, f := range map[string]func(any) (string, error){
+				"stableStringify": stableStringify, "stableStringifyCodeUnit": stableStringifyCodeUnit, "fingerprintValue": fingerprintValue,
+			} {
+				var got string
+				err := noPanic(t, fn, func() (e error) { got, e = f(v); return })
+				if err == nil || got != "" || !strings.Contains(err.Error(), "not JSON-serializable") {
+					t.Errorf("%s = %q, %v", fn, got, err)
+				}
+			}
+		})
+	}
+}
+
+func TestStableStringifyEncodableValueUnchanged(t *testing.T) {
+	got, err := stableStringify(map[string]any{"b": []any{1, "x<>&"}, "a": nil})
+	if err != nil || got != `{"a":null,"b":[1,"x<>&"]}` {
+		t.Errorf("got %q, %v", got, err)
+	}
+}

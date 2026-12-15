@@ -800,7 +800,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 // options.instructions ?? null })`. Go cannot tell absent instructions from
 // "", so "" fingerprints as null, the value TS persists when no instructions
 // are given.
-func instructionsFingerprint(instructions string) string {
+func instructionsFingerprint(instructions string) (string, error) {
 	if instructions == "" {
 		return fingerprintValue(nil)
 	}
@@ -992,7 +992,7 @@ func (s *session) doTurn(ctx context.Context, skills []harness.Skill, instructio
 	if err != nil {
 		return nil, err
 	}
-	turnStartConfig := createTurnStartConfig(createTurnStartConfigInput{
+	turnStartConfig, err := createTurnStartConfig(createTurnStartConfigInput{
 		Prompt: blocks, Tools: tools, BuiltinTools: s.p.builtinTools, PermissionMode: s.p.permissionMode,
 		PermissionModeMapping: s.p.permissionModeMapping, MCPServers: s.p.mcpServers,
 		AuthenticationProfile: s.p.authenticationProfile, SessionMeta: s.p.sessionMeta,
@@ -1000,7 +1000,13 @@ func (s *session) doTurn(ctx context.Context, skills []harness.Skill, instructio
 		OutputSchemaMapping: s.p.outputSchemaMapping, Model: model, ModelMapping: s.p.modelMapping,
 		Debug: s.p.debug,
 	})
-	nextFingerprint := instructionsFingerprint(instructions)
+	if err != nil {
+		return nil, err
+	}
+	nextFingerprint, err := instructionsFingerprint(instructions)
+	if err != nil {
+		return nil, err
+	}
 
 	return s.wireTurn(ctx, emit, func() error {
 		s.mu.Lock()

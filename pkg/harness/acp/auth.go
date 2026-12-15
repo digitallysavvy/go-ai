@@ -114,7 +114,7 @@ func (a authenticationProfileIdentity) fingerprintPayload() map[string]any {
 
 // createAuthenticationProfileIdentity mirrors TS
 // `createACPAuthenticationProfileIdentity`.
-func createAuthenticationProfileIdentity(authentication *Authentication, compat *providerAuthenticationCompatibility) authenticationProfileIdentity {
+func createAuthenticationProfileIdentity(authentication *Authentication, compat *providerAuthenticationCompatibility) (authenticationProfileIdentity, error) {
 	providerKind := "direct"
 	if compat != nil {
 		providerKind = compat.Type
@@ -127,7 +127,11 @@ func createAuthenticationProfileIdentity(authentication *Authentication, compat 
 	if compat != nil {
 		payload["providerAuthentication"] = compat
 	}
-	sum := sha256.Sum256([]byte(stableStringifyCodeUnit(payload)))
+	text, err := stableStringifyCodeUnit(payload)
+	if err != nil {
+		return authenticationProfileIdentity{}, err
+	}
+	sum := sha256.Sum256([]byte(text))
 	id := authenticationProfileIdentity{
 		Digest: hex.EncodeToString(sum[:]), ProviderKind: providerKind,
 		legacyDigest: legacyAuthenticationDigest(authentication, compat),
@@ -141,7 +145,7 @@ func createAuthenticationProfileIdentity(authentication *Authentication, compat 
 			id.GatewayCredentialSource = string(compat.CredentialSource)
 		}
 	}
-	return id
+	return id, nil
 }
 
 // resolveAuthenticationEnvironment mirrors TS

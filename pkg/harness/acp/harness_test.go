@@ -521,14 +521,14 @@ func TestResolveAuthenticationEnvironment(t *testing.T) {
 func TestCreateAgentIdentityStable(t *testing.T) {
 	impl := implementation{Source: Source{Type: SourceInstallCommand, Command: "install foo"}, Executable: "foo"}
 	in := agentIdentityInput{HarnessID: "test", Implementation: impl, ClientApp: DefaultClientApp, ModelMapping: ModelMapping{Type: ModelMappingSessionModel, Path: "model"}}
-	a := createAgentIdentity(in)
-	b := createAgentIdentity(in)
+	a := mustCreateAgentIdentity(in)
+	b := mustCreateAgentIdentity(in)
 	if a != b {
 		t.Fatalf("createAgentIdentity is not deterministic: %q != %q", a, b)
 	}
 	in2 := in
 	in2.Implementation.Executable = "bar"
-	c := createAgentIdentity(in2)
+	c := mustCreateAgentIdentity(in2)
 	if a == c {
 		t.Fatal("createAgentIdentity did not change when the executable changed")
 	}
@@ -1192,17 +1192,17 @@ func TestNonTextContentTypes_BridgeEnvAndIdentity(t *testing.T) {
 	base := agentIdentityInput{HarnessID: "test", Implementation: impl, ClientApp: DefaultClientApp, ModelMapping: ModelMapping{Type: ModelMappingSessionModel, Path: "model"}}
 	withNone := base
 	withNone.NonTextContentTypes = []NonTextContentType{}
-	if createAgentIdentity(base) != createAgentIdentity(withNone) {
+	if mustCreateAgentIdentity(base) != mustCreateAgentIdentity(withNone) {
 		t.Error("an empty declaration must not change the identity")
 	}
 	withImage := base
 	withImage.NonTextContentTypes = []NonTextContentType{NonTextContentImage}
 	dup := base
 	dup.NonTextContentTypes = []NonTextContentType{NonTextContentImage, NonTextContentImage}
-	if createAgentIdentity(base) == createAgentIdentity(withImage) {
+	if mustCreateAgentIdentity(base) == mustCreateAgentIdentity(withImage) {
 		t.Error("declaring image content must change the identity")
 	}
-	if createAgentIdentity(withImage) != createAgentIdentity(dup) {
+	if mustCreateAgentIdentity(withImage) != mustCreateAgentIdentity(dup) {
 		t.Error("duplicate declarations must hash like a single one")
 	}
 }

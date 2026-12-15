@@ -208,7 +208,7 @@ type agentIdentityInput struct {
 // digest over every non-secret input that determines how the ACP agent is
 // installed, launched and configured. Lifecycle state produced under one
 // identity cannot be resumed under another.
-func createAgentIdentity(in agentIdentityInput) string {
+func createAgentIdentity(in agentIdentityInput) (string, error) {
 	impl := in.Implementation
 	src := effectiveSource(impl.Source)
 	var sourceIdentity map[string]any
@@ -249,8 +249,12 @@ func createAgentIdentity(in agentIdentityInput) string {
 		"permissionModeMapping":  in.PermissionModeMapping,
 		"nonTextContentTypes":    sortedUnique(names),
 	}
-	sum := sha256.Sum256([]byte(stableStringifyCodeUnit(payload)))
-	return hex.EncodeToString(sum[:])
+	text, err := stableStringifyCodeUnit(payload)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // resolveImplementationEnvironment mirrors TS
@@ -289,7 +293,7 @@ func sortedUnique(values []string) []string {
 // (ICU root collation, not byte order: "A_B" sorts before "AB" and "a" before
 // "B"). The digests built from it are compared across hosts, so the output must
 // match TS byte for byte.
-func stableStringify(value any) string {
+func stableStringify(value any) (string, error) {
 	return stableStringifySorted(value, posixpath.SortStrings)
 }
 
@@ -297,7 +301,7 @@ func stableStringify(value any) string {
 // units (`left < right`), which TS uses for the turn start configuration
 // fingerprint and the authentication profile digest (only the implementation
 // identity uses localeCompare).
-func stableStringifyCodeUnit(value any) string {
+func stableStringifyCodeUnit(value any) (string, error) {
 	return stableStringifySorted(value, func(keys []string) {
 		sort.SliceStable(keys, func(i, j int) bool {
 			return slices.Compare(utf16.Encode([]rune(keys[i])), utf16.Encode([]rune(keys[j]))) < 0
@@ -305,10 +309,10 @@ func stableStringifyCodeUnit(value any) string {
 	})
 }
 
-func stableStringifySorted(value any, sortKeys func([]string)) string {
+func stableStringifySorted(value any, sortKeys func([]string)) (string, error) {
 	raw, err := encodeNoEscape(value)
 	if err != nil {
-		panic(fmt.Sprintf("acp: value is not JSON-serializable: %v", err))
+		return "", errNotSerializable(err)
 	}
 	// Round-trip through a generic value so struct fields become sortable
 	// object keys at every level.
@@ -316,14 +320,22 @@ func stableStringifySorted(value any, sortKeys func([]string)) string {
 	dec.UseNumber()
 	var generic any
 	if err := dec.Decode(&generic); err != nil {
-		panic(fmt.Sprintf("acp: value is not JSON-serializable: %v", err))
+		return "", errNotSerializable(err)
 	}
 	var out strings.Builder
-	writeSortedJSON(&out, generic, sortKeys)
-	return out.String()
+	if err := writeSortedJSON(&out, generic, sortKeys); err != nil {
+		return "", err
+	}
+	return out.String(), nil
 }
 
-func writeSortedJSON(out *strings.Builder, value any, sortKeys func([]string)) {
+// errNotSerializable is the error for a value the canonical encoding cannot
+// write (a channel, a function, a cycle, a MarshalJSON that fails).
+func errNotSerializable(err error) error {
+	return fmt.Errorf("ACP value is not JSON-serializable: %w", err)
+}
+
+func writeSortedJSON(out *strings.Builder, value any, sortKeys func([]string)) error {
 	switch v := value.(type) {
 	case map[string]any:
 		keys := make([]string, 0, len(v))
@@ -340,7 +352,9 @@ func writeSortedJSON(out *strings.Builder, value any, sortKeys func([]string)) {
 			}
 			out.WriteString(jsonString(k))
 			out.WriteByte(':')
-			writeSortedJSON(out, v[k], sortKeys)
+			if err := writeSortedJSON(out, v[k], sortKeys); err != nil {
+				return err
+			}
 		}
 		out.WriteByte('}')
 	case []any:
@@ -349,7 +363,9 @@ func writeSortedJSON(out *strings.Builder, value any, sortKeys func([]string)) {
 			if i > 0 {
 				out.WriteByte(',')
 			}
-			writeSortedJSON(out, item, sortKeys)
+			if err := writeSortedJSON(out, item, sortKeys); err != nil {
+				return err
+			}
 		}
 		out.WriteByte(']')
 	case string:
@@ -357,10 +373,11 @@ func writeSortedJSON(out *strings.Builder, value any, sortKeys func([]string)) {
 	default:
 		encoded, err := encodeNoEscape(v)
 		if err != nil {
-			panic(fmt.Sprintf("acp: value is not JSON-serializable: %v", err))
+			return errNotSerializable(err)
 		}
 		out.WriteString(encoded)
 	}
+	return nil
 }
 
 // jsonString is JSON.stringify for a string: no HTML escaping and U+2028 /
