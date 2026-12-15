@@ -2,6 +2,7 @@ package tsrec
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -122,6 +123,13 @@ type PureSpec struct {
 	NeedsHook map[string]string
 }
 
+// Untranslatable is returned by an adapter for a recorded call whose
+// arguments it cannot represent in Go (a zod schema, a callback, a JS-only
+// object). The record is partial with that reason; it is never a failure.
+type Untranslatable struct{ Why string }
+
+func (u *Untranslatable) Error() string { return "untranslatable: " + u.Why }
+
 // PureFnRaw is a PureFn that also gets the recorded argument list as JSON.
 type PureFnRaw func(args []interface{}, raw json.RawMessage) (interface{}, error)
 
@@ -241,6 +249,11 @@ func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []strin
 			val, err := fn(args)
 			o = &outcome{val: val, err: err, done: true}
 			outs[ci] = o
+		}
+		var ut *Untranslatable
+		if errors.As(o.err, &ut) {
+			v.partial("assertion %d (%s): %s: %s", a.I, a.Matcher, fc.Fn, ut.Why)
+			continue
 		}
 		err := Check(a, Got{Value: o.val, Err: o.err})
 		if err != nil {

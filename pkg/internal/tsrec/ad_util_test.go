@@ -69,3 +69,27 @@ func jsRegexSource(r RegexVal) string {
 }
 
 func argErr(fn string, a interface{}) error { return fmt.Errorf("%s: unexpected argument %T", fn, a) }
+
+func untranslatable(f string, a ...interface{}) error {
+	return &Untranslatable{Why: fmt.Sprintf(f, a...)}
+}
+
+// onlyKeys reports an Untranslatable error when the options object holds a
+// key (set to something other than undefined) outside allowed.
+func onlyKeys(o map[string]interface{}, allowed ...string) error {
+	for k, v := range o {
+		if _, u := v.(Undefined); u {
+			continue
+		}
+		ok := false
+		for _, a := range allowed {
+			if k == a {
+				ok = true
+			}
+		}
+		if !ok {
+			return untranslatable("option %q has no Go representation here", k)
+		}
+	}
+	return nil
+}
