@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -57,11 +57,10 @@ func (s *r113symlinkSandbox) RunGuardCommand(ctx context.Context, command string
 	if hook != nil {
 		hook(index, command)
 	}
-	cmd := exec.CommandContext(ctx, "bash", "-c", r126injectPairs(r126inject(s.mutated(command), s.env), s.inner))
+	cmd := procleak.Command(ctx, "bash", "-c", r126injectPairs(r126inject(s.mutated(command), s.env), s.inner))
+	defer procleak.Reap(cmd)
 	// Round 116: a canceled command is killed with its whole process group and
 	// does not wait for a child that keeps the pipes open.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Env = append(append(os.Environ(), s.env...), s.poison...)
 	if s.shimDir != "" {

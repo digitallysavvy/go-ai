@@ -262,52 +262,64 @@ func TestBuiltinTools(t *testing.T) {
 }
 
 func TestQuestionsTool(t *testing.T) {
-	canonicalInput := `{"allowPartialAnswers":true,"questions":[{"id":"framework","question":"Which framework?","header":"Framework","options":[{"id":"react","label":"React","description":"Use React.","preview":"<App />"}],"allowMultiple":false,"allowFreeForm":{"secret":true}}]}`
-	in, err := ParseQuestionsToolInput([]byte(canonicalInput))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, _ := json.Marshal(in)
-	if canonical(t, out) != canonical(t, []byte(canonicalInput)) {
-		t.Fatalf("got %s", out)
-	}
-	if _, err := ParseQuestionsToolInput([]byte(`{"questions":[{"id":"framework","question":"Which framework?"}]}`)); err == nil {
-		t.Fatal("allowPartialAnswers is required")
-	}
-	if _, err := ParseQuestionsToolInput([]byte(`{"allowPartialAnswers":true,"questions":[]}`)); err == nil {
-		t.Fatal("at least one question is required")
-	}
-	if _, err := ParseQuestionsToolInput([]byte(`{"allowPartialAnswers":true,"questions":[{"id":"","question":"q"}]}`)); err == nil {
-		t.Fatal("ids must be non-empty")
-	}
-	boolForm, err := ParseQuestionsToolInput([]byte(`{"allowPartialAnswers":false,"questions":[{"id":"a","question":"b","allowFreeForm":true}]}`))
-	if err != nil || boolForm.Questions[0].AllowFreeForm == nil || !boolForm.Questions[0].AllowFreeForm.Enabled {
-		t.Fatal("boolean allowFreeForm", err)
-	}
-
-	for _, output := range []string{
-		`{"action":"answered","answers":{"framework":{"optionIds":["react"],"freeform":"notes"}}}`,
-		`{"action":"partially-answered","answers":{"framework":{"optionIds":[]}}}`,
-		`{"action":"declined"}`,
-		`{"action":"cancelled"}`,
-	} {
-		parsed, err := ParseQuestionsToolOutput([]byte(output))
+	// TS: packages/harness/src/v1/harness-v1-questions-tool.test.ts :: askUserQuestions schemas > accepts the canonical question input
+	t.Run("accepts the canonical question input", func(t *testing.T) {
+		canonicalInput := `{"allowPartialAnswers":true,"questions":[{"id":"framework","question":"Which framework?","header":"Framework","options":[{"id":"react","label":"React","description":"Use React.","preview":"<App />"}],"allowMultiple":false,"allowFreeForm":{"secret":true}}]}`
+		in, err := ParseQuestionsToolInput([]byte(canonicalInput))
 		if err != nil {
 			t.Fatal(err)
 		}
-		encoded, _ := json.Marshal(parsed)
-		if canonical(t, encoded) != canonical(t, []byte(output)) {
-			t.Errorf("got %s want %s", encoded, output)
+		out, _ := json.Marshal(in)
+		if canonical(t, out) != canonical(t, []byte(canonicalInput)) {
+			t.Fatalf("got %s", out)
 		}
-	}
-	if _, err := ParseQuestionsToolOutput([]byte(`{"action":"answered"}`)); err == nil {
-		t.Fatal("answers required")
-	}
-	if _, err := ParseQuestionsToolOutput([]byte(`{"action":"maybe"}`)); err == nil {
-		t.Fatal("unknown action")
-	}
+	})
+	// TS: packages/harness/src/v1/harness-v1-questions-tool.test.ts :: askUserQuestions schemas > requires the partial answer capability
+	t.Run("requires the partial answer capability", func(t *testing.T) {
+		if _, err := ParseQuestionsToolInput([]byte(`{"questions":[{"id":"framework","question":"Which framework?"}]}`)); err == nil {
+			t.Fatal("allowPartialAnswers is required")
+		}
+	})
+	// TS: packages/harness/src/v1/harness-v1-questions-tool.test.ts :: askUserQuestions schemas > accepts $action output
+	t.Run("accepts each action output", func(t *testing.T) {
+		for _, output := range []string{
+			`{"action":"answered","answers":{"framework":{"optionIds":["react"],"freeform":"notes"}}}`,
+			`{"action":"partially-answered","answers":{"framework":{"optionIds":[]}}}`,
+			`{"action":"declined"}`,
+			`{"action":"cancelled"}`,
+		} {
+			parsed, err := ParseQuestionsToolOutput([]byte(output))
+			if err != nil {
+				t.Fatal(err)
+			}
+			encoded, _ := json.Marshal(parsed)
+			if canonical(t, encoded) != canonical(t, []byte(output)) {
+				t.Errorf("got %s want %s", encoded, output)
+			}
+		}
+	})
+	t.Run("stricter Go input and output validation (Go-only)", func(t *testing.T) {
+		if _, err := ParseQuestionsToolInput([]byte(`{"allowPartialAnswers":true,"questions":[]}`)); err == nil {
+			t.Fatal("at least one question is required")
+		}
+		if _, err := ParseQuestionsToolInput([]byte(`{"allowPartialAnswers":true,"questions":[{"id":"","question":"q"}]}`)); err == nil {
+			t.Fatal("ids must be non-empty")
+		}
+		boolForm, err := ParseQuestionsToolInput([]byte(`{"allowPartialAnswers":false,"questions":[{"id":"a","question":"b","allowFreeForm":true}]}`))
+		if err != nil || boolForm.Questions[0].AllowFreeForm == nil || !boolForm.Questions[0].AllowFreeForm.Enabled {
+			t.Fatal("boolean allowFreeForm", err)
+		}
+		if _, err := ParseQuestionsToolOutput([]byte(`{"action":"answered"}`)); err == nil {
+			t.Fatal("answers required")
+		}
+		if _, err := ParseQuestionsToolOutput([]byte(`{"action":"maybe"}`)); err == nil {
+			t.Fatal("unknown action")
+		}
+	})
 }
 
+// Go idiom: a nested authentication object is rejected when the setting is decoded (there is no separate predicate that throws); the error text is the TS message.
+// TS: packages/harness/src/utils/authentication-environment.test.ts :: isHarnessAuthenticationEnvironment > rejects nested authentication objects
 func TestAuthenticationJSON(t *testing.T) {
 	var a Authentication
 	if err := json.Unmarshal([]byte(`"ai-gateway"`), &a); err != nil || a.Mode != AuthModeAIGateway || a.IsEnvironment() {

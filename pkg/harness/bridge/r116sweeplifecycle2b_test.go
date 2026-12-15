@@ -210,6 +210,9 @@ func TestR116Sweep2bChannelReconnectLoop(t *testing.T) {
 		if len(seq) < 4 || seq[len(seq)-4] != "resume" {
 			t.Errorf("sent = %v, want resume before the queued frames", sent)
 		}
+		// OnSent runs after the write, so the peer can see the frames before
+		// the callbacks ran: wait for all three, then check the order.
+		waitInt(t, "three OnSent callbacks", func() bool { mu.Lock(); defer mu.Unlock(); return len(order) == 3 })
 		mu.Lock()
 		defer mu.Unlock()
 		if strings.Join(order, "") != "abc" {

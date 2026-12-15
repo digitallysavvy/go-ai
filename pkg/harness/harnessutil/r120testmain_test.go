@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 )
 
 // The guard-model tests (TestR116guardmodel*, TestR116verifyguard*) run bash
@@ -26,7 +28,9 @@ var r120prefixes = []string{"TestR116guardmodel", "TestR116verifyguard"}
 
 func TestMain(m *testing.M) {
 	r120reportEarlierRuns(os.Stderr)
-	os.Exit(m.Run())
+	// Round 133: the package fails when this binary leaves a child process of
+	// its own behind (a guard script, a helper it forked).
+	procleak.Main(m)
 }
 
 func r120reportEarlierRuns(w *os.File) {

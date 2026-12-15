@@ -72,6 +72,7 @@ func TestR88toolsOpenCodeReadableSkillRoots(t *testing.T) {
 }
 
 // TS a54f0fd8c6 opencode-harness.test.ts: the flag follows --skills-dir.
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > passes hostDisconnectTimeoutMs %s to the bridge
 func TestR88toolsOpenCodeHostDisconnectTimeout(t *testing.T) {
 	for _, tc := range []struct {
 		timeout time.Duration

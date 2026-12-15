@@ -119,7 +119,7 @@ type createTurnStartConfigInput struct {
 }
 
 // createTurnStartConfig mirrors TS `createACPTurnStartConfig`.
-func createTurnStartConfig(in createTurnStartConfigInput) TurnStartConfig {
+func createTurnStartConfig(in createTurnStartConfigInput) (TurnStartConfig, error) {
 	fingerprintPayload := map[string]any{
 		"authenticationProfile": in.AuthenticationProfile.fingerprintPayload(),
 		"sessionMeta":           in.SessionMeta,
@@ -134,7 +134,11 @@ func createTurnStartConfig(in createTurnStartConfigInput) TurnStartConfig {
 	if in.OutputSchemaMapping != nil {
 		fingerprintPayload["outputSchemaMapping"] = in.OutputSchemaMapping
 	}
-	sum := sha256.Sum256([]byte(stableStringifyCodeUnit(fingerprintPayload)))
+	text, err := stableStringifyCodeUnit(fingerprintPayload)
+	if err != nil {
+		return TurnStartConfig{}, err
+	}
+	sum := sha256.Sum256([]byte(text))
 
 	cfg := TurnStartConfig{
 		Version: 1, ConfigurationFingerprint: hex.EncodeToString(sum[:]),
@@ -149,7 +153,7 @@ func createTurnStartConfig(in createTurnStartConfigInput) TurnStartConfig {
 		m := in.ModelMapping
 		cfg.ModelMapping = &m
 	}
-	return cfg
+	return cfg, nil
 }
 
 // createColdSessionState mirrors TS `createACPColdSessionState`.
@@ -190,7 +194,10 @@ func validateTurnStartConfig(turnStartConfig TurnStartConfig, in validateTurnSta
 		SessionMeta: in.SessionMeta, InstructionMapping: in.InstructionMapping, ResponseFormat: turnStartConfig.ResponseFormat,
 		OutputSchemaMapping: in.OutputSchemaMapping, Model: turnStartConfig.Model, ModelMapping: in.ModelMapping,
 	}
-	current := createTurnStartConfig(ci)
+	current, err := createTurnStartConfig(ci)
+	if err != nil {
+		return err
+	}
 	// A v0.5.2 persisted fingerprint is accepted too (see legacy_digest.go).
 	if current.ConfigurationFingerprint != turnStartConfig.ConfigurationFingerprint &&
 		legacyConfigurationFingerprint(ci) != turnStartConfig.ConfigurationFingerprint {
@@ -232,7 +239,10 @@ func validateColdSessionConfiguration(coldSession ColdSessionState, in validateC
 		SessionMeta: in.SessionMeta, InstructionMapping: in.InstructionMapping, ResponseFormat: coldSession.ResponseFormat,
 		OutputSchemaMapping: in.OutputSchemaMapping, Model: "", ModelMapping: in.ModelMapping,
 	}
-	current := createTurnStartConfig(ci)
+	current, err := createTurnStartConfig(ci)
+	if err != nil {
+		return TurnStartConfig{}, err
+	}
 	fingerprintOK := current.ConfigurationFingerprint == coldSession.ConfigurationFingerprint ||
 		legacyConfigurationFingerprint(ci) == coldSession.ConfigurationFingerprint
 	if !fingerprintOK || coldSession.PermissionMode != in.PermissionMode {
@@ -246,16 +256,28 @@ func validateColdSessionConfiguration(coldSession ColdSessionState, in validateC
 // replacing, since the fresh process negotiates tool availability once, at
 // start.
 func assertRecoveryToolCatalog(persisted, current []harness.ToolSpec) error {
-	if fingerprintValue(persisted) != fingerprintValue(current) {
+	was, err := fingerprintValue(persisted)
+	if err != nil {
+		return err
+	}
+	now, err := fingerprintValue(current)
+	if err != nil {
+		return err
+	}
+	if was != now {
 		return fmt.Errorf("ACP lossy rerun requires the same active host tool catalog as the original turn.") //nolint:staticcheck // matches TS SDK's exact error text
 	}
 	return nil
 }
 
 // fingerprintValue mirrors TS `fingerprintValue`.
-func fingerprintValue(value any) string {
-	sum := sha256.Sum256([]byte(stableStringify(value)))
-	return hex.EncodeToString(sum[:])
+func fingerprintValue(value any) (string, error) {
+	text, err := stableStringify(value)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // nonNilBlocks/nonNilToolSpecs/nonNilBuiltinTools guarantee a non-nil

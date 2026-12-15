@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -251,18 +252,24 @@ exec "$GATE_REAL_GIT" "$@"
 	}
 }
 
-func TestGateOwnershipStopsWatchdog(t *testing.T) {
+// The gate's total time limit has no timer process (kill-hazards F-D: a timer
+// had to signal the gate by a remembered pid, and the gate had to stop the
+// timer by a pid bash may already have reaped). This replaces the check that
+// the old watchdog's `sleep GATE_TOTAL_TIMEOUT` was stopped when the gate
+// exited: no such sleep is ever started, so none can outlive the gate. The
+// `sleep` stub records every call; heartbeat's own polls go through it, which
+// shows the stub is on the gate's PATH (the check is not vacuous). What bounds
+// a hung gate now is TestGateTotalTimeoutStopsAtTheNextStepBoundary.
+func TestGateStartsNoTimerProcess(t *testing.T) {
 	dir, env := ownershipRepo(t)
 	sleepPath, err := exec.LookPath("sleep")
 	if err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	pidFile := filepath.Join(bin, "watchdog-sleep.pid")
+	calls := filepath.Join(bin, "sleep-calls")
 	stub := `#!/bin/sh
-if [ "$1" = 12345 ]; then
-  printf "%s\n" "$$" > "$GATE_SLEEP_PID_FILE"
-fi
+printf "%s\n" "$*" >> "$GATE_SLEEP_CALLS"
 exec "$GATE_REAL_SLEEP" "$@"
 `
 	if err := os.WriteFile(filepath.Join(bin, "sleep"), []byte(stub), 0o755); err != nil {
@@ -271,22 +278,123 @@ exec "$GATE_REAL_SLEEP" "$@"
 	env = append(env,
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"GATE_REAL_SLEEP="+sleepPath,
-		"GATE_SLEEP_PID_FILE="+pidFile,
+		"GATE_SLEEP_CALLS="+calls,
 		"GATE_TOTAL_TIMEOUT=12345s",
+		// nothing in this test may signal anything
+		"HEARTBEAT_DRY_SIGNALS="+filepath.Join(bin, "signals.log"),
 	)
 	if out, code := gateOwnership(t, dir, env, "core"); code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
-	pidFileContents, err := os.ReadFile(pidFile)
+	b, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatalf("the sleep stub was never called, so it does not show what the gate starts: %v", err)
+	}
+	for _, call := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if strings.Contains(call, "12345") {
+			t.Fatalf("the gate started a timer (sleep %s); calls: %q", call, b)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(bin, "signals.log")); err == nil {
+		t.Fatal("a signal was recorded although every command ended by itself")
+	}
+}
+
+// What bounds a hung gate: every external command runs through heartbeat
+// with HEARTBEAT_DEADLINE, which caps the command's time limit at the
+// gate's deadline (GATE_TOTAL_TIMEOUT), and the gate exits 124 at the first
+// step boundary after the deadline, starting no further step. Here `git
+// ls-files -co` of the first step (areas) hangs (8 s) past a 4 s total
+// limit. Expected:
+//   - heartbeat stops the hung command at the deadline: its limit is the time
+//     left to the deadline (at most 4 s), not the 5 m limit of a gate git call
+//     or the step limit, and the stop goes to the leader's own group only
+//     (TERM, then KILL after the grace);
+//   - the gate then exits 124 with its timeout message and runs no later step;
+//   - nothing the gate started is still running when it has exited.
+//
+// Dry-run signals (HEARTBEAT_DRY_SIGNALS): the leader records the signals it
+// would send and sends none, then waits for the command to end by itself, so
+// this test signals nothing; with real signals the gate would end at the
+// deadline plus heartbeat's 10 s grace at the latest.
+func TestGateTotalTimeoutStopsAtTheNextStepBoundary(t *testing.T) {
+	dir, env := ownershipRepo(t)
+	gitPath, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(pidFileContents)))
-	if err != nil || pid < 1 {
-		t.Fatalf("invalid watchdog sleep PID %q", pidFileContents)
+	bin := t.TempDir()
+	marker := filepath.Join(bin, "hung-git")
+	stub := `#!/bin/sh
+if [ "$1 ${2:-}" = "ls-files -co" ]; then
+  exec perl -e 'sleep shift' 8 "$GATE_HANG_MARKER"
+fi
+exec "$GATE_REAL_GIT" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if _, code := runIn(t, dir, nil, "/bin/bash", "-c", `kill -0 "$1"`, "bash", strconv.Itoa(pid)); code != 1 {
-		t.Fatalf("watchdog sleep %d still running (kill -0 exit %d)", pid, code)
+	signals := filepath.Join(bin, "signals.log")
+	env = append(env,
+		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"GATE_REAL_GIT="+gitPath,
+		"GATE_HANG_MARKER="+marker,
+		"GATE_TOTAL_TIMEOUT=4s",
+		"HEARTBEAT_DRY_SIGNALS="+signals,
+	)
+	start := time.Now()
+	out, code := gateOwnership(t, dir, env, "core")
+	elapsed := time.Since(start)
+	if code != 124 || !strings.Contains(out, "gate: GATE_TOTAL_TIMEOUT passed, stopping") {
+		t.Fatalf("exit %d after %v, want 124 with the timeout message: %s", code, elapsed, out)
+	}
+	if !strings.Contains(out, "== [1] areas") || strings.Contains(out, "== [2]") {
+		t.Fatalf("want the areas step, and no step started after the deadline: %s", out)
+	}
+	// The dry leader waits for the 8 s command; anything near the 5 m limit
+	// of a gate git call would mean the deadline did not cap it.
+	if elapsed > 30*time.Second {
+		t.Fatalf("the gate took %v", elapsed)
+	}
+	logs, _ := filepath.Glob(filepath.Join(dir, ".scratch", "gate", "*", "01-areas.log"))
+	if len(logs) != 1 {
+		t.Fatalf("areas step logs %v, want one", logs)
+	}
+	b, err := os.ReadFile(logs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`heartbeat: gate-aux: no exit after (\d+)s, killing it`).FindSubmatch(b)
+	if m == nil {
+		t.Fatalf("the hung command was not stopped by heartbeat: %s", b)
+	}
+	if limit, _ := strconv.Atoi(string(m[1])); limit < 1 || limit > 4 {
+		t.Fatalf("the hung command's limit was %ss, want the time left to the 4 s deadline: %s", m[1], b)
+	}
+	sig, err := os.ReadFile(signals)
+	if err != nil {
+		t.Fatalf("no stop was requested: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(sig)), "\n")
+	own := regexp.MustCompile(`^(TERM|KILL) group=(\d+) leader=(\d+)$`)
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "TERM ") || !strings.HasPrefix(lines[1], "KILL ") {
+		t.Fatalf("signals %q, want TERM then KILL", lines)
+	}
+	for _, l := range lines {
+		if mm := own.FindStringSubmatch(l); mm == nil || mm[2] != mm[3] {
+			t.Fatalf("signal %q is not to the leader's own group", l)
+		}
+	}
+	// Read only (ps): the hung command, recognised by the marker on its
+	// command line, has ended by the time the gate exited.
+	ps, err := exec.Command("ps", "-A", "-ww", "-o", "stat=", "-o", "args=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(ps), "\n") {
+		if f := strings.Fields(l); len(f) > 0 && !strings.HasPrefix(f[0], "Z") && strings.Contains(l, marker) {
+			t.Fatalf("still running after the gate exited: %s", l)
+		}
 	}
 }
 

@@ -54,6 +54,7 @@ func r91proof(t *testing.T, kp bridge.BridgeAuthKeyPair, challengeFrame string) 
 }
 
 // TS createBridgeAuthKeyPair: "creates distinct single-line base64url key pairs".
+// TS: packages/harness/src/utils/bridge-auth.test.ts :: createBridgeAuthKeyPair > creates distinct single-line base64url key pairs
 func TestR91baseCreateBridgeAuthKeyPair(t *testing.T) {
 	first, second := bridge.CreateBridgeAuthKeyPair(), bridge.CreateBridgeAuthKeyPair()
 	if !regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`).MatchString(first.PublicKey) {
@@ -81,93 +82,161 @@ func TestR91baseCreateBridgeAuthKeyPair(t *testing.T) {
 
 // TS parseBridgeAuthPrivateKey and parseBridgeAuthPublicKey.
 func TestR91baseParseBridgeAuthKeys(t *testing.T) {
-	if _, err := bridge.ParseBridgeAuthPrivateKey("nope"); err == nil || err.Error() != "Invalid bridge authentication private key." {
-		t.Fatalf("malformed: %v", err)
-	}
-	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	der, err := x509.MarshalPKCS8PrivateKey(ec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := bridge.ParseBridgeAuthPrivateKey(base64.RawURLEncoding.EncodeToString(der)); err == nil ||
-		err.Error() != "Bridge authentication requires an Ed25519 private key." {
-		t.Fatalf("non-Ed25519: %v", err)
-	}
-	for _, pk := range []string{"", "not-a-key", strings.Repeat("A", 44)} {
-		if _, err := bridge.ParseBridgeAuthPublicKey(pk); err == nil ||
-			err.Error() != "The bridge requires a valid Ed25519 public key for authentication." {
-			t.Fatalf("public key %q: %v", pk, err)
+	// TS: packages/harness/src/utils/bridge-auth.test.ts :: parseBridgeAuthPrivateKey > rejects malformed keys
+	t.Run("parseBridgeAuthPrivateKey rejects malformed keys", func(t *testing.T) {
+		if _, err := bridge.ParseBridgeAuthPrivateKey("nope"); err == nil || err.Error() != "Invalid bridge authentication private key." {
+			t.Fatalf("malformed: %v", err)
 		}
-	}
-	r91publicKey(t, bridge.CreateBridgeAuthKeyPair())
+	})
+	// TS: packages/harness/src/utils/bridge-auth.test.ts :: parseBridgeAuthPrivateKey > rejects non-Ed25519 keys
+	t.Run("parseBridgeAuthPrivateKey rejects non-Ed25519 keys", func(t *testing.T) {
+		ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		der, err := x509.MarshalPKCS8PrivateKey(ec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := bridge.ParseBridgeAuthPrivateKey(base64.RawURLEncoding.EncodeToString(der)); err == nil ||
+			err.Error() != "Bridge authentication requires an Ed25519 private key." {
+			t.Fatalf("non-Ed25519: %v", err)
+		}
+	})
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: parseBridgeAuthPublicKey > rejects %s
+	t.Run("parseBridgeAuthPublicKey rejects invalid keys", func(t *testing.T) {
+		// TS rows: undefined, '', 'not-a-key', 'A'.repeat(44). Go has no
+		// undefined string; "" stands for both undefined and ''.
+		for _, pk := range []string{"", "not-a-key", strings.Repeat("A", 44)} {
+			if _, err := bridge.ParseBridgeAuthPublicKey(pk); err == nil ||
+				err.Error() != "The bridge requires a valid Ed25519 public key for authentication." {
+				t.Fatalf("public key %q: %v", pk, err)
+			}
+		}
+	})
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: parseBridgeAuthPublicKey > accepts a generated public key
+	t.Run("parseBridgeAuthPublicKey accepts a generated public key", func(t *testing.T) {
+		// The parsed value's type is ed25519.PublicKey, so the TS
+		// asymmetricKeyType === 'ed25519' check holds by construction.
+		if pub := r91publicKey(t, bridge.CreateBridgeAuthKeyPair()); len(pub) != ed25519.PublicKeySize {
+			t.Fatalf("public key length %d", len(pub))
+		}
+	})
 }
 
 // TS bridge-auth-protocol.test.ts and createBridgeAuthProof.
 func TestR91baseBridgeAuthProtocol(t *testing.T) {
-	frame := bridge.SerializeBridgeAuthChallengeFrame(r91Challenge)
-	if frame != `{"type":"bridge-auth-challenge","challenge":"`+r91Challenge+`"}` {
-		t.Fatalf("challenge frame %s", frame)
-	}
-	kp := bridge.CreateBridgeAuthKeyPair()
-	proof := r91proof(t, kp, frame)
-	m := regexp.MustCompile(`^\{"type":"bridge-auth-proof","signature":"([A-Za-z0-9_-]{86})"\}$`).FindStringSubmatch(proof)
-	if m == nil {
-		t.Fatalf("proof frame %s", proof)
-	}
-	sig, _ := base64.RawURLEncoding.DecodeString(m[1])
-	if !ed25519.Verify(r91publicKey(t, kp), []byte("ai-sdk-harness-bridge-auth-v1\x00"+r91Challenge), sig) {
-		t.Fatal("signature is not over the domain-separated challenge")
-	}
-
-	priv, _ := bridge.ParseBridgeAuthPrivateKey(kp.PrivateKey)
-	a64 := strings.Repeat("a", 64)
-	for _, text := range []string{
-		`{"type":"bridge-hello"}`,
-		`{"type":"bridge-auth-challenge","challenge":"` + strings.Repeat("A", 64) + `"}`,
-		`{"type":"bridge-auth-challenge","challenge":"` + strings.Repeat("a", 63) + `"}`,
-		`{"challenge":"` + a64 + `","type":"bridge-auth-challenge"}`,
-		`{"type":"bridge-auth-challenge","challenge":"` + a64 + `","extra":1}`,
-		` {"type":"bridge-auth-challenge","challenge":"` + a64 + `"}`,
-	} {
-		if _, err := bridge.CreateBridgeAuthProof(priv, text); err == nil || err.Error() != "Invalid bridge authentication challenge." {
-			t.Fatalf("%s: %v", text, err)
+	// TS: packages/harness/src/utils/bridge-auth.test.ts :: createBridgeAuthProof > signs the challenge with the private key
+	t.Run("createBridgeAuthProof signs the challenge with the private key", func(t *testing.T) {
+		frame := bridge.SerializeBridgeAuthChallengeFrame(r91Challenge)
+		if frame != `{"type":"bridge-auth-challenge","challenge":"`+r91Challenge+`"}` {
+			t.Fatalf("challenge frame %s", frame)
 		}
-	}
+		kp := bridge.CreateBridgeAuthKeyPair()
+		proof := r91proof(t, kp, frame)
+		m := regexp.MustCompile(`^\{"type":"bridge-auth-proof","signature":"([A-Za-z0-9_-]{86})"\}$`).FindStringSubmatch(proof)
+		if m == nil {
+			t.Fatalf("proof frame %s", proof)
+		}
+		sig, _ := base64.RawURLEncoding.DecodeString(m[1])
+		if !ed25519.Verify(r91publicKey(t, kp), []byte("ai-sdk-harness-bridge-auth-v1\x00"+r91Challenge), sig) {
+			t.Fatal("signature is not over the domain-separated challenge")
+		}
+	})
+	// TS: packages/harness/src/utils/bridge-auth.test.ts :: createBridgeAuthProof > rejects frames that are not authentication challenges
+	t.Run("createBridgeAuthProof rejects frames that are not authentication challenges", func(t *testing.T) {
+		priv, _ := bridge.ParseBridgeAuthPrivateKey(bridge.CreateBridgeAuthKeyPair().PrivateKey)
+		if _, err := bridge.CreateBridgeAuthProof(priv, `{"type":"bridge-hello"}`); err == nil || err.Error() != "Invalid bridge authentication challenge." {
+			t.Fatalf("bridge-hello: %v", err)
+		}
+	})
+	t.Run("non-canonical challenge frames are rejected (Go-only)", func(t *testing.T) {
+		priv, _ := bridge.ParseBridgeAuthPrivateKey(bridge.CreateBridgeAuthKeyPair().PrivateKey)
+		a64 := strings.Repeat("a", 64)
+		for _, text := range []string{
+			`{"type":"bridge-auth-challenge","challenge":"` + strings.Repeat("A", 64) + `"}`,
+			`{"type":"bridge-auth-challenge","challenge":"` + strings.Repeat("a", 63) + `"}`,
+			`{"challenge":"` + a64 + `","type":"bridge-auth-challenge"}`,
+			`{"type":"bridge-auth-challenge","challenge":"` + a64 + `","extra":1}`,
+			` {"type":"bridge-auth-challenge","challenge":"` + a64 + `"}`,
+		} {
+			if _, err := bridge.CreateBridgeAuthProof(priv, text); err == nil || err.Error() != "Invalid bridge authentication challenge." {
+				t.Fatalf("%s: %v", text, err)
+			}
+		}
+	})
 }
 
-// TS bridge/bridge-auth.test.ts (authenticateBridgeConnection).
+// The bridge-side accept/reject decision, bridge.VerifyBridgeAuthProof, the
+// only product counterpart of TS authenticateBridgeConnection (Go ships no
+// bridge server: the bridge runs the upstream JS in the sandbox). The TS
+// assertions about the socket (close code 1008, onAuthenticated, the timeout)
+// are not made here; they belong to the server, which Go only has as the
+// bridgetest double (r133_auth_socket_test.go).
 func TestR91baseVerifyBridgeAuthProof(t *testing.T) {
 	kp := bridge.CreateBridgeAuthKeyPair()
 	pub := r91publicKey(t, kp)
 	first, second := bridge.NewBridgeAuthChallenge(), bridge.NewBridgeAuthChallenge()
-	if first == second || !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(first) {
-		t.Fatalf("challenges %q %q", first, second)
+	proofFor := func(k bridge.BridgeAuthKeyPair, challenge string) []byte {
+		return []byte(r91proof(t, k, bridge.SerializeBridgeAuthChallengeFrame(challenge)))
 	}
-	proof := []byte(r91proof(t, kp, bridge.SerializeBridgeAuthChallengeFrame(first)))
-	if !bridge.VerifyBridgeAuthProof(pub, first, proof, false) {
-		t.Fatal("valid proof rejected")
-	}
-	other := []byte(r91proof(t, bridge.CreateBridgeAuthKeyPair(), bridge.SerializeBridgeAuthChallengeFrame(first)))
-	sig85 := `{"type":"bridge-auth-proof","signature":"` + strings.Repeat("A", 85) + `"}`
-	for name, tc := range map[string]struct {
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > accepts a valid proof for the current challenge
+	t.Run("accepts a valid proof for the current challenge", func(t *testing.T) {
+		if !bridge.VerifyBridgeAuthProof(pub, first, proofFor(kp, first), false) {
+			t.Fatal("valid proof rejected")
+		}
+	})
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > sends a fresh challenge for every connection
+	t.Run("sends a fresh challenge for every connection", func(t *testing.T) {
+		if first == second || !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(first) {
+			t.Fatalf("challenges %q %q", first, second)
+		}
+		if f := bridge.SerializeBridgeAuthChallengeFrame(first); !strings.Contains(f, `"type":"bridge-auth-challenge"`) {
+			t.Fatalf("challenge frame %s", f)
+		}
+	})
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects a proof replayed from another challenge
+	t.Run("rejects a proof replayed from another challenge", func(t *testing.T) {
+		if bridge.VerifyBridgeAuthProof(pub, second, proofFor(kp, first), false) {
+			t.Fatal("accepted")
+		}
+	})
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects a proof signed by another key
+	t.Run("rejects a proof signed by another key", func(t *testing.T) {
+		if bridge.VerifyBridgeAuthProof(pub, first, proofFor(bridge.CreateBridgeAuthKeyPair(), first), false) {
+			t.Fatal("accepted")
+		}
+	})
+	proof := proofFor(kp, first)
+	for _, tc := range []struct {
+		name   string
 		frame  []byte
 		binary bool
 	}{
-		"replayed from another challenge": {[]byte(r91proof(t, kp, bridge.SerializeBridgeAuthChallengeFrame(second))), false},
-		"signed by another key":           {other, false},
-		"binary frame":                    {proof, true},
-		"oversized frame":                 {[]byte(strings.Repeat("a", 1025)), false},
-		"command":                         {[]byte(`{"type":"start"}`), false},
-		"short signature":                 {[]byte(sig85), false},
-		"padded signature":                {[]byte(strings.TrimSuffix(sig85, `"}`) + `="}`), false},
+		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
+		{"binary frames", proof, true},
+		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
+		{"oversized frames", []byte(strings.Repeat("a", 1025)), false},
+		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
+		{"commands", []byte(`{"type":"start"}`), false},
 	} {
-		if bridge.VerifyBridgeAuthProof(pub, first, tc.frame, tc.binary) {
-			t.Fatalf("%s: accepted", name)
-		}
+		t.Run("rejects "+tc.name, func(t *testing.T) {
+			if bridge.VerifyBridgeAuthProof(pub, first, tc.frame, tc.binary) {
+				t.Fatal("accepted")
+			}
+		})
 	}
+	t.Run("short and padded signatures are rejected (Go-only)", func(t *testing.T) {
+		sig85 := `{"type":"bridge-auth-proof","signature":"` + strings.Repeat("A", 85) + `"}`
+		for name, frame := range map[string][]byte{
+			"short signature":  []byte(sig85),
+			"padded signature": []byte(strings.TrimSuffix(sig85, `"}`) + `="}`),
+		} {
+			if bridge.VerifyBridgeAuthProof(pub, first, frame, false) {
+				t.Fatalf("%s: accepted", name)
+			}
+		}
+	})
 }
 
 // Host side against a bridge that authenticates with the public key: the
@@ -213,6 +282,7 @@ func TestR91baseConnectAuthenticatesWithPublicKey(t *testing.T) {
 }
 
 // TS "does not retry when the bridge rejects the proof".
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > does not retry when the bridge rejects the proof
 func TestR91baseConnectRejectedProofIsNotRetried(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridge.CreateBridgeAuthKeyPair().PublicKey})
 	t.Cleanup(srv.Close)
@@ -232,6 +302,7 @@ func TestR91baseConnectRejectedProofIsNotRetried(t *testing.T) {
 }
 
 // TS "does not retry when the bridge sends no valid challenge".
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > does not retry when the bridge sends no valid challenge
 func TestR91baseConnectWithoutChallengeIsNotRetried(t *testing.T) {
 	kp := bridge.CreateBridgeAuthKeyPair()
 	srv := bridgetest.NewServer(bridgetest.Options{AnyToken: true}) // sends bridge-hello first
@@ -254,6 +325,7 @@ func TestR91baseConnectWithoutChallengeIsNotRetried(t *testing.T) {
 }
 
 // TS "rejects an invalid private key before connecting".
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > rejects an invalid private key before connecting
 func TestR91baseConnectInvalidPrivateKey(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{AnyToken: true})
 	t.Cleanup(srv.Close)
@@ -271,6 +343,7 @@ func TestR91baseConnectInvalidPrivateKey(t *testing.T) {
 
 // TS "answers the challenge with a proof before accepting bridge-hello": the
 // proof is the only frame the host sends, and it verifies.
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > answers the challenge with a proof before accepting bridge-hello
 func TestR91baseDialSendsOnlyTheProofBeforeHello(t *testing.T) {
 	kp := bridge.CreateBridgeAuthKeyPair()
 	pub := r91publicKey(t, kp)
@@ -350,11 +423,20 @@ func TestR91baseLaunchPassesOnlyThePublicKey(t *testing.T) {
 }
 
 func TestR91baseWarnMintBridgeTokenIgnored(t *testing.T) {
-	var got []string
-	warn := func(s string) { got = append(got, s) }
-	bridge.WarnMintBridgeTokenIgnored("codex", nil, warn)
-	bridge.WarnMintBridgeTokenIgnored("codex", func(string) string { return "t" }, warn)
-	if len(got) != 1 || got[0] != "The codex harness ignores the deprecated `mintBridgeToken` setting. Sandbox bridge authentication now uses an adapter-generated key pair." {
-		t.Fatalf("warnings = %q", got)
-	}
+	// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: warnMintBridgeTokenIgnored > warns when a mintBridgeToken callback is passed
+	t.Run("warns when a mintBridgeToken callback is passed", func(t *testing.T) {
+		var got []string
+		bridge.WarnMintBridgeTokenIgnored("codex", func(string) string { return "t" }, func(s string) { got = append(got, s) })
+		if len(got) != 1 || got[0] != "The codex harness ignores the deprecated `mintBridgeToken` setting. Sandbox bridge authentication now uses an adapter-generated key pair." {
+			t.Fatalf("warnings = %q", got)
+		}
+	})
+	// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: warnMintBridgeTokenIgnored > does not warn without a mintBridgeToken callback
+	t.Run("does not warn without a mintBridgeToken callback", func(t *testing.T) {
+		var got []string
+		bridge.WarnMintBridgeTokenIgnored("codex", nil, func(s string) { got = append(got, s) })
+		if len(got) != 0 {
+			t.Fatalf("warnings = %q", got)
+		}
+	})
 }

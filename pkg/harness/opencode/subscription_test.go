@@ -8,13 +8,18 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/harness"
 )
 
 // Ports TS opencode-subscription.test.ts `readOpenCodeSubscription` /
 // `it.each` case: every provider round-trips through OPENCODE_AUTH_CONTENT.
+// toMatchObject {providerId, accessToken} is asserted per provider subtest.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: readOpenCodeSubscription > reads $providerId from OPENCODE_AUTH_CONTENT
 func TestReadOpenCodeSubscriptionFromAuthContent(t *testing.T) {
 	future := time.Now().Add(time.Hour).UnixMilli()
 	cases := []struct {
@@ -46,6 +51,7 @@ func TestReadOpenCodeSubscriptionFromAuthContent(t *testing.T) {
 }
 
 // Ports TS `refreshes an expiring OpenAI record in the XDG auth store`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: readOpenCodeSubscription > refreshes an expiring OpenAI record in the XDG auth store
 func TestReadOpenCodeSubscriptionRefreshesExpiringOpenAIRecord(t *testing.T) {
 	homeDirectory := t.TempDir()
 	authDirectory := filepath.Join(homeDirectory, ".local", "share", "opencode")
@@ -77,7 +83,8 @@ func TestReadOpenCodeSubscriptionRefreshesExpiringOpenAIRecord(t *testing.T) {
 	// pointing HTTPClient's transport at the fake server via a redirecting
 	// RoundTripper (there's no injectable tokenURL in this port, matching
 	// TS's own resolveRefreshSettings, which also hardcodes it).
-	client := &http.Client{Transport: redirectTransport{to: server.URL}}
+	var requestedURL string
+	client := &http.Client{Transport: urlRecorder{inner: redirectTransport{to: server.URL}, url: &requestedURL}}
 
 	sub, err := readOpenCodeSubscriptionWithOptions(context.Background(), "openai", map[string]string{}, subscriptionReadOptions{
 		HomeDirectory: homeDirectory, HTTPClient: client,
@@ -85,8 +92,11 @@ func TestReadOpenCodeSubscriptionRefreshesExpiringOpenAIRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sub == nil || sub.AccessToken != "new-access" || sub.AccountID != "account-1" {
-		t.Fatalf("readOpenCodeSubscription = %+v, want accessToken=new-access accountId=account-1", sub)
+	if sub == nil || sub.ProviderID != SubscriptionOpenAI || sub.AccessToken != "new-access" || sub.AccountID != "account-1" || sub.EnterpriseURL != "" {
+		t.Fatalf("readOpenCodeSubscription = %+v, want {openai new-access account-1} and no enterprise URL", sub)
+	}
+	if requestedURL != "https://auth.openai.com/oauth/token" {
+		t.Fatalf("refresh request URL = %q, want https://auth.openai.com/oauth/token", requestedURL)
 	}
 	if !strings.Contains(capturedBody, "refresh_token=old-refresh") {
 		t.Fatalf("refresh request body = %q, want it to contain refresh_token=old-refresh", capturedBody)
@@ -98,6 +108,35 @@ func TestReadOpenCodeSubscriptionRefreshesExpiringOpenAIRecord(t *testing.T) {
 	if !strings.Contains(string(persisted), "new-refresh") {
 		t.Fatalf("persisted auth.json = %s, want it to contain the rotated refresh token", persisted)
 	}
+}
+
+// urlRecorder records the original request URL before delegating.
+type urlRecorder struct {
+	inner http.RoundTripper
+	url   *string
+}
+
+func (u urlRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	*u.url = req.URL.String()
+	return u.inner.RoundTrip(req)
+}
+
+// fetchFake is a fetch stub: it records the request and answers with body.
+type fetchFake struct {
+	body    string
+	req     *http.Request
+	reqBody string
+	calls   int
+}
+
+func (f *fetchFake) RoundTrip(req *http.Request) (*http.Response, error) {
+	f.calls++
+	f.req = req
+	if req.Body != nil {
+		b, _ := io.ReadAll(req.Body)
+		f.reqBody = string(b)
+	}
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(f.body)), Request: req}, nil
 }
 
 // redirectTransport sends every request to `to` regardless of its original
@@ -116,6 +155,7 @@ func (rt redirectTransport) RoundTrip(req *http.Request) (*http.Response, error)
 }
 
 // Ports TS `reads the GitLab plugin auth store on Windows`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: readOpenCodeSubscription > reads the GitLab plugin auth store on Windows
 func TestReadOpenCodeSubscriptionReadsWindowsAuthStore(t *testing.T) {
 	homeDirectory := t.TempDir()
 	authDirectory := filepath.Join(homeDirectory, ".opencode")
@@ -138,55 +178,86 @@ func TestReadOpenCodeSubscriptionReadsWindowsAuthStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sub == nil || sub.AccessToken != "gitlab-access" || sub.EnterpriseURL != "https://gitlab.example.com" {
-		t.Fatalf("readOpenCodeSubscription = %+v, want accessToken=gitlab-access enterpriseUrl=https://gitlab.example.com", sub)
+	if sub == nil || sub.ProviderID != SubscriptionGitLab || sub.AccessToken != "gitlab-access" || sub.EnterpriseURL != "https://gitlab.example.com" || sub.AccountID != "" {
+		t.Fatalf("readOpenCodeSubscription = %+v, want {gitlab gitlab-access enterpriseUrl=https://gitlab.example.com}", sub)
+	}
+}
+
+// Ports TS `reads the OpenCode data directory auth store on Windows`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: readOpenCodeSubscription > reads the OpenCode data directory auth store on Windows
+func TestReadOpenCodeSubscriptionReadsWindowsDataDirectoryStore(t *testing.T) {
+	homeDirectory := t.TempDir()
+	authDirectory := filepath.Join(homeDirectory, ".local", "share", "opencode")
+	if err := os.MkdirAll(authDirectory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(authDirectory, "auth.json"), []byte(`{"xai":{"type":"api","key":"xai-key"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := readOpenCodeSubscriptionWithOptions(context.Background(), "xai", map[string]string{}, subscriptionReadOptions{HomeDirectory: homeDirectory, GOOS: "windows"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sub == nil || sub.ProviderID != SubscriptionXAI || sub.AccessToken != "xai-key" || sub.AccountID != "" || sub.EnterpriseURL != "" {
+		t.Fatalf("readOpenCodeSubscription = %+v, want {xai xai-key}", sub)
+	}
+}
+
+// Ports TS `falls back to the GitLab plugin auth store on Windows for
+// providers missing from the data directory`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: readOpenCodeSubscription > falls back to the GitLab plugin auth store on Windows for providers missing from the data directory
+func TestReadOpenCodeSubscriptionFallsBackToWindowsPluginStore(t *testing.T) {
+	homeDirectory := t.TempDir()
+	dataDirectory := filepath.Join(homeDirectory, ".local", "share", "opencode")
+	pluginDirectory := filepath.Join(homeDirectory, ".opencode")
+	for _, dir := range []string{dataDirectory, pluginDirectory} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dataDirectory, "auth.json"), []byte(`{"xai":{"type":"api","key":"xai-key"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDirectory, "auth.json"), []byte(`{"gitlab":{"type":"api","key":"gitlab-key"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := readOpenCodeSubscriptionWithOptions(context.Background(), "gitlab", map[string]string{}, subscriptionReadOptions{HomeDirectory: homeDirectory, GOOS: "windows"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sub == nil || sub.ProviderID != SubscriptionGitLab || sub.AccessToken != "gitlab-key" || sub.AccountID != "" || sub.EnterpriseURL != "" {
+		t.Fatalf("readOpenCodeSubscription = %+v, want {gitlab gitlab-key}", sub)
 	}
 }
 
 // Ports TS `requests an AI access token from GitLab on the host`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: OpenCode GitLab direct access > requests an AI access token from GitLab on the host
 func TestRequestOpenCodeGitLabDirectAccess(t *testing.T) {
-	var gotPath, gotAuth, gotContentType, gotBody string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		gotAuth = r.Header.Get("Authorization")
-		gotContentType = r.Header.Get("Content-Type")
-		b, _ := io.ReadAll(r.Body)
-		gotBody = string(b)
-		w.Header().Set("content-type", "application/json")
-		_, _ = w.Write([]byte(`{"token":"direct-access-token","headers":{"x-gitlab-token":"routing-token"}}`))
-	}))
-	defer server.Close()
-
-	got, err := requestOpenCodeGitLabDirectAccess(context.Background(), server.Client(), "oauth-access-token", server.URL+"/", "https://gateway.example.com/")
+	fetch := &fetchFake{body: `{"token":"direct-access-token","headers":{"x-gitlab-token":"routing-token"}}`}
+	client := &http.Client{Transport: fetch}
+	got, err := requestOpenCodeGitLabDirectAccess(context.Background(), client, "oauth-access-token", "https://gitlab.example.com/", "https://gateway.example.com/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.AccessToken != "direct-access-token" || got.Headers["x-gitlab-token"] != "routing-token" || got.AIGatewayURL != "https://gateway.example.com" {
+	if !reflect.DeepEqual(got, &GitLabDirectAccess{AccessToken: "direct-access-token", Headers: map[string]string{"x-gitlab-token": "routing-token"}, AIGatewayURL: "https://gateway.example.com"}) {
 		t.Fatalf("requestOpenCodeGitLabDirectAccess = %+v", got)
 	}
-	if gotPath != "/api/v4/ai/third_party_agents/direct_access" {
-		t.Fatalf("path = %q", gotPath)
+	if fetch.calls != 1 || fetch.req.Method != http.MethodPost || fetch.req.URL.String() != "https://gitlab.example.com/api/v4/ai/third_party_agents/direct_access" {
+		t.Fatalf("request = %d calls, %s %s", fetch.calls, fetch.req.Method, fetch.req.URL)
 	}
-	if gotAuth != "Bearer oauth-access-token" {
-		t.Fatalf("Authorization = %q", gotAuth)
+	if !reflect.DeepEqual(fetch.req.Header, http.Header{"Authorization": {"Bearer oauth-access-token"}, "Content-Type": {"application/json"}}) {
+		t.Fatalf("headers = %v, want exactly Authorization and Content-Type", fetch.req.Header)
 	}
-	if gotContentType != "application/json" {
-		t.Fatalf("Content-Type = %q", gotContentType)
-	}
-	if gotBody != `{"feature_flags":{"DuoAgentPlatformNext":true}}` {
-		t.Fatalf("body = %q", gotBody)
+	if fetch.reqBody != `{"feature_flags":{"DuoAgentPlatformNext":true}}` {
+		t.Fatalf("body = %q", fetch.reqBody)
 	}
 }
 
 // Ports TS `rejects invalid direct access credentials without exposing them`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: OpenCode GitLab direct access > rejects invalid direct access credentials without exposing them
 func TestRequestOpenCodeGitLabDirectAccessRejectsInvalidCredentials(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("content-type", "application/json")
-		_, _ = w.Write([]byte(`{"token":"sensitive-token"}`))
-	}))
-	defer server.Close()
-
-	_, err := requestOpenCodeGitLabDirectAccess(context.Background(), server.Client(), "sensitive-oauth-token", server.URL, "")
+	client := &http.Client{Transport: &fetchFake{body: `{"token":"sensitive-token"}`}}
+	_, err := requestOpenCodeGitLabDirectAccess(context.Background(), client, "sensitive-oauth-token", "", "")
 	if err == nil || !strings.Contains(err.Error(), "OpenCode GitLab direct access returned invalid credentials.") {
 		t.Fatalf("err = %v, want invalid-credentials error", err)
 	}
@@ -196,6 +267,7 @@ func TestRequestOpenCodeGitLabDirectAccessRejectsInvalidCredentials(t *testing.T
 }
 
 // Ports TS `brokers the AI access token and response headers for both proxy APIs`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: OpenCode GitLab direct access > brokers the AI access token and response headers for both proxy APIs
 func TestCreateOpenCodeGitLabSubscriptionRequestTransformations(t *testing.T) {
 	transforms, err := createOpenCodeGitLabSubscriptionRequestTransformations(&GitLabDirectAccess{
 		AccessToken: "host-direct-access-token",
@@ -209,30 +281,23 @@ func TestCreateOpenCodeGitLabSubscriptionRequestTransformations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(transforms) != 2 {
-		t.Fatalf("len(transforms) = %d, want 2", len(transforms))
+	rule := func(startsWith string) harness.RequestTransformation {
+		return harness.RequestTransformation{
+			Match: harness.RequestTransformationMatch{
+				Host: "cloud.gitlab.test", Path: &harness.StringMatcher{StartsWith: startsWith},
+				Headers: []harness.KeyValueMatcher{{Key: &harness.StringMatcher{Exact: "Authorization"}, Value: &harness.StringMatcher{Exact: "Bearer sandbox-access-token"}}},
+			},
+			Transform: harness.RequestTransformationTransform{Headers: map[string]string{"x-gitlab-token": "routing-token", "Authorization": "Bearer host-direct-access-token"}},
+		}
 	}
-	wantPaths := []string{"/ai/v1/proxy/anthropic", "/ai/v1/proxy/openai/v1"}
-	for i, tr := range transforms {
-		if tr.Match.Host != "cloud.gitlab.test" {
-			t.Fatalf("transforms[%d].Match.Host = %q", i, tr.Match.Host)
-		}
-		if tr.Match.Path == nil || tr.Match.Path.StartsWith != wantPaths[i] {
-			t.Fatalf("transforms[%d].Match.Path = %+v, want startsWith %q", i, tr.Match.Path, wantPaths[i])
-		}
-		if len(tr.Match.Headers) != 1 || tr.Match.Headers[0].Value.Exact != "Bearer sandbox-access-token" {
-			t.Fatalf("transforms[%d].Match.Headers = %+v", i, tr.Match.Headers)
-		}
-		if tr.Transform.Headers["Authorization"] != "Bearer host-direct-access-token" || tr.Transform.Headers["x-gitlab-token"] != "routing-token" {
-			t.Fatalf("transforms[%d].Transform.Headers = %v", i, tr.Transform.Headers)
-		}
-		if _, ok := tr.Transform.Headers["x-api-key"]; ok {
-			t.Fatalf("transforms[%d] forwarded x-api-key, must not", i)
-		}
+	want := []harness.RequestTransformation{rule("/ai/v1/proxy/anthropic"), rule("/ai/v1/proxy/openai/v1")}
+	if !reflect.DeepEqual(transforms, want) {
+		t.Fatalf("transformations = %+v, want %+v", transforms, want)
 	}
 }
 
 // Ports TS `configures native providers for each GitLab chat API`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: OpenCode GitLab direct access > configures native providers for each GitLab chat API
 func TestCreateOpenCodeGitLabSubscriptionConfig(t *testing.T) {
 	config := createOpenCodeGitLabSubscriptionConfig(
 		map[string]any{"provider": map[string]any{"custom": map[string]any{"options": map[string]any{"apiKey": "custom"}}}},
@@ -242,8 +307,7 @@ func TestCreateOpenCodeGitLabSubscriptionConfig(t *testing.T) {
 	if !ok {
 		t.Fatalf("config[provider] = %v", config["provider"])
 	}
-	custom, ok := providers["custom"].(map[string]any)
-	if !ok || custom["options"].(map[string]any)["apiKey"] != "custom" {
+	if !reflect.DeepEqual(providers["custom"], map[string]any{"options": map[string]any{"apiKey": "custom"}}) {
 		t.Fatalf("providers[custom] = %v, want the original entry preserved", providers["custom"])
 	}
 	anthropic, ok := providers[GitLabAnthropicProviderID].(map[string]any)
@@ -273,6 +337,7 @@ func TestCreateOpenCodeGitLabSubscriptionConfig(t *testing.T) {
 }
 
 // Ports TS `maps GitLab chat models and rejects workflow models`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: OpenCode GitLab direct access > maps GitLab chat models and rejects workflow models
 func TestResolveOpenCodeGitLabSubscriptionModel(t *testing.T) {
 	got, err := resolveOpenCodeGitLabSubscriptionModel("gitlab/duo-chat-sonnet-4-5", "gitlab")
 	if err != nil || got != "ai-sdk-gitlab-anthropic/duo-chat-sonnet-4-5" {
@@ -302,6 +367,7 @@ func TestResolveOpenCodeGitLabSubscriptionModel(t *testing.T) {
 }
 
 // Ports TS `creates a sanitized non-expiring OAuth record`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: OpenCode sandbox authentication > creates a sanitized non-expiring OAuth record
 func TestCreateOpenCodeSubscriptionAuthContent(t *testing.T) {
 	content, err := createOpenCodeSubscriptionAuthContent(&Subscription{
 		ProviderID: SubscriptionOpenAI, AccessToken: "host-access", AccountID: "account-1",
@@ -313,13 +379,12 @@ func TestCreateOpenCodeSubscriptionAuthContent(t *testing.T) {
 	if err := json.Unmarshal([]byte(content), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	openai, ok := parsed["openai"].(map[string]any)
-	if !ok {
-		t.Fatalf("parsed = %v", parsed)
-	}
-	if openai["type"] != "oauth" || openai["access"] != "sandbox-access" || openai["refresh"] != "host-managed" ||
-		openai["expires"].(float64) != float64(numberMaxSafeInteger) || openai["accountId"] != "account-1" {
-		t.Fatalf("openai = %v", openai)
+	want := map[string]any{"openai": map[string]any{
+		"type": "oauth", "access": "sandbox-access", "refresh": "host-managed",
+		"expires": float64(numberMaxSafeInteger), "accountId": "account-1",
+	}}
+	if !reflect.DeepEqual(parsed, want) {
+		t.Fatalf("parsed = %v, want %v", parsed, want)
 	}
 	if strings.Contains(content, "host-access") {
 		t.Fatalf("content leaked the host access token: %s", content)
@@ -327,6 +392,7 @@ func TestCreateOpenCodeSubscriptionAuthContent(t *testing.T) {
 }
 
 // Ports TS `brokers the sandbox token at the subscription request route`.
+// TS: packages/harness-opencode/src/opencode-subscription.test.ts :: OpenCode sandbox authentication > brokers the sandbox token at the subscription request route
 func TestCreateOpenCodeSubscriptionRequestTransformations(t *testing.T) {
 	transforms, err := createOpenCodeSubscriptionRequestTransformations(&Subscription{
 		ProviderID: SubscriptionOpenAI, AccessToken: "host-access", AccountID: "account-1",
@@ -334,15 +400,15 @@ func TestCreateOpenCodeSubscriptionRequestTransformations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(transforms) != 1 {
-		t.Fatalf("len(transforms) = %d, want 1", len(transforms))
-	}
-	tr := transforms[0]
-	if tr.Match.Host != "chatgpt.com" || tr.Match.Path == nil || tr.Match.Path.StartsWith != "/backend-api/codex" {
-		t.Fatalf("Match = %+v", tr.Match)
-	}
-	if tr.Transform.Headers["Authorization"] != "Bearer host-access" || tr.Transform.Headers["ChatGPT-Account-Id"] != "account-1" {
-		t.Fatalf("Transform.Headers = %v", tr.Transform.Headers)
+	want := []harness.RequestTransformation{{
+		Match: harness.RequestTransformationMatch{
+			Host: "chatgpt.com", Path: &harness.StringMatcher{StartsWith: "/backend-api/codex"},
+			Headers: []harness.KeyValueMatcher{{Key: &harness.StringMatcher{Exact: "Authorization"}, Value: &harness.StringMatcher{Exact: "Bearer sandbox-access"}}},
+		},
+		Transform: harness.RequestTransformationTransform{Headers: map[string]string{"Authorization": "Bearer host-access", "ChatGPT-Account-Id": "account-1"}},
+	}}
+	if !reflect.DeepEqual(transforms, want) {
+		t.Fatalf("transformations = %+v, want %+v", transforms, want)
 	}
 }
 

@@ -20,6 +20,7 @@ func fastSnapshotPolling(t *testing.T) {
 	t.Cleanup(func() { snapshotPollInterval, templateSnapshotWaitTimeout = oldInterval, oldTimeout })
 }
 
+// TS: packages/sandbox-vercel/src/utils.test.ts :: Vercel template snapshots > makes concurrent callers wait for the creator to publish a manual snapshot
 func TestEnsureTemplateSnapshotConcurrentCallersWaitForCreator(t *testing.T) {
 	fastSnapshotPolling(t)
 	f := newFakeServer()
@@ -74,6 +75,7 @@ func TestEnsureTemplateSnapshotConcurrentCallersWaitForCreator(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/utils.test.ts :: Vercel template snapshots > waits for the winner when concurrent builders hit a name conflict
 func TestEnsureTemplateSnapshotWaitsForWinnerOnNameConflict(t *testing.T) {
 	fastSnapshotPolling(t)
 	f := newFakeServer()
@@ -95,6 +97,9 @@ func TestEnsureTemplateSnapshotWaitsForWinnerOnNameConflict(t *testing.T) {
 	})
 	if err != nil || id != "snap_manual" {
 		t.Fatalf("id=%q err=%v", id, err)
+	}
+	if len(f.createRequests) != 1 { // getOrCreate called once
+		t.Fatalf("create requests = %d, want 1", len(f.createRequests))
 	}
 	if called || f.snapshotReqs != 0 || f.listSnapshots != 2 {
 		t.Fatalf("onCreate=%v snapshots=%d lists=%d", called, f.snapshotReqs, f.listSnapshots)

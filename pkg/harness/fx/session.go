@@ -450,13 +450,29 @@ func (s *libfxSession) runTurn(ctx context.Context, settings harness.TurnSetting
 		s.mu.Unlock()
 		return nil, errors.New("fx session has been stopped.") //nolint:staticcheck // matches TS SDK's exact error text
 	}
-	if active := s.active; active != nil && s.state.Turn == nil {
+	// Wait for the previous turn's goroutine when it is ending: its state is
+	// already cleared (Turn == nil), or the caller aborted it and its failure
+	// path, which clears the turn, has not run yet. The agent settles a caller
+	// abort at once, so a prompt that follows it can find the turn still
+	// open (TS clears state.turn in the failing turn before the abort is
+	// seen). A suspended turn keeps its state and is not waited for. The wait
+	// is bounded by this prompt's own ctx.
+	if active := s.active; active != nil && (s.state.Turn == nil || (!active.suspending && active.caller.Err() != nil)) {
+		var waitErr error
 		_ = active.controlWaitLocked(func() error {
 			s.mu.Unlock()
-			<-active.settled
+			select {
+			case <-active.settled:
+			case <-ctx.Done():
+				waitErr = context.Cause(ctx)
+			}
 			s.mu.Lock()
 			return nil
 		})
+		if waitErr != nil {
+			s.mu.Unlock()
+			return nil, waitErr
+		}
 	}
 	fast, ultrafast := s.serviceTier()
 	signature := s.turnSignature(settings, responseFormat, fast, ultrafast)
@@ -1669,7 +1685,7 @@ func (a *activeTurn) runBody() error {
 	}
 	opts := runtimeOptions{
 		APIKey:       s.broker.placeholder,
-		Model:        a.settings.Model,
+		Model:        resolveFxModel(s.auth.Provider, a.settings.Model, s.h.homeDir),
 		Effort:       s.h.settings.Effort,
 		Fast:         a.fast,
 		Ultrafast:    a.ultrafast,

@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 // the adapter" (TS #19104 / 11f0e716d5). Ports the contract: a HarnessID
 // adapter whose Session implements HistoryReader forwards ReadHistory's
 // since argument to DoReadHistory and returns its result unchanged.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > readHistory() reads the runtime history through the adapter
 func TestAgentSession_ReadHistory_ReadsThroughAdapter(t *testing.T) {
 	want := &ReadHistoryResult{
 		Messages: []HistoryMessage{
@@ -61,6 +63,7 @@ func TestAgentSession_ReadHistory_ReadsThroughAdapter(t *testing.T) {
 // TS "readHistory() throws HarnessCapabilityUnsupportedError when the
 // adapter lacks it". newTestAgent's mock session never sets doReadHistory,
 // so it does not implement HistoryReader.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > readHistory() throws HarnessCapabilityUnsupportedError when the adapter lacks it
 func TestAgentSession_ReadHistory_CapabilityUnsupported(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
 	_, session := newTestAgent(t, mock, nil, Callbacks{}, nil)
@@ -72,6 +75,7 @@ func TestAgentSession_ReadHistory_CapabilityUnsupported(t *testing.T) {
 }
 
 // TS "readHistory() rejects once the session is no longer active".
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > readHistory() rejects once the session is no longer active
 func TestAgentSession_ReadHistory_RejectsOnceInactive(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{
 		script: func(func(string, interface{})) []StreamPart { return nil },
@@ -97,30 +101,37 @@ func TestAgentSession_ReadHistory_RejectsOnceInactive(t *testing.T) {
 // TestHistoryUnavailableError ports
 // harness-history-unavailable-error.test.ts.
 func TestHistoryUnavailableError(t *testing.T) {
-	err := NewHistoryUnavailableError("The transcript store is inside a remote sandbox", "", nil)
-	if !IsHarnessError(err) {
-		t.Fatal("HistoryUnavailableError must be a HarnessError")
-	}
-	if !IsHistoryUnavailableError(err) {
-		t.Fatal("IsHistoryUnavailableError must report true for its own error")
-	}
-
-	cause := context.DeadlineExceeded
-	err2 := NewHistoryUnavailableError("No transcript directory for this working directory", "claude-code", cause)
-	if err2.Message != "No transcript directory for this working directory" {
-		t.Fatalf("Message = %q", err2.Message)
-	}
-	if err2.HarnessID != "claude-code" {
-		t.Fatalf("HarnessID = %q", err2.HarnessID)
-	}
-	if err2.Cause != cause {
-		t.Fatalf("Cause = %v, want %v", err2.Cause, cause)
-	}
-
-	if IsHistoryUnavailableError(context.DeadlineExceeded) {
-		t.Fatal("IsHistoryUnavailableError must report false for unrelated errors")
-	}
-	if IsHistoryUnavailableError(nil) {
-		t.Fatal("IsHistoryUnavailableError must report false for nil")
-	}
+	// TS: packages/harness/src/errors/harness-history-unavailable-error.test.ts :: HarnessHistoryUnavailableError > is a HarnessError
+	t.Run("is a HarnessError", func(t *testing.T) {
+		err := NewHistoryUnavailableError("The transcript store is inside a remote sandbox", "", nil)
+		if !IsHarnessError(err) {
+			t.Fatal("HistoryUnavailableError must be a HarnessError")
+		}
+		if !IsHistoryUnavailableError(err) {
+			t.Fatal("IsHistoryUnavailableError must report true for its own error")
+		}
+	})
+	// TS: packages/harness/src/errors/harness-history-unavailable-error.test.ts :: HarnessHistoryUnavailableError > preserves the supplied message, harnessId, and cause
+	t.Run("preserves the supplied message, harnessId, and cause", func(t *testing.T) {
+		cause := errors.New("ENOENT")
+		err := NewHistoryUnavailableError("No transcript directory for this working directory", "claude-code", cause)
+		if err.Message != "No transcript directory for this working directory" {
+			t.Fatalf("Message = %q", err.Message)
+		}
+		if err.HarnessID != "claude-code" {
+			t.Fatalf("HarnessID = %q", err.HarnessID)
+		}
+		if err.Cause != cause {
+			t.Fatalf("Cause = %v, want %v", err.Cause, cause)
+		}
+	})
+	// TS: packages/harness/src/errors/harness-history-unavailable-error.test.ts :: HarnessHistoryUnavailableError > isInstance returns false for unrelated errors
+	t.Run("isInstance returns false for unrelated errors", func(t *testing.T) {
+		if IsHistoryUnavailableError(errors.New("x")) {
+			t.Fatal("IsHistoryUnavailableError must report false for unrelated errors")
+		}
+		if IsHistoryUnavailableError(nil) {
+			t.Fatal("IsHistoryUnavailableError must report false for nil")
+		}
+	})
 }

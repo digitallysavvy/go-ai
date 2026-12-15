@@ -37,6 +37,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -44,6 +45,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guardlaunch"
 	"github.com/digitallysavvy/go-ai/pkg/internal/perfgate"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -975,9 +977,13 @@ const gmTraceRC = `__r116_dbg() {
   # Both FIFOs are opened read-write (an open of a FIFO for one end blocks for
   # ever once the test binary that holds the other end is gone) and the wait for
   # the ack is bounded, so a trace that outlives a killed test binary ends by
-  # itself (round 120).
+  # itself (round 120). The wait is a loop of short reads that ends the shell as
+  # soon as the test binary ($R116_OWNER) is gone: a script that has N traced
+  # commands left must not wait N times for an ack nobody will send.
   printf '%s\037%s\037%s\037%s\037%s\n' "$__c" "${FUNCNAME[*]}" "${tmp-}" "${probe_dir-}" "${probe_tmp-}" 1<> "$R116_REQ"
-  read -r -t 300 __ack 0<> "$R116_ACK"
+  until read -r -t 2 __ack 0<> "$R116_ACK"; do
+    kill -0 "${R116_OWNER:-0}" 2>/dev/null || exit 99
+  done
   return $__st
 }
 set -T
@@ -1038,13 +1044,12 @@ func (s *gmSandbox) RunGuardCommand(ctx context.Context, command string) (provid
 	}
 	r.point(&gmPoint{src: "go", cmd: "run-before:" + kind})
 	traced := kind != "decision"
-	cmd := exec.CommandContext(ctx, "bash", "-c", command)
+	cmd := procleak.Command(ctx, "bash", "-c", command)
+	defer procleak.Reap(cmd)
 	cmd.Dir = r.lay.root
 	cmd.WaitDelay = 3 * time.Second
-	// A deadline kills the whole process group: a bash blocked in an open and
-	// a spinning tool must not outlive the run.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	// A deadline kills the whole process group (procleak.Command): a bash
+	// blocked in an open and a spinning tool must not outlive the run.
 	env := make([]string, 0, len(os.Environ())+6)
 	for _, e := range os.Environ() {
 		if !strings.HasPrefix(e, "BASH_ENV=") && !strings.HasPrefix(e, "TMPDIR=") && !strings.HasPrefix(e, "PATH=") {
@@ -1078,7 +1083,7 @@ func (s *gmSandbox) RunGuardCommand(ctx context.Context, command string) (provid
 		// into the command line below; the shell that starts the command is not
 		// traced (a poisoned environment would run in it too)
 		if !strings.HasPrefix(command, "exec env -i ") {
-			env = append(env, "BASH_ENV="+r.trace, "R116_REQ="+req, "R116_ACK="+ack)
+			env = append(env, "BASH_ENV="+r.trace, "R116_REQ="+req, "R116_ACK="+ack, "R116_OWNER="+strconv.Itoa(os.Getpid()))
 		}
 	}
 	cmd.Env = env
@@ -1087,7 +1092,7 @@ func (s *gmSandbox) RunGuardCommand(ctx context.Context, command string) (provid
 	// rest of the process environment, the poison included, is dropped by env -i
 	channel := []string{"TMPDIR=" + r.lay.tmp}
 	if traced {
-		channel = append(channel, "BASH_ENV="+r.trace, "R116_REQ="+reqPath, "R116_ACK="+ackPath)
+		channel = append(channel, "BASH_ENV="+r.trace, "R116_REQ="+reqPath, "R116_ACK="+ackPath, "R116_OWNER="+strconv.Itoa(os.Getpid()))
 	}
 	cmd.Args[len(cmd.Args)-1] = r126injectPairs(cmd.Args[len(cmd.Args)-1], channel)
 	var stdout, stderr bytes.Buffer

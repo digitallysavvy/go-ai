@@ -382,22 +382,30 @@ func r87carryStarts(frames []r87carryFrame) []r87carryFrame {
 }
 
 func TestR87carryRetriesLostStartBeforePendingUserMessage(t *testing.T) {
-	for _, opts := range []r87carryTurnOpts{
-		{drop: true, submitBeforeFirstEvent: true},
-		{drop: true, submitDuringReconnect: true},
+	for _, tc := range []struct {
+		name string
+		opts r87carryTurnOpts
+	}{
+		// TS: packages/harness-claude-code/src/claude-code-start.integration.test.ts :: Claude Code turn start delivery > retries a lost start before resending a pending user message
+		{"retries a lost start before resending a pending user message", r87carryTurnOpts{drop: true, submitBeforeFirstEvent: true}},
+		// TS: packages/harness-claude-code/src/claude-code-start.integration.test.ts :: Claude Code turn start delivery > retries a lost start before steering queued during reconnect
+		{"retries a lost start before steering queued during reconnect", r87carryTurnOpts{drop: true, submitDuringReconnect: true}},
 	} {
-		turn := r87carryStartTurn(t, opts)
-		turn.mustFinish(t)
-		frames, accepted := turn.bridge.snapshot()
-		if got := r87carryTypesOnce(frames, 2); !reflect.DeepEqual(got, []string{"resume", "start", "user-message"}) {
-			t.Fatalf("%+v: frames = %+v", opts, frames)
-		}
-		if accepted != 1 {
-			t.Fatalf("%+v: accepted = %d", opts, accepted)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			turn := r87carryStartTurn(t, tc.opts)
+			turn.mustFinish(t)
+			frames, accepted := turn.bridge.snapshot()
+			if got := r87carryTypesOnce(frames, 2); !reflect.DeepEqual(got, []string{"resume", "start", "user-message"}) {
+				t.Fatalf("%+v: frames = %+v", tc.opts, frames)
+			}
+			if accepted != 1 {
+				t.Fatalf("%+v: accepted = %d", tc.opts, accepted)
+			}
+		})
 	}
 }
 
+// TS: packages/harness-claude-code/src/claude-code-start.integration.test.ts :: Claude Code turn start delivery > starts a turn without a dropped connection
 func TestR87carryStartsWithoutDrop(t *testing.T) {
 	turn := r87carryStartTurn(t, r87carryTurnOpts{})
 	turn.mustFinish(t)
@@ -410,6 +418,7 @@ func TestR87carryStartsWithoutDrop(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-claude-code/src/claude-code-start.integration.test.ts :: Claude Code turn start delivery > resends a lost start with the same identifier after reconnect
 func TestR87carryResendsLostStartWithSameID(t *testing.T) {
 	turn := r87carryStartTurn(t, r87carryTurnOpts{drop: true})
 	turn.mustFinish(t)
@@ -420,6 +429,7 @@ func TestR87carryResendsLostStartWithSameID(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-claude-code/src/claude-code-start.integration.test.ts :: Claude Code turn start delivery > starts a turn submitted during an idle reconnect (idempotent starts: %s)
 func TestR87carryStartDuringIdleReconnect(t *testing.T) {
 	for _, notIdempotent := range []bool{false, true} {
 		turn := r87carryStartTurn(t, r87carryTurnOpts{startDuringReconnect: true, notIdempotent: notIdempotent})
@@ -432,6 +442,7 @@ func TestR87carryStartDuringIdleReconnect(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-claude-code/src/claude-code-start.integration.test.ts :: Claude Code turn start delivery > preserves queued start ordering before user messages (idempotent starts: %s)
 func TestR87carryQueuedStartBeforeUserMessages(t *testing.T) {
 	for _, notIdempotent := range []bool{false, true} {
 		turn := r87carryStartTurn(t, r87carryTurnOpts{startDuringReconnect: true, submitDuringReconnect: true, notIdempotent: notIdempotent})
@@ -443,6 +454,7 @@ func TestR87carryQueuedStartBeforeUserMessages(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-claude-code/src/claude-code-start.integration.test.ts :: Claude Code turn start delivery > recovers a start first sent after an idle reconnect and then lost (idempotent starts: %s)
 func TestR87carryRecoversStartLostAfterIdleReconnect(t *testing.T) {
 	for _, notIdempotent := range []bool{false, true} {
 		turn := r87carryStartTurn(t, r87carryTurnOpts{drop: true, startDuringReconnect: true, notIdempotent: notIdempotent})
@@ -466,6 +478,7 @@ func TestR87carryRecoversStartLostAfterIdleReconnect(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-claude-code/src/claude-code-start.integration.test.ts :: Claude Code turn start delivery > does not duplicate an accepted turn (finished: $finishBeforeReconnect, idempotent starts: $idempotentStart)
 func TestR87carryDoesNotDuplicateAcceptedTurn(t *testing.T) {
 	for _, finished := range []bool{false, true} {
 		for _, notIdempotent := range []bool{false, true} {
@@ -500,6 +513,7 @@ func TestR87carryDoesNotDuplicateAcceptedTurn(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-claude-code/src/claude-code-start.integration.test.ts :: Claude Code turn start delivery > fails rather than hanging or retrying unsafely with an older waiting bridge
 func TestR87carryOlderWaitingBridgeFails(t *testing.T) {
 	turn := r87carryStartTurn(t, r87carryTurnOpts{drop: true, notIdempotent: true})
 	err := turn.done(t)
@@ -550,7 +564,6 @@ func r87carryHasFrame(frames <-chan string, want string, within time.Duration) b
 	}
 }
 
-// TS: "fails a silent turn after the startup deadline".
 func TestR87carryFailsSilentTurnAfterDeadline(t *testing.T) {
 	frames := make(chan string, 16)
 	sess, _ := r87carrySilentHarness(t, 100*time.Millisecond, frames)
@@ -567,7 +580,6 @@ func TestR87carryFailsSilentTurnAfterDeadline(t *testing.T) {
 	}
 }
 
-// TS: "clears the startup deadline on the first bridge event" and "clears
 // the startup deadline when the caller aborts".
 func TestR87carryDeadlineClearedByFirstEventOrAbort(t *testing.T) {
 	t.Run("first event", func(t *testing.T) {

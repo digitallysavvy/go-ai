@@ -543,6 +543,7 @@ func (c *countingIntegration) ExecuteTool(ctx context.Context, name string, args
 // an integration registered globally sees the turn when settings.telemetry is
 // unset. It replaces the old 'fires no telemetry when settings.telemetry is
 // unset' case.
+// TS: packages/harness/src/agent/telemetry-integration.test.ts :: HarnessAgent telemetry integration > delivers global telemetry without per-call settings
 func TestAgent_NoTelemetrySettingsDeliversGlobalIntegration(t *testing.T) {
 	rec := &countingIntegration{}
 	telemetry.ClearTelemetryIntegrations()
@@ -567,8 +568,12 @@ func TestAgent_NoTelemetrySettingsDeliversGlobalIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Generate(context.Background(), agent.AgentGenerateOptions{Prompt: "hi", HarnessSession: session}); err != nil {
+	res, err := a.Generate(context.Background(), agent.AgentGenerateOptions{Prompt: "hi", HarnessSession: session})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if res.Text != "Hello." {
+		t.Fatalf("text = %q, want Hello.", res.Text)
 	}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()

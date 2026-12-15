@@ -416,13 +416,19 @@ func (h *acpHarness) DoStart(ctx context.Context, opts harness.StartOptions) (ha
 	}
 
 	compat := resolveProviderAuthenticationCompatibility(settings.Auth, settings.ProviderAuthentication, authenticationEnvironment)
-	agentIdentity := createAgentIdentity(agentIdentityInput{
+	agentIdentity, err := createAgentIdentity(agentIdentityInput{
 		HarnessID: settings.HarnessID, Implementation: h.impl, ClientApp: h.clientApp,
 		ClientCapabilities: settings.ClientCapabilities, ModelMapping: settings.ModelMapping,
 		ProviderAuthentication: compat, PermissionModeMapping: h.settings.PermissionModeMapping,
 		NonTextContentTypes: settings.NonTextContentTypes,
 	})
-	authProfile := createAuthenticationProfileIdentity(settings.Authentication, compat)
+	if err != nil {
+		return nil, err
+	}
+	authProfile, err := createAuthenticationProfileIdentity(settings.Authentication, compat)
+	if err != nil {
+		return nil, err
+	}
 	resolvedProviderAuth, err := resolveProviderAuthentication(settings.Auth, settings.ProviderAuthentication, h.clientApp, authenticationEnvironment, compat)
 	if err != nil {
 		return nil, err
@@ -752,13 +758,17 @@ func (h *acpHarness) DoStart(ctx context.Context, opts harness.StartOptions) (ha
 	if sandboxProviderEnvironment != nil {
 		providerEnvironment = &map[string]string{}
 	}
-	for k, v := range createBridgeEnvironment(bridgeConfiguration{
+	bridgeEnvironment, err := createBridgeEnvironment(bridgeConfiguration{
 		Agent: agent, Authentication: settings.Authentication, ProviderAuthentication: bridgeProviderAuthentication,
 		ProviderEnvironment: providerEnvironment, SessionMeta: settings.SessionMeta,
 		ClientCapabilities: settings.ClientCapabilities, AskUserQuestionsRequestMethod: askUserQuestionsRequestMethod(settings.AskUserQuestions),
 		HostToolMCPTransport: settings.HostToolMCPTransport, NonTextContentTypes: settings.NonTextContentTypes,
 		WriteProtectedPaths: settings.WriteProtectedPaths, CustomExtensionMethods: settings.CustomExtensionMethods,
-	}) {
+	})
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range bridgeEnvironment {
 		env[k] = v
 	}
 	for k, v := range sandboxProviderAuthEnvironment {

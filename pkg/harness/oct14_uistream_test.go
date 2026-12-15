@@ -3,6 +3,8 @@ package harness
 import (
 	"context"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
+	"io"
+	"strings"
 	"sync"
 	"testing"
 
@@ -12,15 +14,20 @@ import (
 // Ports TS #23081: step callbacks fire from the harness result's UI stream
 // helpers. In Go the harness result is a *ai.StreamTextResult, so
 // UIMessageStreamResultOptions.OnStepEnd / deprecated OnStepFinish apply.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > $name
 func TestRunPrompt_UIStreamStepCallbacks(t *testing.T) {
 	for _, tc := range []struct {
 		name               string
+		response           bool
 		useEnd, useFinish  bool
 		wantEnd, wantFinal int
 	}{
-		{"OnStepEnd", true, false, 2, 0},
-		{"deprecated OnStepFinish", false, true, 0, 2},
-		{"prefers OnStepEnd", true, true, 2, 0},
+		{"direct UI stream forwards onStepEnd", false, true, false, 2, 0},
+		{"response UI stream forwards onStepEnd", true, true, false, 2, 0},
+		{"direct UI stream forwards deprecated onStepFinish", false, false, true, 0, 2},
+		{"response UI stream forwards deprecated onStepFinish", true, false, true, 0, 2},
+		{"direct UI stream prefers onStepEnd over onStepFinish", false, true, true, 2, 0},
+		{"response UI stream prefers onStepEnd over onStepFinish", true, true, true, 2, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := newMockHarness(mockHarnessOptions{
@@ -47,15 +54,34 @@ func TestRunPrompt_UIStreamStepCallbacks(t *testing.T) {
 			if tc.useFinish {
 				opts.OnStepFinish = func(map[string]interface{}) { mu.Lock(); finishes++; mu.Unlock() } //nolint:staticcheck // deprecated alias under test
 			}
-			chunks, errs := out.Result.ToUIMessageStream(context.Background(), opts) //nolint:staticcheck // the only UI stream entry point with step callbacks
 			finishSteps := 0
-			for c := range chunks {
-				if c["type"] == "finish-step" {
-					finishSteps++
+			if tc.response {
+				// TS toUIMessageStreamResponse(...).text(): count the SSE
+				// finish-step lines of the response body.
+				resp, err := out.Result.ToUIMessageStreamResponse(context.Background(), nil, opts) //nolint:staticcheck // the response entry point with step callbacks
+				if err != nil {
+					t.Fatalf("ui stream response: %v", err)
 				}
-			}
-			if err := <-errs; err != nil {
-				t.Fatalf("ui stream error: %v", err)
+				body, err := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+				if err != nil {
+					t.Fatalf("read response: %v", err)
+				}
+				for _, line := range strings.Split(string(body), "\n") {
+					if strings.Contains(line, `"type":"finish-step"`) {
+						finishSteps++
+					}
+				}
+			} else {
+				chunks, errs := out.Result.ToUIMessageStream(context.Background(), opts) //nolint:staticcheck // the only UI stream entry point with step callbacks
+				for c := range chunks {
+					if c["type"] == "finish-step" {
+						finishSteps++
+					}
+				}
+				if err := <-errs; err != nil {
+					t.Fatalf("ui stream error: %v", err)
+				}
 			}
 			testwait.Recv(t, out.Done)
 			mu.Lock()

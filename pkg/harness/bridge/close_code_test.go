@@ -47,6 +47,7 @@ func rawCloseServer(t *testing.T, closeFrame []byte) harness.PortEndpoint {
 
 // TS takes the code from the `ws` close event: 1005 for a close frame
 // without a status code, 1006 when the connection ends without one.
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > rejects when the socket closes before bridge-hello
 func TestDial_CloseBeforeHelloUsesWSCloseCodes(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

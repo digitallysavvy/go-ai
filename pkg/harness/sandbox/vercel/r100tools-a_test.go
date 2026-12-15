@@ -106,6 +106,7 @@ func TestR100toolsaBoundedRunForwardsCwdEnvAndNeverKillsOnSuccess(t *testing.T) 
 // TS "cancels bounded log reads when waiting fails": the pending log request is
 // aborted when the wait rejects, and the wait error is returned (the command is
 // not killed: only the caller's abort kills).
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > run > cancels bounded log reads when waiting fails
 func TestR100toolsaBoundedRunCancelsLogReadsWhenWaitFails(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -173,6 +174,7 @@ func (r r100toolsaCancelAfterBody) RoundTrip(req *http.Request) (*http.Response,
 }
 
 // TS "kills capped commands aborted during startup and preserves the reason".
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > run > kills capped commands aborted during startup and preserves the reason
 func TestR100toolsaBoundedRunKillsCommandAbortedDuringStartup(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()

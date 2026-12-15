@@ -118,6 +118,7 @@ func TestPrepareSandboxForHarness(t *testing.T) {
 		}
 	})
 
+	// TS: packages/harness/src/agent/prepare-sandbox-for-harness.test.ts :: prepareSandboxForHarness > accepts a full HarnessAgent sandboxConfig and ignores onSession
 	t.Run("accepts a full sandboxConfig and ignores onSession", func(t *testing.T) {
 		called := false
 		_, err := PrepareSandboxForHarness(ctx, PrepareSandboxForHarnessOptions{
@@ -180,6 +181,7 @@ func TestPrepareHarnessSandboxTemplate(t *testing.T) {
 		}
 	})
 
+	// TS: packages/harness/src/agent/prepare-harness-sandbox-template.test.ts :: prepareHarnessSandboxTemplate > applies the harness bootstrap recipe under the sandbox HOME, never the working directory
 	t.Run("applies the harness bootstrap recipe under the sandbox HOME", func(t *testing.T) {
 		provider := &fakeProvider{session: &mockNetworkSandbox{mockSandbox: newMockSandbox()}}
 		recipe := &Bootstrap{
@@ -194,6 +196,9 @@ func TestPrepareHarnessSandboxTemplate(t *testing.T) {
 		for _, w := range provider.session.writes {
 			if w.Path == "/home/agent/.ai-sdk-harness/.harness-bootstrap/mock/bridge.mjs" {
 				found = true
+			}
+			if strings.HasPrefix(w.Path, "/work") {
+				t.Fatalf("recipe file written under the working directory: %q", w.Path)
 			}
 		}
 		if !found {

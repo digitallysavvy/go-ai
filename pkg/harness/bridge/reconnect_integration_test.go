@@ -34,7 +34,6 @@ func dialConnect(endpoint harness.PortEndpoint) bridge.ConnectFunc {
 	return bridge.NewConnectFunc(endpoint, bridge.DialOptions{WaitForHello: true, HelloTimeout: 2 * time.Second})
 }
 
-// TS: "transparently reconnects mid-turn and delivers every event in order, once"
 func TestReconnectIntegrationTransientDrop(t *testing.T) {
 	release := make(chan struct{})
 	srv := bridgetest.NewServer(bridgetest.Options{
@@ -158,7 +157,6 @@ func TestReconnectIntegrationTransientDrop(t *testing.T) {
 	}
 }
 
-// TS: "suspends mid-turn, then a fresh-process channel attaches and continues exactly once"
 func TestReconnectIntegrationSuspendAndResume(t *testing.T) {
 	release := make(chan struct{})
 	srv := bridgetest.NewServer(bridgetest.Options{

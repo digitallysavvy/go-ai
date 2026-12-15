@@ -138,6 +138,7 @@ func (s *subTest) readToken(sub *fxSubscription) string {
 	return c.AccessToken
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription discovery > uses fx Codex, fx Grok, native Codex, then native Grok
 func TestFxSubscriptionDiscoveryOrder(t *testing.T) {
 	s := newSubTest(t)
 	sources := []struct {
@@ -169,6 +170,7 @@ func TestFxSubscriptionDiscoveryOrder(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription discovery > prefers Gateway with %s
 func TestFxSubscriptionPrefersGateway(t *testing.T) {
 	for _, mode := range []string{"", "auto", "ai-gateway"} {
 		s := newSubTest(t)
@@ -180,6 +182,7 @@ func TestFxSubscriptionPrefersGateway(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription discovery > discovers subscriptions in direct mode and retains Gateway fallback
 func TestFxSubscriptionDirectModeKeepsGatewayFallback(t *testing.T) {
 	s := newSubTest(t)
 	putDoc(t, s.dir, ".fx/chatgpt-auth.json", fxCredentialsDoc("subscription"))
@@ -192,6 +195,7 @@ func TestFxSubscriptionDirectModeKeepsGatewayFallback(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription discovery > isolates explicit authentication environments
 func TestFxSubscriptionIsolatesExplicitEnvironments(t *testing.T) {
 	s := newSubTest(t)
 	putDoc(t, s.dir, ".fx/chatgpt-auth.json", fxCredentialsDoc("subscription"))
@@ -206,6 +210,7 @@ func TestFxSubscriptionIsolatesExplicitEnvironments(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription discovery > skips malformed stores and ignores native API-key records
 func TestFxSubscriptionSkipsMalformedStores(t *testing.T) {
 	s := newSubTest(t)
 	putDoc(t, s.dir, ".fx/chatgpt-auth.json", map[string]any{"version": 2})
@@ -225,6 +230,7 @@ func TestFxSubscriptionSkipsMalformedStores(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription discovery > honors native home overrides
 func TestFxSubscriptionHonorsNativeHomeOverrides(t *testing.T) {
 	s := newSubTest(t)
 	putDoc(t, s.dir, "custom-codex/auth.json", codexCredentialsDoc())
@@ -239,6 +245,7 @@ func TestFxSubscriptionHonorsNativeHomeOverrides(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription discovery > pins the provider on resume without overriding an explicit Gateway mode
 func TestFxSubscriptionPinsProviderOnResume(t *testing.T) {
 	s := newSubTest(t)
 	putDoc(t, s.dir, ".fx/chatgpt-auth.json", fxCredentialsDoc("codex"))
@@ -259,6 +266,7 @@ func TestFxSubscriptionPinsProviderOnResume(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription persistence > rereads and updates the selected fx %s store
 func TestFxSubscriptionRereadsAndUpdatesFxStore(t *testing.T) {
 	for _, name := range []string{"chatgpt", "grok"} {
 		t.Run(name, func(t *testing.T) {
@@ -309,6 +317,7 @@ func TestFxSubscriptionRereadsAndUpdatesFxStore(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription persistence > preserves native Codex metadata and derives JWT expiry
 func TestFxSubscriptionPreservesNativeCodexMetadata(t *testing.T) {
 	s := newSubTest(t)
 	claims, _ := json.Marshal(map[string]any{"exp": 2_000_000_000})
@@ -336,6 +345,7 @@ func TestFxSubscriptionPreservesNativeCodexMetadata(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription persistence > reads Grok expiry %s and writes native-compatible timestamps
 func TestFxSubscriptionGrokExpiryFormats(t *testing.T) {
 	for _, expiry := range []any{isoString(subExpiresAt), subExpiresAt, subExpiresAt / 1000} {
 		s := newSubTest(t)
@@ -370,6 +380,7 @@ func readDocValue(t *testing.T, v any) map[string]any {
 	return out
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: fx subscription persistence > does not fall back after a selected store disappears
 func TestFxSubscriptionDoesNotFallBackAfterSelectedStoreDisappears(t *testing.T) {
 	s := newSubTest(t)
 	putDoc(t, s.dir, ".fx/chatgpt-auth.json", fxCredentialsDoc("selected"))
@@ -390,6 +401,7 @@ func codexKeyringAccount(t *testing.T, codexHome string) string {
 	return "cli|" + hex.EncodeToString(sum[:])[:16]
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: native Codex credential stores > honors %s mode
 func TestFxSubscriptionNativeCodexStoreModes(t *testing.T) {
 	for _, mode := range []string{"file", "keyring", "auto", "ephemeral"} {
 		t.Run(mode, func(t *testing.T) {

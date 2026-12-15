@@ -24,6 +24,7 @@ func (r *endRecorder) OnEnd(_ context.Context, e telemetry.TelemetryFinishEvent)
 // Ports TS #22259: when a stop condition ends the turn, the end telemetry
 // reports the usage of every completed step, not just the last one, and
 // excludes the step after the stop condition.
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt stop-condition telemetry > reports the usage of every step as the turn total when a stop condition ends the turn
 func TestRunPrompt_StopConditionTelemetryReportsTotalUsage(t *testing.T) {
 	stop := FinishReason{Unified: FinishReasonStop}
 	mock := newMockHarness(mockHarnessOptions{

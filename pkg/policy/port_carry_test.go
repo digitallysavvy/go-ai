@@ -85,6 +85,7 @@ func portcarryBudget(ceiling float64, skipDenied bool) *portcarryClient {
 
 func portcarryStatus(d PolicyDecision) string { return string(d.Type) + "/" + d.Reason }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > evaluates a later tool call again with the earlier tool calls appended
 func TestPortcarryOPAEvaluatesLaterCallWithEarlierCallsAppended(t *testing.T) {
 	c := &portcarryClient{fn: func(string, any) (any, error) { return map[string]any{"decision": "allow"}, nil }}
 	approval := OPAPolicy(c, OPAPolicyOptions{Path: "p"})
@@ -107,6 +108,7 @@ func TestPortcarryOPAEvaluatesLaterCallWithEarlierCallsAppended(t *testing.T) {
 	}
 }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > denies a tool call that exceeds a limit together with earlier tool calls
 func TestPortcarryOPADeniesLimitExceededWithEarlierCalls(t *testing.T) {
 	approval := OPAPolicy(portcarryBudget(100, false), OPAPolicyOptions{Path: "p"})
 	msgs := portcarryMessages()
@@ -117,6 +119,7 @@ func TestPortcarryOPADeniesLimitExceededWithEarlierCalls(t *testing.T) {
 	}
 }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > appends an execution-denied result for earlier tool calls that were denied
 func TestPortcarryOPAAppendsExecutionDeniedForDeniedEarlierCalls(t *testing.T) {
 	c := portcarryBudget(100, true)
 	approval := OPAPolicy(c, OPAPolicyOptions{Path: "p"})
@@ -131,12 +134,17 @@ func TestPortcarryOPAAppendsExecutionDeniedForDeniedEarlierCalls(t *testing.T) {
 	if len(last) != 3 || last[2].Role != types.RoleTool {
 		t.Fatalf("last evaluation messages = %+v", last)
 	}
+	calls, ok := last[1].Content, last[1].Role == types.RoleAssistant
+	if !ok || len(calls) != 2 || calls[0].(types.ToolCallContent).ToolCallID != "call-1" || calls[1].(types.ToolCallContent).ToolCallID != "call-2" {
+		t.Fatalf("appended assistant message = %+v", last[1])
+	}
 	res := last[2].Content[0].(types.ToolResultContent)
 	if res.ToolCallID != "call-2" || res.Output.Type != types.ToolResultOutputExecutionDenied || res.Output.Reason != "conversation budget exceeded" {
 		t.Fatalf("denied result = %+v", res)
 	}
 }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > does not approve a tool call because of an earlier tool call that has not run
 func TestPortcarryOPAEarlierCallThatHasNotRunDoesNotSatisfyRule(t *testing.T) {
 	c := &portcarryClient{fn: func(_ string, input any) (any, error) {
 		in := input.(DefaultOPAInput)
@@ -165,6 +173,7 @@ func TestPortcarryOPAEarlierCallThatHasNotRunDoesNotSatisfyRule(t *testing.T) {
 	}
 }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > requires user approval when only the evaluation with earlier tool calls asks for it
 func TestPortcarryOPAUserApprovalWhenOnlySecondEvaluationAsks(t *testing.T) {
 	c := &portcarryClient{fn: func(_ string, input any) (any, error) {
 		if portcarryCharged(input.(DefaultOPAInput), false) == 0 {
@@ -181,6 +190,7 @@ func TestPortcarryOPAUserApprovalWhenOnlySecondEvaluationAsks(t *testing.T) {
 	}
 }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > denies when the evaluation with earlier tool calls fails
 func TestPortcarryOPADeniesWhenSecondEvaluationFails(t *testing.T) {
 	n := 0
 	c := &portcarryClient{fn: func(string, any) (any, error) {
@@ -199,12 +209,17 @@ func TestPortcarryOPADeniesWhenSecondEvaluationFails(t *testing.T) {
 	}
 }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > evaluates tool calls of different responses independently
 func TestPortcarryOPADifferentResponsesAreIndependent(t *testing.T) {
-	approval := OPAPolicy(portcarryBudget(100, false), OPAPolicyOptions{Path: "p"})
+	client := portcarryBudget(100, false)
+	approval := OPAPolicy(client, OPAPolicyOptions{Path: "p"})
 	a := portcarryApprove(approval, portcarryCharge("call-1", 60), portcarryMessages())
 	b := portcarryApprove(approval, portcarryCharge("call-2", 60), portcarryMessages())
 	if a.Type != "approved" || b.Type != "approved" {
 		t.Fatalf("decisions %v %v", a, b)
+	}
+	if len(client.calls) != 2 {
+		t.Fatalf("evaluations = %d, want 2", len(client.calls))
 	}
 }
 
@@ -243,6 +258,7 @@ func TestPortcarryOPAEvaluatesOnceForToolCallInMessages(t *testing.T) {
 	}
 }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > passes the earlier tool calls to a custom toInput
 func TestPortcarryOPACustomToInput(t *testing.T) {
 	var inputs []any
 	c := &portcarryClient{fn: func(_ string, in any) (any, error) {
@@ -265,6 +281,10 @@ func TestPortcarryOPACustomToInput(t *testing.T) {
 		}
 	}
 
+}
+
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > evaluates once when a custom toInput does not depend on the messages
+func TestPortcarryOPAMessageIndependentToInputEvaluatesOnce(t *testing.T) {
 	// A ToInput that ignores the messages is evaluated once per call.
 	c2 := &portcarryClient{fn: func(string, any) (any, error) { return map[string]any{"decision": "allow"}, nil }}
 	approval2 := OPAPolicy(c2, OPAPolicyOptions{Path: "p", ToInput: func(o types.ToolApprovalOptions) any {
@@ -278,6 +298,7 @@ func TestPortcarryOPACustomToInput(t *testing.T) {
 	}
 }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > evaluates in call order when the decisions are requested at the same time
 func TestPortcarryOPAEvaluatesInCallOrderWhenRequestedTogether(t *testing.T) {
 	budget := portcarryBudget(100, true)
 	c := &portcarryClient{fn: func(path string, input any) (any, error) {
@@ -303,6 +324,7 @@ func TestPortcarryOPAEvaluatesInCallOrderWhenRequestedTogether(t *testing.T) {
 	}
 }
 
+// TS: packages/policy-opa/src/opa/opa-policy.test.ts :: opaPolicy with several tool calls in one response > keeps evaluating later tool calls after an evaluation rejected
 func TestPortcarryOPAKeepsEvaluatingAfterPanickingToInput(t *testing.T) {
 	approval := OPAPolicy(portcarryBudget(100, false), OPAPolicyOptions{Path: "p", ToInput: func(o types.ToolApprovalOptions) any {
 		if o.ToolCall.ID == "call-1" {

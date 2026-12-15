@@ -213,6 +213,9 @@ type libfxHarness struct {
 	newEngine engineFactory
 	resolve   func(ctx context.Context, auth AuthenticationMode, requiredProvider string) (fxAuthentication, error)
 	network   libfx.FetchFunc
+	// homeDir is the home directory ~/.fx/settings.json is read from; empty
+	// means the user home.
+	homeDir string
 }
 
 func newLibfxHarness(s Settings) (*libfxHarness, error) {

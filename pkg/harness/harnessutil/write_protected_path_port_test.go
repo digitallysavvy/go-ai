@@ -8,10 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -31,7 +33,8 @@ func (s *porttoolsSandbox) RunGuardCommand(ctx context.Context, command string) 
 	if s.result != nil {
 		return *s.result, nil
 	}
-	cmd := exec.CommandContext(ctx, "bash", "-c", command)
+	cmd := procleak.Command(ctx, "bash", "-c", command)
+	defer procleak.Reap(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -69,6 +72,7 @@ func porttoolsSymlink(t *testing.T, workDir, target, link string) {
 	porttoolsMust(t, os.Symlink(target, filepath.Join(workDir, link)))
 }
 
+// TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > reports $name as protected: $protected
 func TestPortToolsIsSandboxWriteProtectedPathCases(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -80,6 +84,10 @@ func TestPortToolsIsSandboxWriteProtectedPathCases(t *testing.T) {
 		{"a file inside a protected directory", porttoolsSkill, []string{".agents/skills/test/SKILL.md"}, true},
 		{"a new file inside a missing protected directory", nil, []string{".claude/settings.json"}, true},
 		{"a protected file", nil, []string{"config.json"}, true},
+		{"a case variant of a missing protected file", nil, []string{"CONFIG.JSON"}, true},
+		{"a child of a case-variant missing protected directory", nil, []string{".CLAUDE/settings.json"}, true},
+		{"a case-variant parent of a missing protected directory", nil, []string{".AGENTS"}, true},
+		{"a distinct ASCII sibling of a missing protected directory", nil, []string{".CLAUDE-OTHER/settings.json"}, false},
 		{"a parent of a protected directory", porttoolsSkill, []string{".agents"}, true},
 		{"a sibling sharing a protected name prefix", porttoolsSkill, []string{".agents/skills-other/file.md"}, false},
 		{"any of several paths", porttoolsSkill, []string{"TEST.md", ".agents/skills/test/SKILL.md"}, true},
@@ -152,6 +160,7 @@ func TestPortToolsIsSandboxWriteProtectedPathCases(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > uses a single sandbox command when protected directories hold no symlinked directories
 func TestPortToolsIsSandboxWriteProtectedPathUsesSingleCommand(t *testing.T) {
 	workDir, err := filepath.EvalSymlinks(t.TempDir())
 	porttoolsMust(t, err)
@@ -181,6 +190,7 @@ func TestPortToolsIsSandboxWriteProtectedPathFailedOrMalformedOutputIsProtected(
 	}
 }
 
+// TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > reports empty and relative paths as protected
 func TestPortToolsIsSandboxWriteProtectedPathEmptyAndRelativePathsAreProtected(t *testing.T) {
 	workDir := t.TempDir()
 	sandbox := &porttoolsSandbox{}
@@ -197,6 +207,7 @@ func TestPortToolsIsSandboxWriteProtectedPathEmptyAndRelativePathsAreProtected(t
 	}
 }
 
+// TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > rejects invalid protected path entries
 func TestPortToolsIsSandboxWriteProtectedPathRejectsInvalidEntries(t *testing.T) {
 	workDir := t.TempDir()
 	for _, entry := range []string{"../outside", "", "/abs", "a//b", "a/./b", "a/"} {
@@ -236,5 +247,79 @@ func TestPortToolsMatchesWriteProtectedPath(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s multi=%v exists=%v: got %v", tc.target, tc.multiLink, tc.exists, got)
 		}
+	}
+}
+
+// tsWPPCheck runs IsSandboxWriteProtectedPath with the local bash sandbox.
+func tsWPPCheck(t *testing.T, workDir string, paths, entries []string) bool {
+	t.Helper()
+	abs := make([]string, len(paths))
+	for i, p := range paths {
+		abs[i] = filepath.Join(workDir, p)
+	}
+	got, err := IsSandboxWriteProtectedPath(t.Context(), IsSandboxWriteProtectedPathOptions{
+		Sandbox: &porttoolsSandbox{}, WorkDir: workDir, Paths: abs, WriteProtectedPaths: entries,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// Go idiom: like TS, the case-variant tests depend on the filesystem under the
+// temp directory; TS skips them when the filesystem is not case-insensitive
+// (and the sibling test when it is). Here the skip is by GOOS and a filesystem
+// probe ends the test early (logged) otherwise.
+// TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > compares existing case variants using filesystem identity
+func TestTSIsSandboxWriteProtectedPathComparesExistingCaseVariantsByIdentity(t *testing.T) {
+	workDir := t.TempDir()
+	porttoolsMust(t, os.Mkdir(filepath.Join(workDir, ".github"), 0o755))
+	porttoolsWrite(t, workDir, ".github/mcp.json", "{}")
+	exact, err := os.Stat(filepath.Join(workDir, ".github/mcp.json"))
+	porttoolsMust(t, err)
+	variant, err := os.Stat(filepath.Join(workDir, ".GITHUB/MCP.JSON"))
+	if runtime.GOOS == "linux" {
+		t.Skip("case-sensitive filesystem")
+	}
+	if err != nil || !os.SameFile(exact, variant) {
+		t.Log("the temp filesystem is case-sensitive; TS skips this case there too")
+		return
+	}
+	for _, tc := range []struct{ paths, entries []string }{
+		{[]string{".GITHUB/MCP.JSON"}, []string{".github/mcp.json"}},
+		{[]string{".GITHUB"}, []string{".github/mcp.json"}},
+		{[]string{".GITHUB/new.json"}, []string{".github"}},
+		{[]string{".GITHUB/NEW.JSON"}, []string{".github/new.json"}},
+		{[]string{"ordinary.txt", ".GITHUB/MCP.JSON"}, []string{".github/mcp.json"}},
+	} {
+		if !tsWPPCheck(t, workDir, tc.paths, tc.entries) {
+			t.Errorf("paths %v entries %v: not protected", tc.paths, tc.entries)
+		}
+	}
+	// A symlink out of a protected tree is collected even when its canonical
+	// spelling uses a differently cased workspace name.
+	porttoolsMust(t, os.Mkdir(filepath.Join(workDir, "shared"), 0o755))
+	porttoolsMust(t, os.Symlink("../shared", filepath.Join(workDir, ".github/link")))
+	if !tsWPPCheck(t, workDir, []string{"shared/new.json"}, []string{".GITHUB"}) {
+		t.Error("shared/new.json behind a symlink out of .GITHUB is not protected")
+	}
+}
+
+// TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > distinguishes existing case variants on a case-sensitive filesystem
+func TestTSIsSandboxWriteProtectedPathDistinguishesCaseVariantsOnCaseSensitiveFS(t *testing.T) {
+	workDir := t.TempDir()
+	porttoolsMust(t, os.Mkdir(filepath.Join(workDir, ".github"), 0o755))
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		t.Skip("case-insensitive filesystem")
+	}
+	if _, err := os.Stat(filepath.Join(workDir, ".GITHUB")); err == nil {
+		t.Log("the temp filesystem is case-insensitive; TS skips this case there too")
+		return
+	}
+	porttoolsMust(t, os.Mkdir(filepath.Join(workDir, ".GITHUB"), 0o755))
+	porttoolsWrite(t, workDir, ".github/mcp.json", "{}")
+	porttoolsWrite(t, workDir, ".GITHUB/MCP.JSON", "{}")
+	if tsWPPCheck(t, workDir, []string{".GITHUB/MCP.JSON"}, []string{".github/mcp.json"}) {
+		t.Error(".GITHUB/MCP.JSON reported protected by .github/mcp.json on a case-sensitive filesystem")
 	}
 }

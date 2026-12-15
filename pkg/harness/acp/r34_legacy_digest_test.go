@@ -39,33 +39,33 @@ func v052StartInput(id authenticationProfileIdentity) createTurnStartConfigInput
 
 func TestLegacyV052DigestAndFingerprintMatchGolden(t *testing.T) {
 	auth, compat := v052Inputs()
-	id := createAuthenticationProfileIdentity(auth, compat)
+	id := mustCreateAuthenticationProfileIdentity(auth, compat)
 	if id.Digest == v052Digest {
 		t.Fatal("new digest must use the TS order, not the v0.5.2 format")
 	}
 	if id.legacyDigest != v052Digest || !id.matchesDigest(v052Digest) || !id.matchesDigest(id.Digest) || id.matchesDigest("x") {
 		t.Fatalf("legacy digest %s", id.legacyDigest)
 	}
-	if got := createAuthenticationProfileIdentity(nil, nil).legacyDigest; got != v052DigestNil {
+	if got := mustCreateAuthenticationProfileIdentity(nil, nil).legacyDigest; got != v052DigestNil {
 		t.Fatalf("nil legacy digest %s", got)
 	}
 	// The v0.5.2 fingerprint covered the v0.5.2 digest.
 	if got := legacyConfigurationFingerprint(v052StartInput(id)); got != v052FP {
 		t.Fatalf("legacy fingerprint %s", got)
 	}
-	if got := legacyConfigurationFingerprint(createTurnStartConfigInput{PermissionMode: harness.PermissionModeAllowAll, AuthenticationProfile: createAuthenticationProfileIdentity(nil, nil)}); got != v052FPMin {
+	if got := legacyConfigurationFingerprint(createTurnStartConfigInput{PermissionMode: harness.PermissionModeAllowAll, AuthenticationProfile: mustCreateAuthenticationProfileIdentity(nil, nil)}); got != v052FPMin {
 		t.Fatalf("minimal legacy fingerprint %s", got)
 	}
-	if createTurnStartConfig(v052StartInput(id)).ConfigurationFingerprint == v052FP {
+	if mustCreateTurnStartConfig(v052StartInput(id)).ConfigurationFingerprint == v052FP {
 		t.Fatal("new fingerprint must use the TS format")
 	}
 }
 
 func TestValidateAcceptsV052PersistedFingerprints(t *testing.T) {
 	auth, compat := v052Inputs()
-	id := createAuthenticationProfileIdentity(auth, compat)
+	id := mustCreateAuthenticationProfileIdentity(auth, compat)
 	in := v052StartInput(id)
-	persisted := createTurnStartConfig(in)
+	persisted := mustCreateTurnStartConfig(in)
 	persisted.ConfigurationFingerprint = v052FP
 
 	err := validateTurnStartConfig(persisted, validateTurnStartConfigInput{
@@ -87,7 +87,7 @@ func TestValidateAcceptsV052PersistedFingerprints(t *testing.T) {
 		t.Fatal("unknown fingerprint accepted")
 	}
 
-	cold := createColdSessionState(createTurnStartConfig(in))
+	cold := createColdSessionState(mustCreateTurnStartConfig(in))
 	cold.ConfigurationFingerprint = v052FP
 	if _, err := validateColdSessionConfiguration(cold, validateColdSessionConfigurationInput{
 		PermissionMode: in.PermissionMode, AuthenticationProfile: id, SessionMeta: in.SessionMeta,
@@ -120,7 +120,7 @@ func TestDoStart_ResumeAcceptsV052AuthenticationDigest(t *testing.T) {
 		s, _ := harness.NewResumeSessionState(state.HarnessID, data)
 		return s
 	}
-	if v052DigestAuth == createAuthenticationProfileIdentity(auth, nil).Digest {
+	if v052DigestAuth == mustCreateAuthenticationProfileIdentity(auth, nil).Digest {
 		t.Fatal("fixture digest must differ from the TS-format digest")
 	}
 	resumed, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "s1", SessionWorkDir: "/w", SandboxSession: sandbox, ResumeFrom: withDigest(v052DigestAuth)})

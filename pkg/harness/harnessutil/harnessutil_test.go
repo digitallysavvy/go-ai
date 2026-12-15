@@ -320,88 +320,134 @@ func writeInstr(t *testing.T, sb *memSandbox, file, instructions string) *WriteI
 	return res
 }
 
+func instrMetaJSON(t *testing.T, sb *memSandbox, path string) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(sb.files[path]), &m); err != nil {
+		t.Fatalf("metadata %q: %v", path, err)
+	}
+	return m
+}
+
 func TestWriteInstructions(t *testing.T) {
 	const agents = "/home/user/AGENTS.md"
 	const meta = "/home/user/.AGENTS.md.ai-sdk-harness-instructions.json"
+	const metaCLAUDE = "/home/user/.CLAUDE.md.ai-sdk-harness-instructions.json"
+	// Go has no undefined: an empty Instructions string is the TS `undefined`/'' clear request.
+	has := func(sb *memSandbox, path string) bool { _, ok := sb.files[path]; return ok }
 
-	t.Run("writes to a non-existent file and creates companion metadata", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > writes instructions to a non-existent file and creates companion metadata
+	t.Run("writes instructions to a non-existent file and creates companion metadata", func(t *testing.T) {
 		sb := newMemSandbox()
 		res := writeInstr(t, sb, "AGENTS.md", "Always run tests.")
-		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) || sb.files[agents] != "Always run tests.\n" {
-			t.Fatal(res, sb.files[agents])
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
 		}
-		want := "{\n  \"version\": 1,\n  \"originalContent\": null,\n  \"instructions\": \"Always run tests.\",\n  \"appliedContent\": \"Always run tests.\\n\"\n}\n"
-		if sb.files[meta] != want {
-			t.Fatalf("%q", sb.files[meta])
+		if sb.files[agents] != "Always run tests.\n" {
+			t.Fatalf("file = %q", sb.files[agents])
+		}
+		want := map[string]any{"version": float64(1), "originalContent": nil, "instructions": "Always run tests.", "appliedContent": "Always run tests.\n"}
+		if got := instrMetaJSON(t, sb, meta); !reflect.DeepEqual(got, want) {
+			t.Fatalf("metadata = %#v, want %#v", got, want)
 		}
 	})
 
-	t.Run("appends to an existing file without overriding content", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > appends instructions to an existing file without overriding pre-existing content
+	t.Run("appends instructions to an existing file without overriding pre-existing content", func(t *testing.T) {
 		sb := newMemSandbox()
 		sb.files[agents] = "# Project Guidelines\n\nBe thorough."
-		writeInstr(t, sb, "AGENTS.md", "Always run tests.")
+		res := writeInstr(t, sb, "AGENTS.md", "Always run tests.")
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
 		if sb.files[agents] != "# Project Guidelines\n\nBe thorough.\n\nAlways run tests.\n" {
-			t.Fatal(sb.files[agents])
+			t.Fatalf("file = %q", sb.files[agents])
 		}
-		var m instructionsMetadata
-		_ = json.Unmarshal([]byte(sb.files[meta]), &m)
-		if m.OriginalContent == nil || *m.OriginalContent != "# Project Guidelines\n\nBe thorough." {
-			t.Fatal(m)
+		want := map[string]any{"version": float64(1), "originalContent": "# Project Guidelines\n\nBe thorough.", "instructions": "Always run tests.", "appliedContent": "# Project Guidelines\n\nBe thorough.\n\nAlways run tests.\n"}
+		if got := instrMetaJSON(t, sb, meta); !reflect.DeepEqual(got, want) {
+			t.Fatalf("metadata = %#v, want %#v", got, want)
 		}
 	})
 
-	t.Run("replaces previous instructions", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > subsequent call with different instructions replaces previous instructions
+	t.Run("subsequent call with different instructions replaces previous instructions", func(t *testing.T) {
 		sb := newMemSandbox()
-		sb.files[agents] = "# Base"
+		sb.files[agents] = "# Project Guidelines\n\nBe thorough."
 		writeInstr(t, sb, "AGENTS.md", "First instructions.")
-		writeInstr(t, sb, "AGENTS.md", "Updated instructions.")
-		if sb.files[agents] != "# Base\n\nUpdated instructions.\n" {
-			t.Fatal(sb.files[agents])
+		res := writeInstr(t, sb, "AGENTS.md", "Updated instructions.")
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
+		if sb.files[agents] != "# Project Guidelines\n\nBe thorough.\n\nUpdated instructions.\n" {
+			t.Fatalf("file = %q", sb.files[agents])
+		}
+		want := map[string]any{"version": float64(1), "originalContent": "# Project Guidelines\n\nBe thorough.", "instructions": "Updated instructions.", "appliedContent": "# Project Guidelines\n\nBe thorough.\n\nUpdated instructions.\n"}
+		if got := instrMetaJSON(t, sb, meta); !reflect.DeepEqual(got, want) {
+			t.Fatalf("metadata = %#v, want %#v", got, want)
 		}
 	})
 
-	t.Run("idempotent call returns changed false with zero writes", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > idempotent call with same instructions returns changed: false with zero writes
+	t.Run("idempotent call with same instructions returns changed: false with zero writes", func(t *testing.T) {
 		sb := newMemSandbox()
 		writeInstr(t, sb, "AGENTS.md", "Always run tests.")
-		writes := len(sb.writes)
-		if res := writeInstr(t, sb, "AGENTS.md", "Always run tests."); res.Changed || len(sb.writes) != writes {
-			t.Fatal("expected no-op")
+		writes, runs := len(sb.writes), len(sb.runs)
+		res := writeInstr(t, sb, "AGENTS.md", "Always run tests.")
+		if *res != (WriteInstructionsResult{Changed: false, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
+		if len(sb.writes) != writes || len(sb.runs) != runs {
+			t.Fatalf("writes %d->%d runs %d->%d", writes, len(sb.writes), runs, len(sb.runs))
 		}
 	})
 
-	t.Run("clearing restores pre-existing content and deletes metadata", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > clearing instructions restores pre-existing content and deletes companion metadata
+	t.Run("clearing instructions restores pre-existing content and deletes companion metadata", func(t *testing.T) {
 		sb := newMemSandbox()
-		sb.files[agents] = "# Base\n"
+		sb.files[agents] = "# Project Guidelines\n\nBe thorough.\n"
 		writeInstr(t, sb, "AGENTS.md", "Always run tests.")
 		res := writeInstr(t, sb, "AGENTS.md", "")
-		if !res.Changed || sb.files[agents] != "# Base\n" {
-			t.Fatal(sb.files[agents])
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
 		}
-		if _, ok := sb.files[meta]; ok {
+		if sb.files[agents] != "# Project Guidelines\n\nBe thorough.\n" {
+			t.Fatalf("file = %q", sb.files[agents])
+		}
+		if has(sb, meta) {
 			t.Fatal("metadata must be removed")
 		}
 	})
 
-	t.Run("clearing on a harness-created file removes file and metadata", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > clearing instructions on a harness-created file removes the file and metadata
+	t.Run("clearing instructions on a harness-created file removes the file and metadata", func(t *testing.T) {
 		sb := newMemSandbox()
 		writeInstr(t, sb, "AGENTS.md", "Temporary instructions.")
-		writeInstr(t, sb, "AGENTS.md", "  ")
-		if _, ok := sb.files[agents]; ok {
-			t.Fatal("file must be removed")
+		if !has(sb, agents) {
+			t.Fatal("file should exist before clearing")
 		}
-		if _, ok := sb.files[meta]; ok {
-			t.Fatal("metadata must be removed")
+		res := writeInstr(t, sb, "AGENTS.md", "")
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
+		if has(sb, agents) || has(sb, meta) {
+			t.Fatalf("file or metadata remains: %v %v", has(sb, agents), has(sb, meta))
 		}
 	})
 
-	t.Run("clearing without metadata is a no-op", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > clearing instructions when no metadata exists is a no-op
+	t.Run("clearing instructions when no metadata exists is a no-op", func(t *testing.T) {
 		sb := newMemSandbox()
 		sb.files[agents] = "# Unmanaged"
-		if res := writeInstr(t, sb, "AGENTS.md", ""); res.Changed || sb.files[agents] != "# Unmanaged" {
-			t.Fatal(res)
+		res := writeInstr(t, sb, "AGENTS.md", "")
+		if *res != (WriteInstructionsResult{Changed: false, FilePath: agents}) {
+			t.Fatalf("result = %+v", res)
+		}
+		if sb.files[agents] != "# Unmanaged" {
+			t.Fatalf("file = %q", sb.files[agents])
 		}
 	})
 
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > preserves external edits made while instructions were active
 	t.Run("preserves external edits made while instructions were active", func(t *testing.T) {
 		sb := newMemSandbox()
 		sb.files[agents] = "# Base\n"
@@ -417,31 +463,56 @@ func TestWriteInstructions(t *testing.T) {
 		}
 	})
 
-	t.Run("manages multiple and nested targets independently", func(t *testing.T) {
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > manages multiple target files in the same directory independently
+	t.Run("manages multiple target files in the same directory independently", func(t *testing.T) {
 		sb := newMemSandbox()
 		writeInstr(t, sb, "AGENTS.md", "Codex instructions.")
 		writeInstr(t, sb, "CLAUDE.md", "Claude instructions.")
+		if sb.files[agents] != "Codex instructions.\n" || sb.files["/home/user/CLAUDE.md"] != "Claude instructions.\n" {
+			t.Fatalf("files = %q %q", sb.files[agents], sb.files["/home/user/CLAUDE.md"])
+		}
+		if !has(sb, meta) || !has(sb, metaCLAUDE) {
+			t.Fatal("both metadata files must exist")
+		}
 		writeInstr(t, sb, "CLAUDE.md", "")
-		if _, ok := sb.files["/home/user/CLAUDE.md"]; ok {
-			t.Fatal("CLAUDE.md must be removed")
+		if has(sb, "/home/user/CLAUDE.md") || has(sb, metaCLAUDE) {
+			t.Fatal("CLAUDE.md and its metadata must be removed")
 		}
-		if sb.files[agents] != "Codex instructions.\n" {
-			t.Fatal(sb.files[agents])
+		if sb.files[agents] != "Codex instructions.\n" || !has(sb, meta) {
+			t.Fatal("AGENTS.md and its metadata must remain")
 		}
+	})
+
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > manages nested target paths cleanly
+	t.Run("manages nested target paths cleanly", func(t *testing.T) {
+		sb := newMemSandbox()
 		res := writeInstr(t, sb, ".claude/CLAUDE.md", "Nested instructions.")
-		if res.FilePath != "/home/user/.claude/CLAUDE.md" {
-			t.Fatal(res.FilePath)
+		if *res != (WriteInstructionsResult{Changed: true, FilePath: "/home/user/.claude/CLAUDE.md"}) {
+			t.Fatalf("result = %+v", res)
 		}
-		if _, ok := sb.files["/home/user/.claude/.CLAUDE.md.ai-sdk-harness-instructions.json"]; !ok {
+		if sb.files["/home/user/.claude/CLAUDE.md"] != "Nested instructions.\n" {
+			t.Fatalf("file = %q", sb.files["/home/user/.claude/CLAUDE.md"])
+		}
+		if !has(sb, "/home/user/.claude/.CLAUDE.md.ai-sdk-harness-instructions.json") {
 			t.Fatal("nested metadata missing")
 		}
 	})
 
-	t.Run("rejects invalid paths", func(t *testing.T) {
-		_, err := WriteInstructions(context.Background(), WriteInstructionsOptions{Sandbox: newMemSandbox(), HomePath: "", InstructionsFile: "AGENTS.md", Instructions: "Test"})
-		if err == nil || err.Error() != "Invalid homePath: expected a non-empty string." {
-			t.Fatal(err)
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > rejects invalid homePath
+	t.Run("rejects invalid homePath", func(t *testing.T) {
+		for home, want := range map[string]string{
+			"relative/home": `Invalid homePath "relative/home": expected an absolute POSIX path.`,
+			"   ":           "Invalid homePath: expected a non-empty string.",
+		} {
+			_, err := WriteInstructions(context.Background(), WriteInstructionsOptions{Sandbox: newMemSandbox(), HomePath: home, InstructionsFile: "AGENTS.md", Instructions: "Test"})
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("homePath %q: err = %v, want containing %q", home, err, want)
+			}
 		}
+	})
+
+	// TS: packages/harness/src/utils/write-instructions.test.ts :: writeInstructions > rejects invalid instructionsFile $instructionsFile ($reason)
+	t.Run("rejects invalid instructionsFile", func(t *testing.T) {
 		for _, file := range []string{"/AGENTS.md", `C:\AGENTS.md`, `sub\AGENTS.md`, "../AGENTS.md", "foo/../../bar.md", "", "   ", ".", "./", "sub/", "sub/.", "sub/.."} {
 			_, err := WriteInstructions(context.Background(), WriteInstructionsOptions{Sandbox: newMemSandbox(), HomePath: "/home/user", InstructionsFile: file, Instructions: "Test"})
 			if err == nil || !strings.Contains(err.Error(), "expected a relative POSIX path without traversal") {
@@ -452,22 +523,31 @@ func TestWriteInstructions(t *testing.T) {
 }
 
 func TestGetAIGatewayAuthFromEnv(t *testing.T) {
+	// Go idiom: an unset apiKey (TS undefined) is the empty string.
 	cases := []struct {
+		name string
 		env  map[string]string
 		want AIGatewayAuth
 	}{
-		{map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "VERCEL_OIDC_TOKEN": "oidc-token"}, AIGatewayAuth{"gateway-key", DefaultAIGatewayBaseURL}},
-		{map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example.com"}, AIGatewayAuth{"gateway-key", "https://gateway.example.com"}},
-		{map[string]string{"VERCEL_OIDC_TOKEN": "oidc-token"}, AIGatewayAuth{"oidc-token", DefaultAIGatewayBaseURL}},
-		{map[string]string{}, AIGatewayAuth{"", DefaultAIGatewayBaseURL}},
+		// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > prefers AI_GATEWAY_API_KEY over VERCEL_OIDC_TOKEN
+		{"prefers AI_GATEWAY_API_KEY over VERCEL_OIDC_TOKEN", map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "VERCEL_OIDC_TOKEN": "oidc-token"}, AIGatewayAuth{"gateway-key", "https://ai-gateway.vercel.sh"}},
+		// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > reads AI_GATEWAY_BASE_URL from env
+		{"reads AI_GATEWAY_BASE_URL from env", map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example.com"}, AIGatewayAuth{"gateway-key", "https://gateway.example.com"}},
+		// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > falls back to VERCEL_OIDC_TOKEN
+		{"falls back to VERCEL_OIDC_TOKEN", map[string]string{"VERCEL_OIDC_TOKEN": "oidc-token"}, AIGatewayAuth{"oidc-token", "https://ai-gateway.vercel.sh"}},
+		// TS: packages/harness/src/utils/ai-gateway-auth.test.ts :: getAiGatewayAuthFromEnv > returns undefined apiKey when no gateway auth env is configured
+		{"returns undefined apiKey when no gateway auth env is configured", map[string]string{}, AIGatewayAuth{"", "https://ai-gateway.vercel.sh"}},
 	}
 	for _, tc := range cases {
-		if got := GetAIGatewayAuthFromEnv(tc.env); got != tc.want {
-			t.Errorf("%v => %+v", tc.env, got)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := GetAIGatewayAuthFromEnv(tc.env); got != tc.want {
+				t.Errorf("%v => %+v", tc.env, got)
+			}
+		})
 	}
 }
 
+// TS: packages/harness/src/utils/native-subscription/should-resolve-native.test.ts :: shouldResolveNativeSubscription > returns $expected for auth $auth, env $env, and hasDirectCredential $hasDirectCredential
 func TestShouldResolveNativeSubscription(t *testing.T) {
 	cases := []struct {
 		auth   string
@@ -518,74 +598,114 @@ func TestHeadersAndClientApp(t *testing.T) {
 }
 
 func TestShellQuoteAndOS(t *testing.T) {
-	for in, want := range map[string]string{"hello": `'hello'`, "it's": `'it'\''s'`, "": `''`} {
-		if got := ShellQuote(in); got != want {
-			t.Errorf("ShellQuote(%q) = %s", in, got)
+	rows := []struct{ name, in, want string }{
+		// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > wraps values in single quotes
+		{"wraps values in single quotes", "hello", `'hello'`},
+		// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > escapes embedded single quotes
+		{"escapes embedded single quotes", "it's", `'it'\''s'`},
+		// TS: packages/harness/src/utils/shell-quote.test.ts :: shellQuote > handles empty strings
+		{"handles empty strings", "", `''`},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			if got := ShellQuote(r.in); got != r.want {
+				t.Errorf("ShellQuote(%q) = %s", r.in, got)
+			}
+		})
+	}
+	t.Run("os predicates (Go-only)", func(t *testing.T) {
+		if !IsMacOS("darwin") || !IsLinux("linux") || !IsWindows("win32") || !IsWindows("windows") || IsMacOS("linux") {
+			t.Fatal("os predicates")
 		}
-	}
-	if !IsMacOS("darwin") || !IsLinux("linux") || !IsWindows("win32") || !IsWindows("windows") || IsMacOS("linux") {
-		t.Fatal("os predicates")
-	}
+	})
 }
 
 func TestCredentialForwarding(t *testing.T) {
 	ctx := context.Background()
-	env := map[string]string{"API_KEY": "real-secret", "BASE_URL": "https://api.example.com"}
-	out, _ := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{Environment: env, CredentialEnvironmentVariables: []string{"API_KEY"}})
-	if !reflect.DeepEqual(out, env) {
-		t.Fatal(out)
-	}
 
-	var calls []harness.CredentialForwardingOptions
-	forward := func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
-		calls = append(calls, o)
-		return "ephemeral-" + o.EnvironmentVariableName, nil
-	}
-	out, err := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{
-		Environment:                    map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "SECOND_API_KEY", "BASE_URL": "https://api.example.com"},
-		CredentialEnvironmentVariables: []string{"API_KEY", "SECOND_API_KEY", "API_KEY", "MISSING_API_KEY"},
-		CredentialForwarding:           forward,
-	})
-	if err != nil || !reflect.DeepEqual(out, map[string]string{"API_KEY": "ephemeral-API_KEY", "SECOND_API_KEY": "ephemeral-SECOND_API_KEY", "BASE_URL": "https://api.example.com"}) {
-		t.Fatal(out, err)
-	}
-	if len(calls) != 2 || calls[0] != (harness.CredentialForwardingOptions{Credential: "real-secret", EnvironmentVariableName: "API_KEY"}) || calls[1].Credential != "SECOND_API_KEY" {
-		t.Fatal(calls)
-	}
-	_, err = ApplyCredentialForwarding(ctx, CredentialForwardingOptions{
-		Environment: map[string]string{"API_KEY": "real-secret"}, CredentialEnvironmentVariables: []string{"API_KEY"},
-		CredentialForwarding: func(context.Context, harness.CredentialForwardingOptions) (string, error) {
-			return "", errors.New("credential forwarding failed")
-		},
-	})
-	if err == nil || err.Error() != "credential forwarding failed" {
-		t.Fatal(err)
-	}
-
-	calls = nil
-	sandboxEnv, err := ResolveSandboxCredentialEnvironment(ctx, CredentialForwardingOptions{
-		Environment:                    map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second", "BASE_URL": "x"},
-		CredentialEnvironmentVariables: []string{"API_KEY", "SECOND_API_KEY"},
-		CredentialForwarding: func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
-			calls = append(calls, o)
-			return "wrapped-" + o.Credential, nil
-		},
-	})
-	if err != nil || len(calls) != 2 {
-		t.Fatal(err, calls)
-	}
-	for _, c := range calls {
-		if !IsSandboxCredentialPlaceholder(c.Credential) {
-			t.Fatal(c.Credential)
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > preserves the environment when no callback is provided
+	t.Run("applyCredentialForwarding preserves the environment when no callback is provided", func(t *testing.T) {
+		env := map[string]string{"API_KEY": "real-secret", "BASE_URL": "https://api.example.com"}
+		out, err := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{Environment: env, CredentialEnvironmentVariables: []string{"API_KEY"}})
+		if err != nil || !reflect.DeepEqual(out, env) {
+			t.Fatal(out, err)
 		}
-	}
-	if !strings.HasPrefix(sandboxEnv["API_KEY"], "wrapped-aisdkhc_") || !strings.HasPrefix(sandboxEnv["SECOND_API_KEY"], "wrapped-aisdkhc_") {
-		t.Fatal(sandboxEnv)
-	}
-	empty, _ := ResolveSandboxCredentialEnvironment(ctx, CredentialForwardingOptions{Environment: map[string]string{"BASE_URL": "x"}, CredentialEnvironmentVariables: []string{"API_KEY"}})
-	if len(empty) != 0 {
-		t.Fatal(empty)
-	}
+		if !reflect.DeepEqual(env, map[string]string{"API_KEY": "real-secret", "BASE_URL": "https://api.example.com"}) {
+			t.Fatalf("input environment was changed: %v", env)
+		}
+	})
+
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > forwards each present credential separately
+	t.Run("applyCredentialForwarding forwards each present credential separately", func(t *testing.T) {
+		var calls []harness.CredentialForwardingOptions
+		forward := func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
+			calls = append(calls, o)
+			return "ephemeral-" + o.EnvironmentVariableName, nil
+		}
+		out, err := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{
+			Environment:                    map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "SECOND_API_KEY", "BASE_URL": "https://api.example.com"},
+			CredentialEnvironmentVariables: []string{"API_KEY", "SECOND_API_KEY", "API_KEY", "MISSING_API_KEY"},
+			CredentialForwarding:           forward,
+		})
+		if err != nil || !reflect.DeepEqual(out, map[string]string{"API_KEY": "ephemeral-API_KEY", "SECOND_API_KEY": "ephemeral-SECOND_API_KEY", "BASE_URL": "https://api.example.com"}) {
+			t.Fatal(out, err)
+		}
+		if len(calls) != 2 ||
+			calls[0] != (harness.CredentialForwardingOptions{Credential: "real-secret", EnvironmentVariableName: "API_KEY"}) ||
+			calls[1] != (harness.CredentialForwardingOptions{Credential: "SECOND_API_KEY", EnvironmentVariableName: "SECOND_API_KEY"}) {
+			t.Fatal(calls)
+		}
+	})
+
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > propagates callback errors without using the original credential
+	t.Run("applyCredentialForwarding propagates callback errors without using the original credential", func(t *testing.T) {
+		out, err := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{
+			Environment: map[string]string{"API_KEY": "real-secret"}, CredentialEnvironmentVariables: []string{"API_KEY"},
+			CredentialForwarding: func(context.Context, harness.CredentialForwardingOptions) (string, error) {
+				return "", errors.New("credential forwarding failed")
+			},
+		})
+		if err == nil || err.Error() != "credential forwarding failed" {
+			t.Fatal(err)
+		}
+		for _, v := range out {
+			if v == "real-secret" {
+				t.Fatalf("original credential returned with the error: %v", out)
+			}
+		}
+	})
+
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: resolveSandboxCredentialEnvironment > forwards generated placeholders and returns the exact results
+	t.Run("resolveSandboxCredentialEnvironment forwards generated placeholders and returns the exact results", func(t *testing.T) {
+		var calls []harness.CredentialForwardingOptions
+		sandboxEnv, err := ResolveSandboxCredentialEnvironment(ctx, CredentialForwardingOptions{
+			Environment:                    map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-real-secret", "BASE_URL": "https://api.example.com"},
+			CredentialEnvironmentVariables: []string{"API_KEY", "SECOND_API_KEY"},
+			CredentialForwarding: func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
+				calls = append(calls, o)
+				return "wrapped-" + o.Credential, nil
+			},
+		})
+		if err != nil || len(calls) != 2 {
+			t.Fatal(err, calls)
+		}
+		for _, c := range calls {
+			if !IsSandboxCredentialPlaceholder(c.Credential) {
+				t.Fatal(c.Credential)
+			}
+		}
+		if !strings.HasPrefix(sandboxEnv["API_KEY"], "wrapped-aisdkhc_") || !strings.HasPrefix(sandboxEnv["SECOND_API_KEY"], "wrapped-aisdkhc_") {
+			t.Fatal(sandboxEnv)
+		}
+	})
+
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: resolveSandboxCredentialEnvironment > does not add absent credential variables
+	t.Run("resolveSandboxCredentialEnvironment does not add absent credential variables", func(t *testing.T) {
+		empty, err := ResolveSandboxCredentialEnvironment(ctx, CredentialForwardingOptions{Environment: map[string]string{"BASE_URL": "https://api.example.com"}, CredentialEnvironmentVariables: []string{"API_KEY"}})
+		if err != nil || len(empty) != 0 {
+			t.Fatal(empty, err)
+		}
+	})
 }
 
 // TS "resolveSandboxCredentialEnvironment" describe block (credential-forwarding.test.ts).
@@ -679,51 +799,93 @@ func TestResolveSandboxCredentialEnvironment(t *testing.T) {
 }
 
 func TestCredentialBrokering(t *testing.T) {
-	var warnings []string
-	orig := Warn
-	Warn = func(m string) { warnings = append(warnings, m) }
-	defer func() { Warn = orig }()
-
+	// captureWarn runs fn with Warn replaced (TS: vi.spyOn(console, 'warn')) and
+	// returns the warnings it received and fn's result.
+	captureWarn := func(fn func() bool) (bool, []string) {
+		var warnings []string
+		orig := Warn
+		Warn = func(m string) { warnings = append(warnings, m) }
+		defer func() { Warn = orig }()
+		return fn(), warnings
+	}
 	names := []string{"API_KEY", "SECOND_API_KEY"}
 	env := map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-real-secret"}
-	if WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: env, ForwardedEnvironment: map[string]string{"API_KEY": "caller-managed-credential", "SECOND_API_KEY": "second-caller-managed-credential"}, CredentialEnvironmentVariables: names}) {
-		t.Fatal("no warning when forwarding replaces all credentials")
-	}
-	if !WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: env, ForwardedEnvironment: map[string]string{"API_KEY": "caller-managed-credential", "SECOND_API_KEY": "second-real-secret"}, CredentialEnvironmentVariables: names}) {
-		t.Fatal("warn when a credential is preserved")
-	}
-	if !WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: map[string]string{"API_KEY": "real-secret"}, ForwardedEnvironment: map[string]string{"API_KEY": "wrapped-real-secret"}, CredentialEnvironmentVariables: []string{"API_KEY"}}) {
-		t.Fatal("warn when a forwarded value contains a credential")
-	}
-	if WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: map[string]string{}, ForwardedEnvironment: map[string]string{}, CredentialEnvironmentVariables: []string{"API_KEY"}}) {
-		t.Fatal("no credentials, no warning")
-	}
-	if len(warnings) != 2 || warnings[0] != CredentialBrokeringUnavailableWarning {
-		t.Fatal(warnings)
-	}
 
-	env2 := map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-secret", "BASE_URL": "https://api.example.com/v1"}
-	masked := MaskSandboxCredentials(env2, names)
-	if !reflect.DeepEqual(masked, map[string]string{"API_KEY": "API_KEY", "SECOND_API_KEY": "SECOND_API_KEY", "BASE_URL": "https://api.example.com/v1"}) || env2["API_KEY"] != "real-secret" {
-		t.Fatal(masked)
-	}
-	if m := MaskSandboxCredentials(map[string]string{"OTHER": "value"}, []string{"API_KEY"}); !reflect.DeepEqual(m, map[string]string{"OTHER": "value"}) {
-		t.Fatal(m)
-	}
-
-	first, second := GenerateSandboxCredentialPlaceholder(), GenerateSandboxCredentialPlaceholder()
-	if !regexp.MustCompile(`^aisdkhc_[A-Za-z0-9_-]{43}$`).MatchString(first) || first == second || !IsSandboxCredentialPlaceholder(first) {
-		t.Fatal(first, second)
-	}
-	for _, v := range []string{"real-secret", "aisdkhc_", "prefix-" + first} {
-		if IsSandboxCredentialPlaceholder(v) {
-			t.Fatal(v)
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > does not warn when credential forwarding replaces all credentials
+	t.Run("warnCredentialBrokeringUnavailable does not warn when credential forwarding replaces all credentials", func(t *testing.T) {
+		got, warnings := captureWarn(func() bool {
+			return WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: env, ForwardedEnvironment: map[string]string{"API_KEY": "caller-managed-credential", "SECOND_API_KEY": "second-caller-managed-credential"}, CredentialEnvironmentVariables: names})
+		})
+		if got || len(warnings) != 0 {
+			t.Fatalf("returned %v, warnings %v; want no warning", got, warnings)
 		}
-	}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > warns when credential forwarding preserves a credential
+	t.Run("warnCredentialBrokeringUnavailable warns when credential forwarding preserves a credential", func(t *testing.T) {
+		got, warnings := captureWarn(func() bool {
+			return WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: env, ForwardedEnvironment: map[string]string{"API_KEY": "caller-managed-credential", "SECOND_API_KEY": "second-real-secret"}, CredentialEnvironmentVariables: names})
+		})
+		if !got || !reflect.DeepEqual(warnings, []string{CredentialBrokeringUnavailableWarning}) {
+			t.Fatalf("returned %v, warnings %v; want exactly one brokering warning", got, warnings)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > warns when a forwarded credential contains an original credential
+	t.Run("warnCredentialBrokeringUnavailable warns when a forwarded credential contains an original credential", func(t *testing.T) {
+		got, warnings := captureWarn(func() bool {
+			return WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: map[string]string{"API_KEY": "real-secret"}, ForwardedEnvironment: map[string]string{"API_KEY": "wrapped-real-secret"}, CredentialEnvironmentVariables: []string{"API_KEY"}})
+		})
+		if !got || !reflect.DeepEqual(warnings, []string{CredentialBrokeringUnavailableWarning}) {
+			t.Fatalf("returned %v, warnings %v; want exactly one brokering warning", got, warnings)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > does not warn when no original credentials are present
+	t.Run("warnCredentialBrokeringUnavailable does not warn when no original credentials are present", func(t *testing.T) {
+		got, warnings := captureWarn(func() bool {
+			return WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: map[string]string{}, ForwardedEnvironment: map[string]string{}, CredentialEnvironmentVariables: []string{"API_KEY"}})
+		})
+		if got || len(warnings) != 0 {
+			t.Fatalf("returned %v, warnings %v; want no warning", got, warnings)
+		}
+	})
+
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: maskSandboxCredentials > replaces credential values with same-name placeholders
+	t.Run("maskSandboxCredentials replaces credential values with same-name placeholders", func(t *testing.T) {
+		env2 := map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-secret", "BASE_URL": "https://api.example.com/v1"}
+		masked := MaskSandboxCredentials(env2, names)
+		if !reflect.DeepEqual(masked, map[string]string{"API_KEY": "API_KEY", "SECOND_API_KEY": "SECOND_API_KEY", "BASE_URL": "https://api.example.com/v1"}) {
+			t.Fatal(masked)
+		}
+		if !reflect.DeepEqual(env2, map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-secret", "BASE_URL": "https://api.example.com/v1"}) {
+			t.Fatalf("input environment was changed: %v", env2)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: maskSandboxCredentials > does not add an absent credential variable
+	t.Run("maskSandboxCredentials does not add an absent credential variable", func(t *testing.T) {
+		if m := MaskSandboxCredentials(map[string]string{"OTHER": "value"}, []string{"API_KEY"}); !reflect.DeepEqual(m, map[string]string{"OTHER": "value"}) {
+			t.Fatal(m)
+		}
+	})
+
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: sandbox credential placeholders > generates recognizable random values
+	t.Run("sandbox credential placeholders generates recognizable random values", func(t *testing.T) {
+		re := regexp.MustCompile(`^aisdkhc_[A-Za-z0-9_-]{43}$`)
+		first, second := GenerateSandboxCredentialPlaceholder(), GenerateSandboxCredentialPlaceholder()
+		if !re.MatchString(first) || !re.MatchString(second) || second == first || !IsSandboxCredentialPlaceholder(first) {
+			t.Fatal(first, second)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: sandbox credential placeholders > rejects values outside the complete placeholder format
+	t.Run("sandbox credential placeholders rejects values outside the complete placeholder format", func(t *testing.T) {
+		for _, v := range []string{"real-secret", "aisdkhc_", "prefix-" + GenerateSandboxCredentialPlaceholder()} {
+			if IsSandboxCredentialPlaceholder(v) {
+				t.Fatal(v)
+			}
+		}
+	})
 }
 
 func TestCreateCredentialRequestTransformation(t *testing.T) {
-	mk := func(u string, match, transform map[string]string) string {
+	mk := func(t *testing.T, u string, match, transform map[string]string) string {
 		rt, err := CreateCredentialRequestTransformation(CreateCredentialRequestTransformationOptions{MatchURL: u, MatchHeaders: match, TransformHeaders: transform})
 		if err != nil {
 			t.Fatal(err)
@@ -734,79 +896,115 @@ func TestCreateCredentialRequestTransformation(t *testing.T) {
 	auth := map[string]string{"Authorization": "Bearer sandbox-secret"}
 	real := map[string]string{"Authorization": "Bearer real-secret"}
 	want := `{"match":{"host":"api.example.com","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"Authorization"},"value":{"exact":"Bearer sandbox-secret"}}]},"transform":{"headers":{"Authorization":"Bearer real-secret"}}}`
-	for _, u := range []string{"https://api.example.com/v1", "http://api.example.com/v1", "https://api.example.com:8443/v1"} {
-		if got := mk(u, auth, real); got != want {
-			t.Errorf("%s => %s", u, got)
+	rows := []struct {
+		name             string
+		url              string
+		match, transform map[string]string
+		want             string
+	}{
+		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > maps an HTTPS base URL to a request transformation
+		{"maps an HTTPS base URL to a request transformation", "https://api.example.com/v1", auth, real, want},
+		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > omits a root path matcher
+		{"omits a root path matcher", "https://api.example.com/", map[string]string{"x-api-key": "sandbox-secret"}, map[string]string{"x-api-key": "real-secret"},
+			`{"match":{"host":"api.example.com","headers":[{"key":{"exact":"x-api-key"},"value":{"exact":"sandbox-secret"}}]},"transform":{"headers":{"x-api-key":"real-secret"}}}`},
+		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > preserves the protocol-independent host and path match
+		{"preserves the protocol-independent host and path match", "http://api.example.com/v1", auth, real, want},
+		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > does not include the base URL port in the domain matcher
+		{"does not include the base URL port in the domain matcher", "https://api.example.com:8443/v1", auth, real, want},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			if got := mk(t, r.url, r.match, r.transform); got != r.want {
+				t.Fatalf("%s => %s", r.url, got)
+			}
+		})
+	}
+	t.Run("invalid URL errors (Go-only)", func(t *testing.T) {
+		if _, err := CreateCredentialRequestTransformation(CreateCredentialRequestTransformationOptions{MatchURL: "not a url"}); err == nil {
+			t.Fatal("invalid URL must error")
 		}
-	}
-	if got := mk("https://api.example.com/", map[string]string{"x-api-key": "sandbox-secret"}, map[string]string{"x-api-key": "real-secret"}); got != `{"match":{"host":"api.example.com","headers":[{"key":{"exact":"x-api-key"},"value":{"exact":"sandbox-secret"}}]},"transform":{"headers":{"x-api-key":"real-secret"}}}` {
-		t.Fatal(got)
-	}
-	if _, err := CreateCredentialRequestTransformation(CreateCredentialRequestTransformationOptions{MatchURL: "not a url"}); err == nil {
-		t.Fatal("invalid URL must error")
-	}
+	})
 }
 
 func TestOAuth(t *testing.T) {
-	if !IsAccessTokenExpiringSoon(400_000, 100_000, 0) || IsAccessTokenExpiringSoon(400_001, 100_000, 0) || !IsAccessTokenExpiringSoon(102_000, 100_000, 2_000) {
-		t.Fatal("IsAccessTokenExpiringSoon")
-	}
-
-	var gotBody, gotType, gotClient string
-	respond := func(status int, body string) *httptest.Server {
-		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var gotBody, gotType, gotClient, gotMethod string
+	respond := func(t *testing.T, status int, body string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			b, _ := io.ReadAll(r.Body)
-			gotBody, gotType, gotClient = string(b), r.Header.Get("content-type"), r.Header.Get("x-client")
+			gotBody, gotType, gotClient, gotMethod = string(b), r.Header.Get("content-type"), r.Header.Get("x-client"), r.Method
 			w.WriteHeader(status)
 			_, _ = w.Write([]byte(body))
 		}))
+		t.Cleanup(srv.Close)
+		return srv
 	}
 	ctx := context.Background()
 
-	srv := respond(200, `{"access_token":"access","expires_in":60}`)
-	res, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh", Now: func() time.Time { return time.UnixMilli(1_000) }})
-	srv.Close()
-	if err != nil || *res != (RefreshOAuthAccessTokenResult{AccessToken: "access", ExpiresAt: 61_000}) {
-		t.Fatal(res, err)
-	}
-	if gotBody != "grant_type=refresh_token&client_id=client&refresh_token=refresh" || gotType != "application/x-www-form-urlencoded" {
-		t.Fatal(gotBody, gotType)
-	}
-
-	srv = respond(200, `{"access_token":"access","refresh_token":"rotated","expires_in":60}`)
-	res, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh", RequestFormat: "json", Headers: map[string]string{"x-client": "test"}})
-	srv.Close()
-	if err != nil || res.RefreshToken != "rotated" || gotType != "application/json" || gotClient != "test" ||
-		gotBody != `{"grant_type":"refresh_token","client_id":"client","refresh_token":"refresh"}` {
-		t.Fatal(res, err, gotBody)
-	}
-
-	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"exp":1234}`))
-	srv = respond(200, `{"access_token":"header.`+payload+`.signature"}`)
-	res, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "r"})
-	srv.Close()
-	if err != nil || res.ExpiresAt != 1_234_000 {
-		t.Fatal(res, err)
-	}
-
-	srv = respond(401, "sensitive response")
-	_, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "sensitive-refresh-token"})
-	srv.Close()
-	if err == nil || err.Error() != "OAuth access token refresh failed with status 401." {
-		t.Fatal(err)
-	}
-	srv = respond(200, `{"access_token":"not-a-jwt"}`)
-	_, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "r"})
-	srv.Close()
-	if err == nil || err.Error() != "OAuth access token refresh response does not include a usable expiry." {
-		t.Fatal(err)
-	}
-	srv = respond(200, `{"access_token":"a","expires_in":1,"refresh_token":""}`)
-	_, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "r"})
-	srv.Close()
-	if err == nil || !strings.Contains(err.Error(), "invalid refresh_token") {
-		t.Fatal(err)
-	}
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: isAccessTokenExpiringSoon > uses an inclusive five minute refresh window
+	t.Run("isAccessTokenExpiringSoon uses an inclusive five minute refresh window", func(t *testing.T) {
+		if !IsAccessTokenExpiringSoon(400_000, 100_000, 0) {
+			t.Fatal("expiresAt 400000, now 100000: want true")
+		}
+		if IsAccessTokenExpiringSoon(400_001, 100_000, 0) {
+			t.Fatal("expiresAt 400001, now 100000: want false")
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: isAccessTokenExpiringSoon > supports a custom refresh window
+	t.Run("isAccessTokenExpiringSoon supports a custom refresh window", func(t *testing.T) {
+		if !IsAccessTokenExpiringSoon(102_000, 100_000, 2_000) {
+			t.Fatal("custom 2000 ms window: want true")
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > sends a form refresh grant and preserves an omitted refresh token
+	t.Run("refreshOAuthAccessToken sends a form refresh grant and preserves an omitted refresh token", func(t *testing.T) {
+		srv := respond(t, 200, `{"access_token":"access","expires_in":60}`)
+		res, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh", Now: func() time.Time { return time.UnixMilli(1_000) }})
+		if err != nil || *res != (RefreshOAuthAccessTokenResult{AccessToken: "access", ExpiresAt: 61_000}) {
+			t.Fatal(res, err)
+		}
+		if gotMethod != http.MethodPost || gotBody != "grant_type=refresh_token&client_id=client&refresh_token=refresh" || gotType != "application/x-www-form-urlencoded" {
+			t.Fatal(gotMethod, gotBody, gotType)
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > sends JSON and returns a rotated refresh token
+	t.Run("refreshOAuthAccessToken sends JSON and returns a rotated refresh token", func(t *testing.T) {
+		srv := respond(t, 200, `{"access_token":"access","refresh_token":"rotated","expires_in":60}`)
+		res, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh", RequestFormat: "json", Headers: map[string]string{"x-client": "test"}})
+		if err != nil || res.AccessToken != "access" || res.RefreshToken != "rotated" || gotType != "application/json" || gotClient != "test" ||
+			gotBody != `{"grant_type":"refresh_token","client_id":"client","refresh_token":"refresh"}` {
+			t.Fatal(res, err, gotBody)
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > derives expiry from a JWT exp claim
+	t.Run("refreshOAuthAccessToken derives expiry from a JWT exp claim", func(t *testing.T) {
+		payload := base64.RawURLEncoding.EncodeToString([]byte(`{"exp":1234}`))
+		token := "header." + payload + ".signature"
+		srv := respond(t, 200, `{"access_token":"`+token+`"}`)
+		res, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh"})
+		if err != nil || res.AccessToken != token || res.ExpiresAt != 1_234_000 {
+			t.Fatal(res, err)
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > rejects unsuccessful and malformed responses without exposing tokens
+	t.Run("refreshOAuthAccessToken rejects unsuccessful and malformed responses without exposing tokens", func(t *testing.T) {
+		srv := respond(t, 401, "sensitive response")
+		_, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "sensitive-refresh-token"})
+		if err == nil || !strings.Contains(err.Error(), "OAuth access token refresh failed with status 401.") || strings.Contains(err.Error(), "sensitive") {
+			t.Fatal(err)
+		}
+		srv = respond(t, 200, `{"access_token":"not-a-jwt"}`)
+		_, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh"})
+		if err == nil || !strings.Contains(err.Error(), "OAuth access token refresh response does not include a usable expiry.") {
+			t.Fatal(err)
+		}
+	})
+	t.Run("an empty refresh_token in the response is invalid (Go-only)", func(t *testing.T) {
+		srv := respond(t, 200, `{"access_token":"a","expires_in":1,"refresh_token":""}`)
+		_, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "r"})
+		if err == nil || !strings.Contains(err.Error(), "invalid refresh_token") {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestR25NormalizeHeadersDeterministicForbidden(t *testing.T) {
@@ -825,5 +1023,22 @@ func TestReadBoundedResponseCapsAt1MiB(t *testing.T) {
 	}
 	if len(got) != 1<<20 {
 		t.Fatalf("read %d bytes, want %d", len(got), 1<<20)
+	}
+}
+
+// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > matches explicit sandbox headers exactly
+func TestCreateCredentialRequestTransformationMatchesExplicitSandboxHeadersExactly(t *testing.T) {
+	rt, err := CreateCredentialRequestTransformation(CreateCredentialRequestTransformationOptions{
+		MatchURL:         "https://api.example.com/v1",
+		MatchHeaders:     map[string]string{"Authorization": "Bearer aisdkhc_placeholder"},
+		TransformHeaders: map[string]string{"Authorization": "Bearer real-secret"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(rt)
+	want := `{"match":{"host":"api.example.com","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"Authorization"},"value":{"exact":"Bearer aisdkhc_placeholder"}}]},"transform":{"headers":{"Authorization":"Bearer real-secret"}}}`
+	if string(b) != want {
+		t.Fatalf("got %s\nwant %s", b, want)
 	}
 }

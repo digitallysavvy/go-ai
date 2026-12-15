@@ -278,11 +278,13 @@ func (s *commandStdin) resolveOffset() error {
 }
 
 func (s *commandStdin) usable() error {
-	if s.closed {
-		return os.ErrClosed
-	}
+	// A failed write or close errors the stream (TS WritableStream): later
+	// calls get that failure, not "closed".
 	if s.streamErr != nil {
 		return s.streamErr
+	}
+	if s.closed {
+		return os.ErrClosed
 	}
 	if s.ctx.Err() != nil {
 		// TS createStdinStream: the abort listener errors the stream with
@@ -344,9 +346,13 @@ func (s *commandStdin) Close() error {
 	}
 	s.closed = true
 	if err := s.resolveOffset(); err != nil {
+		s.streamErr = err
 		return err
 	}
 	offset := *s.offset
 	_, err := s.client.writeCommandStdin(s.ctx, s.sessionID, s.cmdID, writeStdinParams{offset: &offset, close: true})
+	if err != nil {
+		s.streamErr = err
+	}
 	return err
 }

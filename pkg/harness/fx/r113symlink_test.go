@@ -21,6 +21,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -68,7 +69,8 @@ func (s *r113symlinkSandbox) RunGuardCommand(ctx context.Context, command string
 }
 
 func (s *r113symlinkSandbox) runBash(ctx context.Context, command, dir string) (providerutils.SandboxRunResult, error) {
-	cmd := exec.CommandContext(ctx, "bash", "-c", command)
+	cmd := procleak.Command(ctx, "bash", "-c", command)
+	defer procleak.Reap(cmd)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PATH="+s.shim+":"+os.Getenv("PATH"))
 	var stdout, stderr bytes.Buffer

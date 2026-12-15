@@ -73,6 +73,7 @@ func TestR91carryAutoModeOnResume(t *testing.T) {
 // TS c849d37dac 'ignores a mintBridgeToken callback and warns once at
 // creation'; the spawn env carries only the public key and the endpoint no
 // token.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > ignores a mintBridgeToken callback and warns once at creation
 func TestR91carryMintBridgeTokenIgnoredWithWarning(t *testing.T) {
 	var buf bytes.Buffer
 	prev, flags := log.Writer(), log.Flags()

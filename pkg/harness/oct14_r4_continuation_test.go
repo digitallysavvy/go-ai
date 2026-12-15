@@ -459,7 +459,9 @@ func TestCreateSessionStopsOwnedSandboxWhenBootstrapFails(t *testing.T) {
 // unfinished turns are stored as continueFrom (TS validateLifecycleStateData).
 func TestDecodeLifecycleStateRejectsTopLevelPendingToolState(t *testing.T) {
 	for _, tc := range []struct{ field, want string }{
+		// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > createSession() rejects resume state with top-level pending tool approvals
 		{"pendingToolApprovals", "cannot contain pending tool approvals"},
+		// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > createSession() rejects resume state with top-level pending tool results
 		{"pendingToolResults", "cannot contain pending tool results"},
 	} {
 		raw := `{"type":"resume-session","harnessId":"mock","specificationVersion":"harness-v1","data":{},"` + tc.field + `":[]}`

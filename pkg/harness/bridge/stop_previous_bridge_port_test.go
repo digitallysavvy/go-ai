@@ -7,11 +7,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/pidguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // Ports of harness/src/utils/stop-previous-bridge.test.ts (TS d84bf245a0)
 // on a scripted sandbox: pids live in a table, `kill` marks them dead.
+//
+// The sandbox reports isolated processes (a TS remote sandbox). It answers
+// pidguard identify commands without recording them and records each guarded
+// signal command in its TS form `kill -<SIG> <pids>`, delivering the signal
+// only to pids whose identity still matches; an unguarded or malformed
+// signal command is recorded as "BAD: <error>".
 
 type portcarryharProc struct {
 	ppid  int
@@ -31,6 +38,17 @@ type portcarryharSandbox struct {
 	cmds    []string
 }
 
+func (*portcarryharSandbox) ProcessesIsolatedFromHost(context.Context) bool { return true }
+
+// lookup: the caller holds s.mu.
+func (s *portcarryharSandbox) lookup(pid int) (pidguard.FakeProcess, bool) {
+	p := s.procs[pid]
+	if p == nil || p.dead || strings.HasPrefix(p.state, "Z") {
+		return pidguard.FakeProcess{}, false
+	}
+	return pidguard.FakeProcess{Start: p.start, CommandLine: s.cmdline[pid]}, true
+}
+
 func (s *portcarryharSandbox) ReadTextFile(context.Context, providerutils.SandboxReadTextFileOptions) (*string, error) {
 	return s.meta, nil
 }
@@ -38,6 +56,21 @@ func (s *portcarryharSandbox) ReadTextFile(context.Context, providerutils.Sandbo
 func (s *portcarryharSandbox) Run(_ context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if out, ok := pidguard.AnswerIdentify(o.Command, s.lookup); ok {
+		return providerutils.SandboxRunResult{Stdout: out}, nil
+	}
+	if pidguard.IsSignal(o.Command) || strings.Contains(o.Command, "kill") {
+		canonical, err := pidguard.ApplySignal(o.Command, s.lookup, func(pid int, sig string) {
+			if p := s.procs[pid]; sig == "KILL" || !p.survivesTerm {
+				p.dead = true
+			}
+		})
+		if err != nil {
+			canonical = "BAD: " + err.Error()
+		}
+		s.cmds = append(s.cmds, canonical)
+		return providerutils.SandboxRunResult{}, nil
+	}
 	s.cmds = append(s.cmds, o.Command)
 	switch {
 	case strings.HasPrefix(o.Command, "{ tr "):
@@ -60,14 +93,6 @@ func (s *portcarryharSandbox) Run(_ context.Context, o providerutils.SandboxProc
 			b.WriteString(itoa(pid) + " " + itoa(p.ppid) + " " + state + " " + p.start + "\n")
 		}
 		return providerutils.SandboxRunResult{Stdout: b.String()}, nil
-	case strings.HasPrefix(o.Command, "kill -"):
-		fields := strings.Fields(o.Command)
-		sig := strings.TrimPrefix(fields[1], "-")
-		for _, f := range fields[2:] {
-			if p := s.procs[atoi(f)]; p != nil && (sig == "KILL" || !p.survivesTerm) {
-				p.dead = true
-			}
-		}
 	}
 	return providerutils.SandboxRunResult{}, nil
 }
@@ -91,20 +116,13 @@ func fmtInt(i int) string {
 	}
 	return string(d)
 }
-func atoi(s string) int {
-	n := 0
-	for _, c := range s {
-		n = n*10 + int(c-'0')
-	}
-	return n
-}
 
 func (s *portcarryharSandbox) killed() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []string
 	for _, c := range s.cmds {
-		if strings.HasPrefix(c, "kill -") {
+		if strings.HasPrefix(c, "kill -") || strings.HasPrefix(c, "BAD: ") {
 			out = append(out, c)
 		}
 	}

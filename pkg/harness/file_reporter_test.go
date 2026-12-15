@@ -83,6 +83,7 @@ func reporterStart(callID string) telemetry.TelemetryStartEvent {
 
 func reporterSettings() *telemetry.Options { return telemetry.DefaultSettings() }
 
+// TS: packages/harness/src/agent/observability/file-reporter.test.ts :: createFileReporter > records error details and flushes the failed turn without onEnd
 func TestFileReporter_RecordsErrorAndFlushesFailedTurnWithoutOnEnd(t *testing.T) {
 	r, dir := newTestReporter(t, true)
 	ctx := context.Background()
@@ -94,11 +95,13 @@ func TestFileReporter_RecordsErrorAndFlushesFailedTurnWithoutOnEnd(t *testing.T)
 		t.Fatalf("kinds = %v", got)
 	}
 	errObj := lines[1]["error"].(map[string]any)
-	if errObj["message"] != "bridge failed" || errObj["name"] == "" {
+	// Go idiom: the TS `name: 'Error'` is the Go error's type name.
+	if errObj["message"] != "bridge failed" || errObj["name"] != "errors.errorString" {
 		t.Fatalf("error = %v", errObj)
 	}
 }
 
+// TS: packages/harness/src/agent/observability/file-reporter.test.ts :: createFileReporter > preserves non-Error thrown values: %s
 func TestFileReporter_NilErrorPreserved(t *testing.T) {
 	r, dir := newTestReporter(t, false)
 	r.OnStart(context.Background(), reporterStart("call-1"))
@@ -114,6 +117,7 @@ func TestFileReporter_NilErrorPreserved(t *testing.T) {
 	t.Fatal("no error line")
 }
 
+// TS: packages/harness/src/agent/observability/file-reporter.test.ts :: createFileReporter > settles errors by callId when turns overlap
 func TestFileReporter_SettlesErrorsByCallIDWhenTurnsOverlap(t *testing.T) {
 	r, dir := newTestReporter(t, true)
 	ctx := context.Background()
@@ -131,6 +135,7 @@ func TestFileReporter_SettlesErrorsByCallIDWhenTurnsOverlap(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/observability/file-reporter.test.ts :: createFileReporter > records an abort and flushes the turn without onEnd: $reason
 func TestFileReporter_AbortFlushesTurnWithoutOnEnd(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -155,13 +160,14 @@ func TestFileReporter_AbortFlushesTurnWithoutOnEnd(t *testing.T) {
 				}
 				return
 			}
-			if reason.(map[string]any)["message"] != tc.want {
+			if r := reason.(map[string]any); r["message"] != tc.want || r["name"] != "errors.errorString" {
 				t.Fatalf("reason = %v", reason)
 			}
 		})
 	}
 }
 
+// TS: packages/harness/src/agent/observability/file-reporter.test.ts :: createFileReporter > failOnly skips a clean aborted turn and flushes an errored aborted turn
 func TestFileReporter_FailOnlySkipsCleanAbortAndFlushesErroredAbort(t *testing.T) {
 	r, dir := newTestReporter(t, true)
 	ctx := context.Background()
@@ -178,6 +184,7 @@ func TestFileReporter_FailOnlySkipsCleanAbortAndFlushesErroredAbort(t *testing.T
 	}
 }
 
+// TS: packages/harness/src/agent/observability/file-reporter.test.ts :: createFileReporter > writes a unified, non-lossy events.jsonl with spans AND diagnostics
 func TestFileReporter_WritesUnifiedEventsWithSpansAndDiagnostics(t *testing.T) {
 	r, dir := newTestReporter(t, false)
 	ctx := context.Background()
@@ -235,6 +242,7 @@ func TestFileReporter_WritesUnifiedEventsWithSpansAndDiagnostics(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/observability/file-reporter.test.ts :: createFileReporter > recordInputs/recordOutputs: false suppress message content
 func TestFileReporter_RecordInputsOutputsFalseSuppressContent(t *testing.T) {
 	r, dir := newTestReporter(t, false)
 	ctx := context.Background()
@@ -259,6 +267,7 @@ func TestFileReporter_RecordInputsOutputsFalseSuppressContent(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/observability/file-reporter.test.ts :: createFileReporter > failOnly skips a clean turn but writes a turn that errored
 func TestFileReporter_FailOnlySkipsCleanTurnAndWritesErroredTurn(t *testing.T) {
 	r, dir := newTestReporter(t, true)
 	ctx := context.Background()

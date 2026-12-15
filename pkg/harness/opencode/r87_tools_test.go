@@ -98,6 +98,7 @@ func TestR87toolsGitLabTransformationInvalidInstanceURL(t *testing.T) {
 
 // TS opencode-harness.test.ts "restricts direct GitLab credentials to the
 // chat exchange on startup and resume".
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > restricts direct GitLab credentials to the chat exchange on startup and resume
 func TestR87toolsGitLabBrokeringOnStartupAndResume(t *testing.T) {
 	const token = "r87-gitlab-token"
 	srv := newServer(t, token, func(*bridgetest.Turn, map[string]any) {})

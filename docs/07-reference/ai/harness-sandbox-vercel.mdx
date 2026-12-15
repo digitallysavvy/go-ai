@@ -166,6 +166,20 @@ session interface; `NetworkSessionFromNativeSandbox` returns the full
 network-capable session, including `SetNetworkPolicy`,
 `SetRequestTransformations`, and port endpoint resolution.
 
+### Stopped sandboxes resume on the next command
+
+A session built on a `*vercel.Sandbox` whose session is stopped (after
+`Sandbox.Stop` or `Sandbox.Snapshot`, a sandbox fetched with `GetSandbox`
+without `resume`, or a session that timed out) resumes the sandbox the next
+time you call `Run`, `Spawn` or a file or path method, as the TypeScript SDK
+does. The resume is `GET /v2/sandboxes/{name}?resume=true`; it starts a new
+session, so the session id, working directory, routes and network policy of
+the handle are replaced by the resumed session's, and a relative
+`WorkingDirectory` resolves against the resumed session's directory. A
+request refused with 410 or 422 `sandbox_stopping` is retried once after
+resuming, except a `Run` whose command had already started (it is never run
+twice). If the resume itself fails, that error is returned.
+
 ## Harness docs {#harness-docs}
 
 There is no separate top-level reference page for `pkg/harness` itself yet.

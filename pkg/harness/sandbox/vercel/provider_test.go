@@ -7,6 +7,7 @@ package vercel
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
@@ -220,6 +221,8 @@ func TestCreateNetworkSandboxSessionWithTemplateDerivesReusableSnapshot(t *testi
 // when a cache is supplied" (TS #23529): the template is prepared in a
 // non-persistent builder, snapshotted manually after onCreate, and the result
 // is cached by template name.
+//
+// TS: packages/sandbox-vercel/src/utils.test.ts :: Vercel template snapshots > prepares and manually snapshots a named template once when a cache is supplied
 func TestEnsureTemplateSnapshotUsesStopFallbackAndCache(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -260,11 +263,25 @@ func TestEnsureTemplateSnapshotUsesStopFallbackAndCache(t *testing.T) {
 	if f.snapshotReqs != 1 {
 		t.Fatalf("expected one manual snapshot request, got %d", f.snapshotReqs)
 	}
+	// TS getOrCreate arguments: runtime, timeout, name, persistent false,
+	// snapshotExpiration 0 (the signal is the request context in Go).
+	req := f.createRequests[0]
+	if req.Runtime != "node24" || req.Timeout != 60_000 || req.Name != "prepared-template" ||
+		req.SnapshotExpiration == nil || *req.SnapshotExpiration != 0 {
+		t.Fatalf("builder create request = %+v", req)
+	}
+	// sandbox.snapshot called once with expiration 0.
+	snaps := f.requestsTo("POST", "/snapshot")
+	if len(snaps) != 1 || strings.TrimSpace(string(snaps[0].Body)) != `{"expiration":0}` {
+		t.Fatalf("snapshot requests = %+v, want one with expiration 0", snaps)
+	}
 }
 
 // Ports utils.test.ts "forks a live sandbox with the derived snapshot and its
 // own name": runtime/image/source are stripped from baseParams; persistent
 // is passed through (TS ea39523ce9).
+//
+// TS: packages/sandbox-vercel/src/utils.test.ts :: Vercel template snapshots > forks a live sandbox with the derived snapshot and its own name
 func TestCreateLiveSandboxFromSnapshotStripsEnvironmentFields(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()

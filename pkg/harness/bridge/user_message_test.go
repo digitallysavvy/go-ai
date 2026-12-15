@@ -76,7 +76,7 @@ func (f *fakeSubmitterTransport) Sent() []UserMessageCommand {
 	return append([]UserMessageCommand(nil), f.sent...)
 }
 
-// TS: "resolves only after the matching acceptance response"
+// TS: packages/harness/src/utils/bridge-user-message-submitter.test.ts :: experimental_createBridgeUserMessageSubmitter > resolves only after the matching acceptance response
 func TestUserMessageSubmitterResolvesAfterAcceptance(t *testing.T) {
 	f := newFakeSubmitterTransport()
 	s := NewExperimentalUserMessageSubmitter(f.opts())
@@ -111,7 +111,7 @@ func TestUserMessageSubmitterResolvesAfterAcceptance(t *testing.T) {
 	}
 }
 
-// TS: "surfaces a runtime rejection"
+// TS: packages/harness/src/utils/bridge-user-message-submitter.test.ts :: experimental_createBridgeUserMessageSubmitter > surfaces a runtime rejection
 func TestUserMessageSubmitterSurfacesRejection(t *testing.T) {
 	f := newFakeSubmitterTransport()
 	s := NewExperimentalUserMessageSubmitter(f.opts())
@@ -136,7 +136,7 @@ func TestUserMessageSubmitterSurfacesRejection(t *testing.T) {
 	}
 }
 
-// TS: "retries pending messages with the same id after reconnect"
+// TS: packages/harness/src/utils/bridge-user-message-submitter.test.ts :: experimental_createBridgeUserMessageSubmitter > retries pending messages with the same id after reconnect
 func TestUserMessageSubmitterRetriesAfterReconnect(t *testing.T) {
 	f := newFakeSubmitterTransport()
 	s := NewExperimentalUserMessageSubmitter(f.opts())
@@ -154,7 +154,7 @@ func TestUserMessageSubmitterRetriesAfterReconnect(t *testing.T) {
 	}
 }
 
-// TS: "rejects pending and future messages when closed"
+// TS: packages/harness/src/utils/bridge-user-message-submitter.test.ts :: experimental_createBridgeUserMessageSubmitter > rejects pending and future messages when closed
 func TestUserMessageSubmitterRejectsWhenClosed(t *testing.T) {
 	f := newFakeSubmitterTransport()
 	s := NewExperimentalUserMessageSubmitter(f.opts())

@@ -14,7 +14,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
-// TS: a replayed continuation (rerunContinue false) attaches to the replayed
 // turn and must not send a `start`, which would clear the bridge's replay log.
 func TestDoContinueTurn_ReplayDoesNotSendStart(t *testing.T) {
 	var starts int32
@@ -58,7 +57,6 @@ func TestDoContinueTurn_ReplayDoesNotSendStart(t *testing.T) {
 	}
 }
 
-// TS: `start` carries the observability debug config.
 func TestDoPromptTurn_ForwardsDebugConfig(t *testing.T) {
 	captured := make(chan map[string]any, 1)
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: claudecode.R91carryTestKeys.PublicKey, OnStart: func(turn *bridgetest.Turn, start map[string]any) {

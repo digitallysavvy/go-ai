@@ -111,6 +111,29 @@ func (s *gatedSandboxSession) Run(ctx context.Context, opts providerutils.Sandbo
 	return target.Run(ctx, opts)
 }
 
+// ProcessesIsolatedFromHost forwards ProcessIsolationReporter: false when
+// the session cannot be resolved or does not report isolation.
+func (s *gatedSandboxSession) ProcessesIsolatedFromHost(ctx context.Context) bool {
+	target, err := s.resolve(ctx)
+	if err != nil {
+		return false
+	}
+	return SandboxProcessesIsolatedFromHost(ctx, target)
+}
+
+// StopSpawnedProcesses forwards SpawnedProcessStopper; 0 when the session
+// cannot be resolved or holds no process handles.
+func (s *gatedSandboxSession) StopSpawnedProcesses(ctx context.Context, commandContains string) int {
+	target, err := s.resolve(ctx)
+	if err != nil {
+		return 0
+	}
+	if st, ok := target.(SpawnedProcessStopper); ok {
+		return st.StopSpawnedProcesses(ctx, commandContains)
+	}
+	return 0
+}
+
 func (s *gatedSandboxSession) RunGuardCommand(ctx context.Context, command string) (providerutils.SandboxRunResult, error) {
 	target, err := s.resolve(ctx)
 	if err != nil {
@@ -263,6 +286,12 @@ func (s *deferredNetworkSandboxSession) RunGuardCommand(ctx context.Context, com
 	return guardlaunch.Run(ctx, s.gatedSandboxSession, command)
 }
 func (s *deferredNetworkSandboxSession) Ports() []int { return s.original.Ports() }
+
+// ProcessesIsolatedFromHost answers for the original session without running
+// the deferred setup.
+func (s *deferredNetworkSandboxSession) ProcessesIsolatedFromHost(ctx context.Context) bool {
+	return SandboxProcessesIsolatedFromHost(ctx, s.original)
+}
 func (s *deferredNetworkSandboxSession) GetPortEndpoint(ctx context.Context, opts PortEndpointOptions) (PortEndpoint, error) {
 	return s.original.GetPortEndpoint(ctx, opts)
 }

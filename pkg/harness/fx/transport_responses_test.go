@@ -70,6 +70,7 @@ func postBody(t *testing.T, rawURL, body string, header http.Header) *http.Reque
 	return req
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx subscription Responses transport > extracts complete %s tool batches before release and reconstructs them on replay
 func TestTransportResponsesToolBatchesBeforeReleaseAndOnReplay(t *testing.T) {
 	for _, provider := range []string{"codex", "grok"} {
 		t.Run(provider, func(t *testing.T) {
@@ -136,6 +137,7 @@ func TestTransportResponsesToolBatchesBeforeReleaseAndOnReplay(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx subscription Responses transport > does not journal rejected credentials and reuses the request index after a 401
 func TestTransportResponsesDoesNotRecordRejectedCredentials(t *testing.T) {
 	fixture := responsesFixtures(t, "codex", false)[0]
 	h := &transportHarness{turn: newTurnState()}
@@ -175,6 +177,7 @@ func TestTransportResponsesDoesNotRecordRejectedCredentials(t *testing.T) {
 	tr.stop()
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx subscription Responses transport > keeps subscription tools unpublished when a captured response is truncated
 func TestTransportResponsesTruncatedResponseKeepsToolsUnpublished(t *testing.T) {
 	fixture := responsesFixtures(t, "codex", false)[0]
 	truncated := fixture[:strings.Index(fixture, `data: {"type":"response.completed"`)]
@@ -196,6 +199,7 @@ func TestTransportResponsesTruncatedResponseKeepsToolsUnpublished(t *testing.T) 
 	}
 }
 
+// TS: packages/harness-fx/src/fx-transport.test.ts :: fx subscription Responses transport > scopes Gateway headers away from subscription, OAuth, and catalog requests
 func TestTransportScopesGatewayHeadersAwayFromSubscriptionRequests(t *testing.T) {
 	fixture := responsesFixtures(t, "grok", false)[0]
 	h := &transportHarness{turn: newTurnState()}

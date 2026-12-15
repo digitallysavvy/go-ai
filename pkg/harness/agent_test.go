@@ -1631,6 +1631,7 @@ func steerTestScript(func(string, interface{})) []StreamPart {
 // TestAgent_ExperimentalSteer_SubmitsToRunningTurn ports TS
 // harness-agent.test.ts "experimental_steer() submits a message to the
 // running turn".
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > experimental_steer() submits a message to the running turn
 func TestAgent_ExperimentalSteer_SubmitsToRunningTurn(t *testing.T) {
 	finishPrompt := make(chan struct{})
 	mock := newMockHarness(mockHarnessOptions{
@@ -1662,6 +1663,7 @@ func TestAgent_ExperimentalSteer_SubmitsToRunningTurn(t *testing.T) {
 
 // TestAgentSession_ExperimentalSteerTurn ports TS harness-agent.test.ts
 // "experimental_steerTurn() exposes the session-level steering API".
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > experimental_steerTurn() exposes the session-level steering API
 func TestAgentSession_ExperimentalSteerTurn(t *testing.T) {
 	finishPrompt := make(chan struct{})
 	mock := newMockHarness(mockHarnessOptions{
@@ -1695,6 +1697,7 @@ func TestAgentSession_ExperimentalSteerTurn(t *testing.T) {
 // "experimental_steer() reports an unsupported harness capability": a
 // PromptControl that does not implement UserMessageSubmitter surfaces
 // CapabilityUnsupportedError.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > experimental_steer() reports an unsupported harness capability
 func TestAgent_ExperimentalSteer_UnsupportedCapability(t *testing.T) {
 	finishPrompt := make(chan struct{})
 	mock := newMockHarness(mockHarnessOptions{
@@ -1724,6 +1727,7 @@ func TestAgent_ExperimentalSteer_UnsupportedCapability(t *testing.T) {
 
 // TestAgent_ExperimentalSteer_NoRunningTurn ports TS "experimental_steer()
 // rejects when the session has no running turn".
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > experimental_steer() rejects when the session has no running turn
 func TestAgent_ExperimentalSteer_NoRunningTurn(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
 	a, session := newTestAgent(t, mock, nil, Callbacks{}, nil)
@@ -1738,6 +1742,7 @@ func TestAgent_ExperimentalSteer_NoRunningTurn(t *testing.T) {
 // "experimental_steer() rejects while the turn awaits tool approval": once a
 // turn has paused (no longer "running"), steering is rejected even though
 // HasUnfinishedTurn() is still true.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > experimental_steer() rejects while the turn awaits tool approval
 func TestAgent_ExperimentalSteer_RejectsDuringApprovalPause(t *testing.T) {
 	weather := types.Tool{
 		Name: "weather", Description: "gets the weather", Parameters: map[string]any{"type": "object"},
@@ -1784,6 +1789,7 @@ func TestAgent_ExperimentalSteer_RejectsDuringApprovalPause(t *testing.T) {
 // reused": a session's second turn must not be steerable through a stale
 // reference to the first turn's PromptControl (guarded by the turnID
 // tracked in session.go's steerHandoff).
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > experimental_steer() targets the current turn when a session is reused
 func TestAgent_ExperimentalSteer_TargetsCurrentTurnAcrossSequentialTurns(t *testing.T) {
 	var mu sync.Mutex
 	var finishPrompts []chan struct{}
@@ -1846,6 +1852,7 @@ func TestAgent_ExperimentalSteer_TargetsCurrentTurnAcrossSequentialTurns(t *test
 // still settle normally once its own gate is released (this session's
 // finishTrackedTurn is a no-op once detached, so it must not fight
 // SuspendTurn's own state).
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > experimental_steer() rejects after the active turn is suspended
 func TestAgent_ExperimentalSteer_RejectsAfterExplicitSuspend(t *testing.T) {
 	finishPrompt := make(chan struct{})
 	var closeOnce sync.Once

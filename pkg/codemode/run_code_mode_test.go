@@ -15,6 +15,7 @@ import (
 
 // Ports TypeScript's code-mode/src/core.test.ts ("core execution").
 
+// TS: packages/code-mode/src/core.test.ts :: core execution > runs JavaScript and returns a JSON value
 func TestRunCodeMode_ReturnsJSONValue(t *testing.T) {
 	got, err := RunCodeMode(context.Background(), RunInput{JS: "return { answer: 40 + 2 };", Tools: ToolSet{}})
 	if err != nil {
@@ -24,6 +25,7 @@ func TestRunCodeMode_ReturnsJSONValue(t *testing.T) {
 	assertDeepEqual(t, got, want)
 }
 
+// TS: packages/code-mode/src/core.test.ts :: core execution > returns undefined when the script has no return value
 func TestRunCodeMode_UndefinedReturnValue(t *testing.T) {
 	got, err := RunCodeMode(context.Background(), RunInput{JS: "const value = 1 + 1;", Tools: ToolSet{}})
 	if err != nil {
@@ -92,6 +94,7 @@ func TestRunCodeMode_DefaultOuterToolCallIdIsUniquePerInvocation(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/run-compatibility.test.ts :: run compatibility adapter > supports tool names that are not host-function identifiers
 func TestRunCodeMode_SupportsToolNamesThatAreNotHostFunctionIdentifiers(t *testing.T) {
 	tools := ToolSet{"lookup-user": {
 		Name: "lookup-user",
@@ -115,6 +118,7 @@ func TestRunCodeMode_SupportsToolNamesThatAreNotHostFunctionIdentifiers(t *testi
 	assertDeepEqual(t, got, map[string]interface{}{"id": "user-1"})
 }
 
+// TS: packages/code-mode/src/core.test.ts :: core execution > exposes JSON parse and stringify in the sandbox
 func TestRunCodeMode_JSONParseStringify(t *testing.T) {
 	js := `
           const parsed = JSON.parse('{"count":2,"items":["a","b"]}');
@@ -130,6 +134,7 @@ func TestRunCodeMode_JSONParseStringify(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/core.test.ts :: core execution > creates a fresh global scope for each invocation
 func TestRunCodeMode_FreshGlobalScopePerInvocation(t *testing.T) {
 	ctx := context.Background()
 	if _, err := RunCodeMode(ctx, RunInput{JS: "globalThis.sharedValue = 123; return globalThis.sharedValue;", Tools: ToolSet{}}); err != nil {
@@ -144,6 +149,7 @@ func TestRunCodeMode_FreshGlobalScopePerInvocation(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/core.test.ts :: core execution > handles many rapid independent invocations
 func TestRunCodeMode_ManyRapidIndependentInvocations(t *testing.T) {
 	ctx := context.Background()
 	var wg sync.WaitGroup
@@ -247,6 +253,7 @@ func TestRunCodeMode_ManyInvocationsRemainCorrect(t *testing.T) {
 // TestCodeModeTool_BindReturnsWorkingTool and
 // TestCodeModeTool_ConversationDiscoveryDescription (tool_prompt_test.go).
 
+// TS: packages/code-mode/src/tool-invocation.test.ts :: AI SDK tool bridge > chains multiple tool calls
 func TestRunCodeMode_ChainsMultipleToolCalls(t *testing.T) {
 	tools := ToolSet{
 		"add": {
@@ -277,6 +284,7 @@ func TestRunCodeMode_ChainsMultipleToolCalls(t *testing.T) {
 	assertDeepEqual(t, got, map[string]interface{}{"value": float64(10)})
 }
 
+// TS: packages/code-mode/src/tool-invocation.test.ts :: AI SDK tool bridge > round-trips undefined tool outputs
 func TestRunCodeMode_RoundTripsUndefinedToolOutputs(t *testing.T) {
 	tools := ToolSet{"nothing": {
 		Name:       "nothing",
@@ -301,6 +309,7 @@ func TestRunCodeMode_RoundTripsUndefinedToolOutputs(t *testing.T) {
 // runs, so it should observe real wall-clock time before and after,
 // matching (within a generous tolerance) the host's own clock read inside
 // the tool.
+// TS: packages/code-mode/src/tool-invocation.test.ts :: AI SDK tool bridge > resets Date.now to host time after async tool calls
 func TestRunCodeMode_ResetsClockToHostTimeAfterAsyncToolCalls(t *testing.T) {
 	tools := ToolSet{"wait": {
 		Name:       "wait",
@@ -335,6 +344,7 @@ func TestRunCodeMode_ResetsClockToHostTimeAfterAsyncToolCalls(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/tool-invocation.test.ts :: AI SDK tool bridge > forwards context to nested tools
 func TestRunCodeMode_ForwardsContextToNestedTools(t *testing.T) {
 	var seenContext interface{}
 	tools := ToolSet{"context": {
@@ -364,6 +374,7 @@ func TestRunCodeMode_ForwardsContextToNestedTools(t *testing.T) {
 // the outer context while a nested tool call is in flight aborts the
 // invocation promptly instead of waiting for the tool to notice on its
 // own. See raceAgainstAbort in tool_invocation.go.
+// TS: packages/code-mode/src/tool-invocation.test.ts :: AI SDK tool bridge > passes abort signals to nested tools
 func TestRunCodeMode_ContextCancellationAbortsInFlightNestedToolCall(t *testing.T) {
 	started := make(chan struct{})
 	tools := ToolSet{"wait": {
@@ -406,17 +417,20 @@ func TestRunCodeMode_ContextCancellationAbortsInFlightNestedToolCall(t *testing.
 
 // Ports TypeScript's code-mode/src/exceptions.test.ts ("exceptions and serialization").
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > fails clearly for unknown tools
 func TestRunCodeMode_UnknownTool(t *testing.T) {
 	_, err := RunCodeMode(context.Background(), RunInput{JS: "return await tools.nope({});", Tools: ToolSet{}})
 	assertErrMatches(t, err, `Unknown tool: nope`)
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > fails clearly for tools without execute
 func TestRunCodeMode_ToolWithoutExecute(t *testing.T) {
 	tools := ToolSet{"manual": {Name: "manual", Parameters: map[string]interface{}{"type": "object"}}}
 	_, err := RunCodeMode(context.Background(), RunInput{JS: "return await tools.manual({});", Tools: tools})
 	assertErrMatches(t, err, `does not have execute`)
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > validates tool input before execute
 func TestRunCodeMode_ValidatesInputBeforeExecute(t *testing.T) {
 	var called bool
 	tools := ToolSet{"add": {
@@ -472,6 +486,7 @@ func TestRunCodeMode_AppliesSchemaDefaultsBeforeExecute(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > does not execute tools that require approval
 func TestRunCodeMode_DoesNotExecuteToolsThatRequireApproval(t *testing.T) {
 	var called bool
 	tools := ToolSet{"guarded": {
@@ -493,6 +508,7 @@ func TestRunCodeMode_DoesNotExecuteToolsThatRequireApproval(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > sanitizes tool throws
 func TestRunCodeMode_SanitizesToolThrows(t *testing.T) {
 	tools := ToolSet{"fail": {
 		Name:       "fail",
@@ -505,6 +521,7 @@ func TestRunCodeMode_SanitizesToolThrows(t *testing.T) {
 	assertErrMatches(t, err, `Host tool failed\.`)
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > propagates syntax errors from the sandbox
 func TestRunCodeMode_PropagatesSyntaxErrors(t *testing.T) {
 	_, err := RunCodeMode(context.Background(), RunInput{JS: "return ; }", Tools: ToolSet{}})
 	assertErrMatches(t, err, `(?i)syntax|unexpected|expression expected`)
@@ -545,16 +562,19 @@ func TestRunCodeMode_UnsupportedSyntaxFallsBackToRawSource(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > propagates runtime exceptions from the sandbox
 func TestRunCodeMode_PropagatesRuntimeExceptions(t *testing.T) {
 	_, err := RunCodeMode(context.Background(), RunInput{JS: "throw new Error('sandbox exploded');", Tools: ToolSet{}})
 	assertErrMatches(t, err, `sandbox exploded`)
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > rejects non-JSON-serializable results
 func TestRunCodeMode_RejectsNonJSONSerializableResults(t *testing.T) {
 	_, err := RunCodeMode(context.Background(), RunInput{JS: "return 1n;", Tools: ToolSet{}})
 	assertErrMatches(t, err, `(?i)JSON-serializable|bigint`)
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > uses JSON.stringify semantics for non-finite numeric results
 func TestRunCodeMode_NonFiniteNumericResults(t *testing.T) {
 	got, err := RunCodeMode(context.Background(), RunInput{JS: "return { value: Infinity };", Tools: ToolSet{}})
 	if err != nil {
@@ -563,6 +583,7 @@ func TestRunCodeMode_NonFiniteNumericResults(t *testing.T) {
 	assertDeepEqual(t, got, map[string]interface{}{"value": nil})
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > uses JSON.stringify semantics for function values in returned objects
 func TestRunCodeMode_FunctionValuesOmitted(t *testing.T) {
 	got, err := RunCodeMode(context.Background(), RunInput{JS: "return { value: () => 1 };", Tools: ToolSet{}})
 	if err != nil {
@@ -571,6 +592,7 @@ func TestRunCodeMode_FunctionValuesOmitted(t *testing.T) {
 	assertDeepEqual(t, got, map[string]interface{}{})
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > rejects circular tool inputs before execute
 func TestRunCodeMode_RejectsCircularToolInputs(t *testing.T) {
 	var called bool
 	tools := ToolSet{"echo": {
@@ -597,6 +619,7 @@ func TestRunCodeMode_RejectsCircularToolInputs(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > enforces max result size
 func TestRunCodeMode_EnforcesMaxResultSize(t *testing.T) {
 	_, err := RunCodeMode(context.Background(), RunInput{
 		JS:      "return 'abcdef';",
@@ -606,6 +629,7 @@ func TestRunCodeMode_EnforcesMaxResultSize(t *testing.T) {
 	assertErrMatches(t, err, `size limit`)
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > enforces max tool input size before execute
 func TestRunCodeMode_EnforcesMaxToolInputSize(t *testing.T) {
 	var called bool
 	tools := ToolSet{"echo": {
@@ -627,6 +651,7 @@ func TestRunCodeMode_EnforcesMaxToolInputSize(t *testing.T) {
 	}
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > enforces max tool output size
 func TestRunCodeMode_EnforcesMaxToolOutputSize(t *testing.T) {
 	tools := ToolSet{"large": {
 		Name:       "large",
@@ -643,6 +668,7 @@ func TestRunCodeMode_EnforcesMaxToolOutputSize(t *testing.T) {
 	assertErrMatches(t, err, `size limit`)
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > rejects circular tool outputs
 func TestRunCodeMode_RejectsCircularToolOutputs(t *testing.T) {
 	output := map[string]interface{}{"value": "x"}
 	output["self"] = output
@@ -657,6 +683,7 @@ func TestRunCodeMode_RejectsCircularToolOutputs(t *testing.T) {
 	assertErrMatches(t, err, `(?i)circular|closes the circle|not JSON-serializable`)
 }
 
+// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > uses JSON.stringify semantics for host tool outputs
 func TestRunCodeMode_HostToolOutputDateFormatting(t *testing.T) {
 	tools := ToolSet{"date": {
 		Name:       "date",

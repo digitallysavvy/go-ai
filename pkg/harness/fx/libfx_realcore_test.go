@@ -36,6 +36,7 @@ func bashEffects(sb *fakeSandbox, effects *[]string, mu *sync.Mutex, match func(
 // TestLibfxRealCoreReplaysCompletedEffectWithoutRerunning mirrors TS
 // "replays a completed sandbox effect through a new native runtime without
 // executing it twice".
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: stable fx continuation > replays a completed sandbox effect through a new native runtime without executing it twice
 func TestLibfxRealCoreReplaysCompletedEffectWithoutRerunning(t *testing.T) {
 	gw := &gatewayServer{t: t, fixtures: []string{"gateway-0.sse.txt"}}
 	h := newRealHarness(t, gw, Settings{})
@@ -129,6 +130,7 @@ func mustJSON(v any) string {
 // TestLibfxRealCoreSteeringPersistsAcrossColdContinuation mirrors TS
 // "persists native steering and reapplies it before the next request on
 // cold continuation".
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: stable fx continuation > persists native steering and reapplies it before the next request on cold continuation
 func TestLibfxRealCoreSteeringPersistsAcrossColdContinuation(t *testing.T) {
 	gw := &gatewayServer{t: t, fixtures: []string{"gateway-0.sse.txt"}}
 	h := newRealHarness(t, gw, Settings{})
@@ -160,8 +162,19 @@ func TestLibfxRealCoreSteeringPersistsAcrossColdContinuation(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = waitDone(t, control)
-	if _, stored := sb.stateFile(t); !strings.Contains(stored, "After the tool, reply STEERED.") {
-		t.Fatalf("state does not hold the steer: %s", stored)
+	// TS: sessionStateOf(continueFrom).turn.steers equals
+	// [{ text: 'After the tool, reply STEERED.', beforeRequest: 1 }].
+	_, stored := sb.stateFile(t)
+	var steered struct {
+		Turn struct {
+			Steers []fxSteer `json:"steers"`
+		} `json:"turn"`
+	}
+	if err := json.Unmarshal([]byte(stored), &steered); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(steered.Turn.Steers, []fxSteer{{Text: "After the tool, reply STEERED.", BeforeRequest: 1}}) {
+		t.Fatalf("stored steers = %s", stored)
 	}
 	gw.setFixtures("gateway-1.sse.txt")
 	resumed, err := h.DoStart(ctx, harness.StartOptions{SandboxSession: sb, SessionID: start.SessionID, SessionWorkDir: start.SessionWorkDir, ContinueFrom: continueFrom})

@@ -38,6 +38,11 @@ var (
 	_ providerutils.SandboxFileDeleter     = (*Session)(nil)
 )
 
+// ProcessesIsolatedFromHost is true: commands run in the remote Vercel
+// sandbox VM, whose processes belong to the sandbox
+// (harness.ProcessIsolationReporter). Go-only.
+func (s *Session) ProcessesIsolatedFromHost(context.Context) bool { return true }
+
 // NewSession wraps an existing native sandbox as a restricted session.
 func NewSession(sandbox *Sandbox) *Session { return &Session{sandbox: sandbox} }
 
@@ -63,7 +68,7 @@ func (s *Session) Run(ctx context.Context, opts providerutils.SandboxProcessOpti
 	if opts.MaxOutputLength != 0 {
 		return s.runBounded(ctx, opts)
 	}
-	result, err := s.sandbox.RunCommand(ctx, "bash", []string{"-c", opts.Command}, s.resolveWorkingDirectory(opts.WorkingDirectory), opts.Env)
+	result, err := s.sandbox.runCommand(ctx, "bash", []string{"-c", opts.Command}, sessionRelativeCWD(opts.WorkingDirectory), opts.Env)
 	return providerutils.SandboxRunResult{Stdout: result.Stdout, Stderr: result.Stderr, ExitCode: result.ExitCode}, err
 }
 
@@ -105,21 +110,6 @@ func (s *Session) runBounded(ctx context.Context, opts providerutils.SandboxProc
 	return providerutils.SandboxRunResult{Stdout: stdout.Text(), Stderr: stderr.Text(), ExitCode: result.ExitCode, StdoutLength: stdout.Length(), StderrLength: stderr.Length()}, nil
 }
 
-// resolveWorkingDirectory makes a relative working directory absolute
-// against the session cwd: the Vercel API resolves a relative cwd against
-// "/" instead (TS resolveWorkingDirectory, 5c247e9b85). The paths are joined
-// as text, not cleaned, so symbolic links are followed.
-func (s *Session) resolveWorkingDirectory(workingDirectory string) string {
-	if workingDirectory == "" || strings.HasPrefix(workingDirectory, "/") {
-		return workingDirectory
-	}
-	cwd := s.sandbox.CWD()
-	if cwd == "" || cwd == "/" {
-		return "/" + workingDirectory
-	}
-	return cwd + "/" + workingDirectory
-}
-
 // Spawn starts opts.Command via `bash -c`, detached, streaming output live.
 // Cancelling ctx kills the remote command, as the TS abort listener does
 // (269f4c0c32); Wait then returns the context error.
@@ -132,7 +122,7 @@ func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 	if ctx.Err() != nil { // TS abortSignal?.throwIfAborted()
 		return nil, context.Cause(ctx)
 	}
-	proc, err := s.sandbox.spawnCommand(ctx, "bash", []string{"-c", opts.Command}, s.resolveWorkingDirectory(opts.WorkingDirectory), opts.Env, opts.Stdin)
+	proc, err := s.sandbox.spawnCommand(ctx, "bash", []string{"-c", opts.Command}, sessionRelativeCWD(opts.WorkingDirectory), opts.Env, opts.Stdin)
 	if err != nil {
 		return nil, err
 	}
@@ -307,7 +297,9 @@ func (s *Session) WriteBinaryFile(ctx context.Context, path string, content []by
 			return err
 		}
 	}
-	return s.sandbox.WriteFiles(ctx, []WriteFileInput{{Path: path, Content: content}}, s.sandbox.CWD())
+	// Relative paths resolve against the cwd of the session that serves the
+	// write, which after a resume is the resumed session's.
+	return s.sandbox.writeFiles(ctx, []WriteFileInput{{Path: path, Content: content}}, func(sessionCWD string) string { return sessionCWD })
 }
 
 // WriteTextFile writes UTF-8 text to a path.

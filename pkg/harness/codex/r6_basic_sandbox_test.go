@@ -18,6 +18,7 @@ type basicSandbox struct{ providerutils.SandboxSession }
 // TS codex harness tests: a basic (non-network) sandbox session needs an
 // explicit port and portEndpoint. (The mintBridgeToken-without-id error is
 // gone since TS c849d37dac: the setting is ignored.)
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > requires explicit bridge settings for a basic sandbox session
 func TestBasicSandboxSessionRequiresExplicitBridgeSettings(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 	t.Cleanup(srv.Close)

@@ -13,6 +13,7 @@ import (
 
 // TS "does not let a backoff delay extend the reconnect deadline": a 100 ms
 // backoff with a 20 ms budget still closes with 1006 at the deadline.
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > does not let a backoff delay extend the reconnect deadline
 func TestR89carryBackoffDoesNotExtendDeadline(t *testing.T) {
 	first := newFakeConn()
 	var calls atomic.Int32
@@ -46,6 +47,7 @@ func TestR89carryBackoffDoesNotExtendDeadline(t *testing.T) {
 
 // TS "closes a socket that resolves after the reconnect attempt is
 // aborted".
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > closes a socket that resolves after the reconnect attempt is aborted
 func TestR89carryLateReconnectSocketClosed(t *testing.T) {
 	first, late := newFakeConn(), newFakeConn()
 	release := make(chan struct{})

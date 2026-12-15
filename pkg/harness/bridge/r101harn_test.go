@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/pidguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"strings"
 	"testing"
@@ -17,9 +18,9 @@ type r101harnSandbox struct {
 
 func (s *r101harnSandbox) Run(ctx context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
 	res, err := s.portcarryharSandbox.Run(ctx, o)
-	if strings.HasPrefix(o.Command, "kill -") && s.afterSignal != nil {
+	if canonical := pidguard.Canonical(o.Command); canonical != "" && s.afterSignal != nil {
 		s.mu.Lock()
-		s.afterSignal(o.Command, s.portcarryharSandbox)
+		s.afterSignal(canonical, s.portcarryharSandbox)
 		s.mu.Unlock()
 	}
 	return res, err

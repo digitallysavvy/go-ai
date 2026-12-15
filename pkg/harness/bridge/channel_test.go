@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -64,6 +65,9 @@ type fakeConn struct {
 
 	mu       sync.Mutex
 	closeErr *CloseError
+	// readErr, when set, is returned by Receive instead of a CloseError (an
+	// error event on the TS socket rather than a close event).
+	readErr error
 
 	sentMu sync.Mutex
 	sent   []string
@@ -88,8 +92,11 @@ func (c *fakeConn) Receive() ([]byte, error) {
 		return m, nil
 	case <-c.closed:
 		c.mu.Lock()
-		ce := c.closeErr
+		ce, re := c.closeErr, c.readErr
 		c.mu.Unlock()
+		if re != nil {
+			return nil, re
+		}
 		if ce != nil {
 			return nil, ce
 		}
@@ -150,6 +157,14 @@ func (c *fakeConn) drop(code ...int) {
 	}
 	c.mu.Lock()
 	c.closeErr = &CloseError{Code: co, Reason: "socket error"}
+	c.mu.Unlock()
+	_ = c.Close()
+}
+
+// dropWithError simulates a socket error: Receive fails with err.
+func (c *fakeConn) dropWithError(err error) {
+	c.mu.Lock()
+	c.readErr = err
 	c.mu.Unlock()
 	_ = c.Close()
 }
@@ -240,7 +255,7 @@ func mustOpen(t *testing.T, ch *Channel) {
 	}
 }
 
-// TS: "dispatches outbound messages by type"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > dispatches outbound messages by type
 func TestChannelDispatchesByType(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -270,7 +285,7 @@ func TestChannelDispatchesByType(t *testing.T) {
 	}
 }
 
-// TS: "replays messages buffered before the listener subscribes"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > replays messages buffered before the listener subscribes
 func TestChannelReplaysBufferedBeforeSubscribe(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -286,7 +301,7 @@ func TestChannelReplaysBufferedBeforeSubscribe(t *testing.T) {
 	}
 }
 
-// TS: "replays buffered messages in arrival order across event types"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > replays buffered messages in arrival order across event types
 func TestChannelReplaysBufferedOrderAcrossTypes(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -317,7 +332,7 @@ func TestChannelReplaysBufferedOrderAcrossTypes(t *testing.T) {
 	}
 }
 
-// TS: "preserves arrival order across an explicit asynchronous listener attachment"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > preserves arrival order across an explicit asynchronous listener attachment
 func TestChannelPreservesOrderAcrossExplicitAttachment(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -342,7 +357,7 @@ func TestChannelPreservesOrderAcrossExplicitAttachment(t *testing.T) {
 	}
 }
 
-// TS: "holds events that arrive while listeners are attaching"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > holds events that arrive while listeners are attaching
 func TestChannelHoldsEventsWhileAttaching(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -363,7 +378,7 @@ func TestChannelHoldsEventsWhileAttaching(t *testing.T) {
 	}
 }
 
-// TS: "does not block subscribed events behind an unhandled buffered type"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > does not block subscribed events behind an unhandled buffered type
 func TestChannelDoesNotBlockSubscribedBehindUnhandledType(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -416,7 +431,7 @@ func TestChannelDoesNotBlockSubscribedBehindUnhandledType(t *testing.T) {
 	}
 }
 
-// TS: "delivers an already buffered subscribed event after immediate unsubscribe"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > delivers an already buffered subscribed event after immediate unsubscribe
 func TestChannelDeliversBufferedEventAfterImmediateUnsubscribe(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -449,7 +464,7 @@ func TestChannelDeliversBufferedEventAfterImmediateUnsubscribe(t *testing.T) {
 	}
 }
 
-// TS: 'suspend freezes the cursor at the last delivered event and closes with reason "suspended"'
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > suspend freezes the cursor at the last delivered event and closes with reason "suspended"
 func TestChannelSuspendFreezesCursor(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -514,7 +529,7 @@ func TestChannelSuspendFreezesCursor(t *testing.T) {
 	}
 }
 
-// TS: "serialises and sends inbound messages"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > serialises and sends inbound messages
 func TestChannelSerializesAndSendsInbound(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -529,7 +544,7 @@ func TestChannelSerializesAndSendsInbound(t *testing.T) {
 	}
 }
 
-// TS: "suspends from a pinned event even after later events were dispatched"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > suspends from a pinned event even after later events were dispatched
 func TestChannelSuspendsFromPinnedCheckpoint(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -570,7 +585,7 @@ func TestChannelSuspendsFromPinnedCheckpoint(t *testing.T) {
 	}
 }
 
-// TS: "returns to the latest cursor after releasing a checkpoint"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > returns to the latest cursor after releasing a checkpoint
 func TestChannelReturnsToLatestCursorAfterRelease(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -728,7 +743,7 @@ func TestCheckpointRecorderFallsBackToLiveCursorWithoutRecord(t *testing.T) {
 	}
 }
 
-// TS: "refuses to send once terminally closed"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > refuses to send once terminally closed
 func TestChannelRefusesSendOnceClosed(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -742,7 +757,7 @@ func TestChannelRefusesSendOnceClosed(t *testing.T) {
 	}
 }
 
-// TS: "surfaces malformed messages as error events"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > surfaces malformed messages as error events
 func TestChannelSurfacesMalformedMessagesAsErrors(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -769,7 +784,7 @@ func TestChannelSurfacesMalformedMessagesAsErrors(t *testing.T) {
 	}
 }
 
-// TS: "reconnects transparently on a transient drop and resumes from the cursor"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > reconnects transparently on a transient drop and resumes from the cursor
 func TestChannelReconnectsTransparentlyOnTransientDrop(t *testing.T) {
 	c := newConnector()
 	var debugMu sync.Mutex
@@ -839,7 +854,7 @@ func TestChannelReconnectsTransparentlyOnTransientDrop(t *testing.T) {
 	}
 }
 
-// TS: "queues host → bridge sends while disconnected and flushes them on reconnect"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > queues host → bridge sends while disconnected and flushes them on reconnect
 func TestChannelQueuesSendsWhileDisconnected(t *testing.T) {
 	c := newConnector()
 	// Unlike TS (single-threaded: the drop's close handler only runs
@@ -908,7 +923,7 @@ func TestChannelQueuesSendsWhileDisconnected(t *testing.T) {
 	}
 }
 
-// TS: "fires onClose on a host-initiated close (terminal)"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > fires onClose on a host-initiated close (terminal)
 func TestChannelFiresOnCloseOnHostInitiatedClose(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -938,7 +953,7 @@ func TestChannelFiresOnCloseOnHostInitiatedClose(t *testing.T) {
 	}
 }
 
-// TS: "treats a drop after beginClose as terminal, not a reconnect"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > treats a drop after beginClose as terminal, not a reconnect
 func TestChannelDropAfterBeginCloseIsTerminal(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -970,7 +985,7 @@ func TestChannelDropAfterBeginCloseIsTerminal(t *testing.T) {
 	}
 }
 
-// TS: "gives up and fires onClose once the reconnect budget is exhausted"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > gives up and fires onClose once the reconnect budget is exhausted
 func TestChannelGivesUpAfterReconnectBudgetExhausted(t *testing.T) {
 	var calls int
 	var first *fakeConn
@@ -1014,7 +1029,7 @@ func TestChannelGivesUpAfterReconnectBudgetExhausted(t *testing.T) {
 	}
 }
 
-// TS: "bounds a hanging reconnect connection by maxElapsedMs"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > bounds a hanging reconnect connection by maxElapsedMs
 func TestChannelBoundsHangingReconnectByMaxElapsed(t *testing.T) {
 	first := newFakeConn()
 	var calls int
@@ -1058,7 +1073,7 @@ func TestChannelBoundsHangingReconnectByMaxElapsed(t *testing.T) {
 	waitFor(t, time.Second, func() bool { return sig.Err() != nil })
 }
 
-// TS: "aborts an active connection when the channel is torn down"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > aborts an active connection when the channel is torn down
 func TestChannelAbortsActiveConnectionOnTeardown(t *testing.T) {
 	first := newFakeConn()
 	var calls int
@@ -1109,7 +1124,7 @@ func TestChannelAbortsActiveConnectionOnTeardown(t *testing.T) {
 	}
 }
 
-// TS: "passes a distinct abort signal to each connection attempt"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > passes a distinct abort signal to each connection attempt
 func TestChannelDistinctContextPerAttempt(t *testing.T) {
 	c := newConnector()
 	var ctxs []context.Context
@@ -1152,7 +1167,7 @@ func TestChannelDistinctContextPerAttempt(t *testing.T) {
 	}
 }
 
-// TS: "seeds lastSeenEventId and advances it as events arrive"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > seeds lastSeenEventId and advances it as events arrive
 func TestChannelSeedsAndAdvancesLastSeenEventID(t *testing.T) {
 	c := newConnector()
 	ch := NewChannel(ChannelOptions{Connect: c.connect, Decode: decodeFake, InitialLastSeenEventID: 7})
@@ -1166,7 +1181,7 @@ func TestChannelSeedsAndAdvancesLastSeenEventID(t *testing.T) {
 	waitFor(t, time.Second, func() bool { return ch.LastSeenEventID() == 9 })
 }
 
-// TS: "open({ resume: true }) sends a resume frame with the seeded cursor"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > open({ resume: true }) sends a resume frame with the seeded cursor
 func TestChannelOpenResumeSendsResumeFrame(t *testing.T) {
 	c := newConnector()
 	ch := NewChannel(ChannelOptions{Connect: c.connect, Decode: decodeFake, InitialLastSeenEventID: 4})
@@ -1186,7 +1201,7 @@ func TestChannelOpenResumeSendsResumeFrame(t *testing.T) {
 	}
 }
 
-// TS: "open() without resume sends no resume frame"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > open() without resume sends no resume frame
 func TestChannelOpenWithoutResumeSendsNothing(t *testing.T) {
 	c := newConnector()
 	ch := newTestChannel(t, c, nil)
@@ -1196,7 +1211,7 @@ func TestChannelOpenWithoutResumeSendsNothing(t *testing.T) {
 	}
 }
 
-// TS: "routes sandbox-log/debug-event frames to onDiagnostic, not type listeners"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > routes sandbox-log/debug-event frames to onDiagnostic, not type listeners
 func TestChannelRoutesDiagnosticsToOnDiagnostic(t *testing.T) {
 	c := newConnector()
 	var mu sync.Mutex
@@ -1248,7 +1263,7 @@ func TestChannelRoutesDiagnosticsToOnDiagnostic(t *testing.T) {
 	}
 }
 
-// TS: "reports error frames to onBridgeError and still dispatches them normally"
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > reports error frames to onBridgeError and still dispatches them normally
 func TestChannelReportsErrorFramesToOnBridgeError(t *testing.T) {
 	c := newConnector()
 	var mu sync.Mutex
@@ -1324,4 +1339,34 @@ func TestChannelClosesDroppedConnectionBeforeReconnect(t *testing.T) {
 	close(first.failed)
 	waitFor(t, time.Second, func() bool { return calls.Load() >= 2 })
 	waitFor(t, time.Second, func() bool { return first.closes.Load() >= 1 })
+}
+
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > preserves arrival order when listeners attach across a microtask
+// Go idiom: there are no microtasks; the second On runs after the scheduler
+// yields (the TS `await Promise.resolve()`), well inside the selective-flush
+// grace, so the buffered frames still reach the listeners in arrival order.
+func TestChannelPreservesOrderWhenListenersAttachAcrossASchedulerYield(t *testing.T) {
+	c := newConnector()
+	ch := newTestChannel(t, c, nil)
+	mustOpen(t, ch)
+	c.current().deliver(map[string]any{"type": "finish-step"})
+	c.current().deliver(map[string]any{"type": "text-delta", "id": "a", "delta": "result"})
+	waitFor(t, time.Second, func() bool { return ch.pendingBufferedLen() == 2 })
+
+	var mu sync.Mutex
+	var captured []string
+	add := func(e Event) {
+		mu.Lock()
+		captured = append(captured, e.Type())
+		mu.Unlock()
+	}
+	ch.On("text-delta", add)
+	runtime.Gosched()
+	ch.On("finish-step", add)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"finish-step", "text-delta"}; fmt.Sprint(captured) != fmt.Sprint(want) {
+		t.Fatalf("captured = %v, want %v", captured, want)
+	}
 }

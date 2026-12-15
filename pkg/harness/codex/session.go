@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf16"
 
@@ -82,6 +83,10 @@ type session struct {
 	// single recovery start has been sent. Mirrors TS `rerunContinue`.
 	rerunContinue bool
 }
+
+// abortedTurnGrace bounds how long a prompt waits for the bridge to finish a
+// turn the caller cancelled. A variable so tests can shorten it.
+var abortedTurnGrace = bridge.DefaultTurnDrainGrace
 
 func newSession(opts sessionOptions) *session {
 	s := &session{
@@ -183,6 +188,11 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 		return nil, err
 	}
 
+	// A cancelled turn's terminal frame may still be on its way: the codex wire
+	// has no turn id, so it is awaited (bounded) before this turn starts.
+	if err := s.opts.channel.TurnDrain().Wait(ctx, s.opts.channel, abortedTurnGrace); err != nil {
+		return nil, err
+	}
 	// A new prompt turn never owns an event the channel has already read: a
 	// late finish of an aborted turn is set aside by the channel and would
 	// otherwise be replayed into this turn's listeners and end it empty.
@@ -209,7 +219,11 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 		if f := chanseam.BeforeStartWrite.Get(); f != nil {
 			f()
 		}
-		return s.opts.channel.Send(frame)
+		if err := s.opts.channel.Send(frame); err != nil {
+			return err
+		}
+		control.bridgeTurn.Store(true)
+		return nil
 	}); err != nil {
 		control.settleError(err)
 		return nil, err
@@ -226,6 +240,7 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 		return nil, err
 	}
 	control := s.wireTurn(ctx, opts.Emit)
+	control.bridgeTurn.Store(true) // attached to the bridge's turn (or restarts it below)
 	// TS consumes the recovery flag (and the pending resume thread id) whether
 	// or not the start is still sent: an already-aborted turn settled in
 	// wireTurn and sendStart skips the frame.
@@ -480,6 +495,7 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 	on := func(t string, fn func(bridge.Event)) func() {
 		return s.opts.channel.On(t, func(e bridge.Event) {
 			if skipThrough > 0 && e.HasSeq && e.Seq <= skipThrough {
+				s.opts.channel.NoteStaleFrame()
 				return
 			}
 			fn(e)
@@ -516,7 +532,9 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 		if f, ok := e.Message.(bridge.StreamPartFrame); ok {
 			pc.forward(f.Part)
 		}
-		pc.settleSuccess()
+		if !pc.settleSuccess() {
+			pc.payOwedTerminal() // the cancelled turn's own terminal, read before the abort
+		}
 	}))
 	pc.addUnsub(on(harness.PartTypeError, func(e bridge.Event) {
 		var cause = errors.New("codex bridge reported an error")
@@ -526,7 +544,9 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 				cause = ep.AsError()
 			}
 		}
-		pc.settleError(cause)
+		if !pc.settleError(cause) {
+			pc.payOwedTerminal() // the cancelled turn's own terminal, read before the abort
+		}
 	}))
 
 	pc.addUnsub(s.opts.channel.OnClose(func(_ int, reason string) {
@@ -539,7 +559,19 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 
 	go bridge.WatchAbort(ctx, pc.done, func() {
 		pc.gate.Abort(func() { _ = s.opts.channel.Send(bridge.AbortCommand{}) })
-		pc.settleError(context.Cause(ctx))
+		// The caller is released at once, but a turn the bridge was running
+		// still owes its terminal frame: the next prompt waits for it.
+		// The debt is recorded before the turn settles: a terminal the channel
+		// read while the turn was live still reaches the turn's own listeners
+		// (listeners are pinned per frame), which then pay it.
+		if pc.bridgeTurn.Load() {
+			if pay, owed := s.opts.channel.TurnDrain().OweTurn(s.opts.channel); owed {
+				pc.owedTerminal.Store(&pay)
+			}
+		}
+		if !pc.settleError(context.Cause(ctx)) {
+			pc.payOwedTerminal() // the turn ended by its own terminal frame first
+		}
 	})
 
 	return pc
@@ -557,6 +589,12 @@ type promptControl struct {
 	userMessages *bridge.ExperimentalUserMessageSubmitter
 	checkpoint   *bridge.CheckpointRecorder
 
+	// bridgeTurn is set once the bridge may be running this turn (its start was
+	// written, or it attached to a running one): a cancel then owes a terminal.
+	bridgeTurn atomic.Bool
+	// owedTerminal pays the terminal debt this turn's abort recorded (nil: none).
+	owedTerminal atomic.Pointer[func()]
+
 	once sync.Once
 	done chan struct{}
 	err  error
@@ -572,18 +610,34 @@ func (c *promptControl) addUnsub(u func()) { c.subs.Add(u) }
 
 func (c *promptControl) unsubscribeAll() { c.subs.UnsubscribeAll() }
 
-func (c *promptControl) settleSuccess() {
+// payOwedTerminal settles the terminal debt this turn's abort recorded, if any.
+func (c *promptControl) payOwedTerminal() {
+	if pay := c.owedTerminal.Load(); pay != nil {
+		(*pay)()
+	}
+}
+
+// settleSuccess settles the turn and reports whether this call did (false: the
+// turn had already settled).
+func (c *promptControl) settleSuccess() bool {
+	first := false
 	c.once.Do(func() {
+		first = true
 		c.unsubscribeAll()
 		if c.userMessages != nil {
 			c.userMessages.Close(nil)
 		}
 		c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 	})
+	return first
 }
 
-func (c *promptControl) settleError(err error) {
+// settleError settles the turn with err and reports whether this call did (false:
+// the turn had already settled).
+func (c *promptControl) settleError(err error) bool {
+	first := false
 	c.once.Do(func() {
+		first = true
 		c.err = err
 		c.unsubscribeAll()
 		if c.userMessages != nil {
@@ -591,6 +645,7 @@ func (c *promptControl) settleError(err error) {
 		}
 		c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 	})
+	return first
 }
 
 func (c *promptControl) SubmitToolResult(ctx context.Context, result harness.ToolResultSubmission) error {

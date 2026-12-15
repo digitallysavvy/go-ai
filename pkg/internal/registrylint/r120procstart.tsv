@@ -23,3 +23,7 @@ pkg/internal/tsmap/source.go	NewGitSource	1	na	developer tool: git ls-tree of a 
 pkg/internal/tsmap/source.go	GitSource.Read	1	na	developer tool: git cat-file blob of a local checkout (SDK constant arguments), short-lived, run to completion with Output(), no ctx and no stop path
 pkg/internal/tsmap/source.go	GitSource.ReadMany	1	na	developer tool: one git cat-file --batch of a local checkout (SDK constant arguments), short-lived, run to completion with Output(), no ctx and no stop path
 pkg/internal/analyzers/load.go	goList	1	na	lint tool: go list of the module source (SDK constant program and flags, the patterns and build tags of the analyzer run), short-lived, run to completion with Output(), no ctx and no stop path; the go tool's children end with it
+pkg/harness/internal/procleak/procleak.go	Cmd.Start	1	group	test-support command (procleak.Command) started with procgroup.Start and stopped whole by its KillOnDone and Reap
+pkg/harness/internal/procleak/procleak.go	psSnapshot	1	na	test support: one ps listing of the process table, short-lived, run to completion with Output(); it starts nothing that has to be stopped
+pkg/internal/procgroup/proctest/proctest.go	runningIn	1	na	test kit: one ps read of a pid's state and command line, short-lived, run to completion with Output()
+pkg/internal/procgroup/proctest/tty.go	exitedUnreaped	1	na	test kit: one ps read of a pid's state, short-lived, run to completion with Output()

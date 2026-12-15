@@ -707,3 +707,22 @@ func readObject(raw json.RawMessage) map[string]json.RawMessage {
 	_ = json.Unmarshal(raw, &m)
 	return m
 }
+
+// frameStartID reads the envelope's `startId` of a frame whose body failed to
+// decode, so the frame can still be tied to the turn it was sent for. "" when
+// the frame is not an object or carries no string startId.
+func frameStartID(data []byte) string {
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(data, &obj) != nil {
+		return ""
+	}
+	raw, ok := obj["startId"]
+	if !ok {
+		return ""
+	}
+	var id string
+	if json.Unmarshal(raw, &id) != nil {
+		return ""
+	}
+	return id
+}

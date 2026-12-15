@@ -83,6 +83,8 @@ func TestTerminalRendererReadsPromptWithKeyEditing(t *testing.T) {
 // user-perceived character, not just one UTF-8 rune. Covers a ZWJ emoji
 // family sequence, a flag emoji (regional indicator pair), and a base +
 // combining-mark sequence, plus the TS-covered simple emoji + DEL/BS cases.
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > removes the complete final grapheme for $name
+// Rows 1-4 are the four TS rows (emoji+DEL, emoji+BS, e+U+0301, ZWJ family) with the TS input text and the TS expected prompt "hello "; the flag row is Go-only.
 func TestTerminalRendererBackspaceRemovesFullGraphemeCluster(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -548,6 +550,8 @@ func TestTerminalRendererDoesNotRenderEmptyReasoningParts(t *testing.T) {
 	}
 }
 
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > interrupts streaming immediately while waiting for the next chunk
+// Ctrl+C while the stream waits: RenderStream returns the Interrupted error and the frame shows Interrupted (the TS assertions).
 func TestTerminalRendererInterruptsStreamingWhileWaitingForNextChunk(t *testing.T) {
 	out := &recordingWriter{}
 	useSync := false

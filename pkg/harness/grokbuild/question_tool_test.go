@@ -34,6 +34,7 @@ func toAny(t *testing.T, data []byte) any {
 }
 
 // Mirrors "translates the native request".
+// TS: packages/harness-grok-build/src/grok-build-question-tool.test.ts :: grokBuildAskUserQuestions > translates the native request
 func TestFromNativeRequest(t *testing.T) {
 	part := AskUserQuestions.FromNativeRequest(toAny(t, nativeRequestJSON), nil)
 	if part == nil {
@@ -49,6 +50,7 @@ func TestFromNativeRequest(t *testing.T) {
 }
 
 // Mirrors "translates selected and freeform answers".
+// TS: packages/harness-grok-build/src/grok-build-question-tool.test.ts :: grokBuildAskUserQuestions > translates selected and freeform answers
 func TestToNativeResponse(t *testing.T) {
 	outputValue := map[string]any{
 		"action": "answered",

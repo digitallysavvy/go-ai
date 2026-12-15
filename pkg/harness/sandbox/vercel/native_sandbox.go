@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"sync"
 )
 
 // CreateParams mirrors the subset of `@vercel/sandbox`'s `Sandbox.create`
@@ -64,6 +66,10 @@ type UpdateParams struct {
 // `@vercel/sandbox`'s `Sandbox` class for the rest of this package.
 type Sandbox struct {
 	client *APIClient
+
+	// mu guards the session fields below (sessionID, sessionStatus, cwd,
+	// routes, ...): a lazy resume replaces them while other calls read.
+	mu sync.Mutex
 
 	name              string
 	persistent        bool
@@ -181,20 +187,38 @@ func GetOrCreateSandbox(ctx context.Context, client *APIClient, params CreatePar
 func (s *Sandbox) Name() string { return s.name }
 
 // CWD is the running session's default working directory.
-func (s *Sandbox) CWD() string { return s.cwd }
+func (s *Sandbox) CWD() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cwd
+}
 
 // Persistent reports whether the sandbox persists state.
-func (s *Sandbox) Persistent() bool { return s.persistent }
+func (s *Sandbox) Persistent() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.persistent
+}
 
 // CurrentSnapshotID is the sandbox's current snapshot ID, if any.
-func (s *Sandbox) CurrentSnapshotID() string { return s.currentSnapshotID }
+func (s *Sandbox) CurrentSnapshotID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.currentSnapshotID
+}
 
 // Routes are the port -> subdomain mappings currently exposed.
-func (s *Sandbox) Routes() []sandboxRouteWire { return s.routes }
+func (s *Sandbox) Routes() []sandboxRouteWire {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.routes
+}
 
 // Ports returns the exposed port numbers (TS `Sandbox.routes.map(r =>
 // r.port)`).
 func (s *Sandbox) Ports() []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	ports := make([]int, len(s.routes))
 	for i, r := range s.routes {
 		ports[i] = r.Port
@@ -204,6 +228,8 @@ func (s *Sandbox) Ports() []int {
 
 // Domain resolves the public domain for port p (TS `Sandbox.domain`).
 func (s *Sandbox) Domain(port int) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, r := range s.routes {
 		if r.Port == port {
 			return "https://" + r.Subdomain + ".vercel.run", nil
@@ -229,7 +255,7 @@ func (s *Sandbox) CurrentNetworkPolicy() NetworkPolicy {
 func (s *Sandbox) CurrentSessionNetworkPolicyMetadata(ctx context.Context) (json.RawMessage, error) {
 	var raw json.RawMessage
 	err := s.client.eachSession(ctx, s.name, func(w sessionWire) bool {
-		if w.ID != s.sessionID {
+		if w.ID != s.currentSessionID() {
 			return false
 		}
 		raw = w.RawNetworkPolicy
@@ -293,11 +319,13 @@ func (s *Sandbox) Update(ctx context.Context, params UpdateParams) error {
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
 	s.persistent = resp.Sandbox.Persistent
 	s.currentSnapshotID = resp.Sandbox.CurrentSnapshotID
 	if params.Ports != nil && resp.Routes != nil {
 		s.routes = resp.Routes
 	}
+	s.mu.Unlock()
 	return nil
 }
 
@@ -341,16 +369,18 @@ func (s *Sandbox) SetPorts(ctx context.Context, ports []int) error {
 // Stop stops the running session, returning the resulting snapshot ID if the
 // stop produced one.
 func (s *Sandbox) Stop(ctx context.Context) (snapshotID string, err error) {
-	resp, err := s.client.StopSession(ctx, s.sessionID)
+	resp, err := s.client.StopSession(ctx, s.currentSessionID())
 	if err != nil {
 		return "", err
 	}
+	s.mu.Lock()
 	s.sessionStatus = resp.Session.Status
-	if resp.Snapshot != nil {
-		snapshotID = resp.Snapshot.ID
-	}
 	if resp.Sandbox != nil {
 		s.currentSnapshotID = resp.Sandbox.CurrentSnapshotID
+	}
+	s.mu.Unlock()
+	if resp.Snapshot != nil {
+		snapshotID = resp.Snapshot.ID
 	}
 	return snapshotID, nil
 }
@@ -359,15 +389,130 @@ func (s *Sandbox) Stop(ctx context.Context) (snapshotID string, err error) {
 // `Sandbox.snapshot`). The session is stopped by the API once the snapshot
 // is taken.
 func (s *Sandbox) Snapshot(ctx context.Context, expiration *int64) (string, error) {
-	resp, err := s.client.CreateSnapshot(ctx, s.sessionID, expiration)
+	resp, err := s.client.CreateSnapshot(ctx, s.currentSessionID(), expiration)
 	if err != nil {
 		return "", err
 	}
+	s.mu.Lock()
 	s.sessionStatus = resp.Session.Status
+	s.mu.Unlock()
 	return resp.Snapshot.ID, nil
 }
 
 // Delete deletes the sandbox. After this the instance should not be used.
 func (s *Sandbox) Delete(ctx context.Context) error {
 	return s.client.DeleteSandbox(ctx, s.name)
+}
+
+// currentSessionID is the id of the session commands and file requests go to.
+func (s *Sandbox) currentSessionID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessionID
+}
+
+// sessionIsRunnable reports whether the tracked session status can take a
+// command: a stopped, stopping, aborted or failed session cannot.
+func sessionIsRunnable(status string) bool { return sessionAcceptsUpdates(status) }
+
+// ensureRunning resumes the sandbox first when the session this handle knows
+// is not running (stopped by Stop or Snapshot, or fetched without resume).
+// TS gets this from @vercel/sandbox: a command on a stopped sandbox resumes
+// it, which is also how VercelSandboxSession reads the resumed cwd
+// (`currentSession()` throws until a command has resumed the sandbox).
+func (s *Sandbox) ensureRunning(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sessionIsRunnable(s.sessionStatus) {
+		return nil
+	}
+	return s.resumeLocked(ctx)
+}
+
+// resumeStale resumes the sandbox after a request on session staleID was
+// refused as stopped, unless another call already moved to a newer session.
+func (s *Sandbox) resumeStale(ctx context.Context, staleID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sessionID != staleID && sessionIsRunnable(s.sessionStatus) {
+		return nil
+	}
+	return s.resumeLocked(ctx)
+}
+
+// resumeLocked is GET /v2/sandboxes/{name}?resume=true: the API starts a new
+// session (new id, cwd, timeout, routes) for the stopped sandbox.
+func (s *Sandbox) resumeLocked(ctx context.Context) error {
+	resume := true
+	resp, err := s.client.GetSandbox(ctx, s.name, &resume)
+	if err != nil {
+		return err
+	}
+	s.persistent = resp.Sandbox.Persistent
+	s.currentSnapshotID = resp.Sandbox.CurrentSnapshotID
+	s.sessionID = resp.Session.ID
+	s.sessionStatus = resp.Session.Status
+	s.sessionTimeout = resp.Session.Timeout
+	s.cwd = resp.Session.CWD
+	s.routes = resp.Routes
+	s.networkPolicy = NetworkPolicy{}
+	if resp.Session.NetworkPolicy != nil {
+		s.networkPolicy = *resp.Session.NetworkPolicy
+	}
+	return nil
+}
+
+// withSession runs op against the current session, resuming a stopped
+// sandbox first. op gets the id and the default working directory of the
+// session that serves the request, read together under the lock, so a
+// relative path is resolved against the cwd of that session even when the
+// sandbox was resumed (before op, or by the retry) with a different cwd.
+// When op fails because the session turned out to be stopped (410, or 422
+// sandbox_stopping) and retry says no command or write had been started, the
+// sandbox is resumed and op runs once more on the new session.
+func (s *Sandbox) withSession(ctx context.Context, op func(sessionID, sessionCWD string) (retry bool, err error)) error {
+	if err := s.ensureRunning(ctx); err != nil {
+		return err
+	}
+	id, cwd := s.currentSession()
+	retry, err := op(id, cwd)
+	if err == nil || !retry || !isSandboxStoppedOrStopping(err) {
+		return err
+	}
+	if rerr := s.resumeStale(ctx, id); rerr != nil {
+		return rerr
+	}
+	id, cwd = s.currentSession()
+	_, err = op(id, cwd)
+	return err
+}
+
+// currentSession is the id and cwd of the session requests go to.
+func (s *Sandbox) currentSession() (id, cwd string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessionID, s.cwd
+}
+
+// cwdResolver turns the session cwd into the working directory a request
+// carries.
+type cwdResolver func(sessionCWD string) string
+
+// fixedCWD sends cwd as given.
+func fixedCWD(cwd string) cwdResolver { return func(string) string { return cwd } }
+
+// sessionRelativeCWD makes a relative working directory absolute against the
+// session cwd: the Vercel API resolves a relative cwd against "/" instead (TS
+// resolveWorkingDirectory, 5c247e9b85). The paths are joined as text, not
+// cleaned, so symbolic links are followed.
+func sessionRelativeCWD(wd string) cwdResolver {
+	return func(sessionCWD string) string {
+		if wd == "" || strings.HasPrefix(wd, "/") {
+			return wd
+		}
+		if sessionCWD == "" || sessionCWD == "/" {
+			return "/" + wd
+		}
+		return sessionCWD + "/" + wd
+	}
 }

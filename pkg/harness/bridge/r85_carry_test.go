@@ -84,7 +84,6 @@ func r85carryWaitSent(t *testing.T, c *r85carryConn, want []string) {
 	}
 }
 
-// TS: "queues sends before the close event at readyState 2" / "... 3".
 func TestR85carryQueuesSendsBeforeCloseEvent(t *testing.T) {
 	first, second := newR85carryConn(), newR85carryConn()
 	s := &r85carrySockets{conns: []*r85carryConn{first, second}}
@@ -101,7 +100,6 @@ func TestR85carryQueuesSendsBeforeCloseEvent(t *testing.T) {
 	r85carryWaitSent(t, second, []string{r85carryResume, r85carryAbort})
 }
 
-// TS: "retains unsent frames when a reconnecting socket is closing during the
 // flush".
 func TestR85carryFlushRetainsFramesWhenSocketCloses(t *testing.T) {
 	first, second, third := newR85carryConn(), newR85carryConn(), newR85carryConn()
@@ -128,7 +126,6 @@ func TestR85carryFlushRetainsFramesWhenSocketCloses(t *testing.T) {
 	}
 }
 
-// TS: "retains unsent frames when a reconnecting socket is throwing during the
 // flush". A write that fails keeps that frame and the rest queued, and the
 // channel connects again.
 func TestR85carryFlushRetainsFramesWhenWriteFails(t *testing.T) {

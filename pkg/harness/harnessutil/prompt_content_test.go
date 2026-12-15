@@ -19,15 +19,21 @@ func userMessage(parts ...types.ContentPart) harness.Prompt {
 	return harness.Prompt{Message: &types.Message{Role: types.RoleUser, Content: parts}}
 }
 
-// TS: "preserves string prompts and string content"
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > preserves string prompts and string content
 func TestExtractPromptContent_StringPrompt(t *testing.T) {
 	got, err := harnessutil.ExtractPromptContent(harness.TextPrompt("hello"))
 	if err != nil || !got.IsText() || got.Text != "hello" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
+	// TS `{ role: 'user', content: 'hello' }`: a Go message holds parts, so string
+	// content is one text part.
+	got, err = harnessutil.ExtractPromptContent(userMessage(types.TextContent{Text: "hello"}))
+	if err != nil || !got.IsText() || got.Text != "hello" {
+		t.Fatalf("message content: got %+v, %v", got, err)
+	}
 }
 
-// TS: "joins text-only parts with blank lines"
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > joins text-only parts with blank lines
 func TestExtractPromptContent_JoinsTextOnly(t *testing.T) {
 	got, err := harnessutil.ExtractPromptContent(userMessage(types.TextContent{Text: "First"}, types.TextContent{Text: "Second"}))
 	if err != nil || !got.IsText() || got.Text != "First\n\nSecond" {
@@ -35,7 +41,7 @@ func TestExtractPromptContent_JoinsTextOnly(t *testing.T) {
 	}
 }
 
-// TS: "normalizes inline images and preserves content order"
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > normalizes inline images and preserves content order
 func TestExtractPromptContent_NormalizesInlineImages(t *testing.T) {
 	raw, _ := base64.StdEncoding.DecodeString(pngB64)
 	got, err := harnessutil.ExtractPromptContent(userMessage(
@@ -59,7 +65,11 @@ func TestExtractPromptContent_NormalizesInlineImages(t *testing.T) {
 	}
 }
 
-// TS: "rejects $name with a harness capability error"
+// audioPart stands in for the TS {type:'audio'} content part.
+type audioPart struct{}
+
+func (audioPart) ContentType() string { return "audio" }
+
 func TestExtractPromptContent_Rejects(t *testing.T) {
 	tests := []struct {
 		name string
@@ -74,6 +84,7 @@ func TestExtractPromptContent_Rejects(t *testing.T) {
 		{"content parts other than text, image, or file parts", types.ReasoningContent{Text: "x"}},
 	}
 	for _, tc := range tests {
+		// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > rejects $name with a harness capability error
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := harnessutil.ExtractPromptContent(userMessage(tc.part))
 			var unsupported *harness.CapabilityUnsupportedError
@@ -85,22 +96,36 @@ func TestExtractPromptContent_Rejects(t *testing.T) {
 			}
 		})
 	}
+	// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > rejects unsupported content part types
+	t.Run("rejects unsupported content part types", func(t *testing.T) {
+		// TS input is {type:'audio', data:'audio-data'}; Go expresses an unknown part type with a local ContentPart.
+		_, err := harnessutil.ExtractPromptContent(userMessage(audioPart{}))
+		var unsupported *harness.CapabilityUnsupportedError
+		if !errors.As(err, &unsupported) {
+			t.Fatalf("err = %v, want CapabilityUnsupportedError", err)
+		}
+	})
 }
 
-// TS: harnessPromptContentSchema accepts/rejects
 func TestPromptContent_JSON(t *testing.T) {
-	for _, in := range []string{`"hello"`, `[{"type":"text","text":"hello"}]`, `[{"type":"image","data":"iVBORw0KGgo=","mediaType":"image/png"}]`} {
+	// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: harnessPromptContentSchema > accepts normalized text and image prompts
+	t.Run("accepts normalized text and image prompts", func(t *testing.T) {
+		for _, in := range []string{`"hello"`, `[{"type":"text","text":"hello"}]`, `[{"type":"image","data":"iVBORw0KGgo=","mediaType":"image/png"}]`} {
+			var c harnessutil.PromptContent
+			if err := json.Unmarshal([]byte(in), &c); err != nil {
+				t.Fatalf("%s: %v", in, err)
+			}
+			out, _ := json.Marshal(c)
+			if string(out) != in {
+				t.Fatalf("round trip %s -> %s", in, out)
+			}
+		}
+	})
+	// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: harnessPromptContentSchema > rejects unsupported prompt content parts
+	t.Run("rejects unsupported prompt content parts", func(t *testing.T) {
 		var c harnessutil.PromptContent
-		if err := json.Unmarshal([]byte(in), &c); err != nil {
-			t.Fatalf("%s: %v", in, err)
+		if err := json.Unmarshal([]byte(`[{"type":"audio","data":"audio-data"}]`), &c); err == nil {
+			t.Fatal("expected audio part to be rejected")
 		}
-		out, _ := json.Marshal(c)
-		if string(out) != in {
-			t.Fatalf("round trip %s -> %s", in, out)
-		}
-	}
-	var c harnessutil.PromptContent
-	if err := json.Unmarshal([]byte(`[{"type":"audio","data":"x"}]`), &c); err == nil {
-		t.Fatal("expected audio part to be rejected")
-	}
+	})
 }

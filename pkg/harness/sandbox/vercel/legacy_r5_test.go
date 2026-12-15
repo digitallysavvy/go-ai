@@ -32,8 +32,10 @@ func TestLegacySetNetworkPolicyCombinedShapes(t *testing.T) {
 		policy harness.NetworkPolicy
 		want   NetworkPolicy
 	}{
+		// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > setNetworkPolicy > maps custom with allowedHosts + deniedCIDRs to combined shape
 		{"allowedHosts + deniedCIDRs", harness.NetworkPolicy{Mode: harness.NetworkPolicyCustom, AllowedHosts: []string{"api.example.com"}, DeniedCIDRs: []string{"169.254.169.254/32"}},
 			NetworkPolicy{AllowList: []string{"api.example.com"}, Subnets: &PolicySubnets{Deny: []string{"169.254.169.254/32"}}}},
+		// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > setNetworkPolicy > maps custom with allowedCIDRs to { subnets: { allow: [...] } }
 		{"allowedCIDRs only", harness.NetworkPolicy{Mode: harness.NetworkPolicyCustom, AllowedCIDRs: []string{"10.0.0.0/8"}},
 			NetworkPolicy{Subnets: &PolicySubnets{Allow: []string{"10.0.0.0/8"}}}},
 	}
@@ -84,6 +86,7 @@ func TestLegacySetRequestTransformations(t *testing.T) {
 			t.Fatalf("rules for the host = %d, want 2", n)
 		}
 	})
+	// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > setRequestTransformations > keeps access policy authoritative regardless of setter order
 	t.Run("keeps the access policy authoritative regardless of setter order", func(t *testing.T) {
 		f := newFakeServer()
 		defer f.Close()

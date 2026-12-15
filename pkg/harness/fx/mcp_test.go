@@ -89,11 +89,13 @@ func stubConnect(t *testing.T, clients ...any) *[]fxMCPServerConfig {
 	return configs
 }
 
+// TS: packages/harness-fx/src/fx-mcp.test.ts :: fx MCP configuration > configures $type transport as $expected
 func TestFxMCPConfiguresTransport(t *testing.T) {
 	for _, tc := range []struct {
 		typ      any
 		expected string
-	}{{nil, ""}, {"http", "http"}, {"streamableHttp", "streamableHttp"}, {"sse", "sse"}} {
+		kind     string
+	}{{nil, "", "http"}, {"http", "http", "http"}, {"streamableHttp", "streamableHttp", "http"}, {"sse", "sse", "sse"}} {
 		client := &fakeMCP{instr: "Server instructions"}
 		configs := stubConnect(t, client)
 		entry := map[string]any{"url": "https://mcp.context7.com/mcp", "headers": map[string]string{"x-api-key": "test-key"}, "disabled": false, "extraField": "accepted"}
@@ -107,6 +109,9 @@ func TestFxMCPConfiguresTransport(t *testing.T) {
 		if len(*configs) != 1 || (*configs)[0].URL != "https://mcp.context7.com/mcp" || (*configs)[0].Type != tc.expected || (*configs)[0].Headers["x-api-key"] != "test-key" {
 			t.Fatalf("%v: configs %+v", tc.typ, *configs)
 		}
+		if kind := mcpTransportKind((*configs)[0]); kind != tc.kind {
+			t.Fatalf("%v: transport kind %q, want %q", tc.typ, kind, tc.kind)
+		}
 		if rt.instructions != "Server instructions" || len(rt.tools) != 0 || len(client.listCalls) != 1 || client.listCalls[0] != "" {
 			t.Fatalf("%v: runtime %+v, list calls %v", tc.typ, rt, client.listCalls)
 		}
@@ -116,6 +121,7 @@ func TestFxMCPConfiguresTransport(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-mcp.test.ts :: fx MCP configuration > skips disabled entries without validating other fields
 func TestFxMCPSkipsDisabledEntries(t *testing.T) {
 	configs := stubConnect(t)
 	rt, err := createFxMCPRuntime(context.Background(), map[string]any{"disabled": map[string]any{"disabled": true, "headers": []any{}, "type": "stdio"}}, nil)
@@ -124,6 +130,7 @@ func TestFxMCPSkipsDisabledEntries(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-mcp.test.ts :: fx MCP configuration > rejects unsupported server configurations: %j
 func TestFxMCPRejectsUnsupportedServers(t *testing.T) {
 	for _, config := range []any{
 		nil, "invalid", []any{}, map[string]any{}, map[string]any{"command": "server"}, map[string]any{"url": 123},
@@ -144,6 +151,7 @@ func TestFxMCPRejectsUnsupportedServers(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-mcp.test.ts :: fx MCP configuration > identifies invalid field $field
 func TestFxMCPIdentifiesInvalidFields(t *testing.T) {
 	for _, tc := range []struct {
 		fields map[string]any
@@ -168,6 +176,7 @@ func TestFxMCPIdentifiesInvalidFields(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-mcp.test.ts :: fx MCP configuration > closes initialized clients after a later %s failure
 func TestFxMCPClosesClientsAfterLaterFailure(t *testing.T) {
 	for _, failure := range []string{"configuration", "initialization", "catalog"} {
 		t.Run(failure, func(t *testing.T) {

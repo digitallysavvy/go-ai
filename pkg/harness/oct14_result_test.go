@@ -11,6 +11,7 @@ import (
 
 // Ports TS #23086: interleaved text/reasoning blocks accumulate by stream ID
 // into separate content parts with their own metadata.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > preserves interleaved text and reasoning blocks by stream ID
 func TestRunPrompt_InterleavedBlocksPreservedByStreamID(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{
 		script: func(submit func(string, interface{})) []StreamPart {
@@ -133,6 +134,7 @@ func TestRunPrompt_ResponseMessagesPreserveChronology(t *testing.T) {
 // input and execution origin from their originating tool call, and the
 // provider-executed result lands on the assistant message while the host
 // result lands on the tool message.
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > preserves input and execution origin on interleaved tool results
 func TestRunPrompt_ToolResultsPreserveInputAndOrigin(t *testing.T) {
 	host := types.Tool{
 		Name: "hostLookup", Parameters: map[string]interface{}{"type": "object"},
@@ -179,8 +181,20 @@ func TestRunPrompt_ToolResultsPreserveInputAndOrigin(t *testing.T) {
 	if hs.Input["query"] != "host success" || hs.ProviderExecuted {
 		t.Fatalf("host success = %+v", hs)
 	}
-	if nf.Input["query"] != "native failure" || !nf.ProviderExecuted || nf.Error == nil {
+	if nf.Input["query"] != "native failure" || !nf.ProviderExecuted || nf.Error == nil || nf.Error.Error() != "native failed" {
 		t.Fatalf("native failure = %+v", nf)
+	}
+	// TS `result.toolResults` carries the native and host successes with
+	// their input and execution origin.
+	agg := map[string]types.ToolResult{}
+	for _, r := range out.Result.ToolResults() {
+		agg[r.ToolCallID] = r
+	}
+	if a := agg["native-success"]; a.Input["query"] != "native success" || !a.ProviderExecuted {
+		t.Fatalf("result.ToolResults native-success = %+v", a)
+	}
+	if a := agg["host-success"]; a.Input["query"] != "host success" || a.ProviderExecuted {
+		t.Fatalf("result.ToolResults host-success = %+v", a)
 	}
 
 	var assistant, toolMsg *types.Message

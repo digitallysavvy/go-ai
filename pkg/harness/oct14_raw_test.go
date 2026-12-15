@@ -20,6 +20,7 @@ func rawMarkers(chunks []provider.StreamChunk) []interface{} {
 // to one". A raw part between the last finish-step and the terminal finish
 // must not open a step (which the terminal finish would then reject as
 // "unclosed step content") nor start a step before the next model output.
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt raw parts > passes raw parts through without opening a step or adding to one
 func TestRunPrompt_RawPartDoesNotOpenStep(t *testing.T) {
 	var starts int
 	mock := newMockHarness(mockHarnessOptions{
@@ -48,6 +49,16 @@ func TestRunPrompt_RawPartDoesNotOpenStep(t *testing.T) {
 	if got := rawMarkers(chunks); len(got) != 2 {
 		t.Fatalf("raw chunks = %+v, want 2", got)
 	}
+	// TS: the part before the first `raw` closes the first step and the next
+	// step opens right after it.
+	for i, c := range chunks {
+		if c.Type == provider.ChunkTypeRaw {
+			if i == 0 || chunks[i-1].Type != provider.ChunkTypeFinishStep || i+1 >= len(chunks) || chunks[i+1].Type != provider.ChunkTypeStartStep {
+				t.Fatalf("raw chunk at %d is not between finish-step and start-step", i)
+			}
+			break
+		}
+	}
 	if n := len(out.Result.Steps()); n != 2 {
 		t.Fatalf("steps = %d, want 2", n)
 	}
@@ -58,6 +69,7 @@ func TestRunPrompt_RawPartDoesNotOpenStep(t *testing.T) {
 
 // Ports TS #22258 "forwards a raw part that arrives right after the step a
 // stop condition ends on".
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt raw parts at a stop boundary > forwards a raw part that arrives right after the step a stop condition ends on
 func TestRunPrompt_RawPartAtStopBoundaryIsForwarded(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{
 		script: func(submit func(string, interface{})) []StreamPart {

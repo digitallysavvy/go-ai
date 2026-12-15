@@ -28,6 +28,8 @@ type r88toolsSandbox struct {
 	deletes  []string
 
 	failRead, failWrite, failCreate, failReplace, failHome bool
+	// onWrite, when set, runs inside WriteTextFile and its error is returned.
+	onWrite func() error
 }
 
 const r88toolsWorkDir = "/workspace/grok"
@@ -99,6 +101,9 @@ func (s *r88toolsSandbox) WriteTextFile(_ context.Context, opts providerutils.Sa
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.writes = append(s.writes, opts.Path)
+	if s.onWrite != nil {
+		return s.onWrite()
+	}
 	if s.failWrite {
 		return errors.New("Sandbox filesystem failure.")
 	}
@@ -140,6 +145,7 @@ func TestR88toolsGrokBuildConfigWiresPrepareSandbox(t *testing.T) {
 }
 
 // "creates the native read ask rule when configuration is absent"
+// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > creates the native read ask rule when configuration is absent
 func TestR88toolsGrokBuildPrepareCreatesReadAsk(t *testing.T) {
 	s, configPath := r88toolsNewSandbox("", "", nil)
 	if err := r88toolsPrepare(context.Background(), s); err != nil {
@@ -170,6 +176,7 @@ func TestR88toolsGrokBuildPrepareCreatesReadAsk(t *testing.T) {
 }
 
 // "preserves native settings and permission rules"
+// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > preserves native settings and permission rules
 func TestR88toolsGrokBuildPreparePreservesSettings(t *testing.T) {
 	s, configPath := r88toolsNewSandbox("", "", r88toolsStr(strings.Join([]string{
 		`model = "grok-build-0.1"`, `[permission]`, `ask = ["Bash"]`, `allow = ["Read(/workspace/**)"]`,
@@ -190,30 +197,34 @@ func TestR88toolsGrokBuildPreparePreservesSettings(t *testing.T) {
 	}
 }
 
-// "does not rewrite configuration that already asks for reads" and "is
-// idempotent across repeated preparation calls"
 func TestR88toolsGrokBuildPrepareIdempotent(t *testing.T) {
-	content := "# native configuration\n[permission]\nask = [\"Read\", \"Bash\"]\n"
-	s, configPath := r88toolsNewSandbox("", "", &content)
-	if err := r88toolsPrepare(context.Background(), s); err != nil {
-		t.Fatal(err)
-	}
-	if s.files[configPath] != content || len(s.writes) != 0 {
-		t.Fatalf("rewrote: %q, writes %v", s.files[configPath], s.writes)
-	}
-
-	s, _ = r88toolsNewSandbox("", "", r88toolsStr(`model = "grok"`))
-	for i := 0; i < 2; i++ {
+	// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > does not rewrite configuration that already asks for reads
+	t.Run("does not rewrite configuration that already asks for reads", func(t *testing.T) {
+		content := "# native configuration\n[permission]\nask = [\"Read\", \"Bash\"]\n"
+		s, configPath := r88toolsNewSandbox("", "", &content)
 		if err := r88toolsPrepare(context.Background(), s); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if len(s.writes) != 1 {
-		t.Fatalf("writes = %v", s.writes)
-	}
+		if s.files[configPath] != content || len(s.writes) != 0 {
+			t.Fatalf("rewrote: %q, writes %v", s.files[configPath], s.writes)
+		}
+	})
+	// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > is idempotent across repeated preparation calls
+	t.Run("is idempotent across repeated preparation calls", func(t *testing.T) {
+		s, _ := r88toolsNewSandbox("", "", r88toolsStr(`model = "grok"`))
+		for i := 0; i < 2; i++ {
+			if err := r88toolsPrepare(context.Background(), s); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(s.writes) != 1 {
+			t.Fatalf("writes = %v", s.writes)
+		}
+	})
 }
 
 // "resolves native configuration at $expected"
+// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > resolves native configuration at $expected
 func TestR88toolsGrokBuildPrepareConfigLocation(t *testing.T) {
 	for _, tc := range []struct{ grokHome, homeDir, want string }{
 		{"/custom/grok home", "/home/agent", "/custom/grok home/config.toml"},
@@ -238,6 +249,7 @@ func TestR88toolsGrokBuildPrepareConfigLocation(t *testing.T) {
 }
 
 // "rejects invalid configuration without overwriting it"
+// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > rejects invalid configuration without overwriting it: %s
 func TestR88toolsGrokBuildPrepareRejectsInvalidConfig(t *testing.T) {
 	for _, content := range []string{
 		"secret = \"sensitive-value\"\n[permission",
@@ -275,6 +287,7 @@ func TestR88toolsGrokBuildPrepareRejectsInvalidConfig(t *testing.T) {
 }
 
 // "preserves the original configuration when the %s operation fails"
+// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > preserves the original configuration when the %s operation fails
 func TestR88toolsGrokBuildPrepareFailuresPreserveConfig(t *testing.T) {
 	for _, op := range []string{"read", "create", "write", "replace"} {
 		content := `model = "grok"`
@@ -312,27 +325,46 @@ func TestR88toolsGrokBuildPrepareFailuresPreserveConfig(t *testing.T) {
 	}
 }
 
-// "propagates cancellation without writing configuration" and "rejects
-// failed configuration-directory resolution without writing files"
 func TestR88toolsGrokBuildPrepareCancellationAndResolution(t *testing.T) {
-	s, _ := r88toolsNewSandbox("", "", nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := r88toolsPrepare(ctx, s); !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v", err)
-	}
-	if len(s.commands) != 0 || len(s.writes) != 0 {
-		t.Fatalf("commands %v writes %v", s.commands, s.writes)
-	}
-
-	s, _ = r88toolsNewSandbox("", "", nil)
-	s.failHome = true
-	if err := r88toolsPrepare(context.Background(), s); err == nil || err.Error() != "Unable to resolve the Grok Build configuration directory." {
-		t.Fatalf("err = %v", err)
-	}
-	if len(s.writes) != 0 {
-		t.Fatalf("writes = %v", s.writes)
-	}
+	// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > propagates cancellation without writing configuration
+	t.Run("propagates cancellation without writing configuration", func(t *testing.T) {
+		s, _ := r88toolsNewSandbox("", "", nil)
+		failure := errors.New("Cancelled preparation.")
+		ctx, cancel := context.WithCancelCause(context.Background())
+		cancel(failure)
+		// The abort reason itself comes back (TS rejects.toBe(failure)).
+		if err := r88toolsPrepare(ctx, s); err != failure { //nolint:errorlint // identity of the abort reason is the assertion
+			t.Fatalf("err = %v, want the abort reason", err)
+		}
+		if len(s.commands) != 0 || len(s.writes) != 0 {
+			t.Fatalf("commands %v writes %v", s.commands, s.writes)
+		}
+	})
+	// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > cleans up a cancelled write without replacing configuration
+	t.Run("cleans up a cancelled write without replacing configuration", func(t *testing.T) {
+		content := `model = "grok"`
+		s, configPath := r88toolsNewSandbox("", "", &content)
+		failure := errors.New("Cancelled write.")
+		ctx, cancel := context.WithCancelCause(context.Background())
+		s.onWrite = func() error { cancel(failure); return failure }
+		if err := r88toolsPrepare(ctx, s); err != failure { //nolint:errorlint // identity of the abort reason is the assertion
+			t.Fatalf("err = %v, want the abort reason", err)
+		}
+		if s.files[configPath] != content || len(s.deletes) != 1 {
+			t.Fatalf("config %q, deletes %v", s.files[configPath], s.deletes)
+		}
+	})
+	// TS: packages/harness-grok-build/src/grok-build-harness.test.ts :: prepareSandbox > rejects failed configuration-directory resolution without writing files
+	t.Run("rejects failed configuration-directory resolution without writing files", func(t *testing.T) {
+		s, _ := r88toolsNewSandbox("", "", nil)
+		s.failHome = true
+		if err := r88toolsPrepare(context.Background(), s); err == nil || err.Error() != "Unable to resolve the Grok Build configuration directory." {
+			t.Fatalf("err = %v", err)
+		}
+		if len(s.writes) != 0 {
+			t.Fatalf("writes = %v", s.writes)
+		}
+	})
 }
 
 // TS e4a6112776 grok-build-harness.test.ts: repository-owned hooks and MCP

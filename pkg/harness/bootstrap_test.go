@@ -85,7 +85,7 @@ func TestBootstrapIdentityParityWithTS(t *testing.T) {
 	}
 }
 
-// TS: hashHarnessBootstrap "includes the harness state directory in the recipe identity".
+// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > includes the harness state directory in the recipe identity
 func TestHashHarnessBootstrapInlineSnapshot(t *testing.T) {
 	if got := HashHarnessBootstrap(baseRecipe); got != "2b1b95adf78b2953" {
 		t.Fatalf("got %s", got)
@@ -94,43 +94,69 @@ func TestHashHarnessBootstrapInlineSnapshot(t *testing.T) {
 
 func TestHashHarnessBootstrap(t *testing.T) {
 	base := HashHarnessBootstrap(baseRecipe)
-	if !hex16.MatchString(base) || HashHarnessBootstrap(baseRecipe) != base {
-		t.Fatalf("not a deterministic 16-char hex id: %s", base)
-	}
-	reordered := baseRecipe
-	reordered.Files = []BootstrapFile{baseRecipe.Files[1], baseRecipe.Files[0]}
-	if HashHarnessBootstrap(reordered) != base {
-		t.Error("file ordering must not affect the hash")
-	}
-	mutations := map[string]func(b *Bootstrap){
-		"file content": func(b *Bootstrap) {
-			b.Files = []BootstrapFile{{Path: "/tmp/harness/demo/a.txt", Content: "one!"}, baseRecipe.Files[1]}
-		},
-		"command":      func(b *Bootstrap) { b.Commands = []BootstrapCommand{{Command: "echo different"}} },
-		"harnessId":    func(b *Bootstrap) { b.HarnessID = "other" },
-		"bootstrapDir": func(b *Bootstrap) { b.BootstrapDir = "/tmp/other" },
-	}
-	for name, mutate := range mutations {
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > produces a deterministic 16-char hex id for the same recipe
+	t.Run("produces a deterministic 16-char hex id for the same recipe", func(t *testing.T) {
+		a, b := HashHarnessBootstrap(baseRecipe), HashHarnessBootstrap(baseRecipe)
+		if a != b || !hex16.MatchString(a) {
+			t.Fatalf("not a deterministic 16-char hex id: %s %s", a, b)
+		}
+	})
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > is unaffected by file ordering in the recipe
+	t.Run("is unaffected by file ordering in the recipe", func(t *testing.T) {
+		reordered := baseRecipe
+		reordered.Files = []BootstrapFile{baseRecipe.Files[1], baseRecipe.Files[0]}
+		if HashHarnessBootstrap(reordered) != base {
+			t.Error("file ordering must not affect the hash")
+		}
+	})
+	changes := func(t *testing.T, mutate func(b *Bootstrap)) {
 		altered := baseRecipe
 		mutate(&altered)
 		if HashHarnessBootstrap(altered) == base {
-			t.Errorf("hash must change when %s changes", name)
+			t.Error("hash must change")
 		}
 	}
-	if BootstrapSchemaVersion <= 0 {
-		t.Fatal("BootstrapSchemaVersion must be positive")
-	}
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > changes when a file content changes
+	t.Run("changes when a file content changes", func(t *testing.T) {
+		changes(t, func(b *Bootstrap) {
+			b.Files = []BootstrapFile{{Path: "/tmp/harness/demo/a.txt", Content: "one!"}, baseRecipe.Files[1]}
+		})
+	})
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > changes when a command changes
+	t.Run("changes when a command changes", func(t *testing.T) {
+		changes(t, func(b *Bootstrap) { b.Commands = []BootstrapCommand{{Command: "echo different"}} })
+	})
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > changes when harnessId changes
+	t.Run("changes when harnessId changes", func(t *testing.T) {
+		changes(t, func(b *Bootstrap) { b.HarnessID = "other" })
+	})
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: hashHarnessBootstrap > changes when bootstrapDir changes
+	t.Run("changes when bootstrapDir changes", func(t *testing.T) {
+		changes(t, func(b *Bootstrap) { b.BootstrapDir = "/tmp/other" })
+	})
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: BOOTSTRAP_SCHEMA_VERSION > is a positive integer
+	t.Run("BOOTSTRAP_SCHEMA_VERSION is a positive integer", func(t *testing.T) {
+		if BootstrapSchemaVersion <= 0 {
+			t.Fatal("BootstrapSchemaVersion must be positive")
+		}
+	})
 }
 
 func TestBootstrapMarkerPath(t *testing.T) {
-	if got := BootstrapMarkerPath(baseRecipe, "abc1234567890def", testStateDirectory); got != "/tmp/harness/demo/.bootstrap-abc1234567890def.ok" {
-		t.Fatal(got)
-	}
-	rel := baseRecipe
-	rel.BootstrapDir = ".harness-bootstrap/demo"
-	if got := BootstrapMarkerPath(rel, "abc1234567890def", testStateDirectory); got != "/work/.harness-bootstrap/demo/.bootstrap-abc1234567890def.ok" {
-		t.Fatal(got)
-	}
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: bootstrapMarkerPath > embeds the identity in the filename under bootstrapDir
+	t.Run("embeds the identity in the filename under bootstrapDir", func(t *testing.T) {
+		if got := BootstrapMarkerPath(baseRecipe, "abc1234567890def", testStateDirectory); got != "/tmp/harness/demo/.bootstrap-abc1234567890def.ok" {
+			t.Fatal(got)
+		}
+	})
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: bootstrapMarkerPath > resolves a relative bootstrapDir against the state directory
+	t.Run("resolves a relative bootstrapDir against the state directory", func(t *testing.T) {
+		rel := baseRecipe
+		rel.BootstrapDir = ".harness-bootstrap/demo"
+		if got := BootstrapMarkerPath(rel, "abc1234567890def", testStateDirectory); got != "/work/.harness-bootstrap/demo/.bootstrap-abc1234567890def.ok" {
+			t.Fatal(got)
+		}
+	})
 }
 
 func TestApplyBootstrapRecipe(t *testing.T) {
@@ -149,6 +175,7 @@ func TestApplyBootstrapRecipe(t *testing.T) {
 		}
 	})
 
+	// TS: packages/harness/src/agent/internal/bootstrap-recipe.test.ts :: applyBootstrapRecipe > creates the bootstrap directory, writes files, runs commands there, and writes the marker
 	t.Run("creates the directory, writes files, runs commands there, writes the marker", func(t *testing.T) {
 		sb := newMockSandbox()
 		if err := ApplyBootstrapRecipe(ctx, sb, baseRecipe, identity, testStateDirectory); err != nil {
@@ -241,62 +268,103 @@ var sbRecipe = Bootstrap{
 func noopBootstrap(context.Context, SandboxBootstrapContext) error { return nil }
 
 func TestValidateSandboxBootstrapSettings(t *testing.T) {
-	if err := ValidateSandboxBootstrapSettings(SandboxConfig{OnBootstrap: noopBootstrap}); err == nil || !strings.Contains(err.Error(), "must be provided together") {
-		t.Fatal(err)
-	}
-	if err := ValidateSandboxBootstrapSettings(SandboxConfig{BootstrapHash: "hash"}); err == nil || !strings.Contains(err.Error(), "must be provided together") {
-		t.Fatal(err)
-	}
-	// TS uses '' as an invalid value too; Go's zero value means "unset", so
-	// the empty case is covered by NormalizeSandboxWorkDir directly.
-	if _, err := NormalizeSandboxWorkDir(""); err == nil {
-		t.Fatal("empty workDir must be rejected")
-	}
-	for _, v := range []string{"./", "repo/..", "/repo", "../repo", "repo/../../x", `a\b`, "a\x00b"} {
-		if err := ValidateSandboxBootstrapSettings(SandboxConfig{WorkDir: v}); err == nil || !strings.Contains(err.Error(), "workDir") {
-			t.Errorf("workDir %q: err = %v", v, err)
+	// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > validates sandbox bootstrap settings
+	t.Run("HarnessAgent constructor validates sandbox bootstrap settings", func(t *testing.T) {
+		mock := newMockHarness(mockHarnessOptions{})
+		for _, tc := range []struct {
+			cfg  SandboxConfig
+			want string
+		}{
+			{SandboxConfig{OnBootstrap: noopBootstrap}, "must be provided together"},
+			{SandboxConfig{BootstrapHash: "hash"}, "must be provided together"},
+			{SandboxConfig{WorkDir: "../repo"}, "workDir"},
+		} {
+			if _, err := NewAgent(AgentSettings{Harness: mock.harness, SandboxConfig: tc.cfg}); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("config %+v: err = %v, want %q", tc.cfg, err, tc.want)
+			}
 		}
-	}
-	// "." is the literal alias for the sandbox default working directory
-	// (TS #21600) and must not be rejected, unlike other inputs that merely
-	// normalize to it.
-	if err := ValidateSandboxBootstrapSettings(SandboxConfig{WorkDir: "."}); err != nil {
-		t.Errorf("workDir \".\": err = %v, want nil", err)
-	}
-	for in, want := range map[string]string{"repo/../ai-sdk": "ai-sdk", "./ai-sdk": "ai-sdk", ".": "."} {
-		if got, err := NormalizeSandboxWorkDir(in); err != nil || got != want {
-			t.Errorf("NormalizeSandboxWorkDir(%q) = %q, %v", in, got, err)
+	})
+	// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: validateSandboxBootstrapSettings > requires onBootstrap and bootstrapHash together
+	t.Run("requires onBootstrap and bootstrapHash together", func(t *testing.T) {
+		if err := ValidateSandboxBootstrapSettings(SandboxConfig{OnBootstrap: noopBootstrap}); err == nil || !strings.Contains(err.Error(), "must be provided together") {
+			t.Fatal(err)
 		}
-	}
+		if err := ValidateSandboxBootstrapSettings(SandboxConfig{BootstrapHash: "hash"}); err == nil || !strings.Contains(err.Error(), "must be provided together") {
+			t.Fatal(err)
+		}
+	})
+	// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: validateSandboxBootstrapSettings > rejects invalid workDir values
+	t.Run("rejects invalid workDir values", func(t *testing.T) {
+		// TS also lists '' as invalid. Go's zero value means "unset", so the
+		// empty case is asserted on NormalizeSandboxWorkDir directly. Go adds
+		// the NUL value.
+		if _, err := NormalizeSandboxWorkDir(""); err == nil {
+			t.Fatal("empty workDir must be rejected")
+		}
+		for _, v := range []string{"./", "repo/..", "/repo", "../repo", "repo/../../x", `a\b`, "a\x00b"} {
+			if err := ValidateSandboxBootstrapSettings(SandboxConfig{WorkDir: v}); err == nil || !strings.Contains(err.Error(), "workDir") {
+				t.Errorf("workDir %q: err = %v", v, err)
+			}
+		}
+	})
+	// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: validateSandboxBootstrapSettings > normalizes workDir values that stay inside the default cwd
+	t.Run("normalizes workDir values that stay inside the default cwd", func(t *testing.T) {
+		// "." is the literal alias for the sandbox default working directory
+		// (TS #21600) and must not be rejected, unlike other inputs that merely
+		// normalize to it.
+		if err := ValidateSandboxBootstrapSettings(SandboxConfig{WorkDir: "."}); err != nil {
+			t.Errorf("workDir \".\": err = %v, want nil", err)
+		}
+		for in, want := range map[string]string{"repo/../ai-sdk": "ai-sdk", "./ai-sdk": "ai-sdk", ".": "."} {
+			if got, err := NormalizeSandboxWorkDir(in); err != nil || got != want {
+				t.Errorf("NormalizeSandboxWorkDir(%q) = %q, %v", in, got, err)
+			}
+		}
+	})
 }
 
 func TestCreateSandboxBootstrapPlan(t *testing.T) {
-	plan, err := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{})
-	if err != nil || plan.Identity != HashHarnessBootstrap(sbRecipe) {
-		t.Fatalf("plan identity = %s, %v", plan.Identity, err)
-	}
-	a, _ := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{BootstrapHash: "repo-v1", OnBootstrap: noopBootstrap})
-	b, _ := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{BootstrapHash: "repo-v2", OnBootstrap: noopBootstrap})
-	if a.Identity == b.Identity {
-		t.Error("identity must change with bootstrapHash")
-	}
-	c, _ := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{WorkDir: "repo-a"})
-	d, _ := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{WorkDir: "repo-b"})
-	if c.Identity == d.Identity {
-		t.Error("identity must change with workDir")
-	}
-	none, _ := CreateSandboxBootstrapPlan(nil, SandboxConfig{})
-	if none.Identity != "" || none.OnFirstCreate != nil {
-		t.Error("no recipe and no caller bootstrap => empty plan")
-	}
+	// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: createSandboxBootstrapPlan > preserves the built-in bootstrap identity when no new settings are used
+	t.Run("preserves the built-in bootstrap identity when no new settings are used", func(t *testing.T) {
+		plan, err := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{})
+		if err != nil || plan.Identity != HashHarnessBootstrap(sbRecipe) {
+			t.Fatalf("plan identity = %s, %v", plan.Identity, err)
+		}
+	})
+	// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: createSandboxBootstrapPlan > changes identity when caller bootstrap hash changes
+	t.Run("changes identity when caller bootstrap hash changes", func(t *testing.T) {
+		a, _ := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{BootstrapHash: "repo-v1", OnBootstrap: noopBootstrap})
+		b, _ := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{BootstrapHash: "repo-v2", OnBootstrap: noopBootstrap})
+		if a.Identity == b.Identity {
+			t.Error("identity must change with bootstrapHash")
+		}
+	})
+	// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: createSandboxBootstrapPlan > changes identity when workDir changes
+	t.Run("changes identity when workDir changes", func(t *testing.T) {
+		c, _ := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{WorkDir: "repo-a"})
+		d, _ := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{WorkDir: "repo-b"})
+		if c.Identity == d.Identity {
+			t.Error("identity must change with workDir")
+		}
+	})
+	t.Run("no recipe and no caller bootstrap gives an empty plan (Go-only)", func(t *testing.T) {
+		none, _ := CreateSandboxBootstrapPlan(nil, SandboxConfig{})
+		if none.Identity != "" || none.OnFirstCreate != nil {
+			t.Error("no recipe and no caller bootstrap => empty plan")
+		}
+	})
 }
 
 func TestResolveSessionWorkDir(t *testing.T) {
 	cases := []struct{ harnessID, sessionID, workDir, want string }{
+		// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: resolveSessionWorkDir > uses the session-scoped default path when workDir is absent
 		{"mock", "s1", "", "/work/mock-s1"},
+		// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: resolveSessionWorkDir > keeps caller-controlled IDs within the default working directory
 		{"mock", "../../../../project", "", "/work/mock-..%2F..%2F..%2F..%2Fproject"},
 		{"../mock", "s1", "", "/work/..%2Fmock-s1"},
+		// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: resolveSessionWorkDir > uses the stable workDir when provided
 		{"mock", "s1", "ai-sdk", "/work/ai-sdk"},
+		// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: resolveSessionWorkDir > uses the sandbox default working directory for workDir dot
 		{"mock", "s1", ".", "/work"},
 	}
 	for _, tc := range cases {
@@ -479,19 +547,25 @@ func TestStateDirectoryPaths(t *testing.T) {
 }
 
 func TestResolveSandboxHomeDir(t *testing.T) {
-	sb := newMockSandbox()
-	sb.runFn = func(providerutils.SandboxProcessOptions) providerutils.SandboxRunResult {
-		return providerutils.SandboxRunResult{Stdout: "/home/vercel-sandbox\n"}
+	withStdout := func(out string) *mockSandbox {
+		sb := newMockSandbox()
+		sb.runFn = func(providerutils.SandboxProcessOptions) providerutils.SandboxRunResult {
+			return providerutils.SandboxRunResult{Stdout: out}
+		}
+		return sb
 	}
-	if got, err := ResolveSandboxHomeDir(context.Background(), sb); err != nil || got != "/home/vercel-sandbox" {
-		t.Fatal(got, err)
-	}
-	sb.runFn = func(providerutils.SandboxProcessOptions) providerutils.SandboxRunResult {
-		return providerutils.SandboxRunResult{Stdout: "home/user"}
-	}
-	if _, err := ResolveSandboxHomeDir(context.Background(), sb); err == nil || !strings.Contains(err.Error(), "Unable to resolve sandbox HOME directory") {
-		t.Fatal(err)
-	}
+	// TS: packages/harness/src/utils/sandbox-home-dir.test.ts :: resolveSandboxHomeDir > returns an absolute HOME directory
+	t.Run("returns an absolute HOME directory", func(t *testing.T) {
+		if got, err := ResolveSandboxHomeDir(context.Background(), withStdout("/home/vercel-sandbox\n")); err != nil || got != "/home/vercel-sandbox" {
+			t.Fatal(got, err)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-home-dir.test.ts :: resolveSandboxHomeDir > rejects non-absolute output
+	t.Run("rejects non-absolute output", func(t *testing.T) {
+		if _, err := ResolveSandboxHomeDir(context.Background(), withStdout("home/user")); err == nil || !strings.Contains(err.Error(), "Unable to resolve sandbox HOME directory") {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestResolveSandboxDefaultWorkingDirectory(t *testing.T) {

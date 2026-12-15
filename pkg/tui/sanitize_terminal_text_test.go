@@ -5,6 +5,7 @@ import "testing"
 // TestSanitizeTerminalTextPreservesUnicodeAndExpandsTabs mirrors TS
 // sanitize-terminal-text.test.ts's "preserves printable Unicode and
 // expands tabs to spaces".
+// TS: packages/tui/src/tui/sanitize-terminal-text.test.ts :: sanitizeTerminalText > preserves printable Unicode and expands tabs to spaces
 func TestSanitizeTerminalTextPreservesUnicodeAndExpandsTabs(t *testing.T) {
 	got := sanitizeTerminalText("Hello\t日本語 😀 é", false)
 	want := "Hello    日本語 😀 é"
@@ -15,6 +16,7 @@ func TestSanitizeTerminalTextPreservesUnicodeAndExpandsTabs(t *testing.T) {
 
 // TestSanitizeTerminalTextNewlineHandling mirrors TS's "preserves newlines
 // only in multiline content".
+// TS: packages/tui/src/tui/sanitize-terminal-text.test.ts :: sanitizeTerminalText > preserves newlines only in multiline content
 func TestSanitizeTerminalTextNewlineHandling(t *testing.T) {
 	if got, want := sanitizeTerminalText("one\ntwo", false), "one\\u000atwo"; got != want {
 		t.Fatalf("sanitizeTerminalText(multiline=false) = %q, want %q", got, want)
@@ -34,6 +36,7 @@ func TestSanitizeTerminalTextNewlineHandling(t *testing.T) {
 // same result whether sanitized whole or split at any point and
 // concatenated — proving a sequence split across stream chunks is still
 // neutralized without needing terminal parser state.
+// TS: packages/tui/src/tui/sanitize-terminal-text.test.ts :: sanitizeTerminalText > neutralizes %s regardless of chunk boundaries
 func TestSanitizeTerminalTextNeutralizesControlSequencesAcrossChunkBoundaries(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -45,8 +48,8 @@ func TestSanitizeTerminalTextNeutralizesControlSequencesAcrossChunkBoundaries(t 
 		{"APC", "\x1b_test\x1b\\"},
 		{"PM", "\x1b^test\x1b\\"},
 		{"SOS", "\x1bXtest\x1b\\"},
-		{"C1 controls", "\x90test\x9c\x9dtest\x9c\x9f test\x9c"},
-		{"CSI cursor movement", "\x1b[1;1H\x9b2J"},
+		{"C1 controls", "\u0090test\u009c\u009dtest\u009c\u009f test\u009c"},
+		{"CSI cursor movement", "\x1b[1;1H\u009b2J"},
 		{"SGR conceal", "\x1b[8mhidden\x1b[0m"},
 		{"terminal reset", "\x1bc"},
 		{"unterminated OSC", "\x1b]52;c;"},
@@ -61,7 +64,17 @@ func TestSanitizeTerminalTextNeutralizesControlSequencesAcrossChunkBoundaries(t 
 					t.Fatalf("sanitized output still contains raw control code point 0x%02x: %q", r, sanitized)
 				}
 			}
-			for split := 0; split <= len(tc.input); split++ {
+			// TS splits at every UTF-16 unit; every character here is one
+			// unit, so Go splits at every rune boundary (C1 controls are the
+			// code points U+0080..U+009F, two bytes in UTF-8).
+			offsets := []int{0}
+			for i := range tc.input {
+				if i > 0 {
+					offsets = append(offsets, i)
+				}
+			}
+			offsets = append(offsets, len(tc.input))
+			for _, split := range offsets {
 				got := sanitizeTerminalText(tc.input[:split], false) + sanitizeTerminalText(tc.input[split:], false)
 				if got != sanitized {
 					t.Fatalf("split at %d: sanitizing halves separately = %q, want %q (sanitized whole)", split, got, sanitized)
@@ -73,6 +86,7 @@ func TestSanitizeTerminalTextNeutralizesControlSequencesAcrossChunkBoundaries(t 
 
 // TestSanitizeTerminalTextEscapesAllC0DelAndC1ControlsExceptTabs mirrors
 // TS's "escapes all C0, DEL, and C1 controls except tabs".
+// TS: packages/tui/src/tui/sanitize-terminal-text.test.ts :: sanitizeTerminalText > escapes all C0, DEL, and C1 controls except tabs
 func TestSanitizeTerminalTextEscapesAllC0DelAndC1ControlsExceptTabs(t *testing.T) {
 	for code := 0; code <= 0x9f; code++ {
 		if code >= 0x20 && code < 0x7f {

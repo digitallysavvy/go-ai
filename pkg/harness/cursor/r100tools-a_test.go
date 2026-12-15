@@ -33,6 +33,7 @@ func TestR100toolsaCredentialBrokeringFullRoute(t *testing.T) {
 
 // TS "applies headers to configured model request routes": the x-tenant header
 // is the route's transform, for the gateway and the direct (auto) route.
+// TS: packages/harness-cursor/src/cursor-harness.test.ts :: createCursor > applies headers to configured model request routes
 func TestR100toolsaHeaderRoutesCarryTransformHeaders(t *testing.T) {
 	headers := map[string]string{"x-tenant": "acme"}
 	gateway := CredentialBrokering(harness.AuthMode(harness.AuthModeAIGateway), map[string]string{}, nil, headers)
@@ -55,13 +56,17 @@ func TestR100toolsaHeaderRoutesCarryTransformHeaders(t *testing.T) {
 
 // TS "accepts %s auth and warns ...": exactly one warning that names the auth
 // mode and CURSOR_API_KEY.
+// TS: packages/harness-cursor/src/cursor-harness.test.ts :: createCursor > accepts %s auth and warns that Cursor configuration controls routing
 func TestR100toolsaWarningNamesAuthModeAndCredential(t *testing.T) {
 	for _, mode := range []string{harness.AuthModeDirect, harness.AuthModeAIGateway} {
 		var messages []string
 		orig := Warn
 		Warn = func(message string) { messages = append(messages, message) }
-		BuildConfig(Settings{Auth: harness.AuthMode(mode)})
+		cfg := BuildConfig(Settings{Auth: harness.AuthMode(mode)})
 		Warn = orig
+		if cfg.Auth.Mode != mode || cfg.ProviderAuthentication != nil {
+			t.Fatalf("mode %q: auth %+v providerAuthentication %+v", mode, cfg.Auth, cfg.ProviderAuthentication)
+		}
 		if len(messages) != 1 {
 			t.Fatalf("mode %q: %d warnings, want 1", mode, len(messages))
 		}

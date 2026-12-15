@@ -37,6 +37,7 @@ func staticSubscription(provider string) *fxSubscription {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > surfaces selected subscription %s failures without switching providers
 func TestLibfxSurfacesSelectedSubscriptionFailures(t *testing.T) {
 	for _, operation := range []string{"read", "write"} {
 		t.Run(operation, func(t *testing.T) {
@@ -90,6 +91,7 @@ func TestLibfxSurfacesSelectedSubscriptionFailures(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > pins subscription providers across session resume
 func TestLibfxPinsSubscriptionProviderAcrossResume(t *testing.T) {
 	h, m := newMockHarness(t, Settings{Auth: harness.Authentication{}})
 	calls := stubSubscription(h, "grok", staticSubscription("grok"))
@@ -128,6 +130,7 @@ func TestLibfxPinsSubscriptionProviderAcrossResume(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: fx harness > forwards supplied and omitted models unchanged for %s subscriptions
 func TestLibfxForwardsModelsForSubscriptions(t *testing.T) {
 	for _, provider := range []string{"codex", "grok"} {
 		t.Run(provider, func(t *testing.T) {

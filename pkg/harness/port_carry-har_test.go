@@ -389,7 +389,6 @@ func portcarryharAssertRedactedHostToolError(t *testing.T, out *runPromptOutput,
 	}
 }
 
-// TS: redacts a host tool error in toUIMessageStream when redactToolErrors is true.
 func TestPortcarryharRedactToolErrorsHostToolErrorToUIMessageStream(t *testing.T) {
 	out := portcarryharPauseFailingTurn()
 	redact := true
@@ -409,7 +408,6 @@ func TestPortcarryharRedactToolErrorsHostToolErrorToUIMessageStream(t *testing.T
 	portcarryharAssertRedactedHostToolError(t, out, func() string { <-done; return body.String() })
 }
 
-// TS: redacts a host tool error in toUIMessageStreamResponse when redactToolErrors is true.
 func TestPortcarryharRedactToolErrorsHostToolErrorToUIMessageStreamResponse(t *testing.T) {
 	out := portcarryharPauseFailingTurn()
 	redact := true
@@ -426,7 +424,6 @@ func TestPortcarryharRedactToolErrorsHostToolErrorToUIMessageStreamResponse(t *t
 	portcarryharAssertRedactedHostToolError(t, out, func() string { return <-bodyCh })
 }
 
-// TS: formats a failed host tool result with onError when tool errors are
 // redacted. The runtime echoes the failed submission; OnError alone turns
 // redaction on, so the one tool-output-error chunk carries the OnError text.
 func TestPortcarryharFormatsFailedHostToolResultWithOnError(t *testing.T) {

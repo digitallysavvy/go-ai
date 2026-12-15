@@ -2,12 +2,15 @@ package bridge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/pidguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -22,8 +25,8 @@ const (
 	maxProcessListOutputLength = 512 * 1024
 	// maxProcessCount bounds the parsed process count (TS MAX_PROCESS_COUNT).
 	maxProcessCount = 10_000
-	// killBatchSize is the most pids one kill command carries (TS
-	// KILL_BATCH_SIZE).
+	// killBatchSize is the most pids one signal command (and the identify
+	// command before it) carries (TS KILL_BATCH_SIZE).
 	killBatchSize = 500
 )
 
@@ -59,24 +62,73 @@ type StopPreviousBridgeOptions struct {
 	BridgeType     string
 	// GracePeriod is the wait after each signal. Zero uses
 	// DefaultStopGracePeriod; a negative value waits for nothing (TS
-	// `gracePeriodMs: 0`: one check after each signal, no polling).
+	// `gracePeriodMs: 0`: one check after each signal, no polling). On the
+	// host (see StopPreviousBridge) the wait for the bridge to exit is twice
+	// GracePeriod, the TS total of its two waits.
 	GracePeriod time.Duration
+	// RequestStop, when set, asks the previous bridge to exit through its own
+	// authenticated channel (for example a `destroy` frame). Go-only. It is
+	// used only on the host, only while the recorded bridge still runs, and
+	// only when the sandbox holds no handle to it. Its error is ignored: the
+	// wait that follows decides.
+	RequestStop func(ctx context.Context) error
 }
+
+// ErrPreviousBridgeRunning is matched (errors.Is) by the
+// *PreviousBridgeRunningError StopPreviousBridge returns on the host.
+var ErrPreviousBridgeRunning = errors.New("previous bridge is still running")
+
+// PreviousBridgeRunningError reports a previous bridge, on a sandbox that runs
+// on the host, that still ran after it was asked to stop (or that could not be
+// asked). Go-only: TS kills it by its recorded pid, which on the host could
+// name an unrelated process of the user.
+type PreviousBridgeRunningError struct {
+	BridgeType     string
+	BridgeStateDir string
+	PID            int
+}
+
+func (e *PreviousBridgeRunningError) Error() string {
+	return fmt.Sprintf("the previous %s bridge (pid %d, --bridge-state-dir %s) is still running on this machine and did not stop when asked. "+
+		"It was not killed: on the host a process id read from a file or a process listing can name an unrelated process. "+
+		"Stop that bridge yourself (check that the process still runs with --bridge-state-dir %s), then start the session again.",
+		e.BridgeType, e.PID, e.BridgeStateDir, e.BridgeStateDir)
+}
+
+// Is matches ErrPreviousBridgeRunning.
+func (e *PreviousBridgeRunningError) Is(target error) bool { return target == ErrPreviousBridgeRunning }
 
 // StopPreviousBridge stops the bridge process recorded in bridge-meta.json
 // while it still runs, so a replacement bridge can bind the port it holds.
 // Call it before MarkBridgeStarting overwrites the record.
 //
-// The bridge and the processes it started (the runtime running its turn and
-// that runtime's tool commands) get SIGTERM. Any that still run after
-// GracePeriod get SIGKILL, and the call waits up to GracePeriod again. If a
-// process outlives both waits, the call returns anyway and the replacement
-// reports the port conflict.
+// The recorded pid can be stale (a sandbox resumed from a snapshot, a reboot),
+// so only a process whose command line contains BridgeStateDir counts as the
+// bridge. Without a recorded pid, or without such a process, nothing is
+// stopped and nil is returned (the record is overwritten by
+// MarkBridgeStarting).
 //
-// The recorded pid can be stale (a sandbox resumed from a snapshot), so only
-// a process whose command line contains BridgeStateDir counts as the bridge.
-// Without a recorded pid, or without such a process, nothing is signalled.
-// Mirrors TS `stopPreviousBridge` (d84bf245a0).
+// How a running bridge is stopped depends on where the sandbox runs its
+// processes (harness.ProcessIsolationReporter):
+//
+//   - Isolated sandbox (a VM or container of the session; TS
+//     `stopPreviousBridge`, d84bf245a0): the bridge and the processes it
+//     started (the runtime running its turn and that runtime's tool commands)
+//     get SIGTERM. Any that still run after GracePeriod get SIGKILL, and the
+//     call waits up to GracePeriod again. If a process outlives both waits,
+//     the call returns anyway and the replacement reports the port conflict.
+//     Go-only hardening: each signal is sent by a shell command that first
+//     re-checks, in the same invocation and right before that pid's `kill`,
+//     that the pid still has the start time and command line it was identified
+//     with (package pidguard); pid 1, 0 and negative ids are never signalled.
+//   - Host (the local sandbox, or any session that does not report isolation):
+//     no signal is ever sent to a pid read from bridge-meta.json or a process
+//     listing. If the sandbox spawned the bridge and still holds its handle
+//     (harness.SpawnedProcessStopper), it is stopped through that handle;
+//     otherwise RequestStop, when set, asks the bridge to exit. The call then
+//     waits up to twice GracePeriod, checking only (by command line) whether
+//     the bridge still runs. If it does, the call returns a
+//     *PreviousBridgeRunningError and kills nothing.
 func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) error {
 	grace := opts.GracePeriod
 	switch {
@@ -96,18 +148,70 @@ func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) err
 	}
 	pid := int(f)
 
+	running, err := bridgeRuns(ctx, opts, pid)
+	if err != nil || !running {
+		return err
+	}
+	if !harness.SandboxProcessesIsolatedFromHost(ctx, opts.Sandbox) {
+		return stopHostBridge(ctx, opts, pid, grace)
+	}
+	return stopIsolatedBridge(ctx, opts, pid, grace)
+}
+
+// bridgeRuns reports whether pid runs a command line that contains the bridge
+// state directory. It only reads; it signals nothing.
+func bridgeRuns(ctx context.Context, opts StopPreviousBridgeOptions, pid int) (bool, error) {
 	cmdline, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{
 		// Linux exposes the command line in /proc; `ps` covers other systems.
 		Command:         fmt.Sprintf(`{ tr '\0' ' ' < /proc/%d/cmdline || ps -ww -o args= -p %d; } 2>/dev/null`, pid, pid),
 		MaxOutputLength: maxCmdlineOutputLength,
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
-	if !strings.Contains(cmdline.Stdout, opts.BridgeStateDir) {
-		return nil
-	}
+	return opts.BridgeStateDir != "" && strings.Contains(cmdline.Stdout, opts.BridgeStateDir), nil
+}
 
+// stopHostBridge stops a bridge whose sandbox runs on the host without a
+// signal to any pid it read: through the sandbox's own handle, or by asking
+// the bridge. It then waits, reading only, for the bridge to be gone.
+func stopHostBridge(ctx context.Context, opts StopPreviousBridgeOptions, pid int, grace time.Duration) error {
+	asked := false
+	if st, ok := opts.Sandbox.(harness.SpawnedProcessStopper); ok && st.StopSpawnedProcesses(ctx, opts.BridgeStateDir) > 0 {
+		asked = true
+	}
+	if !asked && opts.RequestStop != nil {
+		_ = opts.RequestStop(ctx)
+		asked = true
+	}
+	if ctx.Err() != nil {
+		return abortError(ctx)
+	}
+	if asked {
+		deadline := time.Now().Add(2 * grace)
+		for {
+			running, err := bridgeRuns(ctx, opts, pid)
+			if err != nil {
+				return err
+			}
+			if !running {
+				return nil
+			}
+			if !time.Now().Before(deadline) {
+				break
+			}
+			Sleep(ctx, stopPollInterval)
+			if ctx.Err() != nil {
+				return abortError(ctx)
+			}
+		}
+	}
+	return &PreviousBridgeRunningError{BridgeType: opts.BridgeType, BridgeStateDir: opts.BridgeStateDir, PID: pid}
+}
+
+// stopIsolatedBridge is TS stopPreviousBridge for a sandbox whose processes
+// are isolated from the host, with every signal guarded by pidguard.
+func stopIsolatedBridge(ctx context.Context, opts StopPreviousBridgeOptions, pid int, grace time.Duration) error {
 	list := func() (*processList, error) {
 		res, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{
 			Command:         listProcessesCommand,
@@ -144,20 +248,44 @@ func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) err
 
 	// The bridge comes first, so it is signalled before its children exit.
 	remaining := processTree(pid, started)
+	// Each pid is identified once, before the first signal; both signals
+	// require that same identity. A pid that changed its command line since
+	// (or that another process took) is not signalled again.
+	identities := map[int]string{}
+	for i := 0; i < len(remaining); i += killBatchSize {
+		batch, err := identify(ctx, opts, pid, remaining[i:min(i+killBatchSize, len(remaining))], started)
+		if err != nil {
+			return err
+		}
+		for _, t := range batch {
+			identities[t.PID] = t.Identity
+		}
+	}
+	// A pid that could not be identified is neither signalled nor waited for.
+	identified := remaining[:0:0]
+	for _, id := range remaining {
+		if _, ok := identities[id]; ok {
+			identified = append(identified, id)
+		}
+	}
+	remaining = identified
 	for _, signal := range []string{"TERM", "KILL"} {
 		if len(remaining) == 0 {
 			return nil
 		}
-		// Batches keep each command under the argument-size limit.
-		for i := 0; i < len(remaining); i += killBatchSize {
-			batch := remaining[i:min(i+killBatchSize, len(remaining))]
-			ids := make([]string, len(batch))
-			for j, id := range batch {
-				ids[j] = strconv.Itoa(id)
+		var targets []pidguard.Target
+		for _, id := range remaining {
+			if identity, ok := identities[id]; ok {
+				targets = append(targets, pidguard.Target{PID: id, Identity: identity})
 			}
-			if _, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{
-				Command: fmt.Sprintf("kill -%s %s", signal, strings.Join(ids, " ")),
-			}); err != nil {
+		}
+		// Batches keep each command under the argument-size limit.
+		for i := 0; i < len(targets); i += killBatchSize {
+			command, err := pidguard.Signal(signal, targets[i:min(i+killBatchSize, len(targets))])
+			if err != nil {
+				return err
+			}
+			if _, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: command}); err != nil {
 				return err
 			}
 		}
@@ -176,6 +304,32 @@ func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) err
 		}
 	}
 	return nil
+}
+
+// identify reads the identity (start time and command-line checksum) of each
+// pid of batch in one command and keeps the pids whose start time is still the
+// one of the first listing: a pid another process took since is dropped. The
+// root bridge pid is kept only while its command line names the state
+// directory. Pids of 1 or less are never included.
+func identify(ctx context.Context, opts StopPreviousBridgeOptions, root int, batch []int, started *processList) ([]pidguard.Target, error) {
+	res, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{
+		Command:         pidguard.Identify(root, opts.BridgeStateDir, batch),
+		MaxOutputLength: maxProcessListOutputLength,
+	})
+	if err != nil {
+		return nil, err
+	}
+	ids := pidguard.ParseIdentities(res.Stdout)
+	var targets []pidguard.Target
+	for _, id := range batch {
+		identity, ok := ids[id]
+		entry, listed := started.byPID[id]
+		if !ok || !listed || id <= 1 || entry.start == "" || !strings.HasPrefix(identity, entry.start+" ") {
+			continue
+		}
+		targets = append(targets, pidguard.Target{PID: id, Identity: identity})
+	}
+	return targets, nil
 }
 
 type processEntry struct {
@@ -285,4 +439,59 @@ func processTree(pid int, processes *processList) []int {
 		}
 	}
 	return tree
+}
+
+// DestroyRequester returns a StopPreviousBridgeOptions.RequestStop that asks
+// a bridge to exit through its own authenticated WebSocket: it connects with
+// privateKey (the key whose public half the bridge was started with), sends
+// `destroy`, and waits until the bridge closes the connection, all within
+// timeout. resolveEndpoint gives the bridge's endpoint. Go-only. Nil when
+// privateKey is empty (no way to authenticate).
+func DestroyRequester(name, privateKey string, timeout time.Duration, resolveEndpoint func(ctx context.Context) (harness.PortEndpoint, error)) func(ctx context.Context) error {
+	if privateKey == "" || resolveEndpoint == nil {
+		return nil
+	}
+	return func(ctx context.Context) error {
+		if timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, timeout)
+			defer cancel()
+		}
+		endpoint, err := resolveEndpoint(ctx)
+		if err != nil {
+			return err
+		}
+		conn, err := NewBridgeConnectFunc(endpoint, BridgeConnectOptions{Name: name, AuthPrivateKey: privateKey})(WithConnectReason(ctx, ConnectReasonOpen))
+		if err != nil {
+			return err
+		}
+		closed := make(chan struct{})
+		defer func() {
+			_ = conn.Close()
+			<-closed
+		}()
+		// The read loop runs on its own goroutine under guard.Go: a Receive
+		// that panics or ends its goroutine (runtime.Goexit) counts as the
+		// connection closing (the wait below then ends), and closed is
+		// published by done, which runs however the loop ended.
+		guard.Go("Conn.Receive (destroy)", func() {
+			for {
+				if _, err := conn.Receive(); err != nil {
+					return
+				}
+			}
+		}, func(*guard.Fault) { close(closed) })
+		data, err := MarshalInbound(DestroyCommand{})
+		if err != nil {
+			return err
+		}
+		if err := conn.Send(data); err != nil {
+			return err
+		}
+		select {
+		case <-closed:
+		case <-ctx.Done():
+		}
+		return nil
+	}
 }

@@ -44,6 +44,7 @@ func (r100toolsaNoPortsSandbox) Ports() []int { return nil }
 
 // TS opencode-harness.test.ts: "throws HarnessCapabilityUnsupportedError when
 // the network sandbox session exposes no ports".
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > throws HarnessCapabilityUnsupportedError when the network sandbox session exposes no ports
 func TestR100toolsaDoStartNoPortsIsCapabilityUnsupported(t *testing.T) {
 	srv := newServer(t, "tok", func(*bridgetest.Turn, map[string]any) {})
 	h, err := CreateOpenCode(Settings{})
@@ -62,6 +63,7 @@ func TestR100toolsaDoStartNoPortsIsCapabilityUnsupported(t *testing.T) {
 
 // TS "throws HarnessCapabilityUnsupportedError when write and edit have
 // different filtering states" (it.each allow / deny, with the exact message).
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > throws HarnessCapabilityUnsupportedError when write and edit have different filtering states
 func TestR100toolsaDoStartSplitWriteEditFilteringBothModes(t *testing.T) {
 	const want = "OpenCode built-in filtering requires 'write' and 'edit' to either both be active or both be inactive."
 	for _, mode := range []harness.BuiltinToolFilteringMode{harness.BuiltinToolFilteringAllow, harness.BuiltinToolFilteringDeny} {
@@ -79,8 +81,8 @@ func TestR100toolsaDoStartSplitWriteEditFilteringBothModes(t *testing.T) {
 			if !errors.As(err, &capErr) {
 				t.Fatalf("error = %v, want *harness.CapabilityUnsupportedError", err)
 			}
-			if !strings.Contains(err.Error(), want) {
-				t.Fatalf("message = %q, want it to contain %q", err.Error(), want)
+			if capErr.Message != want {
+				t.Fatalf("message = %q, want %q", capErr.Message, want)
 			}
 		})
 	}
@@ -88,7 +90,9 @@ func TestR100toolsaDoStartSplitWriteEditFilteringBothModes(t *testing.T) {
 
 // TS "waits for the bridge to accept a steering message": the user-message
 // frame carries the text and a messageId, and submitUserMessage resolves only
-// after the matching user-message-response arrives.
+// after the matching user-message-response arrives. The TS case's trailing
+// finish and control.done wait are not asserted here.
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > waits for the bridge to accept a steering message
 func TestR100toolsaSubmitUserMessageWaitsForBridgeAcceptance(t *testing.T) {
 	type seen struct{ id, text string }
 	got := make(chan seen, 1)

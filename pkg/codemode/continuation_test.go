@@ -15,6 +15,7 @@ import (
 // host-function identifiers".
 
 // "applies maxToolOutputBytes to interrupt resolutions".
+// TS: packages/code-mode/src/run-compatibility.test.ts :: run compatibility adapter > applies maxToolOutputBytes to interrupt resolutions
 func TestContinueCodeModeInterrupt_MaxToolOutputBytesAppliesToResolution(t *testing.T) {
 	tools := ToolSet{"authorize": {
 		Name:       "authorize",
@@ -52,6 +53,7 @@ func TestContinueCodeModeInterrupt_MaxToolOutputBytesAppliesToResolution(t *test
 }
 
 // "accepts legacy short continuation signing keys".
+// TS: packages/code-mode/src/run-compatibility.test.ts :: run compatibility adapter > accepts legacy short continuation signing keys
 func TestContinueCodeModeInterrupt_AcceptsShortSigningKey(t *testing.T) {
 	tools := ToolSet{"authorize": {
 		Name:       "authorize",
@@ -88,6 +90,7 @@ func TestContinueCodeModeInterrupt_AcceptsShortSigningKey(t *testing.T) {
 
 // Ports approval-continuation.test.ts's "supports generic host
 // interruptions" (the non-approval RequestCodeModeInterrupt path).
+// TS: packages/code-mode/src/approval-continuation.test.ts :: code-mode approval continuations > supports generic host interruptions
 func TestContinueCodeModeInterrupt_GenericHostInterruption(t *testing.T) {
 	tools := ToolSet{"connection": {
 		Name:       "connection",

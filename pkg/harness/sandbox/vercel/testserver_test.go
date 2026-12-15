@@ -9,6 +9,7 @@ package vercel
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
@@ -28,10 +29,12 @@ type fakeSnapshot struct {
 }
 
 type fakeCommand struct {
-	id       string
-	stdout   string
-	stderr   string
-	exitCode int
+	id     string
+	stdout string
+	stderr string
+	// stdoutChunks are further stdout log lines, sent after stdout and stderr.
+	stdoutChunks []string
+	exitCode     int
 	// waitCh is closed once the command is considered finished, so a
 	// wait=true GET can block until then. For every command created by this
 	// fake server, it is closed immediately (no real async execution).
@@ -47,13 +50,21 @@ type fakeSandboxState struct {
 	networkPolicy     *NetworkPolicy
 	files             map[string][]byte // tar entry name -> content
 	stopped           bool
+	// resumedSessionID and resumedCWD, when set, are what the next
+	// GET ...?resume=true gives the sandbox as its new session (a real
+	// resume starts a new session).
+	resumedSessionID string
+	resumedCWD       string
 }
 
 // CommandScript answers one RunCommand/RunCommandDetached call.
 type CommandScript struct {
-	Stdout   string
-	Stderr   string
-	ExitCode int
+	Stdout string
+	Stderr string
+	// StdoutChunks are further stdout log lines after Stdout and Stderr (a
+	// command that prints much output as many lines).
+	StdoutChunks []string
+	ExitCode     int
 }
 
 type fakeServer struct {
@@ -64,6 +75,19 @@ type fakeServer struct {
 	commands     map[string]*fakeCommand
 	nextID       int
 	nextSnapshot int
+	// failStop makes the stop endpoint answer 400 "already stopped".
+	failStop bool
+	// rejectStopped makes command and file endpoints of a stopped session
+	// answer 410 sandbox_stopped, as the API does; sessionToWire then also
+	// reports the session status "stopped".
+	rejectStopped bool
+	// runWaits records the wait flag of each POST .../cmd (false: detached).
+	runWaits []bool
+	// blockWait holds GET .../cmd/{id}?wait=true until the request ends and
+	// then sends on waitEnded; blockStart does the same for a detached POST
+	// .../cmd and startEnded.
+	blockWait, blockStart bool
+	waitEnded, startEnded chan struct{}
 	// kills counts POST .../cmd/{id}/kill requests.
 	kills int
 
@@ -101,6 +125,10 @@ type fakeServer struct {
 	// snapshotListQueries records the query of each list call.
 	snapshotListQueries []url.Values
 
+	// requests logs every request (method, path, query, Authorization); the
+	// body only of snapshot requests, which are small and never streamed.
+	requests []loggedRequest
+
 	// forceCreateError, when set, makes every create request fail with this
 	// error instead of creating a sandbox.
 	forceCreateError *APIError
@@ -117,6 +145,26 @@ type fakeServer struct {
 	}
 }
 
+// loggedRequest is one request the fake received.
+type loggedRequest struct {
+	Method, Path, RawQuery, Authorization string
+	Body                                  []byte
+}
+
+// requestsTo returns the logged requests with the method whose path ends in
+// suffix.
+func (f *fakeServer) requestsTo(method, suffix string) []loggedRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []loggedRequest
+	for _, r := range f.requests {
+		if r.Method == method && strings.HasSuffix(r.Path, suffix) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func newFakeServer() *fakeServer {
 	f := &fakeServer{
 		byName:    map[string]*fakeSandboxState{},
@@ -128,7 +176,17 @@ func newFakeServer() *fakeServer {
 	mux.HandleFunc("/v3/sandboxes", f.handleCreateOrList)
 	mux.HandleFunc("/v2/sandboxes/snapshots", f.handleListSnapshots)
 	mux.HandleFunc("/v2/sandboxes/", f.handleSandboxPath)
-	f.srv = httptest.NewServer(mux)
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		entry := loggedRequest{Method: r.Method, Path: r.URL.Path, RawQuery: r.URL.RawQuery, Authorization: r.Header.Get("Authorization")}
+		if strings.HasSuffix(r.URL.Path, "/snapshot") {
+			entry.Body, _ = io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(entry.Body))
+		}
+		f.mu.Lock()
+		f.requests = append(f.requests, entry)
+		f.mu.Unlock()
+		mux.ServeHTTP(w, r)
+	}))
 	return f
 }
 
@@ -169,7 +227,11 @@ func (f *fakeServer) snapshotToWire(s *fakeSandboxState) sandboxWire {
 }
 
 func (f *fakeServer) sessionToWire(s *fakeSandboxState) sessionWire {
-	return sessionWire{ID: s.sessionID, CWD: s.cwd, NetworkPolicy: s.networkPolicy, Status: "running"}
+	status := "running"
+	if f.rejectStopped && s.stopped {
+		status = "stopped"
+	}
+	return sessionWire{ID: s.sessionID, CWD: s.cwd, NetworkPolicy: s.networkPolicy, Status: status}
 }
 
 func (f *fakeServer) handleCreateOrList(w http.ResponseWriter, r *http.Request) {
@@ -223,6 +285,17 @@ func (f *fakeServer) handleCreateOrList(w http.ResponseWriter, r *http.Request) 
 
 func (f *fakeServer) handleSandboxPath(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/v2/sandboxes/")
+	if rest == "sessions" && r.Method == http.MethodGet { // listSessions: the sandbox's current session
+		f.mu.Lock()
+		state, ok := f.byName[r.URL.Query().Get("name")]
+		f.mu.Unlock()
+		sessions := []sessionWire{}
+		if ok {
+			sessions = append(sessions, f.sessionToWire(state))
+		}
+		writeJSON(w, 200, map[string]interface{}{"sessions": sessions, "pagination": map[string]interface{}{"count": len(sessions), "next": nil}})
+		return
+	}
 	if rest == "sessions" || strings.HasPrefix(rest, "sessions/") {
 		f.handleSessionPath(w, r, strings.TrimPrefix(rest, "sessions/"))
 		return
@@ -255,6 +328,14 @@ func (f *fakeServer) handleGetSandbox(w http.ResponseWriter, r *http.Request, na
 	}
 	if resume == "true" && state.stopped {
 		state.stopped = false
+		if state.resumedSessionID != "" {
+			f.mu.Lock()
+			delete(f.bySession, state.sessionID)
+			state.sessionID = state.resumedSessionID
+			state.cwd = state.resumedCWD
+			f.bySession[state.sessionID] = state
+			f.mu.Unlock()
+		}
 	}
 	writeJSON(w, 200, sandboxAndSessionResponse{
 		Sandbox: f.snapshotToWire(state), Session: f.sessionToWire(state), Routes: state.routes,
@@ -326,6 +407,10 @@ func (f *fakeServer) handleSessionPath(w http.ResponseWriter, r *http.Request, r
 		writeAPIError(w, 404, "not_found", "session not found")
 		return
 	}
+	if f.rejectStopped && state.stopped && (sub == "cmd" || strings.HasPrefix(sub, "cmd/") || strings.HasPrefix(sub, "fs/")) {
+		writeAPIError(w, 410, "sandbox_stopped", "sandbox is stopped")
+		return
+	}
 	switch {
 	case sub == "stop" && r.Method == http.MethodPost:
 		f.handleStop(w, state)
@@ -349,6 +434,10 @@ func (f *fakeServer) handleSessionPath(w http.ResponseWriter, r *http.Request, r
 }
 
 func (f *fakeServer) handleStop(w http.ResponseWriter, state *fakeSandboxState) {
+	if f.failStop {
+		writeAPIError(w, 400, "bad_request", "already stopped")
+		return
+	}
 	state.stopped = true
 	resp := stopSessionResponse{Session: f.sessionToWire(state)}
 	if f.snapshotOnStop {
@@ -386,8 +475,14 @@ func (f *fakeServer) handleRunCommand(w http.ResponseWriter, r *http.Request, st
 	}
 	f.mu.Lock()
 	cmdID := "cmd_" + f.id()
-	f.commands[cmdID] = &fakeCommand{id: cmdID, stdout: script.Stdout, stderr: script.Stderr, exitCode: script.ExitCode}
+	f.commands[cmdID] = &fakeCommand{id: cmdID, stdout: script.Stdout, stderr: script.Stderr, stdoutChunks: script.StdoutChunks, exitCode: script.ExitCode}
+	f.runWaits = append(f.runWaits, req.Wait)
 	f.mu.Unlock()
+	if f.blockStart && !req.Wait {
+		<-r.Context().Done()
+		f.startEnded <- struct{}{}
+		return
+	}
 
 	exitCode := script.ExitCode
 	initial := commandWire{ID: cmdID, Name: req.Command, Args: req.Args, CWD: req.CWD, SessionID: state.sessionID}
@@ -444,6 +539,11 @@ func (f *fakeServer) handleCommandSubpath(w http.ResponseWriter, r *http.Request
 			writeAPIError(w, 400, "bad_request", "wait failed")
 			return
 		}
+		if f.blockWait {
+			<-r.Context().Done()
+			f.waitEnded <- struct{}{}
+			return
+		}
 		exitCode := cmd.exitCode
 		writeJSON(w, 200, commandResponse{Command: commandWire{ID: cmd.id, SessionID: state.sessionID, ExitCode: &exitCode}})
 		return
@@ -458,6 +558,9 @@ func (f *fakeServer) handleCommandSubpath(w http.ResponseWriter, r *http.Request
 		}
 		if cmd.stderr != "" {
 			writeNDJSON(w, ndjsonLine{Stream: "stderr", Data: cmd.stderr})
+		}
+		for _, chunk := range cmd.stdoutChunks {
+			writeNDJSON(w, ndjsonLine{Stream: "stdout", Data: chunk})
 		}
 		if flusher != nil {
 			flusher.Flush()

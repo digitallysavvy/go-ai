@@ -48,6 +48,7 @@ func TestDialHelloRace(t *testing.T) {
 
 // A bridge that never sends bridge-hello must time out with a descriptive
 // error rather than hang.
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > rejects when bridge-hello does not arrive in time
 func TestDialHelloTimeout(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{Token: "tok", SkipHello: true})
 	t.Cleanup(srv.Close)
@@ -180,6 +181,7 @@ func TestDialDoesNotLeakBridgeTokenOnConnectionFailure(t *testing.T) {
 
 // A server that accepts TCP but never answers the upgrade hits the open
 // timeout with the TS text.
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > rejects when the socket does not open in time
 func TestDialOpenTimeoutText(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

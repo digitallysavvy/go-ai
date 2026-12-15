@@ -15,7 +15,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
-// TS: a replayed continuation (rerunContinue false) must not send a `start`.
 func TestDoContinueTurn_ReplayDoesNotSendStart(t *testing.T) {
 	var starts int32
 	markers := make(chan map[string]any, 4)
@@ -66,7 +65,6 @@ func TestDoContinueTurn_ReplayDoesNotSendStart(t *testing.T) {
 	}
 }
 
-// TS: `start` carries the observability debug config.
 func TestDoPromptTurn_ForwardsDebugConfig(t *testing.T) {
 	captured := make(chan map[string]any, 1)
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey, OnStart: func(turn *bridgetest.Turn, start map[string]any) {

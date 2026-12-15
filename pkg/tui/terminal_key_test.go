@@ -7,6 +7,8 @@ import (
 	"testing"
 )
 
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: parseKey > decodes terminal control keys
+// Matches all nine TS buffers (up, down, page-up, page-down, DEL backspace, CR enter, ctrl-l, ctrl-c, lone escape) with the same key types; the extra LF row is Go-only.
 func TestParseTerminalKeyDecodesControlKeys(t *testing.T) {
 	tests := []struct {
 		name string
@@ -34,6 +36,7 @@ func TestParseTerminalKeyDecodesControlKeys(t *testing.T) {
 	}
 }
 
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: parseKey > keeps printable input as character data
 func TestParseTerminalKeyKeepsPrintableInput(t *testing.T) {
 	got := ParseTerminalKey([]byte("hello"))
 	want := TerminalKey{Type: TerminalKeyCharacter, Value: "hello"}

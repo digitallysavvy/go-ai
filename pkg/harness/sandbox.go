@@ -152,6 +152,40 @@ type PortsSetter interface {
 	SetPorts(ctx context.Context, ports []int) error
 }
 
+// ProcessIsolationReporter is implemented by a sandbox session whose commands
+// run in a process namespace of their own (a VM or container that belongs to
+// the session), not on the caller's machine. Go-only: TS sandboxes always run
+// remotely, while the Go local sandbox runs commands as processes of the host.
+//
+// A process id such a session reports (in a file or a process listing) names a
+// process of the sandbox. The harness signals a process by such an id only
+// when the session reports true; a session that does not implement the
+// interface, or reports false, is treated as running on the host, where an id
+// read back from a file or a listing can name an unrelated process of the
+// user once the original exited.
+type ProcessIsolationReporter interface {
+	ProcessesIsolatedFromHost(ctx context.Context) bool
+}
+
+// SandboxProcessesIsolatedFromHost reports whether s declares, through
+// ProcessIsolationReporter, that its processes are isolated from the host.
+// Anything else is false.
+func SandboxProcessesIsolatedFromHost(ctx context.Context, s providerutils.SandboxSession) bool {
+	r, ok := s.(ProcessIsolationReporter)
+	return ok && r.ProcessesIsolatedFromHost(ctx)
+}
+
+// SpawnedProcessStopper is implemented by a sandbox session that holds a
+// handle to each process it spawned until that process is reaped. Go-only.
+//
+// StopSpawnedProcesses stops every process the session spawned, still holds
+// and has not seen exit, whose command contains commandContains (a non-empty
+// marker such as a bridge state directory), through that handle: never by a
+// process id read back from elsewhere. It reports how many it stopped.
+type SpawnedProcessStopper interface {
+	StopSpawnedProcesses(ctx context.Context, commandContains string) int
+}
+
 // AsNetworkSandboxSession returns the network view of s when available.
 func AsNetworkSandboxSession(s providerutils.SandboxSession) (NetworkSandboxSession, bool) {
 	n, ok := s.(NetworkSandboxSession)

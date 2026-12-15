@@ -15,12 +15,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // Twins of stop-previous-bridge.test.ts 'stopPreviousBridge with real
 // processes': stand-in bridge processes (this test binary re-executed) with
 // a real shell as the sandbox.
+//
+// The sandbox declares its processes isolated from the host, because the
+// kill path under test only runs for such sandboxes (TS sandboxes are
+// remote). These tests therefore let the product signal real processes by a
+// listed pid (each guarded by pidguard's identity re-check): run them only on
+// a disposable CI runner, never on a developer machine.
+//
+// The test itself never signals: every stand-in waits for a release file
+// (PORT2CARRY_DIR/release, at most a minute) and exits when it appears.
+// Cleanup creates that file, waits for the stand-ins to be gone, and reports
+// one that still runs with t.Errorf, leaving it running.
 
 const port2carryHelperEnv = "PORT2CARRY_BRIDGE_HELPER"
 
@@ -44,7 +56,9 @@ func port2carryHelperMain(mode string) {
 		}()
 	}
 	spawn := func(childMode string) *bufio.Reader {
-		cmd := exec.Command(os.Args[0])
+		// The state dir in argv lets Cleanup recognise the process by its
+		// command line.
+		cmd := exec.Command(os.Args[0], "port2carry-child", dir)
 		cmd.Env = append(os.Environ(), port2carryHelperEnv+"="+childMode)
 		out, _ := cmd.StdoutPipe()
 		if err := cmd.Start(); err != nil {
@@ -69,14 +83,35 @@ func port2carryHelperMain(mode string) {
 	case "plain":
 		_, _ = os.Stdout.WriteString("ready\n")
 	}
-	time.Sleep(time.Minute)
+	release := filepath.Join(dir, "release")
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(release); err == nil {
+			break
+		}
+	}
 	os.Exit(0)
+}
+
+// port2carryRunningIn reports whether pid runs a command line that contains
+// dir. It only reads the process table.
+func port2carryRunningIn(pid int, dir string) bool {
+	out, err := exec.Command("ps", "-ww", "-o", "stat=", "-o", "args=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return false
+	}
+	line := strings.TrimSpace(string(out))
+	return line != "" && !strings.HasPrefix(line, "Z") && strings.Contains(line, dir)
 }
 
 type port2carryLocalSandbox struct{ providerutils.SandboxSession }
 
+// ProcessesIsolatedFromHost is true to exercise the isolated-sandbox kill
+// path (see the file comment: disposable runners only).
+func (port2carryLocalSandbox) ProcessesIsolatedFromHost(context.Context) bool { return true }
+
 func (port2carryLocalSandbox) Run(ctx context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	cmd := exec.CommandContext(ctx, "bash", "-c", o.Command)
+	cmd := procleak.Command(ctx, "bash", "-c", o.Command)
+	defer procleak.Reap(cmd)
 	out, err := cmd.Output()
 	res := providerutils.SandboxRunResult{Stdout: string(out)}
 	if ee, ok := err.(*exec.ExitError); ok {
@@ -105,9 +140,16 @@ type port2carryProc struct {
 func port2carryStart(t *testing.T, mode string, namesStateDir bool) *port2carryProc {
 	t.Helper()
 	dir := t.TempDir()
-	var args []string
+	// Only a stand-in that names the state directory on its command line
+	// counts as the bridge (StopPreviousBridge matches the command line
+	// against BridgeStateDir), so the "other" process must not carry dir in
+	// its argv at all: it gets dir through PORT2CARRY_DIR only (the
+	// environment is not part of /proc/<pid>/cmdline or `ps -o args`).
+	// Cleanup needs no argv marker for it: it is this test's direct child
+	// and is awaited through cmd.Wait (p.exited).
+	args := []string{"port2carry-other"}
 	if namesStateDir {
-		args = append(args, "--bridge-state-dir", dir)
+		args = []string{"--bridge-state-dir", dir}
 	}
 	cmd := exec.Command(os.Args[0], args...)
 	cmd.Env = append(os.Environ(), port2carryHelperEnv+"="+mode, "PORT2CARRY_DIR="+dir)
@@ -130,10 +172,26 @@ func port2carryStart(t *testing.T, mode string, namesStateDir bool) *port2carryP
 		p.exited <- sig
 	}()
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
+		// Release, never kill: the stand-ins exit when the file appears.
+		if err := os.WriteFile(filepath.Join(dir, "release"), nil, 0o600); err != nil {
+			t.Errorf("release: %v", err)
+		}
+		select {
+		case <-p.exited:
+		case <-time.After(10 * time.Second):
+			t.Errorf("stand-in bridge %d still runs after the release; left running (not killed)", cmd.Process.Pid)
+		}
 		for _, f := range strings.Fields(p.firstLine) {
-			if pid, err := strconv.Atoi(f); err == nil {
-				_ = syscall.Kill(pid, syscall.SIGKILL)
+			pid, err := strconv.Atoi(f)
+			if err != nil {
+				continue
+			}
+			deadline := time.Now().Add(10 * time.Second)
+			for port2carryRunningIn(pid, dir) && time.Now().Before(deadline) {
+				time.Sleep(50 * time.Millisecond)
+			}
+			if port2carryRunningIn(pid, dir) {
+				t.Errorf("stand-in %d still runs after the release; left running (not killed)", pid)
 			}
 		}
 	})
@@ -154,6 +212,7 @@ func (p *port2carryProc) waitExit(t *testing.T) syscall.Signal {
 	t.Helper()
 	select {
 	case s := <-p.exited:
+		p.exited <- s // Cleanup waits on it too
 		return s
 	case <-time.After(10 * time.Second):
 		t.Fatal("the process did not exit")
@@ -191,12 +250,18 @@ func TestPort2carryStopPreviousBridgeRealProcessKill(t *testing.T) {
 // TS 'leaves a recorded process alone when it does not run the bridge'.
 func TestPort2carryStopPreviousBridgeRealProcessOther(t *testing.T) {
 	p := port2carryStart(t, "plain", false)
-	// The recorded process does not name the state directory.
+	// The recorded process does not name the state directory (precondition
+	// of the TS case: checked here, so a fixture that put dir on its command
+	// line fails as a fixture error, not as a product kill).
+	if port2carryRunningIn(p.cmd.Process.Pid, p.dir) {
+		t.Fatalf("fixture: the recorded process %d names the state directory on its command line", p.cmd.Process.Pid)
+	}
 	if err := port2carryStop(p, 300*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case sig := <-p.exited:
+		p.exited <- sig
 		t.Fatalf("the process was stopped (signal %v)", sig)
 	case <-time.After(500 * time.Millisecond):
 	}

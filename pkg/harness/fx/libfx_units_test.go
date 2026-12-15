@@ -233,6 +233,7 @@ func newRemote(canonical string) (*remoteOps, *fakeSandbox) {
 	return newRemoteOps(sb, "/workspace"), sb
 }
 
+// TS: packages/harness-fx/src/fx-remote-ops.test.ts :: sandbox-only operations > rejects paths outside the workspace before any sandbox operation
 func TestRemoteOpsRejectEscapesBeforeSandbox(t *testing.T) {
 	r, sb := newRemote("/workspace")
 	ctx := context.Background()
@@ -247,6 +248,7 @@ func TestRemoteOpsRejectEscapesBeforeSandbox(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-remote-ops.test.ts :: sandbox-only operations > rejects symlinks escaping the canonical workspace
 func TestRemoteOpsRejectSymlinkEscapes(t *testing.T) {
 	sb := newFakeSandbox()
 	calls := 0
@@ -266,6 +268,7 @@ func TestRemoteOpsRejectSymlinkEscapes(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-remote-ops.test.ts :: sandbox-only operations > runs shell commands only through the supplied sandbox and forwards cancellation
 func TestRemoteOpsRunShellInWorkspaceWithCancellation(t *testing.T) {
 	sb := newFakeSandbox()
 	var gotCtx context.Context
@@ -292,6 +295,7 @@ func TestRemoteOpsRunShellInWorkspaceWithCancellation(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-remote-ops.test.ts :: sandbox-only operations > does not mask canonicalization errors
 func TestRemoteOpsDoNotMaskCanonicalizationErrors(t *testing.T) {
 	sb := newFakeSandbox()
 	sb.handle = func(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
@@ -384,6 +388,7 @@ func resultJSON(t *testing.T, r *fxToolResult) string {
 	return string(b)
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: tool conversion and permissions > preserves typed text, JSON, denial, and error semantics
 func TestToToolResultTypedSemantics(t *testing.T) {
 	outputs := []types.ToolResultOutput{
 		{Type: types.ToolResultOutputText, Value: "text"},
@@ -418,6 +423,7 @@ func TestToToolResultTypedSemantics(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: tool conversion and permissions > preserves untyped output fallbacks
 func TestToToolResultUntypedFallbacks(t *testing.T) {
 	for i, c := range []struct {
 		output any
@@ -434,7 +440,29 @@ func TestToToolResultUntypedFallbacks(t *testing.T) {
 	}
 }
 
-func TestToToolResultImagesAndUnsupportedContent(t *testing.T) {
+// TS: packages/harness-fx/src/fx-harness.test.ts :: tool conversion and permissions > retains base64 and ArrayBuffer images
+func TestToToolResultRetainsBase64AndByteImages(t *testing.T) {
+	// TS: 'AQID' (base64 string) and an ArrayBuffer of [1,2,3].
+	for name, data := range map[string]types.FileData{
+		"base64": {Type: types.FileDataTypeData, DataString: "AQID"},
+		"bytes":  {Type: types.FileDataTypeData, Data: []byte{1, 2, 3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, err := toToolResult(modelSubmission(types.ToolResultOutput{Type: types.ToolResultOutputContent, Content: []types.ToolResultContentBlock{
+				types.FileContentBlock{MediaType: "image/png", FileData: data},
+			}}, false))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := resultJSON(t, r); got != `{"type":"libfx.tool-result","text":"","images":[{"type":"image","mimeType":"image/png","data":"AQID"}]}` {
+				t.Errorf("images = %s", got)
+			}
+		})
+	}
+}
+
+// TS: packages/harness-fx/src/fx-harness.test.ts :: tool conversion and permissions > retains images and error status
+func TestToToolResultRetainsImagesAndErrorStatus(t *testing.T) {
 	r, err := toToolResult(modelSubmission(types.ToolResultOutput{Type: types.ToolResultOutputContent, Content: []types.ToolResultContentBlock{
 		types.TextContentBlock{Text: "caption"},
 		types.FileContentBlock{MediaType: "image/png", Data: []byte{1, 2, 3}},
@@ -445,17 +473,27 @@ func TestToToolResultImagesAndUnsupportedContent(t *testing.T) {
 	if got := resultJSON(t, r); got != `{"type":"libfx.tool-result","text":"caption","images":[{"type":"image","mimeType":"image/png","data":"AQID"}]}` {
 		t.Errorf("images = %s", got)
 	}
-	for _, block := range []types.ToolResultContentBlock{
-		types.FileContentBlock{MediaType: "application/pdf", Data: []byte{1, 2, 3}},
-		types.FileContentBlock{MediaType: "image/png", URL: "https://example.com/image.png"},
+}
+
+// TS: packages/harness-fx/src/fx-harness.test.ts :: tool conversion and permissions > rejects unsupported tool model content: $mediaType / $data.type
+func TestToToolResultRejectsUnsupportedModelContent(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		block types.FileContentBlock
+	}{
+		{"application/pdf / data", types.FileContentBlock{MediaType: "application/pdf", FileData: types.FileData{Type: types.FileDataTypeData, DataString: "AQID"}}},
+		{"image/png / url", types.FileContentBlock{MediaType: "image/png", FileData: types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/image.png"}}},
 	} {
-		_, err := toToolResult(modelSubmission(types.ToolResultOutput{Type: types.ToolResultOutputContent, Content: []types.ToolResultContentBlock{block}}, false))
-		if err == nil || !strings.Contains(err.Error(), "Harnesses support only text and inline images in tool model output.") {
-			t.Errorf("%+v: %v", block, err)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			_, err := toToolResult(modelSubmission(types.ToolResultOutput{Type: types.ToolResultOutputContent, Content: []types.ToolResultContentBlock{c.block}}, false))
+			if err == nil || !strings.Contains(err.Error(), "Harnesses support only text and inline images in tool model output.") {
+				t.Errorf("%+v: %v", c.block, err)
+			}
+		})
 	}
 }
 
+// TS: packages/harness-fx/src/fx-harness.test.ts :: tool conversion and permissions > %s / %s requires approval: %s
 func TestToolRequiresApproval(t *testing.T) {
 	for _, c := range []struct {
 		mode harness.PermissionMode

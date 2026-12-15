@@ -145,6 +145,7 @@ func subscriptionModel(provider string) string {
 
 // TestLibfxRealCoreSurfacesRejectedSubscriptionResponse mirrors TS
 // "surfaces rejected native model response status".
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: native libfx subscription engines > surfaces rejected native model response status
 func TestLibfxRealCoreSurfacesRejectedSubscriptionResponse(t *testing.T) {
 	sub := &memSubscription{creds: libfx.Credentials{AccessToken: "test-access-secret", RefreshToken: "test-refresh-secret", AccountID: "account", ExpiresAt: 2_000_000_000_000}}
 	network := &subscriptionNetwork{t: t, model: func(int) *http.Response {
@@ -178,6 +179,7 @@ func rotatedTestToken() string {
 
 // TestLibfxRealCoreSubscriptionRefresh mirrors TS "uses $provider
 // subscriptions with libfx-owned $refresh refresh".
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: native libfx subscription engines > uses $provider subscriptions with libfx-owned $refresh refresh
 func TestLibfxRealCoreSubscriptionRefresh(t *testing.T) {
 	for _, provider := range []string{"codex", "grok"} {
 		for _, refresh := range []string{"expiry", "401"} {
@@ -278,6 +280,7 @@ func TestLibfxRealCoreSubscriptionRefresh(t *testing.T) {
 // TestLibfxRealCoreSubscriptionParsedOutputColdReplay mirrors TS "maps
 // parsed codex/grok output and usage without repeating text on cold
 // replay".
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: stable fx continuation > maps parsed %s output and usage without repeating text on cold replay
 func TestLibfxRealCoreSubscriptionParsedOutputColdReplay(t *testing.T) {
 	for _, provider := range []string{"codex", "grok"} {
 		t.Run(provider, func(t *testing.T) {

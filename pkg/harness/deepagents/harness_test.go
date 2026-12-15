@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"io"
+	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -109,6 +111,7 @@ func newServer(t *testing.T, token string, onStart func(*bridgetest.Turn, map[st
 	return srv
 }
 
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > reports the harness-v1 metadata
 func TestCreateDeepAgentsMetadata(t *testing.T) {
 	h := CreateDeepAgents()
 	if h.SpecificationVersion() != "harness-v1" {
@@ -125,7 +128,7 @@ func TestCreateDeepAgentsMetadata(t *testing.T) {
 	}
 }
 
-// TS: "ships the node bridge files and a pnpm install command in its bootstrap"
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > ships bridge dependencies and installs them in its bootstrap
 func TestGetBootstrapShipsBridgeFilesAndInstallCommand(t *testing.T) {
 	b, err := GetBootstrap(context.Background())
 	if err != nil {
@@ -166,16 +169,19 @@ func TestGetBootstrapShipsBridgeFilesAndInstallCommand(t *testing.T) {
 		t.Fatalf("commands = %q, want only pnpm install (no ripgrep download)", commands)
 	}
 	for _, f := range b.Files {
-		if strings.HasSuffix(f.Path, "/package.json") && !strings.Contains(f.Content, "@vscode/ripgrep") {
-			t.Fatalf("bridge package.json lacks the @vscode/ripgrep dependency")
+		if strings.HasSuffix(f.Path, "/package.json") && !strings.Contains(f.Content, `"@vscode/ripgrep": "1.18.0"`) {
+			t.Fatalf("bridge package.json lacks the pinned @vscode/ripgrep 1.18.0 dependency")
 		}
+	}
+	if len(b.Commands) != 1 || b.Commands[0].Command != "pnpm install --frozen-lockfile --store-dir .pnpm-store" || strings.Contains(commands, "github.com") {
+		t.Fatalf("commands = %q, want exactly the frozen-lockfile pnpm install and no github.com", commands)
 	}
 	if strings.Contains(commands, "mkdir -p .harness-bootstrap/deepagents") {
 		t.Fatalf("commands = %q, should not mkdir the bootstrap dir itself", commands)
 	}
 }
 
-// TS: "caches the bootstrap across calls"
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > caches the bootstrap across calls
 func TestGetBootstrapCachesAcrossCalls(t *testing.T) {
 	a, err := GetBootstrap(context.Background())
 	if err != nil {
@@ -190,7 +196,6 @@ func TestGetBootstrapCachesAcrossCalls(t *testing.T) {
 	}
 }
 
-// TS: "passes the harness client app to the bridge environment"
 func TestDoStartSpawnsBridgeWithClientAppAndToken(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 	t.Cleanup(srv.Close)
@@ -327,7 +332,7 @@ func TestDoStartFullRoundTrip(t *testing.T) {
 	}
 }
 
-// TS: "loads the saved conversation checkpoint when spawning a resumed bridge"
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > loads the saved conversation checkpoint when spawning a resumed bridge
 func TestDoStartResumeFromPassesResumeFlag(t *testing.T) {
 	const token = "resume-token"
 	srv := newServer(t, token, func(turn *bridgetest.Turn, _ map[string]any) {})
@@ -353,8 +358,8 @@ func TestDoStartResumeFromPassesResumeFlag(t *testing.T) {
 	}
 }
 
-// TS: "brokers credentials when the sandbox supports additive request
 // transformations"
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > brokers credentials when the sandbox supports additive request transformations
 func TestDoStartBrokersCredentialsWhenSupported(t *testing.T) {
 	const token = "broker-token"
 	srv := newServer(t, token, func(*bridgetest.Turn, map[string]any) {})
@@ -387,6 +392,14 @@ func TestDoStartBrokersCredentialsWhenSupported(t *testing.T) {
 	if len(sandbox.addReqTrans) != 1 || len(sandbox.addReqTrans[0]) != 1 {
 		t.Fatalf("addRequestTransformations calls = %v", sandbox.addReqTrans)
 	}
+	wantRule := harness.RequestTransformation{
+		Match: harness.RequestTransformationMatch{Host: "anthropic.example", Headers: []harness.KeyValueMatcher{{
+			Key: &harness.StringMatcher{Exact: "x-api-key"}, Value: &harness.StringMatcher{Exact: "ephemeral-ANTHROPIC_API_KEY"}}}},
+		Transform: harness.RequestTransformationTransform{Headers: map[string]string{"x-api-key": "anthropic-secret"}},
+	}
+	if !reflect.DeepEqual(sandbox.addReqTrans[0][0], wantRule) {
+		t.Fatalf("transformation = %+v, want %+v", sandbox.addReqTrans[0][0], wantRule)
+	}
 	transform := sandbox.addReqTrans[0][0]
 	if transform.Match.Host != "anthropic.example" {
 		t.Fatalf("match.host = %q", transform.Match.Host)
@@ -400,7 +413,7 @@ func TestDoStartBrokersCredentialsWhenSupported(t *testing.T) {
 	if len(forwarded) != 1 || forwarded[0].EnvironmentVariableName != "ANTHROPIC_API_KEY" {
 		t.Fatalf("forwarded = %v", forwarded)
 	}
-	if !strings.HasPrefix(forwarded[0].Credential, "aisdkhc_") {
+	if !regexp.MustCompile(`^aisdkhc_[A-Za-z0-9_-]{43}$`).MatchString(forwarded[0].Credential) {
 		t.Fatalf("credential = %q, want a placeholder", forwarded[0].Credential)
 	}
 
@@ -416,7 +429,7 @@ func TestDoStartBrokersCredentialsWhenSupported(t *testing.T) {
 	}
 }
 
-// TS: "passes configured MCP servers to the bridge"
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > passes configured MCP servers to the bridge
 func TestDoStartPassesMCPServers(t *testing.T) {
 	const token = "mcp-token"
 	var captured map[string]any
@@ -459,14 +472,17 @@ func TestDoStartPassesMCPServers(t *testing.T) {
 	if !ok {
 		t.Fatalf("start.mcpServers = %v", captured["mcpServers"])
 	}
+	if !reflect.DeepEqual(got, mcpServers) {
+		t.Fatalf("start.mcpServers = %#v, want %#v", got, mcpServers)
+	}
 	memory, ok := got["memory"].(map[string]any)
 	if !ok || memory["command"] != "memory-mcp" {
 		t.Fatalf("start.mcpServers.memory = %v", got["memory"])
 	}
 }
 
-// TS: "resolves the turn when the channel closes with reason 'suspended'"
 // / "rejects the turn when the channel closes for any other reason"
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > resolves the turn when the channel closes with reason "suspended"
 func TestSuspendResolvesTurnCleanly(t *testing.T) {
 	const token = "suspend-token"
 	release := make(chan struct{})
@@ -517,6 +533,7 @@ func TestSuspendResolvesTurnCleanly(t *testing.T) {
 // (deepagents-harness.test.ts): an abrupt, non-suspend close (the bridge
 // process/connection is simply gone, reconnect budget exhausted) must
 // settle the turn with an error, not silently swallow it.
+// TS: packages/harness-deepagents/src/deepagents-harness.test.ts :: createDeepAgents > rejects the turn when the channel closes for any other reason
 func TestPromptTurnRejectsOnNonSuspendedClose(t *testing.T) {
 	const token = "drop-token"
 	started := make(chan struct{}) // closed once the bridge has the turn: no sleep orders the test after it
@@ -560,7 +577,7 @@ func TestPromptTurnRejectsOnNonSuspendedClose(t *testing.T) {
 	case <-time.After(30 * time.Second): // hang guard only; settling is event-driven
 		t.Fatal("turn did not settle after the connection was dropped")
 	}
-	if err := control.Err(); err == nil || !strings.Contains(err.Error(), "closed before the turn finished") {
+	if err := control.Err(); err == nil || !strings.Contains(err.Error(), "deepagents bridge closed before the turn finished") {
 		t.Fatalf("control.Err() = %v, want a bridge-closed-before-finish error", err)
 	}
 }

@@ -43,6 +43,8 @@ func r100carryaApprovalThenText() []provider.StreamChunk {
 	}
 }
 
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > shows tool input, output, and errors without markdown formatting
+// Exact 72x30 screen compared with the verbatim TS inline snapshot; the same two tool calls, output and error, continueSession true.
 func TestR100carryaToolSectionsSnapshot(t *testing.T) {
 	tt := portcarrytuiNew(nil, 72, 30, TerminalPartDisplayFull)
 	r100carryaRender(t, tt, TerminalSessionOptions{ContinueSession: true, WaitForExit: false, WaitForExitSet: true},
@@ -54,6 +56,8 @@ func TestR100carryaToolSectionsSnapshot(t *testing.T) {
 	r100carryaCompare(t, "shows tool input, output, and errors without markdown formatting", 0, tt.screen())
 }
 
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > shows the tool input awaiting approval without markdown formatting
+// Exact 72x16 screen at the prompt equals the TS snapshot; then n answers.
 func TestR100carryaApprovalInputSnapshot(t *testing.T) {
 	tt := portcarrytuiNew(nil, 72, 16, "")
 	var seen string
@@ -71,6 +75,8 @@ func TestR100carryaApprovalInputSnapshot(t *testing.T) {
 	r100carryaCompare(t, "shows the tool input awaiting approval without markdown formatting", 0, seen)
 }
 
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > keeps the approval marker visible when the tool title is long
+// Exact 40x14 screen equals the TS snapshot.
 func TestR100carryaApprovalLongTitleSnapshot(t *testing.T) {
 	tt := portcarrytuiNew(nil, 40, 14, "")
 	var seen string
@@ -88,6 +94,8 @@ func TestR100carryaApprovalLongTitleSnapshot(t *testing.T) {
 	r100carryaCompare(t, "keeps the approval marker visible when the tool title is long", 0, seen)
 }
 
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > scrolls the tool call awaiting approval into view
+// Asserts no "Tool · shell" before the request, both TS snapshots (at the prompt and after y), and the approved response.
 func TestR100carryaApprovalScrollIntoViewSnapshots(t *testing.T) {
 	tt := portcarrytuiNew(nil, 48, 14, "")
 	r100carryaRender(t, tt, TerminalSessionOptions{Title: "Test", ContinueSession: true, WaitForExit: false, WaitForExitSet: true}, r100carryaApprovalThenText()...)
@@ -114,6 +122,8 @@ func TestR100carryaApprovalScrollIntoViewSnapshots(t *testing.T) {
 	r100carryaCompare(t, "scrolls the tool call awaiting approval into view", 1, tt.screen())
 }
 
+// TS: packages/tui/src/tui/terminal-renderer.test.ts :: TerminalRenderer > keeps the tool call awaiting approval in view when the terminal is resized
+// Resize 48x14 to 48x10 and compare with the TS snapshot.
 func TestR100carryaApprovalResizeSnapshot(t *testing.T) {
 	tt := portcarrytuiNew(nil, 48, 14, "")
 	r100carryaRender(t, tt, TerminalSessionOptions{Title: "Test", ContinueSession: true, WaitForExit: false, WaitForExitSet: true}, r100carryaApprovalThenText()...)

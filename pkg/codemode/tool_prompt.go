@@ -224,8 +224,46 @@ func renderToolExampleCall(name string, tool types.Tool) string {
 		} else {
 			input = map[string]interface{}{}
 		}
+		return fmt.Sprintf("tools%s(%s)", formatPropertyAccess(name), jsonorder.Stringify(jsOrderedExample(input)))
 	}
-	return fmt.Sprintf("tools%s(%s)", formatPropertyAccess(name), jsonorder.Stringify(jsOrderedExample(input)))
+	example := jsOrderedExample(input)
+	// A caller's example is a Go map, which keeps no key order (TS prints its
+	// object in insertion order). The keys the schema declares follow the
+	// schema's property order (an example is written in the order of the
+	// schema it exercises); any other key follows them, sorted.
+	if obj, ok := example.(*jsonorder.Object); ok {
+		if schema, ok := resolveInputSchema(tool); ok {
+			if props, ok := schema["properties"].(jsonSchemaMap); ok {
+				example = orderExampleBySchema(obj, propertyNames(props))
+			}
+		}
+	}
+	return fmt.Sprintf("tools%s(%s)", formatPropertyAccess(name), jsonorder.Stringify(example))
+}
+
+// orderExampleBySchema reorders the top-level keys of an example: the keys in
+// declared (schema order) first, then the rest in their current order, and
+// then JS's array-index-keys-first enumeration applies.
+func orderExampleBySchema(obj *jsonorder.Object, declared []string) *jsonorder.Object {
+	var insertion []string
+	seen := map[string]bool{}
+	for _, k := range declared {
+		if _, ok := obj.Get(k); ok {
+			insertion = append(insertion, k)
+			seen[k] = true
+		}
+	}
+	for _, k := range obj.Keys() {
+		if !seen[k] {
+			insertion = append(insertion, k)
+		}
+	}
+	out := jsonorder.New()
+	for _, k := range jsonorder.JSKeyOrder(insertion) {
+		v, _ := obj.Get(k)
+		out.Set(k, v)
+	}
+	return out
 }
 
 // jsOrderedExample turns the maps of an input example into ordered objects so

@@ -286,6 +286,7 @@ func TestDoStartFullRoundTrip(t *testing.T) {
 // aborted turn to fully drain (its stray post-abort events dropped, a
 // draining error swallowed, then the trailing finish) before the bridge
 // ever sees the replacement turn's own `start` frame.
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > drains an aborted turn through error and finish before attaching the next turn
 func TestDoPromptTurn_DrainsAbortedTurnBeforeNextTurn(t *testing.T) {
 	const token = "fixed-test-token"
 	var mu sync.Mutex
@@ -408,6 +409,21 @@ func TestDoPromptTurn_DrainsAbortedTurnBeforeNextTurn(t *testing.T) {
 	case <-secondDone:
 		t.Fatal("DoPromptTurn (second) returned before the first turn drained")
 	default:
+	}
+	// TS `expect(channel.sent.at(-1)).toEqual({ type: 'abort' })`: the abort
+	// command (a frame with no fields besides its type) is the last frame the
+	// bridge received while the replacement waits.
+	var frames []string
+	for abortDeadline := time.Now().Add(2 * time.Second); time.Now().Before(abortDeadline); time.Sleep(5 * time.Millisecond) {
+		if conns := srv.Conns(); len(conns) == 1 {
+			frames = conns[0].Frames
+			if len(frames) > 0 && frames[len(frames)-1] == "abort" {
+				break
+			}
+		}
+	}
+	if len(frames) == 0 || frames[len(frames)-1] != "abort" {
+		t.Fatalf("frames received by the bridge = %v, want the last to be abort", frames)
 	}
 
 	// An error while draining is swallowed: the bridge's own finally block

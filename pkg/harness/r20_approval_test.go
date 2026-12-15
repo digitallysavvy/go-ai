@@ -61,7 +61,6 @@ func TestLanguageModelCallEnd_IncludesApprovalRequests(t *testing.T) {
 	}
 }
 
-// TS: pending builtin approval providerExecuted = rawToolCall.providerExecuted ?? true.
 func TestBuiltinApproval_ProviderExecutedDefaultsTrueWhenOmitted(t *testing.T) {
 	_, approvals := runBuiltinApproval(t, &ToolCallPart{ToolCallID: "c1", ToolName: "Bash", Input: "{}", ProviderExecutedOmitted: true})
 	if len(approvals) != 1 || approvals[0].ProviderExecuted == nil || !*approvals[0].ProviderExecuted {

@@ -7,6 +7,7 @@ package vercel
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
@@ -21,6 +22,7 @@ func createTestSession(t *testing.T, f *fakeServer, name string) *NetworkSession
 
 // --- wrap-existing-sandbox path ---
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > produces a network sandbox session whose ports come from sandbox.routes
 func TestLegacyWrapExistingPortsFromRoutes(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -39,6 +41,7 @@ func TestLegacyWrapExistingPortsFromRoutes(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > restricted() returns an Experimental_SandboxSession wrapping the underlying
 func TestLegacyWrapExistingRestrictedRuns(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -60,6 +63,7 @@ func TestLegacyWrapExistingRestrictedRuns(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > stop is a no-op (caller owns lifecycle)
 func TestLegacyWrapExistingStopIsNoOp(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -80,6 +84,7 @@ func TestLegacyWrapExistingStopIsNoOp(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > destroy is a no-op (caller owns lifecycle)
 func TestLegacyWrapExistingDestroyIsNoOp(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -97,6 +102,13 @@ func TestLegacyWrapExistingDestroyIsNoOp(t *testing.T) {
 	f.mu.Unlock()
 	if !stillExists {
 		t.Fatal("expected Destroy() to be a no-op for a wrapped sandbox")
+	}
+	// TS: neither stop nor delete was called.
+	if n := len(f.requestsTo("POST", "/stop")); n != 0 {
+		t.Fatalf("stop requests = %d, want 0", n)
+	}
+	if n := len(f.requestsTo("DELETE", "/sbx_destroynoop")); n != 0 {
+		t.Fatalf("delete requests = %d, want 0", n)
 	}
 }
 
@@ -167,6 +179,7 @@ func TestLegacyGetPortURLCompatibilityWrapper(t *testing.T) {
 
 // --- setNetworkPolicy mapping ---
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > setNetworkPolicy > maps allow-all
 func TestLegacySetNetworkPolicyMapsAllowAll(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -187,6 +200,7 @@ func TestLegacySetNetworkPolicyMapsAllowAll(t *testing.T) {
 	requirePolicyEqual(t, NetworkPolicy(*last.Req.NetworkPolicy), AllowAllNetworkPolicy())
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > setNetworkPolicy > maps deny-all
 func TestLegacySetNetworkPolicyMapsDenyAll(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -198,6 +212,7 @@ func TestLegacySetNetworkPolicyMapsDenyAll(t *testing.T) {
 	requirePolicyEqual(t, NetworkPolicy(*last.Req.NetworkPolicy), DenyAllNetworkPolicy())
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > setNetworkPolicy > maps custom with allowedHosts to { allow: [...] }
 func TestLegacySetNetworkPolicyMapsCustomAllowedHosts(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -209,6 +224,7 @@ func TestLegacySetNetworkPolicyMapsCustomAllowedHosts(t *testing.T) {
 	requirePolicyEqual(t, NetworkPolicy(*last.Req.NetworkPolicy), NetworkPolicy{AllowList: []string{"api.example.com", "*.npmjs.org"}})
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > setNetworkPolicy > maps custom with both allowedCIDRs + deniedCIDRs
 func TestLegacySetNetworkPolicyMapsCustomCIDRs(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -222,6 +238,7 @@ func TestLegacySetNetworkPolicyMapsCustomCIDRs(t *testing.T) {
 
 // --- setPorts ---
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (wrap existing) > setPorts > forwards the requested port list to sandbox.update
 func TestLegacySetPortsForwardsPortList(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -248,6 +265,7 @@ func TestLegacyCreateMissingCredentialsIsAuthError(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (create from scratch) > preserves unrelated Vercel Sandbox failures
 func TestLegacyCreatePreservesUnrelatedFailures(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -258,11 +276,12 @@ func TestLegacyCreatePreservesUnrelatedFailures(t *testing.T) {
 		t.Fatalf("expected the unrelated failure to pass through, got a SandboxAuthenticationError: %v", err)
 	}
 	var apiErr *APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != 503 {
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 503 || !strings.Contains(apiErr.Message, "Sandbox service unavailable") {
 		t.Fatalf("expected the 503 APIError to pass through, got %T: %v", err, err)
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (create from scratch) > preserves the Node 24 runtime and 30 minute timeout defaults
 func TestLegacyCreatePreservesRuntimeAndTimeoutDefaults(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -276,6 +295,7 @@ func TestLegacyCreatePreservesRuntimeAndTimeoutDefaults(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (create from scratch) > does not add the legacy runtime when an image is provided
 func TestLegacyCreateOmitsRuntimeWhenImageProvided(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -289,6 +309,7 @@ func TestLegacyCreateOmitsRuntimeWhenImageProvided(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (create from scratch) > respects an explicitly provided timeout
 func TestLegacyCreateRespectsExplicitTimeout(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -302,6 +323,7 @@ func TestLegacyCreateRespectsExplicitTimeout(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-legacy-sandbox-provider.test.ts :: createVercelSandbox (create from scratch) > preserves the explicit template name and caches its snapshot across sessions
 func TestLegacyCreateWithTemplateCachesSnapshotAcrossSessions(t *testing.T) {
 	ResetLegacySnapshotCache()
 	defer ResetLegacySnapshotCache()
@@ -340,6 +362,32 @@ func TestLegacyCreateWithTemplateCachesSnapshotAcrossSessions(t *testing.T) {
 	}
 	if len(liveNames) != 2 {
 		t.Fatalf("expected 2 live sessions, got %v", liveNames)
+	}
+	// getOrCreate once, under the explicit template name; both forks use the
+	// one snapshot it made (TS 'snap_123' is the mock's).
+	var gets, builders int
+	for _, g := range f.getRequests {
+		if g.Name == "explicit-template" {
+			gets++
+		}
+	}
+	var snapshotIDs []string
+	for _, req := range f.createRequests {
+		if req.Name == "explicit-template" {
+			builders++
+		}
+		if strings.HasPrefix(req.Name, "ai-sdk-harness-session-") && req.Source != nil {
+			snapshotIDs = append(snapshotIDs, req.Source.SnapshotID)
+		}
+	}
+	if gets != 1 || builders != 1 {
+		t.Fatalf("template lookups=%d builders=%d, want 1 and 1", gets, builders)
+	}
+	f.mu.Lock()
+	made := f.snapshots
+	f.mu.Unlock()
+	if len(made) != 1 || len(snapshotIDs) != 2 || snapshotIDs[0] != made[0].ID || snapshotIDs[1] != made[0].ID {
+		t.Fatalf("fork sources %v, template snapshots %+v", snapshotIDs, made)
 	}
 }
 

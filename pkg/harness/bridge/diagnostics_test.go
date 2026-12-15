@@ -96,7 +96,6 @@ func TestLineTailConcurrentPush(t *testing.T) {
 	}
 }
 
-// TS: startup errors carry the message, exit code and stdout/stderr tails
 // ("<label> exited before becoming ready. Exit code: N.\n\nstdout:\n...\n\nstderr:\n...").
 func TestCreateBridgeStartupErrorFormat(t *testing.T) {
 	proc := &procWithExitCode{code: 1}

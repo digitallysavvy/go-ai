@@ -113,7 +113,12 @@ func r88carryWait(t *testing.T, done <-chan struct{}, what string) {
 }
 
 // Ports TS 5a05735ed0 claude-code-harness.test.ts "ignores an aborted turn
-// tail while the next turn waits for its own answer".
+// tail while the next turn waits for its own answer". Input difference: the TS
+// compaction event `{phase: 'start'}` is not a valid wire frame (its mocked
+// channel skips validation); Go decodes the schema, so the compaction here
+// carries the required trigger and summary, and finish-step the full usage
+// shape (`usage: {}` is also invalid on the wire).
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > ignores an aborted turn tail while the next turn waits for its own answer
 func TestR88carryIgnoresAbortedTurnTail(t *testing.T) {
 	s, conn := r88carrySession(t, 0)
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -157,7 +162,7 @@ func TestR88carryIgnoresAbortedTurnTail(t *testing.T) {
 		{"type": "tool-result", "toolCallId": "old-tool", "toolName": "bash", "result": "old"},
 		{"type": "tool-approval-request", "toolCallId": "old-tool", "approvalId": "old-approval"},
 		{"type": "compaction", "phase": "start", "trigger": "auto", "summary": "old"},
-		{"type": "raw", "rawValue": "old"},
+		{"type": "raw", "rawValue": map[string]interface{}{"type": "system", "subtype": "init", "sessionId": "wrong-conversation"}},
 		{"type": "finish-step", "finishReason": map[string]interface{}{"unified": "stop"}, "usage": map[string]interface{}{"inputTokens": map[string]interface{}{}, "outputTokens": map[string]interface{}{}}},
 		{"type": "finish", "finishReason": map[string]interface{}{"unified": "stop"}, "totalUsage": map[string]interface{}{"inputTokens": map[string]interface{}{}, "outputTokens": map[string]interface{}{}}, "harnessMetadata": map[string]interface{}{"claude-code": map[string]interface{}{"sessionId": "wrong-conversation"}}},
 		{"type": "error", "error": "old failure"},
@@ -209,7 +214,9 @@ func TestR88carryIgnoresAbortedTurnTail(t *testing.T) {
 }
 
 // Ports TS 5a05735ed0 "does not clear the startup deadline for events from
-// another turn".
+// another turn". Not expressed in Go: vi.getTimerCount() === 0 (a JS fake-timer
+// count); the abort frame and the error text are asserted.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > does not clear the startup deadline for events from another turn
 func TestR88carryForeignEventsKeepStartDeadline(t *testing.T) {
 	s, conn := r88carrySession(t, 100*time.Millisecond)
 	control, err := s.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("Hello"), Emit: func(harness.StreamPart) {}})
@@ -506,7 +513,8 @@ func TestR88carryAPIKeyHelperPlatformShell(t *testing.T) {
 		}
 	})
 	for _, status := range []int{1, 127} {
-		t.Run("does not retry a helper that exits with a status", func(t *testing.T) {
+		// TS: packages/harness-claude-code/src/claude-code-auth.test.ts :: default apiKeyHelper reader > does not retry a helper that exits with status %s
+		t.Run("does not retry a helper that exits with status "+strconv.Itoa(status), func(t *testing.T) {
 			r88carryHelperHome(t, "exit "+strconv.Itoa(status))
 			runs := r88carryRecordHelperRuns(t, func(*exec.Cmd) ([]byte, error) {
 				return nil, &exec.ExitError{}

@@ -370,6 +370,7 @@ func TestAgentRealCoreCancelWhileConsumerBlocked(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-session-native.test.ts :: stable fx continuation > forwards rich tool images into the next Gateway request
 func TestAgentRealCoreRichToolImage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

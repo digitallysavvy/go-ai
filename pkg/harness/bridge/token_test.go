@@ -11,7 +11,6 @@ import (
 
 var hexToken64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// TS: "creates unique random 32-byte hexadecimal tokens"
 func TestCreateBridgeTokenUniqueHex(t *testing.T) {
 	first := CreateBridgeToken()
 	second := CreateBridgeToken()
@@ -27,7 +26,6 @@ func TestCreateBridgeTokenUniqueHex(t *testing.T) {
 	}
 }
 
-// TS: "adds an encoded bridge token while preserving the endpoint"
 func TestWithBridgeTokenAddsEncodedToken(t *testing.T) {
 	endpoint := harness.PortEndpoint{
 		URL:     "wss://sandbox.example/bridge?existing=value",
@@ -51,7 +49,6 @@ func TestWithBridgeTokenAddsEncodedToken(t *testing.T) {
 	}
 }
 
-// TS: "replaces an existing bridge token"
 func TestWithBridgeTokenReplacesExisting(t *testing.T) {
 	endpoint := harness.PortEndpoint{URL: "wss://sandbox.example/bridge?agent_bridge_token=old-token"}
 	out, err := WithBridgeToken(endpoint, "new-token")

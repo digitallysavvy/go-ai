@@ -325,6 +325,9 @@ type Channel struct {
 
 	runners runnerPool // runner goroutines of guard (stopped when the channel ends)
 
+	staleFrames atomic.Int64 // frames dropped as another turn's (NoteStaleFrame)
+	turnDrain   TurnDrain    // the owed terminal frame of a cancelled turn
+
 	mu sync.Mutex
 	// listeners
 	listeners      map[string][]*listener
@@ -416,6 +419,19 @@ func (c *Channel) LastSeenEventID() float64 {
 	defer c.mu.Unlock()
 	return c.lastSeen
 }
+
+// TurnDrain is the channel's owed-terminal record for sessions whose frames
+// carry no turn id (one bridge stream has at most one cancelled turn in flight).
+func (c *Channel) TurnDrain() *TurnDrain { return &c.turnDrain }
+
+// NoteStaleFrame counts one frame a session dropped because it belongs to an
+// earlier turn or connection (see StaleFrames).
+func (c *Channel) NoteStaleFrame() { c.staleFrames.Add(1) }
+
+// StaleFrames is the number of frames sessions dropped on this channel because
+// they were tied to an earlier turn (by startId or by seq) instead of the live
+// one. A dropped frame is never forwarded and never settles a turn.
+func (c *Channel) StaleFrames() int64 { return c.staleFrames.Load() }
 
 // KeepAlive returns the channel's resolved heartbeat interval (the default
 // filled in; zero or negative means disabled). Test-only, like
@@ -1366,7 +1382,14 @@ func (c *Channel) handleIncoming(data []byte) {
 		}
 	}
 	if err != nil {
-		ev = Event{Message: StreamPartFrame{Part: &harness.ErrorPart{Error: err}}, ch: c, typ: harness.PartTypeError, hasTyp: true}
+		// A frame that cannot be decoded keeps what its envelope says about the
+		// turn it belongs to (its startId and seq, read without the body), so a
+		// session can tell a malformed frame of an earlier turn from one of the
+		// live turn and drop it like any other frame of that turn.
+		ev = Event{Message: StreamPartFrame{Part: &harness.ErrorPart{Error: err}, StartID: frameStartID(data)}, ch: c, typ: harness.PartTypeError, hasTyp: true}
+		if seq != nil {
+			ev.Seq, ev.HasSeq = *seq, true
+		}
 	}
 	c.dispatch(ev)
 	if seq != nil {

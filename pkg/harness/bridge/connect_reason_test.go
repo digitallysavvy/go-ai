@@ -47,6 +47,7 @@ func TestNewBridgeConnectFunc_WaitsForHello(t *testing.T) {
 
 // TS #23931: only the channel's initial open retries; a reconnect makes a
 // single attempt because the channel retries it itself.
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > gives up retrying once the budget is used up
 func TestNewBridgeConnectFunc_RetriesOnlyTheInitialOpen(t *testing.T) {
 	connect := bridge.NewBridgeConnectFunc(closedEndpoint(t), bridge.BridgeConnectOptions{
 		Name: "test bridge", OpenRetryTimeout: 700 * time.Millisecond,
@@ -103,6 +104,7 @@ func TestConnectReasonDefaultsToOpen(t *testing.T) {
 
 // TS #23931: the channel tells its connect function whether it is opening or
 // reconnecting.
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > passes the connect reason for the initial open and reconnects
 func TestChannelTagsConnectReason(t *testing.T) {
 	started := make(chan struct{}, 1)
 	srv := bridgetest.NewServer(bridgetest.Options{Token: "tok", OnStart: func(*bridgetest.Turn, map[string]any) { started <- struct{}{} }})

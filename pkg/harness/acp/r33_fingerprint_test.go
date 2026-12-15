@@ -13,10 +13,10 @@ import (
 // implementation identity uses localeCompare.
 func TestStableStringifyCodeUnitOrdersByCodeUnit(t *testing.T) {
 	v := map[string]any{"A_B": 1, "AB": 2, "a": 3, "B": 4}
-	if got, want := stableStringifyCodeUnit(v), `{"AB":2,"A_B":1,"B":4,"a":3}`; got != want {
+	if got, want := mustStableStringifyCodeUnit(v), `{"AB":2,"A_B":1,"B":4,"a":3}`; got != want {
 		t.Fatalf("got %s want %s", got, want)
 	}
-	if got, want := stableStringify(v), `{"a":3,"A_B":1,"AB":2,"B":4}`; got != want {
+	if got, want := mustStableStringify(v), `{"a":3,"A_B":1,"AB":2,"B":4}`; got != want {
 		t.Fatalf("identity ordering changed: %s", got)
 	}
 }
@@ -26,7 +26,7 @@ func TestTurnStartConfigFingerprintUsesCodeUnitOrder(t *testing.T) {
 		PermissionMode: harness.PermissionModeAllowAll,
 		MCPServers:     map[string]any{"A_B": 1, "AB": 2},
 	}
-	cfg := createTurnStartConfig(in)
+	cfg := mustCreateTurnStartConfig(in)
 	payload := map[string]any{
 		"authenticationProfile": in.AuthenticationProfile,
 		"sessionMeta":           in.SessionMeta,
@@ -35,7 +35,7 @@ func TestTurnStartConfigFingerprintUsesCodeUnitOrder(t *testing.T) {
 		"permissionModeMapping": in.PermissionModeMapping,
 		"mcpServers":            in.MCPServers,
 	}
-	sum := sha256.Sum256([]byte(stableStringifyCodeUnit(payload)))
+	sum := sha256.Sum256([]byte(mustStableStringifyCodeUnit(payload)))
 	if cfg.ConfigurationFingerprint != hex.EncodeToString(sum[:]) {
 		t.Fatal("fingerprint is not over code-unit ordered keys")
 	}
@@ -43,9 +43,9 @@ func TestTurnStartConfigFingerprintUsesCodeUnitOrder(t *testing.T) {
 
 func TestAuthenticationProfileDigestUsesCodeUnitOrder(t *testing.T) {
 	auth := &Authentication{MethodID: "m", Meta: map[string]any{"A_B": 1, "AB": 2, "a": 3}}
-	id := createAuthenticationProfileIdentity(auth, nil)
+	id := mustCreateAuthenticationProfileIdentity(auth, nil)
 	payload := map[string]any{"authentication": auth, "providerAuthentication": nil}
-	sum := sha256.Sum256([]byte(stableStringifyCodeUnit(payload)))
+	sum := sha256.Sum256([]byte(mustStableStringifyCodeUnit(payload)))
 	if id.Digest != hex.EncodeToString(sum[:]) {
 		t.Fatal("authentication profile digest is not over code-unit ordered keys")
 	}

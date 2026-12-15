@@ -31,7 +31,7 @@ func TestR120SubscriptionRunnersHaveNoControllingTerminal(t *testing.T) {
 	}
 	t.Run("RunCapped", func(t *testing.T) {
 		proctest.RunTTYCells(t, func(ctx context.Context, script string) (string, error) {
-			return RunCapped(ctx, func(ctx context.Context) *exec.Cmd { return exec.CommandContext(ctx, "sh", "-c", script) })
+			return RunCapped(ctx, func() *exec.Cmd { return exec.Command("sh", "-c", script) })
 		})
 	})
 	t.Run("ExecFile", func(t *testing.T) {

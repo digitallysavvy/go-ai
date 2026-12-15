@@ -69,6 +69,7 @@ func TestR88toolsPrepareSandboxRunsAfterAuthFilesBeforeSpawn(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > supports synchronous preparation and skips it when reattaching to a live bridge
 // TS deeb2bfb62 "supports synchronous preparation and skips it when
 // reattaching" (and a cancelled start never reaches it).
 func TestR88toolsPrepareSandboxSkippedOnReattach(t *testing.T) {
@@ -108,6 +109,7 @@ func TestR88toolsPrepareSandboxSkippedOnReattach(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > passes hostDisconnectTimeoutMs %s to the bridge
 // TS a54f0fd8c6 acp-harness.test.ts: the flag follows --bridge-type.
 func TestR88toolsACPHostDisconnectTimeout(t *testing.T) {
 	for _, tc := range []struct {

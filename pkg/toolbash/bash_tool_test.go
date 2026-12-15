@@ -11,13 +11,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/sandbox/local"
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup/proctest"
 	providerrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -368,29 +368,27 @@ func TestBashToolTimeout(t *testing.T) {
 }
 
 // The timeout kills the whole process group, not just the shell.
+//
+// The background child is a proctest waiter (it names workDir in its argv and
+// exits on workDir/release): the test only observes whether it is gone and
+// never signals it; a survivor is reported and released (kill-audit-2 Q4).
 func TestBashToolTimeoutKillsTheWholeProcessGroup(t *testing.T) {
 	sb, workDir := newSandbox(t)
+	proctest.Cleanup(t, workDir)
 	tool, _ := CreateBashTool(context.Background(), Options{TimeoutMs: intPtr(300)})
-	out := execBash(t, tool, sb, "sleep 60 & echo $! > child.pid; wait")
+	out := execBash(t, tool, sb, proctest.Waiter(workDir)+" & echo $! > gc.pid; wait")
 	if out.ExitCode != TimeoutExitCode {
 		t.Fatalf("got %+v", out)
 	}
-	raw, err := os.ReadFile(filepath.Join(workDir, "child.pid"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-	if err != nil {
-		t.Fatal(err)
+	pid := proctest.ReadPIDNow(workDir, "gc.pid")
+	if pid <= 0 {
+		t.Fatal("the command did not record its child's pid")
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	for {
-		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
-			return
-		}
+	for proctest.RunningIn(pid, workDir) {
 		if time.Now().After(deadline) {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
-			t.Fatalf("child process %d survived the timeout", pid)
+			t.Errorf("child process %d survived the timeout (left to the release, not killed)", pid)
+			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

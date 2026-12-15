@@ -76,8 +76,8 @@ func (l *r87carryLog) waitFor(t *testing.T, want []string) {
 	}
 }
 
-// TS: "notifies sends asynchronously and after reconnect handlers for queued
 // frames".
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > notifies sends asynchronously and after reconnect handlers for queued frames
 func TestR87carryOnSentAfterReconnectHandlersForQueuedFrames(t *testing.T) {
 	first, second := newR85carryConn(), newR85carryConn()
 	ch, s := r87carryGatedChannel(t, first, second)
@@ -106,9 +106,9 @@ func TestR87carryOnSentAfterReconnectHandlersForQueuedFrames(t *testing.T) {
 	r85carryWaitSent(t, second, []string{r85carryResume, r85carryAbort})
 }
 
-// TS: "lets the caller own replay when the socket is disconnected" / "... 2"
 // / "... 3". A frame that cannot be written now is discarded and never
 // notified; the next connection gets only the resume.
+// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > lets the caller own replay when the socket is %s
 func TestR87carryCallerOwnsReplay(t *testing.T) {
 	noQueue := false
 	for _, state := range []string{"disconnected", "not open", "write fails"} {
@@ -151,10 +151,11 @@ func TestR87carryCallerOwnsReplay(t *testing.T) {
 	}
 }
 
-// TS: "queues sends before the close event at readyState 2/3" (onSent
 // once, after the flush) and "retains unsent frames when a reconnecting socket
 // is closing/throwing during the flush" (each onSent exactly once).
 func TestR87carryQueuedFramesNotifiedOnce(t *testing.T) {
+	// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > queues sends before the close event at readyState %s
+	// Go: one not-open state (a socket that reports not open before its close event); TS runs it for each readyState.
 	t.Run("queued before close event", func(t *testing.T) {
 		first, second := newR85carryConn(), newR85carryConn()
 		s := &r85carrySockets{conns: []*r85carryConn{first, second}}
@@ -167,11 +168,18 @@ func TestR87carryQueuedFramesNotifiedOnce(t *testing.T) {
 		if got := log.list(); len(got) != 0 {
 			t.Fatalf("notified before the write: %q", got)
 		}
+		if got := first.Sent(); len(got) != 0 {
+			t.Fatalf("first socket got %q while not open, want nothing", got)
+		}
 		first.drop()
 		r85carryWaitSent(t, second, []string{r85carryResume, r85carryAbort})
 		log.waitFor(t, []string{"abort"})
 	})
-	for _, mode := range []string{"closing", "throwing"} {
+	for _, mode := range []string{
+		"closing",
+		"throwing",
+	} {
+		// TS: packages/harness/src/utils/sandbox-channel.test.ts :: SandboxChannel > retains unsent frames when a reconnecting socket is %s during the flush
 		t.Run(mode, func(t *testing.T) {
 			first, second, third := newR85carryConn(), newR85carryConn(), newR85carryConn()
 			second.onSend = func(data []byte) error {
@@ -198,6 +206,12 @@ func TestR87carryQueuedFramesNotifiedOnce(t *testing.T) {
 			}
 			r85carryWaitSent(t, third, []string{r85carryResume, r85carryAbort, r85carryStop})
 			log.waitFor(t, []string{"first", "abort", "last"})
+			if got := second.Sent(); !reflect.DeepEqual(got, []string{r85carryResume, r85carryStop}) {
+				t.Fatalf("second socket got %q, want resume and the first start only", got)
+			}
+			if s.count() != 3 {
+				t.Fatalf("connections = %d, want 3", s.count())
+			}
 		})
 	}
 }

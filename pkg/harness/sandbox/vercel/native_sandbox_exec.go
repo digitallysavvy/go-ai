@@ -27,11 +27,24 @@ type RunResult struct {
 // command never reported one) rather than being zeroed out — see
 // RunCommandWait's doc comment.
 func (s *Sandbox) RunCommand(ctx context.Context, cmd string, args []string, cwd string, env map[string]string) (RunResult, error) {
-	result, err := s.client.RunCommandWait(ctx, s.sessionID, runCommandRequest{
-		Command: cmd,
-		Args:    args,
-		CWD:     cwd,
-		Env:     env,
+	return s.runCommand(ctx, cmd, args, fixedCWD(cwd), env)
+}
+
+// runCommand is RunCommand with the working directory resolved against the
+// cwd of the session that serves the request.
+func (s *Sandbox) runCommand(ctx context.Context, cmd string, args []string, cwd cwdResolver, env map[string]string) (RunResult, error) {
+	var result *RunCommandWaitResult
+	err := s.withSession(ctx, func(id, sessionCWD string) (bool, error) {
+		var err error
+		result, err = s.client.RunCommandWait(ctx, id, runCommandRequest{
+			Command: cmd,
+			Args:    args,
+			CWD:     cwd(sessionCWD),
+			Env:     env,
+		})
+		// Only a refused start may be retried; a command that started
+		// must not run twice.
+		return err != nil && !result.Started, err
 	})
 	if err != nil {
 		if result != nil {
@@ -73,7 +86,7 @@ type RemoteProcess struct {
 // (`sandbox.runCommand({..., detached: true})` followed by independent
 // `command.logs()` consumption).
 func (s *Sandbox) SpawnCommand(ctx context.Context, cmd string, args []string, cwd string, env map[string]string) (*RemoteProcess, error) {
-	return s.spawnCommand(ctx, cmd, args, cwd, env, false)
+	return s.spawnCommand(ctx, cmd, args, fixedCWD(cwd), env, false)
 }
 
 // SpawnCommandWithStdin is SpawnCommand with a writable stdin (TS
@@ -81,23 +94,30 @@ func (s *Sandbox) SpawnCommand(ctx context.Context, cmd string, args []string, c
 // `attachStdin: true`). The returned process's Stdin writes through
 // @vercel/sandbox 3.9.0 writeStdin / closeStdin with ctx.
 func (s *Sandbox) SpawnCommandWithStdin(ctx context.Context, cmd string, args []string, cwd string, env map[string]string) (*RemoteProcess, error) {
-	return s.spawnCommand(ctx, cmd, args, cwd, env, true)
+	return s.spawnCommand(ctx, cmd, args, fixedCWD(cwd), env, true)
 }
 
-func (s *Sandbox) spawnCommand(ctx context.Context, cmd string, args []string, cwd string, env map[string]string, attachStdin bool) (*RemoteProcess, error) {
-	created, err := s.client.RunCommandDetached(ctx, s.sessionID, runCommandRequest{
-		Command: cmd, Args: args, CWD: cwd, Env: env, AttachStdin: attachStdin,
+func (s *Sandbox) spawnCommand(ctx context.Context, cmd string, args []string, cwd cwdResolver, env map[string]string, attachStdin bool) (*RemoteProcess, error) {
+	var created *commandWire
+	var sessionID string
+	err := s.withSession(ctx, func(id, sessionCWD string) (bool, error) {
+		var err error
+		sessionID = id
+		created, err = s.client.RunCommandDetached(ctx, id, runCommandRequest{
+			Command: cmd, Args: args, CWD: cwd(sessionCWD), Env: env, AttachStdin: attachStdin,
+		})
+		return true, err
 	})
 	if err != nil {
 		return nil, err
 	}
 	p := &RemoteProcess{
-		client: s.client, sessionID: s.sessionID, cmdID: created.ID,
+		client: s.client, sessionID: sessionID, cmdID: created.ID,
 		stdout: newStreamBuffer(), stderr: newStreamBuffer(),
 		logsDone: make(chan struct{}), exitCode: -1,
 	}
 	if attachStdin {
-		p.stdin = &commandStdin{ctx: ctx, client: s.client, sessionID: s.sessionID, cmdID: created.ID}
+		p.stdin = &commandStdin{ctx: ctx, client: s.client, sessionID: sessionID, cmdID: created.ID}
 	}
 	logsCtx, cancelLogs := context.WithCancel(ctx)
 	p.cancelLogs = cancelLogs
@@ -196,7 +216,12 @@ func (p *RemoteProcess) ExitCode() (int, bool) {
 // ReadFileToBuffer reads path (resolved against cwd when relative) fully
 // into memory. Returns nil, nil when the file does not exist.
 func (s *Sandbox) ReadFileToBuffer(ctx context.Context, filePath, cwd string) ([]byte, error) {
-	rc, err := s.client.ReadFile(ctx, s.sessionID, filePath, cwd)
+	var rc io.ReadCloser
+	err := s.withSession(ctx, func(id, _ string) (bool, error) {
+		var err error
+		rc, err = s.client.ReadFile(ctx, id, filePath, cwd)
+		return true, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -218,15 +243,24 @@ type WriteFileInput struct {
 // as the extraction directory (mirrors TS `Session.writeFiles`, which always
 // passes `extractDir: '/'`).
 func (s *Sandbox) WriteFiles(ctx context.Context, files []WriteFileInput, cwd string) error {
-	toWrite := make([]FileToWrite, len(files))
-	for i, f := range files {
-		name, err := normalizePath(f.Path, cwd, "/")
-		if err != nil {
-			return err
+	return s.writeFiles(ctx, files, fixedCWD(cwd))
+}
+
+// writeFiles is WriteFiles with relative paths resolved against the cwd of the
+// session that serves the request (after any resume).
+func (s *Sandbox) writeFiles(ctx context.Context, files []WriteFileInput, cwd cwdResolver) error {
+	return s.withSession(ctx, func(id, sessionCWD string) (bool, error) {
+		toWrite := make([]FileToWrite, len(files))
+		for i, f := range files {
+			name, err := normalizePath(f.Path, cwd(sessionCWD), "/")
+			if err != nil {
+				return false, err
+			}
+			toWrite[i] = FileToWrite{Name: name, Content: f.Content, Mode: f.Mode}
 		}
-		toWrite[i] = FileToWrite{Name: name, Content: f.Content, Mode: f.Mode}
-	}
-	return s.client.WriteFiles(ctx, s.sessionID, "/", toWrite)
+		err := s.client.WriteFiles(ctx, id, "/", toWrite)
+		return true, err
+	})
 }
 
 // normalizePath ports TS `normalizePath`: relative paths resolve against cwd;

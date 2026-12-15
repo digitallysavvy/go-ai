@@ -7,9 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strconv"
-	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -22,41 +19,28 @@ func TestMain(m *testing.M) {
 	r117ChildMain()
 	switch os.Getenv("R116_GRANDCHILD") {
 	case "leaf":
-		time.Sleep(10 * time.Minute)
+		mcpTestHold(nil)
 		os.Exit(0)
 	case "parent":
-		c := exec.Command(os.Args[0])
+		c := exec.Command(os.Args[0], os.Args[1:]...) // keeps mcptest-dir
 		c.Env = append(os.Environ(), "R116_GRANDCHILD=leaf")
 		if err := c.Start(); err != nil {
 			os.Exit(3)
 		}
 		fmt.Printf("%d %d\n", os.Getpid(), c.Process.Pid)
-		// The parent speaks no MCP: it waits to be killed.
-		time.Sleep(10 * time.Minute)
+		// The parent speaks no MCP: it waits to be stopped (or released).
+		mcpTestHold(nil)
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
 
-func r116alive(pid int) bool {
-	// A zombie still answers signal 0: read the state instead.
-	if err := syscall.Kill(pid, 0); err != nil {
-		return false
-	}
-	out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
-	if err != nil {
-		return false
-	}
-	return !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
-}
-
 func r116waitGone(t *testing.T, what string, pid int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for r116alive(pid) {
+	for mcpTestRunning(t, pid) {
 		if time.Now().After(deadline) {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
-			t.Fatalf("%s (pid %d) still running after Close", what, pid)
+			t.Fatalf("%s (pid %d) still running after Close (left to the release, not killed)", what, pid)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -64,7 +48,8 @@ func r116waitGone(t *testing.T, what string, pid int) {
 
 func r116startTree(t *testing.T) (*StdioTransport, int, int) {
 	t.Helper()
-	tr := NewStdioTransport(StdioTransportConfig{Command: os.Args[0], Env: []string{"R116_GRANDCHILD=parent"}})
+	dir, record := mcpTestTree(t)
+	tr := NewStdioTransport(StdioTransportConfig{Command: os.Args[0], Args: []string{mcpTestDirArg + dir}, Env: []string{"R116_GRANDCHILD=parent"}})
 	if err := tr.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +65,8 @@ func r116startTree(t *testing.T) (*StdioTransport, int, int) {
 	if _, err := fmt.Sscanf(string(buf[:n]), "%d %d", &parent, &leaf); err != nil {
 		t.Fatalf("pids %q: %v", buf[:n], err)
 	}
-	t.Cleanup(func() { _ = syscall.Kill(leaf, syscall.SIGKILL); _ = syscall.Kill(parent, syscall.SIGKILL) })
+	record(parent)
+	record(leaf)
 	return tr, parent, leaf
 }
 

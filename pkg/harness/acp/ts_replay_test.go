@@ -86,6 +86,7 @@ func bearerTransformation(host, pathPrefix, sandboxValue, hostValue string) harn
 }
 
 // TS 'brokers host-resolved direct credentials before launching the sandbox bridge'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > brokers host-resolved direct credentials before launching the sandbox bridge
 func TestTSReplay_BrokersHostResolvedDirectCredentials(t *testing.T) {
 	t.Setenv("HOST_PROVIDER_BASE_URL", "https://host-provider.example/v1")
 	sandbox := replaySandbox(t, "tok")
@@ -143,6 +144,7 @@ func TestTSReplay_BrokersHostResolvedDirectCredentials(t *testing.T) {
 }
 
 // TS 'materializes private authentication files with brokered credentials'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > materializes private authentication files with brokered credentials
 func TestTSReplay_AuthenticationFilesWithBrokeredCredentials(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "host-secret")
 	sandbox := replaySandbox(t, "tok")
@@ -193,6 +195,7 @@ func TestTSReplay_AuthenticationFilesWithBrokeredCredentials(t *testing.T) {
 }
 
 // TS 'uses resolved Gateway profile values for brokering without serializing the credential'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses resolved Gateway profile values for brokering without serializing the credential
 func TestTSReplay_GatewayProfileBrokering(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "direct-secret")
 	t.Setenv("AI_GATEWAY_API_KEY", "gateway-secret")
@@ -260,6 +263,7 @@ func TestTSReplay_GatewayProfileBrokering(t *testing.T) {
 }
 
 // TS 'uses the exposed environment variable name for brokered Gateway credentials'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses the exposed environment variable name for brokered Gateway credentials
 func TestTSReplay_GatewayCredentialUsesExposedVariableName(t *testing.T) {
 	t.Setenv("AI_GATEWAY_API_KEY", "gateway-secret")
 	sandbox := replaySandbox(t, "tok")
@@ -312,6 +316,7 @@ func TestTSReplay_GatewayCredentialUsesExposedVariableName(t *testing.T) {
 }
 
 // TS 'persists sandbox credentials and reinstalls the same matchers across process resumes'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > persists sandbox credentials and reinstalls the same matchers across process resumes
 func TestTSReplay_PersistsSandboxCredentialsAcrossResumes(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "direct-secret")
 	sandbox := replaySandbox(t, "tok")
@@ -374,6 +379,7 @@ func TestTSReplay_PersistsSandboxCredentialsAcrossResumes(t *testing.T) {
 }
 
 // TS 'preserves real credential forwarding when additive transformations are unavailable'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves real credential forwarding when additive transformations are unavailable
 func TestTSReplay_RealForwardingWithoutAdditiveTransformations(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "legacy-secret")
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
@@ -405,6 +411,7 @@ func TestTSReplay_RealForwardingWithoutAdditiveTransformations(t *testing.T) {
 }
 
 // TS 'customizes direct and Gateway credentials under their sandbox environment names'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > customizes direct and Gateway credentials under their sandbox environment names
 func TestTSReplay_CustomizesDirectAndGatewayCredentials(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "direct-secret")
 	t.Setenv("AI_GATEWAY_API_KEY", "gateway-secret")
@@ -460,6 +467,7 @@ func TestTSReplay_CustomizesDirectAndGatewayCredentials(t *testing.T) {
 // attach or spawn when credential brokering fails'.
 func TestTSReplay_CredentialFailuresAbortBeforeSpawn(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "direct-secret")
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > aborts before spawning when credential forwarding fails
 	t.Run("forwarding", func(t *testing.T) {
 		sandbox := replaySandbox(t, "tok")
 		boom := errors.New("credential forwarding failed")
@@ -474,6 +482,7 @@ func TestTSReplay_CredentialFailuresAbortBeforeSpawn(t *testing.T) {
 			t.Fatalf("err = %v, spawns = %d", err, len(sandbox.spawnCommands))
 		}
 	})
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > aborts before attach or spawn when credential brokering fails
 	t.Run("brokering", func(t *testing.T) {
 		srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 		t.Cleanup(srv.Close)
@@ -503,6 +512,7 @@ func (f *failingAdder) AddRequestTransformations(context.Context, []harness.Requ
 }
 
 // TS 'validates lifecycle state structurally and rejects incompatible identities at start'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > validates lifecycle state structurally and rejects incompatible identities at start
 func TestTSReplay_LifecycleIdentityMismatchRejected(t *testing.T) {
 	sandbox := replaySandbox(t, "tok")
 	mk := func(args ...string) harness.Harness {
@@ -592,6 +602,7 @@ func promptTexts(start map[string]any) []string {
 }
 
 // TS 'materializes skills in the native directory without adding them to prompt guidance'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > materializes skills in the native directory without adding them to prompt guidance
 func TestTSReplay_SkillsMaterializedNatively(t *testing.T) {
 	srv, starts := finishingServer(t)
 	sandbox := newFakeSandbox(srv)
@@ -645,6 +656,7 @@ func TestTSReplay_SkillsMaterializedNatively(t *testing.T) {
 // TS 'uses native instructions initially and prompt guidance when they change'
 // and 'materializes instructions into the filesystem and never prepends prompt guidance'.
 func TestTSReplay_InstructionMappings(t *testing.T) {
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses native instructions initially and prompt guidance when they change
 	t.Run("session-meta", func(t *testing.T) {
 		srv, starts := finishingServer(t)
 		sandbox := newFakeSandbox(srv)
@@ -673,6 +685,7 @@ func TestTSReplay_InstructionMappings(t *testing.T) {
 			t.Fatalf("second start = %v", second)
 		}
 	})
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > materializes instructions into the filesystem and never prepends prompt guidance
 	t.Run("filesystem", func(t *testing.T) {
 		srv, starts := finishingServer(t)
 		sandbox := newFakeSandbox(srv)
@@ -701,6 +714,7 @@ func TestTSReplay_InstructionMappings(t *testing.T) {
 }
 
 // TS 'replaces changed skills before starting the next turn'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > replaces changed skills before starting the next turn
 func TestTSReplay_ChangedSkillsReplaced(t *testing.T) {
 	srv, _ := finishingServer(t)
 	sandbox := newFakeSandbox(srv)
@@ -729,44 +743,51 @@ func TestTSReplay_ChangedSkillsReplaced(t *testing.T) {
 // TS 'rejects structured output when the ACP profile has no schema mapping' and
 // 'passes structured output configuration to a mapped ACP profile'.
 func TestTSReplay_StructuredOutputMapping(t *testing.T) {
-	srv, starts := finishingServer(t)
-	sandbox := newFakeSandbox(srv)
 	rf := &harness.ResponseFormat{Type: harness.ResponseFormatJSON, Schema: map[string]any{"type": "object", "properties": map[string]any{"answer": map[string]any{"type": "string"}}, "required": []any{"answer"}}}
-	h, _ := CreateACP(testSettings(func(*Settings) {}))
-	sess, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: sandbox, SessionWorkDir: "/w"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sess.DoDestroy(context.Background()) })
-	_, err = sess.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("Answer."), ResponseFormat: rf, Emit: func(harness.StreamPart) {}})
-	var unsupported *harness.CapabilityUnsupportedError
-	if !errors.As(err, &unsupported) || len(starts()) != 0 {
-		t.Fatalf("err = %v, starts = %d", err, len(starts()))
-	}
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > rejects structured output when the ACP profile has no schema mapping
+	t.Run("rejects structured output when the ACP profile has no schema mapping", func(t *testing.T) {
+		srv, starts := finishingServer(t)
+		sandbox := newFakeSandbox(srv)
+		h, _ := CreateACP(testSettings(func(*Settings) {}))
+		sess, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: sandbox, SessionWorkDir: "/w"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sess.DoDestroy(context.Background()) })
+		_, err = sess.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("Answer."), ResponseFormat: rf, Emit: func(harness.StreamPart) {}})
+		var unsupported *harness.CapabilityUnsupportedError
+		if !errors.As(err, &unsupported) || len(starts()) != 0 {
+			t.Fatalf("err = %v, starts = %d", err, len(starts()))
+		}
 
-	srv2, starts2 := finishingServer(t)
-	h2, _ := CreateACP(testSettings(func(s *Settings) {
-		s.OutputSchemaMapping = &OutputSchemaMapping{Path: []string{"outputSchema"}}
-	}))
-	sess2, err := h2.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: newFakeSandbox(srv2), SessionWorkDir: "/w"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sess2.DoDestroy(context.Background()) })
-	runTurn(t, sess2, harness.PromptTurnOptions{Prompt: harness.TextPrompt("Answer."), ResponseFormat: rf})
-	start := starts2()[0]
-	if !reflect.DeepEqual(start["outputSchemaMapping"], map[string]any{"type": "session-prompt-meta", "path": []any{"outputSchema"}}) {
-		t.Fatalf("outputSchemaMapping = %v", start["outputSchemaMapping"])
-	}
-	if rfm, _ := start["responseFormat"].(map[string]any); rfm["type"] != "json" {
-		t.Fatalf("responseFormat = %v", start["responseFormat"])
-	}
+	})
+	// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > passes structured output configuration to a mapped ACP profile
+	t.Run("passes structured output configuration to a mapped ACP profile", func(t *testing.T) {
+		srv2, starts2 := finishingServer(t)
+		h2, _ := CreateACP(testSettings(func(s *Settings) {
+			s.OutputSchemaMapping = &OutputSchemaMapping{Path: []string{"outputSchema"}}
+		}))
+		sess2, err := h2.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: newFakeSandbox(srv2), SessionWorkDir: "/w"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sess2.DoDestroy(context.Background()) })
+		runTurn(t, sess2, harness.PromptTurnOptions{Prompt: harness.TextPrompt("Answer."), ResponseFormat: rf})
+		start := starts2()[0]
+		if !reflect.DeepEqual(start["outputSchemaMapping"], map[string]any{"type": "session-prompt-meta", "path": []any{"outputSchema"}}) {
+			t.Fatalf("outputSchemaMapping = %v", start["outputSchemaMapping"])
+		}
+		if rfm, _ := start["responseFormat"].(map[string]any); rfm["type"] != "json" {
+			t.Fatalf("responseFormat = %v", start["responseFormat"])
+		}
+	})
 }
 
 // TS 'detaches between turns and attaches without spawning or reapplying
 // guidance and skills' and the cold-restore equivalent: the guidance
 // bookkeeping (initialGuidanceApplied, instructions fingerprint) survives
 // every resume path, so unchanged instructions are not prepended again.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > detaches between turns and attaches without spawning or reapplying guidance and skills
 func TestTSReplay_ResumeDoesNotReapplyGuidance(t *testing.T) {
 	const instructions = "Remember user-provided facts."
 	for _, path := range []string{"attach", "cold-restore"} {
@@ -836,6 +857,7 @@ func TestTSReplay_ResumeDoesNotReapplyGuidance(t *testing.T) {
 }
 
 // TS 'preserves capability errors reported by the sandbox bridge'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves capability errors reported by the sandbox bridge
 func TestTSReplay_PreservesBridgeCapabilityErrors(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey, OnStart: func(turn *bridgetest.Turn, _ map[string]any) {
 		turn.Emit(map[string]any{"type": "error", "error": map[string]any{"name": "AI_HarnessBridgeCapabilityUnsupportedError", "message": "The catalog was not refreshed."}})
@@ -875,13 +897,21 @@ func TestTSReplay_PreservesBridgeCapabilityErrors(t *testing.T) {
 func TestTSReplay_ProviderAuthentication(t *testing.T) {
 	gatewayProfile := &ProviderAuthentication{GatewayEnv: map[string]any{"PROVIDER_API_KEY": map[string]any{"$source": "gateway-api-key"}}}
 	cases := []struct {
-		name  string
-		env   map[string]string
-		mut   func(*Settings)
-		check func(t *testing.T, spawn map[string]string, profile map[string]any, state string)
+		name string
+		env  map[string]string
+		// late: the environment is set after CreateACP and before DoStart (TS
+		// stubs it between createACP and doStart for the session-start case).
+		late bool
+		// lifecycle: the TS case also asserts the whole lifecycle state (not
+		// only its data) holds no secret, an agentIdentity string and a
+		// 64-hex authentication-profile digest.
+		lifecycle bool
+		mut       func(*Settings)
+		check     func(t *testing.T, spawn map[string]string, profile map[string]any, state string)
 	}{
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > resolves downstream Gateway credentials separately from bridge auth
 		{"gateway credentials separate from bridge auth",
-			map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example/custom"},
+			map[string]string{"AI_GATEWAY_API_KEY": "gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example/custom"}, false, false,
 			func(s *Settings) {
 				s.Auth = harness.Authentication{Mode: harness.AuthModeAIGateway}
 				s.ClientApp = ClientApp{Name: "custom-client", Version: "1.2.3"}
@@ -890,12 +920,13 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			},
 			func(t *testing.T, env map[string]string, _ map[string]any, _ string) {
 				if env["AI_SDK_ACP_GATEWAY_API_KEY"] != "gateway-key" || env["AI_SDK_ACP_GATEWAY_BASE_URL"] != "https://gateway.example/custom" ||
-					env["AI_SDK_ACP_CLIENT_APP_NAME"] != "custom-client" || env["AI_SDK_ACP_CLIENT_APP_VERSION"] != "1.2.3" || env["BRIDGE_CHANNEL_TOKEN"] == "gateway-key" || env["CODEX_API_KEY"] != "" {
+					env["AI_SDK_ACP_CLIENT_APP_NAME"] != "custom-client" || env["AI_SDK_ACP_CLIENT_APP_VERSION"] != "1.2.3" || env["BRIDGE_AUTH_PUBLIC_KEY"] == "gateway-key" || env["CODEX_API_KEY"] != "" {
 					t.Fatalf("env = %v", env)
 				}
 			}},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > excludes resolved credentials from bootstrap and lifecycle state
 		{"credentials excluded from lifecycle state (gateway)",
-			map[string]string{"PROVIDER_API_KEY": "direct-secret", "AI_GATEWAY_API_KEY": "gateway-secret", "AI_GATEWAY_BASE_URL": "https://gateway.example"},
+			map[string]string{"PROVIDER_API_KEY": "direct-secret", "AI_GATEWAY_API_KEY": "gateway-secret", "AI_GATEWAY_BASE_URL": "https://gateway.example"}, false, true,
 			func(s *Settings) {
 				s.Auth = harness.Authentication{Mode: harness.AuthModeAIGateway}
 				s.ForwardEnv = []string{"PROVIDER_API_KEY"}
@@ -913,8 +944,9 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 					t.Fatalf("profile = %v", profile)
 				}
 			}},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > excludes direct provider credentials from its authentication profile
 		{"direct credentials excluded from the profile",
-			map[string]string{"PROVIDER_API_KEY": "direct-profile-secret", "AI_GATEWAY_API_KEY": "unused-gateway-secret"},
+			map[string]string{"PROVIDER_API_KEY": "direct-profile-secret", "AI_GATEWAY_API_KEY": "unused-gateway-secret"}, false, true,
 			func(s *Settings) {
 				s.Auth = harness.Authentication{Mode: harness.AuthModeDirect}
 				s.ForwardEnv = []string{"PROVIDER_API_KEY"}
@@ -931,8 +963,9 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 					t.Fatalf("profile = %v", profile)
 				}
 			}},
+		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > resolves automatic provider authentication from the session-start environment
 		{"automatic mode resolves from the session-start environment",
-			map[string]string{"AI_GATEWAY_API_KEY": "late-gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example/late"},
+			map[string]string{"AI_GATEWAY_API_KEY": "late-gateway-key", "AI_GATEWAY_BASE_URL": "https://gateway.example/late"}, true, false,
 			func(s *Settings) {
 				s.ForwardEnv = nil
 				s.ProviderAuthentication = gatewayProfile
@@ -940,6 +973,14 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			func(t *testing.T, env map[string]string, profile map[string]any, _ string) {
 				if env["AI_SDK_ACP_GATEWAY_API_KEY"] != "late-gateway-key" || env["AI_SDK_ACP_GATEWAY_BASE_URL"] != "https://gateway.example/late" {
 					t.Fatalf("env = %v", env)
+				}
+				var cfg struct {
+					ProviderAuthentication struct {
+						Type string `json:"type"`
+					} `json:"providerAuthentication"`
+				}
+				if err := json.Unmarshal([]byte(env[BridgeConfigurationEnv]), &cfg); err != nil || cfg.ProviderAuthentication.Type != "ai-gateway" {
+					t.Fatalf("bridge configuration providerAuthentication = %+v, %v", cfg, err)
 				}
 				if profile["providerKind"] != "ai-gateway" || profile["providerMode"] != "auto" || profile["gatewayCredentialSource"] != "AI_GATEWAY_API_KEY" {
 					t.Fatalf("profile = %v", profile)
@@ -951,8 +992,13 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			for _, k := range []string{"AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "AI_GATEWAY_BASE_URL", "PROVIDER_API_KEY"} {
 				t.Setenv(k, "")
 			}
-			for k, v := range tc.env {
-				t.Setenv(k, v)
+			setEnv := func() {
+				for k, v := range tc.env {
+					t.Setenv(k, v)
+				}
+			}
+			if !tc.late {
+				setEnv()
 			}
 			sandbox := replaySandbox(t, "tok")
 			h, err := CreateACP(testSettings(func(s *Settings) {
@@ -961,6 +1007,9 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			}))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if tc.late {
+				setEnv()
 			}
 			sess, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "session-1", SandboxSession: sandbox, SessionWorkDir: "/w"})
 			if err != nil {
@@ -974,11 +1023,39 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			_ = json.Unmarshal(state.Data, &data)
 			profile, _ := data["authenticationProfile"].(map[string]any)
 			tc.check(t, sandbox.spawnEnvs[0], profile, string(state.Data))
+			if tc.lifecycle {
+				whole, _ := json.Marshal(state)
+				for _, banned := range []string{"direct-secret", "gateway-secret", "direct-profile-secret", "unused-gateway-secret"} {
+					if strings.Contains(string(whole), banned) {
+						t.Fatalf("lifecycle state contains %q: %s", banned, whole)
+					}
+				}
+				if id, _ := data["agentIdentity"].(string); id == "" {
+					t.Fatalf("agentIdentity missing: %s", state.Data)
+				}
+				if d, _ := profile["digest"].(string); !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(d) {
+					t.Fatalf("profile digest = %v", profile["digest"])
+				}
+			}
+			if tc.name == "credentials excluded from lifecycle state (gateway)" {
+				// TS also asserts the immutable bootstrap carries none of the resolved credentials.
+				bootstrap, err := h.(harness.BootstrapProvider).GetBootstrap(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				b, _ := json.Marshal(bootstrap)
+				for _, banned := range []string{"direct-secret", "gateway-secret", "AI_GATEWAY_API_KEY"} {
+					if strings.Contains(string(b), banned) {
+						t.Fatalf("bootstrap contains %q", banned)
+					}
+				}
+			}
 		})
 	}
 }
 
 // TS 'translates ACP question requests and client results'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > translates ACP question requests and client results
 func TestTSReplay_TranslatesQuestionRequestsAndClientResults(t *testing.T) {
 	var gotNative any
 	var toNativeArgs []any

@@ -21,7 +21,6 @@ func finishFrame() map[string]any {
 	}
 }
 
-// TS: `debug` from the observability config rides on every `start`.
 func TestDoPromptTurn_StartCarriesDebugConfig(t *testing.T) {
 	captured := make(chan map[string]any, 1)
 	srv := newServer(t, "tok", func(turn *bridgetest.Turn, start map[string]any) {
@@ -55,7 +54,6 @@ func TestDoPromptTurn_StartCarriesDebugConfig(t *testing.T) {
 	}
 }
 
-// TS: an abort asks the bridge to stop and the turn settles with the abort
 // error once the bridge reports `finish`; the terminal event is still
 // forwarded and the session can start the next prompt.
 func TestDoPromptTurn_AbortSettlesOnBridgeFinish(t *testing.T) {
@@ -121,7 +119,6 @@ func TestDoPromptTurn_AbortSettlesOnBridgeFinish(t *testing.T) {
 	testwait.Recv(t, next.Done())
 }
 
-// TS: a pre-aborted signal rejects before any `start` is sent.
 func TestDoPromptTurn_PreAbortedRejects(t *testing.T) {
 	srv := newServer(t, "tok", func(*bridgetest.Turn, map[string]any) { t.Error("start must not be sent") })
 	sandbox := newFakeSandbox(srv)
