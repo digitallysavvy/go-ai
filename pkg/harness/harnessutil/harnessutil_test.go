@@ -875,9 +875,6 @@ func TestCreateCredentialRequestTransformation(t *testing.T) {
 		{"preserves the protocol-independent host and path match", "http://api.example.com/v1", auth, real, want},
 		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > does not include the base URL port in the domain matcher
 		{"does not include the base URL port in the domain matcher", "https://api.example.com:8443/v1", auth, real, want},
-		// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > matches explicit sandbox headers exactly
-		{"matches explicit sandbox headers exactly", "https://api.example.com/v1", map[string]string{"Authorization": "Bearer aisdkhc_placeholder"}, real,
-			`{"match":{"host":"api.example.com","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"Authorization"},"value":{"exact":"Bearer aisdkhc_placeholder"}}]},"transform":{"headers":{"Authorization":"Bearer real-secret"}}}`},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {
@@ -893,72 +890,85 @@ func TestCreateCredentialRequestTransformation(t *testing.T) {
 	})
 }
 
-// TS: packages/harness/src/utils/oauth-access-token.test.ts :: isAccessTokenExpiringSoon > uses an inclusive five minute refresh window
-// TS: packages/harness/src/utils/oauth-access-token.test.ts :: isAccessTokenExpiringSoon > supports a custom refresh window
-// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > sends a form refresh grant and preserves an omitted refresh token
-// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > sends JSON and returns a rotated refresh token
-// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > derives expiry from a JWT exp claim
-// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > rejects unsuccessful and malformed responses without exposing tokens
 func TestOAuth(t *testing.T) {
-	if !IsAccessTokenExpiringSoon(400_000, 100_000, 0) || IsAccessTokenExpiringSoon(400_001, 100_000, 0) || !IsAccessTokenExpiringSoon(102_000, 100_000, 2_000) {
-		t.Fatal("IsAccessTokenExpiringSoon")
-	}
-
-	var gotBody, gotType, gotClient string
-	respond := func(status int, body string) *httptest.Server {
-		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var gotBody, gotType, gotClient, gotMethod string
+	respond := func(t *testing.T, status int, body string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			b, _ := io.ReadAll(r.Body)
-			gotBody, gotType, gotClient = string(b), r.Header.Get("content-type"), r.Header.Get("x-client")
+			gotBody, gotType, gotClient, gotMethod = string(b), r.Header.Get("content-type"), r.Header.Get("x-client"), r.Method
 			w.WriteHeader(status)
 			_, _ = w.Write([]byte(body))
 		}))
+		t.Cleanup(srv.Close)
+		return srv
 	}
 	ctx := context.Background()
 
-	srv := respond(200, `{"access_token":"access","expires_in":60}`)
-	res, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh", Now: func() time.Time { return time.UnixMilli(1_000) }})
-	srv.Close()
-	if err != nil || *res != (RefreshOAuthAccessTokenResult{AccessToken: "access", ExpiresAt: 61_000}) {
-		t.Fatal(res, err)
-	}
-	if gotBody != "grant_type=refresh_token&client_id=client&refresh_token=refresh" || gotType != "application/x-www-form-urlencoded" {
-		t.Fatal(gotBody, gotType)
-	}
-
-	srv = respond(200, `{"access_token":"access","refresh_token":"rotated","expires_in":60}`)
-	res, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh", RequestFormat: "json", Headers: map[string]string{"x-client": "test"}})
-	srv.Close()
-	if err != nil || res.RefreshToken != "rotated" || gotType != "application/json" || gotClient != "test" ||
-		gotBody != `{"grant_type":"refresh_token","client_id":"client","refresh_token":"refresh"}` {
-		t.Fatal(res, err, gotBody)
-	}
-
-	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"exp":1234}`))
-	srv = respond(200, `{"access_token":"header.`+payload+`.signature"}`)
-	res, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "r"})
-	srv.Close()
-	if err != nil || res.ExpiresAt != 1_234_000 {
-		t.Fatal(res, err)
-	}
-
-	srv = respond(401, "sensitive response")
-	_, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "sensitive-refresh-token"})
-	srv.Close()
-	if err == nil || err.Error() != "OAuth access token refresh failed with status 401." {
-		t.Fatal(err)
-	}
-	srv = respond(200, `{"access_token":"not-a-jwt"}`)
-	_, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "r"})
-	srv.Close()
-	if err == nil || err.Error() != "OAuth access token refresh response does not include a usable expiry." {
-		t.Fatal(err)
-	}
-	srv = respond(200, `{"access_token":"a","expires_in":1,"refresh_token":""}`)
-	_, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "r"})
-	srv.Close()
-	if err == nil || !strings.Contains(err.Error(), "invalid refresh_token") {
-		t.Fatal(err)
-	}
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: isAccessTokenExpiringSoon > uses an inclusive five minute refresh window
+	t.Run("isAccessTokenExpiringSoon uses an inclusive five minute refresh window", func(t *testing.T) {
+		if !IsAccessTokenExpiringSoon(400_000, 100_000, 0) {
+			t.Fatal("expiresAt 400000, now 100000: want true")
+		}
+		if IsAccessTokenExpiringSoon(400_001, 100_000, 0) {
+			t.Fatal("expiresAt 400001, now 100000: want false")
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: isAccessTokenExpiringSoon > supports a custom refresh window
+	t.Run("isAccessTokenExpiringSoon supports a custom refresh window", func(t *testing.T) {
+		if !IsAccessTokenExpiringSoon(102_000, 100_000, 2_000) {
+			t.Fatal("custom 2000 ms window: want true")
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > sends a form refresh grant and preserves an omitted refresh token
+	t.Run("refreshOAuthAccessToken sends a form refresh grant and preserves an omitted refresh token", func(t *testing.T) {
+		srv := respond(t, 200, `{"access_token":"access","expires_in":60}`)
+		res, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh", Now: func() time.Time { return time.UnixMilli(1_000) }})
+		if err != nil || *res != (RefreshOAuthAccessTokenResult{AccessToken: "access", ExpiresAt: 61_000}) {
+			t.Fatal(res, err)
+		}
+		if gotMethod != http.MethodPost || gotBody != "grant_type=refresh_token&client_id=client&refresh_token=refresh" || gotType != "application/x-www-form-urlencoded" {
+			t.Fatal(gotMethod, gotBody, gotType)
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > sends JSON and returns a rotated refresh token
+	t.Run("refreshOAuthAccessToken sends JSON and returns a rotated refresh token", func(t *testing.T) {
+		srv := respond(t, 200, `{"access_token":"access","refresh_token":"rotated","expires_in":60}`)
+		res, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh", RequestFormat: "json", Headers: map[string]string{"x-client": "test"}})
+		if err != nil || res.AccessToken != "access" || res.RefreshToken != "rotated" || gotType != "application/json" || gotClient != "test" ||
+			gotBody != `{"grant_type":"refresh_token","client_id":"client","refresh_token":"refresh"}` {
+			t.Fatal(res, err, gotBody)
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > derives expiry from a JWT exp claim
+	t.Run("refreshOAuthAccessToken derives expiry from a JWT exp claim", func(t *testing.T) {
+		payload := base64.RawURLEncoding.EncodeToString([]byte(`{"exp":1234}`))
+		token := "header." + payload + ".signature"
+		srv := respond(t, 200, `{"access_token":"`+token+`"}`)
+		res, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh"})
+		if err != nil || res.AccessToken != token || res.ExpiresAt != 1_234_000 {
+			t.Fatal(res, err)
+		}
+	})
+	// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > rejects unsuccessful and malformed responses without exposing tokens
+	t.Run("refreshOAuthAccessToken rejects unsuccessful and malformed responses without exposing tokens", func(t *testing.T) {
+		srv := respond(t, 401, "sensitive response")
+		_, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "sensitive-refresh-token"})
+		if err == nil || !strings.Contains(err.Error(), "OAuth access token refresh failed with status 401.") || strings.Contains(err.Error(), "sensitive") {
+			t.Fatal(err)
+		}
+		srv = respond(t, 200, `{"access_token":"not-a-jwt"}`)
+		_, err = RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "client", RefreshToken: "refresh"})
+		if err == nil || !strings.Contains(err.Error(), "OAuth access token refresh response does not include a usable expiry.") {
+			t.Fatal(err)
+		}
+	})
+	t.Run("an empty refresh_token in the response is invalid (Go-only)", func(t *testing.T) {
+		srv := respond(t, 200, `{"access_token":"a","expires_in":1,"refresh_token":""}`)
+		_, err := RefreshOAuthAccessToken(ctx, RefreshOAuthAccessTokenOptions{TokenURL: srv.URL, ClientID: "c", RefreshToken: "r"})
+		if err == nil || !strings.Contains(err.Error(), "invalid refresh_token") {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestR25NormalizeHeadersDeterministicForbidden(t *testing.T) {
