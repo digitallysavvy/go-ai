@@ -555,3 +555,93 @@ func TestCoverage2AnthropicProviderToolResultUnencodableValue(t *testing.T) {
 	}
 	coverage2RunAnthropic(t, cases)
 }
+
+// A programmatic caller whose source code execution call is still in the
+// history, and a direct caller, are replayed unchanged (TS 8373a22603
+// only drops callers whose source is missing).
+func TestCoverage2AnthropicKeepsCallersWithSource(t *testing.T) {
+	coverage2RunAnthropic(t, []coverage2AnthropicCase{{
+		name: "callers with a source or direct before the last user message",
+		messages: []types.Message{
+			userText("go"),
+			coverage2Assistant(
+				types.ToolCallContent{ToolCallID: "ce-1", ToolName: "code_execution", ProviderExecuted: true, Arguments: map[string]interface{}{"code": "await lookup()"},
+					ProviderOptions: anthropicOpt("caller", map[string]interface{}{"type": "direct"})},
+				types.ToolCallContent{ToolCallID: "lookup-1", ToolName: "lookup", Arguments: map[string]interface{}{"q": "x"},
+					ProviderOptions: anthropicOpt("caller", map[string]interface{}{"type": "code_execution_20260120", "toolId": "ce-1"})},
+				types.ToolCallContent{ToolCallID: "lookup-2", ToolName: "lookup", Arguments: map[string]interface{}{"q": "y"},
+					ProviderOptions: anthropicOpt("caller", map[string]interface{}{"type": "direct"})},
+			),
+			coverage2Tool(
+				types.ToolResultContent{ToolCallID: "lookup-1", ToolName: "lookup", Output: &types.ToolResultOutput{Type: types.ToolResultOutputText, Value: "a"}},
+				types.ToolResultContent{ToolCallID: "lookup-2", ToolName: "lookup", Output: &types.ToolResultOutput{Type: types.ToolResultOutputText, Value: "b"}},
+			),
+			userText("next"),
+		},
+		wantMessages: `[
+			{"role":"user","content":[{"type":"text","text":"go"}]},
+			{"role":"assistant","content":[
+				{"type":"server_tool_use","id":"ce-1","name":"code_execution","input":{"code":"await lookup()"},"caller":{"type":"direct"}},
+				{"type":"tool_use","id":"lookup-1","name":"lookup","input":{"q":"x"},"caller":{"type":"code_execution_20260120","tool_id":"ce-1"}},
+				{"type":"tool_use","id":"lookup-2","name":"lookup","input":{"q":"y"},"caller":{"type":"direct"}}]},
+			{"role":"user","content":[
+				{"type":"tool_result","tool_use_id":"lookup-1","content":"a"},
+				{"type":"tool_result","tool_use_id":"lookup-2","content":"b"},
+				{"type":"text","text":"next"}]}]`,
+	}})
+}
+
+// TS getAnthropicCaller: a programmatic caller needs a truthy toolId and an
+// unknown caller type sends nothing.
+func TestCoverage2AnthropicCallerNeedsToolIDOrDirect(t *testing.T) {
+	call := func(id string, caller map[string]interface{}) types.ContentPart {
+		return types.ToolCallContent{ToolCallID: id, ToolName: "lookup", Arguments: map[string]interface{}{},
+			ProviderOptions: anthropicOpt("caller", caller)}
+	}
+	coverage2RunAnthropic(t, []coverage2AnthropicCase{{
+		name: "callers that send nothing",
+		messages: []types.Message{
+			userText("go"),
+			coverage2Assistant(
+				call("no-id", map[string]interface{}{"type": "code_execution_20250825"}),
+				call("empty-id", map[string]interface{}{"type": "code_execution_20260120", "toolId": ""}),
+				call("unknown", map[string]interface{}{"type": "something_else", "toolId": "x"}),
+			),
+		},
+		wantMessages: `[
+			{"role":"user","content":[{"type":"text","text":"go"}]},
+			{"role":"assistant","content":[
+				{"type":"tool_use","id":"no-id","name":"lookup","input":{}},
+				{"type":"tool_use","id":"empty-id","name":"lookup","input":{}},
+				{"type":"tool_use","id":"unknown","name":"lookup","input":{}}]}]`,
+	}})
+}
+
+func TestCoverage2AnthropicAssistantIgnoresUnknownParts(t *testing.T) {
+	cc := anthropicOpt("cacheControl", ephemeral)
+	coverage2RunAnthropic(t, []coverage2AnthropicCase{{
+		name: "approval request part is not sent and uses no breakpoint",
+		messages: []types.Message{
+			userText("go"),
+			coverage2Assistant(
+				types.ToolApprovalRequestContent{ApprovalID: "a1", ToolCallID: "c1"},
+				types.TextContent{Text: "answer", ProviderOptions: cc},
+			),
+		},
+		wantMessages: `[{"role":"user","content":[{"type":"text","text":"go"}]},
+			{"role":"assistant","content":[{"type":"text","text":"answer","cache_control":{"type":"ephemeral"}}]}]`,
+	}})
+}
+
+func TestCoverage2AnthropicTextOutputOfAnyValue(t *testing.T) {
+	coverage2RunAnthropic(t, []coverage2AnthropicCase{{
+		name: "text and error-text outputs holding other values are sent as JSON",
+		messages: []types.Message{coverage2Tool(
+			types.ToolResultContent{ToolCallID: "a", ToolName: "t", Output: &types.ToolResultOutput{Type: types.ToolResultOutputText, Value: 42}},
+			types.ToolResultContent{ToolCallID: "b", ToolName: "t", Output: &types.ToolResultOutput{Type: types.ToolResultOutputErrorText, Value: map[string]interface{}{"why": "x"}}},
+		)},
+		wantMessages: `[{"role":"user","content":[
+			{"type":"tool_result","tool_use_id":"a","content":"42"},
+			{"type":"tool_result","tool_use_id":"b","content":"{\"why\":\"x\"}","is_error":true}]}]`,
+	}})
+}
