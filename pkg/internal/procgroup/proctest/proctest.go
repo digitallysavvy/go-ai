@@ -6,11 +6,16 @@
 //
 // Every script writes the pid of its leader (`$$`) to leader.pid and the pid
 // of the grandchild to gc.pid inside the directory it is given. Cleanup (call
-// it before the script runs) kills what is still alive when the test ends, on
-// every path including a failure.
+// it before the script runs) ends what is still alive when the test ends, on
+// every path including a failure, WITHOUT a signal: every long-lived process
+// of a shape waits for dir/release and exits by itself once Cleanup creates
+// it. The kit never signals a pid it read back: the processes of a shape are
+// grandchildren of the test (or the children of the code under test), and a
+// pid read from a file may belong to another process by the time it is used.
 package proctest
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +25,30 @@ import (
 	"testing"
 	"time"
 )
+
+// releaseFile is created by Cleanup; every waiter of a shape exits when it
+// sees it.
+const releaseFile = "release"
+
+// waiterPerl holds the process (and what it inherited: the pipes, the
+// process group) until the release file exists, at most five minutes. One
+// process, no children: the stand-in for `sleep 300` that Cleanup can end
+// without a signal.
+const waiterPerl = `my $r = shift; my $end = time + 300; select(undef, undef, undef, 0.02) until -e $r || time >= $end;`
+
+// waiter is the shell command of a waiter bound to dir.
+func waiter(dir string) string {
+	return "perl -e " + q(waiterPerl) + " " + q(filepath.Join(dir, releaseFile))
+}
+
+// SetsidDaemon is a shell command that forks a daemon which leaves the
+// process group and the session (setsid), writes its pid to dir/gc.pid,
+// keeps stdin, stdout and stderr open, and waits for the release of Cleanup
+// (at most five minutes). The command itself returns at once.
+func SetsidDaemon(dir string) string {
+	return "perl -MPOSIX -e " + q(`exit 0 if fork; POSIX::setsid(); open F, ">$ARGV[0]"; print F $$; close F; my $end = time + 300; select(undef, undef, undef, 0.02) until -e $ARGV[1] || time >= $end;`) +
+		" " + q(filepath.Join(dir, "gc.pid")) + " " + q(filepath.Join(dir, releaseFile))
+}
 
 // Shape is one child shape.
 type Shape struct {
@@ -48,22 +77,22 @@ func Shapes() []Shape {
 	gc := func(dir string) string { return q(filepath.Join(dir, "gc.pid")) }
 	return []Shape{
 		{Name: "plain", HoldsPipes: true, Script: func(dir string) string {
-			return pids(dir) + "sleep 300 & echo $! > " + gc(dir) + "; wait"
+			return pids(dir) + waiter(dir) + " & echo $! > " + gc(dir) + "; wait"
 		}},
 		{Name: "ignores-sigterm", HoldsPipes: true, Script: func(dir string) string {
-			return pids(dir) + "trap '' TERM HUP INT; (trap '' TERM HUP INT; exec sleep 300) & echo $! > " + gc(dir) + "; wait"
+			return pids(dir) + "trap '' TERM HUP INT; (trap '' TERM HUP INT; exec " + waiter(dir) + ") & echo $! > " + gc(dir) + "; wait"
 		}},
 		{Name: "fifo", Script: func(dir string) string {
 			fifo := q(filepath.Join(dir, "fifo"))
 			return pids(dir) + "mkfifo " + fifo + "; (exec 3>" + fifo + ") & echo $! > " + gc(dir) + "; wait"
 		}},
 		{Name: "holds-stdout", LeaderExits: true, HoldsPipes: true, Script: func(dir string) string {
-			return pids(dir) + "sleep 300 & echo $! > " + gc(dir)
+			return pids(dir) + waiter(dir) + " & echo $! > " + gc(dir)
 		}},
 		{Name: "setsid-daemon", Escapes: true, HoldsPipes: true, Script: func(dir string) string {
 			// perl forks; the child leaves the group and the session, writes
 			// its pid and holds stdout / stderr open. The leader stays alive.
-			return pids(dir) + "perl -MPOSIX -e 'exit 0 if fork; POSIX::setsid(); open F, \">$ARGV[0]\"; print F $$; close F; exec \"sleep\", \"300\"' " + gc(dir) + "; sleep 300 & wait"
+			return pids(dir) + SetsidDaemon(dir) + "; " + waiter(dir) + " & wait"
 		}},
 	}
 }
@@ -94,21 +123,59 @@ func ReadPID(dir, name string) int {
 	}
 }
 
-// Cleanup registers the end-of-test kill: the grandchild (always), and the
-// group of the leader only while the grandchild is still alive (a live member
-// keeps the group id from being reused). Call it before the script starts.
+// releaseWait bounds how long Cleanup waits for the released processes.
+const releaseWait = 10 * time.Second
+
+// Cleanup registers the end-of-test release of a shape: it creates
+// dir/release (every waiter of the shape exits by itself), opens the read end
+// of dir/fifo when there is one (the writer of the fifo shape, blocked in its
+// open, completes it and exits) and waits until the grandchild and the leader
+// are gone. It sends no signal: the pids in the files are not children of the
+// test, and a pid read back may name another process by then. A process that
+// is still running after the wait fails the test with its pid (it is left
+// running). Call it before the script starts.
 func Cleanup(t testing.TB, dir string) {
 	t.Helper()
 	t.Cleanup(func() {
-		gc := ReadPIDNow(dir, "gc.pid")
-		leader := ReadPIDNow(dir, "leader.pid")
-		if gc > 0 && Alive(gc) {
-			if leader > 0 {
-				_ = syscall.Kill(-leader, syscall.SIGKILL)
-			}
-			_ = syscall.Kill(gc, syscall.SIGKILL)
+		if left := release(dir, releaseWait); len(left) > 0 {
+			t.Errorf("proctest: still running %v after the release (not signalled: a pid read from a file may name another process)", strings.Join(left, ", "))
 		}
 	})
+}
+
+// release is the body of Cleanup: it returns the processes of the shape in
+// dir that are still running after within.
+func release(dir string, within time.Duration) []string {
+	_ = os.WriteFile(filepath.Join(dir, releaseFile), nil, 0o600)
+	if f, err := os.OpenFile(filepath.Join(dir, "fifo"), os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
+		defer func() { _ = f.Close() }() // held until the writer is gone
+	}
+	deadline := time.Now().Add(within)
+	for {
+		var left []string
+		for _, name := range []string{"gc.pid", "leader.pid"} {
+			if pid := ReadPIDNow(dir, name); pid > 0 && runningIn(pid, dir) {
+				left = append(left, fmt.Sprintf("%s=%d", name, pid))
+			}
+		}
+		if len(left) == 0 || time.Now().After(deadline) {
+			return left
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// runningIn reports whether pid is a live process (not a zombie) whose
+// command line names dir: every process of a shape has dir in its arguments
+// (the shell script, a waiter's release file, the daemon's pid file), so a
+// reused pid is not taken for it. It only reads the process table.
+func runningIn(pid int, dir string) bool {
+	out, err := exec.Command("ps", "-ww", "-o", "stat=,command=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return false
+	}
+	line := strings.TrimSpace(string(out))
+	return line != "" && !strings.HasPrefix(line, "Z") && strings.Contains(line, dir)
 }
 
 // ReadPIDNow reads a pid file once.
@@ -137,7 +204,7 @@ func WaitGone(pid int) bool {
 // Expect checks the outcome of a stop after the stopping call returned:
 // every process of the group is gone (the leader and the grandchild), except
 // for a shape that escapes the group, where the grandchild must still be
-// alive (and is killed by Cleanup). It first waits for the script to have
+// alive (and is released by Cleanup). It first waits for the script to have
 // recorded its pids.
 func (s Shape) Expect(t testing.TB, dir string) {
 	t.Helper()

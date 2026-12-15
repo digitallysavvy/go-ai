@@ -103,7 +103,7 @@ func TestConfEDaemonHoldsAllThreePipes(t *testing.T) {
 		t.Run(site, func(t *testing.T) {
 			dir := t.TempDir()
 			proctest.Cleanup(t, dir)
-			script := "perl -MPOSIX -e 'exit 0 if fork; POSIX::setsid(); open F, \">$ARGV[0]\"; print F $$; close F; exec \"sleep\", \"300\"' " + dir + "/gc.pid; echo $$ > " + dir + "/leader.pid"
+			script := proctest.SetsidDaemon(dir) + "; echo $$ > " + dir + "/leader.pid"
 			done := make(chan error, 1)
 			go func() {
 				if site == "RunCapped" {

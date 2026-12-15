@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -90,18 +91,18 @@ func EnterPTY(t *testing.T) bool {
 	var out bytes.Buffer
 	copied := make(chan struct{})
 	go func() { _, _ = io.Copy(&out, master); close(copied) }()
-	waited := make(chan error, 1)
-	go func() { waited <- cmd.Wait() }()
-	select {
-	case err = <-waited:
-	case <-time.After(10 * time.Minute):
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // failure net: the child leads a session and a group
-		<-waited
+	pid := cmd.Process.Pid
+	poll := time.NewTicker(50 * time.Millisecond)
+	defer poll.Stop()
+	failureNet := time.NewTimer(10 * time.Minute)
+	defer failureNet.Stop()
+	timedOut, err := superviseUnreaped(unreapedChild{
+		exited:    func() bool { return exitedUnreaped(pid) },
+		killGroup: func() { killUnreapedGroup(pid) },
+		reap:      cmd.Wait,
+	}, poll.C, copied, failureNet.C, 2*time.Second)
+	if timedOut {
 		t.Fatalf("the pty child did not end in 10 minutes; output:\n%s", out.String())
-	}
-	select {
-	case <-copied:
-	case <-time.After(2 * time.Second): // a survivor of the child holds the slave
 	}
 	if err != nil {
 		t.Fatalf("the pty child failed: %v\n%s", err, strings.TrimSpace(out.String()))
@@ -120,6 +121,66 @@ func EnterPTY(t *testing.T) bool {
 }
 
 const innerMarker = "goai-pty-inner: controlling terminal present, running the cells"
+
+// unreapedChild is what superviseUnreaped needs of a direct child that only
+// it reaps; a test fakes it.
+type unreapedChild struct {
+	// exited reports that the child has exited. It is still a zombie: only
+	// reap reaps it.
+	exited func() bool
+	// killGroup signals the child's process group (the child leads it). It is
+	// only called before reap.
+	killGroup func()
+	// reap is the one Wait of the child.
+	reap func() error
+}
+
+// superviseUnreaped waits until the child exits or the failure net fires,
+// then reaps it, from this goroutine only. Nothing else waits for the child,
+// so until reap is called the child is at worst a zombie: its pid, and so the
+// id of the group it leads, stays reserved and cannot name another process.
+// killGroup is therefore only ever called strictly before reap (never after,
+// never concurrently with it). After a normal exit it gives the copy of the
+// pty output up to grace to finish (a survivor of the child may hold the
+// slave). It returns whether the net fired, and the error of reap.
+func superviseUnreaped(c unreapedChild, poll <-chan time.Time, copied <-chan struct{}, failureNet <-chan time.Time, grace time.Duration) (timedOut bool, err error) {
+	copyDone := false
+watch:
+	for !c.exited() {
+		select {
+		case <-poll:
+		case <-copied:
+			copied, copyDone = nil, true // every holder of the slave closed it: look at once
+		case <-failureNet:
+			c.killGroup()
+			timedOut = true
+			break watch
+		}
+	}
+	if !timedOut && !copyDone {
+		select {
+		case <-copied:
+		case <-time.After(grace):
+		}
+	}
+	return timedOut, c.reap()
+}
+
+// exitedUnreaped reports that pid, a direct child that nobody has waited for
+// yet, has exited: the process table shows it as a zombie. A failed probe
+// reports false (the failure net still bounds the wait). The pid cannot name
+// another process here: an unreaped child keeps it.
+func exitedUnreaped(pid int) bool {
+	out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+	return err == nil && strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
+}
+
+// killUnreapedGroup is the failure net of EnterPTY: SIGKILL to the group the
+// pty child leads. Call it only for a child that has not been waited for (see
+// superviseUnreaped): then the id is the child's own group.
+func killUnreapedGroup(pid int) {
+	_ = syscall.Kill(-pid, syscall.SIGKILL)
+}
 
 // ptyExpected reports whether the pty kit is supposed to work here: Linux and
 // macOS, where a skip of the inner run is a failure of the outer test.
