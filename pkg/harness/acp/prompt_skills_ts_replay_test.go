@@ -16,9 +16,6 @@ func userMessage(parts ...types.ContentPart) harness.Prompt {
 }
 
 // Replays TS acp-v1-prompt.test.ts.
-// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: convertHarnessPromptToACPContentBlocks > maps a $name to ACP content blocks
-// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: convertHarnessPromptToACPContentBlocks > rejects $name precisely
-// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: convertHarnessPromptToACPContentBlocks > rejects remote image URLs
 func TestTSReplay_ConvertPromptToContentBlocks(t *testing.T) {
 	maps := []struct {
 		name     string
@@ -26,6 +23,7 @@ func TestTSReplay_ConvertPromptToContentBlocks(t *testing.T) {
 		expected []ContentBlock
 	}{
 		{"string prompt", harness.TextPrompt("Hello"), []ContentBlock{{Type: "text", Text: "Hello"}}},
+		{"user message string", userMessage(types.TextContent{Text: "Hello"}), []ContentBlock{{Type: "text", Text: "Hello"}}}, // Go idiom: a message holds parts, so string content is one text part
 		{"separate user message text parts", userMessage(types.TextContent{Text: "First"}, types.TextContent{Text: "Second"}),
 			[]ContentBlock{{Type: "text", Text: "First"}, {Type: "text", Text: "Second"}}},
 		{"empty user message", userMessage(), []ContentBlock{}},
@@ -35,6 +33,7 @@ func TestTSReplay_ConvertPromptToContentBlocks(t *testing.T) {
 			[]ContentBlock{{Type: "image", Data: "AQID", MimeType: "image/png"}}},
 	}
 	for _, tc := range maps {
+		// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: convertHarnessPromptToACPContentBlocks > maps a $name to ACP content blocks
 		t.Run("maps a "+tc.name, func(t *testing.T) {
 			got, err := convertPromptToContentBlocks(tc.prompt, "portable-acp")
 			if err != nil || !reflect.DeepEqual(got, tc.expected) {
@@ -53,9 +52,9 @@ func TestTSReplay_ConvertPromptToContentBlocks(t *testing.T) {
 		{"audio file", types.FileContent{MediaType: "audio/mpeg"}, "files of media type 'audio/mpeg'"},
 		{"embedded resource file", types.FileContent{MediaType: "text/plain"}, "files of media type 'text/plain'"},
 		{"other future part", types.ReasoningContent{Text: "x"}, "content parts other than text, image, or file parts"},
-		{"remote image URL", types.FileContent{MediaType: "image/png", URL: "https://example.com/image.png"}, "remote image URLs"},
 	}
 	for _, tc := range rejects {
+		// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: convertHarnessPromptToACPContentBlocks > rejects $name precisely
 		t.Run("rejects "+tc.name+" precisely", func(t *testing.T) {
 			_, err := convertPromptToContentBlocks(userMessage(tc.part), "portable-acp")
 			var unsupported *harness.CapabilityUnsupportedError
@@ -64,6 +63,13 @@ func TestTSReplay_ConvertPromptToContentBlocks(t *testing.T) {
 			}
 		})
 	}
+	// TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: convertHarnessPromptToACPContentBlocks > rejects remote image URLs
+	t.Run("rejects remote image URLs", func(t *testing.T) {
+		_, err := convertPromptToContentBlocks(userMessage(types.FileContent{MediaType: "image/png", URL: "https://example.com/image.png"}), "portable-acp")
+		if err == nil || !strings.Contains(err.Error(), "remote image URLs") {
+			t.Fatalf("err = %v, want one naming remote image URLs", err)
+		}
+	})
 }
 
 // TS: packages/harness-acp/src/v1/acp-v1-prompt.test.ts :: prependACPInstructionGuidance > prepends delimited instructions without skill guidance
