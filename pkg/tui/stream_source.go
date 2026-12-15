@@ -61,6 +61,11 @@ type StreamRenderSource struct {
 	// (nil for other sources).
 	uiMessage *ai.UIMessage
 
+	// titles are the tool call titles seen on the stream, by tool call id
+	// (TS keeps the title on the tool UI part). The response messages of an
+	// agent do not carry the title of a call.
+	titles map[string]string
+
 	mu        sync.Mutex
 	started   bool
 	closed    bool
@@ -132,8 +137,42 @@ func (s *StreamRenderSource) Next(ctx context.Context) (*provider.StreamChunk, e
 			// without ever delivering a result for this call.
 			return nil, io.EOF
 		}
+		s.noteToolTitle(res.chunk)
 		return res.chunk, res.err
 	}
+}
+
+func (s *StreamRenderSource) noteToolTitle(chunk *provider.StreamChunk) {
+	if chunk == nil {
+		return
+	}
+	var id, title string
+	switch {
+	case chunk.ToolCall != nil:
+		id, title = chunk.ToolCall.ID, chunk.ToolCall.Title
+	case chunk.ToolApprovalRequest != nil:
+		call := chunk.ToolApprovalRequest.ToolCall
+		id, title = nonEmpty(chunk.ToolApprovalRequest.ToolCallID, call.ID), call.Title
+	}
+	if id == "" || title == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.titles == nil {
+		s.titles = map[string]string{}
+	}
+	s.titles[id] = title
+	s.mu.Unlock()
+}
+
+// toolTitle is the title the stream gave the tool call, "" when it gave none.
+func (s *StreamRenderSource) toolTitle(toolCallID string) string {
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.titles[toolCallID]
 }
 
 // runPump is the sole owner of stream for the lifetime of this

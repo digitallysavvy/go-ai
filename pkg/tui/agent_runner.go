@@ -250,6 +250,11 @@ func (r *AgentTUIRunner) Run(ctx context.Context) error {
 				// they approve) and never approved.
 				return err
 			}
+			for i := range approvalRequests {
+				if approvalRequests[i].Title == "" {
+					approvalRequests[i].Title = streamResult.Stream.toolTitle(approvalRequests[i].ToolCallID)
+				}
+			}
 			if len(approvalRequests) > 0 {
 				approvalReader, ok := r.renderer.(AgentTUIToolApprovalReader)
 				if !ok {
