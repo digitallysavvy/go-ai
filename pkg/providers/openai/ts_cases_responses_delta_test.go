@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"reflect"
 	"slices"
@@ -59,7 +60,7 @@ func responsesCaseDeltaModel(title string) string {
 	}
 }
 
-func runResponsesCaseDelta(t *testing.T, cases []tsfixture.Case, makeModel func(string, string) provider.LanguageModel, skip map[string]string) {
+func runResponsesCaseDelta(t *testing.T, cases []tsfixture.Case, makeModel func(string, string, *http.Client) provider.LanguageModel, skip map[string]string) {
 	t.Helper()
 	var ordinary []tsfixture.Case
 	for _, c := range cases {
@@ -72,21 +73,14 @@ func runResponsesCaseDelta(t *testing.T, cases []tsfixture.Case, makeModel func(
 		want := responsesCorrectedBody(t, c.ModelID)
 		tsfixture.Run(t, []tsfixture.Case{c}, func(base, id string) provider.LanguageModel {
 			client := *internalhttp.DefaultHTTPClient
-			m, err := New(Config{
-				APIKey: openAITestFakeSecret("sk-", "FAKE-responses-replay"), BaseURL: base, HTTPClient: &client,
-			}).ResponsesModel(id)
-			if err != nil {
-				t.Fatal(err)
-			}
+			m := makeModel(base, id, &client)
 			return checkResponsesReplay(t, c.Test, base, m, &client, want)
 		}, skip)
 	}
-	tsfixture.Run(t, ordinary, makeModel, skip)
+	tsfixture.Run(t, ordinary, func(base, id string) provider.LanguageModel {
+		return makeModel(base, id, nil)
+	}, skip)
 }
-
-// Generated test fixture, not a credential. Built from parts so that no
-// source literal matches a token pattern.
-func openAITestFakeSecret(prefix, body string) string { return prefix + body }
 
 // The checked pin also authenticates the JS programs, whose later
 // assertions contain earlier pinned expectations. Use independent fallback

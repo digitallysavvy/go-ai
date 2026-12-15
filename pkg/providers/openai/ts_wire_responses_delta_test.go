@@ -22,9 +22,10 @@ const (
 )
 
 type responsesWireExpectation struct {
-	body    map[string]interface{}
-	bodyB64 string
-	result  map[string]interface{}
+	original tsfixture.WireTest
+	body     map[string]interface{}
+	bodyB64  string
+	result   map[string]interface{}
 }
 
 func loadOpenAIResponsesWirePin(t *testing.T, file string) []tsfixture.WireTest {
@@ -46,6 +47,10 @@ func prepareOpenAIResponsesWire(t *testing.T, suite tsfixture.WireSuite) tsfixtu
 		// RunWire invokes PrepareTest before each synchronous replay.
 		title, wantBody = "", nil
 		if delta, ok := deltas[w.Test]; ok {
+			if !reflect.DeepEqual(*w, delta.original) {
+				t.Errorf("%s: replayed wire record differs from the validated pin", w.Test)
+				return
+			}
 			title, wantBody = w.Test, delta.body
 			w.HTTP[0].BodyB64 = delta.bodyB64
 			w.Calls[0].Result = delta.result
@@ -119,9 +124,10 @@ func openAIResponsesWireDelta(tests []tsfixture.WireTest) (map[string]responsesW
 			"details": responsesLogprobWarningDetails,
 		}}
 		deltas[w.Test] = responsesWireExpectation{
-			body:    pinnedBody,
-			bodyB64: base64.StdEncoding.EncodeToString([]byte(start + reasoning + "}")),
-			result:  result,
+			original: w,
+			body:     pinnedBody,
+			bodyB64:  base64.StdEncoding.EncodeToString([]byte(start + reasoning + "}")),
+			result:   result,
 		}
 	}
 	if len(deltas) != 2 {

@@ -2,6 +2,7 @@ package openai
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
@@ -131,11 +132,11 @@ func TestTSCasesResponses(t *testing.T) {
 	tsfixture.ProviderToolHook = tsProviderTool
 	cases := loadResponsesCaseDelta(t)
 	tsfixture.EvalPathSnapshots(t)
-	runResponsesCaseDelta(t, cases, func(base, id string) provider.LanguageModel {
+	runResponsesCaseDelta(t, cases, func(base, id string, client *http.Client) provider.LanguageModel {
 		if id == "" {
 			id = "gpt-4o"
 		}
-		m, err := New(Config{APIKey: "k", BaseURL: base}).ResponsesModel(id)
+		m, err := New(Config{APIKey: "k", BaseURL: base, HTTPClient: client}).ResponsesModel(id)
 		if err != nil {
 			t.Fatal(err)
 		}

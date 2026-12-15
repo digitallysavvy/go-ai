@@ -22,53 +22,62 @@ import (
 func checkResponsesReplay(t *testing.T, title, base string, model provider.LanguageModel, client *http.Client, want map[string]interface{}) provider.LanguageModel {
 	t.Helper()
 	var calls atomic.Int64
+	var failed atomic.Bool
+	report := func(err error) {
+		failed.Store(true)
+		t.Errorf("%s: %v", title, err)
+	}
 	next := client.Transport
 	client.Transport = r101integRoundTrip(func(r *http.Request) (*http.Response, error) {
 		calls.Add(1)
 		if r.Body == nil {
 			err := errors.New("missing Responses request body")
-			t.Errorf("%s: %v", title, err)
+			report(err)
 			return nil, err
 		}
 		body, readErr := io.ReadAll(r.Body)
 		if err := errors.Join(readErr, r.Body.Close()); err != nil {
-			t.Errorf("%s: reading Responses request: %v", title, err)
+			report(fmt.Errorf("reading Responses request: %w", err))
 			return nil, err
 		}
 		if r.Method != http.MethodPost || r.URL.String() != base+"/responses" {
 			err := fmt.Errorf("sent %s %s, want POST %s/responses", r.Method, r.URL, base)
-			t.Errorf("%s: %v", title, err)
+			report(err)
 			return nil, err
 		}
 		if err := compareResponsesReplayBody(body, want); err != nil {
-			t.Errorf("%s: sent request: %v", title, err)
+			report(fmt.Errorf("sent request: %w", err))
 		}
 		replayRequest := r.Clone(r.Context())
 		replayRequest.Body = io.NopCloser(bytes.NewReader(body))
 		return next.RoundTrip(replayRequest)
 	})
-	return responsesReplayModel{LanguageModel: model, check: func(res *types.GenerateResult, err error) {
+	return responsesReplayModel{LanguageModel: model, check: func(res *types.GenerateResult, err error) bool {
 		if n := calls.Load(); n != 1 {
-			t.Errorf("%s: sent %d requests, want one", title, n)
+			report(fmt.Errorf("sent %d requests, want one", n))
 		}
 		if err != nil {
-			t.Errorf("%s: DoGenerate: %v", title, err)
-			return
+			report(fmt.Errorf("DoGenerate: %w", err))
+			return false
 		}
 		if err := compareResponsesReplayResult(res, want); err != nil {
-			t.Errorf("%s: %v", title, err)
+			report(err)
 		}
+		return !failed.Load()
 	}}
 }
 
 type responsesReplayModel struct {
 	provider.LanguageModel
-	check func(*types.GenerateResult, error)
+	check func(*types.GenerateResult, error) bool
 }
 
 func (m responsesReplayModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
 	res, err := m.LanguageModel.DoGenerate(ctx, opts)
-	m.check(res, err)
+	if ok := m.check(res, err); !ok && err == nil {
+		// Let the runner fail the individual case as well as the suite.
+		err = errors.New("exact Responses replay assertion failed")
+	}
 	return res, err
 }
 
