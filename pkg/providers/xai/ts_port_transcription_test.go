@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
@@ -541,5 +542,38 @@ func TestTSPortXAIStreamWarnsOnUnrecognizedInputAudioFormat(t *testing.T) {
 	w := parts[0].Warnings
 	if parts[0].Type != "stream-start" || len(w) != 1 || w[0].Type != "other" || !strings.Contains(w[0].Message, `Unrecognized inputAudioFormat.type "audio/wav"`) {
 		t.Fatalf("parts[0] = %+v", parts[0])
+	}
+}
+
+// tsXAIFailBinaryWrites is a net.Conn whose writes of a WebSocket binary frame
+// (opcode 2, the audio frames) fail; text frames pass.
+type tsXAIFailBinaryWrites struct{ net.Conn }
+
+func (c tsXAIFailBinaryWrites) Write(b []byte) (int, error) {
+	if len(b) > 0 && b[0]&0x0f == 2 {
+		return 0, errors.New("send failed")
+	}
+	return c.Conn.Write(b)
+}
+
+// TS: packages/xai/src/xai-transcription-model.test.ts :: doStream > should cancel the audio stream when an audio send throws mid-stream
+func TestTSPortXAIStreamCancelsAudioWhenAudioSendFailsMidStream(t *testing.T) {
+	// TS makes ws.send throw for Uint8Array payloads after the stream is
+	// subscribed. The in-process server cannot make the client's write fail
+	// by itself, so the existing test seam that wraps the dialed connection
+	// (testseam.SetDialConnHook, the one pkg/providerutils/websocket/wstest
+	// uses to watch writes) fails exactly the binary audio frames; the text
+	// frames pass. The failure reaches pumpAudio's sendBinary error branch.
+	restore := testseam.SetDialConnHook(func(c net.Conn) net.Conn { return tsXAIFailBinaryWrites{c} })
+	t.Cleanup(restore)
+	audio := newXAIChanAudioStream([]byte{1, 2, 3})
+	s := tsXAIStartSTT(t, "", &provider.TranscriptionStreamOptions{Audio: audio, InputAudioFormat: tsXAIPCM(16000)})
+	s.created(t)
+	_, err := s.drain(t)
+	if err == nil || !strings.Contains(err.Error(), "send failed") {
+		t.Fatalf("stream error = %v, want one containing %q", err, "send failed")
+	}
+	if !audio.wasCancelled() {
+		t.Error("audio source was not cancelled")
 	}
 }
