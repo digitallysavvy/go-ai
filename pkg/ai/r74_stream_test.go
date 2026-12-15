@@ -107,6 +107,7 @@ func r74streamDropRawResults(t *testing.T, label string, v interface{}) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.steps > should add the reasoning from the model response to the step result
 func TestR74StreamStepReasoningContent(t *testing.T) {
 	r, _ := r73streamParts(t, StreamTextOptions{Model: r71streamModel(nil, r74streamReasoningSteps()), Prompt: "test-input", Internal: r72streamIDs()})
 	steps := r.Steps()
@@ -145,6 +146,7 @@ func TestR74StreamStepReasoningContent(t *testing.T) {
 // the step result (modelWithSources): sources stay in the step content in
 // stream order, the response message holds only the text, and a step with
 // a single output chunk has no timeBetweenOutputChunksMs.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.steps > should add the sources from the model response to the step result
 func TestR74StreamStepSourcesContent(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "id-0", ModelID: "mock-model-id"}},

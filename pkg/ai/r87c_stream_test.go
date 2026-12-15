@@ -1256,6 +1256,7 @@ func TestR87cstreamContentFilesFromAllSteps(t *testing.T) {
 
 // stream-text.test.ts 9135: result.steps > should add reasoning-files from
 // the model response to the step result (modelWithReasoningFiles).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.steps > should add reasoning-files from the model response to the step result
 func TestR87cstreamStepReasoningFiles(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r87cstreamModelWithReasoningFiles(), Prompt: "prompt", Internal: r87cstreamDefaultInternal()})
 	var steps []interface{}
@@ -1267,6 +1268,7 @@ func TestR87cstreamStepReasoningFiles(t *testing.T) {
 
 // stream-text.test.ts 9274: result.steps > exposes the final step
 // (finalStep is steps.at(-1)).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.steps > should expose the final step
 func TestR87cstreamFinalStep(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, r87cstreamDefaultStream(nil)), Prompt: "prompt", Internal: r87cstreamDefaultInternal()})
 	steps := r.Steps()
@@ -1300,6 +1302,7 @@ func r87cstreamToolCallJSON(calls []types.ToolCall) []interface{} {
 
 // stream-text.test.ts 9377: result.toolCalls > should resolve with tool
 // calls.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toolCalls > should resolve with tool calls
 func TestR87cstreamResultToolCalls(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "value" }`}},
@@ -1343,6 +1346,7 @@ func r87cstreamResultIDs(results []types.ToolResult) []string {
 
 // stream-text.test.ts 9419: result.toolCalls > should resolve with tool
 // calls from all steps.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toolCalls > should resolve with tool calls from all steps
 func TestR87cstreamResultToolCallsAllSteps(t *testing.T) {
 	r := r87cstreamAllStepsRun(t)
 	r87cstreamAssertStrings(t, "toolCalls", r87cstreamCallIDs(r.ToolCalls()), []string{"call-1", "call-2"})
@@ -1355,6 +1359,7 @@ func TestR87cstreamResultToolCallsAllSteps(t *testing.T) {
 
 // stream-text.test.ts 9627: result.toolResults > should resolve with tool
 // results from all steps.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toolResults > should resolve with tool results from all steps
 func TestR87cstreamResultToolResultsAllSteps(t *testing.T) {
 	r := r87cstreamAllStepsRun(t)
 	r87cstreamAssertStrings(t, "toolResults", r87cstreamResultIDs(r.ToolResults()), []string{"call-1", "call-2"})
@@ -1367,6 +1372,7 @@ func TestR87cstreamResultToolResultsAllSteps(t *testing.T) {
 
 // stream-text.test.ts 9585: result.toolResults > should resolve with tool
 // results.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toolResults > should resolve with tool results
 func TestR87cstreamResultToolResults(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "value" }`}},
