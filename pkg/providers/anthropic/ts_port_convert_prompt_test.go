@@ -381,3 +381,100 @@ func TestTSPortAnthropicPromptNoEmptyTextForToolChangesOnlySystemMessage(t *test
 		t.Errorf("no system message carrying only the tool_removal in %s", b)
 	}
 }
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: assistant messages > should convert $toolName $output.type error results
+func TestTSPortAnthropicPromptToolSearchErrorResults(t *testing.T) {
+	errText := `{"type":"tool_search_tool_result_error","errorCode":"invalid_tool_input"}`
+	errJSON := map[string]interface{}{"type": "tool_search_tool_result_error", "errorCode": "invalid_tool_input"}
+	cases := []struct {
+		toolName string
+		output   types.ToolResultOutput
+	}{
+		{"tool_search_tool_regex", types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON, Value: errText}},
+		{"tool_search_tool_regex", types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: errJSON}},
+		{"tool_search_tool_bm25", types.ToolResultOutput{Type: types.ToolResultOutputErrorJSON, Value: errText}},
+		{"tool_search_tool_bm25", types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: errJSON}},
+	}
+	for _, c := range cases {
+		t.Run(c.toolName+" "+string(c.output.Type), func(t *testing.T) {
+			id := "srvtoolu_" + c.toolName
+			input := map[string]interface{}{"query": "weather"}
+			if c.toolName == "tool_search_tool_regex" {
+				input = map[string]interface{}{"pattern": "["}
+			}
+			out := c.output
+			res := tsAnthropicConvert(t, []types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{
+				types.ToolCallContent{ToolCallID: id, ToolName: c.toolName, ProviderExecuted: true, Arguments: input},
+				types.ToolResultContent{ToolCallID: id, ToolName: c.toolName, Output: &out},
+			}}}, prompt.AnthropicPromptOptions{SendReasoning: boolPtr(false)})
+			content, _ := res.Messages[0]["content"].([]map[string]interface{})
+			if len(content) != 2 {
+				t.Fatalf("content = %v", res.Messages[0]["content"])
+			}
+			want := map[string]interface{}{
+				"content":     map[string]interface{}{"error_code": "invalid_tool_input", "type": "tool_search_tool_result_error"},
+				"tool_use_id": id,
+				"type":        "tool_search_tool_result",
+			}
+			if !jsonEqual(t, content[1], want) {
+				b, _ := json.Marshal(content[1])
+				t.Errorf("block = %s", b)
+			}
+			if len(res.Warnings) != 0 {
+				t.Errorf("warnings = %v", tsWarnTexts(res.Warnings))
+			}
+		})
+	}
+}
+
+func tsServerCall(id, name string, input map[string]interface{}) types.ToolCallContent {
+	return types.ToolCallContent{ToolCallID: id, ToolName: name, ProviderExecuted: true, Arguments: input}
+}
+
+func tsJSONResult(id, name string, value interface{}) types.ToolResultContent {
+	return types.ToolResultContent{ToolCallID: id, ToolName: name, Output: &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: value}}
+}
+
+// tsCodeExecutionConvert is the shared code_execution 20250825 / 20260120 case.
+func tsCodeExecutionConvert(t *testing.T) {
+	t.Helper()
+	res := tsAnthropicConvert(t, []types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{
+		tsServerCall("srvtoolu_01Hq9rR6fZwwDGHkTYRafn7k", "code_execution", map[string]interface{}{
+			"type": "text_editor_code_execution", "command": "create", "path": "/tmp/fibonacci.py", "file_text": "def.."}),
+		tsJSONResult("srvtoolu_01Hq9rR6fZwwDGHkTYRafn7k", "code_execution", map[string]interface{}{
+			"type": "text_editor_code_execution_create_result", "is_file_update": false}),
+		tsServerCall("srvtoolu_0193G3ttnkiTfZASwHQSKc2V", "code_execution", map[string]interface{}{
+			"type": "bash_code_execution", "command": "python /tmp/fibonacci.py"}),
+		tsJSONResult("srvtoolu_0193G3ttnkiTfZASwHQSKc2V", "code_execution", map[string]interface{}{
+			"type": "bash_code_execution_result", "content": []interface{}{}, "stdout": "The 10th Fibonacci number is: 34\n", "stderr": "", "return_code": 0}),
+	}}}, prompt.AnthropicPromptOptions{SendReasoning: boolPtr(false)})
+	assertJSONEqual(t, "messages", res.Messages, `[{"role":"assistant","content":[
+		{"type":"server_tool_use","id":"srvtoolu_01Hq9rR6fZwwDGHkTYRafn7k","name":"text_editor_code_execution","input":{"command":"create","file_text":"def..","path":"/tmp/fibonacci.py"}},
+		{"type":"text_editor_code_execution_tool_result","tool_use_id":"srvtoolu_01Hq9rR6fZwwDGHkTYRafn7k","content":{"is_file_update":false,"type":"text_editor_code_execution_create_result"}},
+		{"type":"server_tool_use","id":"srvtoolu_0193G3ttnkiTfZASwHQSKc2V","name":"bash_code_execution","input":{"command":"python /tmp/fibonacci.py"}},
+		{"type":"bash_code_execution_tool_result","tool_use_id":"srvtoolu_0193G3ttnkiTfZASwHQSKc2V","content":{"content":[],"return_code":0,"stderr":"","stdout":"The 10th Fibonacci number is: 34\n","type":"bash_code_execution_result"}}]}]`)
+	if res.System != nil || len(res.Betas) != 0 || len(res.Warnings) != 0 {
+		t.Errorf("system = %v, betas = %v, warnings = %v, want none", res.System, res.Betas, tsWarnTexts(res.Warnings))
+	}
+}
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: assistant messages > code_execution 20250522 > should convert anthropic code_execution tool call and result parts
+func TestTSPortAnthropicPromptCodeExecution20250522(t *testing.T) {
+	res := tsAnthropicConvert(t, []types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{
+		tsServerCall("srvtoolu_01XyZ1234567890", "code_execution", map[string]interface{}{"code": `print("Hello, world!")`}),
+		tsJSONResult("srvtoolu_01XyZ1234567890", "code_execution", map[string]interface{}{
+			"type": "code_execution_result", "stdout": "Hello, world!", "stderr": "", "return_code": 0}),
+	}}}, prompt.AnthropicPromptOptions{SendReasoning: boolPtr(false)})
+	assertJSONEqual(t, "messages", res.Messages, `[{"role":"assistant","content":[
+		{"type":"server_tool_use","id":"srvtoolu_01XyZ1234567890","name":"code_execution","input":{"code":"print(\"Hello, world!\")"}},
+		{"type":"code_execution_tool_result","tool_use_id":"srvtoolu_01XyZ1234567890","content":{"content":[],"return_code":0,"stderr":"","stdout":"Hello, world!","type":"code_execution_result"}}]}]`)
+	if res.System != nil || len(res.Betas) != 0 || len(res.Warnings) != 0 {
+		t.Errorf("system = %v, betas = %v, warnings = %v, want none", res.System, res.Betas, tsWarnTexts(res.Warnings))
+	}
+}
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: assistant messages > code_execution 20250825 > should convert anthropic code_execution tool call and result parts
+func TestTSPortAnthropicPromptCodeExecution20250825(t *testing.T) { tsCodeExecutionConvert(t) }
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: assistant messages > code_execution 20260120 > should convert anthropic code_execution tool call and result parts
+func TestTSPortAnthropicPromptCodeExecution20260120(t *testing.T) { tsCodeExecutionConvert(t) }
