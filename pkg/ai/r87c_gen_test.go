@@ -1840,9 +1840,6 @@ func TestR87cgenNeedsApprovalFunction(t *testing.T) {
 		`{"input":{"value":"value-no-approval"},"options":{"messages":[`+r87cgenUserTestInput+`],"runtimeContext":{},"toolCallId":"call-2"}}]`)
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should execute the tool
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should call the model with a prompt that includes the tool result
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the response messages
 // Rows: generate-text.test.ts 12657 / 12668 / 12719.
 // generate-text.test.ts 'when a call from a single tool that needs approval
 // is approved': 12657 should execute the tool (input, no abort signal: no
@@ -1872,12 +1869,21 @@ func TestR87cgenApprovedToolCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(execs) != 1 || !reflect.DeepEqual(execs[0].input, map[string]interface{}{"value": "value"}) || execs[0].hasDeadline || execs[0].id != "call-1" || execs[0].messages == 0 {
-		t.Errorf("12657 executions = %+v", execs)
-	}
 	toolResult := `{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}`
-	r87cgenCheck(t, "12668 prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,`+r87cgenAssistantCall+`,`+toolResult+`]]`)
-	r87cgenCheck(t, "12719 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+toolResult+`,`+r87cgenHelloMessage+`]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should execute the tool
+	t.Run("should execute the tool", func(t *testing.T) {
+		if len(execs) != 1 || !reflect.DeepEqual(execs[0].input, map[string]interface{}{"value": "value"}) || execs[0].hasDeadline || execs[0].id != "call-1" || execs[0].messages == 0 {
+			t.Errorf("12657 executions = %+v", execs)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should call the model with a prompt that includes the tool result
+	t.Run("should call the model with a prompt that includes the tool result", func(t *testing.T) {
+		r87cgenCheck(t, "12668 prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,`+r87cgenAssistantCall+`,`+toolResult+`]]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the response messages
+	t.Run("should include the tool result in the response messages", func(t *testing.T) {
+		r87cgenCheck(t, "12719 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+toolResult+`,`+r87cgenHelloMessage+`]`)
+	})
 }
 
 // TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > should work without a secret (backward compatible)
@@ -1910,9 +1916,6 @@ func TestR87cgenApprovalWithoutSecret(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should not execute the tool
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should call the model with a prompt that includes the tool error
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should include the tool error in the response messages
 // Rows: generate-text.test.ts 13405 / 13409 / 13460.
 // generate-text.test.ts 'when a call from a single tool that needs approval
 // is denied': 13405 should not execute the tool, 13409 should call the model
@@ -1935,16 +1938,23 @@ func TestR87cgenDeniedToolCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if executions != 0 {
-		t.Errorf("13405 executions = %d", executions)
-	}
 	denied := `{"content":[{"output":{"type":"execution-denied"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}`
-	r87cgenCheck(t, "13409 prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,`+r87cgenAssistantCall+`,`+denied+`]]`)
-	r87cgenCheck(t, "13460 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+denied+`,`+r87cgenHelloMessage+`]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should not execute the tool
+	t.Run("should not execute the tool", func(t *testing.T) {
+		if executions != 0 {
+			t.Errorf("13405 executions = %d", executions)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should call the model with a prompt that includes the tool error
+	t.Run("should call the model with a prompt that includes the tool error", func(t *testing.T) {
+		r87cgenCheck(t, "13409 prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,`+r87cgenAssistantCall+`,`+denied+`]]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should include the tool error in the response messages
+	t.Run("should include the tool error in the response messages", func(t *testing.T) {
+		r87cgenCheck(t, "13460 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+denied+`,`+r87cgenHelloMessage+`]`)
+	})
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when two calls from a single tool that needs approval are approved > should call the model with a prompt that includes the tool results
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when two calls from a single tool that needs approval are approved > should include the tool results in the response messages
 // generate-text.test.ts 14141 'when two calls from a single tool that needs
 // approval are approved' > 'should include the tool results in the response
 // messages'.
@@ -1975,10 +1985,16 @@ func TestR87cgenTwoApprovedToolCalls(t *testing.T) {
 	}
 	toolResults := `{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"},` +
 		`{"output":{"type":"text","value":"result1"},"toolCallId":"call-2","toolName":"tool1","type":"tool-result"}],"role":"tool"}`
-	r87cgenCheck(t, "prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,{"content":[`+
-		`{"input":{"value":"value1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},`+
-		`{"input":{"value":"value2"},"toolCallId":"call-2","toolName":"tool1","type":"tool-call"}],"role":"assistant"},`+toolResults+`]]`)
-	r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+toolResults+`,`+r87cgenHelloMessage+`]`)
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when two calls from a single tool that needs approval are approved > should call the model with a prompt that includes the tool results
+	t.Run("should call the model with a prompt that includes the tool results", func(t *testing.T) {
+		r87cgenCheck(t, "prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,{"content":[`+
+			`{"input":{"value":"value1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},`+
+			`{"input":{"value":"value2"},"toolCallId":"call-2","toolName":"tool1","type":"tool-call"}],"role":"assistant"},`+toolResults+`]]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when two calls from a single tool that needs approval are approved > should include the tool results in the response messages
+	t.Run("should include the tool results in the response messages", func(t *testing.T) {
+		r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+toolResults+`,`+r87cgenHelloMessage+`]`)
+	})
 }
 
 var r87cgenMCPTool = types.Tool{Name: "mcp_tool", Type: types.ToolTypeProviderDefined, ProviderExecuted: true, ProviderID: "test.mcp_tool", Parameters: r87cgenSchema("query")}
