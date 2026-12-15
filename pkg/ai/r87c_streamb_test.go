@@ -1027,6 +1027,7 @@ func r87cstreambEnd(t *testing.T, e OnFinishEvent) map[string]interface{} {
 
 // stream-text.test.ts 23461: options.output > object output > should call
 // onFinish with the correct content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > object output > should call onFinish with the correct content
 func TestR87cstreambObjectOutputOnFinish(t *testing.T) {
 	var mu sync.Mutex
 	var got OnFinishEvent
