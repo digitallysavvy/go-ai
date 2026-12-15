@@ -140,7 +140,14 @@ type port2carryProc struct {
 func port2carryStart(t *testing.T, mode string, namesStateDir bool) *port2carryProc {
 	t.Helper()
 	dir := t.TempDir()
-	args := []string{"port2carry-dir", dir}
+	// Only a stand-in that names the state directory on its command line
+	// counts as the bridge (StopPreviousBridge matches the command line
+	// against BridgeStateDir), so the "other" process must not carry dir in
+	// its argv at all: it gets dir through PORT2CARRY_DIR only (the
+	// environment is not part of /proc/<pid>/cmdline or `ps -o args`).
+	// Cleanup needs no argv marker for it: it is this test's direct child
+	// and is awaited through cmd.Wait (p.exited).
+	args := []string{"port2carry-other"}
 	if namesStateDir {
 		args = []string{"--bridge-state-dir", dir}
 	}
@@ -243,7 +250,12 @@ func TestPort2carryStopPreviousBridgeRealProcessKill(t *testing.T) {
 // TS 'leaves a recorded process alone when it does not run the bridge'.
 func TestPort2carryStopPreviousBridgeRealProcessOther(t *testing.T) {
 	p := port2carryStart(t, "plain", false)
-	// The recorded process does not name the state directory.
+	// The recorded process does not name the state directory (precondition
+	// of the TS case: checked here, so a fixture that put dir on its command
+	// line fails as a fixture error, not as a product kill).
+	if port2carryRunningIn(p.cmd.Process.Pid, p.dir) {
+		t.Fatalf("fixture: the recorded process %d names the state directory on its command line", p.cmd.Process.Pid)
+	}
 	if err := port2carryStop(p, 300*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
