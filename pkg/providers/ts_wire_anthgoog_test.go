@@ -13,6 +13,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock"
+	bedrockanthropic "github.com/digitallysavvy/go-ai/pkg/providers/bedrock/anthropic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/google"
 	"github.com/digitallysavvy/go-ai/pkg/providers/googlevertex"
 	vertexanthropic "github.com/digitallysavvy/go-ai/pkg/providers/googlevertex/anthropic"
@@ -137,8 +138,9 @@ func init() {
 			return p.LanguageModel(m.ModelID)
 		},
 		SkipModel: func(m tsfixture.WireModel) string {
-			if m.Cls != "AmazonBedrockChatLanguageModel" && m.Cls != "AmazonBedrockImageModel" && m.Cls != "AmazonBedrockEmbeddingModel" && m.Cls != "AmazonBedrockRerankingModel" {
-				return "replayed through the Anthropic / Mantle sub-providers"
+			if m.Cls != "AmazonBedrockChatLanguageModel" && m.Cls != "AmazonBedrockImageModel" && m.Cls != "AmazonBedrockEmbeddingModel" && m.Cls != "AmazonBedrockRerankingModel" &&
+				!(m.Cls == "AnthropicLanguageModel" && m.Provider == "bedrock.anthropic.messages") {
+				return "replayed through the Mantle sub-provider"
 			}
 			return ""
 		},
@@ -148,6 +150,9 @@ func init() {
 			region := "us-east-1"
 			if r, ok := m.Config["region"].(string); ok && r != "" {
 				region = r
+			}
+			if m.Cls == "AnthropicLanguageModel" { // createAmazonBedrockAnthropic
+				return bedrockanthropic.New(bedrockanthropic.Config{BearerToken: "test-api-key", Region: region, BaseURL: b, Headers: h}), nil
 			}
 			return bedrock.New(bedrock.Config{APIKey: "test-api-key", Region: region, BaseURL: b, Headers: h}), nil
 		},
