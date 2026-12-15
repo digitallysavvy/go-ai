@@ -45,6 +45,10 @@ func TestR75Gen_ContentKeepsRawToolResultOutputWithModelOutput(t *testing.T) {
 // generate-text.test.ts 8739, 8800, 8829, 8852 (provider-executed tools > two
 // provider-executed tool calls and results): content, staticToolCalls,
 // staticToolResults (errors excluded) and a single step.
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > provider-executed tools > two provider-executed tool calls and results > should include provider-executed tool calls and results in the content
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > provider-executed tools > two provider-executed tool calls and results > should include provider-executed tool calls in staticToolCalls
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > provider-executed tools > two provider-executed tool calls and results > should include provider-executed results in staticToolResults (errors excluded)
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > provider-executed tools > two provider-executed tool calls and results > should only execute a single step
 func TestR75Gen_TwoProviderExecutedCallsAndResults(t *testing.T) {
 	isErr := true
 	meta := func(id string) map[string]interface{} {

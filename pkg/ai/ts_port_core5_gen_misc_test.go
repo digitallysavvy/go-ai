@@ -9,6 +9,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
@@ -189,7 +190,9 @@ func TestTSPortCore5_GenStopConditionCallsSnapshot(t *testing.T) {
 	var calls []call
 	tool := r87cgenTool("tool1", func(map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "result1", nil }, "value")
 	_, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: r87cgenModel(func(n int, _ *provider.GenerateOptions) (*types.GenerateResult, error) { return r87cgenTwoStepResponse(n) }),
+		Model: r87cgenModel(func(n int, _ *provider.GenerateOptions) (*types.GenerateResult, error) {
+			return r87cgenTwoStepResponse(n)
+		}),
 		Tools: []types.Tool{tool}, Prompt: "test-input",
 		Internal: &InternalOptions{GenerateID: func() string { return "test-call-id" }, GenerateCallID: func() string { return "test-telemetry-call-id" }},
 		StopWhen: []StopCondition{
@@ -206,5 +209,211 @@ func TestTSPortCore5_GenStopConditionCallsSnapshot(t *testing.T) {
 	want := "[" + r87cgenSprintf(r87cgenTwoStepStep0, "", "{}") + "]"
 	for _, c := range calls {
 		r87cgenCheck(t, "steps seen by stop condition", r87cgenStepsView(t, c.steps), want)
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.repairToolCall > should use the repaired tool call
+func TestTSPortCore5_GenRepairToolCallIsUsed(t *testing.T) {
+	res, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) {
+			return r87cgenResult(r87cgenCall("call-1", "tool1", `{ "value": broken`)), nil
+		}),
+		Tools: []types.Tool{r87cgenTool("tool1", func(in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			return "result-" + in["value"].(string), nil
+		}, "value")},
+		Prompt: "test-input",
+		RepairToolCall: func(_ context.Context, o ToolCallRepairOptions) (*types.ToolCall, error) {
+			c := o.ToolCall
+			c.RawArguments = `{ "value": "repaired" }`
+			return &c, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.ToolCalls) != 1 || res.ToolCalls[0].ID != "call-1" || res.ToolCalls[0].ToolName != "tool1" || !reflect.DeepEqual(res.ToolCalls[0].Arguments, map[string]interface{}{"value": "repaired"}) {
+		t.Errorf("toolCalls = %+v", res.ToolCalls)
+	}
+	if len(res.ToolResults) != 1 || res.ToolResults[0].Result != "result-repaired" {
+		t.Errorf("toolResults = %+v", res.ToolResults)
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.activeTools > should filter available tools to only the ones in activeTools
+func TestTSPortCore5_GenActiveToolsFilterModelTools(t *testing.T) {
+	var tools []types.Tool
+	_, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: r87cgenModel(func(_ int, o *provider.GenerateOptions) (*types.GenerateResult, error) {
+			tools = o.Tools
+			return r87cgenResult(r87cgenText("Hello, world!")), nil
+		}),
+		Tools: []types.Tool{
+			r87cgenTool("tool1", func(map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "result1", nil }, "value"),
+			r87cgenTool("tool2", func(map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "result2", nil }, "value"),
+		},
+		Prompt: "test-input", ActiveTools: []string{"tool1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r87cgenCheck(t, "tools", r87cgenToolsView(t, tools), `[{"type":"function","name":"tool1","inputSchema":`+r87cgenTool1Schema+`}]`)
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > provider-executed tools > should not call execute for provider-executed tool calls
+func TestTSPortCore5_GenProviderExecutedToolIsNotExecuted(t *testing.T) {
+	executed := false
+	tool := r87cgenTool("providerTool", func(map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		executed = true
+		return "should-not-execute", nil
+	}, "value")
+	call := r87cgenCall("call-1", "providerTool", `{ "value": "test" }`)
+	call.ProviderExecuted = true
+	r := r87cgenResult(call, types.ToolResultContent{ToolCallID: "call-1", ToolName: "providerTool", ProviderExecuted: true, Result: map[string]interface{}{"example": "example"}})
+	r.ToolCalls[0].ProviderExecuted = true
+	res, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) { return r, nil }),
+		Tools: []types.Tool{tool}, Prompt: "test-input",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if executed {
+		t.Error("the client executed a provider-executed tool call")
+	}
+	want := `[{"input":{"value":"test"},"providerExecuted":true,"toolCallId":"call-1","toolName":"providerTool","type":"tool-call"},{"dynamic":false,"input":{"value":"test"},"output":{"example":"example"},"providerExecuted":true,"toolCallId":"call-1","toolName":"providerTool","type":"tool-result"}]`
+	r87cgenCheck(t, "content", r87cgenContentView(t, res.Content), want)
+	r87cgenCheck(t, "toolResults", r87cgenToolResultsView(t, res.ToolResults), `[{"dynamic":false,"input":{"value":"test"},"output":{"example":"example"},"providerExecuted":true,"toolCallId":"call-1","toolName":"providerTool","type":"tool-result"}]`)
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > prepareStep with model switch and image URLs > should use the prepareStep model supportedUrls for download decision
+func TestTSPortCore5_GenPrepareStepModelSupportedURLsForDownload(t *testing.T) {
+	var mu sync.Mutex
+	var calls []map[string]interface{}
+	var downloads []DownloadRequest
+	textModel := func(name string, supported map[string][]string) *supportedURLMockModel {
+		return &supportedURLMockModel{supported: supported, MockLanguageModel: &testutil.MockLanguageModel{ProviderName: name, ModelName: name,
+			DoGenerateFunc: func(_ context.Context, o *provider.GenerateOptions) (*types.GenerateResult, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				c := r87cstreambCallOptions(t, o)
+				// TS headers are {"user-agent": "ai/0.0.0-test"}; Go sends ai/<version>.
+				if ua := o.Headers["user-agent"]; len(ua) < 3 || ua[:3] != "ai/" {
+					t.Errorf("user-agent header = %q, want ai/<version>", ua)
+				}
+				delete(c, "headers")
+				calls = append(calls, c)
+				return r87cgenResult(r87cgenText("response from " + name)), nil
+			}}}
+	}
+	with := textModel("with-image-url-support", map[string][]string{"image/*": {`^https?://.*$`}})
+	without := textModel("without-image-url-support", map[string][]string{})
+	res, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: with,
+		Messages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{
+			types.TextContent{Text: "Describe this image"}, types.ImageContent{URL: "https://example.com/test.jpg"}}}},
+		PrepareStep: func(context.Context, PrepareStepOptions) PrepareStepOptions {
+			return PrepareStepOptions{Model: without}
+		},
+		ExperimentalDownload: func(_ context.Context, reqs []DownloadRequest) ([]*DownloadResult, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			downloads = append(downloads, reqs...)
+			out := make([]*DownloadResult, len(reqs))
+			for i, d := range reqs {
+				if !d.IsURLSupportedByModel {
+					out[i] = &DownloadResult{Data: []byte{1, 2, 3, 4}, MediaType: "image/png"}
+				}
+			}
+			return out, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	r87cstreambAssert(t, "downloads", downloads, `[{"IsURLSupportedByModel":false,"URL":"https://example.com/test.jpg"}]`)
+	r87cstreambAssert(t, "languageModelCalls", calls, `[{"includeRawChunks":false,"prompt":[{"content":[{"text":"Describe this image","type":"text"},
+		{"data":{"data":"AQIDBA==","type":"data"},"mediaType":"image/png","type":"file"}],"role":"user"}],"toolChoice":{"type":"auto"}}]`)
+	if res.Text != "response from without-image-url-support" {
+		t.Fatalf("text = %q", res.Text)
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > object output > should set responseFormat to json and send schema as part of the responseFormat
+func TestTSPortCore5_GenObjectOutputResponseFormat(t *testing.T) {
+	var got map[string]interface{}
+	_, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: r87cgenModel(func(_ int, o *provider.GenerateOptions) (*types.GenerateResult, error) {
+			got = r87cstreambCallOptions(t, o)
+			if ua := o.Headers["user-agent"]; len(ua) < 3 || ua[:3] != "ai/" {
+				t.Errorf("user-agent header = %q, want ai/<version>", ua)
+			}
+			delete(got, "headers") // TS ai/0.0.0-test; Go ai/<version>
+			return r87cgenResult(r87cgenText(`{ "value": "test-value" }`)), nil
+		}),
+		Prompt: "prompt", Output: r87cstreambValueOutput(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r87cstreambAssert(t, "callOptions", got, `{"includeRawChunks":false,
+		"prompt":[{"content":[{"text":"prompt","type":"text"}],"role":"user"}],
+		"responseFormat":{"schema":{"$schema":"http://json-schema.org/draft-07/schema#","additionalProperties":false,"properties":{"value":{"type":"string"}},"required":["value"],"type":"object"},"type":"json"},
+		"toolChoice":{"type":"auto"}}`)
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > object output > should pass custom schema keywords such as propertyOrdering to the model
+func TestTSPortCore5_GenObjectOutputCustomSchemaKeywords(t *testing.T) {
+	var format *provider.ResponseFormat
+	custom := map[string]interface{}{
+		"$schema": "http://json-schema.org/draft-07/schema#", "type": "object",
+		"properties":           map[string]interface{}{"zebra": map[string]interface{}{"type": "string"}, "apple": map[string]interface{}{"type": "string"}},
+		"required":             []interface{}{"zebra", "apple"},
+		"additionalProperties": false, "propertyOrdering": []interface{}{"apple", "zebra"},
+	}
+	_, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: r87cgenModel(func(_ int, o *provider.GenerateOptions) (*types.GenerateResult, error) {
+			format = o.ResponseFormat
+			return r87cgenResult(r87cgenText(`{ "apple": "red", "zebra": "striped" }`)), nil
+		}),
+		Prompt: "prompt",
+		Output: ObjectOutput[map[string]interface{}](ObjectOutputOptions{Schema: schema.NewSimpleJSONSchema(custom)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if format == nil || format.Type != "json" {
+		t.Fatalf("responseFormat = %+v", format)
+	}
+	r87cstreambAssert(t, "schema", format.Schema, `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"zebra":{"type":"string"},"apple":{"type":"string"}},"required":["zebra","apple"],"additionalProperties":false,"propertyOrdering":["apple","zebra"]}`)
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > provider-selected structured output > should not reuse an earlier step selection when the final selection is %j
+func TestTSPortCore5_GenStructuredOutputDoesNotReuseEarlierSelection(t *testing.T) {
+	final := `{"value":"final"}`
+	for name, sel := range map[string]*string{"undefined": nil, `"{\"value\":\"final\"}"`: &final} {
+		t.Run(name, func(t *testing.T) {
+			earlier := `{"value":"earlier"}`
+			first := r87cgenToolCalls(r87cgenText(earlier), r87cgenCall("call-1", "testTool", "{}"))
+			first.StructuredOutputText = &earlier
+			second := r87cgenResult(r87cgenText(final))
+			second.StructuredOutputText = sel
+			res, err := GenerateText(context.Background(), GenerateTextOptions{
+				Model:  tsp4TwoStepModel(first, second).model(t),
+				Prompt: "prompt", Output: r87cstreambValueOutput(),
+				Tools: []types.Tool{{Name: "testTool", Parameters: r87cgenSchema(), Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					return "tool result", nil
+				}}},
+				StopWhen: []StopCondition{IsStepCount(2)},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(res.Output, map[string]interface{}{"value": "final"}) || res.Text != final || len(res.Steps) != 2 || res.Steps[0].Text != earlier ||
+				len(res.ToolResults) != 1 || res.ToolResults[0].Result != "tool result" {
+				t.Errorf("output %#v text %q steps %d step0 %q toolResults %+v", res.Output, res.Text, len(res.Steps), res.Steps[0].Text, res.ToolResults)
+			}
+		})
 	}
 }
