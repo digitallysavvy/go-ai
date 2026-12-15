@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,30 +16,33 @@ import (
 )
 
 // Mirrors "does not inspect subscriptions for Gateway auth".
+// TS: packages/harness-cursor/src/cursor-subscription.test.ts :: resolveCursorSubscriptionEnvironment > does not inspect subscriptions for Gateway auth
 func TestResolveSubscriptionEnvironment_Gateway(t *testing.T) {
 	env := map[string]string{"AI_GATEWAY_API_KEY": "gateway"}
 	got, err := ResolveSubscriptionEnvironment(context.Background(), harness.AuthMode(harness.AuthModeAIGateway), env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["AI_GATEWAY_API_KEY"] != "gateway" {
+	if !reflect.DeepEqual(got, map[string]string{"AI_GATEWAY_API_KEY": "gateway"}) {
 		t.Errorf("got %v", got)
 	}
 }
 
 // Mirrors "prefers CURSOR_API_KEY over native storage".
+// TS: packages/harness-cursor/src/cursor-subscription.test.ts :: resolveCursorSubscriptionEnvironment > prefers CURSOR_API_KEY over native storage
 func TestResolveSubscriptionEnvironment_PrefersDirectCredential(t *testing.T) {
 	env := map[string]string{"CURSOR_API_KEY": "environment-key"}
 	got, err := ResolveSubscriptionEnvironment(context.Background(), harness.AuthMode(harness.AuthModeDirect), env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["CURSOR_API_KEY"] != "environment-key" {
+	if !reflect.DeepEqual(got, map[string]string{"CURSOR_API_KEY": "environment-key"}) {
 		t.Errorf("got %v", got)
 	}
 }
 
 // Mirrors "reads a file-backed browser access token".
+// TS: packages/harness-cursor/src/cursor-subscription.test.ts :: readCursorSubscription > reads a file-backed browser access token
 func TestReadSubscription_FileBacked(t *testing.T) {
 	homeDirectory := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(homeDirectory, ".cursor"), 0o755); err != nil {
@@ -61,6 +65,7 @@ func TestReadSubscription_FileBacked(t *testing.T) {
 }
 
 // Mirrors "rejects an expiring JWT instead of inventing a refresh endpoint".
+// TS: packages/harness-cursor/src/cursor-subscription.test.ts :: readCursorSubscription > rejects an expiring JWT instead of inventing a refresh endpoint
 func TestReadSubscription_ExpiringJWT(t *testing.T) {
 	homeDirectory := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(homeDirectory, ".cursor"), 0o755); err != nil {
@@ -79,6 +84,7 @@ func TestReadSubscription_ExpiringJWT(t *testing.T) {
 }
 
 // Mirrors "uses each native platform path".
+// TS: packages/harness-cursor/src/cursor-subscription.test.ts :: resolveCursorAuthPath > uses each native platform path
 func TestResolveAuthPath(t *testing.T) {
 	if got := ResolveAuthPath(map[string]string{}, "/home/me", "linux"); got != "/home/me/.config/cursor/auth.json" {
 		t.Errorf("linux path = %q", got)

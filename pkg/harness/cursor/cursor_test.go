@@ -173,6 +173,7 @@ func TestWarnAuthenticationConfiguration(t *testing.T) {
 
 // Mirrors "forwards a supplied authentication environment for Cursor
 // credentials".
+// TS: packages/harness-cursor/src/cursor-harness.test.ts :: createCursor > forwards a supplied authentication environment for Cursor credentials
 func TestBuildConfig_IsolatedAuthenticationEnvironment(t *testing.T) {
 	auth := harness.Authentication{Environment: map[string]string{"CURSOR_API_KEY": "programmatic-cursor-key"}}
 	cfg := BuildConfig(Settings{Auth: auth})
@@ -185,6 +186,7 @@ func TestBuildConfig_IsolatedAuthenticationEnvironment(t *testing.T) {
 }
 
 // Mirrors "classifies Cursor MCP calls from their raw input".
+// TS: packages/harness-cursor/src/cursor-harness.test.ts :: createCursor > classifies Cursor MCP calls from their raw input
 func TestIsMCPToolCall(t *testing.T) {
 	if !IsMCPToolCall(acp.ToolCall{RawInput: map[string]any{
 		"providerIdentifier": "ai-sdk-harness-tools",
