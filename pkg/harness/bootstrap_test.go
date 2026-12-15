@@ -252,6 +252,9 @@ var sbRecipe = Bootstrap{
 func noopBootstrap(context.Context, SandboxBootstrapContext) error { return nil }
 
 // TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > validates sandbox bootstrap settings
+// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: validateSandboxBootstrapSettings > requires onBootstrap and bootstrapHash together
+// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: validateSandboxBootstrapSettings > rejects invalid workDir values
+// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: validateSandboxBootstrapSettings > normalizes workDir values that stay inside the default cwd
 func TestValidateSandboxBootstrapSettings(t *testing.T) {
 	if err := ValidateSandboxBootstrapSettings(SandboxConfig{OnBootstrap: noopBootstrap}); err == nil || !strings.Contains(err.Error(), "must be provided together") {
 		t.Fatal(err)
@@ -282,6 +285,9 @@ func TestValidateSandboxBootstrapSettings(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: createSandboxBootstrapPlan > preserves the built-in bootstrap identity when no new settings are used
+// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: createSandboxBootstrapPlan > changes identity when caller bootstrap hash changes
+// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: createSandboxBootstrapPlan > changes identity when workDir changes
 func TestCreateSandboxBootstrapPlan(t *testing.T) {
 	plan, err := CreateSandboxBootstrapPlan(&sbRecipe, SandboxConfig{})
 	if err != nil || plan.Identity != HashHarnessBootstrap(sbRecipe) {
@@ -305,10 +311,14 @@ func TestCreateSandboxBootstrapPlan(t *testing.T) {
 
 func TestResolveSessionWorkDir(t *testing.T) {
 	cases := []struct{ harnessID, sessionID, workDir, want string }{
+		// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: resolveSessionWorkDir > uses the session-scoped default path when workDir is absent
 		{"mock", "s1", "", "/work/mock-s1"},
+		// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: resolveSessionWorkDir > keeps caller-controlled IDs within the default working directory
 		{"mock", "../../../../project", "", "/work/mock-..%2F..%2F..%2F..%2Fproject"},
 		{"../mock", "s1", "", "/work/..%2Fmock-s1"},
+		// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: resolveSessionWorkDir > uses the stable workDir when provided
 		{"mock", "s1", "ai-sdk", "/work/ai-sdk"},
+		// TS: packages/harness/src/agent/internal/sandbox-bootstrap.test.ts :: resolveSessionWorkDir > uses the sandbox default working directory for workDir dot
 		{"mock", "s1", ".", "/work"},
 	}
 	for _, tc := range cases {
