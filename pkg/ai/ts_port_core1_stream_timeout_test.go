@@ -99,40 +99,55 @@ func TestTSPortCore1_StreamTimeoutSignalForwarding(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should reuse the same abort signal for all steps when stepMs is set
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should clear the step timeout on normal completion of a multi-step run
 // Go idiom: each step's call context is derived separately, so the TS identity
 // check (toBe) cannot apply; both steps get a context with a deadline, and no
 // stale step timer fires after normal completion.
 func TestTSPortCore1_StreamStepTimeoutMultiStep(t *testing.T) {
-	var mu sync.Mutex
-	var ctxs []context.Context
-	step := 50 * time.Millisecond
-	model := tsPortCore1CtxModel(&mu, &ctxs,
-		[]provider.StreamChunk{r87cstreambCall("call-1", "tool1", `{ "value": "test" }`), r87cstreambFinish(types.FinishReasonToolCalls, "tool-calls")},
-		append(r87cstreambText("1", "Final response"), r87cstreambFinish(types.FinishReasonStop, "stop")))
-	r, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "test-input", Tools: []types.Tool{tsPortCore1Tool1()},
-		Timeout: &TimeoutConfig{PerStep: &step}, StopWhen: []StopCondition{IsStepCount(2)}, OnError: func(context.Context, error) {}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := r.ConsumeStream(); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(3 * step)
-	mu.Lock()
-	defer mu.Unlock()
-	if len(ctxs) != 2 {
-		t.Fatalf("doStream calls = %d, want 2", len(ctxs))
-	}
-	for i, c := range ctxs {
-		if _, ok := c.Deadline(); !ok {
-			t.Errorf("step %d context has no deadline", i)
+	run := func(t *testing.T, step time.Duration, wait time.Duration) []context.Context {
+		t.Helper()
+		var mu sync.Mutex
+		var ctxs []context.Context
+		model := tsPortCore1CtxModel(&mu, &ctxs,
+			[]provider.StreamChunk{r87cstreambCall("call-1", "tool1", `{ "value": "test" }`), r87cstreambFinish(types.FinishReasonToolCalls, "tool-calls")},
+			append(r87cstreambText("1", "Final response"), r87cstreambFinish(types.FinishReasonStop, "stop")))
+		r, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "test-input", Tools: []types.Tool{tsPortCore1Tool1()},
+			Timeout: &TimeoutConfig{PerStep: &step}, StopWhen: []StopCondition{IsStepCount(2)}, OnError: func(context.Context, error) {}})
+		if err != nil {
+			t.Fatal(err)
 		}
-		if errors.Is(c.Err(), context.DeadlineExceeded) || errors.Is(context.Cause(c), context.DeadlineExceeded) {
-			t.Errorf("step %d context hit its deadline after normal completion: %v", i, context.Cause(c))
+		if err := r.ConsumeStream(); err != nil {
+			t.Fatal(err)
 		}
+		time.Sleep(wait)
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]context.Context(nil), ctxs...)
 	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should reuse the same abort signal for all steps when stepMs is set
+	t.Run("should reuse the same abort signal for all steps when stepMs is set", func(t *testing.T) {
+		ctxs := run(t, 5000*time.Millisecond, 0)
+		if len(ctxs) != 2 {
+			t.Fatalf("doStream calls = %d, want 2", len(ctxs))
+		}
+		for i, c := range ctxs {
+			if _, ok := c.Deadline(); !ok {
+				t.Errorf("step %d context has no deadline", i)
+			}
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should clear the step timeout on normal completion of a multi-step run
+	t.Run("should clear the step timeout on normal completion of a multi-step run", func(t *testing.T) {
+		step := 50 * time.Millisecond
+		ctxs := run(t, step, 3*step)
+		if len(ctxs) != 2 {
+			t.Fatalf("doStream calls = %d, want 2", len(ctxs))
+		}
+		for i, c := range ctxs {
+			if errors.Is(c.Err(), context.DeadlineExceeded) || errors.Is(context.Cause(c), context.DeadlineExceeded) {
+				t.Errorf("step %d context hit its deadline after normal completion: %v", i, context.Cause(c))
+			}
+		}
+	})
 }
 
 // TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should abort when step timeout expires

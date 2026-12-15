@@ -29,34 +29,36 @@ func TestTSPortCore1_StreamOnStartPassesRuntimeContext(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should accept deprecated experimental_telemetry as an alias for telemetry
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should not expose telemetry metadata in onStepStart
 // The TS events must not carry telemetry settings (isEnabled, functionId); in Go the
 // event types have no such field, and the deprecated ExperimentalTelemetry option
 // is accepted.
 func TestTSPortCore1_StreamStartEventsHaveNoTelemetrySettings(t *testing.T) {
-	var start OnStartEvent
-	var step OnStepStartEvent
-	r71streamRun(t, StreamTextOptions{
-		Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input",
-		ExperimentalTelemetry: &TelemetrySettings{IsEnabled: boolPtr(true), FunctionID: "deprecated-fn"},
-		OnStart:               func(_ context.Context, e OnStartEvent) { start = e },
-	})
-	r71streamRun(t, StreamTextOptions{
-		Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input",
-		Telemetry:   &TelemetrySettings{FunctionID: "test-function"},
-		OnStepStart: func(_ context.Context, e OnStepStartEvent) { step = e },
-	})
-	if start.CallID == "" || step.CallID == "" {
-		t.Fatalf("callbacks did not run: %#v %#v", start, step)
-	}
-	for _, typ := range []reflect.Type{reflect.TypeOf(start), reflect.TypeOf(step)} {
-		for _, name := range []string{"IsEnabled", "FunctionID", "FunctionId", "Telemetry"} {
-			if _, ok := typ.FieldByName(name); ok {
-				t.Errorf("%s has a telemetry settings field %s", typ, name)
-			}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should accept deprecated experimental_telemetry as an alias for telemetry
+	t.Run("should accept deprecated experimental_telemetry as an alias for telemetry", func(t *testing.T) {
+		var start OnStartEvent
+		r71streamRun(t, StreamTextOptions{
+			Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input",
+			ExperimentalTelemetry: &TelemetrySettings{IsEnabled: boolPtr(true), FunctionID: "deprecated-fn"},
+			OnStart:               func(_ context.Context, e OnStartEvent) { start = e },
+		})
+		if start.CallID == "" {
+			t.Fatalf("callback did not run: %#v", start)
 		}
-	}
+		tsPortCore1NoTelemetryFields(t, reflect.TypeOf(start))
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should not expose telemetry metadata in onStepStart
+	t.Run("should not expose telemetry metadata in onStepStart", func(t *testing.T) {
+		var step OnStepStartEvent
+		r71streamRun(t, StreamTextOptions{
+			Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input",
+			Telemetry:   &TelemetrySettings{FunctionID: "test-function"},
+			OnStepStart: func(_ context.Context, e OnStepStartEvent) { step = e },
+		})
+		if step.CallID == "" {
+			t.Fatalf("callback did not run: %#v", step)
+		}
+		tsPortCore1NoTelemetryFields(t, reflect.TypeOf(step))
+	})
 }
 
 // TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should reflect model changes from prepareStep in step events and results
@@ -413,4 +415,13 @@ func TestTSPortCore1_StreamModelCallCallbacksBeforeToolExecution(t *testing.T) {
 	}, `{"callId":"test-telemetry-call-id","finishReason":"tool-calls","modelId":"response-model","provider":"mock-provider","responseId":"response-1",
 		"usage":`+r87cstreambUsageJSON+`,
 		"content":[{"text":"Before tool.","type":"text"},{"input":{"value":"test-arg"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}]}`)
+}
+
+func tsPortCore1NoTelemetryFields(t *testing.T, typ reflect.Type) {
+	t.Helper()
+	for _, name := range []string{"IsEnabled", "FunctionID", "FunctionId", "Telemetry"} {
+		if _, ok := typ.FieldByName(name); ok {
+			t.Errorf("%s has a telemetry settings field %s", typ, name)
+		}
+	}
 }
