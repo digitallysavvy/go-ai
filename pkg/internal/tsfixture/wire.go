@@ -35,6 +35,89 @@ type WireTest struct {
 	Test  string     `json:"test"`
 	Calls []WireCall `json:"calls"`
 	HTTP  []WireHTTP `json:"http"`
+
+	// Fields added by the assertion recorder (record/vitest-shim.mjs); a
+	// plain wire recording does not carry them.
+
+	// Seq is the order in which the test ran within its file.
+	Seq int `json:"seq,omitempty"`
+	// FnCalls are the outermost calls the test made to exported functions of
+	// the unit under test, with arguments and result.
+	FnCalls []FnCall `json:"fncalls,omitempty"`
+	// Assertions are the expect() calls in order.
+	Assertions []RecAssertion `json:"assertions,omitempty"`
+	// AssertionCalls is vitest's own count of the assertions the test ran
+	// (a record whose Assertions differ in number is partial).
+	AssertionCalls     int            `json:"assertionCalls,omitempty"`
+	ExpectedAssertions *int           `json:"expectedAssertions,omitempty"`
+	Vi                 map[string]int `json:"vi,omitempty"`
+	FileVi             []string       `json:"fileVi,omitempty"`
+	// Key, Status, Complete and Partial are set by the join step (tsrec):
+	// the case map key, vitest's result, and why a record is not complete.
+	Key      string   `json:"key,omitempty"`
+	Status   string   `json:"status,omitempty"`
+	Complete bool     `json:"complete,omitempty"`
+	Partial  []string `json:"partial,omitempty"`
+}
+
+// FnCall is one call of an exported function of the unit under test.
+type FnCall struct {
+	Fn         string      `json:"fn"`
+	File       string      `json:"file"`
+	Args       interface{} `json:"args"`
+	Result     interface{} `json:"result"`
+	Error      interface{} `json:"error"`
+	ArgsFlags  []string    `json:"argsFlags,omitempty"`
+	ResultFlag []string    `json:"resultFlags,omitempty"`
+	// ArgsRaw is the arguments exactly as recorded (JSON text, object key
+	// order kept); Args decodes them into maps, which lose the key order.
+	ArgsRaw json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON decodes a unit call and keeps the raw arguments.
+func (c *FnCall) UnmarshalJSON(b []byte) error {
+	type plain FnCall
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	var raw struct {
+		Args json.RawMessage `json:"args"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*c = FnCall(p)
+	c.ArgsRaw = append(json.RawMessage(nil), raw.Args...)
+	return nil
+}
+
+// RecAssertion is one expect(...) call of a TS test: the matcher and its
+// modifiers, the value it received, and the EXPECTED arguments as the test
+// wrote them. Values use the recorder's JSON forms ($bytes, $undefined,
+// $asym, $regexp, $error ...).
+type RecAssertion struct {
+	I        int           `json:"i"`
+	Matcher  string        `json:"matcher"`
+	Mods     []string      `json:"mods"`
+	Line     int           `json:"line"`
+	LastCall int           `json:"lastCall"`
+	Src      string        `json:"src,omitempty"`
+	Received interface{}   `json:"received"`
+	Expected []interface{} `json:"expected"`
+	Thrown   interface{}   `json:"thrown,omitempty"`
+	Settled  string        `json:"settled,omitempty"`
+	// ReceivedState is "resolved" or "rejected" for resolves/rejects.
+	ReceivedState string   `json:"receivedState,omitempty"`
+	Spy           bool     `json:"spy,omitempty"`
+	Soft          bool     `json:"soft,omitempty"`
+	Flags         []string `json:"flags,omitempty"`
+	Failed        bool     `json:"failed,omitempty"`
+	Failure       string   `json:"failure,omitempty"`
+	Snapshot      *struct {
+		Text    *string `json:"text"`
+		Missing bool    `json:"missing"`
+	} `json:"snapshot,omitempty"`
 }
 
 // WireModel identifies the TS model a call was made on.
@@ -71,6 +154,10 @@ type WireCall struct {
 	Parts       []interface{} `json:"parts"`
 	StreamDone  bool          `json:"streamDone"`
 	StreamError interface{}   `json:"streamError"`
+	// ArgsFlags and ResultFlags (assertion recorder) name what the recorder
+	// could not carry in the arguments / result: function, spy, stream, ...
+	ArgsFlags   []string `json:"argsFlags,omitempty"`
+	ResultFlags []string `json:"resultFlags,omitempty"`
 
 	// argsRaw is the call arguments as recorded, keeping the key order of
 	// the TS objects (Args holds Go maps, which sort keys).

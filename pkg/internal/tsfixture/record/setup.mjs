@@ -1,34 +1,86 @@
 import { beforeEach, afterEach, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+// A string or byte array longer than this is recorded as its length, hash and head (flag 'truncated').
+const MAXSTR = 1_000_000;
 
 const OUT = process.env.REC_OUT;
 let cur = null;
 
+// Reasons a serialised value cannot be replayed from JSON alone. ser() adds
+// them to FLAGS while a caller collects them with withFlags(); a record whose
+// flags are not empty is partial (see tsrecjoin). In ASSERT mode (values of
+// assertions) undefined, NaN and the infinities keep a marker, because the
+// matchers tell them from null; the wire hooks keep the older JSON form.
+let FLAGS = null;
+let ASSERT = false;
+const flag = (f) => { if (FLAGS) FLAGS.add(f); };
+function withFlags(fn, assertMode = false) {
+  const prevF = FLAGS, prevA = ASSERT;
+  FLAGS = new Set(); ASSERT = assertMode;
+  try { const out = fn(); return { out, flags: [...FLAGS].sort() }; } finally { FLAGS = prevF; ASSERT = prevA; }
+}
+globalThis.__recWithFlags = withFlags;
+const ASYM = Symbol.for('vitest.asymmetricMatcher');
 function ser(v, depth = 0, seen = new Set()) {
-  if (v === undefined) return undefined;
-  if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v;
+  if (v === undefined) return ASSERT ? { $undefined: true } : undefined;
+  if (typeof v === 'string') {
+    if (v.length <= MAXSTR) return v;
+    flag('truncated');
+    return { $trunc: { len: v.length, sha256: createHash('sha256').update(v).digest('hex'), head: v.slice(0, 64) } };
+  }
+  if (v === null || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return !ASSERT || Number.isFinite(v) ? v : { $num: String(v) };
   if (typeof v === 'bigint') return Number(v);
-  if (typeof v === 'function') return { $fn: true };
-  if (v instanceof Uint8Array) return { $bytes: Buffer.from(v).toString('base64') };
-  if (v instanceof ArrayBuffer) return { $bytes: Buffer.from(v).toString('base64') };
-  if (v instanceof URL) return { $url: v.href };
-  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : { $date: v.toISOString() }; // an Invalid Date is null, like JSON.stringify
-  if (v instanceof Error) {
-    const o = { $error: { name: v.name, message: v.message } };
-    for (const k of ['statusCode', 'url', 'responseBody', 'isRetryable', 'data', 'type', 'code', 'param']) if (v[k] !== undefined) o.$error[k] = ser(v[k], depth + 1, seen);
+  if (typeof v === 'symbol') { flag('symbol'); return { $symbol: String(v) }; }
+  if (typeof v === 'function') {
+    if (v._isMockFunction || v.mock) { flag('spy'); return { $fn: true, spy: true }; }
+    flag('function'); return { $fn: true, name: v.name };
+  }
+  if (v instanceof Uint8Array || v instanceof ArrayBuffer || ArrayBuffer.isView(v)) {
+    const b = v instanceof ArrayBuffer ? Buffer.from(v) : Buffer.from(v.buffer, v.byteOffset, v.byteLength);
+    if (b.length > MAXSTR) { flag('truncated'); return { $trunc: { len: b.length, sha256: createHash('sha256').update(b).digest('hex'), head: b.subarray(0, 48).toString('base64') } }; }
+    const o = { $bytes: b.toString('base64') };
+    if (!(v instanceof Uint8Array) && !(v instanceof ArrayBuffer)) o.type = v.constructor.name;
     return o;
   }
+  if (v instanceof URL) return { $url: v.href };
+  if (v instanceof RegExp) return { $regexp: { source: v.source, flags: v.flags } };
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : { $date: v.toISOString() }; // an Invalid Date is null, like JSON.stringify
+  if (v instanceof Error) {
+    if (seen.has(v) || depth > 14) { flag('circular'); return { $circular: true }; }
+    seen.add(v);
+    try {
+    const o = { $error: { name: v.name, message: v.message } };
+    for (const k of ['statusCode', 'url', 'responseBody', 'isRetryable', 'data', 'type', 'code', 'param']) if (v[k] !== undefined) o.$error[k] = ser(v[k], depth + 1, seen);
+    if (ASSERT) {
+      if (v.cause !== undefined) o.$error.cause = ser(v.cause, depth + 1, seen);
+      const cn = v.constructor?.name; if (cn && cn !== v.name) o.$error.cls = cn;
+    }
+    return o;
+    } finally { seen.delete(v); }
+  }
   if (typeof v === 'object') {
+    if (v[ASYM] !== undefined || v.$$typeof === ASYM) {
+      const cn = v.constructor?.name;
+      if (cn === 'Any') return { $asym: 'Any', cls: v.sample?.name, inverse: !!v.inverse };
+      if (cn === 'Anything') return { $asym: 'Anything', inverse: !!v.inverse };
+      return { $asym: cn, sample: ser(v.sample, depth + 1, seen), inverse: !!v.inverse };
+    }
     if (typeof v.aborted === 'boolean' && typeof v.addEventListener === 'function') return undefined; // AbortSignal
-    if (v instanceof ReadableStream) return { $stream: true };
-    if (typeof Blob !== 'undefined' && v instanceof Blob) return { $blob: true, size: v.size, type: v.type };
-    if (seen.has(v) || depth > 14) return { $circular: true };
+    if (v instanceof ReadableStream) { flag('stream'); return { $stream: true }; }
+    if (typeof Blob !== 'undefined' && v instanceof Blob) { flag('blob'); return { $blob: true, size: v.size, type: v.type }; }
+    if (seen.has(v) || depth > 14) { flag('circular'); return { $circular: true }; }
     seen.add(v);
     let out;
     if (Array.isArray(v)) out = v.map(x => ser(x, depth + 1, seen) ?? null);
     else if (v instanceof Map) out = { $map: [...v.entries()].map(([k, x]) => [ser(k, depth + 1, seen), ser(x, depth + 1, seen)]) };
+    else if (v instanceof Set) out = { $set: [...v].map(x => ser(x, depth + 1, seen)) };
     else {
+      const proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype && proto !== null) flag('class-instance:' + (v.constructor?.name ?? '?'));
       out = {};
       for (const k of Object.keys(v)) {
         const x = ser(v[k], depth + 1, seen);
@@ -41,6 +93,34 @@ function ser(v, depth = 0, seen = new Set()) {
   return String(v);
 }
 globalThis.__recSer = ser;
+globalThis.__recWrapFn = (file, name, fn) => {
+  if (typeof fn !== 'function') return fn;
+  // keep classes, constructors with methods and functions that carry properties as they are
+  if (/^class[\s{]/.test(Function.prototype.toString.call(fn))) return fn;
+  if (Object.getOwnPropertyNames(fn).some(k => !['length', 'name', 'prototype', 'arguments', 'caller'].includes(k)) || Object.getOwnPropertySymbols(fn).length) return fn;
+  if (fn.prototype && Object.getOwnPropertyNames(fn.prototype).length > 1) return fn;
+  const w = function (...args) {
+    const c = globalThis.__recCur;
+    // Only the outermost call of the unit is recorded (not the calls its own
+    // helpers make to other wrapped functions), with undefined kept.
+    if (!c || globalThis.__recDepth > 0) return fn.apply(this, args);
+    const rec = { fn: name, file, args: undefined };
+    const a = withFlags(() => ser(args), true); rec.args = a.out; if (a.flags.length) rec.argsFlags = a.flags;
+    c.fncalls.push(rec);
+    let r;
+    globalThis.__recDepth = (globalThis.__recDepth ?? 0) + 1;
+    let async = false;
+    try { r = fn.apply(this, args); } catch (e) { rec.error = withFlags(() => ser(e), true).out; throw e; } finally { if (!async && !(r && typeof r.then === 'function')) globalThis.__recDepth--; }
+    if (r && typeof r.then === 'function') {
+      async = true;
+      return r.then(v => { globalThis.__recDepth--; setRes(rec, 'result', v, true); return v; }, e => { globalThis.__recDepth--; rec.error = withFlags(() => ser(e), true).out; throw e; });
+    }
+    setRes(rec, 'result', r, true);
+    return r;
+  };
+  try { Object.defineProperty(w, 'name', { value: fn.name }); } catch (e) {}
+  return w;
+};
 
 globalThis.__recHttpStart = (url, request) => {
   if (!cur) return null;
@@ -146,11 +226,17 @@ function watchHeaders(c) {
 
 const names = ['doGenerate','doStream','doEmbed','doRerank','doStart','doStatus','doDecide','doExtract','doGetBatchResults','doStartBatch','doGetBatchStatus','doCancelBatch','doCreateClientSecret','doCreateWebRTCSession','parseServerEvent','serializeClientEvent'];
 let instSeq = 0;
+function setRes(rec, key, v, assertMode = false) {
+  const a = withFlags(() => ser(v), assertMode);
+  rec[key] = a.out;
+  if (a.flags.length) rec.resultFlags = [...new Set([...(rec.resultFlags ?? []), ...a.flags])].sort();
+}
 for (const n of names) {
   Object.defineProperty(Object.prototype, '__cap_' + n, {
     enumerable: false, configurable: true, writable: true,
     value: function (...args) {
-      const rec = { method: n, args: ser(args), model: undefined };
+      const rec = { method: n, args: undefined, model: undefined };
+      { const a = withFlags(() => ser(args)); rec.args = a.out; if (a.flags.length) rec.argsFlags = a.flags; }
       try {
         rec.model = { modelId: this.modelId, provider: this.provider, cls: this.constructor?.name };
         if (n === 'parseServerEvent' || n === 'serializeClientEvent') { if (!this.__recInst) Object.defineProperty(this, '__recInst', { value: ++instSeq, enumerable: false }); rec.model.inst = this.__recInst; }
@@ -180,7 +266,7 @@ for (const n of names) {
       if (r && typeof r.then === 'function') {
         return r.then(v => {
           if (v && typeof v === 'object' && v.stream) {
-            const { stream, ...rest } = v; rec.result = ser(rest); rec.streamed = true;
+            const { stream, ...rest } = v; setRes(rec, 'result', rest); rec.streamed = true;
             // Record the parts the test reads (streamDone once it read them
             // all, streamError when the stream failed).
             if (typeof ReadableStream !== 'undefined' && stream instanceof ReadableStream) {
@@ -199,22 +285,38 @@ for (const n of names) {
               });
             }
           }
-          else rec.result = ser(v);
+          else setRes(rec, 'result', v);
           return v;
         }, e => { rec.error = ser(e); throw e; });
       }
-      rec.result = ser(r);
+      setRes(rec, 'result', r);
       return r;
     },
   });
 }
 
-beforeEach(() => { cur = { calls: [], http: [] }; globalThis.__recCur = cur; });
+// ---- per-test state and output -------------------------------------------
+const fileSeq = new Map();
+const PIN = process.env.REC_PIN ?? '';
+beforeEach(() => {
+  const st = expect.getState();
+  const n = (fileSeq.get(st.testPath) ?? 0) + 1;
+  fileSeq.set(st.testPath, n);
+  cur = { seq: n, calls: [], http: [], fncalls: [], assertions: [], vi: {} };
+  globalThis.__recCur = cur;
+  globalThis.__recDepth = 0;
+});
 afterEach(() => {
   const st = expect.getState();
   const rel = path.relative(process.cwd(), st.testPath ?? 'unknown');
-  const entry = { file: rel, test: st.currentTestName, calls: cur.calls, http: cur.http };
+  const entry = {
+    file: rel, test: st.currentTestName, seq: cur.seq, calls: cur.calls, http: cur.http,
+    fncalls: cur.fncalls, assertions: cur.assertions, assertionCalls: st.assertionCalls,
+    expectedAssertions: st.expectedAssertionsNumber ?? null, vi: cur.vi,
+    fileVi: globalThis.__recFileVi ? [...globalThis.__recFileVi].sort() : [],
+  };
   fs.mkdirSync(OUT, { recursive: true });
   fs.appendFileSync(path.join(OUT, path.basename(process.cwd()) + '.jsonl'), JSON.stringify(entry) + '\n');
   cur = null;
+  globalThis.__recCur = null;
 });

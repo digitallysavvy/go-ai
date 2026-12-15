@@ -116,6 +116,17 @@ type WireSuite struct {
 	// example includeUsage), it rewrites what TS sent to what the TS
 	// provider sends.
 	PrepareTest func(w *WireTest)
+	// Observe, when set, is called after a test has been replayed with what
+	// the Go side did: the result (or error) of each call and the requests
+	// the Go models sent. The assertion runner (tsrec replay) checks the
+	// recorded assertions against these. diffs are the wire differences.
+	Observe func(w WireTest, got []WireGot, srv *WireServer, diffs []string)
+}
+
+// WireGot is what a Go model returned for one recorded call.
+type WireGot struct {
+	Result map[string]interface{}
+	Err    error
 }
 
 // wireRenameMetaKeys renames the keys of every providerMetadata object in v.
@@ -234,6 +245,7 @@ func runWireTest(t *testing.T, pkg string, s WireSuite, w WireTest) {
 	defer srv.Close()
 
 	var diffs []string
+	var gots []WireGot
 	prov := map[string]provider.Provider{}
 	for i, c := range w.Calls {
 		kind := WireKind(c)
@@ -293,6 +305,7 @@ func runWireTest(t *testing.T, pkg string, s WireSuite, w WireTest) {
 		}
 		ctx, cancel := context.WithTimeout(base, timeout)
 		got, err := RunWireCall(ctx, srv, s, p, kind, c)
+		gots = append(gots, WireGot{Result: got, Err: err})
 		if aborts {
 			for _, d := range wireAbortDiff(ctx, err, abortAt) {
 				diffs = append(diffs, fmt.Sprintf("call %d (%s): %s", i, c.Method, d))
@@ -333,6 +346,9 @@ func runWireTest(t *testing.T, pkg string, s WireSuite, w WireTest) {
 		}
 	}
 	diffs = append(diffs, srv.DiffRequests()...)
+	if s.Observe != nil {
+		s.Observe(w, gots, srv, append([]string(nil), diffs...))
+	}
 	if len(diffs) == 0 {
 		return
 	}
