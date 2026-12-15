@@ -22,7 +22,7 @@ type pureFile struct {
 var pureFiles []pureFile
 
 func fixtureBase(pkg, testFile string) string {
-	return pkg + "__" + strings.ReplaceAll(strings.TrimSuffix(testFile, ".ts"), "/", "-")
+	return pkg + "__" + strings.ReplaceAll(strings.TrimSuffix(testFile, ".test.ts"), "/", "-")
 }
 
 // TestScalePure replays every registered file: each complete record runs the
