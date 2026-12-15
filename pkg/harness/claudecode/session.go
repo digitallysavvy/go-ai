@@ -475,7 +475,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID s
 	belongsToTurn := func(f bridge.StreamPartFrame) bool {
 		pc.mu.Lock()
 		defer pc.mu.Unlock()
-		if pc.settled {
+		if pc.settled || pc.cancelled {
 			return false
 		}
 		if f.StartID == "" {
@@ -613,7 +613,15 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID s
 	}))
 
 	go bridge.WatchAbort(ctx, pc.done, func() {
+		// From here on the turn is the caller's cancelled turn: a frame the
+		// bridge sends in answer to the abort (its finish or error) must not
+		// settle it before the cancel does (TS rejects in the same step as it
+		// sends the abort).
+		pc.markCancelled()
 		pc.gate.Abort(func() { _ = s.opts.channel.Send(bridge.AbortCommand{}) })
+		if testHookAbortSent != nil {
+			testHookAbortSent()
+		}
 		pc.settleError(context.Cause(ctx))
 	})
 
@@ -640,6 +648,9 @@ type promptControl struct {
 	// mu guards the fields below.
 	mu      sync.Mutex
 	settled bool
+	// cancelled is set when the caller's cancel began: later frames are not
+	// the turn's (see markCancelled).
+	cancelled bool
 	// pendingStart is the start frame until the turn's first event (or its
 	// settlement); startCursor is the event cursor when it was first sent.
 	// startWritten / startGen record, synchronously in the send
@@ -660,6 +671,14 @@ type promptControl struct {
 	once sync.Once
 	done chan struct{}
 	err  error
+}
+
+// markCancelled makes the turn ignore every later frame: the caller cancelled
+// it and its outcome is the cancel cause.
+func (c *promptControl) markCancelled() {
+	c.mu.Lock()
+	c.cancelled = true
+	c.mu.Unlock()
 }
 
 func (c *promptControl) settleSuccess() { c.settle(nil) }
@@ -746,6 +765,10 @@ func (c *promptControl) sendStart(frame *StartFrame) error {
 	}
 	return nil
 }
+
+// testHookAbortSent is a test seam: called after a caller cancel wrote the
+// abort frame and before the turn settles (nil in production).
+var testHookAbortSent func()
 
 // testHookStartPending is a test seam: called by sendStart after the start is
 // recorded as pending and before it is sent (nil in production).
