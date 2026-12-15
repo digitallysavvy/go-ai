@@ -184,7 +184,7 @@ func FromGo(v interface{}) interface{} {
 	switch x := v.(type) {
 	case nil:
 		return nil
-	case Undefined, []byte, string, bool, float64:
+	case Undefined, []byte, string, bool, float64, URLVal, DateVal, *RegexVal:
 		return x
 	case error:
 		return &ErrVal{Name: "Error", Message: x.Error(), Fields: map[string]interface{}{}}

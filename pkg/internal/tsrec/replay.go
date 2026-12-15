@@ -78,8 +78,8 @@ func (v *recVerdict) failAssert(a tsfixture.RecAssertion, loc string, err error)
 
 func oneLine(s string) string {
 	s = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ").Replace(s)
-	if len(s) > 600 {
-		s = s[:600] + "..."
+	if len(s) > 3000 {
+		s = s[:3000] + "..."
 	}
 	return s
 }
@@ -257,6 +257,9 @@ func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []strin
 		}
 		err := Check(a, Got{Value: o.val, Err: o.err})
 		if err != nil {
+			dumpFailure(w.Key, a, o.val)
+		}
+		if err != nil {
 			v.failAssert(a, "", err)
 		}
 	}
@@ -398,4 +401,22 @@ func Counts(rs []Result) (proved, failed, partial int) {
 		}
 	}
 	return
+}
+
+// dumpFailure writes the Go value and the recorded expected value of a failed
+// assertion to the directory named by TSREC_DUMP (debugging aid, off by
+// default): <key>.got.json and <key>.want.json.
+func dumpFailure(key string, a tsfixture.RecAssertion, got interface{}) {
+	dir := os.Getenv("TSREC_DUMP")
+	if dir == "" {
+		return
+	}
+	g, _ := json.MarshalIndent(jsonable(FromGo(got)), "", " ")
+	exp := make([]interface{}, len(a.Expected))
+	for i, e := range a.Expected {
+		exp[i] = Decode(e)
+	}
+	e, _ := json.MarshalIndent(jsonable(exp), "", " ")
+	_ = os.WriteFile(dir+"/"+key+".got.json", g, 0o644)
+	_ = os.WriteFile(dir+"/"+key+".want.json", e, 0o644)
 }

@@ -93,3 +93,68 @@ func onlyKeys(o map[string]interface{}, allowed ...string) error {
 	}
 	return nil
 }
+
+// goModelMessagesToTS renders Go model messages (types.Message) in the TS
+// ModelMessage JSON shape. Naming only: a system message's content is a
+// string (not a list of text parts) and a file part's payload is `data`
+// (not `fileData`); the Go-only tool_calls mirror is dropped.
+func goModelMessagesToTS(v interface{}) interface{} {
+	j := FromGo(v)
+	l, ok := j.([]interface{})
+	if !ok {
+		return j
+	}
+	for _, m := range l {
+		mm, ok := m.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		// Go mirrors an assistant's tool calls to Message.ToolCalls for
+		// providers that read them there; TS has no such field.
+		delete(mm, "tool_calls")
+		if mm["role"] == "system" {
+			if parts, ok := mm["content"].([]interface{}); ok {
+				txt, allText := "", true
+				for _, p := range parts {
+					pm, _ := p.(map[string]interface{})
+					if pm["type"] != "text" {
+						allText = false
+						break
+					}
+					s, _ := pm["text"].(string)
+					txt += s
+				}
+				if allText {
+					mm["content"] = txt
+				}
+			}
+		}
+		renameFileData(mm["content"])
+	}
+	return j
+}
+
+func renameFileData(v interface{}) {
+	switch x := v.(type) {
+	case []interface{}:
+		for _, e := range x {
+			renameFileData(e)
+		}
+	case map[string]interface{}:
+		if x["type"] == "file" || x["type"] == "reasoning-file" {
+			if fd, ok := x["fileData"]; ok {
+				x["data"] = fd
+				delete(x, "fileData")
+			}
+			// TS holds the url of a url-typed file payload as a URL object.
+			if d, ok := x["data"].(map[string]interface{}); ok && d["type"] == "url" {
+				if u, ok := d["url"].(string); ok {
+					d["url"] = URLVal(u)
+				}
+			}
+		}
+		for _, e := range x {
+			renameFileData(e)
+		}
+	}
+}
