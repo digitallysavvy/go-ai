@@ -176,6 +176,10 @@ func newAgentSession(opts AgentSessionOptions) *AgentSession {
 // resumed with.
 func (s *AgentSession) SessionID() string { return s.sessionID }
 
+// IsResume reports whether the underlying harness session was created from
+// ResumeFrom or ContinueFrom. Mirrors TS `session.isResume`.
+func (s *AgentSession) IsResume() bool { return s.underlying.IsResume() }
+
 // GetSandboxSession returns the sandbox session this harness session runs
 // in.
 func (s *AgentSession) GetSandboxSession() providerutils.SandboxSession {

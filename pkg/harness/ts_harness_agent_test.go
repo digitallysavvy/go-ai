@@ -1627,8 +1627,8 @@ func TestTSHarnessAgentSessionDetachReturnsCoordsAndEndsLocalHandle(t *testing.T
 	}
 	ls.detachState = coords
 	ls.isResume = true
-	if r, ok := any(session).(interface{ IsResume() bool }); !ok || !r.IsResume() {
-		t.Fatalf("session.IsResume accessor present=%v, want present and true", ok)
+	if !session.IsResume() {
+		t.Fatal("session.IsResume() = false, want true")
 	}
 	got, err := session.Detach(ctx)
 	if err != nil || got.Type != "resume-session" || got.HarnessID != "mock" || got.SpecificationVersion != "harness-v1" {
