@@ -835,6 +835,12 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action unless you rely on that.
 - **Kind:** silent behavior change
 
+### Anthropic streams deliver server tool results with extra fields {#anthropic-stream-server-tool-results}
+
+Anthropic streams now deliver server tool results from both live content blocks and resumed messages when the provider adds extra fields. Invalid values in declared fields still produce validation errors. Web search still emits source chunks, and MCP results retain the tool name and server metadata from the paired call.
+
+The stream ignores an extra top-level `is_error` on web search and web fetch results, so successful content now arrives as a successful result. If you supply stream responses, encode a web tool error as a `content` object with a string `error_code` and a `type` of `web_search_tool_result_error` or `web_fetch_tool_result_error`, respectively. MCP results still use their top-level `is_error` boolean.
+
 ### A null Anthropic tool input stays null {#anthropic-null-tool-input}
 
 - **What changed:** A null tool input in Anthropic and Bedrock Converse responses is `RawArguments == "null"` (was `"{}"`); Converse array or string inputs keep their JSON text; a null provider-executed input is replayed as `null`, as TS JSON.stringify.
