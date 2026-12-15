@@ -112,6 +112,7 @@ func TestPort2provaExtractsTypedFieldsWithMessagesStructuredOutput(t *testing.T)
 	}
 }
 
+// TS: packages/anthropic/src/anthropic-extraction.test.ts :: splits more than 16 fields into parallel calls under the union parameter limit
 func TestPort2provaSplitsMoreThan16FieldsIntoParallelCalls(t *testing.T) {
 	var mu sync.Mutex
 	var bodies [][]byte
