@@ -988,17 +988,6 @@ func r87cgenSprintf(format string, args ...interface{}) string {
 	return out
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > onFinishResult.usage should sum token usage and finalStep should contain final step usage
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.text should return text from last step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.toolCalls should contain tool calls from all steps
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.toolCalls should return empty tool calls from last step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.toolResults should return empty tool results from last step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.responseMessages should contain response messages from all steps
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.totalUsage should sum token usage
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.usage should sum token usage
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.usage should contain token usage from final step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.steps should contain all steps
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > callbacks > onStepFinish should be called for each step
 // Rows: generate-text.test.ts 6347 / 6351 / 6357 / 6361 / 6367 / 6371 / 6469 / 6488 / 6507 / 6527 / 6547 / 6556.
 // generate-text.test.ts 'options.stopWhen' > '2 steps: initial,
 // tool-result' (the shared beforeEach: the first call gets tool1, tool choice
@@ -1010,7 +999,6 @@ func r87cgenSprintf(format string, args ...interface{}) string {
 // 6469 result.totalUsage, 6488 result.usage, 6507 result.finalStep.usage,
 // 6527 onFinishResult.usage / finalStep, 6547 result.steps (snapshot) and
 // 6556 callbacks > onStepFinish (snapshot).
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.toolResults should contain tool results from all steps
 func TestR87cgenStopWhenTwoSteps(t *testing.T) {
 	model := r87cgenModel(func(n int, o *provider.GenerateOptions) (*types.GenerateResult, error) {
 		if n == 0 {
@@ -1047,52 +1035,75 @@ func TestR87cgenStopWhenTwoSteps(t *testing.T) {
 		}
 		return out
 	}
-	if res.Text != "Hello, world!" {
-		t.Errorf("6347 text = %q", res.Text)
-	}
-	if got := ids(len(res.ToolCalls), func(i int) string { return res.ToolCalls[i].ID }); !reflect.DeepEqual(got, []string{"call-1"}) {
-		t.Errorf("6351 toolCalls = %v", got)
-	}
-	if len(res.FinalStep.ToolCalls) != 0 {
-		t.Errorf("6357 finalStep.toolCalls = %v", res.FinalStep.ToolCalls)
-	}
-	if got := ids(len(res.ToolResults), func(i int) string { return res.ToolResults[i].ToolCallID }); !reflect.DeepEqual(got, []string{"call-1"}) {
-		t.Errorf("6361 toolResults = %v", got)
-	}
-	if len(res.FinalStep.ToolResults) != 0 {
-		t.Errorf("6367 finalStep.toolResults = %v", res.FinalStep.ToolResults)
-	}
-	r87cgenCheck(t, "6371 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), r87cgenTwoStepMessages)
-	r87cgenCheck(t, "6469 totalUsage", r87cgenRaw(t, res.TotalUsage), r87cgenTotalUsage)
-	r87cgenCheck(t, "6488 usage", r87cgenRaw(t, res.Usage), r87cgenTotalUsage)
-	r87cgenCheck(t, "6507 finalStep.usage", r87cgenRaw(t, res.FinalStep.Usage), r87cgenFinalUsage)
-	// 6527
-	if !reflect.DeepEqual(onFinish.Usage, res.Usage) || !reflect.DeepEqual(onFinish.Usage, res.TotalUsage) || !reflect.DeepEqual(onFinish.TotalUsage, res.TotalUsage) {
-		t.Errorf("6527 onFinish usage = %+v / %+v", onFinish.Usage, onFinish.TotalUsage)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.text should return text from last step
+	t.Run("result.text should return text from last step", func(t *testing.T) {
+		if res.Text != "Hello, world!" {
+			t.Errorf("6347 text = %q", res.Text)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.toolCalls should contain tool calls from all steps
+	t.Run("result.toolCalls should contain tool calls from all steps", func(t *testing.T) {
+		if got := ids(len(res.ToolCalls), func(i int) string { return res.ToolCalls[i].ID }); !reflect.DeepEqual(got, []string{"call-1"}) {
+			t.Errorf("6351 toolCalls = %v", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.toolCalls should return empty tool calls from last step
+	t.Run("result.finalStep.toolCalls should return empty tool calls from last step", func(t *testing.T) {
+		if len(res.FinalStep.ToolCalls) != 0 {
+			t.Errorf("6357 finalStep.toolCalls = %v", res.FinalStep.ToolCalls)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.toolResults should contain tool results from all steps
+	t.Run("result.toolResults should contain tool results from all steps", func(t *testing.T) {
+		if got := ids(len(res.ToolResults), func(i int) string { return res.ToolResults[i].ToolCallID }); !reflect.DeepEqual(got, []string{"call-1"}) {
+			t.Errorf("6361 toolResults = %v", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.toolResults should return empty tool results from last step
+	t.Run("result.finalStep.toolResults should return empty tool results from last step", func(t *testing.T) {
+		if len(res.FinalStep.ToolResults) != 0 {
+			t.Errorf("6367 finalStep.toolResults = %v", res.FinalStep.ToolResults)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.responseMessages should contain response messages from all steps
+	t.Run("result.responseMessages should contain response messages from all steps", func(t *testing.T) {
+		r87cgenCheck(t, "6371 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), r87cgenTwoStepMessages)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.totalUsage should sum token usage
+	t.Run("result.totalUsage should sum token usage", func(t *testing.T) {
+		r87cgenCheck(t, "6469 totalUsage", r87cgenRaw(t, res.TotalUsage), r87cgenTotalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.usage should sum token usage
+	t.Run("result.usage should sum token usage", func(t *testing.T) {
+		r87cgenCheck(t, "6488 usage", r87cgenRaw(t, res.Usage), r87cgenTotalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.usage should contain token usage from final step
+	t.Run("result.finalStep.usage should contain token usage from final step", func(t *testing.T) {
+		r87cgenCheck(t, "6507 finalStep.usage", r87cgenRaw(t, res.FinalStep.Usage), r87cgenFinalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > onFinishResult.usage should sum token usage and finalStep should contain final step usage
+	t.Run("onFinishResult.usage should sum token usage and finalStep should contain final step usage", func(t *testing.T) {
+		// 6527
+		if !reflect.DeepEqual(onFinish.Usage, res.Usage) || !reflect.DeepEqual(onFinish.Usage, res.TotalUsage) || !reflect.DeepEqual(onFinish.TotalUsage, res.TotalUsage) {
+			t.Errorf("6527 onFinish usage = %+v / %+v", onFinish.Usage, onFinish.TotalUsage)
+		}
+	})
 	if len(onFinish.Steps) == 0 || !reflect.DeepEqual(onFinish.FinalStep, onFinish.Steps[len(onFinish.Steps)-1]) || !reflect.DeepEqual(onFinish.FinalStep.Usage, res.FinalStep.Usage) {
 		t.Errorf("6527 onFinish finalStep = %+v", onFinish.FinalStep)
 	}
 	steps := "[" + r87cgenSprintf(r87cgenTwoStepStep0, `"title":"Tool One",`, "{}") + "," + r87cgenSprintf(r87cgenTwoStepStep1, "{}") + "]"
-	r87cgenCheck(t, "6547 steps", r87cgenStepsView(t, res.Steps), steps)
-	r87cgenCheck(t, "6556 onStepFinish", r87cgenStepsView(t, onStepFinish), steps)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.steps should contain all steps
+	t.Run("result.steps should contain all steps", func(t *testing.T) {
+		r87cgenCheck(t, "6547 steps", r87cgenStepsView(t, res.Steps), steps)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > callbacks > onStepFinish should be called for each step
+	t.Run("onStepFinish should be called for each step", func(t *testing.T) {
+		r87cgenCheck(t, "6556 onStepFinish", r87cgenStepsView(t, onStepFinish), steps)
+	})
 }
 
 func r87cgenStr(s string) *string { return &s }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > should contain all prepareStep calls
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.text should return text from last step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.toolCalls should contain tool calls from all steps
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.toolCalls should return empty tool calls from last step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.toolResults should return empty tool results from last step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.responseMessages should contain response messages from all steps
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.totalUsage should sum token usage
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.usage should sum token usage
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.usage should contain token usage from final step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.steps should contain all steps
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > onStepFinish should be called for each step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.content should contain content from all steps
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.content should contain content from the final step
 // Rows: generate-text.test.ts 6709 / 7237 / 7241 / 7247 / 7251 / 7257 / 7261 / 7265 / 7284 / 7303 / 7323 / 7327 / 7331 / 7363.
 // generate-text.test.ts 'options.stopWhen' > '2 steps: initial, tool-result
 // with prepareStep' (the shared beforeEach: modelWithFiles is replaced by
@@ -1111,7 +1122,6 @@ func r87cgenStr(s string) *string { return &s }
 // it records the SDK's live steps array (the callback itself asserts [] and
 // length 1); Go hands each call a copy, so the port checks the steps each
 // call saw.
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.toolResults should contain tool results from all steps
 func TestR87cgenStopWhenTwoStepsWithPrepareStep(t *testing.T) {
 	trueModel := r87cgenModel(func(n int, _ *provider.GenerateOptions) (*types.GenerateResult, error) {
 		return r87cgenTwoStepResponse(n)
@@ -1165,31 +1175,73 @@ func TestR87cgenStopWhenTwoStepsWithPrepareStep(t *testing.T) {
 	}
 	step0 := r87cgenSprintf(r87cgenTwoStepStep0, "", `{"context":"state2"}`)
 	step1 := r87cgenSprintf(r87cgenTwoStepStep1, `{"context":"state3"}`)
-	r87cgenCheck(t, "6709 prepareStep calls", r87cgenRaw(t, prepareCalls), `[{"messages":[{"content":[{"type":"text","text":"test-input"}],"role":"user"}],"modelId":"mock-model-id","runtimeContext":{"context":"state1"},"stepNumber":0,"steps":[]},`+
-		`{"messages":[{"content":[{"type":"text","text":"new input from prepareStep"}],"role":"user"},{"content":[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}],"modelId":"mock-model-id","runtimeContext":{"context":"state2"},"stepNumber":1,"steps":[`+step0+`]}]`)
-	if res.Text != "Hello, world!" {
-		t.Errorf("7237 text = %q", res.Text)
-	}
-	if len(res.ToolCalls) != 1 || res.ToolCalls[0].ID != "call-1" {
-		t.Errorf("7241 toolCalls = %+v", res.ToolCalls)
-	}
-	if len(res.FinalStep.ToolCalls) != 0 {
-		t.Errorf("7247 finalStep.toolCalls = %+v", res.FinalStep.ToolCalls)
-	}
-	if len(res.ToolResults) != 1 || res.ToolResults[0].ToolCallID != "call-1" {
-		t.Errorf("7251 toolResults = %+v", res.ToolResults)
-	}
-	if len(res.FinalStep.ToolResults) != 0 {
-		t.Errorf("7257 finalStep.toolResults = %+v", res.FinalStep.ToolResults)
-	}
-	r87cgenCheck(t, "7261 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), r87cgenTwoStepMessages)
-	r87cgenCheck(t, "7265 totalUsage", r87cgenRaw(t, res.TotalUsage), r87cgenTotalUsage)
-	r87cgenCheck(t, "7284 usage", r87cgenRaw(t, res.Usage), r87cgenTotalUsage)
-	r87cgenCheck(t, "7303 finalStep.usage", r87cgenRaw(t, res.FinalStep.Usage), r87cgenFinalUsage)
-	r87cgenCheck(t, "7323 steps", r87cgenStepsView(t, res.Steps), "["+step0+","+step1+"]")
-	r87cgenCheck(t, "7327 onStepFinish", r87cgenStepsView(t, onStepFinish), "["+step0+","+step1+"]")
-	r87cgenCheck(t, "7331 content", r87cgenContentView(t, res.Content), `[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"},{"text":"Hello, world!","type":"text"}]`)
-	r87cgenCheck(t, "7363 finalStep.content", r87cgenContentView(t, res.FinalStep.Content), `[{"text":"Hello, world!","type":"text"}]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > should contain all prepareStep calls
+	t.Run("should contain all prepareStep calls", func(t *testing.T) {
+		r87cgenCheck(t, "6709 prepareStep calls", r87cgenRaw(t, prepareCalls), `[{"messages":[{"content":[{"type":"text","text":"test-input"}],"role":"user"}],"modelId":"mock-model-id","runtimeContext":{"context":"state1"},"stepNumber":0,"steps":[]},`+
+			`{"messages":[{"content":[{"type":"text","text":"new input from prepareStep"}],"role":"user"},{"content":[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}],"modelId":"mock-model-id","runtimeContext":{"context":"state2"},"stepNumber":1,"steps":[`+step0+`]}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.text should return text from last step
+	t.Run("result.text should return text from last step", func(t *testing.T) {
+		if res.Text != "Hello, world!" {
+			t.Errorf("7237 text = %q", res.Text)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.toolCalls should contain tool calls from all steps
+	t.Run("result.toolCalls should contain tool calls from all steps", func(t *testing.T) {
+		if len(res.ToolCalls) != 1 || res.ToolCalls[0].ID != "call-1" {
+			t.Errorf("7241 toolCalls = %+v", res.ToolCalls)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.toolCalls should return empty tool calls from last step
+	t.Run("result.finalStep.toolCalls should return empty tool calls from last step", func(t *testing.T) {
+		if len(res.FinalStep.ToolCalls) != 0 {
+			t.Errorf("7247 finalStep.toolCalls = %+v", res.FinalStep.ToolCalls)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.toolResults should contain tool results from all steps
+	t.Run("result.toolResults should contain tool results from all steps", func(t *testing.T) {
+		if len(res.ToolResults) != 1 || res.ToolResults[0].ToolCallID != "call-1" {
+			t.Errorf("7251 toolResults = %+v", res.ToolResults)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.toolResults should return empty tool results from last step
+	t.Run("result.finalStep.toolResults should return empty tool results from last step", func(t *testing.T) {
+		if len(res.FinalStep.ToolResults) != 0 {
+			t.Errorf("7257 finalStep.toolResults = %+v", res.FinalStep.ToolResults)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.responseMessages should contain response messages from all steps
+	t.Run("result.responseMessages should contain response messages from all steps", func(t *testing.T) {
+		r87cgenCheck(t, "7261 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), r87cgenTwoStepMessages)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.totalUsage should sum token usage
+	t.Run("result.totalUsage should sum token usage", func(t *testing.T) {
+		r87cgenCheck(t, "7265 totalUsage", r87cgenRaw(t, res.TotalUsage), r87cgenTotalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.usage should sum token usage
+	t.Run("result.usage should sum token usage", func(t *testing.T) {
+		r87cgenCheck(t, "7284 usage", r87cgenRaw(t, res.Usage), r87cgenTotalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.usage should contain token usage from final step
+	t.Run("result.finalStep.usage should contain token usage from final step", func(t *testing.T) {
+		r87cgenCheck(t, "7303 finalStep.usage", r87cgenRaw(t, res.FinalStep.Usage), r87cgenFinalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.steps should contain all steps
+	t.Run("result.steps should contain all steps", func(t *testing.T) {
+		r87cgenCheck(t, "7323 steps", r87cgenStepsView(t, res.Steps), "["+step0+","+step1+"]")
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > onStepFinish should be called for each step
+	t.Run("onStepFinish should be called for each step", func(t *testing.T) {
+		r87cgenCheck(t, "7327 onStepFinish", r87cgenStepsView(t, onStepFinish), "["+step0+","+step1+"]")
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.content should contain content from all steps
+	t.Run("result.content should contain content from all steps", func(t *testing.T) {
+		r87cgenCheck(t, "7331 content", r87cgenContentView(t, res.Content), `[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"},{"text":"Hello, world!","type":"text"}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.content should contain content from the final step
+	t.Run("result.finalStep.content should contain content from the final step", func(t *testing.T) {
+		r87cgenCheck(t, "7363 finalStep.content", r87cgenContentView(t, res.FinalStep.Content), `[{"text":"Hello, world!","type":"text"}]`)
+	})
 }
 
 // TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > should complete tool loop with isLoopFinished()
