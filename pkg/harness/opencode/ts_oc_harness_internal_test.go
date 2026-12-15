@@ -9,6 +9,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 type ocBootstrapper interface {
@@ -151,4 +152,24 @@ func TestTSOCBridgeProtocolSharedCommands(t *testing.T) {
 			t.Fatalf("cmd = %#v", cmd)
 		}
 	})
+}
+
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > forwards inline image prompt content to the bridge
+// The TS test's trailing channel.emit('finish') and `await turn.done` are
+// covered by promptStartFrame waiting for the turn to finish.
+func TestTSOCForwardsInlineImagePromptContent(t *testing.T) {
+	start, err := promptStartFrame(t, harness.Prompt{Message: &types.Message{Role: types.RoleUser, Content: []types.ContentPart{
+		types.TextContent{Text: "What is in this image?"},
+		types.FileContent{MediaType: "image/png", Data: []byte{0, 1, 2}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []any{
+		map[string]any{"type": "text", "text": "What is in this image?"},
+		map[string]any{"type": "image", "mediaType": "image/png", "data": "AAEC"},
+	}
+	if start["type"] != "start" || start["operation"] != "prompt" || !reflect.DeepEqual(start["prompt"], want) {
+		t.Fatalf("start = %#v", start)
+	}
 }

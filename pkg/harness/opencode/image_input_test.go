@@ -21,6 +21,16 @@ const tinyPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPh
 // start frame the bridge received.
 func promptStart(t *testing.T, prompt harness.Prompt) (any, error) {
 	t.Helper()
+	start, err := promptStartFrame(t, prompt)
+	if err != nil {
+		return nil, err
+	}
+	return start["prompt"], nil
+}
+
+// promptStartFrame runs one prompt turn and returns the whole start frame.
+func promptStartFrame(t *testing.T, prompt harness.Prompt) (map[string]any, error) {
+	t.Helper()
 	const token = "image-token"
 	got := make(chan map[string]any, 1)
 	srv := newServer(t, token, func(turn *bridgetest.Turn, start map[string]any) {
@@ -51,7 +61,7 @@ func promptStart(t *testing.T, prompt harness.Prompt) (any, error) {
 	select {
 	case start := <-got:
 		testwait.Recv(t, control.Done())
-		return start["prompt"], nil
+		return start, nil
 	case <-time.After(2 * time.Second):
 		t.Fatal("bridge never received a start frame")
 		return nil, nil

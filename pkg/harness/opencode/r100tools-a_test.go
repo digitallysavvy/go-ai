@@ -90,7 +90,9 @@ func TestR100toolsaDoStartSplitWriteEditFilteringBothModes(t *testing.T) {
 
 // TS "waits for the bridge to accept a steering message": the user-message
 // frame carries the text and a messageId, and submitUserMessage resolves only
-// after the matching user-message-response arrives.
+// after the matching user-message-response arrives. The TS case's trailing
+// finish and control.done wait are not asserted here.
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > waits for the bridge to accept a steering message
 func TestR100toolsaSubmitUserMessageWaitsForBridgeAcceptance(t *testing.T) {
 	type seen struct{ id, text string }
 	got := make(chan seen, 1)
