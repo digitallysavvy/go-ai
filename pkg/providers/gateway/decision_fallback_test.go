@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 // TS: gateway-provider-options.test.ts "gatewayDecisionProviderOptionsSchema
 // accepts condition %#" — each shape is individually valid.
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > accepts condition %#
 func TestValidateGatewayDecisionModelsOption_AcceptsEachConditionShape(t *testing.T) {
 	cases := []interface{}{
 		map[string]interface{}{"question": "intent", "confidenceBelow": 0.6},
@@ -30,6 +32,14 @@ func TestValidateGatewayDecisionModelsOption_AcceptsEachConditionShape(t *testin
 				map[string]interface{}{"question": "severity", "confidenceBelow": 0.7},
 			},
 		}},
+		// the three questionless / mixed shapes of the TS list
+		map[string]interface{}{"confidenceBelow": 0.6},
+		map[string]interface{}{"probabilityBetween": []interface{}{0.4, 0.6}},
+		map[string]interface{}{"any": []interface{}{
+			map[string]interface{}{"confidenceBelow": 0.6},
+			map[string]interface{}{"question": "intent", "confidenceBelow": 0.8},
+			map[string]interface{}{"probabilityBetween": []interface{}{0.4, 0.6}},
+		}},
 	}
 	for i, when := range cases {
 		models := []interface{}{
@@ -42,6 +52,7 @@ func TestValidateGatewayDecisionModelsOption_AcceptsEachConditionShape(t *testin
 }
 
 // TS: "keeps existing string fallback lists and service-owned options valid"
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > keeps existing string fallback lists and service-owned options valid
 func TestValidateGatewayDecisionProviderOptions_KeepsStringFallbackListsValid(t *testing.T) {
 	value := map[string]interface{}{
 		"models":             []interface{}{"openai/gpt-5.6-sol", "anthropic/claude-sonnet-5"},
@@ -53,6 +64,7 @@ func TestValidateGatewayDecisionProviderOptions_KeepsStringFallbackListsValid(t 
 }
 
 // TS: "accepts one conditional entry followed by string error fallbacks"
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > accepts one conditional entry followed by string error fallbacks
 func TestValidateGatewayDecisionModelsOption_AcceptsConditionalFollowedByStrings(t *testing.T) {
 	models := []interface{}{
 		map[string]interface{}{
@@ -67,6 +79,7 @@ func TestValidateGatewayDecisionModelsOption_AcceptsConditionalFollowedByStrings
 }
 
 // TS: "rejects condition %#" — each shape must fail validation.
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > rejects condition %#
 func TestValidateGatewayDecisionModelsOption_RejectsEachInvalidConditionShape(t *testing.T) {
 	cases := []interface{}{
 		map[string]interface{}{"question": "", "confidenceBelow": 0.5},
@@ -93,6 +106,11 @@ func TestValidateGatewayDecisionModelsOption_RejectsEachInvalidConditionShape(t 
 		map[string]interface{}{"question": "intent", "confidenceBelow": 0.5, "probabilityBetween": []interface{}{0.4, 0.6}},
 		map[string]interface{}{"question": "intent", "confidenceBelow": 0.5, "any": []interface{}{map[string]interface{}{"question": "severity", "confidenceBelow": 0.7}}},
 		map[string]interface{}{"question": "intent", "confidenceBelow": 0.5, "extra": true},
+		// the four question-less / bare-question shapes of the TS list
+		map[string]interface{}{},
+		map[string]interface{}{"question": "intent"},
+		map[string]interface{}{"confidenceBelow": 0.5, "probabilityBetween": []interface{}{0.4, 0.6}},
+		map[string]interface{}{"confidenceBelow": 0.5, "extra": true},
 	}
 	for i, when := range cases {
 		models := []interface{}{
@@ -170,6 +188,7 @@ func TestDecisionFallbackCondition_ToWire_OmitsQuestionWhenUnset(t *testing.T) {
 }
 
 // TS: "enforces the maximum condition depth"
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > enforces the maximum condition depth
 func TestValidateGatewayDecisionModelsOption_EnforcesMaximumConditionDepth(t *testing.T) {
 	var condition interface{} = map[string]interface{}{"question": "intent", "confidenceBelow": 0.5}
 	for depth := 1; depth < DecisionFallbackMaxConditionDepth; depth++ {
@@ -191,6 +210,7 @@ func TestValidateGatewayDecisionModelsOption_EnforcesMaximumConditionDepth(t *te
 }
 
 // TS: "accepts five condition levels and rejects six"
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > accepts five condition levels and rejects six
 func TestValidateGatewayDecisionModelsOption_AcceptsFiveLevelsRejectsSix(t *testing.T) {
 	direct := map[string]interface{}{"question": "intent", "confidenceBelow": 0.5}
 	fiveLevels := map[string]interface{}{
@@ -226,6 +246,7 @@ func TestValidateGatewayDecisionModelsOption_AcceptsFiveLevelsRejectsSix(t *test
 }
 
 // TS: "rejects invalid models list %#"
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > rejects invalid models list %#
 func TestValidateGatewayDecisionModelsOption_RejectsInvalidModelsList(t *testing.T) {
 	conditionalFallback := map[string]interface{}{
 		"model": "openai/gpt-5.6-sol",
@@ -244,6 +265,7 @@ func TestValidateGatewayDecisionModelsOption_RejectsInvalidModelsList(t *testing
 }
 
 // TS: "bounds question length at $length"
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > bounds question length at $length
 func TestValidateGatewayDecisionModelsOption_BoundsQuestionLength(t *testing.T) {
 	tests := []struct {
 		length  int
@@ -269,6 +291,7 @@ func TestValidateGatewayDecisionModelsOption_BoundsQuestionLength(t *testing.T) 
 }
 
 // TS: "accepts any non-empty conditional model length ($length)"
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > accepts any non-empty conditional model length ($length)
 func TestValidateGatewayDecisionModelsOption_AcceptsAnyNonEmptyModelLength(t *testing.T) {
 	tests := []struct {
 		length  int
@@ -293,11 +316,12 @@ func TestValidateGatewayDecisionModelsOption_AcceptsAnyNonEmptyModelLength(t *te
 }
 
 // TS: "bounds $name condition lists" for any/all/atLeast
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > bounds $name condition lists
 func TestValidateGatewayDecisionModelsOption_BoundsConditionLists(t *testing.T) {
 	makeConditions := func(count int) []interface{} {
 		out := make([]interface{}, count)
 		for i := 0; i < count; i++ {
-			out[i] = map[string]interface{}{"question": "q", "confidenceBelow": 0.6}
+			out[i] = map[string]interface{}{"question": fmt.Sprintf("question%d", i), "confidenceBelow": 0.6}
 		}
 		return out
 	}
@@ -482,5 +506,13 @@ func TestGatewayModelFallback_JSONRoundTrip_InProviderOptions(t *testing.T) {
 	}
 	if decoded[1] != (GatewayModelFallback{Model: "anthropic/claude-sonnet-5"}) {
 		t.Errorf("decoded[1] = %#v, want plain anthropic/claude-sonnet-5", decoded[1])
+	}
+}
+
+// TS: packages/gateway/src/gateway-provider-options.test.ts :: gatewayDecisionProviderOptionsSchema > applies the shared condition bounds
+func TestDecisionFallbackSharedConditionBounds(t *testing.T) {
+	if DecisionFallbackMaxConditionDepth != 5 || DecisionFallbackMaxConditionsPerList != 20 || DecisionFallbackMaxQuestionLength != 256 {
+		t.Fatalf("depth = %d, conditionsPerList = %d, questionLength = %d, want 5 / 20 / 256",
+			DecisionFallbackMaxConditionDepth, DecisionFallbackMaxConditionsPerList, DecisionFallbackMaxQuestionLength)
 	}
 }
