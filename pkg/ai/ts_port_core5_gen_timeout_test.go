@@ -83,25 +83,30 @@ func TestTSPortCore5_GenProviderOptionsPassedToModel(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.reasoning > should pass reasoning to model doGenerate call
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.reasoning > should pass through provider-default
 func TestTSPortCore5_GenReasoningPassedToModel(t *testing.T) {
-	for _, level := range []types.ReasoningLevel{types.ReasoningHigh, types.ReasoningDefault} {
-		var got *types.ReasoningLevel
-		l := level
-		_, err := GenerateText(context.Background(), GenerateTextOptions{
-			Model: r87cgenModel(func(_ int, o *provider.GenerateOptions) (*types.GenerateResult, error) {
-				got = o.Reasoning
-				return r87cgenResult(r87cgenText("test")), nil
-			}),
-			Prompt: "test-input", Reasoning: &l,
+	for name, level := range map[string]types.ReasoningLevel{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.reasoning > should pass reasoning to model doGenerate call
+		"should pass reasoning to model doGenerate call": types.ReasoningHigh,
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.reasoning > should pass through provider-default
+		"should pass through provider-default": types.ReasoningDefault,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got *types.ReasoningLevel
+			l := level
+			_, err := GenerateText(context.Background(), GenerateTextOptions{
+				Model: r87cgenModel(func(_ int, o *provider.GenerateOptions) (*types.GenerateResult, error) {
+					got = o.Reasoning
+					return r87cgenResult(r87cgenText("test")), nil
+				}),
+				Prompt: "test-input", Reasoning: &l,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got == nil || *got != level {
+				t.Errorf("reasoning %q: model got %v", level, got)
+			}
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got == nil || *got != level {
-			t.Errorf("reasoning %q: model got %v", level, got)
-		}
 	}
 }
 
@@ -214,12 +219,17 @@ func TestTSPortCore5_GenTimeoutWarnsAboutBothStreamingOnlyTimeouts(t *testing.T)
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should forward timeout as abort signal to model
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should support timeout object with totalMs
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should forward stepMs as abort signal to each step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should support both totalMs and stepMs together
 func TestTSPortCore5_GenTimeoutForwardedToModelAsDeadline(t *testing.T) {
-	for name, cfg := range map[string]*TimeoutConfig{"number (total)": {Total: tsp5Dur(5000)}, "totalMs": {Total: tsp5Dur(5000)}, "stepMs": {PerStep: tsp5Dur(5000)}, "totalMs and stepMs": {Total: tsp5Dur(10000), PerStep: tsp5Dur(5000)}} {
+	for name, cfg := range map[string]*TimeoutConfig{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should forward timeout as abort signal to model
+		"options.timeout > should forward timeout as abort signal to model": {Total: tsp5Dur(5000)},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should support timeout object with totalMs
+		"options.timeout > should support timeout object with totalMs": {Total: tsp5Dur(5000)},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should forward stepMs as abort signal to each step
+		"options.timeout > should forward stepMs as abort signal to each step": {PerStep: tsp5Dur(5000)},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should support both totalMs and stepMs together
+		"options.timeout > should support both totalMs and stepMs together": {Total: tsp5Dur(10000), PerStep: tsp5Dur(5000)},
+	} {
 		t.Run(name, func(t *testing.T) {
 			rec := &tsp5CtxRecorder{}
 			if _, err := GenerateText(context.Background(), GenerateTextOptions{Model: rec.model(nil), Prompt: "test-input", Timeout: cfg}); err != nil {
@@ -232,10 +242,13 @@ func TestTSPortCore5_GenTimeoutForwardedToModelAsDeadline(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should merge timeout with abort signal
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should merge timeout object with abort signal
 func TestTSPortCore5_GenTimeoutMergedWithCallerAbort(t *testing.T) {
-	for name, cfg := range map[string]*TimeoutConfig{"number": {Total: tsp5Dur(5000)}, "totalMs object": {Total: tsp5Dur(5000)}} {
+	for name, cfg := range map[string]*TimeoutConfig{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should merge timeout with abort signal
+		"options.timeout > should merge timeout with abort signal": {Total: tsp5Dur(5000)},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should merge timeout object with abort signal
+		"options.timeout > should merge timeout object with abort signal": {Total: tsp5Dur(5000)},
+	} {
 		t.Run(name, func(t *testing.T) {
 			parent, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -258,10 +271,13 @@ func TestTSPortCore5_GenTimeoutMergedWithCallerAbort(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should pass undefined when no timeout or abortSignal provided
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should pass undefined when timeout object has no totalMs
 func TestTSPortCore5_GenNoTimeoutNoDeadline(t *testing.T) {
-	for name, cfg := range map[string]*TimeoutConfig{"no timeout": nil, "empty timeout object": {}} {
+	for name, cfg := range map[string]*TimeoutConfig{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should pass undefined when no timeout or abortSignal provided
+		"options.timeout > should pass undefined when no timeout or abortSignal provided": nil,
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should pass undefined when timeout object has no totalMs
+		"options.timeout > should pass undefined when timeout object has no totalMs": {},
+	} {
 		t.Run(name, func(t *testing.T) {
 			rec := &tsp5CtxRecorder{}
 			if _, err := GenerateText(context.Background(), GenerateTextOptions{Model: rec.model(nil), Prompt: "test-input", Timeout: cfg}); err != nil {
@@ -282,10 +298,13 @@ func tsp5ToolCallThenText(n int) *types.GenerateResult {
 	return r87cgenResult(r87cgenText("Final response"))
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should forward timeout abort signal to tool execution
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should forward stepMs abort signal to tool execution
 func TestTSPortCore5_GenTimeoutForwardedToToolExecution(t *testing.T) {
-	for name, cfg := range map[string]*TimeoutConfig{"number (total)": {Total: tsp5Dur(5000)}, "stepMs": {PerStep: tsp5Dur(5000)}} {
+	for name, cfg := range map[string]*TimeoutConfig{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should forward timeout abort signal to tool execution
+		"options.timeout > should forward timeout abort signal to tool execution": {Total: tsp5Dur(5000)},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.timeout > should forward stepMs abort signal to tool execution
+		"options.timeout > should forward stepMs abort signal to tool execution": {PerStep: tsp5Dur(5000)},
+	} {
 		t.Run(name, func(t *testing.T) {
 			var toolCtx context.Context
 			var in map[string]interface{}
