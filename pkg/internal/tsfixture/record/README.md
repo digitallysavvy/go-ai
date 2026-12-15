@@ -141,3 +141,56 @@ functions (webhook factories), responses the recorder cannot carry
 (controlled streams), provider settings that are code (extensions,
 `transformRequestBody`), JSON key order inside text the model sees (Go maps),
 Go headers beyond the TS ones, error wording.
+
+## Assertion recordings (tsrec)
+
+The same recorder also records what each TS test asserts, so that a Go runner
+can check the test's own expectations (`pkg/internal/tsrec`). One record per
+test, the wire record plus:
+
+- `assertions`: every `expect(...)`, in order: `matcher`, `mods` (`not`,
+  `resolves`, `rejects`), the `received` value, the `expected` arguments exactly
+  as the test wrote them, the source text of the received expression (`src`),
+  the test line, `lastCall` (index of the last recorded unit call before it),
+  spy / failed / flag markers, and for `toMatchSnapshot` the text from the
+  committed `__snapshots__` file. Values use the recorder forms `$bytes`,
+  `$undefined`, `$num`, `$regexp`, `$error`, `$asym` (asymmetric matchers),
+  `$set`, `$map`, `$date`, `$url`, and `$fn` / `$stream` / `$trunc` for what
+  JSON cannot carry (such a value makes the record partial);
+- `fncalls`: the outermost calls the test made to exported functions of the
+  unit under test (arguments, result or error), recorded by rewriting
+  `export function f` of source files that have a sibling `.test.ts`
+  (`REC_FN_AUTO=1`, or `REC_FN_FILES=a.ts,b.ts`);
+- `assertionCalls` (vitest's own count, to detect uncaptured assertions),
+  `vi` (the `vi` helpers used: timers, spies, stubs) and `fileVi` (file-level
+  `vi.mock`), `seq` (order within the file).
+
+How: `vitest.config.mjs` aliases `vitest` to `vitest-shim.mjs` for test files and
+helpers (it re-exports vitest with `expect` wrapped; frames of the shim are
+removed from stack traces so inline snapshots keep their location), and tags
+each `expect(arg)` with the source text of `arg` (TypeScript parser, a comma
+expression, no line moves). `run_clone.sh` runs it over a clone in place.
+
+Re-record from a clean clone at a pin (the one command):
+
+```sh
+git clone --no-hardlinks <ai repo> <clone> && git -C <clone> checkout --detach <pin>
+(cd <clone> && CI=true pnpm install --frozen-lockfile --ignore-scripts)
+pkg/internal/tsfixture/record/run_clone.sh <clone> <raw1>                  # pass 1
+REC_FN_AUTO=1 pkg/internal/tsfixture/record/run_clone.sh <clone> <raw2>    # pass 2: unit calls
+go run ./pkg/internal/tsrec/cmd/tsrec yield -raw <raw1> -raw2 <raw2> -out <reports>
+go run ./pkg/internal/tsrec/cmd/tsrec emit  -raw <raw1> -raw2 <raw2> -to pkg/internal/tsfixture/testdata/tsrec \
+   -tsroot <clone> -files packages/provider-utils/src/detect-media-type.test.ts,...
+rm -rf <clone>/node_modules <clone>/packages/*/node_modules <clone>/rec   # clean up
+```
+
+Committed files carry a header line with the TS pin and the sha256 of the
+recorder files (`tsrec.RecorderHash`); `TestRecFixtures` fails when a header
+differs from the current recorder or pin, so a changed recorder or a new pin
+re-records or diffs on purpose. Pass 2 wraps functions, which breaks some
+tests that spy on module exports: its `fncalls` are used only for tests whose
+calls, http and assertions equal pass 1's (otherwise `repro_differences.tsv`
+lists them), which doubles as the reproducibility check.
+
+Environment: `TSREC_EVIDENCE=<file>` makes a pilot test append
+`key<TAB>state<TAB>fixture<TAB>runner test<TAB>note` lines.
