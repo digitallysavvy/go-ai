@@ -2448,3 +2448,242 @@ func TestTSRunPromptStripsWorkDirFromPreliminaryResultsBeforeTheyReachConsumers(
 		t.Fatalf("tool results = %+v, want one preliminary {path: src/foo.ts}", results)
 	}
 }
+
+// tsRPSuspendingRun is the TS suspendingRun helper.
+func tsRPSuspendingRun(t *testing.T, ctx context.Context, script ...StreamPart) (*runPromptOutput, *atomic.Int32, *atomic.Int32) {
+	t.Helper()
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return script }})
+	var finished, failed atomic.Int32
+	out := runPrompt(ctx, runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		SessionWorkDir: "/vercel/sandbox/claude-code-abc123",
+		OnTurnFinished: func() { finished.Add(1) }, OnTurnFailed: func() { failed.Add(1) },
+		IsTurnSuspending: func() bool { return true },
+	})
+	return out, &finished, &failed
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt suspension lifecycle > settles a result with a terminal finish without finishing the suspended turn
+func TestTSRunPromptSuspensionSettlesResultWithTerminalFinishWithoutFinishingSuspendedTurn(t *testing.T) {
+	out, finished, failed := tsRPSuspendingRun(t, context.Background(), tsRPFinishEvents()...)
+	drainRunPrompt(t, out)
+	if out.Result.FinishReason() != types.FinishReasonStop || out.Result.Err() != nil {
+		t.Fatalf("finishReason=%q err=%v, want stop/nil", out.Result.FinishReason(), out.Result.Err())
+	}
+	if finished.Load() != 0 || failed.Load() != 0 {
+		t.Fatalf("onTurnFinished=%d onTurnFailed=%d, want 0/0", finished.Load(), failed.Load())
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt suspension lifecycle > settles a cleanly closed result without failing the suspended turn
+func TestTSRunPromptSuspensionSettlesCleanlyClosedResultWithoutFailingSuspendedTurn(t *testing.T) {
+	out, finished, failed := tsRPSuspendingRun(t, context.Background())
+	drainRunPrompt(t, out)
+	if finished.Load() != 0 || failed.Load() != 0 {
+		t.Fatalf("onTurnFinished=%d onTurnFailed=%d, want 0/0", finished.Load(), failed.Load())
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt suspension lifecycle > preserves error result semantics without failing the suspended turn
+func TestTSRunPromptSuspensionPreservesErrorResultSemanticsWithoutFailingSuspendedTurn(t *testing.T) {
+	out, finished, failed := tsRPSuspendingRun(t, context.Background(), &ErrorPart{Error: "boom"})
+	drainRunPrompt(t, out)
+	// Go idiom: `finishReason rejects` is Result.Err() != nil.
+	if out.Result.Err() == nil {
+		t.Fatal("result error = nil, want the error result to be preserved")
+	}
+	if finished.Load() != 0 || failed.Load() != 0 {
+		t.Fatalf("onTurnFinished=%d onTurnFailed=%d, want 0/0", finished.Load(), failed.Load())
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt suspension lifecycle > preserves abort result semantics without failing the suspended turn
+func TestTSRunPromptSuspensionPreservesAbortResultSemanticsWithoutFailingSuspendedTurn(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	out, finished, failed := tsRPSuspendingRun(t, ctx, &ErrorPart{Error: "AbortError: This operation was aborted"})
+	chunks := drainRunPrompt(t, out)
+	if n := len(chunksOfType(chunks, provider.ChunkTypeError)); n != 0 {
+		t.Fatalf("error chunks = %d, want 0", n)
+	}
+	if len(chunks) == 0 || chunks[len(chunks)-1].Type != provider.ChunkTypeAbort {
+		t.Fatalf("last chunk = %+v, want abort", chunks)
+	}
+	if out.Result.Err() == nil {
+		t.Fatal("result error = nil, want a rejected result")
+	}
+	if finished.Load() != 0 || failed.Load() != 0 {
+		t.Fatalf("onTurnFinished=%d onTurnFailed=%d, want 0/0", finished.Load(), failed.Load())
+	}
+}
+
+// tsRPAbortTelemetry records abort and error telemetry events.
+type tsRPAbortTelemetry struct {
+	telemetry.NoopTelemetryIntegration
+	mu     sync.Mutex
+	aborts []telemetry.TelemetryAbortEvent
+	errs   int
+	onLM   func()
+}
+
+func (a *tsRPAbortTelemetry) OnLanguageModelCallStart(ctx context.Context, _ telemetry.LanguageModelCallStartEvent) context.Context {
+	if a.onLM != nil {
+		a.onLM()
+	}
+	return ctx
+}
+func (a *tsRPAbortTelemetry) OnAbort(_ context.Context, e telemetry.TelemetryAbortEvent) {
+	a.mu.Lock()
+	a.aborts = append(a.aborts, e)
+	a.mu.Unlock()
+}
+func (a *tsRPAbortTelemetry) OnError(context.Context, telemetry.TelemetryErrorEvent) {
+	a.mu.Lock()
+	a.errs++
+	a.mu.Unlock()
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt abort semantics > dispatches abort telemetry when the caller stops an active turn
+func TestTSRunPromptDispatchesAbortTelemetryWhenCallerStopsActiveTurn(t *testing.T) {
+	reason := errors.New("user stopped")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	var abortedBefore atomic.Bool
+	integ := &tsRPAbortTelemetry{}
+	integ.onLM = func() {
+		abortedBefore.Store(ctx.Err() != nil)
+		cancel(reason)
+	}
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return []StreamPart{&StreamStartPart{ModelID: "mock-model"}, &TextStartPart{ID: "t1"}, &ErrorPart{Error: errors.New("adapter stopped")}}
+	}})
+	out := runPrompt(ctx, runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		SessionWorkDir: "/vercel/sandbox/claude-code-abc123", Telemetry: tsRPTelemetry(integ),
+	})
+	chunks := drainRunPrompt(t, out)
+	if abortedBefore.Load() {
+		t.Fatal("signal was already aborted when onLanguageModelCallStart ran")
+	}
+	integ.mu.Lock()
+	defer integ.mu.Unlock()
+	if len(integ.aborts) != 1 || integ.aborts[0].AIVersion == "" || integ.aborts[0].CallID == "" || len(integ.aborts[0].Steps) != 0 || !errors.Is(integ.aborts[0].Reason, reason) {
+		t.Fatalf("abort events = %+v, want exactly one {aiVersion, callId, steps [], reason user stopped}", integ.aborts)
+	}
+	if integ.errs != 0 {
+		t.Fatalf("onError called %d times, want 0", integ.errs)
+	}
+	if chunks[len(chunks)-1].Type != provider.ChunkTypeAbort {
+		t.Fatalf("last chunk = %s, want abort", chunks[len(chunks)-1].Type)
+	}
+}
+
+// tsRPAbortedRun is the TS abortedRun helper (the signal is already aborted).
+func tsRPAbortedRun(script []StreamPart, onTurnFailed func(), integ telemetry.TelemetryIntegration) *runPromptOutput {
+	// Go idiom: JS `controller.abort()` carries the default reason
+	// "This operation was aborted"; a context needs it as the cancel cause.
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(errors.New("This operation was aborted"))
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return script }})
+	in := runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		SessionWorkDir: "/vercel/sandbox/claude-code-abc123", OnTurnFailed: onTurnFailed,
+	}
+	if integ != nil {
+		in.Telemetry = tsRPTelemetry(integ)
+	}
+	return runPrompt(ctx, in)
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt abort semantics > settles with an abort part instead of an error part when the abort signal has fired
+func TestTSRunPromptSettlesWithAbortPartInsteadOfErrorPartWhenAbortSignalFired(t *testing.T) {
+	out := tsRPAbortedRun([]StreamPart{
+		&TextStartPart{ID: "t1"}, &TextDeltaPart{ID: "t1", Delta: "partial "},
+		&ErrorPart{Error: "AbortError: This operation was aborted"},
+	}, nil, nil)
+	chunks := drainRunPrompt(t, out)
+	if n := len(chunksOfType(chunks, provider.ChunkTypeError)); n != 0 {
+		t.Fatalf("error chunks = %d, want 0", n)
+	}
+	last := chunks[len(chunks)-1]
+	if last.Type != provider.ChunkTypeAbort || !strings.Contains(last.AbortReason, "aborted") {
+		t.Fatalf("last chunk = %+v, want abort with a reason containing 'aborted'", last)
+	}
+	if out.Result.Err() == nil {
+		t.Fatal("result error = nil, want a rejected result")
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt abort semantics > keeps a real error part when the abort signal has not fired
+func TestTSRunPromptKeepsRealErrorPartWhenAbortSignalHasNotFired(t *testing.T) {
+	out, chunks := tsRPRun(t, nil, &ErrorPart{Error: "boom"})
+	if n := len(chunksOfType(chunks, provider.ChunkTypeAbort)); n != 0 {
+		t.Fatalf("abort chunks = %d, want 0", n)
+	}
+	if chunks[len(chunks)-1].Type != provider.ChunkTypeError {
+		t.Fatalf("last chunk = %s, want error", chunks[len(chunks)-1].Type)
+	}
+	if out.Result.Err() == nil {
+		t.Fatal("result error = nil, want a rejected result")
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt abort semantics > notifies onTurnFailed when an aborted turn settles, so session turn tracking returns to idle
+func TestTSRunPromptNotifiesOnTurnFailedWhenAbortedTurnSettles(t *testing.T) {
+	var failed atomic.Int32
+	out := tsRPAbortedRun([]StreamPart{&ErrorPart{Error: "AbortError: This operation was aborted"}}, func() { failed.Add(1) }, nil)
+	drainRunPrompt(t, out)
+	if failed.Load() != 1 {
+		t.Fatalf("onTurnFailed called %d times, want 1", failed.Load())
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt abort semantics > dispatches abort telemetry instead of error telemetry
+func TestTSRunPromptDispatchesAbortTelemetryInsteadOfErrorTelemetry(t *testing.T) {
+	integ := &tsRPAbortTelemetry{}
+	out := tsRPAbortedRun([]StreamPart{&ErrorPart{Error: "AbortError: This operation was aborted"}}, nil, integ)
+	drainRunPrompt(t, out)
+	integ.mu.Lock()
+	defer integ.mu.Unlock()
+	if len(integ.aborts) != 1 || integ.aborts[0].AIVersion == "" || integ.aborts[0].CallID == "" || len(integ.aborts[0].Steps) != 0 || integ.aborts[0].Reason == nil {
+		t.Fatalf("abort events = %+v, want exactly one {aiVersion, callId, steps [], reason}", integ.aborts)
+	}
+	if integ.errs != 0 {
+		t.Fatalf("onError called %d times, want 0", integ.errs)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt abort semantics > toUIMessageStream emits an abort chunk, skips onError, and reports isAborted to onEnd for an aborted turn
+func TestTSRunPromptToUIMessageStreamEmitsAbortChunkSkipsOnErrorAndReportsIsAborted(t *testing.T) {
+	out := tsRPAbortedRun([]StreamPart{&ErrorPart{Error: "AbortError: This operation was aborted"}}, nil, nil)
+	var onErrorCalls int
+	var onEnd []bool
+	chunks, _ := out.Result.ToUIMessageStream(context.Background(), ai.UIMessageStreamResultOptions{ //nolint:staticcheck // only UI stream entry point
+		OnError: func(error) string { onErrorCalls++; return "error" },
+		OnEnd: func(c map[string]interface{}) {
+			aborted, _ := c["isAborted"].(bool)
+			onEnd = append(onEnd, aborted)
+		},
+	})
+	var types_ []string
+	for c := range chunks {
+		types_ = append(types_, c["type"].(string))
+	}
+	testwait.Recv(t, out.Done)
+	if onErrorCalls != 0 {
+		t.Fatalf("onError called %d times, want 0", onErrorCalls)
+	}
+	has := func(ty string) bool {
+		for _, x := range types_ {
+			if x == ty {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("abort") || has("error") {
+		t.Fatalf("UI chunk types = %v, want abort and no error", types_)
+	}
+	if !reflect.DeepEqual(onEnd, []bool{true}) {
+		t.Fatalf("onEnd isAborted calls = %v, want [true]", onEnd)
+	}
+}
