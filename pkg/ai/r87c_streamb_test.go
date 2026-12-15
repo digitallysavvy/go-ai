@@ -1327,6 +1327,7 @@ func r87cstreambInterleavedRun(t *testing.T) (*StreamTextResult, []provider.Stre
 // stream-text.test.ts 25171: mixed multi content streaming with interleaving
 // parts > mixed text and reasoning blocks > should return the full stream
 // with the correct parts.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > mixed multi content streaming with interleaving parts > mixed text and reasoning blocks > should return the full stream with the correct parts
 func TestR87cstreambInterleavedFullStream(t *testing.T) {
 	_, parts := r87cstreambInterleavedRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[
@@ -1347,6 +1348,7 @@ func TestR87cstreambInterleavedFullStream(t *testing.T) {
 // stream-text.test.ts 25373: mixed multi content streaming with interleaving
 // parts > mixed text and reasoning blocks > should return the step content
 // parts in the correct order.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > mixed multi content streaming with interleaving parts > mixed text and reasoning blocks > should return the step content parts in the correct order
 func TestR87cstreambInterleavedSteps(t *testing.T) {
 	r, _ := r87cstreambInterleavedRun(t)
 	content := `[{"text":"Thinking...I'm thinking...","type":"reasoning"},{"text":"Hello, world!","type":"text"},{"text":"This is a test.","type":"text"},{"text":"Separate thoughts","type":"reasoning"}]`
@@ -1618,6 +1620,7 @@ const r87cstreambInvalidCallParts = `{"dynamic":true,"error":"` + r87cstreambInv
 
 // stream-text.test.ts 26705: invalid tool calls > single invalid tool call >
 // should add tool call and result error parts to the content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > invalid tool calls > single invalid tool call > should add tool call and result error parts to the content
 func TestR87cstreambInvalidToolCallContent(t *testing.T) {
 	r, _ := r87cstreambInvalidCallRun(t)
 	r87cstreambAssert(t, "content", r87cstreambContent(t, r.Content()), "["+r87cstreambInvalidCallParts+"]")
@@ -1636,6 +1639,7 @@ func TestR87cstreambInvalidToolCallContent(t *testing.T) {
 
 // stream-text.test.ts 26757: invalid tool calls > single invalid tool call >
 // should add tool call and result error parts to the full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > invalid tool calls > single invalid tool call > should add tool call and result error parts to the full stream
 func TestR87cstreambInvalidToolCallFullStream(t *testing.T) {
 	_, parts := r87cstreambInvalidCallRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[
@@ -1652,17 +1656,24 @@ func TestR87cstreambInvalidToolCallFullStream(t *testing.T) {
 // beforeEach (cityAttractions yields loading, then success).
 func r87cstreambPreliminaryRun(t *testing.T) *StreamTextResult {
 	t.Helper()
+	r, _ := r87cstreambPreliminaryRunParts(t)
+	return r
+}
+
+// r87cstreambPreliminaryRunParts is r87cstreambPreliminaryRun with the full
+// stream parts.
+func r87cstreambPreliminaryRunParts(t *testing.T) (*StreamTextResult, []provider.StreamChunk) {
+	t.Helper()
 	tool := cityAttractionsTool()
 	tool.Parameters = map[string]interface{}{"$schema": "http://json-schema.org/draft-07/schema#", "additionalProperties": false, "type": "object",
 		"properties": map[string]interface{}{"city": map[string]interface{}{"type": "string"}}, "required": []interface{}{"city"}}
-	r, _ := r73streamParts(t, StreamTextOptions{
+	return r73streamParts(t, StreamTextOptions{
 		Model: r71streamModel(nil, []provider.StreamChunk{{Type: provider.ChunkTypeStreamStart, Warnings: []types.Warning{}},
 			r87cstreambCall("call-1", "cityAttractions", `{ "city": "San Francisco" }`), r87cstreambFinish(types.FinishReasonStop, "stop")}),
 		Prompt:   "test-input",
 		Internal: r87cstreambIDs(),
 		Tools:    []types.Tool{tool},
 	})
-	return r
 }
 
 const r87cstreambPreliminaryContent = `[{"input":{"city":"San Francisco"},"toolCallId":"call-1","toolName":"cityAttractions","type":"tool-call"},
@@ -1671,6 +1682,7 @@ const r87cstreambPreliminaryContent = `[{"input":{"city":"San Francisco"},"toolC
 // stream-text.test.ts 27189: tools with preliminary results > single tool
 // with preliminary results > should only include final tool result in
 // content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tools with preliminary results > single tool with preliminary results > should only include final tool result in content
 func TestR87cstreambPreliminaryContent(t *testing.T) {
 	r := r87cstreambPreliminaryRun(t)
 	r87cstreambAssert(t, "content", r87cstreambContent(t, r.Content()), r87cstreambPreliminaryContent)
@@ -1679,6 +1691,7 @@ func TestR87cstreambPreliminaryContent(t *testing.T) {
 // stream-text.test.ts 27221: tools with preliminary results > single tool
 // with preliminary results > should only include final tool result in step
 // content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tools with preliminary results > single tool with preliminary results > should only include final tool result in step content
 func TestR87cstreambPreliminaryStepContent(t *testing.T) {
 	r := r87cstreambPreliminaryRun(t)
 	r87cstreambAssert(t, "steps", r87cstreambSteps(t, r.Steps()), `[{"callId":"test-telemetry-call-id","content":`+r87cstreambPreliminaryContent+`,
@@ -2271,6 +2284,7 @@ func TestR87cstreambApprovedFullStream(t *testing.T) {
 // stream-text.test.ts 33225: prepareStep with model switch and image URLs >
 // should use the prepareStep model supportedUrls for download decision
 // (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > prepareStep with model switch and image URLs > should use the prepareStep model supportedUrls for download decision
 func TestR87cstreambPrepareStepModelSupportedURLs(t *testing.T) {
 	var mu sync.Mutex
 	var calls []map[string]interface{}
@@ -2422,6 +2436,7 @@ func r87cstreambGlobalIntegrations(t *testing.T, integrations ...telemetry.Telem
 
 // stream-text.test.ts 33378: telemetry integrations > should call per-call
 // integration listeners for all lifecycle events (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should call per-call integration listeners for all lifecycle events
 func TestR87cstreambTelemetryPerCallLifecycle(t *testing.T) {
 	var events r87cstreambEvents
 	in := &r87cstreambIntegration{rec: events.add, names: r87cstreambNames("onStart", "onStart", "onStepStart", "onStepStart",
@@ -2442,6 +2457,7 @@ func TestR87cstreambTelemetryPerCallLifecycle(t *testing.T) {
 
 // stream-text.test.ts 33451: telemetry integrations > should call globally
 // registered integration listeners (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should call globally registered integration listeners
 func TestR87cstreambTelemetryGlobalIntegrations(t *testing.T) {
 	var events r87cstreambEvents
 	r87cstreambGlobalIntegrations(t, &r87cstreambIntegration{rec: events.add, names: r87cstreambNames("onStart", "global-onStart", "onStepEnd", "global-onStepEnd", "onEnd", "global-onEnd")})
@@ -2454,6 +2470,7 @@ func TestR87cstreambTelemetryGlobalIntegrations(t *testing.T) {
 // stream-text.test.ts 33483: telemetry integrations > should only call
 // per-call integrations when both global and per-call integrations are
 // provided (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should only call per-call integrations when both global and per-call integrations are provided
 func TestR87cstreambTelemetryPerCallReplacesGlobal(t *testing.T) {
 	var events r87cstreambEvents
 	r87cstreambGlobalIntegrations(t, &r87cstreambIntegration{rec: events.add, names: r87cstreambNames("onStart", "global")})
@@ -2466,6 +2483,7 @@ func TestR87cstreambTelemetryPerCallReplacesGlobal(t *testing.T) {
 
 // stream-text.test.ts 33512: telemetry integrations > should call integration
 // listeners alongside user callbacks (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should call integration listeners alongside user callbacks
 func TestR87cstreambTelemetryAlongsideUserCallbacks(t *testing.T) {
 	var events r87cstreambEvents
 	r87cstreambConsume(t, StreamTextOptions{
@@ -2486,6 +2504,7 @@ func TestR87cstreambTelemetryAlongsideUserCallbacks(t *testing.T) {
 // stream-text.test.ts 33555: telemetry integrations > should not break
 // streaming when an integration listener throws (TS 3fab50aa9b; a
 // Go listener panics).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should not break streaming when an integration listener throws
 func TestR87cstreambTelemetryThrowingIntegration(t *testing.T) {
 	r := r87cstreambConsume(t, StreamTextOptions{
 		Model: r71streamModel(nil, r87cstreambDefaultStream()), Prompt: "test-input",
@@ -2499,6 +2518,7 @@ func TestR87cstreambTelemetryThrowingIntegration(t *testing.T) {
 
 // stream-text.test.ts 33580: telemetry integrations > should support
 // multiple per-call integrations as an array (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should support multiple per-call integrations as an array
 func TestR87cstreambTelemetryMultiplePerCall(t *testing.T) {
 	var events r87cstreambEvents
 	r87cstreambConsume(t, StreamTextOptions{

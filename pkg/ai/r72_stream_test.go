@@ -269,6 +269,7 @@ func TestR72StreamUIAbortInSecondStep(t *testing.T) {
 // TS 27044: invalid tool calls > single invalid tool call > should add a
 // tool input error part to the ui message stream (TS 8585d7e56f: the
 // injected tool-error is not converted).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > invalid tool calls > single invalid tool call > should add a tool input error part to the ui message stream
 func TestR72StreamUIInvalidToolCall(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeStreamStart},

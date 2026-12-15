@@ -693,6 +693,7 @@ func TestR87cstreamPipeUIMessageStreamToResponseCustomHeaders(t *testing.T) {
 
 // stream-text.test.ts 5614: result.pipeTextStreamToResponse > should write
 // text deltas to a Node.js response-like object.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeTextStreamToResponse > should write text deltas to a Node.js response-like object
 func TestR87cstreamPipeTextStreamToResponse(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"},
@@ -1618,6 +1619,8 @@ func TestR87cstreamOnFinishDoesNotSwallowError(t *testing.T) {
 // stream-text.test.ts 13972 / 14006: result.responseMessages > should
 // contain assistant response message when there are no tool calls; and
 // tool message when there are tool calls with results.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.responseMessages > should contain assistant response message when there are no tool calls
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.responseMessages > should contain assistant response message and tool message when there are tool calls with results
 func TestR87cstreamResponseMessagesTextAndTools(t *testing.T) {
 	text := []provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "1"}, {Type: provider.ChunkTypeText, ID: "1", Text: "Hello, "}, {Type: provider.ChunkTypeText, ID: "1", Text: "world!"}, {Type: provider.ChunkTypeTextEnd, ID: "1"}}
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, append(append([]provider.StreamChunk(nil), text...), r87cstreamFinish(types.FinishReasonStop, "stop"))), Prompt: "test-input"})
@@ -2080,6 +2083,7 @@ func TestR87cstreamIsLoopFinished(t *testing.T) {
 
 // stream-text.test.ts 18336: multi-step part IDs > should emit unique
 // reasoning part IDs across steps when providers reuse IDs.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > multi-step part IDs > should emit unique reasoning part IDs across steps when providers reuse IDs
 func TestR87cstreamUniqueReasoningIDsAcrossSteps(t *testing.T) {
 	tool := r71streamTool1(false, nil, nil)
 	tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {

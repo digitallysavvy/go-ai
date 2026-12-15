@@ -26,6 +26,7 @@ func (s r87streamURLStream) RequestURL() string { return s.url }
 // onEnd and the model call end event carry only the origin, and no callback
 // payload carries the credentials, path, query or fragment. The start-step
 // part carries the same sanitized request (TS getStepRequest spreads it).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: sanitizes streamed provider request URLs in results and step/end events
 func TestR87streamRequestURLSanitized(t *testing.T) {
 	const raw = "https://user:password@model.example.test:8443/private?key=secret#fragment"
 	const origin = "https://model.example.test:8443"

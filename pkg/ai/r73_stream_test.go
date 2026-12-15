@@ -535,6 +535,7 @@ func TestR73StreamFallbackResponseMetadata(t *testing.T) {
 }
 
 // TS 1408: result.stream > should send files with providerMetadata.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should send files with providerMetadata
 func TestR73StreamFilesWithProviderMetadata(t *testing.T) {
 	step := []provider.StreamChunk{
 		{Type: provider.ChunkTypeFile, GeneratedFileContent: &types.GeneratedFileContent{MediaType: "text/plain", Data: []byte("Hello World"), ProviderMetadata: json.RawMessage(`{"testProvider":{"signature":"sig-1"}}`)}},
@@ -761,6 +762,7 @@ func TestR73StreamMultiStepPartIDs(t *testing.T) {
 		return "result1", nil
 	}}
 	call := provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": "test"}, RawArguments: `{ "value": "test" }`}}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > multi-step part IDs > should keep provider part IDs as-is when they are unique across steps
 	t.Run("unique ids kept", func(t *testing.T) {
 		model := r71streamModel(nil,
 			[]provider.StreamChunk{
