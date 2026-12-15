@@ -33,7 +33,8 @@
 # every external command goes through scripts/heartbeat.sh (git, go and the steps),
 # a step ends after GATE_STEP_TIMEOUT (default 30m; GATE_TEST_STEP_TIMEOUT, default
 # 60m, for the go test steps) and the whole script after GATE_TOTAL_TIMEOUT
-# (default 4h). A step that timed out has exit 124.
+# (default 4h: a running command is stopped at that deadline, and the script
+# exits 124 at the next step boundary). A step that timed out has exit 124.
 #
 # Environment:
 #   GATE_AREA=<area>      see above
@@ -220,28 +221,21 @@ if [ -z "${GATE_NO_LOCK:-}" ] && [ "$mode" != ownership ]; then
 fi
 
 # ---- total time limit ----------------------------------------------------------
+# No timer process: a timer would have to signal the gate by its pid (which may
+# name another process once the gate has gone), and the gate would have to stop
+# the timer by a pid that bash may already have reaped. Instead every external
+# command runs through hb with HEARTBEAT_DEADLINE (heartbeat caps its time limit
+# at the deadline and refuses to start after it), and the gate stops with 124 at
+# the first step boundary after the deadline.
 total_s=$(( $(echo "${GATE_TOTAL_TIMEOUT:-4h}" | sed -e 's/h$/*3600/' -e 's/m$/*60/' -e 's/s$//') ))
 gate_deadline=$(( $(date +%s) + total_s ))
-gate_pid=$$
-watchdog_pid=
-finish() {
-  local pid="${watchdog_pid:-$!}"
-  if [ -n "$pid" ]; then
-    kill "$pid" 2> /dev/null
-    wait "$pid" 2> /dev/null
+stop_if_past_deadline() {
+  if [ "$(date +%s)" -ge "$gate_deadline" ]; then
+    echo "gate: GATE_TOTAL_TIMEOUT passed, stopping" >&2
+    exit 124
   fi
 }
-trap finish EXIT
 trap 'exit 130' INT TERM
-trap 'echo "gate: GATE_TOTAL_TIMEOUT passed, stopping" >&2; exit 124' USR1
-# The timer must not hold the gate output open after its caller exits.
-(
-  trap 'if [ -n "$!" ]; then kill "$!" 2> /dev/null; wait "$!" 2> /dev/null; fi; exit 0' TERM
-  sleep "$total_s" &
-  wait "$!" || exit 0
-  kill -USR1 "$gate_pid" 2> /dev/null
-) 9>&- > /dev/null 2>&1 &
-watchdog_pid=$!
 
 # ---- inputs ------------------------------------------------------------------
 head_sha="$(git rev-parse HEAD)" || exit 2
@@ -264,6 +258,7 @@ overall=0
 # a shell function of this script runs in this shell.
 step() {
   local name="$1"; shift
+  stop_if_past_deadline
   n=$((n + 1))
   local log="$logdir/$(printf '%02d' "$n")-$name.log" code last t0 kind=other
   case "$name" in affected-tests|registrylint|guard|ci-scripts-test) kind=test ;; esac
@@ -284,6 +279,7 @@ step() {
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$code" "$(( $(date +%s) - t0 ))s" "$last" "$log" >> "$summary"
   echo "   exit $code, $(( $(date +%s) - t0 ))s: $last" >&2
   [ "$code" = 0 ] || overall=1
+  stop_if_past_deadline
 }
 
 skipped() { # <name> <why>
