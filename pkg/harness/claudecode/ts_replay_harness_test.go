@@ -487,6 +487,7 @@ func TestTSReplay_RerunContinuationCarriesEnvAndContinue(t *testing.T) {
 // TS 'writes standard Claude skill files and enables their names on start' and
 // the two unsafe-path rejections.
 func TestTSReplay_Skills(t *testing.T) {
+	// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > writes standard Claude skill files and enables their names on start
 	t.Run("writes files and enables names", func(t *testing.T) {
 		srv, ch := newReplayServer()
 		t.Cleanup(srv.Close)
@@ -502,6 +503,9 @@ func TestTSReplay_Skills(t *testing.T) {
 		}, ch)
 		if !reflect.DeepEqual(start["skills"], []any{"weather-forecast", "weather-codes"}) {
 			t.Fatalf("skills = %v", start["skills"])
+		}
+		if !reflect.DeepEqual(start["readableSkillRoots"], []any{"/home/agent/.claude/skills/weather-forecast", "/home/agent/.claude/skills/weather-codes"}) {
+			t.Fatalf("readableSkillRoots = %v", start["readableSkillRoots"])
 		}
 		sandbox.mu.Lock()
 		defer sandbox.mu.Unlock()
@@ -519,6 +523,12 @@ func TestTSReplay_Skills(t *testing.T) {
 		for _, w := range sandbox.writes {
 			if strings.Contains(w.Path, "/weather-") {
 				skillWrites = append(skillWrites, w.Path)
+				if strings.HasSuffix(w.Path, "/SKILL.md") && !strings.Contains(w.Content, "name: weather-") {
+					t.Errorf("%s lacks the skill name front matter: %q", w.Path, w.Content)
+				}
+				if strings.HasSuffix(w.Path, "/reference.md") && w.Content != "# Forecast reference" {
+					t.Errorf("reference.md content = %q", w.Content)
+				}
 			}
 			if strings.HasSuffix(w.Path, "/bridge-meta.json") {
 				if w.Path != "/home/agent/.ai-sdk-harness/.agent-runs/s1/bridge/bridge-meta.json" {
@@ -554,7 +564,9 @@ func TestTSReplay_Skills(t *testing.T) {
 		skill   harness.Skill
 		wantErr string
 	}{
+		// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > rejects unsafe skill names before writing skill files
 		{"unsafe skill name", harness.Skill{Name: "../weather", Description: "unsafe", Content: "unsafe"}, "Invalid Claude Code skill name"},
+		// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > rejects unsafe skill file paths before writing skill files
 		{"unsafe skill file path", harness.Skill{Name: "weather", Description: "unsafe", Content: "unsafe", Files: []harness.SkillFile{{Path: "../weather-codes.md", Content: "unsafe"}}}, "Invalid Claude Code skill file path"},
 	} {
 		t.Run("rejects "+tc.name, func(t *testing.T) {
@@ -590,6 +602,7 @@ func TestTSReplay_Skills(t *testing.T) {
 }
 
 // TS 'includes bridge startup stdout, stderr, and exit code when ready never arrives'.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > includes bridge startup stdout, stderr, and exit code when ready never arrives
 func TestTSReplay_StartupFailureMessage(t *testing.T) {
 	srv, _ := newReplayServer()
 	t.Cleanup(srv.Close)
