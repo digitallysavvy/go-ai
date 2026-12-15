@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -59,6 +60,7 @@ func fileServer(t *testing.T, status int, hits *atomic.Int32) string {
 	return server.URL
 }
 
+// TS: packages/ai/src/generate-text/generated-file-download.test.ts :: generated file downloads > emits downloaded HTTPS file content as a usable UI data URL
 func TestGeneratedFileDownload_StreamEmitsDownloadedContent(t *testing.T) {
 	var hits atomic.Int32
 	url := fileServer(t, http.StatusOK, &hits)
@@ -72,7 +74,9 @@ func TestGeneratedFileDownload_StreamEmitsDownloadedContent(t *testing.T) {
 			fileParts = append(fileParts, p)
 		}
 	}
-	if len(fileParts) != 1 || fileParts[0]["url"] != "data:text/plain;base64,SGVsbG8gV29ybGQ=" || fileParts[0]["mediaType"] != "text/plain" {
+	// TS toEqual: the chunk is exactly {type, mediaType, url}.
+	wantChunk := map[string]interface{}{"type": "file", "mediaType": "text/plain", "url": "data:text/plain;base64,SGVsbG8gV29ybGQ="}
+	if len(fileParts) != 1 || !reflect.DeepEqual(fileParts[0], wantChunk) {
 		t.Fatalf("file parts = %v", fileParts)
 	}
 	files := result.Files()
@@ -111,27 +115,44 @@ func TestGeneratedFileDownload_GenerateEmitsDownloadedContent(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generated-file-download.test.ts :: generated file downloads > surfaces HTTP download failures during %s
 func TestGeneratedFileDownload_HTTPFailureSurfaces(t *testing.T) {
 	var hits atomic.Int32
 	url := fileServer(t, http.StatusServiceUnavailable, &hits)
 
-	_, err := GenerateText(context.Background(), GenerateTextOptions{Model: fileModel(urlFile(url)), Prompt: "image"})
-	var dlErr *providererrors.DownloadError
-	if !asDownloadError(err, &dlErr) || dlErr.StatusCode != 503 {
-		t.Fatalf("generate error = %v, want DownloadError 503", err)
-	}
-
-	result, err := StreamText(context.Background(), StreamTextOptions{Model: fileModel(urlFile(url)), Prompt: "image", OnError: func(context.Context, error) {}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, readErr := result.ReadAll()
-	if !asDownloadError(readErr, &dlErr) || dlErr.StatusCode != 503 {
-		t.Fatalf("stream error = %v, want DownloadError 503", readErr)
-	}
+	t.Run("generate", func(t *testing.T) {
+		_, err := GenerateText(context.Background(), GenerateTextOptions{Model: fileModel(urlFile(url)), Prompt: "image"})
+		var dlErr *providererrors.DownloadError
+		if !asDownloadError(err, &dlErr) || dlErr.StatusCode != 503 {
+			t.Fatalf("generate error = %v, want DownloadError 503", err)
+		}
+	})
+	t.Run("stream", func(t *testing.T) {
+		result, err := StreamText(context.Background(), StreamTextOptions{Model: fileModel(urlFile(url)), Prompt: "image", OnError: func(context.Context, error) {}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, readErr := result.ReadAll()
+		var dlErr *providererrors.DownloadError
+		if !asDownloadError(readErr, &dlErr) || dlErr.StatusCode != 503 {
+			t.Fatalf("stream error = %v, want DownloadError 503", readErr)
+		}
+	})
 }
 
+// TS: packages/ai/src/generate-text/generated-file-download.test.ts :: generated file downloads > rejects an unsafe file URL before fetching it
 func TestGeneratedFileDownload_UnsafeURLRejectedBeforeFetch(t *testing.T) {
+	// TS expects fetch not to have been called: a transport that counts
+	// requests stands in for the stubbed global fetch.
+	var fetches atomic.Int32
+	restoreTransport := downloadTransport
+	downloadTransport = func() http.RoundTripper {
+		return r91genRoundTripper(func(*http.Request) (*http.Response, error) {
+			fetches.Add(1)
+			return nil, errors.New("unexpected fetch")
+		})
+	}
+	t.Cleanup(func() { downloadTransport = restoreTransport })
 	_, err := GenerateText(context.Background(), GenerateTextOptions{Model: fileModel(urlFile("http://127.0.0.1/file")), Prompt: "image"})
 	var dlErr *providererrors.DownloadError
 	if !asDownloadError(err, &dlErr) {
@@ -139,6 +160,9 @@ func TestGeneratedFileDownload_UnsafeURLRejectedBeforeFetch(t *testing.T) {
 	}
 	if !providererrors.IsSSRFError(err) {
 		t.Fatalf("error = %v, want the SSRF cause preserved", err)
+	}
+	if fetches.Load() != 0 {
+		t.Fatalf("fetches = %d, want 0", fetches.Load())
 	}
 }
 
