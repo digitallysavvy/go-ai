@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf16"
 
@@ -82,6 +83,10 @@ type session struct {
 	// single recovery start has been sent. Mirrors TS `rerunContinue`.
 	rerunContinue bool
 }
+
+// abortedTurnGrace bounds how long a prompt waits for the bridge to finish a
+// turn the caller cancelled. A variable so tests can shorten it.
+var abortedTurnGrace = 10 * time.Second
 
 func newSession(opts sessionOptions) *session {
 	s := &session{
@@ -183,6 +188,11 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 		return nil, err
 	}
 
+	// A cancelled turn's terminal frame may still be on its way: the codex wire
+	// has no turn id, so it is awaited (bounded) before this turn starts.
+	if err := s.opts.channel.TurnDrain().Wait(ctx, s.opts.channel, abortedTurnGrace); err != nil {
+		return nil, err
+	}
 	// A new prompt turn never owns an event the channel has already read: a
 	// late finish of an aborted turn is set aside by the channel and would
 	// otherwise be replayed into this turn's listeners and end it empty.
@@ -209,7 +219,11 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 		if f := chanseam.BeforeStartWrite.Get(); f != nil {
 			f()
 		}
-		return s.opts.channel.Send(frame)
+		if err := s.opts.channel.Send(frame); err != nil {
+			return err
+		}
+		control.bridgeTurn.Store(true)
+		return nil
 	}); err != nil {
 		control.settleError(err)
 		return nil, err
@@ -226,6 +240,7 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 		return nil, err
 	}
 	control := s.wireTurn(ctx, opts.Emit)
+	control.bridgeTurn.Store(true) // attached to the bridge's turn (or restarts it below)
 	// TS consumes the recovery flag (and the pending resume thread id) whether
 	// or not the start is still sent: an already-aborted turn settled in
 	// wireTurn and sendStart skips the frame.
@@ -480,6 +495,7 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 	on := func(t string, fn func(bridge.Event)) func() {
 		return s.opts.channel.On(t, func(e bridge.Event) {
 			if skipThrough > 0 && e.HasSeq && e.Seq <= skipThrough {
+				s.opts.channel.NoteStaleFrame()
 				return
 			}
 			fn(e)
@@ -539,7 +555,13 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 
 	go bridge.WatchAbort(ctx, pc.done, func() {
 		pc.gate.Abort(func() { _ = s.opts.channel.Send(bridge.AbortCommand{}) })
-		pc.settleError(context.Cause(ctx))
+		// The caller is released at once, but a turn the bridge was running
+		// still owes its terminal frame: the next prompt waits for it.
+		drain := s.opts.channel.TurnDrain()
+		owed := pc.bridgeTurn.Load() && drain.Owe(s.opts.channel)
+		if !pc.settleError(context.Cause(ctx)) && owed {
+			drain.Cancel() // the turn ended by its own terminal frame first
+		}
 	})
 
 	return pc
@@ -556,6 +578,10 @@ type promptControl struct {
 	subs         harnessutil.Subscriptions
 	userMessages *bridge.ExperimentalUserMessageSubmitter
 	checkpoint   *bridge.CheckpointRecorder
+
+	// bridgeTurn is set once the bridge may be running this turn (its start was
+	// written, or it attached to a running one): a cancel then owes a terminal.
+	bridgeTurn atomic.Bool
 
 	once sync.Once
 	done chan struct{}
@@ -582,8 +608,12 @@ func (c *promptControl) settleSuccess() {
 	})
 }
 
-func (c *promptControl) settleError(err error) {
+// settleError settles the turn with err and reports whether this call did (false:
+// the turn had already settled).
+func (c *promptControl) settleError(err error) bool {
+	first := false
 	c.once.Do(func() {
+		first = true
 		c.err = err
 		c.unsubscribeAll()
 		if c.userMessages != nil {
@@ -591,6 +621,7 @@ func (c *promptControl) settleError(err error) {
 		}
 		c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 	})
+	return first
 }
 
 func (c *promptControl) SubmitToolResult(ctx context.Context, result harness.ToolResultSubmission) error {

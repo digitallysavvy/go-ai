@@ -257,6 +257,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, opts ...w
 	on := func(typ string, fn func(bridge.Event)) {
 		t.unsub.Add(s.p.channel.On(typ, func(e bridge.Event) {
 			if staleEvent(o.skipThrough, e.HasSeq, e.Seq) {
+				s.p.channel.NoteStaleFrame()
 				return
 			}
 			fn(e)

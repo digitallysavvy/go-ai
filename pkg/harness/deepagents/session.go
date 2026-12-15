@@ -8,6 +8,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/startgate"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
@@ -41,6 +42,10 @@ type sessionParams struct {
 	reconnect                    bridge.ReconnectOptions
 }
 
+// abortedTurnGrace bounds how long a prompt waits for the bridge to finish a
+// turn the caller cancelled. A variable so tests can shorten it.
+var abortedTurnGrace = 10 * time.Second
+
 type session struct {
 	p sessionParams
 
@@ -73,6 +78,10 @@ type promptControl struct {
 	checkpoint *bridge.CheckpointRecorder
 	d          *bridge.Delivery
 
+	// bridgeTurn is set once the bridge may be running this turn (its start was
+	// written, or it attached to a running one): a cancel then owes a terminal.
+	bridgeTurn atomic.Bool
+
 	mu      sync.Mutex
 	settled bool
 	err     error
@@ -92,17 +101,20 @@ func (c *promptControl) settleSuccess() {
 	c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 }
 
-func (c *promptControl) settleError(err error) {
+// settleError settles the turn with err and reports whether this call did (false:
+// the turn had already settled).
+func (c *promptControl) settleError(err error) bool {
 	c.mu.Lock()
 	if c.settled {
 		c.mu.Unlock()
-		return
+		return false
 	}
 	c.settled = true
 	c.err = err
 	c.mu.Unlock()
 	c.subs.UnsubscribeAll()
 	c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
+	return true
 }
 
 func (c *promptControl) SubmitToolResult(_ context.Context, r harness.ToolResultSubmission) error {
@@ -148,6 +160,7 @@ func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.Em
 	on := func(t string, fn func(bridge.Event)) func() {
 		return channel.On(t, func(e bridge.Event) {
 			if skipThrough > 0 && e.HasSeq && e.Seq <= skipThrough {
+				channel.NoteStaleFrame()
 				return
 			}
 			fn(e)
@@ -206,7 +219,13 @@ func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.Em
 
 	go bridge.WatchAbort(ctx, c.done, func() {
 		c.gate.Abort(func() { _ = channel.Send(bridge.AbortCommand{}) })
-		c.settleError(context.Cause(ctx))
+		// The caller is released at once, but a turn the bridge was running
+		// still owes its terminal frame: the next prompt waits for it.
+		drain := channel.TurnDrain()
+		owed := c.bridgeTurn.Load() && drain.Owe(channel)
+		if !c.settleError(context.Cause(ctx)) && owed {
+			drain.Cancel() // the turn ended by its own terminal frame first
+		}
 	})
 
 	return c
@@ -235,6 +254,11 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 		return nil, err
 	}
 
+	// A cancelled turn's terminal frame may still be on its way: the wire has no
+	// turn id, so it is awaited (bounded) before this turn starts.
+	if err := s.p.channel.TurnDrain().Wait(ctx, s.p.channel, abortedTurnGrace); err != nil {
+		return nil, err
+	}
 	control := wireTurnAfter(ctx, s.p.channel, opts.Emit, s.p.channel.LastSeenEventID())
 
 	msg := StartMessage{
@@ -263,7 +287,11 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 		if f := chanseam.BeforeStartWrite.Get(); f != nil {
 			f()
 		}
-		return s.p.channel.Send(msg)
+		if err := s.p.channel.Send(msg); err != nil {
+			return err
+		}
+		control.bridgeTurn.Store(true)
+		return nil
 	}); err != nil {
 		control.settleError(err)
 		return nil, err
@@ -278,7 +306,9 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 	}
 	// Attach/replay: DoStart opened with resume=true so the bridge replays
 	// past the cursor; no `start` is sent (that would clear the replay log).
-	return wireTurn(ctx, s.p.channel, opts.Emit), nil
+	control := wireTurn(ctx, s.p.channel, opts.Emit)
+	control.bridgeTurn.Store(true) // attached to the bridge's turn
+	return control, nil
 }
 
 func (s *session) DoCompact(context.Context, string) error { return unsupported("manual compaction") }
