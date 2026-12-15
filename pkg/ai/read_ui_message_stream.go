@@ -34,6 +34,17 @@ type ReadUIMessagesOptions struct {
 	// processUIMessageStream's dataPartSchemas; the chunk data is kept as
 	// received (schema defaults are not applied to the stream, as in TS).
 	DataSchemas map[string]schema.Schema
+	// MessageMetadataSchema validates the message metadata as it is read: on
+	// each start, finish and message-metadata chunk that carries metadata, the
+	// metadata merged with the existing metadata is validated before it is set.
+	// A failure is a type validation error for `message.metadata` with the
+	// message ID as entity ID, reported like any processing error (OnError,
+	// the error channel with TerminateOnError, the stream ends, the metadata
+	// is not set). Same validation routine as
+	// ValidateUIMessagesOptions.MetadataSchema; the chunk metadata is kept as
+	// received (schema defaults are not applied to the stream, as in TS).
+	// Mirrors TS processUIMessageStream's messageMetadataSchema.
+	MessageMetadataSchema schema.Schema
 }
 
 // ReadUIMessages transforms a stream of UI message chunks into a stream of
@@ -78,6 +89,7 @@ func ReadUIMessages(ctx context.Context, opts ReadUIMessagesOptions) (<-chan UIM
 			// response: discard the seeded message instead of adopting it (TS #22194).
 			state.resetOnMessageIDChange = true
 			state.dataSchemas = opts.DataSchemas
+			state.metadataSchema = opts.MessageMetadataSchema
 
 			for {
 				// A cancelled ctx wins over a ready chunk (non-blocking check

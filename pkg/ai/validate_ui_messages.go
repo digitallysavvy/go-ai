@@ -118,17 +118,10 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 	if !schema.IsNone(opts.MetadataSchema) {
 		for i := range messages {
 			message := &messages[i]
-			// TS's validateTypes performs a zod/standard-schema .parse(),
-			// which fills .default() values as part of parsing itself -- a
-			// field missing a default must not fail validation, and the
-			// defaulted value (not the raw one) is what the caller
-			// receives. Apply defaults before validating, not after.
-			defaulted, err := schema.ApplyDefaultsErr(message.Metadata, opts.MetadataSchema)
-			if err == nil {
-				err = opts.MetadataSchema.Validator().Validate(defaulted)
-			}
+			// Defaults are applied before validating (see validateUIDataValue).
+			defaulted, err := validateUIDataValue(opts.MetadataSchema, message.Metadata, fmt.Sprintf("messages[%d].metadata", i), "", message.ID)
 			if err != nil {
-				return fail(uiValidationError(message.Metadata, err, fmt.Sprintf("messages[%d].metadata", i), "", message.ID))
+				return fail(err)
 			}
 			message.Metadata = defaulted
 		}
@@ -317,7 +310,10 @@ func applyDefaultsForValidator(value interface{}, validator schema.Validator) (i
 // routine for data parts: ValidateUIMessages (DataSchemas) and the UI message
 // stream reader (ReadUIMessagesOptions.DataSchemas) both call it. Defaults are
 // applied before validating, so a missing field with a default does not fail
-// validation (see the metadata handling in SafeValidateUIMessages). The error
+// validation: TS's validateTypes performs a zod/standard-schema .parse(),
+// which fills .default() values as part of parsing, and the defaulted value is
+// what the caller receives. It is also the routine for message metadata
+// (ValidateUIMessages MetadataSchema, ReadUIMessagesOptions.MessageMetadataSchema). The error
 // is a type validation error carrying field, entity name and entity id.
 func validateUIDataValue(dataSchema schema.Schema, data interface{}, field, entityName, entityID string) (interface{}, error) {
 	defaulted, err := schema.ApplyDefaultsErr(data, dataSchema)

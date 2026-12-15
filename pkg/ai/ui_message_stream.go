@@ -1803,6 +1803,11 @@ type uiMessageCallbackState struct {
 	// before they are applied (TS dataPartSchemas). Only the UI message reader
 	// sets it.
 	dataSchemas map[string]schema.Schema
+
+	// metadataSchema validates the merged message metadata on the start,
+	// finish and message-metadata chunks (TS messageMetadataSchema). Only the
+	// UI message reader sets it.
+	metadataSchema schema.Schema
 }
 
 type uiPartialToolCall struct {
@@ -1914,14 +1919,20 @@ func (s *uiMessageCallbackState) apply(chunk UIMessageChunk, onError func(error)
 			}
 			s.message["id"] = id
 		}
-		s.mergeMetadata(chunk["messageMetadata"])
+		if !s.applyMetadata(chunk, onError) {
+			return
+		}
 	case "finish":
 		if reason := chunk["finishReason"]; reason != nil {
 			s.finishReason = reason
 		}
-		s.mergeMetadata(chunk["messageMetadata"])
+		if !s.applyMetadata(chunk, onError) {
+			return
+		}
 	case "message-metadata":
-		s.mergeMetadata(chunk["messageMetadata"])
+		if !s.applyMetadata(chunk, onError) {
+			return
+		}
 	case "abort":
 		s.isAborted = true
 	case "text-start":
@@ -2202,19 +2213,42 @@ func (s *uiMessageCallbackState) apply(chunk UIMessageChunk, onError func(error)
 	}
 }
 
-func (s *uiMessageCallbackState) mergeMetadata(metadata interface{}) {
+func (s *uiMessageCallbackState) mergeMetadata(metadata interface{}) error {
 	// TS updateMessageMetadata skips `metadata == null`: a Go value that
 	// encodes as JSON null (a nil map or pointer, json.RawMessage("null")) is
 	// null too.
 	if isUIJSONNull(metadata) {
-		return
+		return nil
 	}
 	existing := s.message["metadata"]
+	var merged interface{}
 	if isUIJSONNull(existing) {
-		s.message["metadata"] = cloneUIValue(metadata)
-		return
+		merged = cloneUIValue(metadata)
+	} else {
+		merged = jsMergeUIMetadata(existing, metadata)
 	}
-	s.message["metadata"] = jsMergeUIMetadata(existing, metadata)
+	// TS validates the merged metadata before it is set (messageMetadataSchema,
+	// field `message.metadata`, entity id the message id); the validated value
+	// is not used.
+	if !schema.IsNone(s.metadataSchema) {
+		if _, err := validateUIDataValue(s.metadataSchema, merged, "message.metadata", "", stringValue(s.message["id"])); err != nil {
+			return err
+		}
+	}
+	s.message["metadata"] = merged
+	return nil
+}
+
+// applyMetadata merges the chunk's messageMetadata; a validation failure is
+// reported to onError and false is returned (the chunk is not applied further).
+func (s *uiMessageCallbackState) applyMetadata(chunk UIMessageChunk, onError func(error) string) bool {
+	if err := s.mergeMetadata(chunk["messageMetadata"]); err != nil {
+		if onError != nil {
+			_ = onError(err)
+		}
+		return false
+	}
+	return true
 }
 
 // jsMergeUIMetadata is TS mergeObjects(base, incoming) for two non-null
