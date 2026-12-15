@@ -3,6 +3,7 @@ package anthropic
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -280,5 +281,103 @@ func TestTSPortAnthropicPromptResolvesHistoricalSources(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func tsSystem(text string, po map[string]interface{}) types.Message {
+	return types.Message{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: text}}, ProviderOptions: po}
+}
+
+func tsUserHi() types.Message {
+	return types.Message{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "hi"}}}
+}
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: system messages > effort-only system messages > should preserve initial effort messages $name
+func TestTSPortAnthropicPromptPreservesInitialEffortMessages(t *testing.T) {
+	low := func() types.Message { return tsSystem("", anthropicOpt("effort", "low")) }
+	high := func() types.Message { return tsSystem("", anthropicOpt("effort", "high")) }
+	instruction := func() types.Message { return tsSystem("initial", nil) }
+	initialText := `[{"type":"text","text":"initial"}]`
+	cases := []struct {
+		name    string
+		initial []types.Message
+		system  string
+		efforts []string
+	}{
+		{"alone", []types.Message{low()}, ``, []string{"low"}},
+		{"after initial instructions", []types.Message{instruction(), low()}, initialText, []string{"low"}},
+		{"before initial instructions", []types.Message{low(), instruction()}, initialText, []string{"low"}},
+		{"consecutively", []types.Message{low(), high()}, ``, []string{"low", "high"}},
+		{"around initial instructions", []types.Message{low(), instruction(), high()}, initialText, []string{"low", "high"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res := tsAnthropicConvert(t, append(c.initial, tsUserHi()), prompt.AnthropicPromptOptions{})
+			if c.system == "" {
+				if len(res.System) != 0 {
+					t.Errorf("system = %v, want none", res.System)
+				}
+			} else {
+				assertJSONEqual(t, "system", res.System, c.system)
+			}
+			want := ""
+			for _, e := range c.efforts {
+				want += `{"role":"system","content":[],"output_config":{"effort":"` + e + `"}},`
+			}
+			want += `{"role":"user","content":[{"type":"text","text":"hi"}]}`
+			assertJSONEqual(t, "messages", res.Messages, "["+want+"]")
+			if !reflect.DeepEqual(res.Betas, []string{"mid-conversation-output-config-2026-07-01"}) {
+				t.Errorf("betas = %v", res.Betas)
+			}
+			if len(res.Warnings) != 0 {
+				t.Errorf("warnings = %v", tsWarnTexts(res.Warnings))
+			}
+		})
+	}
+}
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: system messages > effort-only system messages > should warn and ignore unsupported initial system options: $options
+func TestTSPortAnthropicPromptWarnsOnUnsupportedInitialSystemOptions(t *testing.T) {
+	cases := []struct {
+		name, content string
+		options       map[string]interface{}
+	}{
+		{`{"effort":"low"}`, "initial", map[string]interface{}{"effort": "low"}},
+		{`{"clearAt":"next_user_message"}`, "", map[string]interface{}{"clearAt": "next_user_message"}},
+		{`{"clearAt":"next_user_message","effort":"low"}`, "", map[string]interface{}{"clearAt": "next_user_message", "effort": "low"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res := tsAnthropicConvert(t, []types.Message{
+				tsSystem(c.content, map[string]interface{}{"anthropic": c.options}), tsUserHi(),
+			}, prompt.AnthropicPromptOptions{})
+			assertJSONEqual(t, "messages", res.Messages, `[{"role":"user","content":[{"type":"text","text":"hi"}]}]`)
+			if len(res.Betas) != 0 {
+				t.Errorf("betas = %v, want none", res.Betas)
+			}
+			if got := res.Warnings; len(got) != 1 || got[0].Type != "other" || !strings.Contains(tsWarnTexts(got)[0], "These options have been ignored.") {
+				t.Errorf("warnings = %+v, want one 'other' warning containing 'These options have been ignored.'", got)
+			}
+		})
+	}
+}
+
+// TS: packages/anthropic/src/convert-to-anthropic-prompt.test.ts :: system messages > should not emit an empty text block for a system message that only carries tool changes
+func TestTSPortAnthropicPromptNoEmptyTextForToolChangesOnlySystemMessage(t *testing.T) {
+	res := tsAnthropicConvert(t, []types.Message{
+		tsSystem("initial", nil), tsUserHi(),
+		{Role: types.RoleAssistant, Content: []types.ContentPart{types.TextContent{Text: "hello"}}},
+		tsSystem("", anthropicOpt("toolChanges", []interface{}{map[string]interface{}{"type": "tool_removal", "toolName": "get_weather"}})),
+	}, prompt.AnthropicPromptOptions{})
+	found := false
+	for _, m := range res.Messages {
+		b, _ := json.Marshal(m)
+		if string(b) == `{"content":[{"tool":{"name":"get_weather","type":"tool_reference"},"type":"tool_removal"}],"role":"system"}` {
+			found = true
+		}
+	}
+	if !found {
+		b, _ := json.Marshal(res.Messages)
+		t.Errorf("no system message carrying only the tool_removal in %s", b)
 	}
 }
