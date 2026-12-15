@@ -130,3 +130,14 @@ func TestTSPortZod3OptionalSchemasWithDifferentDescriptions(t *testing.T) {
 	  "type": "object"
 	}`)
 }
+
+type tsPortDescribed struct {
+	V string `json:"v" description:"My neat string"`
+}
+
+// TS: packages/provider-utils/src/to-json-schema/zod3-to-json-schema/zod3-to-json-schema.test.ts :: zod3-to-json-schema > should be possible to use description
+// Input difference: TS describes a root z.string(); a Go root type cannot carry a
+// tag, so the string is a struct field and the schema of that field is compared.
+func TestTSPortZod3Description(t *testing.T) {
+	tsPortWantProp(t, tsPortProp(t, tsPortSchemaOf[tsPortDescribed](t), "v"), `{"type":"string","description":"My neat string"}`)
+}

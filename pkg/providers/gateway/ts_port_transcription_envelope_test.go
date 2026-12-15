@@ -154,7 +154,7 @@ func TestTSPortTranscriptionEnvelopeRejectsUnknownPartTypes(t *testing.T) {
 }
 
 // TS: packages/provider-utils/src/transcription-stream-envelope.test.ts :: parseTranscriptionStreamPart > should return undefined for %s
-// The 30 TS names and inputs, in the TS order; every input is the JSON.stringify
+// The TS names and inputs, in the TS order; every input is the JSON.stringify
 // of the TS object.
 func TestTSPortTranscriptionEnvelopeRejectsMalformedShapes(t *testing.T) {
 	cases := []struct{ name, frame string }{
