@@ -279,39 +279,49 @@ func portgenCallApprovalTool(c portgenApprovalCall, secret []byte) (*GenerateTex
 	})
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > when the model calls a tool > should sign the approval request when the tool approval status is %s
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > when the model calls a tool > should not sign the approval request when the tool call is denied automatically
 // Port of generate-text.test.ts 'should sign the approval request when the
 // tool approval status is %s' and 'should not sign the approval request when
 // the tool call is denied automatically' (TS 63593a7f6a).
 func TestPortgenGenerateTextSignsApprovalsExceptAutomaticDenials(t *testing.T) {
 	secret := []byte("test-hmac-secret-do-not-use-in-production")
-	for _, status := range []types.ToolApprovalStatus{types.ToolApprovalStatusUserApproval, types.ToolApprovalStatusApproved, types.ToolApprovalStatusDenied} {
-		t.Run(string(status), func(t *testing.T) {
-			executed := 0
-			result, err := portgenCallApprovalTool(portgenApprovalCall{status: func() types.ToolApprovalStatus { return status }, executed: &executed}, secret)
-			if err != nil {
-				t.Fatal(err)
-			}
-			request, ok := portgenFindApprovalRequest(result.ResponseMessages)
-			if !ok {
-				t.Fatalf("no approval request in %+v", result.ResponseMessages)
-			}
-			if status == types.ToolApprovalStatusDenied {
-				if request.Signature != "" || !request.IsAutomatic || request.ToolCallID != "call-1" {
-					t.Fatalf("request = %+v, want an automatic unsigned request", request)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > when the model calls a tool > should sign the approval request when the tool approval status is %s
+	t.Run("should sign the approval request when the tool approval status is %s", func(t *testing.T) {
+		for _, status := range []types.ToolApprovalStatus{types.ToolApprovalStatusUserApproval, types.ToolApprovalStatusApproved} {
+			t.Run(string(status), func(t *testing.T) {
+				executed := 0
+				result, err := portgenCallApprovalTool(portgenApprovalCall{status: func() types.ToolApprovalStatus { return status }, executed: &executed}, secret)
+				if err != nil {
+					t.Fatal(err)
 				}
-				return
-			}
-			want, err := SignToolApproval(secret, request.ApprovalID, "call-1", "tool1", map[string]interface{}{"value": "test"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if request.Signature != want {
-				t.Fatalf("signature = %q, want %q", request.Signature, want)
-			}
-		})
-	}
+				request, ok := portgenFindApprovalRequest(result.ResponseMessages)
+				if !ok {
+					t.Fatalf("no approval request in %+v", result.ResponseMessages)
+				}
+				want, err := SignToolApproval(secret, request.ApprovalID, "call-1", "tool1", map[string]interface{}{"value": "test"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if request.Signature != want {
+					t.Fatalf("signature = %q, want %q", request.Signature, want)
+				}
+			})
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > when the model calls a tool > should not sign the approval request when the tool call is denied automatically
+	t.Run("should not sign the approval request when the tool call is denied automatically", func(t *testing.T) {
+		executed := 0
+		result, err := portgenCallApprovalTool(portgenApprovalCall{status: func() types.ToolApprovalStatus { return types.ToolApprovalStatusDenied }, executed: &executed}, secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, ok := portgenFindApprovalRequest(result.ResponseMessages)
+		if !ok {
+			t.Fatalf("no approval request in %+v", result.ResponseMessages)
+		}
+		if request.Signature != "" || !request.IsAutomatic || request.ToolCallID != "call-1" {
+			t.Fatalf("request = %+v, want an automatic unsigned request", request)
+		}
+	})
 }
 
 // TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > when the model calls a tool > should continue a conversation that ends with an automatic denial
@@ -419,9 +429,8 @@ func portgenSameSlice(a, b []types.Message) bool {
 	return len(a) > 0 && len(b) > 0 && &a[0] == &b[0]
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > messages array passed to the approval function > should be the same for all tool calls of a step and new for every step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > messages array passed to the approval function > should be new for every step when prepareStep returns the same messages array
 func TestPortgenApprovalMessagesSliceIsPerStep(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > messages array passed to the approval function > should be the same for all tool calls of a step and new for every step
 	t.Run("same for the calls of a step and new for every step", func(t *testing.T) {
 		got := portgenCollectApprovalMessages(t, nil)
 		if len(got) != 4 {
@@ -431,6 +440,7 @@ func TestPortgenApprovalMessagesSliceIsPerStep(t *testing.T) {
 			t.Fatalf("identity: 0=1 %v, 2=3 %v, 0=2 %v", portgenSameSlice(got[0], got[1]), portgenSameSlice(got[2], got[3]), portgenSameSlice(got[0], got[2]))
 		}
 	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > messages array passed to the approval function > should be new for every step when prepareStep returns the same messages array
 	t.Run("new for every step when PrepareStep returns the same slice", func(t *testing.T) {
 		prepared := []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "prepared-input"}}}}
 		got := portgenCollectApprovalMessages(t, func(_ context.Context, step PrepareStepOptions) PrepareStepOptions {
