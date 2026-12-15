@@ -2,10 +2,14 @@ package harness
 
 import (
 	"context"
+	"reflect"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
 // Ports TS #23095: top-level reasoning accessors come from the final step.
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > stream() exposes reasoning from the final step
 func TestRunPrompt_ReasoningAccessorsExposeFinalStep(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{
 		script: func(submit func(string, interface{})) []StreamPart {
@@ -23,8 +27,18 @@ func TestRunPrompt_ReasoningAccessorsExposeFinalStep(t *testing.T) {
 	out := runPrompt(context.Background(), runPromptInput{
 		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
 	})
-	drainRunPrompt(t, out)
+	chunks := drainRunPrompt(t, out)
 	r := out.Result
+
+	// TS also collects the streamed reasoning deltas: both thoughts stream,
+	// only the final step's is exposed by the accessors below.
+	var streamed []string
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeReasoning) {
+		streamed = append(streamed, c.Reasoning)
+	}
+	if !reflect.DeepEqual(streamed, []string{"First thought.", "Final thought."}) {
+		t.Fatalf("streamed reasoning = %v", streamed)
+	}
 
 	steps := r.Steps()
 	if len(steps) != 2 || steps[0].ReasoningText != "First thought." || steps[1].ReasoningText != "Final thought." {
@@ -40,8 +54,13 @@ func TestRunPrompt_ReasoningAccessorsExposeFinalStep(t *testing.T) {
 	if fs := r.FinalStep(); fs.ReasoningText != "Final thought." {
 		t.Fatalf("FinalStep.ReasoningText = %q", fs.ReasoningText)
 	}
+	if fs := r.FinalStep(); !reflect.DeepEqual(r.Reasoning(), fs.Reasoning) || r.ReasoningText() != fs.ReasoningText { //nolint:staticcheck
+		t.Fatalf("accessors differ from the final step: %+v vs %+v", r.Reasoning(), fs.Reasoning) //nolint:staticcheck
+	}
 }
 
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > stream() exposes empty reasoning accessors when no reasoning is emitted
+// Go idiom: TS `undefined` reasoningText is the empty string.
 func TestRunPrompt_ReasoningAccessorsEmptyWithoutReasoning(t *testing.T) {
 	mock := newMockHarness(mockHarnessOptions{
 		script: func(submit func(string, interface{})) []StreamPart {
