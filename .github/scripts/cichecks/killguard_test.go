@@ -77,6 +77,7 @@ var killAllowed = []killShape{
 	{"examples/anthropic-code-execution-bash/main.go", "executeBash", "cmdctx", "an example that cannot import pkg/internal; darwin window of a few instructions on the leader pid only (kill-audit-2 L-1)"},
 	{".github/scripts/mutate/run.go", "GoTest", "cmdctx", "CI tool outside pkg/; darwin window of a few instructions on the leader pid only"},
 	{".github/scripts/cichecks/revertrun.go", "goTest", "cmdctx", "CI tool outside pkg/; darwin window of a few instructions on the leader pid only"},
+	{".github/scripts/mutchanged/main.go", "goTest", "cmdctx", "CI tool outside pkg/ (cannot import pkg/internal/procgroup), the same go test runner shape as mutate GoTest; darwin window of a few instructions on the leader pid only"},
 }
 
 // killSkipDirs are not scanned: generated or vendored trees and scratch.
