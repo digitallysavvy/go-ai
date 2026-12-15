@@ -238,12 +238,21 @@ func sanitizeAnthropicRawSchema(raw []byte) interface{} {
 // formatConstraintValue: JSON.stringify(value) of the JS object).
 type anthropicOrderedConstraintValue struct{ text string }
 
-// anthropicConstraintKeys are TS DESCRIPTION_CONSTRAINT_KEYS, in order.
-var anthropicConstraintKeys = []string{
-	"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
-	"multipleOf", "minLength", "maxLength", "pattern", "minItems",
-	"maxItems", "uniqueItems", "minProperties", "maxProperties", "not",
-}
+// anthropicConstraints follows TS DESCRIPTION_CONSTRAINT_KEYS in order and
+// precomputes the description prefixes shared by all schema nodes.
+var anthropicConstraints = func() []struct{ key, prefix string } {
+	keys := [...]string{
+		"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+		"multipleOf", "minLength", "maxLength", "pattern", "minItems",
+		"maxItems", "uniqueItems", "minProperties", "maxProperties", "not",
+	}
+	constraints := make([]struct{ key, prefix string }, len(keys))
+	for i, key := range keys {
+		constraints[i].key = key
+		constraints[i].prefix = formatAnthropicConstraintName(key) + ": "
+	}
+	return constraints
+}()
 
 // withOrderedConstraintValues returns a copy of a decoded raw schema in which
 // every object or array constraint value of a schema node the sanitizer
@@ -275,7 +284,8 @@ func withOrderedConstraintValues(node, hint interface{}) interface{} {
 		for key, value := range v {
 			out[key] = value
 		}
-		for _, key := range anthropicConstraintKeys {
+		for _, constraint := range anthropicConstraints {
+			key := constraint.key
 			switch v[key].(type) {
 			case map[string]interface{}, []interface{}:
 				if c, ok := h.Get(key); ok {
@@ -526,16 +536,16 @@ func supportedAnthropicStringFormat(format string) bool {
 }
 
 func anthropicConstraintDescription(schema map[string]interface{}) string {
-	parts := make([]string, 0, len(anthropicConstraintKeys)+1)
-	for _, key := range anthropicConstraintKeys {
-		value, ok := schema[key]
+	parts := make([]string, 0, len(anthropicConstraints)+1)
+	for _, constraint := range anthropicConstraints {
+		value, ok := schema[constraint.key]
 		if !ok || value == nil {
 			continue
 		}
 		if b, ok := value.(bool); ok && !b {
 			continue
 		}
-		parts = append(parts, formatAnthropicConstraintName(key)+": "+formatAnthropicConstraintValue(value))
+		parts = append(parts, constraint.prefix+formatAnthropicConstraintValue(value))
 	}
 	if format, ok := schema["format"].(string); ok && !supportedAnthropicStringFormat(format) {
 		parts = append(parts, "format: "+format)
