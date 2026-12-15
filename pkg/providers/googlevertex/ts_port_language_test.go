@@ -413,3 +413,67 @@ func TestTSPortVertexStreamProviderMetadataKeyReasoning(t *testing.T) {
 	check(provider.ChunkTypeReasoningStart, true)
 	check(provider.ChunkTypeReasoning, false)
 }
+
+func tsVertexPartialArgsStream(chunks ...string) string {
+	var evs []string
+	for _, fc := range chunks {
+		evs = append(evs, `{"candidates":[{"content":{"role":"model","parts":[{"functionCall":`+fc+`}]}}]}`)
+	}
+	evs = append(evs, `{"candidates":[{"content":{"role":"model","parts":[{"text":""}]},"finishReason":"STOP"}]}`)
+	return tsVertexSSE(evs...)
+}
+
+func tsVertexStreamedToolInput(t *testing.T, resp string) (deltas string, calls []string) {
+	t.Helper()
+	m, _ := tsVertexModel(t, "gemini-pro", resp, true)
+	chunks := streamAll(t, m, &provider.GenerateOptions{
+		Prompt:          tsVertexHello(),
+		Tools:           []types.Tool{{Name: "t", Parameters: map[string]any{"type": "object", "properties": map[string]any{}}}},
+		ProviderOptions: map[string]interface{}{"vertex": map[string]interface{}{"streamFunctionCallArguments": true}},
+	})
+	for _, c := range chunks {
+		switch c.Type {
+		case provider.ChunkTypeToolInputDelta:
+			deltas += c.Text
+		case provider.ChunkTypeToolCall:
+			calls = append(calls, chunkInput(c))
+		}
+	}
+	return
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: doStream > streaming-tool-call-empty-container-arguments > should keep empty arrays and objects in streamed function call arguments
+func TestTSPortVertexStreamEmptyContainerArguments(t *testing.T) {
+	deltas, calls := tsVertexStreamedToolInput(t, tsVertexPartialArgsStream(
+		`{"name":"t","willContinue":true}`,
+		`{"partialArgs":[{"jsonPath":"$.id","stringValue":"x"}],"willContinue":true}`,
+		`{"partialArgs":[{"jsonPath":"$.emptyArr[]"}],"willContinue":true}`,
+		`{"partialArgs":[{"jsonPath":"$.emptyObj"}],"willContinue":true}`,
+		`{"partialArgs":[{"jsonPath":"$.nested.tags[]"}],"willContinue":true}`,
+		`{"partialArgs":[{"jsonPath":"$.zero","numberValue":0}]}`,
+	))
+	want := `{"id":"x","emptyArr":[],"emptyObj":{},"nested":{"tags":[]},"zero":0}`
+	if deltas != want {
+		t.Fatalf("input deltas = %s", deltas)
+	}
+	if len(calls) != 1 || calls[0] != want {
+		t.Fatalf("tool calls = %q", calls)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: doStream > streaming-tool-call-sparse-array-arguments > should skip streamed array indexes that leave a gap
+func TestTSPortVertexStreamSparseArrayArguments(t *testing.T) {
+	deltas, calls := tsVertexStreamedToolInput(t, tsVertexPartialArgsStream(
+		`{"name":"t","willContinue":true}`,
+		`{"partialArgs":[{"jsonPath":"$.items[0]","stringValue":"a"}],"willContinue":true}`,
+		`{"partialArgs":[{"jsonPath":"$.items[20000000]","stringValue":"b"}],"willContinue":true}`,
+		`{"partialArgs":[{"jsonPath":"$.items[1]","stringValue":"c"}]}`,
+	))
+	want := `{"items":["a","c"]}`
+	if len(calls) != 1 || len(calls[0]) != len(want) || calls[0] != want {
+		t.Fatalf("tool calls = %q", calls)
+	}
+	if deltas != want {
+		t.Fatalf("input deltas = %s", deltas)
+	}
+}
