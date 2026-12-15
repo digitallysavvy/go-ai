@@ -380,8 +380,8 @@ func tsgwCallErr(t *testing.T, method string, rt *tsgwTransport, ctx context.Con
 	return err
 }
 
+// TS: packages/gateway/src/gateway-language-model.test.ts :: GatewayLanguageModel > %s cancellation > should preserve the original %s from fetch
 func TestTSPortLanguageModelCancellation(t *testing.T) {
-	// TS: packages/gateway/src/gateway-language-model.test.ts :: GatewayLanguageModel > %s cancellation > should preserve the original %s from fetch
 	for _, method := range []string{"generate", "stream"} {
 		for _, name := range []string{"AbortError", "TimeoutError"} {
 			t.Run(method+"/"+name, func(t *testing.T) {

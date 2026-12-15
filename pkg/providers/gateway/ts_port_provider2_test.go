@@ -468,8 +468,8 @@ func tsgwOIDCFunc(tc string, calls *atomic.Int32) func(context.Context) (string,
 	}
 }
 
+// TS: packages/gateway/src/gateway-provider.test.ts :: GatewayProvider > Authentication Comprehensive Tests > getGatewayAuthToken function > should handle ${testCase.name}
 func TestTSPortProviderAuthMatrixResolver(t *testing.T) {
-	// TS: packages/gateway/src/gateway-provider.test.ts :: GatewayProvider > Authentication Comprehensive Tests > getGatewayAuthToken function > should handle ${testCase.name}
 	for _, tc := range tsgwAuthCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("AI_GATEWAY_API_KEY", tc.envAPIKey)
@@ -503,8 +503,8 @@ func TestTSPortProviderAuthMatrixResolver(t *testing.T) {
 	}
 }
 
+// TS: packages/gateway/src/gateway-provider.test.ts :: GatewayProvider > Authentication Comprehensive Tests > createGateway authentication > should handle provider creation with ${testCase.name}
 func TestTSPortProviderAuthMatrixCreate(t *testing.T) {
-	// TS: packages/gateway/src/gateway-provider.test.ts :: GatewayProvider > Authentication Comprehensive Tests > createGateway authentication > should handle provider creation with ${testCase.name}
 	for _, tc := range tsgwAuthCases {
 		t.Run(tc.name, func(t *testing.T) {
 			rt := &tsgwTransport{}
