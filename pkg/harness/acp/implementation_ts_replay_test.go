@@ -143,102 +143,120 @@ func TestTSReplay_ResolveImplementationEnvironment(t *testing.T) {
 
 // Replays 'identifies every non-secret acquisition and launch input' and the
 // related identity cases.
-// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > ignores the order and duplication of environment key lists
-// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > identifies every non-secret acquisition and launch input
-// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > identifies every locked acquisition artifact independently
-// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > identifies non-secret provider routing without credential values
 func TestTSReplay_ImplementationIdentity(t *testing.T) {
 	base := tsIdentity(nil)
-	same := []struct {
-		name string
-		mut  func(*agentIdentityInput)
-	}{
-		{"stable", nil},
-		{"forwardEnv order", func(i *agentIdentityInput) {
-			i.Implementation.ForwardEnv = []string{"SECOND_PROVIDER_API_KEY", "PROVIDER_API_KEY"}
-		}},
-		{"empty nonTextContentTypes", func(i *agentIdentityInput) { i.NonTextContentTypes = []NonTextContentType{} }},
-	}
-	for _, tc := range same {
-		if got := tsIdentity(tc.mut); got != base {
-			t.Errorf("%s changed the identity", tc.name)
+	// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > ignores the order and duplication of environment key lists
+	t.Run("ignores the order and duplication of environment key lists", func(t *testing.T) {
+		if got := tsIdentity(func(i *agentIdentityInput) {
+			i.Implementation.ForwardEnv = []string{"SECOND_PROVIDER_API_KEY", "PROVIDER_API_KEY", "PROVIDER_API_KEY"}
+		}); got != base {
+			t.Error("forwardEnv order and duplication changed the identity")
 		}
-	}
-	differ := []struct {
-		name string
-		mut  func(*agentIdentityInput)
-	}{
-		{"credentialEnv split", func(i *agentIdentityInput) {
-			i.Implementation.ForwardEnv = []string{"SECOND_PROVIDER_API_KEY"}
-			i.Implementation.CredentialEnv = []string{"PROVIDER_API_KEY"}
-		}},
-		{"other forwardEnv", func(i *agentIdentityInput) { i.Implementation.ForwardEnv = []string{"OTHER_PROVIDER_API_KEY"} }},
-		{"install command", func(i *agentIdentityInput) { i.Implementation = tsInstallCommand() }},
-		{"executable", func(i *agentIdentityInput) { i.Implementation.Executable = "other-agent" }},
-		{"args", func(i *agentIdentityInput) { i.Implementation.Args = []string{"other"} }},
-		{"third forwarded", func(i *agentIdentityInput) {
-			i.Implementation.ForwardEnv = []string{"PROVIDER_API_KEY", "SECOND_PROVIDER_API_KEY", "THIRD_SECRET"}
-		}},
-		{"env value", func(i *agentIdentityInput) {
-			i.Implementation.Env = map[string]string{"PROVIDER_BASE_URL": "https://other.example"}
-		}},
-		{"harness id", func(i *agentIdentityInput) { i.HarnessID = "other-acp" }},
-		{"client app", func(i *agentIdentityInput) { i.ClientApp = ClientApp{Name: "custom-client", Version: "4.5.6"} }},
-		{"client capabilities", func(i *agentIdentityInput) {
-			i.ClientCapabilities = map[string]any{"_meta": map[string]any{"parameterizedModelPicker": true}}
-		}},
-		{"model mapping", func(i *agentIdentityInput) {
-			i.ModelMapping = ModelMapping{Type: ModelMappingSessionModel, Path: "modelId"}
-		}},
-		{"permission mapping", func(i *agentIdentityInput) {
-			i.PermissionModeMapping = &PermissionModeMapping{
-				AllowReads: &PermissionModeTarget{Type: PermissionTargetSessionMode, ModeID: "read-only"},
-				AllowEdits: &PermissionModeTarget{Type: PermissionTargetSessionMode, ModeID: "agent"},
-				AllowAll:   &PermissionModeTarget{Type: PermissionTargetSessionMode, ModeID: "full-access"},
+		if got := tsIdentity(func(i *agentIdentityInput) { i.NonTextContentTypes = []NonTextContentType{} }); got != base {
+			t.Error("empty nonTextContentTypes changed the identity")
+		}
+		image := tsIdentity(func(i *agentIdentityInput) { i.NonTextContentTypes = []NonTextContentType{NonTextContentImage} })
+		twice := tsIdentity(func(i *agentIdentityInput) {
+			i.NonTextContentTypes = []NonTextContentType{NonTextContentImage, NonTextContentImage}
+		})
+		if image != twice {
+			t.Error("duplicate image declarations must not change the identity")
+		}
+	})
+	// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > identifies every non-secret acquisition and launch input
+	t.Run("identifies every non-secret acquisition and launch input", func(t *testing.T) {
+		// Go adds the "third forwarded" row; every other row is a TS variant.
+		differ := []struct {
+			name string
+			mut  func(*agentIdentityInput)
+		}{
+			{"harness id", func(i *agentIdentityInput) { i.HarnessID = "other-acp" }},
+			{"install command", func(i *agentIdentityInput) {
+				i.Implementation.Source = Source{Type: SourceInstallCommand, Command: "curl https://example.com/install -fsS | bash"}
+			}},
+			{"executable", func(i *agentIdentityInput) { i.Implementation.Executable = "other-agent" }},
+			{"args", func(i *agentIdentityInput) { i.Implementation.Args = []string{"other"} }},
+			{"other forwardEnv", func(i *agentIdentityInput) { i.Implementation.ForwardEnv = []string{"OTHER_PROVIDER_API_KEY"} }},
+			{"credentialEnv split", func(i *agentIdentityInput) {
+				i.Implementation.ForwardEnv = []string{"SECOND_PROVIDER_API_KEY"}
+				i.Implementation.CredentialEnv = []string{"PROVIDER_API_KEY"}
+			}},
+			{"env value", func(i *agentIdentityInput) {
+				i.Implementation.Env = map[string]string{"PROVIDER_BASE_URL": "https://other.example"}
+			}},
+			{"client capabilities", func(i *agentIdentityInput) {
+				i.ClientCapabilities = map[string]any{"_meta": map[string]any{"parameterizedModelPicker": true}}
+			}},
+			{"model mapping", func(i *agentIdentityInput) {
+				i.ModelMapping = ModelMapping{Type: ModelMappingSessionModel, Path: "modelId"}
+			}},
+			{"permission mapping", func(i *agentIdentityInput) {
+				i.PermissionModeMapping = &PermissionModeMapping{
+					AllowReads: &PermissionModeTarget{Type: PermissionTargetSessionMode, ModeID: "read-only"},
+					AllowEdits: &PermissionModeTarget{Type: PermissionTargetSessionMode, ModeID: "agent"},
+					AllowAll:   &PermissionModeTarget{Type: PermissionTargetSessionMode, ModeID: "full-access"},
+				}
+			}},
+			{"image output", func(i *agentIdentityInput) {
+				i.NonTextContentTypes = []NonTextContentType{NonTextContentImage}
+			}},
+			{"client app", func(i *agentIdentityInput) { i.ClientApp = ClientApp{Name: "custom-client", Version: "4.5.6"} }},
+			{"third forwarded (Go-only)", func(i *agentIdentityInput) {
+				i.Implementation.ForwardEnv = []string{"PROVIDER_API_KEY", "SECOND_PROVIDER_API_KEY", "THIRD_SECRET"}
+			}},
+		}
+		for _, tc := range differ {
+			if got := tsIdentity(tc.mut); got == base {
+				t.Errorf("%s did not change the identity", tc.name)
 			}
-		}},
-		{"image output", func(i *agentIdentityInput) {
-			i.NonTextContentTypes = []NonTextContentType{NonTextContentImage}
-		}},
-	}
-	for _, tc := range differ {
-		if got := tsIdentity(tc.mut); got == base {
-			t.Errorf("%s did not change the identity", tc.name)
 		}
-	}
-	if tsIdentity(func(i *agentIdentityInput) {
-		i.NonTextContentTypes = []NonTextContentType{NonTextContentImage, NonTextContentImage}
-	}) !=
-		tsIdentity(func(i *agentIdentityInput) {
-			i.NonTextContentTypes = []NonTextContentType{NonTextContentImage}
-		}) {
-		t.Error("duplicate image declarations must not change the identity")
-	}
-	// Every locked artifact is identified independently.
-	locked := tsIdentity(func(i *agentIdentityInput) { i.Implementation = tsLocked() })
-	for name, mut := range map[string]func(*Source){
-		"packageJson": func(s *Source) { s.PackageJSON = strings.Replace(tsPackageJSON, "locked-acp-agent", "other-agent", 1) },
-		"lock":        func(s *Source) { s.PnpmLockYAML += "\n# changed\n" },
-		"workspace":   func(s *Source) { s.PnpmWorkspaceYAML = "allowBuilds:\n  '@example/acp-agent@1.2.3': true\n" },
-	} {
-		if tsIdentity(func(i *agentIdentityInput) { i.Implementation = tsLocked(); mut(&i.Implementation.Source) }) == locked {
-			t.Errorf("locked %s did not change the identity", name)
+	})
+	// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > identifies every locked acquisition artifact independently
+	t.Run("identifies every locked acquisition artifact independently", func(t *testing.T) {
+		// TS inputs: each locked artifact replaced by the TS value, compared with
+		// the base identity. The base locked source is tsSimple's (TS lockedSource
+		// has the same package.json and lock text; the pnpm workspace is absent).
+		for name, mut := range map[string]func(*Source){
+			"packageJson":       func(s *Source) { s.PackageJSON = "{\"dependencies\":{}}\n" },
+			"pnpmLockYaml":      func(s *Source) { s.PnpmLockYAML = "lockfileVersion: '9.0'\n# changed\n" },
+			"pnpmWorkspaceYaml": func(s *Source) { s.PnpmWorkspaceYAML = "allowBuilds:\n  '@example/acp-agent': true\n" },
+		} {
+			if tsIdentity(func(i *agentIdentityInput) { mut(&i.Implementation.Source) }) == base {
+				t.Errorf("locked %s did not change the identity", name)
+			}
 		}
-	}
-	// Provider routing is identified without credentials.
-	gw := &providerAuthenticationCompatibility{Type: "ai-gateway", Mode: "ai-gateway", GatewayEnv: map[string]any{"PROVIDER_API_KEY": map[string]any{"$source": "gateway-api-key"}},
-		CredentialSource: gatewaySourceAPIKey, BaseURL: "https://gateway.example"}
-	gwID := tsIdentity(func(i *agentIdentityInput) { i.ProviderAuthentication = gw })
-	other := *gw
-	other.CredentialSource = gatewaySourceOIDCToken
-	other2 := *gw
-	other2.BaseURL = "https://other-gateway.example"
-	for _, c := range []*providerAuthenticationCompatibility{&other, &other2} {
-		c := c
-		if tsIdentity(func(i *agentIdentityInput) { i.ProviderAuthentication = c }) == gwID {
-			t.Errorf("provider routing change %+v did not change the identity", c)
+		// Go also compares against the locked identity, which is stronger
+		// (each artifact alone changes it).
+		locked := tsIdentity(func(i *agentIdentityInput) { i.Implementation = tsLocked() })
+		for name, mut := range map[string]func(*Source){
+			"packageJson": func(s *Source) { s.PackageJSON = strings.Replace(tsPackageJSON, "locked-acp-agent", "other-agent", 1) },
+			"lock":        func(s *Source) { s.PnpmLockYAML += "\n# changed\n" },
+			"workspace":   func(s *Source) { s.PnpmWorkspaceYAML = "allowBuilds:\n  '@example/acp-agent@1.2.3': true\n" },
+		} {
+			if tsIdentity(func(i *agentIdentityInput) { i.Implementation = tsLocked(); mut(&i.Implementation.Source) }) == locked {
+				t.Errorf("locked %s did not change the identity", name)
+			}
 		}
-	}
+	})
+	// TS: packages/harness-acp/src/v1/acp-v1-lifecycle.test.ts :: createACPAgentIdentity > identifies non-secret provider routing without credential values
+	t.Run("identifies non-secret provider routing without credential values", func(t *testing.T) {
+		gw := &providerAuthenticationCompatibility{Type: "ai-gateway", Mode: "ai-gateway", GatewayEnv: map[string]any{"PROVIDER_API_KEY": map[string]any{"$source": "gateway-api-key"}},
+			CredentialSource: gatewaySourceAPIKey, BaseURL: "https://gateway.example"}
+		gwID := tsIdentity(func(i *agentIdentityInput) { i.ProviderAuthentication = gw })
+		if gwID == base {
+			t.Error("gateway provider authentication did not change the identity")
+		}
+		other := *gw
+		other.CredentialSource = gatewaySourceOIDCToken
+		other2 := *gw
+		other2.BaseURL = "https://other-gateway.example"
+		for _, c := range []*providerAuthenticationCompatibility{&other, &other2} {
+			c := c
+			if tsIdentity(func(i *agentIdentityInput) { i.ProviderAuthentication = c }) == gwID {
+				t.Errorf("provider routing change %+v did not change the identity", c)
+			}
+		}
+	})
 }
 
 // The expected digests below come from running the TS `createAgentIdentity`
