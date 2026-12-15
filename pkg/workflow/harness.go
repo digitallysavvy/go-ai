@@ -729,6 +729,11 @@ type suspendGate struct {
 	stopped bool
 }
 
+// harnessTimerHook, when set by a test, receives the time-slice deadline
+// callback instead of a wall-clock timer, so the test fires the deadline by
+// hand. Production code never sets it.
+var harnessTimerHook func(fire func())
+
 func newSuspendGate(ctx context.Context, session *harness.AgentSession, timeSliceSeconds float64) *suspendGate {
 	g := &suspendGate{}
 	if timeSliceSeconds <= 0 {
@@ -737,7 +742,7 @@ func newSuspendGate(ctx context.Context, session *harness.AgentSession, timeSlic
 	g.firedCh = make(chan struct{})
 	g.doneCh = make(chan struct{})
 	dur := time.Duration(timeSliceSeconds * float64(time.Second))
-	g.timer = time.AfterFunc(dur, func() {
+	fire := func() {
 		g.mu.Lock()
 		if g.stopped || !session.HasUnfinishedTurn() {
 			g.mu.Unlock()
@@ -757,7 +762,12 @@ func newSuspendGate(ctx context.Context, session *harness.AgentSession, timeSlic
 			}
 			close(g.doneCh)
 		})
-	})
+	}
+	if harnessTimerHook != nil {
+		harnessTimerHook(fire)
+		return g
+	}
+	g.timer = time.AfterFunc(dur, fire)
 	return g
 }
 

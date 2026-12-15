@@ -3,7 +3,6 @@ package ai
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -164,7 +164,7 @@ func (s *ShellSandbox) ReadFile(ctx context.Context, path string) (io.ReadCloser
 	default:
 	}
 	f, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
+	if errwalk.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	return f, err
@@ -178,7 +178,7 @@ func (s *ShellSandbox) ReadBinaryFile(ctx context.Context, path string) ([]byte,
 	default:
 	}
 	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+	if errwalk.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	return data, err
@@ -334,7 +334,7 @@ func (s *ShellSandbox) DeleteFile(ctx context.Context, path string) (bool, error
 // shellSandboxMissing reports a path that does not exist, including one under
 // a regular file (ENOTDIR), which TS treats as missing too.
 func shellSandboxMissing(err error) bool {
-	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+	return errwalk.Is(err, os.ErrNotExist) || errwalk.Is(err, syscall.ENOTDIR)
 }
 
 func decodeSandboxText(data []byte, encodingLabel string) (string, error) {
@@ -401,7 +401,7 @@ func (p *shellSandboxProcess) Wait() (SandboxProcessResult, error) {
 			err = ctxErr
 		} else {
 			var exitErr *exec.ExitError
-			if errors.As(err, &exitErr) {
+			if errwalk.AsTarget(err, &exitErr) {
 				err = nil
 			}
 		}

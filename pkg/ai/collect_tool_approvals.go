@@ -1,11 +1,11 @@
 package ai
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -24,7 +24,7 @@ func (e *InvalidToolApprovalError) Error() string {
 // IsInvalidToolApprovalError reports whether err is an InvalidToolApprovalError.
 func IsInvalidToolApprovalError(err error) bool {
 	var target *InvalidToolApprovalError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // ToolCallNotFoundForApprovalError is returned when an approval request
@@ -43,7 +43,7 @@ func (e *ToolCallNotFoundForApprovalError) Error() string {
 // ToolCallNotFoundForApprovalError.
 func IsToolCallNotFoundForApprovalError(err error) bool {
 	var target *ToolCallNotFoundForApprovalError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // CollectedToolApproval pairs an approval request/response from the message

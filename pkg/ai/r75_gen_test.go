@@ -79,44 +79,56 @@ func TestR75Gen_TwoProviderExecutedCallsAndResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Steps) != 1 {
-		t.Fatalf("steps = %d, want 1", len(res.Steps))
-	}
-	if len(res.Content) != 4 {
-		t.Fatalf("content = %#v", res.Content)
-	}
 	wantInput := map[string]interface{}{"value": "value"}
-	for i, id := range []string{"call-1", "call-2"} {
-		c, ok := res.Content[2*i].(types.ToolCallContent)
-		if !ok || c.ToolCallID != id || c.ToolName != "web_search" || !c.ProviderExecuted || c.Dynamic || c.Invalid {
-			t.Fatalf("content[%d] = %#v", 2*i, res.Content[2*i])
-		}
-	}
-	r1, ok := res.Content[1].(types.ToolResultContent)
-	if !ok || r1.ToolCallID != "call-1" || !r1.ProviderExecuted || r1.Dynamic || r1.Result != `{ "value": "result1" }` || !reflect.DeepEqual(r1.Input, wantInput) {
-		t.Fatalf("content[1] = %#v", res.Content[1])
-	}
 	var gotMeta interface{}
-	if err := json.Unmarshal(r1.ProviderMetadata, &gotMeta); err != nil || !reflect.DeepEqual(gotMeta, meta("tool-result-1")) {
-		t.Fatalf("content[1] metadata = %s", r1.ProviderMetadata)
-	}
-	e2, ok := res.Content[3].(types.ToolErrorContent)
-	if !ok || e2.ToolCallID != "call-2" || !e2.ProviderExecuted || e2.Dynamic || e2.Error != "ERROR" || !reflect.DeepEqual(e2.Input, wantInput) {
-		t.Fatalf("content[3] = %#v", res.Content[3])
-	}
-	if err := json.Unmarshal(e2.ProviderMetadata, &gotMeta); err != nil || !reflect.DeepEqual(gotMeta, meta("tool-result-2")) {
-		t.Fatalf("content[3] metadata = %s", e2.ProviderMetadata)
-	}
-	if len(res.StaticToolCalls) != 2 || res.StaticToolCalls[0].ID != "call-1" || res.StaticToolCalls[1].ID != "call-2" || !res.StaticToolCalls[0].ProviderExecuted || !res.StaticToolCalls[1].ProviderExecuted {
-		t.Fatalf("static tool calls = %#v", res.StaticToolCalls)
-	}
-	if len(res.StaticToolResults) != 1 {
-		t.Fatalf("static tool results = %#v, want call-1 only", res.StaticToolResults)
-	}
-	sr := res.StaticToolResults[0]
-	if sr.ToolCallID != "call-1" || sr.ToolName != "web_search" || !sr.ProviderExecuted || sr.Dynamic || sr.Result != `{ "value": "result1" }` || !reflect.DeepEqual(sr.Input, wantInput) || !reflect.DeepEqual(sr.ProviderMetadata, meta("tool-result-1")) {
-		t.Fatalf("static tool result = %#v", sr)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > provider-executed tools > two provider-executed tool calls and results > should include provider-executed tool calls and results in the content
+	t.Run("should include provider-executed tool calls and results in the content", func(t *testing.T) {
+		if len(res.Content) != 4 {
+			t.Fatalf("content = %#v", res.Content)
+		}
+		for i, id := range []string{"call-1", "call-2"} {
+			c, ok := res.Content[2*i].(types.ToolCallContent)
+			if !ok || c.ToolCallID != id || c.ToolName != "web_search" || !c.ProviderExecuted || c.Dynamic || c.Invalid {
+				t.Fatalf("content[%d] = %#v", 2*i, res.Content[2*i])
+			}
+		}
+		r1, ok := res.Content[1].(types.ToolResultContent)
+		if !ok || r1.ToolCallID != "call-1" || !r1.ProviderExecuted || r1.Dynamic || r1.Result != `{ "value": "result1" }` || !reflect.DeepEqual(r1.Input, wantInput) {
+			t.Fatalf("content[1] = %#v", res.Content[1])
+		}
+		if err := json.Unmarshal(r1.ProviderMetadata, &gotMeta); err != nil || !reflect.DeepEqual(gotMeta, meta("tool-result-1")) {
+			t.Fatalf("content[1] metadata = %s", r1.ProviderMetadata)
+		}
+		e2, ok := res.Content[3].(types.ToolErrorContent)
+		if !ok || e2.ToolCallID != "call-2" || !e2.ProviderExecuted || e2.Dynamic || e2.Error != "ERROR" || !reflect.DeepEqual(e2.Input, wantInput) {
+			t.Fatalf("content[3] = %#v", res.Content[3])
+		}
+		if err := json.Unmarshal(e2.ProviderMetadata, &gotMeta); err != nil || !reflect.DeepEqual(gotMeta, meta("tool-result-2")) {
+			t.Fatalf("content[3] metadata = %s", e2.ProviderMetadata)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > provider-executed tools > two provider-executed tool calls and results > should include provider-executed tool calls in staticToolCalls
+	t.Run("should include provider-executed tool calls in staticToolCalls", func(t *testing.T) {
+		if len(res.StaticToolCalls) != 2 || res.StaticToolCalls[0].ID != "call-1" || res.StaticToolCalls[1].ID != "call-2" || !res.StaticToolCalls[0].ProviderExecuted || !res.StaticToolCalls[1].ProviderExecuted {
+			t.Fatalf("static tool calls = %#v", res.StaticToolCalls)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > provider-executed tools > two provider-executed tool calls and results > should include provider-executed results in staticToolResults (errors excluded)
+	t.Run("should include provider-executed results in staticToolResults (errors excluded)", func(t *testing.T) {
+		if len(res.StaticToolResults) != 1 {
+			t.Fatalf("static tool results = %#v, want call-1 only", res.StaticToolResults)
+		}
+		sr := res.StaticToolResults[0]
+		if sr.ToolCallID != "call-1" || sr.ToolName != "web_search" || !sr.ProviderExecuted || sr.Dynamic || sr.Result != `{ "value": "result1" }` || !reflect.DeepEqual(sr.Input, wantInput) || !reflect.DeepEqual(sr.ProviderMetadata, meta("tool-result-1")) {
+			t.Fatalf("static tool result = %#v", sr)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > provider-executed tools > two provider-executed tool calls and results > should only execute a single step
+	t.Run("should only execute a single step", func(t *testing.T) {
+		if len(res.Steps) != 1 {
+			t.Fatalf("steps = %d, want 1", len(res.Steps))
+		}
+	})
 }
 
 // generate-text.test.ts 12429-12543 (when a single tool has a needsApproval

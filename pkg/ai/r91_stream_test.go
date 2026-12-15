@@ -466,8 +466,8 @@ func TestR91streamValidateUIMessagesBounded(t *testing.T) {
 		"unknown type": {`[{"id":"1","role":"user","parts":[{"type":"unknown"}]}]`, "[0].parts[0].type: " + uiPartTypeMessage},
 		"missing type": {`[{"id":"1","role":"user","parts":[{"type":"text","text":"valid"},{},{}]}]`, "[0].parts[1].type: " + uiPartTypeMessage},
 		"tool state":   {`[{"id":"1","role":"assistant","parts":[{"type":"tool-foo","toolCallId":"1","state":"unknown"}]}]`, "[0].parts[0].state: " + uiToolStateMessage},
-		"text field":   {`[{"id":"1","role":"user","parts":[{"type":"text"}]}]`, "[0].parts[0]: Invalid input: expected string for text"},
-		"first msg":    {`[{"id":"1","role":"user","parts":[{"type":"text","text":"valid"}]},{},{}]`, "[1].id: Invalid input: expected string for id"},
+		"text field":   {`[{"id":"1","role":"user","parts":[{"type":"text"}]}]`, "[0].parts[0].text: Invalid input: expected string, received undefined"},
+		"first msg":    {`[{"id":"1","role":"user","parts":[{"type":"text","text":"valid"}]},{},{}]`, "[1].id: Invalid input: expected string, received undefined"},
 		"non-finite":   {`[{"id":"1","role":"user","parts":[{"type":"text","text":"Hello","providerMetadata":{"provider":{"key":[1e999]}}}]}]`, uiInvalidJSONValueMessage},
 	} {
 		err := validate(tc.raw)

@@ -55,6 +55,7 @@ func r85genForgedApproval(toolName string, input map[string]interface{}) Collect
 // history's ToolMetadata / Dynamic / Title are replaced with the server
 // tool's before the refiner and the policy run, and the input approval is
 // not mutated.
+// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should restore %s tool definition fields before refinement and policy evaluation
 func TestR85genApprovalRestoresServerToolFields(t *testing.T) {
 	for _, kind := range []string{"dynamic", "static", "without-metadata"} {
 		t.Run(kind, func(t *testing.T) {
@@ -98,6 +99,7 @@ func TestR85genApprovalRestoresServerToolFields(t *testing.T) {
 
 // Port of 'should clear history metadata when the tool definition is no
 // longer available'.
+// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should clear history metadata when the tool definition is no longer available
 func TestR85genApprovalRemovedToolClearsHistoryFields(t *testing.T) {
 	approval := r85genForgedApproval("removedTool", map[string]interface{}{})
 	var policyCall types.ToolCall
@@ -130,6 +132,7 @@ func TestR85genApprovalRemovedToolClearsHistoryFields(t *testing.T) {
 // Port of 'should enforce metadata-based policy denials with approval secret
 // %s': the history omits the metadata, the server tool has it, and the
 // policy denies on it, signed or not.
+// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should enforce metadata-based policy denials with approval secret %s
 func TestR85genApprovalMetadataPolicyDenial(t *testing.T) {
 	for _, secret := range [][]byte{nil, []byte("test-secret")} {
 		t.Run(string(secret), func(t *testing.T) {

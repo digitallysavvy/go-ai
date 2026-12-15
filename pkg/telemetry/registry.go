@@ -3,8 +3,8 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -212,6 +212,12 @@ type TelemetryStepStartEvent struct {
 	ToolChoice     types.ToolChoice
 	RuntimeContext map[string]interface{}
 	ToolsContext   map[string]interface{}
+	// Steps are the results of the previous steps, empty for the first step
+	// (TS GenerateTextStepStartEvent.steps). Their runtime and tools
+	// contexts hold only the keys the call's Options include
+	// (RestrictStepContexts; TS restrictStepResult), whatever the
+	// recording flags.
+	Steps []types.StepResult
 	// PromptMessages carries the exact prompt sent to the provider for this
 	// step, emitted as ai.prompt.messages (input-gated, JSON-encoded) by
 	// LegacyOpenTelemetry.OnStepStart, mirroring TS's onStepStart
@@ -274,6 +280,9 @@ type LanguageModelCallStartEvent struct {
 	FrequencyPenalty *float64
 	StopSequences    []string
 	Seed             *int
+	// Reasoning is the call's reasoning setting (TS languageModelCallStartEvent
+	// reasoning); nil when the call sets none.
+	Reasoning *types.ReasoningLevel
 
 	// AIVersion is the version of the Go AI SDK that emitted the event. The
 	// Fire* helpers set it, overwriting any caller value. Mirrors the TS
@@ -753,6 +762,13 @@ type TelemetryFinishEvent struct {
 type TelemetryErrorEvent struct {
 	Settings *Settings
 	Error    error
+	// RuntimeContext, ToolsContext and Steps are set on step errors only
+	// (OnStepError): TS GenerateTextStepErrorEvent is the step start event
+	// plus the error. They hold only what the call's Options include, as on
+	// TelemetryStepStartEvent. Root errors leave them nil.
+	RuntimeContext map[string]interface{}
+	ToolsContext   map[string]interface{}
+	Steps          []types.StepResult
 	// CallID, when set, lets an integration defensively close a nested span
 	// it opened for this call (e.g. the "ai.decide.doDecide" span from
 	// OnDecisionModelCallStart) that would otherwise leak because the
@@ -2045,7 +2061,7 @@ func runtimeContextObject(value interface{}) ([]string, func(string) interface{}
 		if f := guard.CallIsolated(context.Background(), "struct marshaler", func() {
 			b, err = jsonstr.StdMarshalOmittingUnsupported(rv.Interface())
 			var unsupported *json.UnsupportedValueError
-			if errors.As(err, &unsupported) {
+			if errwalk.AsTarget(err, &unsupported) {
 				b, err = jsonstr.StdMarshalRecovering(rv.Interface())
 			}
 		}, nil); f != nil || err != nil {

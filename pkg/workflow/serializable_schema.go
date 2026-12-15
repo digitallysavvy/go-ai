@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -39,7 +40,7 @@ func marshalSchema(schema interface{}, checkCycle bool) (map[string]interface{},
 	// `json:"-"` back pointer, a type with its own MarshalJSON). Only a value
 	// that cycleguard's encoding/json view finds cyclic is searched for the
 	// type to name, so a schema json.Marshal writes is never called a cycle.
-	if checkCycle && errors.Is(cycleguard.Check(schema), cycleguard.ErrCycle) {
+	if checkCycle && errwalk.Is(cycleguard.Check(schema), cycleguard.ErrCycle) {
 		if via := cycleViaType(reflect.ValueOf(schema), cycleguard.New()); via != "" {
 			return nil, &json.UnsupportedValueError{Value: reflect.ValueOf(schema), Str: "encountered a cycle via " + via}
 		}
@@ -74,7 +75,7 @@ func cycleViaType(rv reflect.Value, path *cycleguard.Path) string {
 	case reflect.Map, reflect.Slice, reflect.Pointer:
 		ref, err := path.EnterValue(rv)
 		if err != nil {
-			if errors.Is(err, cycleguard.ErrCycle) {
+			if errwalk.Is(err, cycleguard.ErrCycle) {
 				return rv.Type().String()
 			}
 			return ""
@@ -684,7 +685,7 @@ func validateSerializableInputWith(def SerializableToolDef, input interface{}, a
 	// and never finishes validating (the walk is bounded by depth, not by
 	// the value, so a map holding itself twice would take 2^depth steps).
 	if err := cycleguard.Check(input); err != nil {
-		if errors.Is(err, cycleguard.ErrTooDeep) {
+		if errwalk.Is(err, cycleguard.ErrTooDeep) {
 			return nil, "data must not be nested more than 10000 levels deep", nil
 		}
 		return nil, "data must not contain a reference cycle", nil

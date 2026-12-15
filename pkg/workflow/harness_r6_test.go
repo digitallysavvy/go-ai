@@ -47,6 +47,7 @@ func outputScript(text string) func() []harness.StreamPart {
 
 // Ports TS "fails the workflow for $name": the failed state carries the exact
 // NoObjectGeneratedError text and no final result.
+// TS: packages/workflow-harness/src/run-harness-agent-output.test.ts :: runHarnessAgentStep output > fails the workflow for $name
 func TestRunHarnessAgentTimeSlice_OutputFailureMessages(t *testing.T) {
 	for _, tc := range []struct{ name, text, message string }{
 		{"malformed JSON", "not json", "No object generated: could not parse the response."},
@@ -72,6 +73,7 @@ func TestRunHarnessAgentTimeSlice_OutputFailureMessages(t *testing.T) {
 }
 
 // Ports TS "forwards a caller-owned sandbox session for %s runs".
+// TS: packages/workflow-harness/src/run-harness-agent-output.test.ts :: runHarnessAgentStep output > forwards a caller-owned sandbox session for %s runs
 func TestRunHarnessAgent_ForwardsCallerSandboxSession(t *testing.T) {
 	resumeFrom, _ := harness.NewResumeSessionState("fake", map[string]any{})
 	continueFrom, _ := harness.NewContinueTurnState("fake", map[string]any{})
@@ -97,7 +99,7 @@ func TestRunHarnessAgent_ForwardsCallerSandboxSession(t *testing.T) {
 			if _, err := RunHarnessAgent(context.Background(), RunHarnessAgentOptions{Agent: agent, State: state, SandboxSession: sandbox, Writable: &collectingWriter{}}); err != nil {
 				t.Fatal(err)
 			}
-			if got.SessionID != "session-1" || got.SandboxSession == nil {
+			if got.SessionID != "session-1" || got.SandboxSession != sandbox {
 				t.Fatalf("CreateSession options = %+v", got)
 			}
 			if (branch == "resume") != (got.ResumeFrom != nil) || (branch == "continue") != (got.ContinueFrom != nil) {

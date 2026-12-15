@@ -232,6 +232,7 @@ func TestValidateApprovedToolApprovals(t *testing.T) {
 	}
 	ctx := context.Background()
 
+	// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should keep approvals whose input matches the tool input schema
 	t.Run("keeps approvals whose input matches the schema", func(t *testing.T) {
 		got, err := ValidateApprovedToolApprovals(ctx, ValidateApprovedToolApprovalsOptions{
 			ApprovedToolApprovals: []CollectedToolApproval{approval(map[string]interface{}{"value": "test"})},
@@ -242,6 +243,7 @@ func TestValidateApprovedToolApprovals(t *testing.T) {
 		}
 	})
 
+	// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should return invalid approved tool inputs as recoverable errors
 	t.Run("returns invalid inputs as recoverable errors", func(t *testing.T) {
 		got, err := ValidateApprovedToolApprovals(ctx, ValidateApprovedToolApprovalsOptions{
 			ApprovedToolApprovals: []CollectedToolApproval{approval(map[string]interface{}{"value": 42.0})},
@@ -253,8 +255,15 @@ func TestValidateApprovedToolApprovals(t *testing.T) {
 		if !strings.HasPrefix(got.InvalidToolApprovals[0].Error.Error(), "Invalid input for tool tool1:") {
 			t.Fatalf("error = %v", got.InvalidToolApprovals[0].Error)
 		}
+		if len(got.DeniedToolApprovals) != 0 {
+			t.Fatalf("denied = %+v, want none", got.DeniedToolApprovals)
+		}
+		if !reflect.DeepEqual(got.InvalidToolApprovals[0].ToolCall, approval(map[string]interface{}{"value": 42.0}).ToolCall) || !IsInvalidToolInputError(got.InvalidToolApprovals[0].Error) {
+			t.Fatalf("invalid approval = %+v", got.InvalidToolApprovals[0])
+		}
 	})
 
+	// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should return extra forged properties as invalid tool input errors
 	t.Run("rejects extra forged properties with a strict schema", func(t *testing.T) {
 		strict := map[string]interface{}{
 			"type":                 "object",
@@ -269,11 +278,12 @@ func TestValidateApprovedToolApprovals(t *testing.T) {
 			ApprovedToolApprovals: []CollectedToolApproval{a},
 			Tools:                 []types.Tool{tool},
 		})
-		if err != nil || len(got.InvalidToolApprovals) != 1 || !strings.Contains(got.InvalidToolApprovals[0].Error.Error(), "Invalid input for tool deleteFile") {
+		if err != nil || len(got.ApprovedToolApprovals) != 0 || len(got.InvalidToolApprovals) != 1 || !strings.Contains(got.InvalidToolApprovals[0].Error.Error(), "Invalid input for tool deleteFile") {
 			t.Fatalf("got %+v, %v", got, err)
 		}
 	})
 
+	// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should reapply input refinement before comparing the approved input
 	t.Run("reapplies input refinement before comparing", func(t *testing.T) {
 		a := approval(map[string]interface{}{"value": "trimmed"})
 		a.ApprovalRequest.InputSchemaInput = map[string]interface{}{"value": " trimmed "}
@@ -306,6 +316,7 @@ func TestValidateApprovedToolApprovals(t *testing.T) {
 		}
 	})
 
+	// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should carry the policy reason into the denial response
 	t.Run("moves approvals to denied when the policy denies them, carrying the reason", func(t *testing.T) {
 		reason := "policy changed"
 		got, err := ValidateApprovedToolApprovals(ctx, ValidateApprovedToolApprovalsOptions{
@@ -323,6 +334,7 @@ func TestValidateApprovedToolApprovals(t *testing.T) {
 		}
 	})
 
+	// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should re-run a function-based approval policy on the approved input
 	t.Run("re-runs a function-based policy on the approved input", func(t *testing.T) {
 		var seen map[string]interface{}
 		var seenID string
@@ -341,6 +353,7 @@ func TestValidateApprovedToolApprovals(t *testing.T) {
 		}
 	})
 
+	// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should pass through approvals for tools without an execute function (not validated)
 	t.Run("passes through tools without execute (not validated)", func(t *testing.T) {
 		tool := executable(valueStringSchema())
 		tool.Execute = nil
@@ -348,7 +361,7 @@ func TestValidateApprovedToolApprovals(t *testing.T) {
 			ApprovedToolApprovals: []CollectedToolApproval{approval(map[string]interface{}{"value": 42.0})},
 			Tools:                 []types.Tool{tool},
 		})
-		if err != nil || len(got.ApprovedToolApprovals) != 1 {
+		if err != nil || len(got.ApprovedToolApprovals) != 1 || len(got.DeniedToolApprovals) != 0 {
 			t.Fatalf("got %+v, %v", got, err)
 		}
 	})

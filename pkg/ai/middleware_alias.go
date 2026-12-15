@@ -45,6 +45,11 @@ func DefaultSettingsMiddleware(settings *provider.GenerateOptions) *LanguageMode
 	return mw.DefaultSettingsMiddleware(settings)
 }
 
+// DefaultEmbeddingSettingsMiddleware applies default headers and provider options to every embedding call.
+func DefaultEmbeddingSettingsMiddleware(settings *provider.EmbedModelOptions) *EmbeddingModelMiddleware {
+	return mw.DefaultEmbeddingSettingsMiddleware(settings)
+}
+
 func ExtractReasoningMiddleware(options *ExtractReasoningOptions) *LanguageModelMiddleware {
 	return mw.ExtractReasoningMiddleware(options)
 }

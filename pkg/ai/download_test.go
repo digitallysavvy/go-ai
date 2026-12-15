@@ -22,8 +22,10 @@ func TestCreateDownloadWithNilOptionsRejectsUnsafeURL(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected unsafe URL validation error")
 	}
-	if !strings.Contains(err.Error(), "private network") && !strings.Contains(err.Error(), "blocked") && !strings.Contains(err.Error(), "loopback") {
-		t.Fatalf("expected SSRF validation error, got: %v", err)
+	// The first-hop rejection is a DownloadError with the TS text and the
+	// SSRFError as its cause (core-16 L3).
+	if !providererrors.IsDownloadError(err) || !providererrors.IsSSRFError(err) || !strings.Contains(err.Error(), "URL with IP address 127.0.0.1 is not allowed") {
+		t.Fatalf("expected a DownloadError (TS text) with the SSRFError cause, got: %T %v", err, err)
 	}
 }
 
@@ -39,7 +41,7 @@ func TestCreateDownloadWithCustomOptionsAndHeadersPath(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected blocked file:// URL")
 	}
-	if !strings.Contains(err.Error(), "not allowed") && !strings.Contains(err.Error(), "unsupported URL scheme") {
+	if !strings.Contains(err.Error(), "URL scheme must be http, https, or data, got file:") || !providererrors.IsDownloadError(err) {
 		t.Fatalf("expected scheme validation error, got: %v", err)
 	}
 }

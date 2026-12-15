@@ -237,6 +237,7 @@ func mustStream(t *testing.T, model provider.LanguageModel, output interface{}) 
 
 // stream-text.test.ts 'mixed multi content streaming with interleaving parts'
 // ('mixed text and reasoning blocks'): blocks are recorded per id, in start order.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > mixed multi content streaming with interleaving parts > mixed text and reasoning blocks > should return the content parts in the correct order
 func TestTSReplay_StreamText_InterleavedTextAndReasoningBlocks(t *testing.T) {
 	ch := func(ty provider.ChunkType, id, text string) provider.StreamChunk {
 		return provider.StreamChunk{Type: ty, ID: id, Text: text}

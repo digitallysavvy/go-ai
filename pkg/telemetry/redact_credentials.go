@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -441,10 +442,19 @@ func redactErrorValueInner(f reflect.Value) (result reflect.Value, replaced bool
 	if rv := reflect.ValueOf(err); rv.Kind() == reflect.Pointer && rv.IsNil() {
 		return f, false
 	}
-	var download *providererrors.DownloadError
-	if !errors.As(err, &download) || download == nil {
-		var pe *providererrors.ProviderError
-		if errors.As(err, &pe) {
+	// One bounded walk (errwalk), not errors.As: the error comes from caller code
+	// and its Unwrap chain may be cyclic. When the walk was cut short (the depth,
+	// the node budget or a cycle) without finding a download error, a download
+	// error with a URL may sit in the part that was not read: the whole error
+	// is replaced by the placeholder (fail closed).
+	download, foundDownload, complete := errwalk.AsChecked[*providererrors.DownloadError](err)
+	if !foundDownload || download == nil {
+		if !complete {
+			out := reflect.New(f.Type()).Elem()
+			out.Set(reflect.ValueOf(errors.New(filteredErrorText)))
+			return out, true
+		}
+		if pe, ok := errwalk.As[*providererrors.ProviderError](err); ok {
 			if cp, ok := redactProviderErrorHeaders(pe); ok {
 				out := reflect.New(f.Type()).Elem()
 				out.Set(reflect.ValueOf(error(cp)))

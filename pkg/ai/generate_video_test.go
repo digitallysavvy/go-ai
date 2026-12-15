@@ -641,7 +641,7 @@ func TestGenerateVideoNoVideosReturned(t *testing.T) {
 	}
 }
 
-// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > URL video data > should throw DownloadError when fetch fails
+// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > URL video data > should throw DownloadError when fetch fails
 func TestGenerateVideo_URLDownloadNotFound(t *testing.T) {
 	const videoURL = "https://example.com/video.mp4"
 	restoreTransport, restoreValidator := downloadTransport, downloadURLValidator
@@ -672,7 +672,7 @@ func TestGenerateVideo_URLDownloadNotFound(t *testing.T) {
 	}
 }
 
-// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > URL video data > should detect mediaType via signature when provider and download return application/octet-stream
+// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > URL video data > should detect mediaType via signature when provider and download return application/octet-stream
 func TestGenerateVideo_URLDownloadDetectsMP4Signature(t *testing.T) {
 	const videoURL = "https://example.com/video"
 	mp4, err := base64.StdEncoding.DecodeString("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDE=")

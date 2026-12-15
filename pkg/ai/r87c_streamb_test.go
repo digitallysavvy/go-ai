@@ -255,6 +255,9 @@ func r87cstreambPart(c provider.StreamChunk) map[string]interface{} {
 		if c.RawFinishReason == "" {
 			delete(m, "rawFinishReason")
 		}
+		if c.StoppedBy != "" {
+			m["stoppedBy"] = c.StoppedBy
+		}
 		return m
 	case provider.ChunkTypeError:
 		return map[string]interface{}{"type": "error", "error": r87cstreambErrText(c.Err)}
@@ -395,6 +398,7 @@ func r87cstreambSteps(t *testing.T, steps []types.StepResult) []map[string]inter
 // stream-text.test.ts 20263: options.timeout > should clean up step timeout
 // when doStream throws an error (maxRetries 0, stepMs 10000): consumeStream
 // resolves right away instead of waiting for the step timer.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should clean up step timeout when doStream throws an error
 func TestR87cstreambStepTimeoutCleanedUpOnDoStreamError(t *testing.T) {
 	zero := 0
 	step := 10 * time.Second
@@ -424,6 +428,7 @@ func TestR87cstreambStepTimeoutCleanedUpOnDoStreamError(t *testing.T) {
 
 // stream-text.test.ts 20281: tool callbacks > should invoke callbacks in the
 // correct order with the step tool context.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool callbacks > should invoke callbacks in the correct order with the step tool context
 func TestR87cstreambToolCallbacksStepToolContext(t *testing.T) {
 	const id = "call_O17Uplv4lJvD6DVdIvFFeRMw"
 	var mu sync.Mutex
@@ -511,6 +516,7 @@ const r87cstreambToolErrorMessages = `[
 
 // stream-text.test.ts 20704: tool execution errors > should include tool
 // error part in the full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution errors > should include tool error part in the full stream
 func TestR87cstreambToolErrorFullStream(t *testing.T) {
 	_, parts := r87cstreambToolErrorRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[
@@ -519,7 +525,7 @@ func TestR87cstreambToolErrorFullStream(t *testing.T) {
 		{"type":"tool-call","input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1"},
 		{"type":"tool-error","dynamic":false,"error":"test error","input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1"},
 		{"type":"finish-step","finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"usage":`+r87cstreambUsageJSON+`},
-		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","totalUsage":`+r87cstreambUsageJSON+`}]`)
+		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","stoppedBy":"stop-condition","totalUsage":`+r87cstreambUsageJSON+`}]`)
 	for _, p := range parts {
 		if p.Type == provider.ChunkTypeFinishStep {
 			if p.Performance == nil || len(p.Performance.ToolExecutionMs) != 1 {
@@ -534,6 +540,7 @@ func TestR87cstreambToolErrorFullStream(t *testing.T) {
 
 // stream-text.test.ts 20803: tool execution errors > should include the
 // error part in the step stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution errors > should include the error part in the step stream
 func TestR87cstreambToolErrorSteps(t *testing.T) {
 	r, _ := r87cstreambToolErrorRun(t)
 	r87cstreambAssert(t, "steps", r87cstreambSteps(t, r.Steps()), `[{
@@ -554,6 +561,7 @@ func TestR87cstreambToolErrorSteps(t *testing.T) {
 
 // stream-text.test.ts 20916: tool execution errors > should include error
 // result in response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution errors > should include error result in response messages
 func TestR87cstreambToolErrorResponseMessages(t *testing.T) {
 	r, _ := r87cstreambToolErrorRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), r87cstreambToolErrorMessages)
@@ -578,6 +586,7 @@ func r87cstreambTextStream(t *testing.T, r *StreamTextResult) []string {
 
 // stream-text.test.ts 21034: options.transform > with base transformation >
 // should transform the stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > should transform the stream
 func TestR87cstreambBaseTransformTextStream(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{
 		Model:                 r71streamModel(nil, r87cstreambDefaultStream()),
@@ -595,6 +604,7 @@ func TestR87cstreambBaseTransformTextStream(t *testing.T) {
 // stream-text.test.ts 21056: options.transform > with base transformation >
 // result.responseMessages should be transformed (result.response: any id,
 // timestamp and model id, no headers, the transformed assistant text).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.responseMessages should be transformed
 func TestR87cstreambBaseTransformResponse(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{
 		Model:                 r71streamModel(nil, r87cstreambDefaultStream()),
@@ -616,6 +626,7 @@ func TestR87cstreambBaseTransformResponse(t *testing.T) {
 
 // stream-text.test.ts 21264: options.transform > with base transformation >
 // result.steps should be transformed.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.steps should be transformed
 func TestR87cstreambBaseTransformSteps(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{
 		Model: r71streamModel(nil, r87cstreambJoin(
@@ -661,6 +672,7 @@ func TestR87cstreambBaseTransformSteps(t *testing.T) {
 
 // stream-text.test.ts 22636: options.transform > with transformation that
 // aborts stream > options.onStepEnd should be called (step number 0).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with transformation that aborts stream > options.onStepEnd should be called
 func TestR87cstreambOnStepEndCalled(t *testing.T) {
 	var mu sync.Mutex
 	var got []int
@@ -1027,6 +1039,7 @@ func r87cstreambEnd(t *testing.T, e OnFinishEvent) map[string]interface{} {
 
 // stream-text.test.ts 23461: options.output > object output > should call
 // onFinish with the correct content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > object output > should call onFinish with the correct content
 func TestR87cstreambObjectOutputOnFinish(t *testing.T) {
 	var mu sync.Mutex
 	var got OnFinishEvent
@@ -1251,6 +1264,7 @@ func TestR87cstreambChoiceNonAmbiguous(t *testing.T) {
 
 // stream-text.test.ts 24518: options.activeTools > should filter available
 // tools to only the ones in activeTools.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.activeTools > should filter available tools to only the ones in activeTools
 func TestR87cstreambActiveTools(t *testing.T) {
 	var got map[string]interface{}
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id",
@@ -1313,6 +1327,7 @@ func r87cstreambInterleavedRun(t *testing.T) (*StreamTextResult, []provider.Stre
 // stream-text.test.ts 25171: mixed multi content streaming with interleaving
 // parts > mixed text and reasoning blocks > should return the full stream
 // with the correct parts.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > mixed multi content streaming with interleaving parts > mixed text and reasoning blocks > should return the full stream with the correct parts
 func TestR87cstreambInterleavedFullStream(t *testing.T) {
 	_, parts := r87cstreambInterleavedRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[
@@ -1327,12 +1342,13 @@ func TestR87cstreambInterleavedFullStream(t *testing.T) {
 		{"id":"0","type":"reasoning-end"},{"id":"2","text":" test.","type":"text-delta"},
 		{"id":"2","type":"text-end"},{"id":"3","type":"reasoning-end"},{"id":"1","type":"text-end"},
 		{"finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"stop","rawFinishReason":"stop","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 }
 
 // stream-text.test.ts 25373: mixed multi content streaming with interleaving
 // parts > mixed text and reasoning blocks > should return the step content
 // parts in the correct order.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > mixed multi content streaming with interleaving parts > mixed text and reasoning blocks > should return the step content parts in the correct order
 func TestR87cstreambInterleavedSteps(t *testing.T) {
 	r, _ := r87cstreambInterleavedRun(t)
 	content := `[{"text":"Thinking...I'm thinking...","type":"reasoning"},{"text":"Hello, world!","type":"text"},{"text":"This is a test.","type":"text"},{"text":"Separate thoughts","type":"reasoning"}]`
@@ -1431,6 +1447,7 @@ const r87cstreambAbortStepJSON = `{"callId":"test-telemetry-call-id",
 
 // stream-text.test.ts 25915: abort signal > abort in 2nd step > should not
 // call onError for abort errors.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort in 2nd step > should not call onError for abort errors
 func TestR87cstreambAbortSecondStepNoOnError(t *testing.T) {
 	_, rec, _ := r87cstreambAbortSecondStep(t)
 	rec.mu.Lock()
@@ -1442,6 +1459,7 @@ func TestR87cstreambAbortSecondStepNoOnError(t *testing.T) {
 
 // stream-text.test.ts 25920: abort signal > abort in 2nd step > should call
 // onAbort when the abort signal is triggered.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort in 2nd step > should call onAbort when the abort signal is triggered
 func TestR87cstreambAbortSecondStepOnAbort(t *testing.T) {
 	_, rec, _ := r87cstreambAbortSecondStep(t)
 	rec.mu.Lock()
@@ -1458,6 +1476,7 @@ func TestR87cstreambAbortSecondStepOnAbort(t *testing.T) {
 
 // stream-text.test.ts 26040: abort signal > abort in 2nd step > should not
 // call onEnd when aborting after a completed step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort in 2nd step > should not call onEnd when aborting after a completed step
 func TestR87cstreambAbortSecondStepNoOnEnd(t *testing.T) {
 	_, rec, _ := r87cstreambAbortSecondStep(t)
 	rec.mu.Lock()
@@ -1470,6 +1489,7 @@ func TestR87cstreambAbortSecondStepNoOnEnd(t *testing.T) {
 // stream-text.test.ts 26045: abort signal > abort in 2nd step > should
 // reject result promises when aborting after a completed step (Go: the
 // result's Err and ConsumeStream report the abort).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort in 2nd step > should reject result promises when aborting after a completed step
 func TestR87cstreambAbortSecondStepRejects(t *testing.T) {
 	r, _, _ := r87cstreambAbortSecondStep(t)
 	if err := r.Err(); !errors.Is(err, context.Canceled) {
@@ -1541,7 +1561,7 @@ func r87cstreambAbortDuringTool(t *testing.T) (*StreamTextResult, *r87cstreambAb
 
 // stream-text.test.ts 26290: abort signal > abort during tool execution >
 // should not call onError for abort errors.
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should not call onError for abort errors
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should not call onError for abort errors
 func TestR87cstreambAbortDuringToolNoOnError(t *testing.T) {
 	_, rec := r87cstreambAbortDuringTool(t)
 	rec.mu.Lock()
@@ -1553,7 +1573,7 @@ func TestR87cstreambAbortDuringToolNoOnError(t *testing.T) {
 
 // stream-text.test.ts 26295: abort signal > abort during tool execution >
 // should call onAbort when the abort signal is triggered during tool call.
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should call onAbort when the abort signal is triggered during tool call
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should call onAbort when the abort signal is triggered during tool call
 func TestR87cstreambAbortDuringToolOnAbort(t *testing.T) {
 	_, rec := r87cstreambAbortDuringTool(t)
 	rec.mu.Lock()
@@ -1600,6 +1620,7 @@ const r87cstreambInvalidCallParts = `{"dynamic":true,"error":"` + r87cstreambInv
 
 // stream-text.test.ts 26705: invalid tool calls > single invalid tool call >
 // should add tool call and result error parts to the content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > invalid tool calls > single invalid tool call > should add tool call and result error parts to the content
 func TestR87cstreambInvalidToolCallContent(t *testing.T) {
 	r, _ := r87cstreambInvalidCallRun(t)
 	r87cstreambAssert(t, "content", r87cstreambContent(t, r.Content()), "["+r87cstreambInvalidCallParts+"]")
@@ -1618,6 +1639,7 @@ func TestR87cstreambInvalidToolCallContent(t *testing.T) {
 
 // stream-text.test.ts 26757: invalid tool calls > single invalid tool call >
 // should add tool call and result error parts to the full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > invalid tool calls > single invalid tool call > should add tool call and result error parts to the full stream
 func TestR87cstreambInvalidToolCallFullStream(t *testing.T) {
 	_, parts := r87cstreambInvalidCallRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[
@@ -1627,24 +1649,31 @@ func TestR87cstreambInvalidToolCallFullStream(t *testing.T) {
 		{"id":"call-1","type":"tool-input-end"},
 		`+r87cstreambInvalidCallParts+`,
 		{"finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"stop","rawFinishReason":"stop","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"stop-condition","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 }
 
 // r87cstreambPreliminaryRun is the TS 'single tool with preliminary results'
 // beforeEach (cityAttractions yields loading, then success).
 func r87cstreambPreliminaryRun(t *testing.T) *StreamTextResult {
 	t.Helper()
+	r, _ := r87cstreambPreliminaryRunParts(t)
+	return r
+}
+
+// r87cstreambPreliminaryRunParts is r87cstreambPreliminaryRun with the full
+// stream parts.
+func r87cstreambPreliminaryRunParts(t *testing.T) (*StreamTextResult, []provider.StreamChunk) {
+	t.Helper()
 	tool := cityAttractionsTool()
 	tool.Parameters = map[string]interface{}{"$schema": "http://json-schema.org/draft-07/schema#", "additionalProperties": false, "type": "object",
 		"properties": map[string]interface{}{"city": map[string]interface{}{"type": "string"}}, "required": []interface{}{"city"}}
-	r, _ := r73streamParts(t, StreamTextOptions{
+	return r73streamParts(t, StreamTextOptions{
 		Model: r71streamModel(nil, []provider.StreamChunk{{Type: provider.ChunkTypeStreamStart, Warnings: []types.Warning{}},
 			r87cstreambCall("call-1", "cityAttractions", `{ "city": "San Francisco" }`), r87cstreambFinish(types.FinishReasonStop, "stop")}),
 		Prompt:   "test-input",
 		Internal: r87cstreambIDs(),
 		Tools:    []types.Tool{tool},
 	})
-	return r
 }
 
 const r87cstreambPreliminaryContent = `[{"input":{"city":"San Francisco"},"toolCallId":"call-1","toolName":"cityAttractions","type":"tool-call"},
@@ -1653,6 +1682,7 @@ const r87cstreambPreliminaryContent = `[{"input":{"city":"San Francisco"},"toolC
 // stream-text.test.ts 27189: tools with preliminary results > single tool
 // with preliminary results > should only include final tool result in
 // content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tools with preliminary results > single tool with preliminary results > should only include final tool result in content
 func TestR87cstreambPreliminaryContent(t *testing.T) {
 	r := r87cstreambPreliminaryRun(t)
 	r87cstreambAssert(t, "content", r87cstreambContent(t, r.Content()), r87cstreambPreliminaryContent)
@@ -1661,6 +1691,7 @@ func TestR87cstreambPreliminaryContent(t *testing.T) {
 // stream-text.test.ts 27221: tools with preliminary results > single tool
 // with preliminary results > should only include final tool result in step
 // content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tools with preliminary results > single tool with preliminary results > should only include final tool result in step content
 func TestR87cstreambPreliminaryStepContent(t *testing.T) {
 	r := r87cstreambPreliminaryRun(t)
 	r87cstreambAssert(t, "steps", r87cstreambSteps(t, r.Steps()), `[{"callId":"test-telemetry-call-id","content":`+r87cstreambPreliminaryContent+`,
@@ -1674,6 +1705,7 @@ func TestR87cstreambPreliminaryStepContent(t *testing.T) {
 
 // stream-text.test.ts 27670: programmatic tool calling > should stop an
 // interrupted stream with a deferred provider tool result.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > should stop an interrupted stream with a deferred provider tool result
 func TestR87cstreambInterruptedDeferredProviderResult(t *testing.T) {
 	var mu sync.Mutex
 	calls := 0
@@ -1725,7 +1757,27 @@ const (
 // difference "TS zod object schemas strip keys").
 func r87cstreambDiceRun(t *testing.T) (*StreamTextResult, []*provider.GenerateOptions, OnFinishEvent) {
 	t.Helper()
+	return r87cstreambDiceRunWith(t, r87cstreambDiceHooks{})
+}
+
+// r87cstreambDiceHooks observes a r87cstreambDiceRunWith run: the fixture
+// steps before the run, each rollDie execution, each prepareStep call (a copy
+// of the options), each finished step, and the full stream parts (when Parts
+// is set the stream is consumed through FullStream into it).
+type r87cstreambDiceHooks struct {
+	Steps     func([][]provider.StreamChunk)
+	OnRoll    func(player string)
+	OnPrepare func(PrepareStepOptions)
+	OnStepEnd func(OnStepFinishEvent)
+	Parts     *[]provider.StreamChunk
+}
+
+func r87cstreambDiceRunWith(t *testing.T, h r87cstreambDiceHooks) (*StreamTextResult, []*provider.GenerateOptions, OnFinishEvent) {
+	t.Helper()
 	steps := r81streamDiceSteps()
+	if h.Steps != nil {
+		h.Steps(steps)
+	}
 	last := steps[4]
 	tr := *last[1].ToolResult
 	tr.Result = map[string]interface{}{"type": "code_execution_result", "stdout": r87cstreambDiceStdout, "stderr": "", "return_code": float64(0), "content": []interface{}{}}
@@ -1751,6 +1803,9 @@ func r87cstreambDiceRun(t *testing.T) (*StreamTextResult, []*provider.GenerateOp
 				Parameters:      map[string]interface{}{"type": "object", "properties": map[string]interface{}{"player": map[string]interface{}{"type": "string", "enum": []interface{}{"player1", "player2"}}}, "required": []interface{}{"player"}, "additionalProperties": false},
 				ProviderOptions: map[string]interface{}{"anthropic": map[string]interface{}{"allowedCallers": []interface{}{"code_execution_20250825"}}},
 				Execute: func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+					if h.OnRoll != nil {
+						h.OnRoll(in["player"].(string))
+					}
 					if in["player"] == "player1" {
 						return 6, nil
 					}
@@ -1758,7 +1813,15 @@ func r87cstreambDiceRun(t *testing.T) (*StreamTextResult, []*provider.GenerateOp
 				}},
 		},
 		StopWhen: []StopCondition{IsStepCount(10)},
+		OnStepEndEvent: func(_ context.Context, e OnStepFinishEvent) {
+			if h.OnStepEnd != nil {
+				h.OnStepEnd(e)
+			}
+		},
 		PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
+			if h.OnPrepare != nil {
+				h.OnPrepare(s)
+			}
 			if s.StepNumber > 0 && len(s.Steps) > 0 {
 				if a, ok := s.Steps[len(s.Steps)-1].ProviderMetadata["anthropic"].(map[string]interface{}); ok {
 					if c, ok := a["container"].(map[string]interface{}); ok && c["id"] != nil {
@@ -1777,7 +1840,16 @@ func r87cstreambDiceRun(t *testing.T) (*StreamTextResult, []*provider.GenerateOp
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.ConsumeStream(); err != nil {
+	if h.Parts != nil {
+		fs := r.FullStream()
+		for {
+			c, err := fs.Next()
+			if err != nil {
+				break
+			}
+			*h.Parts = append(*h.Parts, *c)
+		}
+	} else if err := r.ConsumeStream(); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -1805,6 +1877,7 @@ const r87cstreambDiceFirstAssistant = `{"content":[{"text":"I'll help you simula
 // code_execution triggers client tool across multiple turns (dice game
 // fixture) > step inputs > should include all previous messages in step 3
 // prompt (round 2).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > step inputs > should include all previous messages in step 3 prompt (round 2)
 func TestR87cstreambDiceStep3Prompt(t *testing.T) {
 	_, calls, _ := r87cstreambDiceRun(t)
 	if len(calls) != 5 {
@@ -1835,6 +1908,7 @@ func r87cstreambDiceResponseMessages() string {
 // code_execution triggers client tool across multiple turns (dice game
 // fixture) > result.responseMessages > should contain response messages from
 // all steps.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > result.responseMessages > should contain response messages from all steps
 func TestR87cstreambDiceResponseMessages(t *testing.T) {
 	r, _, _ := r87cstreambDiceRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), r87cstreambDiceResponseMessages())
@@ -1844,6 +1918,7 @@ func TestR87cstreambDiceResponseMessages(t *testing.T) {
 // code_execution triggers client tool across multiple turns (dice game
 // fixture) > onFinish callback > should contain response messages from all
 // steps (9 messages).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > 5 steps: code_execution triggers client tool across multiple turns (dice game fixture) > onFinish callback > should contain response messages from all steps
 func TestR87cstreambDiceOnFinishResponseMessages(t *testing.T) {
 	_, _, end := r87cstreambDiceRun(t)
 	if len(end.ResponseMessages) != 9 {
@@ -1876,12 +1951,13 @@ const r87cstreambApprovalRequest = `{"approvalId":"id-1","toolCall":` + r87cstre
 // stream-text.test.ts 30190: tool execution approval > when a single tool
 // needs approval (user-defined) > should add tool approval requests to the
 // full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool needs approval (user-defined) > should add tool approval requests to the full stream
 func TestR87cstreambUserApprovalFullStream(t *testing.T) {
 	_, parts := r87cstreambUserApprovalRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},
 		`+r87cstreambApprovalCall+`,`+r87cstreambApprovalRequest+`,
 		{"finishReason":"tool-calls","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"tool-calls","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"tool-calls","stoppedBy":"approval","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 	for _, p := range parts {
 		if p.Type == provider.ChunkTypeFinishStep && (p.Performance == nil || len(p.Performance.ToolExecutionMs) != 0) {
 			t.Fatalf("finish-step toolExecutionMs = %+v, want {}", p.Performance)
@@ -1902,6 +1978,7 @@ func r87cstreambUI(t *testing.T, opts StreamTextOptions) []map[string]interface{
 // stream-text.test.ts 30292: tool execution approval > when a single tool
 // needs approval (user-defined) > should add tool approval requests to the
 // UI message stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool needs approval (user-defined) > should add tool approval requests to the UI message stream
 func TestR87cstreambUserApprovalUIStream(t *testing.T) {
 	model := r71streamModel(nil, []provider.StreamChunk{{Type: provider.ChunkTypeStreamStart, Warnings: []types.Warning{}},
 		r87cstreambCall("call-1", "tool1", `{ "value": "value" }`),
@@ -1922,6 +1999,7 @@ func TestR87cstreambUserApprovalUIStream(t *testing.T) {
 // stream-text.test.ts 30326: tool execution approval > when a single tool
 // needs approval (user-defined) > should add tool approval requests to the
 // content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool needs approval (user-defined) > should add tool approval requests to the content
 func TestR87cstreambUserApprovalContent(t *testing.T) {
 	r, _ := r87cstreambUserApprovalRun(t)
 	r87cstreambAssert(t, "content", r87cstreambContent(t, r.Content()), `[`+r87cstreambApprovalCall+`,`+r87cstreambApprovalRequest+`]`)
@@ -1930,6 +2008,7 @@ func TestR87cstreambUserApprovalContent(t *testing.T) {
 // stream-text.test.ts 30359: tool execution approval > when a single tool
 // needs approval (user-defined) > should add tool approval requests to the
 // response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool needs approval (user-defined) > should add tool approval requests to the response messages
 func TestR87cstreambUserApprovalResponseMessages(t *testing.T) {
 	r, _ := r87cstreambUserApprovalRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), `[{"content":[`+r87cstreambApprovalCall+`,
@@ -2006,6 +2085,7 @@ func r87cstreambAutoApprovedRun(t *testing.T) (*StreamTextResult, *r87cstreambEx
 // stream-text.test.ts 30737: tool execution approval > when a single tool is
 // automatically approved > should continue to a second step and execute the
 // tool.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should continue to a second step and execute the tool
 func TestR87cstreambAutoApprovedExecutes(t *testing.T) {
 	r, exec, _ := r87cstreambAutoApprovedRun(t)
 	exec.mu.Lock()
@@ -2023,6 +2103,7 @@ const r87cstreambToolResult1 = `{"output":{"type":"text","value":"result1"},"too
 // stream-text.test.ts 30750: tool execution approval > when a single tool is
 // automatically approved > should call the model again for the
 // second step with the tool result.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should call the model again for the second step with the tool result
 func TestR87cstreambAutoApprovedPrompts(t *testing.T) {
 	_, _, prompts := r87cstreambAutoApprovedRun(t)
 	r87cstreambAssert(t, "prompts", prompts, `[[`+r87cstreambUserPrompt+`],
@@ -2032,6 +2113,7 @@ func TestR87cstreambAutoApprovedPrompts(t *testing.T) {
 // stream-text.test.ts 30813: tool execution approval > when a single tool is
 // automatically approved > should produce response
 // messages with automatic approval metadata.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should produce response messages with automatic approval metadata
 func TestR87cstreambAutoApprovedResponseMessages(t *testing.T) {
 	r, _, _ := r87cstreambAutoApprovedRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), `[
@@ -2071,12 +2153,13 @@ const r87cstreambFuncRequest = `{"approvalId":"id-1","toolCall":` + r87cstreambF
 // stream-text.test.ts 30992: tool execution approval > when a single tool has
 // a user-defined approval function > should add tool approval requests to
 // the full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should add tool approval requests to the full stream
 func TestR87cstreambApprovalFuncFullStream(t *testing.T) {
 	_, parts := r87cstreambApprovalFuncRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},
 		`+r87cstreambFuncCall1+`,`+r87cstreambFuncRequest+`,`+r87cstreambFuncCall2+`,`+r87cstreambFuncResult2+`,
 		{"finishReason":"tool-calls","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"tool-calls","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"tool-calls","stoppedBy":"approval","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 	for _, p := range parts {
 		if p.Type == provider.ChunkTypeFinishStep {
 			if _, ok := p.Performance.ToolExecutionMs["call-2"]; !ok || len(p.Performance.ToolExecutionMs) != 1 {
@@ -2089,6 +2172,7 @@ func TestR87cstreambApprovalFuncFullStream(t *testing.T) {
 // stream-text.test.ts 31171: tool execution approval > when a single tool has
 // a user-defined approval function > should only execute 1 step when the
 // tool needs approval.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should only execute 1 step when the tool needs approval
 func TestR87cstreambApprovalFuncOneStep(t *testing.T) {
 	r, _ := r87cstreambApprovalFuncRun(t)
 	if n := len(r.Steps()); n != 1 {
@@ -2098,6 +2182,7 @@ func TestR87cstreambApprovalFuncOneStep(t *testing.T) {
 
 // stream-text.test.ts 31175: tool execution approval > when a single tool has
 // a user-defined approval function > should have tool-calls finish reason.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should have tool-calls finish reason
 func TestR87cstreambApprovalFuncFinishReason(t *testing.T) {
 	r, _ := r87cstreambApprovalFuncRun(t)
 	if fr := r.FinishReason(); fr != types.FinishReasonToolCalls {
@@ -2108,6 +2193,7 @@ func TestR87cstreambApprovalFuncFinishReason(t *testing.T) {
 // stream-text.test.ts 31179: tool execution approval > when a single tool has
 // a user-defined approval function > should add a tool approval request to
 // the content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should add a tool approval request to the content
 func TestR87cstreambApprovalFuncContent(t *testing.T) {
 	r, _ := r87cstreambApprovalFuncRun(t)
 	r87cstreambAssert(t, "content", r87cstreambContent(t, r.Content()), `[`+r87cstreambFuncCall1+`,`+r87cstreambFuncRequest+`,`+r87cstreambFuncCall2+`,`+r87cstreambFuncResult2+`]`)
@@ -2116,6 +2202,7 @@ func TestR87cstreambApprovalFuncContent(t *testing.T) {
 // stream-text.test.ts 31233: tool execution approval > when a single tool has
 // a user-defined approval function > should add tool approval requests to
 // the response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should add tool approval requests to the response messages
 func TestR87cstreambApprovalFuncResponseMessages(t *testing.T) {
 	r, _ := r87cstreambApprovalFuncRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), `[
@@ -2151,6 +2238,7 @@ func r87cstreambApprovedRun(t *testing.T) (*StreamTextResult, *r87cstreambExecRe
 
 // stream-text.test.ts 31421: tool execution approval > when a call from a
 // single tool that needs approval is approved > should execute the tool.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should pass sandbox to approved tool execution
 func TestR87cstreambApprovedExecutes(t *testing.T) {
 	_, exec, _, _, sandbox := r87cstreambApprovedRun(t)
 	exec.mu.Lock()
@@ -2164,6 +2252,7 @@ func TestR87cstreambApprovedExecutes(t *testing.T) {
 // stream-text.test.ts 31441: tool execution approval > when a call from a
 // single tool that needs approval is approved > should call the model with a
 // prompt that includes the tool result.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should call the model with a prompt that includes the tool result
 func TestR87cstreambApprovedPrompt(t *testing.T) {
 	_, _, prompts, _, _ := r87cstreambApprovedRun(t)
 	r87cstreambAssert(t, "prompts", prompts, `[[`+r87cstreambUserPrompt+`,{"content":[`+r87cstreambApprovalCall+`],"role":"assistant"},{"content":[`+r87cstreambToolResult1+`],"role":"tool"}]]`)
@@ -2172,6 +2261,7 @@ func TestR87cstreambApprovedPrompt(t *testing.T) {
 // stream-text.test.ts 31492: tool execution approval > when a call from a
 // single tool that needs approval is approved > should include the tool
 // result in the response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the response messages
 func TestR87cstreambApprovedResponseMessages(t *testing.T) {
 	r, _, _, _, _ := r87cstreambApprovedRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), `[{"content":[`+r87cstreambToolResult1+`],"role":"tool"},{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
@@ -2180,6 +2270,7 @@ func TestR87cstreambApprovedResponseMessages(t *testing.T) {
 // stream-text.test.ts 31617: tool execution approval > when a call from a
 // single tool that needs approval is approved > should include the tool
 // result in the full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the full stream
 func TestR87cstreambApprovedFullStream(t *testing.T) {
 	_, _, _, parts, _ := r87cstreambApprovedRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[{"type":"start"},
@@ -2187,12 +2278,13 @@ func TestR87cstreambApprovedFullStream(t *testing.T) {
 		{"request":{},"type":"start-step","warnings":[]},
 		{"id":"1","type":"text-start"},{"id":"1","text":"Hello, world!","type":"text-delta"},{"id":"1","type":"text-end"},
 		{"finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"stop","rawFinishReason":"stop","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 }
 
 // stream-text.test.ts 33225: prepareStep with model switch and image URLs >
 // should use the prepareStep model supportedUrls for download decision
 // (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > prepareStep with model switch and image URLs > should use the prepareStep model supportedUrls for download decision
 func TestR87cstreambPrepareStepModelSupportedURLs(t *testing.T) {
 	var mu sync.Mutex
 	var calls []map[string]interface{}
@@ -2344,6 +2436,7 @@ func r87cstreambGlobalIntegrations(t *testing.T, integrations ...telemetry.Telem
 
 // stream-text.test.ts 33378: telemetry integrations > should call per-call
 // integration listeners for all lifecycle events (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should call per-call integration listeners for all lifecycle events
 func TestR87cstreambTelemetryPerCallLifecycle(t *testing.T) {
 	var events r87cstreambEvents
 	in := &r87cstreambIntegration{rec: events.add, names: r87cstreambNames("onStart", "onStart", "onStepStart", "onStepStart",
@@ -2364,6 +2457,7 @@ func TestR87cstreambTelemetryPerCallLifecycle(t *testing.T) {
 
 // stream-text.test.ts 33451: telemetry integrations > should call globally
 // registered integration listeners (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should call globally registered integration listeners
 func TestR87cstreambTelemetryGlobalIntegrations(t *testing.T) {
 	var events r87cstreambEvents
 	r87cstreambGlobalIntegrations(t, &r87cstreambIntegration{rec: events.add, names: r87cstreambNames("onStart", "global-onStart", "onStepEnd", "global-onStepEnd", "onEnd", "global-onEnd")})
@@ -2376,6 +2470,7 @@ func TestR87cstreambTelemetryGlobalIntegrations(t *testing.T) {
 // stream-text.test.ts 33483: telemetry integrations > should only call
 // per-call integrations when both global and per-call integrations are
 // provided (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should only call per-call integrations when both global and per-call integrations are provided
 func TestR87cstreambTelemetryPerCallReplacesGlobal(t *testing.T) {
 	var events r87cstreambEvents
 	r87cstreambGlobalIntegrations(t, &r87cstreambIntegration{rec: events.add, names: r87cstreambNames("onStart", "global")})
@@ -2388,6 +2483,7 @@ func TestR87cstreambTelemetryPerCallReplacesGlobal(t *testing.T) {
 
 // stream-text.test.ts 33512: telemetry integrations > should call integration
 // listeners alongside user callbacks (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should call integration listeners alongside user callbacks
 func TestR87cstreambTelemetryAlongsideUserCallbacks(t *testing.T) {
 	var events r87cstreambEvents
 	r87cstreambConsume(t, StreamTextOptions{
@@ -2408,6 +2504,7 @@ func TestR87cstreambTelemetryAlongsideUserCallbacks(t *testing.T) {
 // stream-text.test.ts 33555: telemetry integrations > should not break
 // streaming when an integration listener throws (TS 3fab50aa9b; a
 // Go listener panics).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should not break streaming when an integration listener throws
 func TestR87cstreambTelemetryThrowingIntegration(t *testing.T) {
 	r := r87cstreambConsume(t, StreamTextOptions{
 		Model: r71streamModel(nil, r87cstreambDefaultStream()), Prompt: "test-input",
@@ -2421,6 +2518,7 @@ func TestR87cstreambTelemetryThrowingIntegration(t *testing.T) {
 
 // stream-text.test.ts 33580: telemetry integrations > should support
 // multiple per-call integrations as an array (TS 3fab50aa9b).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > telemetry integrations > should support multiple per-call integrations as an array
 func TestR87cstreambTelemetryMultiplePerCall(t *testing.T) {
 	var events r87cstreambEvents
 	r87cstreambConsume(t, StreamTextOptions{

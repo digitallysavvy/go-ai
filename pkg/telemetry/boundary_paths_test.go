@@ -439,6 +439,7 @@ var tcEvents = map[string]string{
 	"TelemetryStepFinishEvent": "OnStepEnd (TelemetryStepEndEvent is its alias)",
 	"TelemetryFinishEvent":     "OnEnd / OnFinish (Steps, FinalStep)",
 	"TelemetryAbortEvent":      "OnAbort (Steps)",
+	"TelemetryErrorEvent":      "OnStepError (RuntimeContext, ToolsContext, Steps; OnError leaves them nil)",
 }
 
 // tcOps are the event types covered by TestBoundaryPathsDecideExtract.

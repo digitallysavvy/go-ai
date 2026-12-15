@@ -776,6 +776,7 @@ func TestR74Gen_StepContentToolResultKeepsRawOutput(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > programmatic tool calling > should stop for client tool approval while a provider tool result is deferred
 // generate-text.test.ts 9780 'should stop for client tool approval while a
 // provider tool result is deferred'.
 func TestR74Gen_ApprovalWhileProviderResultDeferred(t *testing.T) {
@@ -826,6 +827,7 @@ func TestR74Gen_ApprovalWhileProviderResultDeferred(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.content > should include custom parts in content
 // generate-text.test.ts 1216 'should include custom parts in content'.
 func TestR74Gen_CustomPartsInContent(t *testing.T) {
 	model := &testutil.MockLanguageModel{
@@ -854,6 +856,7 @@ func TestR74Gen_CustomPartsInContent(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should download URL-backed %s parts once
 // generate-text.test.ts 1578 'should download URL-backed %s parts once', the
 // reasoning-file case (the file case is
 // TestGeneratedFileDownload_GenerateEmitsDownloadedContent).
@@ -961,6 +964,7 @@ func TestR74Gen_ModelCallEndBeforeToolChoiceViolation(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepError > should be called with the timeout error when the %s timeout is reached
 // generate-text.test.ts 4086 'should be called with the timeout error when
 // the %s timeout is reached' (total and step).
 func TestR74Gen_OnStepErrorTimeout(t *testing.T) {
@@ -1000,6 +1004,7 @@ func TestR74Gen_OnStepErrorTimeout(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool callbacks > should invoke callbacks in the correct order with the step tool context
 // generate-text.test.ts 8481 'should invoke callbacks in the correct order
 // with the step tool context': onInputStart then onInputAvailable (no delta in
 // generateText), each with the prepareStep tool context and the step messages.

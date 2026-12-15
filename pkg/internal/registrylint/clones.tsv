@@ -56,3 +56,8 @@ pkg/internal/adversarial.cloneCall	-	skip:test-harness clone model, not a clone 
 pkg/internal/adversarial.cloneShape	-	skip:test-harness clone model, not a clone of a caller value
 pkg/internal/adversarial.runCloneSpace	-	skip:test-harness clone model, not a clone of a caller value
 pkg/middleware.copyAnyMap	-	pkg/middleware:TestR117coredefaultsPrecedenceAndAliasing
+pkg/ai.CloneModelMessages	-	pkg/ai:TestCloneNoAliasing,pkg/ai:TestCloneModelMessageRequestMessagesAreIndependent
+pkg/ai.cloneModelStruct	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneModelValue	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneStepResultMessages	-	pkg/ai:TestMessagesHandedToCallerCodeAreIndependent,pkg/ai:TestStreamTextMessagesHandedToCallerCodeAreIndependent
+pkg/ai.newCloneCtx	-	pkg/ai:TestCloneNoAliasing,pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller

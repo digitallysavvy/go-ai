@@ -6,7 +6,6 @@ import (
 	"encoding"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"reflect"
 	"sort"
@@ -16,6 +15,7 @@ import (
 	"unsafe"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -748,7 +748,7 @@ func jsonView(v any) ([]byte, bool) {
 	encode := func() {
 		enc, err = jsonstr.StdMarshalOmittingUnsupported(v)
 		var unsupported *json.UnsupportedValueError
-		if errors.As(err, &unsupported) {
+		if errwalk.AsTarget(err, &unsupported) {
 			enc, err = jsonstr.Marshal(v)
 		}
 	}

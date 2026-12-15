@@ -2,13 +2,13 @@ package telemetry
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -132,22 +132,34 @@ func inferenceErrorType(err error) string {
 	if err == nil {
 		return "_OTHER"
 	}
-	for e := err; e != nil; e = errors.Unwrap(e) {
+	// The bounded walk (not an errors.Unwrap loop): the error comes from caller
+	// code and its Unwrap chain may be cyclic.
+	name := ""
+	errwalk.Walk(err, errwalk.TypedDepth, func(e error) bool {
 		if named, ok := e.(interface{ ErrorName() string }); ok && named.ErrorName() != "" {
-			return named.ErrorName()
+			name = named.ErrorName()
+			return true
 		}
 		switch e.(type) {
 		case *providererrors.ProviderError:
-			return "AI_APICallError"
+			name = "AI_APICallError"
+			return true
 		case *providererrors.RetryError:
-			return "AI_RetryError"
+			name = "AI_RetryError"
+			return true
 		}
 		if e == context.Canceled {
-			return "AbortError"
+			name = "AbortError"
+			return true
 		}
 		if e == context.DeadlineExceeded {
-			return "TimeoutError"
+			name = "TimeoutError"
+			return true
 		}
+		return false
+	})
+	if name != "" {
+		return name
 	}
 	return "Error"
 }

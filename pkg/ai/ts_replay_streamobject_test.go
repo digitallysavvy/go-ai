@@ -77,6 +77,7 @@ func TestTSReplay_StreamObject_ObjectDeltas(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "object" > error handling > should reject pending result promises when doStream throws
 func TestTSReplay_StreamObject_DoStreamThrows(t *testing.T) {
 	boom := errors.New("test error")
 	model := &testutil.MockLanguageModel{
@@ -99,6 +100,7 @@ func TestTSReplay_StreamObject_DoStreamThrows(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "object" > error handling > should reject pending result promises and report failure for an error stream part
 func TestTSReplay_StreamObject_ErrorStreamPart(t *testing.T) {
 	boom := errors.New("test error")
 	model := streamObjectModel(provider.StreamChunk{Type: provider.ChunkTypeError, Err: boom, Text: boom.Error()})
@@ -126,6 +128,7 @@ func TestTSReplay_StreamObject_ErrorStreamPart(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "object" > error handling > should preserve error parts and finish callbacks when onError throws
 func TestTSReplay_StreamObject_ThrowingOnErrorKeepsFinishCallbacks(t *testing.T) {
 	boom := errors.New("provider error")
 	model := streamObjectModel(provider.StreamChunk{Type: provider.ChunkTypeError, Err: boom, Text: boom.Error()})
@@ -151,6 +154,7 @@ func (s *failingStream) Next() (*provider.StreamChunk, error) { return nil, s.er
 func (s *failingStream) Err() error                           { return s.err }
 func (s *failingStream) Close() error                         { return nil }
 
+// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "object" > error handling > should preserve raw stream errors when onError throws
 func TestTSReplay_StreamObject_RawStreamErrorPreserved(t *testing.T) {
 	boom := errors.New("test error")
 	model := &testutil.MockLanguageModel{
@@ -179,8 +183,11 @@ func TestTSReplay_StreamObject_NoObjectGeneratedErrors(t *testing.T) {
 		chunks  []provider.StreamChunk
 		message string
 	}{
+		// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "object" > error handling > should throw NoObjectGeneratedError when schema validation fails
 		{"schema validation fails", append(append(textChunks(`{ "content": 123 }`), meta), finishChunk()), "No object generated: response did not match schema."},
+		// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "object" > error handling > should throw NoObjectGeneratedError when parsing fails
 		{"parsing fails", append(append(textChunks(`{ broken json`), meta), finishChunk()), "No object generated: could not parse the response."},
+		// TS: packages/ai/src/generate-object/stream-object.test.ts :: streamObject > output = "object" > error handling > should throw NoObjectGeneratedError when no text is generated
 		{"no text", []provider.StreamChunk{meta, finishChunk()}, "No object generated: could not parse the response."},
 	}
 	for _, tc := range cases {

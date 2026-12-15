@@ -61,6 +61,7 @@ func r72genValueTool(name string) types.Tool {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should expose a tool call serialized as text for opt-in recovery
 // generate-text.test.ts 2219 'should expose a tool call serialized as text
 // for opt-in recovery': the violation error carries the response content.
 func TestR72Gen_ToolChoiceViolationExposesContent(t *testing.T) {
@@ -89,68 +90,97 @@ func TestR72Gen_ToolChoiceViolationExposesContent(t *testing.T) {
 // prepareStep' and 2326 'should allow prepareStep to replace a required tool
 // choice'.
 func TestR72Gen_PrepareStepToolChoiceIsEnforced(t *testing.T) {
-	_, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: r72genSeqModel(t, r72genText("No tool call.")), Prompt: "test-input",
-		Tools: []types.Tool{r72genValueTool("tool1")}, ToolChoice: types.AutoToolChoice(),
-		PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
-			return PrepareStepOptions{ToolChoice: types.RequiredToolChoice()}
-		},
-	})
-	var violation *ToolChoiceViolationError
-	if !errors.As(err, &violation) || violation.ToolChoice.Type != types.ToolChoiceRequired {
-		t.Fatalf("err = %v, want a required ToolChoiceViolationError", err)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should enforce the tool choice returned by prepareStep
+	t.Run("should enforce the tool choice returned by prepareStep", func(t *testing.T) {
+		_, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t, r72genText("No tool call.")), Prompt: "test-input",
+			Tools: []types.Tool{r72genValueTool("tool1")}, ToolChoice: types.AutoToolChoice(),
+			PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
+				return PrepareStepOptions{ToolChoice: types.RequiredToolChoice()}
+			},
+		})
+		var violation *ToolChoiceViolationError
+		if !errors.As(err, &violation) || violation.ToolChoice.Type != types.ToolChoiceRequired {
+			t.Fatalf("err = %v, want a required ToolChoiceViolationError", err)
+		}
 
-	res, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: r72genSeqModel(t, r72genText("No tool call.")), Prompt: "test-input",
-		Tools: []types.Tool{r72genValueTool("tool1")}, ToolChoice: types.RequiredToolChoice(),
-		PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
-			return PrepareStepOptions{ToolChoice: types.AutoToolChoice()}
-		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Text != "No tool call." {
-		t.Fatalf("text = %q", res.Text)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool choice enforcement > should allow prepareStep to replace a required tool choice
+	t.Run("should allow prepareStep to replace a required tool choice", func(t *testing.T) {
+		res, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t, r72genText("No tool call.")), Prompt: "test-input",
+			Tools: []types.Tool{r72genValueTool("tool1")}, ToolChoice: types.RequiredToolChoice(),
+			PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
+				return PrepareStepOptions{ToolChoice: types.AutoToolChoice()}
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Text != "No tool call." {
+			t.Fatalf("text = %q", res.Text)
+		}
+	})
 }
 
 // generate-text.test.ts 4166 'should pass stepNumber 0 for a single step',
 // 4187 multi-step stepNumbers and 4248 'should have matching stepNumber
 // between onStepStart and onStepFinish'.
 func TestR72Gen_StepNumbers(t *testing.T) {
-	var single []int
-	if _, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: r72genSeqModel(t, r72genText("Hello!")), Prompt: "test-input",
-		OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { single = append(single, e.StepNumber) },
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(single, []int{0}) {
-		t.Fatalf("single step numbers = %v", single)
-	}
-
-	var starts, ends, stepEnds []int
-	if _, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: r72genSeqModel(t,
-			r72genCalls(types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "test" }`}),
-			r72genCalls(types.ToolCall{ID: "call-2", ToolName: "tool1", RawArguments: `{ "value": "test2" }`}),
-			r72genText("Done.")),
-		Prompt: "test-input", Tools: []types.Tool{r72genValueTool("tool1")},
-		StopWhen:          []StopCondition{StepCountIs(4)},
-		OnStepStart:       func(_ context.Context, e OnStepStartEvent) { starts = append(starts, e.StepNumber) },
-		OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { ends = append(ends, e.StepNumber) },
-		OnStepEnd:         func(_ context.Context, s types.StepResult, _ interface{}) { stepEnds = append(stepEnds, s.StepNumber) },
-	}); err != nil {
-		t.Fatal(err)
-	}
-	want := []int{0, 1, 2}
-	if !reflect.DeepEqual(starts, want) || !reflect.DeepEqual(ends, want) || !reflect.DeepEqual(stepEnds, want) {
-		t.Fatalf("step numbers start=%v end=%v stepEnd=%v, want %v", starts, ends, stepEnds, want)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should pass stepNumber 0 for a single step
+	t.Run("should pass stepNumber 0 for a single step", func(t *testing.T) {
+		var single []int
+		if _, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t, r72genText("Hello!")), Prompt: "test-input",
+			OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { single = append(single, e.StepNumber) },
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(single, []int{0}) {
+			t.Fatalf("single step numbers = %v", single)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should pass correct stepNumber for each step in a multi-step tool loop
+	t.Run("should pass correct stepNumber for each step in a multi-step tool loop", func(t *testing.T) {
+		var ends, stepEnds []int
+		if _, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t,
+				r72genCalls(types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "test" }`}),
+				r72genCalls(types.ToolCall{ID: "call-2", ToolName: "tool1", RawArguments: `{ "value": "test2" }`}),
+				r72genText("Done.")),
+			Prompt: "test-input", Tools: []types.Tool{r72genValueTool("tool1")},
+			StopWhen:          []StopCondition{StepCountIs(4)},
+			OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { ends = append(ends, e.StepNumber) },
+			OnStepEnd:         func(_ context.Context, s types.StepResult, _ interface{}) { stepEnds = append(stepEnds, s.StepNumber) },
+		}); err != nil {
+			t.Fatal(err)
+		}
+		want := []int{0, 1, 2}
+		if !reflect.DeepEqual(ends, want) || !reflect.DeepEqual(stepEnds, want) {
+			t.Fatalf("step numbers end=%v stepEnd=%v, want %v", ends, stepEnds, want)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepFinish stepNumber > should have matching stepNumber between onStepStart and onStepFinish
+	t.Run("should have matching stepNumber between onStepStart and onStepFinish", func(t *testing.T) {
+		var starts, ends []int
+		if _, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r72genSeqModel(t,
+				r72genCalls(types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "test" }`}),
+				r72genText("Done.")),
+			Prompt: "test-input", Tools: []types.Tool{r72genValueTool("tool1")},
+			StopWhen:          []StopCondition{StepCountIs(3)},
+			OnStepStart:       func(_ context.Context, e OnStepStartEvent) { starts = append(starts, e.StepNumber) },
+			OnStepFinishEvent: func(_ context.Context, e OnStepFinishEvent) { ends = append(ends, e.StepNumber) },
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if len(starts) == 0 || !reflect.DeepEqual(starts, ends) {
+			t.Fatalf("step numbers start=%v finish=%v, want equal", starts, ends)
+		}
+	})
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should send files from all steps to onFinish
 // generate-text.test.ts 1690 'should send files from all steps to onFinish'.
 func TestR72Gen_OnEndFilesFromAllSteps(t *testing.T) {
 	step0 := r72genCalls(types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{}`})
@@ -190,6 +220,7 @@ func TestR72Gen_OnEndFilesFromAllSteps(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.repairToolCall > should support the deprecated experimental_repairToolCall option
 // generate-text.test.ts 8357 'should support the deprecated
 // experimental_repairToolCall option'.
 func TestR72Gen_DeprecatedRepairToolCall(t *testing.T) {
@@ -214,6 +245,7 @@ func TestR72Gen_DeprecatedRepairToolCall(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.repairToolCall > should not execute a repaired tool when aborted during input validation
 // generate-text.test.ts 8321 'should not execute a repaired tool when aborted
 // during input validation': the call is aborted while the repair runs, so the
 // repaired call never executes and GenerateText fails with the abort.
@@ -323,6 +355,7 @@ func TestR72Gen_OrderedSchemaToolIsValidated(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > should not parse mixed text and tool calls as output
 // generate-text.test.ts 9043 'should parse the output when the finish reason
 // is missing' and 9504 'should not parse mixed text and tool calls as output'.
 func TestR72Gen_OutputParsingByFinishReason(t *testing.T) {
@@ -427,6 +460,7 @@ func TestR72Gen_OutputParseDiagnostics(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should pass full runtimeContext to callbacks
 // generate-text.test.ts 11371 'should pass full runtimeContext to callbacks'
 // (telemetry filtering does not reach the callbacks).
 func TestR72Gen_FullRuntimeContextInCallbacks(t *testing.T) {
@@ -448,6 +482,7 @@ func TestR72Gen_FullRuntimeContextInCallbacks(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > logWarnings > should call logWarnings once for each step with warnings from that step
 // generate-text.test.ts 12026 'should call logWarnings once for each step
 // with warnings from that step' and 12091 (no warnings: nothing logged, the
 // TS logWarnings returns early for an empty list).
@@ -1131,6 +1166,7 @@ func TestR72GenConvert_ProviderMetadataAndFiles(t *testing.T) {
 		{"type":"tool-result","toolCallId":"call-1","toolName":"web_search","output":{"type":"json","value":{"r":1}},"providerExecuted":true,"providerOptions":{"testProvider":{"signature":"1234567890"}}}]}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > doGenerate should be called with the correct arguments
 // generate-text.test.ts 7135 '2 steps: initial, tool-result with prepareStep
 // > doGenerate should be called with the correct arguments': prepareStep's
 // model, tool choice, instructions, messages and active tools apply to their

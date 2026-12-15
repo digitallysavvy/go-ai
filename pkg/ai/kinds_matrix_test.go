@@ -66,7 +66,7 @@ func init() {
 		OnCycle: adversarial.CycleTerminates,
 		Call: func(v any) (any, error) {
 			elems := []any{v}
-			out := cloneApprovalElem(reflect.ValueOf(elems).Index(0), reflect.TypeOf(elems).Elem(), cycleguard.New())
+			out := cloneApprovalElem(reflect.ValueOf(elems).Index(0), reflect.TypeOf(elems).Elem(), newCloneCtx())
 			return out.Interface(), nil
 		},
 	})
@@ -79,7 +79,7 @@ func init() {
 		Name:    "ai.cloneSchemaMapPath",
 		OnCycle: adversarial.CycleTerminates,
 		Call: func(v any) (any, error) {
-			return []any{cloneSchemaMapPath(asMap(v), cycleguard.New()), cloneSchemaValue(v, cycleguard.New())}, nil
+			return []any{cloneSchemaMapPath(asMap(v), newCloneCtx()), cloneSchemaValue(v, newCloneCtx())}, nil
 		},
 	})
 	adversarial.Register(adversarial.Entry{
@@ -91,7 +91,7 @@ func init() {
 		Name:    "ai.cloneUIMessageChunkPath",
 		OnCycle: adversarial.CycleTerminates,
 		Call: func(v any) (any, error) {
-			return []any{cloneUIMessageChunkPath(UIMessageChunk(asMap(v)), cycleguard.New()), cloneUIValuePath(v, cycleguard.New())}, nil
+			return []any{cloneUIMessageChunkPath(UIMessageChunk(asMap(v)), newCloneCtx()), cloneUIValuePath(v, newCloneCtx())}, nil
 		},
 	})
 	adversarial.Register(adversarial.Entry{
@@ -110,7 +110,7 @@ func init() {
 		Name:    "ai.mergeUIMapsPath",
 		OnCycle: adversarial.CycleTerminates,
 		Call: func(v any) (any, error) {
-			return mergeUIMapsPath(map[string]any{"k": v}, map[string]any{"k": map[string]any{"x": v}}, cycleguard.New()), nil
+			return mergeUIMapsPath(map[string]any{"k": v}, map[string]any{"k": map[string]any{"x": v}}, newCloneCtx()), nil
 		},
 	})
 	adversarial.Register(adversarial.Entry{
@@ -186,23 +186,23 @@ func TestCloneNoAliasing(t *testing.T) {
 	}
 	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
 		{Row: "pkg/ai.cloneApprovalJSON", Fixtures: approval, Copy: func(v any) any { return cloneApprovalJSON(v) }},
-		{Row: "pkg/ai.cloneApprovalJSONPath", Fixtures: approval, Copy: func(v any) any { return cloneApprovalJSONPath(v, cycleguard.New()) }},
+		{Row: "pkg/ai.cloneApprovalJSONPath", Fixtures: approval, Copy: func(v any) any { return cloneApprovalJSONPath(v, newCloneCtx()) }},
 		{Row: "pkg/ai.cloneApprovalArguments", Fixtures: kindsmatrix.MapAnyFixtures, Copy: asMapArg(cloneApprovalArguments), Skip: map[string]string{
 			"map-ptr-value": "a pointer value is returned as it is (documented: only maps and slices are copied)",
 		}},
 		{Row: "pkg/ai.cloneApprovalElem", Fixtures: approval, Copy: func(v any) any {
 			elems := []any{v}
-			return cloneApprovalElem(reflect.ValueOf(elems).Index(0), reflect.TypeOf(elems).Elem(), cycleguard.New()).Interface()
+			return cloneApprovalElem(reflect.ValueOf(elems).Index(0), reflect.TypeOf(elems).Elem(), newCloneCtx()).Interface()
 		}},
 		{Row: "pkg/ai.cloneSchemaMap", Fixtures: jsonMaps, Copy: asMapArg(cloneSchemaMap)},
-		{Row: "pkg/ai.cloneSchemaMapPath", Fixtures: jsonMaps, Copy: func(v any) any { return cloneSchemaMapPath(v.(map[string]any), cycleguard.New()) }},
-		{Row: "pkg/ai.cloneSchemaValue", Fixtures: jsonShaped, Copy: func(v any) any { return cloneSchemaValue(v, cycleguard.New()) }},
+		{Row: "pkg/ai.cloneSchemaMapPath", Fixtures: jsonMaps, Copy: func(v any) any { return cloneSchemaMapPath(v.(map[string]any), newCloneCtx()) }},
+		{Row: "pkg/ai.cloneSchemaValue", Fixtures: jsonShaped, Copy: func(v any) any { return cloneSchemaValue(v, newCloneCtx()) }},
 		{Row: "pkg/ai.cloneUIMessageChunk", Normalizes: true, Fixtures: jsonMaps, Copy: func(v any) any { return cloneUIMessageChunk(UIMessageChunk(v.(map[string]any))) }},
 		{Row: "pkg/ai.cloneUIMessageChunkPath", Normalizes: true, Fixtures: jsonMaps, Copy: func(v any) any {
-			return cloneUIMessageChunkPath(UIMessageChunk(v.(map[string]any)), cycleguard.New())
+			return cloneUIMessageChunkPath(UIMessageChunk(v.(map[string]any)), newCloneCtx())
 		}},
 		{Row: "pkg/ai.cloneUIValue", Normalizes: true, Fixtures: jsonShaped, Copy: func(v any) any { return cloneUIValue(v) }},
-		{Row: "pkg/ai.cloneUIValuePath", Normalizes: true, Fixtures: jsonShaped, Copy: func(v any) any { return cloneUIValuePath(v, cycleguard.New()) }},
+		{Row: "pkg/ai.cloneUIValuePath", Normalizes: true, Fixtures: jsonShaped, Copy: func(v any) any { return cloneUIValuePath(v, newCloneCtx()) }},
 		// one-level copies by design: the slice / map header is copied, the values are shared on purpose
 		{Row: "pkg/ai.cloneInstructionMessages", Fixtures: messages, Depth: 1, Copy: func(v any) any {
 			return cloneInstructionMessages(v.([]types.Message))
@@ -210,6 +210,23 @@ func TestCloneNoAliasing(t *testing.T) {
 		{Row: "pkg/ai.cloneStepMessages", Fixtures: messages, Depth: 1, Copy: func(v any) any {
 			return cloneStepMessages(v.([]types.Message))
 		}},
+		// deep copies (TS cloneModelMessages): every nested map, slice and byte slice is a new one
+		{Row: "pkg/ai.CloneModelMessages", Fixtures: messages, Copy: func(v any) any { return CloneModelMessages(v.([]types.Message)) }},
+		{Row: "pkg/ai.cloneModelStruct", Fixtures: messages, Copy: func(v any) any {
+			in := v.([]types.Message)
+			out := make([]types.Message, len(in))
+			for i := range in {
+				out[i] = cloneModelStruct(reflect.ValueOf(in[i]), newCloneCtx()).Interface().(types.Message)
+			}
+			return out
+		}},
+		{Row: "pkg/ai.cloneModelValue", Fixtures: messages, Copy: func(v any) any {
+			return cloneModelValue(reflect.ValueOf(v.([]types.Message)), newCloneCtx()).Interface()
+		}},
 		{Row: "pkg/ai.cloneStringAnyMap", Fixtures: kindsmatrix.MapAnyFixtures, Depth: 1, Copy: asMapArg(cloneStringAnyMap)},
 	})
+	// the cyclic shape: a value that contains itself becomes a copy that contains
+	// the copy, never a reference into the caller's value
+	t.Run("cyclic", TestCloneCyclicNeverPointsIntoTheCaller)
+	t.Run("cyclic messages", TestCloneModelMessagesCyclicShapes)
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -44,9 +45,7 @@ func effectiveRepairText(stable, experimental RepairTextFunc) RepairTextFunc {
 // objectCallCtx carries call-scoped metadata through the internal mode functions
 // so structured callback events can be correlated across OnStepStart/OnStepFinish/OnFinish.
 type objectCallCtx struct {
-	callID   string
-	funcID   string
-	metadata map[string]interface{}
+	callID string
 }
 
 // extractObjectReasoning pulls the first ReasoningContent text from a
@@ -181,51 +180,59 @@ func orderedArrayResponseSchema(element schema.Schema, minItems, maxItems *int) 
 }
 
 // cloneSchemaMap deep-copies a JSON schema map. A map or slice that contains
-// itself (or is nested past cycleguard.MaxDepth) is kept as the caller's own
-// value at that point, so the copy ends there instead of recursing forever and
-// the schema's own encoding reports the cycle.
+// itself becomes a map or slice of the copy that contains the copy, and a value
+// nested past cycleguard.MaxDepth is kept as the caller's own value at that
+// depth, so the copy ends instead of recursing forever.
 func cloneSchemaMap(in map[string]interface{}) map[string]interface{} {
-	return cloneSchemaMapPath(in, cycleguard.New())
+	return cloneSchemaMapPath(in, newCloneCtx())
 }
 
-func cloneSchemaMapPath(in map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
+func cloneSchemaMapPath(in map[string]interface{}, c *cloneCtx) map[string]interface{} {
 	if in == nil {
 		return nil
 	}
-	if done, ok := cycleguard.CopyOf(path.Copies(), in); ok {
+	if own, ok := pendingCopy(c, in); ok {
+		return own
+	}
+	if done, ok := cycleguard.CopyOf(c.Copies(), in); ok {
 		return done
 	}
-	ref, err := path.Enter(in)
+	ref, err := c.Enter(in)
 	if err != nil {
 		return in
 	}
-	defer path.Leave(ref)
+	defer c.Leave(ref)
 	out := make(map[string]interface{}, len(in))
+	defer c.begin(in, out)()
 	for key, value := range in {
-		out[key] = cloneSchemaValue(value, path)
+		out[key] = cloneSchemaValue(value, c)
 	}
-	cycleguard.RecordCopy(path.Copies(), in, out)
+	cycleguard.RecordCopy(c.Copies(), in, out)
 	return out
 }
 
-func cloneSchemaValue(value interface{}, path *cycleguard.Path) interface{} {
+func cloneSchemaValue(value interface{}, c *cloneCtx) interface{} {
 	switch v := value.(type) {
 	case map[string]interface{}:
-		return cloneSchemaMapPath(v, path)
+		return cloneSchemaMapPath(v, c)
 	case []interface{}:
-		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+		if own, ok := pendingCopy(c, v); ok {
+			return own
+		}
+		if done, ok := cycleguard.CopyOf(c.Copies(), v); ok {
 			return done
 		}
-		ref, err := path.Enter(v)
+		ref, err := c.Enter(v)
 		if err != nil {
 			return v
 		}
-		defer path.Leave(ref)
+		defer c.Leave(ref)
 		out := make([]interface{}, len(v))
+		defer c.begin(v, out)()
 		for i, item := range v {
-			out[i] = cloneSchemaValue(item, path)
+			out[i] = cloneSchemaValue(item, c)
 		}
-		cycleguard.RecordCopy(path.Copies(), v, out)
+		cycleguard.RecordCopy(c.Copies(), v, out)
 		return out
 	case []string:
 		out := make([]string, len(v))
@@ -397,7 +404,7 @@ func parseObjectResult(result *types.GenerateResult, mode ObjectOutputMode, s sc
 		var syntaxErr *json.SyntaxError
 		var unmarshalTypeErr *json.UnmarshalTypeError
 		switch {
-		case errors.As(err, &syntaxErr), errors.As(err, &unmarshalTypeErr), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, securejson.ErrForbiddenPrototype):
+		case errwalk.AsTarget(err, &syntaxErr), errwalk.AsTarget(err, &unmarshalTypeErr), errwalk.Is(err, io.ErrUnexpectedEOF), errwalk.Is(err, securejson.ErrForbiddenPrototype):
 			message = "No object generated: could not parse the response."
 			// TS: the cause (and the error repairText gets) is a
 			// JSONParseError; the parser error stays reachable through
@@ -420,7 +427,7 @@ func attemptRepair(
 	}
 	cause := parseErr
 	var noObjErr *NoObjectGeneratedError
-	if errors.As(parseErr, &noObjErr) {
+	if errwalk.AsTarget(parseErr, &noObjErr) {
 		// TS only repairs a JSONParseError / TypeValidationError cause; a
 		// NoObjectGeneratedError without one (the model returned no text
 		// part at all) is rethrown as is.
@@ -972,16 +979,8 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 	callID := newObjectID()
 
 	// Extract telemetry info for callback events.
-	cbFuncID, cbMeta := telemetryCallbackInfo(opts.ExperimentalTelemetry)
 
 	// Build telemetry bool helpers
-	var isEnabled, recordInputs, recordOutputs *bool
-	if opts.ExperimentalTelemetry != nil {
-		isEnabled = opts.ExperimentalTelemetry.IsEnabled
-		// TS telemetry?.recordInputs / recordOutputs: nil when unset.
-		recordInputs = opts.ExperimentalTelemetry.RecordInputs
-		recordOutputs = opts.ExperimentalTelemetry.RecordOutputs
-	}
 
 	// Fire ExperimentalOnStart before any LLM call.
 	Notify(ctx, ObjectOnStartEvent{
@@ -1006,11 +1005,6 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 		Schema:            objectOutputJSONSchema(opts.OutputMode, opts.Schema, opts.EnumValues),
 		SchemaName:        opts.SchemaName,
 		SchemaDescription: opts.SchemaDescription,
-		IsEnabled:         isEnabled,
-		RecordInputs:      recordInputs,
-		RecordOutputs:     recordOutputs,
-		FunctionID:        cbFuncID,
-		Metadata:          cbMeta,
 	}, resolveObjectOnStart(opts.OnStart, opts.ExperimentalOnStart))
 
 	// Route telemetry through the shared Fire* dispatch instead of creating
@@ -1049,9 +1043,7 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 	ctx = telemetry.FireOnStart(ctx, startEvent)
 
 	callCtx := objectCallCtx{
-		callID:   callID,
-		funcID:   cbFuncID,
-		metadata: cbMeta,
+		callID: callID,
 	}
 
 	// Handle different modes
@@ -1148,8 +1140,6 @@ func generateObjectMode(ctx context.Context, opts GenerateObjectOptions, cc obje
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cc.funcID,
-		Metadata:        cc.metadata,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	// Fire step-start/language-model-call-start telemetry (H3 item 1):
@@ -1322,8 +1312,6 @@ func generateArrayMode(ctx context.Context, opts GenerateObjectOptions, cc objec
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cc.funcID,
-		Metadata:        cc.metadata,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
@@ -1480,8 +1468,6 @@ func generateEnumMode(ctx context.Context, opts GenerateObjectOptions, cc object
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cc.funcID,
-		Metadata:        cc.metadata,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
@@ -1632,8 +1618,6 @@ func generateNoSchemaMode(ctx context.Context, opts GenerateObjectOptions, cc ob
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cc.funcID,
-		Metadata:        cc.metadata,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
@@ -1949,15 +1933,6 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 	// TS streamObject's callId comes from its generateId,
 	// createIdGenerator({prefix: 'aiobj', size: 24}) (stream-object.ts:70,570).
 	callID := newObjectID()
-	cbFuncID, cbMeta := telemetryCallbackInfo(opts.ExperimentalTelemetry)
-
-	var isEnabled, recordInputs, recordOutputs *bool
-	if opts.ExperimentalTelemetry != nil {
-		isEnabled = opts.ExperimentalTelemetry.IsEnabled
-		// TS telemetry?.recordInputs / recordOutputs: nil when unset.
-		recordInputs = opts.ExperimentalTelemetry.RecordInputs
-		recordOutputs = opts.ExperimentalTelemetry.RecordOutputs
-	}
 
 	// Fire ExperimentalOnStart before any LLM call.
 	Notify(ctx, ObjectOnStartEvent{
@@ -1982,11 +1957,6 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 		Schema:            objectOutputJSONSchema(opts.OutputMode, opts.Schema, opts.EnumValues),
 		SchemaName:        opts.SchemaName,
 		SchemaDescription: opts.SchemaDescription,
-		IsEnabled:         isEnabled,
-		RecordInputs:      recordInputs,
-		RecordOutputs:     recordOutputs,
-		FunctionID:        cbFuncID,
-		Metadata:          cbMeta,
 	}, resolveObjectOnStart(opts.OnStart, opts.ExperimentalOnStart))
 
 	// Route telemetry through the shared Fire* dispatch (H3 item 1):
@@ -2066,8 +2036,6 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cbFuncID,
-		Metadata:        cbMeta,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	telStep := fireObjectStepStart(ctx, "ai.streamObject", callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
@@ -2139,7 +2107,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 	for {
 		chunk, chunkErr := stream.Next()
 		if chunkErr != nil {
-			if chunkErr == io.EOF || errors.Is(chunkErr, io.ErrClosedPipe) {
+			if chunkErr == io.EOF || causeChainIs(chunkErr, io.ErrClosedPipe) {
 				break
 			}
 			chunkErr = wrapGatewayError(chunkErr)

@@ -71,21 +71,6 @@ type ObjectOnStartEvent struct {
 
 	// SchemaDescription is the optional description of the schema.
 	SchemaDescription string
-
-	// IsEnabled indicates whether telemetry is enabled.
-	IsEnabled *bool
-
-	// RecordInputs indicates whether to record inputs in telemetry.
-	RecordInputs *bool
-
-	// RecordOutputs indicates whether to record outputs in telemetry.
-	RecordOutputs *bool
-
-	// FunctionID is the identifier from telemetry settings for grouping related operations.
-	FunctionID string
-
-	// Metadata is additional metadata from telemetry settings.
-	Metadata map[string]interface{}
 }
 
 // ObjectOnStepStartEvent is fired just before the provider is called.
@@ -117,12 +102,6 @@ type ObjectOnStepStartEvent struct {
 	// user-supplied prompt/messages/system options. Mirrors the TS SDK's
 	// promptMessages field on ObjectOnStepStartEvent (used for telemetry).
 	PromptMessages *types.Prompt
-
-	// FunctionID is the identifier from telemetry settings for grouping related operations.
-	FunctionID string
-
-	// Metadata is additional metadata from telemetry settings.
-	Metadata map[string]interface{}
 }
 
 // ObjectOnStepFinishEvent is fired after the provider returns but BEFORE JSON parsing

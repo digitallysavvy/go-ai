@@ -185,25 +185,37 @@ func TestR76StreamBasicAbort(t *testing.T) {
 	if err := r.ConsumeStream(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("ConsumeStream error = %v, want context.Canceled", err)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(onErrors) != 0 {
-		t.Errorf("onError calls = %v, want none", onErrors)
-	}
-	if len(aborts) != 1 || aborts[0].CallID != "test-telemetry-call-id" || len(aborts[0].Steps) != 0 || !errors.Is(aborts[0].Reason, context.Canceled) {
-		t.Errorf("onAbort = %+v, want one {callId test-telemetry-call-id, steps [], reason canceled}", aborts)
-	}
-	tel.mu.Lock()
-	defer tel.mu.Unlock()
-	if len(tel.calls) != 1 || tel.calls[0] != "onAbort" || tel.steps[0] != 0 {
-		t.Errorf("telemetry = %v (steps %v), want [onAbort] with no steps", tel.calls, tel.steps)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > basic abort > should not call onError for abort errors
+	t.Run("should not call onError for abort errors", func(t *testing.T) {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(onErrors) != 0 {
+			t.Errorf("onError calls = %v, want none", onErrors)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > basic abort > should call onAbort when the abort signal is triggered
+	t.Run("should call onAbort when the abort signal is triggered", func(t *testing.T) {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(aborts) != 1 || aborts[0].CallID != "test-telemetry-call-id" || len(aborts[0].Steps) != 0 || !errors.Is(aborts[0].Reason, context.Canceled) {
+			t.Errorf("onAbort = %+v, want one {callId test-telemetry-call-id, steps [], reason canceled}", aborts)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > basic abort > should call telemetry onAbort but not onEnd or onError when the abort signal is triggered
+	t.Run("should call telemetry onAbort but not onEnd or onError when the abort signal is triggered", func(t *testing.T) {
+		tel.mu.Lock()
+		defer tel.mu.Unlock()
+		if len(tel.calls) != 1 || tel.calls[0] != "onAbort" || tel.steps[0] != 0 {
+			t.Errorf("telemetry = %v (steps %v), want [onAbort] with no steps", tel.calls, tel.steps)
+		}
+	})
 }
 
 // stream-text.test.ts 25742 (abort signal > basic abort > should include
 // abort reason when provided): the signal fires with a reason right after
 // stream-start. The full stream is start then abort with the reason (no
 // start-step: stream-start opens none), and so is the UI message stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > basic abort > should include abort reason when provided
 func TestR76StreamAbortReasonAfterStreamStart(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)

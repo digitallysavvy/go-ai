@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -47,7 +48,7 @@ func (e *InvalidToolApprovalSignatureError) ErrorName() string {
 // TypeScript SDK's InvalidToolApprovalSignatureError.isInstance helper.
 func IsInvalidToolApprovalSignatureError(err error) bool {
 	var target *InvalidToolApprovalSignatureError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // errEmptyApprovalSecret is the refusal of an empty signing secret: an HMAC

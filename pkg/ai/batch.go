@@ -3,13 +3,13 @@ package ai
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"reflect"
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -447,7 +447,7 @@ func (s *BatchResultsStream) Next() (*BatchItemResult, error) {
 func (s *BatchResultsStream) next() (*BatchItemResult, error) {
 	item, err := s.inner.Next()
 	if err != nil {
-		if errors.Is(err, io.EOF) {
+		if errwalk.Is(err, io.EOF) {
 			return nil, err
 		}
 		return nil, wrapGatewayError(err)

@@ -211,6 +211,7 @@ func TestPortStreamValidateUIMessagesRejectsMalformedMetadataShapes(t *testing.T
 
 // TS 63593a7f6a: approval requests of user-approval and approved tool calls are
 // signed; the request of an automatically denied call is not.
+// TS: packages/ai/src/generate-text/execute-tools-from-stream.test.ts :: executeToolsFromStream > when a tool approval secret is configured > should sign the approval request when the tool approval status is %s
 func TestPortStreamApprovalSignatureNotIssuedForDeniedCalls(t *testing.T) {
 	t.Parallel()
 	secret := []byte("test-hmac-secret-do-not-use-in-production")

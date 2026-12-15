@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"io"
@@ -494,7 +495,7 @@ func (e *NoOutputGeneratedError) Unwrap() error {
 // IsNoOutputGeneratedError reports whether err is a NoOutputGeneratedError.
 func IsNoOutputGeneratedError(err error) bool {
 	var target *NoOutputGeneratedError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 func newIncompleteModelStreamError() error {
@@ -634,6 +635,12 @@ type StreamTextResult struct {
 	// Output and for a single-consumer run. Set before StreamText returns.
 	partials       *partialLog
 	partialsOutput any
+	// readerClosed: a reader's cancelled ctx closed the result before it
+	// finished (see closeAfterReaderCancel).
+	readerClosed bool
+	// outputsEnded: the step loop published its last partial output (set
+	// before the final bookkeeping that precedes StreamStatusDone).
+	outputsEnded bool
 
 	// Timeout configuration for per-chunk timeouts
 	timeout *TimeoutConfig
@@ -989,9 +996,24 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 		result.skipTextAccumulation = !opts.collectContent
 	}
 	result.processingDone = make(chan struct{})
-	if !opts.lowMemory && isBuiltinArrayOutput(opts.Output) {
+	if !opts.lowMemory {
+		// The partial log backs AllPartialOutputs (TS partialOutputStream is a
+		// tee, so a late reader still gets every publication) and the element
+		// iterators of the call's own built-in ArrayOutput. It keeps every
+		// published partial until the result is released.
 		result.partials = newPartialLog()
-		result.partialsOutput = opts.Output
+		if isBuiltinArrayOutput(opts.Output) {
+			result.partialsOutput = opts.Output
+		}
+	} else if opts.Output != nil {
+		// A low-memory result keeps no replay: its one partial output reader
+		// drops entries as it reads them, and another accessor claiming the
+		// stream turns the log off (StreamTextSingleConsumerResult.claim).
+		result.partials = newPartialLog()
+		result.partials.consume = true
+		// Its one reader also drains the chunk buffer and sleeps there when no
+		// entry is ready: a new entry or the end of the log wakes it.
+		result.partials.notify = result.chunkBuf.wake
 	}
 	if opts.Internal != nil {
 		result.onStreamDone = opts.Internal.onStreamDone
@@ -1365,6 +1387,8 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		givenInstructions := stepSystem
 		var prepared PrepareStepOptions
 		var prepErr error
+		prepareMessages := CloneModelMessages(stepMessages)
+		r.promptDeprecations.adopt(stepMessages, prepareMessages)
 		if f := guard.Call("PrepareStep", func() {
 			prepared = opts.PrepareStep(ctx, PrepareStepOptions{
 				Model:                        stepModel,
@@ -1374,9 +1398,9 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 				InstructionMessages:          cloneInstructionMessages(stepInstructionMessages),
 				InitialInstructionMessages:   cloneInstructionMessages(instructionMessages),
 				ExperimentalSteeringMessages: append([]types.Message(nil), steeringMessages...),
-				Messages:                     append([]types.Message(nil), stepMessages...),
-				InitialMessages:              append([]types.Message(nil), prompt.Messages...),
-				ResponseMessages:             responseMessagesWithInitial(initialResponseMessages, nil),
+				Messages:                     prepareMessages,
+				InitialMessages:              CloneModelMessages(prompt.Messages),
+				ResponseMessages:             CloneModelMessages(responseMessagesWithInitial(initialResponseMessages, nil)),
 				UserContext:                  runtimeContext,
 				RuntimeContext:               runtimeContext,
 				ToolsContext:                 toolsContext,
@@ -1573,7 +1597,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		Instructions:        stepSystem,
 		InstructionMessages: stepInstructionMessages,
 		System:              stepSystem,
-		Messages:            stepMessages,
+		Messages:            CloneModelMessages(stepMessages),
 		Tools:               opts.Tools, // TS stepStartEvent.tools: the call's tools
 		ToolChoice:          stepToolChoice,
 		ActiveTools:         stepActiveTools,
@@ -1699,6 +1723,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 			FrequencyPenalty:    genOpts.FrequencyPenalty,
 			StopSequences:       genOpts.StopSequences,
 			Seed:                genOpts.Seed,
+			Reasoning:           genOpts.Reasoning,
 		})
 
 		r.stepReopenCtx = modelCallCtx
@@ -1749,9 +1774,9 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 			// TS notifyStepError(wrapGatewayError(error)) feeds both onStepError
 			// and telemetry onStepError; telemetry onError gets the original.
 			// TS notify runs [onStepError, telemetry onStepError] in order.
-			if r.openStep != nil {
+			if failedStep := r.openStep; failedStep != nil {
 				r.notifyStepError(ctx, opts.OnStepError, wrapGatewayError(err))
-				telemetry.FireOnStepError(modelCallCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: wrapGatewayError(err)})
+				telemetry.FireOnStepError(modelCallCtx, stepErrorTelemetryEvent(telemetrySettings, callID, failedStep, r.cbSensitiveRuntimeCtx, wrapGatewayError(err)))
 			}
 			r.fireRootError(telemetryCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: err})
 		}
@@ -1870,7 +1895,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		// errors.As is allocated where it is declared, once per chunk)
 		if c.Type == provider.ChunkTypeError {
 			var orphanErr *orphanBlockPartError
-			if errors.As(c.Err, &orphanErr) {
+			if errwalk.AsTarget(c.Err, &orphanErr) {
 				return
 			}
 		}
@@ -2160,8 +2185,7 @@ func (r *StreamTextResult) setNoOutputErr(ctx context.Context, err error) {
 	if r.outputErr != nil || r.endOnError || err == nil {
 		return
 	}
-	var noFinish *NoOutputGeneratedError
-	if isAbortErr(ctx, err) || errors.As(err, &noFinish) {
+	if _, isNoOutput := causeChainAs[*NoOutputGeneratedError](err); isAbortErr(ctx, err) || isNoOutput {
 		r.outputErr = err
 		return
 	}
@@ -2386,7 +2410,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				}
 				if c.Type == provider.ChunkTypeError {
 					var failure *streamTransformFailure
-					if errors.As(c.Err, &failure) {
+					if errwalk.AsTarget(c.Err, &failure) {
 						transformFailErr = failure.err
 						transformStopped = true
 						return
@@ -2410,7 +2434,14 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 							r.mu.Lock()
 							r.partialOutput = partial
 							r.mu.Unlock()
-							r.partials.add(partial)
+							switch {
+							case outputTracker.parsedText:
+								r.partials.addParsed(r.partialSpec, outputTracker.text)
+							case outputTracker.viaArray && outputTracker.arrayParser != nil:
+								r.partials.addArray(outputTracker.arrayParser, outputTracker.arrayParser.elements)
+							default:
+								r.partials.add(partial)
+							}
 						}
 					}
 					staged = outputText.stage(c, publish)
@@ -2575,6 +2606,8 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			givenInstructions := nextSystem
 			var prepared PrepareStepOptions
 			var prepErr error
+			prepareMessages := CloneModelMessages(nextMessages)
+			r.promptDeprecations.adopt(nextMessages, prepareMessages)
 			if f := guard.Call("PrepareStep", func() {
 				prepared = opts.PrepareStep(ctx, PrepareStepOptions{
 					Model:                        nextModel,
@@ -2584,9 +2617,9 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 					InstructionMessages:          cloneInstructionMessages(nextInstructionMessages),
 					InitialInstructionMessages:   cloneInstructionMessages(r.cbInitialInstructionMessages),
 					ExperimentalSteeringMessages: append([]types.Message(nil), nextSteering...),
-					Messages:                     append([]types.Message(nil), nextMessages...),
-					InitialMessages:              append([]types.Message(nil), r.cbInitialMessages...),
-					ResponseMessages:             responseMessagesWithInitial(r.initialResponseMessages, allSteps),
+					Messages:                     prepareMessages,
+					InitialMessages:              CloneModelMessages(r.cbInitialMessages),
+					ResponseMessages:             CloneModelMessages(responseMessagesWithInitial(r.initialResponseMessages, allSteps)),
 					UserContext:                  r.cbRuntimeCtx,
 					RuntimeContext:               r.cbRuntimeCtx,
 					ToolsContext:                 r.cbToolsCtx,
@@ -2773,7 +2806,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			Instructions:        nextSystem,
 			InstructionMessages: nextInstructionMessages,
 			System:              nextSystem,
-			Messages:            nextMessages,
+			Messages:            CloneModelMessages(nextMessages),
 			Tools:               opts.Tools, // TS stepStartEvent.tools: the call's tools
 			ToolChoice:          nextToolChoice,
 			ActiveTools:         nextActiveTools,
@@ -2838,6 +2871,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				StepTools:      nextTools,
 				RuntimeContext: telemetryRuntimeContextWithSensitivity(r.telemetrySettings, r.cbRuntimeCtx, r.cbSensitiveRuntimeCtx),
 				ToolsContext:   telemetryToolsContext(r.telemetrySettings, r.cbToolsCtx),
+				Steps:          telemetry.RestrictStepContexts(allSteps, r.telemetrySettings, r.cbSensitiveRuntimeCtx),
 			}))
 		}
 		r.stepReopenTelemetryStepCtx = nextTelemetryStepCtx
@@ -2887,6 +2921,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				FrequencyPenalty:    nextGenOpts.FrequencyPenalty,
 				StopSequences:       nextGenOpts.StopSequences,
 				Seed:                nextGenOpts.Seed,
+				Reasoning:           nextGenOpts.Reasoning,
 			})
 			r.stepReopenCtx = nextModelCallCtx
 			r.stepCallStartedAt = r.now()
@@ -3685,6 +3720,16 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			// Track provider-inline tool results for the deferred hasResult check.
 			// TS records only final tool results in the step content: a
 			// preliminary one (image generation previews) is streamed only.
+			// A preliminary result the model streams still carries its call's
+			// input and providerExecuted (TS stream-language-model-call).
+			if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil && chunk.ToolResult.Preliminary && !r.adapterToolResults[chunk.ToolResult] {
+				prelim := *chunk.ToolResult
+				if call, ok := findToolCallByID(stepToolCalls, prelim.ToolCallID); ok && prelim.Input == nil {
+					prelim.Input = call.Arguments
+				}
+				prelim.ProviderExecuted = true
+				chunk.ToolResult = &prelim
+			}
 			if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil && !chunk.ToolResult.Preliminary {
 				enrichedResult, convertErr := enrichStreamedToolResultForModelOutput(stepCtx, *chunk.ToolResult, !r.adapterToolResults[chunk.ToolResult], stepToolCalls, toolsByName, &stepUsage)
 				if convertErr != nil && stepModelOutputErr == nil {
@@ -3964,6 +4009,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 							FrequencyPenalty:    reopenOpts.FrequencyPenalty,
 							StopSequences:       reopenOpts.StopSequences,
 							Seed:                reopenOpts.Seed,
+							Reasoning:           reopenOpts.Reasoning,
 						})
 						callStart = r.now()
 						return si.wrap(r.stepReopenCtx)
@@ -4374,7 +4420,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			// cancellation errors are handled by the abort/timeout checks
 			// below.
 			var conversionErr *toolResultModelOutputError
-			if errors.As(toolsErr, &conversionErr) && deferApprovalRequests(opts.Internal) {
+			if errwalk.AsTarget(toolsErr, &conversionErr) && deferApprovalRequests(opts.Internal) {
 				// WorkflowAgent converts inside its mapWithConcurrency
 				// execute (TS workflow-agent.ts executeToolWithCallbacks):
 				// the throw rejects the step's tool execution before
@@ -4384,7 +4430,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				cancelStep()
 				break
 			}
-			if errors.As(toolsErr, &conversionErr) {
+			if errwalk.AsTarget(toolsErr, &conversionErr) {
 				if stepModelOutputErr == nil {
 					stepModelOutputErr = conversionErr.Unwrap()
 				}
@@ -4403,7 +4449,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			if failure := unwrapToolCallFailure(toolsErr); failure != nil {
 				r.err = failure
 				var tcf *toolCallFailureError
-				if errors.As(toolsErr, &tcf) && tcf.toolContext && opts.OnError != nil {
+				if errwalk.AsTarget(toolsErr, &tcf) && tcf.toolContext && opts.OnError != nil {
 					_ = guard.Call("callback", func() { opts.OnError(ctx, failure) })
 				}
 				cancelStep()
@@ -4424,8 +4470,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				// TS rejectResultPromises(abortSignal.reason): the caller's
 				// cancel cause (context.Cause), once, not wrapped twice.
 				abortErr = abortReason(ctx, abortErr)
-				var timeoutErr *TimeoutError
-				if r.timeout.HasTotal() && deadlineFired(ctx, r.totalParentCtx) && !errors.As(abortErr, &timeoutErr) {
+				if r.timeout.HasTotal() && deadlineFired(ctx, r.totalParentCtx) && !hasTimeoutError(abortErr) {
 					abortErr = r.timeout.timeoutError(TimeoutReasonTotal, abortErr)
 				}
 				r.err = abortErr
@@ -4847,7 +4892,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		// with a caller's slice (a PrepareStep result, the prompt messages).
 		currentMessages = append(append([]types.Message(nil), currentMessages...), stepResponseMsgs...)
 		allSteps[len(allSteps)-1].ResponseMessages = stepResponseMsgs
-		allSteps[len(allSteps)-1].Response.Messages = stepResponseMsgs
+		allSteps[len(allSteps)-1].Response.Messages = CloneModelMessages(stepResponseMsgs)
 		stepWarnings := append([]types.Warning(nil), stepResult.Warnings...)
 		stepResult = allSteps[len(allSteps)-1]
 		r.mu.Lock()
@@ -4892,7 +4937,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				Timestamp: stepResult.Response.Timestamp,
 				ModelID:   stepResult.Response.ModelID,
 				Headers:   stepHeaders,
-				Messages:  stepResult.ResponseMessages,
+				Messages:  CloneModelMessages(stepResult.ResponseMessages),
 				Body:      stepResult.Response.Body,
 			},
 			ExperimentalContext: r.cbRuntimeCtx,
@@ -4918,8 +4963,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		// the next step.
 		if ctx.Err() != nil {
 			abortErr := abortReason(ctx, ctx.Err()) // TS abortSignal.reason
-			var timeoutErr *TimeoutError
-			if r.timeout.HasTotal() && deadlineFired(ctx, r.totalParentCtx) && !errors.As(abortErr, &timeoutErr) {
+			if r.timeout.HasTotal() && deadlineFired(ctx, r.totalParentCtx) && !hasTimeoutError(abortErr) {
 				abortErr = r.timeout.timeoutError(TimeoutReasonTotal, abortErr)
 			}
 			r.err = abortErr
@@ -4979,7 +5023,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		if len(stopConditions) > 0 {
 			state := StopConditionState{
 				Steps:    allSteps,
-				Messages: currentMessages,
+				Messages: CloneModelMessages(currentMessages),
 				Usage:    r.usage,
 			}
 			if reason := EvaluateStopConditions(stopConditions, state); reason != "" {
@@ -5011,6 +5055,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		if r.openStep == nil {
 			return
 		}
+		failedStep := r.openStep
 		r.notifyStepError(ctx, opts.OnStepError, stepErr)
 		stepCtx := stepErrorTelemetryCtx
 		if stepCtx == nil {
@@ -5019,7 +5064,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		if stepCtx == nil {
 			stepCtx = r.telemetryCtx
 		}
-		telemetry.FireOnStepError(stepCtx, telemetry.TelemetryErrorEvent{Settings: r.telemetrySettings, CallID: r.cbCallID, Error: stepErr})
+		telemetry.FireOnStepError(stepCtx, stepErrorTelemetryEvent(r.telemetrySettings, r.cbCallID, failedStep, r.cbSensitiveRuntimeCtx, stepErr))
 	}
 
 	// A later step that failed to prepare or open ended the stream with its
@@ -5106,6 +5151,11 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		}
 	}
 
+	// Nothing is published to the output stage after this point: a reader's
+	// cancel from here on cuts no partial output short.
+	r.mu.Lock()
+	r.outputsEnded = true
+	r.mu.Unlock()
 	if r.err == nil {
 		finishChunk := provider.StreamChunk{Type: provider.ChunkTypeStreamFinish}
 		if onChunk != nil {
@@ -6751,11 +6801,11 @@ func streamRequestBody(s provider.TextStream) interface{} {
 // and a caller's own context deadline). Any other cause (for example from
 // context.WithCancelCause) is its Error() text, like a TS string reason.
 func abortReasonMessage(reason error) string {
-	var timeoutErr *TimeoutError
+	timeoutErr, isTimeout := causeChainAs[*TimeoutError](reason)
 	switch {
 	case reason == nil:
 		return ""
-	case errors.As(reason, &timeoutErr):
+	case isTimeout:
 		return "TimeoutError: " + timeoutErr.Error()
 	case reason == context.Canceled: //nolint:errorlint // only the bare sentinel is AbortController.abort()'s reason
 		return "AbortError: This operation was aborted"
@@ -6777,8 +6827,7 @@ func runAbortReason(ctx context.Context, err error) error {
 	if err == nil || ctx == nil || ctx.Err() == nil {
 		return nil
 	}
-	var timeoutErr *TimeoutError
-	if errors.As(err, &timeoutErr) {
+	if hasTimeoutError(err) {
 		return nil
 	}
 	return abortReason(ctx, err)
@@ -6791,8 +6840,7 @@ func (r *StreamTextResult) classifyStepTimeout(stepCtx, ctx context.Context, err
 	if err == nil {
 		return nil
 	}
-	var timeoutErr *TimeoutError
-	if errors.As(err, &timeoutErr) {
+	if hasTimeoutError(err) {
 		return err
 	}
 	if r.timeout.HasPerStep() && deadlineFired(stepCtx, ctx) {
@@ -6808,7 +6856,7 @@ func isAbortErr(ctx context.Context, err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if IsCausedByAbort(err) {
 		return true
 	}
 	return ctx != nil && ctx.Err() != nil
@@ -6836,7 +6884,7 @@ func includedRequestMessages(include bool, messages []types.Message) []types.Mes
 	if !include {
 		return nil
 	}
-	return append([]types.Message(nil), messages...)
+	return CloneModelMessages(messages)
 }
 
 // nextChunk reads the next chunk with optional per-chunk timeout.

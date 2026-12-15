@@ -29,8 +29,8 @@ func (m *r84integURLModel) SupportedURLs() map[string][]string { return m.suppor
 // vbscript: and hostless URL file parts (TS accepts any URL there). The
 // default downloader must still refuse every one of them, and private or
 // loopback hosts, before any fetch (TS validateDownloadUrl), and the model
-// must never be called with them inlined. (The pkg/ai downloader reports
-// these as the v0.5.2 *SSRFError texts: a recorded known difference.)
+// must never be called with them inlined. The first-hop rejection is a
+// DownloadError with the TS text and the *SSRFError as its cause.
 func TestR84integUnsafeFileURLsAreNeverFetched(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -44,24 +44,24 @@ func TestR84integUnsafeFileURLsAreNeverFetched(t *testing.T) {
 		url  string
 		want string
 	}{
-		{"file:///etc/passwd", "only http, https, and data are permitted"},
-		{"FILE:///etc/passwd", "only http, https, and data are permitted"},
-		{"file://localhost/etc/passwd", "only http, https, and data are permitted"},
-		{"javascript:alert(1)", "only http, https, and data are permitted"},
-		{"vbscript:msgbox(1)", "only http, https, and data are permitted"},
-		{"mailto:a@example.com", "only http, https, and data are permitted"},
-		{"urn:isbn:123", "only http, https, and data are permitted"},
-		{"ftp://example.com/x.png", "only http, https, and data are permitted"},
-		{srv.URL + "/x.png", "loopback"},
+		{"file:///etc/passwd", "URL scheme must be http, https, or data, got file:"},
+		{"FILE:///etc/passwd", "URL scheme must be http, https, or data, got file:"},
+		{"file://localhost/etc/passwd", "URL scheme must be http, https, or data, got file:"},
+		{"javascript:alert(1)", "URL scheme must be http, https, or data, got javascript:"},
+		{"vbscript:msgbox(1)", "URL scheme must be http, https, or data, got vbscript:"},
+		{"mailto:a@example.com", "URL scheme must be http, https, or data, got mailto:"},
+		{"urn:isbn:123", "URL scheme must be http, https, or data, got urn:"},
+		{"ftp://example.com/x.png", "URL scheme must be http, https, or data, got ftp:"},
+		{srv.URL + "/x.png", "URL with IP address 127.0.0.1 is not allowed"},
 		{"http://localhost:" + port + "/x.png", "not allowed"},
 		{"http://LOCALHOST.:" + port + "/x.png", "not allowed"},
-		{"http://0x7f.1:" + port + "/x.png", "loopback"},
-		{"http://2130706433:" + port + "/x.png", "loopback"},
+		{"http://0x7f.1:" + port + "/x.png", "URL with IP address 127.0.0.1 is not allowed"},
+		{"http://2130706433:" + port + "/x.png", "URL with IP address 127.0.0.1 is not allowed"},
 		{"http://%6c%6f%63%61%6c%68%6f%73%74:" + port + "/x.png", "not allowed"},
-		{"http://[::1]:" + port + "/x.png", "loopback"},
-		{"http://[::ffff:127.0.0.1]:" + port + "/x.png", "loopback"},
-		{"http://169.254.169.254/latest/meta-data", "link-local"},
-		{"http://10.0.0.1/x.png", "private address"},
+		{"http://[::1]:" + port + "/x.png", "URL with IPv6 address [::1] is not allowed"},
+		{"http://[::ffff:127.0.0.1]:" + port + "/x.png", "URL with IPv6 address [::ffff:7f00:1] is not allowed"},
+		{"http://169.254.169.254/latest/meta-data", "URL with IP address 169.254.169.254 is not allowed"},
+		{"http://10.0.0.1/x.png", "URL with IP address 10.0.0.1 is not allowed"},
 		{"http://metadata.google.internal/x", "not allowed"},
 	}
 	for _, tc := range cases {

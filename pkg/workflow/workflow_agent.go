@@ -2,8 +2,8 @@ package workflow
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"maps"
@@ -1265,7 +1265,7 @@ func processWorkflowApprovalResume(ctx context.Context, opts workflowApprovalRes
 
 		result, execErr := executeWorkflowApprovedTool(ctx, tool, call, callOpts)
 		var ctxErr *workflowToolContextError
-		if errors.As(execErr, &ctxErr) {
+		if errwalk.AsTarget(execErr, &ctxErr) {
 			return approvedOutcome{err: ctxErr.err}
 		}
 		if execErr != nil {
@@ -3683,7 +3683,7 @@ func isWorkflowAbort(ctx context.Context, err error) bool {
 	if ctx != nil && ctx.Err() != nil {
 		return true
 	}
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	return ai.IsCausedByAbort(err)
 }
 
 // workflowCallIDGenerator is TS workflow-agent-telemetry.ts generateCallId,

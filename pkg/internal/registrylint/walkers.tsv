@@ -3,21 +3,21 @@
 # Rows are append-only: a deleted row needs an owner ruling (Spec-Change). Later slices (W4 kind matrices) take entry names from column 3.
 pkg/agent.sameValue	decoded:SDK-built values compared one hop at a time (r105 class a)	-	-	pkg/agent/loop_telemetry.go:130
 pkg/ai.canonicalJSON	guarded:cycleguard.New	ai.canonicalJSON	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/tool_approval_signature.go:139
-pkg/ai.cloneApprovalElem	guarded:cycleguard.Path+Enter	ai.cloneApprovalElem	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/validate_tool_approvals.go:381
-pkg/ai.cloneApprovalJSON	guarded:cycleguard.New	ai.cloneApprovalJSON	pkg/ai:FuzzCloneApprovalJSON,pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/validate_tool_approvals.go:322
-pkg/ai.cloneApprovalJSONPath	guarded:cycleguard.Path+Enter	ai.cloneApprovalElem	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/validate_tool_approvals.go:326
-pkg/ai.cloneSchemaMap	guarded:cycleguard.New	ai.cloneSchemaMap	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/object.go:186
-pkg/ai.cloneSchemaMapPath	guarded:cycleguard.Path+Enter	ai.cloneSchemaMapPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/object.go:190
-pkg/ai.cloneSchemaValue	guarded:cycleguard.Path+Enter	ai.cloneSchemaMapPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/object.go:206
-pkg/ai.cloneUIMessageChunk	guarded:cycleguard.New	ai.cloneUIMessageChunk	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2631
-pkg/ai.cloneUIMessageChunkPath	guarded:cycleguard.Path+Enter	ai.cloneUIMessageChunkPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2639
-pkg/ai.cloneUIValue	guarded:cycleguard.New	ai.cloneUIValue	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2655
-pkg/ai.cloneUIValuePath	guarded:cycleguard.Path+Enter	ai.cloneUIMessageChunkPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2659
+pkg/ai.cloneApprovalElem	via:pkg/ai.cloneApprovalJSONPath=c.Enter	ai.cloneApprovalElem	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/validate_tool_approvals.go:381
+pkg/ai.cloneApprovalJSON	guarded:newCloneCtx	ai.cloneApprovalJSON	pkg/ai:FuzzCloneApprovalJSON,pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/validate_tool_approvals.go:322
+pkg/ai.cloneApprovalJSONPath	guarded:c.Enter	ai.cloneApprovalElem	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/validate_tool_approvals.go:326
+pkg/ai.cloneSchemaMap	guarded:newCloneCtx	ai.cloneSchemaMap	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/object.go:186
+pkg/ai.cloneSchemaMapPath	guarded:c.Enter	ai.cloneSchemaMapPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/object.go:190
+pkg/ai.cloneSchemaValue	guarded:c.Enter	ai.cloneSchemaMapPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/object.go:206
+pkg/ai.cloneUIMessageChunk	guarded:newCloneCtx	ai.cloneUIMessageChunk	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2631
+pkg/ai.cloneUIMessageChunkPath	guarded:c.Enter	ai.cloneUIMessageChunkPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2639
+pkg/ai.cloneUIValue	guarded:newCloneCtx	ai.cloneUIValue	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2655
+pkg/ai.cloneUIValuePath	guarded:c.Enter	ai.cloneUIMessageChunkPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2659
 pkg/ai.hashFingerprintCanonical	guarded:cycleguard.New	ai.hashFingerprintCanonical	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/tool_fingerprint.go:140
 pkg/ai.isJSONCompatible	via:pkg/ai.serializableDecisionJSON=ancestors	ai.serializableDecisionJSON	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/decide.go:530
 pkg/ai.jsSpreadUIValue	decoded:one-hop unwrapping, not a deep value walk (r105 class a)	-	pkg/ai:TestR105cycNoStackOverflow	pkg/ai/ui_message_stream.go:2158
-pkg/ai.mergeUIMaps	guarded:cycleguard.New	ai.mergeUIMaps	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2703
-pkg/ai.mergeUIMapsPath	guarded:cycleguard.Path+Enter	ai.mergeUIMapsPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2711
+pkg/ai.mergeUIMaps	guarded:newCloneCtx	ai.mergeUIMaps	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2703
+pkg/ai.mergeUIMapsPath	guarded:path.Enter	ai.mergeUIMapsPath	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/ui_message_stream.go:2711
 pkg/ai.normalizeToolApprovalResult	decoded:one-hop unwrapping, not a deep value walk (r105 class a)	-	pkg/ai:TestR105cycNoStackOverflow	pkg/ai/tool_approval.go:36
 pkg/ai.serializableDecisionJSON	bounded:ancestors	ai.serializableDecisionJSON	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/decide.go:579
 pkg/ai.sfBuilder.defName	typed:structured-output schema builder over Go types	-	pkg/ai:TestR105cycNoStackOverflow	pkg/ai/output.go:936
@@ -28,7 +28,7 @@ pkg/ai.sfStrip	decoded:decoded model JSON (json.Unmarshal result)	-	pkg/ai:TestR
 pkg/ai.toolResultFromErrorContent	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/ai/collect_tool_approvals.go:221
 pkg/ai.uiErrorMessage	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/ai/convert_to_model_messages.go:481
 pkg/ai.uiMessagesToJSONValue	guarded:cycleguard.New	ai.uiMessagesToJSONValue	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/validate_ui_messages.go:327
-pkg/ai.uiValueHasNonFinite	guarded:cycleguard.Path+EnterValue	ai.uiValueHasNonFinite	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/validate_ui_messages.go:382
+pkg/ai.uiValueHasNonFinite	guarded:cycleguard.Path	ai.uiValueHasNonFinite	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/validate_ui_messages.go:382
 pkg/ai.writeCanonicalJSON	guarded:cycleguard.Path+Enter	ai.writeCanonicalJSON	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/tool_approval_signature.go:150
 pkg/ai.writeFingerprintCanonical	guarded:cycleguard.Path+Enter	ai.writeFingerprintCanonical	pkg/ai:TestR105cycNoStackOverflow,pkg/ai:TestAdversarialKinds	pkg/ai/tool_fingerprint.go:155
 pkg/codemode.arrayType	bounded:depth+maxSchemaDepth	codemode.arrayType	pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds	pkg/codemode/tool_prompt.go:568
@@ -501,3 +501,17 @@ pkg/internal/cycleguard.cycleWalk.walkThrough	bounded:path	internal/cycleguard.c
 pkg/internal/cycleguard.holdsListedWalk	bounded:depth+steps	-	pkg/internal/cycleguard:TestR122HoldsListedIsBounded	pkg/internal/cycleguard/reentrant.go (round 122: the gate of the walk on Go 1.26; a budget hit answers "walk it")
 pkg/internal/analyzers.Engine.origins	decoded:not a walker over caller values: follows the analyzer's own AST / holder index of the module source with a visited set (seen), never a runtime value	-	pkg/internal/analyzers:TestFixtures	pkg/internal/analyzers/procstart.go (stage 1 analyzers)
 pkg/internal/analyzers.Engine.holderOrigins	decoded:not a walker over caller values: the holder half of origins, over the analyzer's store index with the same visited set	-	pkg/internal/analyzers:TestFixtures	pkg/internal/analyzers/procstart.go (stage 1 analyzers)
+pkg/ai.CloneModelMessages	guarded:newCloneCtx	-	pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller,pkg/ai:TestCloneModelMessagesCyclicShapes,pkg/ai:TestR105cycNoStackOverflow	(round 18 core)
+pkg/ai.cloneCtx.begin	guarded:cycleguard.Ref	-	pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller,pkg/ai:TestCloneModelMessagesCyclicShapes,pkg/ai:TestR105cycNoStackOverflow	(round 18 core)
+pkg/ai.cloneCtx.pending	guarded:cycleguard.RefOf	-	pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller,pkg/ai:TestCloneModelMessagesCyclicShapes,pkg/ai:TestR105cycNoStackOverflow	(round 18 core)
+pkg/ai.cloneCtx.recordShared	guarded:cycleguard.Ref	-	pkg/ai:TestTSPortCore18CloneModelMessageSharedByteViews	(round 18 core)
+pkg/ai.cloneCtx.sharedCopy	guarded:cycleguard.RefOf	-	pkg/ai:TestTSPortCore18CloneModelMessageSharedByteViews	(round 18 core)
+pkg/ai.cloneModelStruct	via:pkg/ai.cloneModelValue=c.Enter	-	pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller,pkg/ai:TestCloneModelMessagesCyclicShapes,pkg/ai:TestR105cycNoStackOverflow	(round 18 core)
+pkg/ai.cloneModelValue	guarded:c.Enter	-	pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller,pkg/ai:TestCloneModelMessagesCyclicShapes,pkg/ai:TestR105cycNoStackOverflow	(round 18 core)
+pkg/ai.newCloneCtx	guarded:cycleguard.New	-	pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller,pkg/ai:TestCloneModelMessagesCyclicShapes,pkg/ai:TestR105cycNoStackOverflow	(round 18 core)
+pkg/ai.uiFindNonFinite	decoded:walks the decoded message tree (maps, slices, scalars from the JSON decoder) that cannot hold itself; the reflect walk over caller values is uiInvalidJSONPath	-	pkg/ai:TestTSPortCore16_NormalizeJSONObjectCycle,pkg/ai:TestValidateUIMessagesNonFiniteNumberPerLocation	(round 18 core)
+pkg/ai.uiNumbersToFloat	decoded:walks the tree the JSON decoder produced, which cannot hold itself	-	pkg/ai:TestTSPortCore16_NormalizeJSONObjectCycle,pkg/ai:TestValidateUIMessagesNonFiniteNumberPerLocation	(round 18 core)
+pkg/ai.uiInvalidJSONPath	guarded:cycleguard.ErrCycle	-	pkg/ai:TestTSPortCore16_NormalizeJSONObjectCycle,pkg/ai:TestValidateUIMessagesNonFiniteNumberPerLocation	(round 18 core)
+pkg/ai.uiInvalidJSONPath.visit	guarded:cycleguard.ErrCycle	-	pkg/ai:TestTSPortCore16_NormalizeJSONObjectCycle,pkg/ai:TestValidateUIMessagesNonFiniteNumberPerLocation	(round 18 core)
+pkg/ai.uiNonFinitePath	guarded:cycleguard.Path	-	pkg/ai:TestTSPortCore16_NormalizeJSONObjectCycle,pkg/ai:TestValidateUIMessagesNonFiniteNumberPerLocation	(round 18 core)
+pkg/ai.uiSentinelTree	guarded:cycleguard.Path	-	pkg/ai:TestTSPortCore16_NormalizeJSONObjectCycle,pkg/ai:TestValidateUIMessagesNonFiniteNumberPerLocation	(round 18 core)

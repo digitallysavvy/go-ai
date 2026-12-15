@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -31,6 +32,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
 // UIMessageChunk is a lightweight JSON-compatible chunk shape.
@@ -1265,7 +1267,7 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 					// error after the part. TS's source stream ends normally
 					// there, so the part's own error chunk is the only one and
 					// the outcome stays the part's failed outcome.
-					if lastPartErr == nil || !errors.Is(err, lastPartErr) {
+					if lastPartErr == nil || !errwalk.Is(err, lastPartErr) {
 						failSourceOutcome(err)
 						appendErrorChunk(onError, safeEnqueue, err)
 					}
@@ -1797,6 +1799,16 @@ type uiMessageCallbackState struct {
 	// from an unrelated assistant turn. Mirrors TS processUIMessageStream's
 	// resetStateOnMessageIdChange.
 	resetOnMessageIDChange bool
+
+	// dataSchemas validate data chunks by name (without the `data-` prefix)
+	// before they are applied (TS dataPartSchemas). Only the UI message reader
+	// sets it.
+	dataSchemas map[string]schema.Schema
+
+	// metadataSchema validates the merged message metadata on the start,
+	// finish and message-metadata chunks (TS messageMetadataSchema). Only the
+	// UI message reader sets it.
+	metadataSchema schema.Schema
 }
 
 type uiPartialToolCall struct {
@@ -1908,14 +1920,20 @@ func (s *uiMessageCallbackState) apply(chunk UIMessageChunk, onError func(error)
 			}
 			s.message["id"] = id
 		}
-		s.mergeMetadata(chunk["messageMetadata"])
+		if !s.applyMetadata(chunk, onError) {
+			return
+		}
 	case "finish":
 		if reason := chunk["finishReason"]; reason != nil {
 			s.finishReason = reason
 		}
-		s.mergeMetadata(chunk["messageMetadata"])
+		if !s.applyMetadata(chunk, onError) {
+			return
+		}
 	case "message-metadata":
-		s.mergeMetadata(chunk["messageMetadata"])
+		if !s.applyMetadata(chunk, onError) {
+			return
+		}
 	case "abort":
 		s.isAborted = true
 	case "text-start":
@@ -2182,6 +2200,12 @@ func (s *uiMessageCallbackState) apply(chunk UIMessageChunk, onError func(error)
 		}
 	default:
 		if strings.HasPrefix(chunkType, "data-") {
+			if err := s.validateDataChunk(chunk); err != nil {
+				if onError != nil {
+					_ = onError(err)
+				}
+				return
+			}
 			if transient, _ := chunk["transient"].(bool); transient {
 				return
 			}
@@ -2190,19 +2214,42 @@ func (s *uiMessageCallbackState) apply(chunk UIMessageChunk, onError func(error)
 	}
 }
 
-func (s *uiMessageCallbackState) mergeMetadata(metadata interface{}) {
+func (s *uiMessageCallbackState) mergeMetadata(metadata interface{}) error {
 	// TS updateMessageMetadata skips `metadata == null`: a Go value that
 	// encodes as JSON null (a nil map or pointer, json.RawMessage("null")) is
 	// null too.
 	if isUIJSONNull(metadata) {
-		return
+		return nil
 	}
 	existing := s.message["metadata"]
+	var merged interface{}
 	if isUIJSONNull(existing) {
-		s.message["metadata"] = cloneUIValue(metadata)
-		return
+		merged = cloneUIValue(metadata)
+	} else {
+		merged = jsMergeUIMetadata(existing, metadata)
 	}
-	s.message["metadata"] = jsMergeUIMetadata(existing, metadata)
+	// TS validates the merged metadata before it is set (messageMetadataSchema,
+	// field `message.metadata`, entity id the message id); the validated value
+	// is not used.
+	if !schema.IsNone(s.metadataSchema) {
+		if _, err := validateUIDataValue(s.metadataSchema, merged, "message.metadata", "", stringValue(s.message["id"])); err != nil {
+			return err
+		}
+	}
+	s.message["metadata"] = merged
+	return nil
+}
+
+// applyMetadata merges the chunk's messageMetadata; a validation failure is
+// reported to onError and false is returned (the chunk is not applied further).
+func (s *uiMessageCallbackState) applyMetadata(chunk UIMessageChunk, onError func(error) string) bool {
+	if err := s.mergeMetadata(chunk["messageMetadata"]); err != nil {
+		if onError != nil {
+			_ = onError(err)
+		}
+		return false
+	}
+	return true
 }
 
 // jsMergeUIMetadata is TS mergeObjects(base, incoming) for two non-null
@@ -2302,7 +2349,7 @@ func uiJSONObject(v interface{}) (map[string]interface{}, bool) {
 	// goes first, the plain one only for a value it could not drop members of.
 	b, err := jsonstr.StdMarshalOmittingUnsupported(v)
 	var unsupported *json.UnsupportedValueError
-	if errors.As(err, &unsupported) {
+	if errwalk.AsTarget(err, &unsupported) {
 		b, err = jsonstr.Marshal(v)
 	}
 	if err != nil || len(b) == 0 || b[0] != '{' {
@@ -2326,6 +2373,34 @@ func (s *uiMessageCallbackState) appendPart(part UIMessageChunk) {
 	}
 	parts, _ := s.message["parts"].([]interface{})
 	s.message["parts"] = append(parts, part)
+}
+
+// validateDataChunk validates a data chunk against its schema, when one is
+// registered for its name. The field index is that of the existing part with
+// the same type and id, else the number of parts (TS processUIMessageStream).
+func (s *uiMessageCallbackState) validateDataChunk(chunk UIMessageChunk) error {
+	if len(s.dataSchemas) == 0 {
+		return nil
+	}
+	chunkType := stringValue(chunk["type"])
+	dataSchema := s.dataSchemas[strings.TrimPrefix(chunkType, "data-")]
+	if schema.IsNone(dataSchema) {
+		return nil
+	}
+	id, hasID := chunk["id"].(string)
+	parts := uiParts(s.message)
+	index := len(parts)
+	if hasID {
+		for i, raw := range parts {
+			part := asUIPartChunk(raw)
+			if part != nil && part["type"] == chunkType && part["id"] == id {
+				index = i
+				break
+			}
+		}
+	}
+	_, err := validateUIDataValue(dataSchema, chunk["data"], fmt.Sprintf("message.parts[%d].data", index), chunkType, id)
+	return err
 }
 
 func (s *uiMessageCallbackState) upsertDataPart(chunk UIMessageChunk) {
@@ -2654,7 +2729,7 @@ func (e *UIMessageStreamError) Error() string {
 // IsUIMessageStreamError reports whether err is a *UIMessageStreamError.
 func IsUIMessageStreamError(err error) bool {
 	var target *UIMessageStreamError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // The report functions build TS's template-literal messages: the id is quoted
@@ -2709,72 +2784,84 @@ func reportMissingApproval(onError func(error) string, approvalID string) {
 }
 
 func cloneUIMessageChunk(in UIMessageChunk) UIMessageChunk {
-	return cloneUIMessageChunkPath(in, cycleguard.New())
+	return cloneUIMessageChunkPath(in, newCloneCtx())
 }
 
 // cloneUIMessageChunkPath deep-copies a chunk. A map or slice that contains
-// itself (or is nested past cycleguard.MaxDepth) stays the caller's own value
-// at that point: the copy ends there instead of recursing forever, and the
-// chunk's encoding reports the cycle where it is written out.
-func cloneUIMessageChunkPath(in UIMessageChunk, path *cycleguard.Path) UIMessageChunk {
+// itself becomes a map or slice of the copy that contains the copy (the copy
+// never points back into the caller's value); a value nested past
+// cycleguard.MaxDepth stays the caller's own value at that depth.
+func cloneUIMessageChunkPath(in UIMessageChunk, c *cloneCtx) UIMessageChunk {
 	if in == nil {
 		return nil
 	}
-	if done, ok := cycleguard.CopyOf(path.Copies(), in); ok {
+	if own, ok := pendingCopy(c, in); ok {
+		return own
+	}
+	if done, ok := cycleguard.CopyOf(c.Copies(), in); ok {
 		return done
 	}
-	ref, err := path.Enter(in)
+	ref, err := c.Enter(in)
 	if err != nil {
 		return in
 	}
-	defer path.Leave(ref)
+	defer c.Leave(ref)
 	out := make(UIMessageChunk, len(in))
+	defer c.begin(in, out)()
 	for key, value := range in {
-		out[key] = cloneUIValuePath(value, path)
+		out[key] = cloneUIValuePath(value, c)
 	}
-	cycleguard.RecordCopy(path.Copies(), in, out)
+	cycleguard.RecordCopy(c.Copies(), in, out)
 	return out
 }
 
 func cloneUIValue(value interface{}) interface{} {
-	return cloneUIValuePath(value, cycleguard.New())
+	return cloneUIValuePath(value, newCloneCtx())
 }
 
-func cloneUIValuePath(value interface{}, path *cycleguard.Path) interface{} {
+func cloneUIValuePath(value interface{}, c *cloneCtx) interface{} {
 	switch v := value.(type) {
 	case UIMessageChunk:
-		return cloneUIMessageChunkPath(v, path)
+		return cloneUIMessageChunkPath(v, c)
 	case map[string]interface{}:
-		return cloneUIMessageChunkPath(UIMessageChunk(v), path)
+		return cloneUIMessageChunkPath(UIMessageChunk(v), c)
 	case []UIMessageChunk:
-		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+		if own, ok := pendingCopy(c, v); ok {
+			return own
+		}
+		if done, ok := cycleguard.CopyOf(c.Copies(), v); ok {
 			return done
 		}
-		ref, err := path.Enter(v)
+		ref, err := c.Enter(v)
 		if err != nil {
 			return v
 		}
-		defer path.Leave(ref)
+		defer c.Leave(ref)
 		out := make([]UIMessageChunk, len(v))
+		defer c.begin(v, out)()
 		for i, item := range v {
-			out[i] = cloneUIMessageChunkPath(item, path)
+			out[i] = cloneUIMessageChunkPath(item, c)
 		}
-		cycleguard.RecordCopy(path.Copies(), v, out)
+		cycleguard.RecordCopy(c.Copies(), v, out)
 		return out
 	case []interface{}:
-		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+		if own, ok := pendingCopy(c, v); ok {
+			return own
+		}
+		if done, ok := cycleguard.CopyOf(c.Copies(), v); ok {
 			return done
 		}
-		ref, err := path.Enter(v)
+		ref, err := c.Enter(v)
 		if err != nil {
 			return v
 		}
-		defer path.Leave(ref)
+		defer c.Leave(ref)
 		out := make([]interface{}, len(v))
+		defer c.begin(v, out)()
 		for i, item := range v {
-			out[i] = cloneUIValuePath(item, path)
+			out[i] = cloneUIValuePath(item, c)
 		}
-		cycleguard.RecordCopy(path.Copies(), v, out)
+		cycleguard.RecordCopy(c.Copies(), v, out)
 		return out
 	default:
 		return v
@@ -2793,7 +2880,7 @@ func asUIMap(value interface{}) (map[string]interface{}, bool) {
 }
 
 func mergeUIMaps(base, incoming map[string]interface{}) map[string]interface{} {
-	return mergeUIMapsPath(base, incoming, cycleguard.New())
+	return mergeUIMapsPath(base, incoming, newCloneCtx())
 }
 
 // mergesIntoObject reports whether incoming holds an object under key and the
@@ -2817,7 +2904,7 @@ func mergesIntoObject(key string, base interface{}, incoming map[string]interfac
 // incoming object contains itself (or is nested past cycleguard.MaxDepth) is
 // not merged further: the incoming value replaces the base one, kept as the
 // caller's own value, so the merge ends instead of recursing forever.
-func mergeUIMapsPath(base, incoming map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
+func mergeUIMapsPath(base, incoming map[string]interface{}, path *cloneCtx) map[string]interface{} {
 	// the same pair met again (a shared object on both sides) is merged once
 	if done, ok := cycleguard.PairOf(path.Copies(), base, incoming); ok {
 		return done
@@ -4321,7 +4408,7 @@ func convertProviderChunkToUIMessageChunks(chunk provider.StreamChunk, opts resu
 				"toolCallId": chunk.ToolResult.ToolCallID,
 				"errorText":  errorText,
 			}
-			if chunk.ToolResult.ProviderExecuted && chunk.ToolResult.Result == nil && errors.Is(chunk.ToolResult.Error, errProviderToolNoValue) {
+			if chunk.ToolResult.ProviderExecuted && chunk.ToolResult.Result == nil && errwalk.Is(chunk.ToolResult.Error, errProviderToolNoValue) {
 				// TS JSON.stringify(undefined) for a provider tool error
 				// without a value: the chunk has no errorText.
 				delete(part, "errorText")

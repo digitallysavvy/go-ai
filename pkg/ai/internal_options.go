@@ -2,11 +2,11 @@ package ai
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -185,6 +185,11 @@ type InternalOptions struct {
 	// Tests only.
 	now func() time.Time
 
+	// toolNow replaces time.Now for GenerateText's tool execution times,
+	// which TS takes from performance.now, not from _internal.now. Tests
+	// only.
+	toolNow func() time.Time
+
 	// retryWait replaces the wait before a stream retry (the exponential
 	// backoff of StreamRetries). Tests only.
 	retryWait streamRetryWaitFunc
@@ -282,7 +287,7 @@ func notifyFailedEnd(ctx context.Context, internal *InternalOptions, onEndEvent 
 	}
 	e.SetAggregatesFromSteps(steps, responseMessagesWithInitial(initialResponseMessages, steps))
 	var noOutput *NoOutputGeneratedError
-	if internal.FailedEndMessages != nil && !errors.As(err, &noOutput) {
+	if internal.FailedEndMessages != nil && !errwalk.AsTarget(err, &noOutput) {
 		e.Messages = append([]types.Message(nil), internal.FailedEndMessages...)
 	}
 	Notify(ctx, e, onEndEvent)

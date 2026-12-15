@@ -226,6 +226,7 @@ func r79streamDescribe(content []types.ContentPart) string {
 
 // stream-text.test.ts 29421: a provider-executed deferred call answered by a
 // tool-error in the same step resolves the call; the run ends after one step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > deferred tool calls with tool-error > should resolve deferred tool call when tool-error is in the same step
 func TestR79StreamDeferredToolErrorSameStep(t *testing.T) {
 	step := []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "deferred_tool", Arguments: map[string]interface{}{"value": "test"}, RawArguments: `{ "value": "test" }`, ProviderExecuted: true}},
@@ -249,6 +250,7 @@ func TestR79StreamDeferredToolErrorSameStep(t *testing.T) {
 // next step and resolves it; the run ends after two steps. The final step's
 // content has the call (from the step it was made in) before its error,
 // whose input is undefined.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > programmatic tool calling > deferred tool calls with tool-error > should resolve deferred tool call when tool-error arrives in a later step
 func TestR79StreamDeferredToolErrorLaterStep(t *testing.T) {
 	first := []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "deferred_tool", Arguments: map[string]interface{}{"value": "test"}, RawArguments: `{ "value": "test" }`, ProviderExecuted: true}},
@@ -304,6 +306,7 @@ func TestR79StreamMultiStepTextIDRemapped(t *testing.T) {
 
 // stream-text.test.ts 4162: without stream retries an error part reaches
 // onChunk before onError.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should preserve onChunk before onError ordering when retries are disabled
 func TestR79StreamOnChunkBeforeOnErrorWithoutRetries(t *testing.T) {
 	var mu sync.Mutex
 	var order []string
@@ -375,6 +378,7 @@ func TestR79StreamFinalErrorAfterRetriesExhausted(t *testing.T) {
 // stream-text.test.ts 12611 (Go form: OnError panics): the error part is
 // still in the full stream, the finish reason is error, one step is recorded
 // and the step/finish callbacks each run once.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onError > should preserve error parts and finish callbacks when onError throws
 func TestR79StreamOnErrorPanicKeepsErrorAndFinish(t *testing.T) {
 	providerErr := errors.New("provider error")
 	step := []provider.StreamChunk{

@@ -275,6 +275,7 @@ func r83streamUsage() *types.Usage {
 // stream-text.test.ts 2851: should preserve provider metadata from empty text
 // deltas: the empty delta with providerMetadata is forwarded, and the step's
 // text part carries that metadata.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should preserve provider metadata from empty text deltas
 func TestR83streamEmptyTextDeltaProviderMetadata(t *testing.T) {
 	meta := json.RawMessage(`{"testProvider":{"signature":"test-signature"}}`)
 	r83streamSameJSON := func(a, b interface{}) bool {

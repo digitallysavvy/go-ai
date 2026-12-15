@@ -559,12 +559,14 @@ type OnFinishEvent struct {
 // SetAggregatesFromSteps fills the fields TS builds by flattening the steps in
 // the onEnd event: content, toolCalls, toolResults (and their static/dynamic
 // splits), sources, files and warnings span all steps, usage is the total
-// usage and finalStep is the last step. responseMessages is stored as given.
+// usage and finalStep is the last step. responseMessages and the messages of
+// finalStep are copies, so changing the event never changes the steps or the
+// result.
 func (e *OnFinishEvent) SetAggregatesFromSteps(steps []types.StepResult, responseMessages []types.Message) {
 	e.Content, e.ToolCalls, e.StaticToolCalls, e.DynamicToolCalls = nil, nil, nil, nil
 	e.ToolResults, e.StaticToolResults, e.DynamicToolResults = nil, nil, nil
 	e.Sources, e.Files, e.Warnings = nil, nil, nil
-	e.ResponseMessages = responseMessages
+	e.ResponseMessages = CloneModelMessages(responseMessages)
 	for _, step := range steps {
 		e.Content = append(e.Content, step.Content...)
 		e.ToolCalls = append(e.ToolCalls, step.ToolCalls...)
@@ -578,7 +580,7 @@ func (e *OnFinishEvent) SetAggregatesFromSteps(steps []types.StepResult, respons
 		e.Warnings = append(e.Warnings, step.Warnings...)
 	}
 	if len(steps) > 0 {
-		e.FinalStep = steps[len(steps)-1]
+		e.FinalStep = cloneStepResultMessages(steps[len(steps)-1])
 	}
 	e.Usage = e.TotalUsage
 }

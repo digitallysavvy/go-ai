@@ -1180,7 +1180,7 @@ func TestPort2streamValidateUIMessagesSteeringPartTypePath(t *testing.T) {
 	}{
 		{"missing type", `[{"type":"text","text":"valid"},{},{}]`, "[0].parts[0].parts[1].type: " + steeringTypeMessage},
 		{"unknown type", `[{"type":"nope"}]`, "[0].parts[0].parts[0].type: " + steeringTypeMessage},
-		{"earlier invalid element wins", `[{"type":"text"},{}]`, "[0].parts[0]: parts[0]: Invalid input: expected string for text"},
+		{"earlier invalid element wins", `[{"type":"text"},{}]`, "[0].parts[0].parts[0].text: Invalid input: expected string, received undefined"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1195,12 +1195,11 @@ func TestPort2streamValidateUIMessagesSteeringPartTypePath(t *testing.T) {
 			}
 		})
 	}
-	// A missing id is reported before the parts.
-	_, err := ValidateUIMessages(context.Background(), ValidateUIMessagesOptions{
-		Messages: json.RawMessage(`[{"id":"1","role":"assistant","parts":[{"type":"steering-message","parts":[{}]}]}]`),
-	})
-	if err == nil || !strings.Contains(err.Error(), "[0].parts[0]: ") || strings.Contains(err.Error(), ".type:") {
-		t.Fatalf("err = %v, want the id issue on the part", err)
+	// A missing id is reported before the parts, with the parts' issue.
+	got := r100stream3Issues(t, `[{"id":"1","role":"assistant","parts":[{"type":"steering-message","parts":[{}]}]}]`)
+	want := "[0].parts[0].id: Invalid input: expected string, received undefined\n[0].parts[0].parts[0].type: " + steeringTypeMessage
+	if got != want {
+		t.Fatalf("issues = %q, want %q", got, want)
 	}
 }
 

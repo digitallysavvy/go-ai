@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"reflect"
 	"strings"
@@ -39,7 +40,7 @@ func (e *NoSuchToolError) Error() string {
 // IsNoSuchToolError reports whether err is a NoSuchToolError.
 func IsNoSuchToolError(err error) bool {
 	var target *NoSuchToolError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // ToolCallRepairError is returned when the configured RepairToolCall function
@@ -64,7 +65,7 @@ func (e *ToolCallRepairError) Unwrap() error { return e.Cause }
 // IsToolCallRepairError reports whether err is a ToolCallRepairError.
 func IsToolCallRepairError(err error) bool {
 	var target *ToolCallRepairError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // ToolCallRepairOptions is passed to a ToolCallRepairFunction. Mirrors the
@@ -432,7 +433,7 @@ func (e *toolInputJSONParseError) ErrorName() string { return "AI_JSONParseError
 // one JSONParseError whose cause is the SyntaxError).
 func singleJSONParseError(text string, err error) *providererrors.JSONParseError {
 	var parseErr *providererrors.JSONParseError
-	if errors.As(err, &parseErr) {
+	if errwalk.AsTarget(err, &parseErr) {
 		err = parseErr.Cause
 	}
 	return providererrors.NewJSONParseError(text, err)
@@ -442,7 +443,7 @@ func singleJSONParseError(text string, err error) *providererrors.JSONParseError
 // not JSON is a JSONParseError; JSON that is not an object fails the input
 // schema (a TypeValidationError of the parsed value).
 func toolInputParseError(call types.ToolCall, err error) error {
-	if errors.Is(err, errToolInputNotObject) {
+	if errwalk.Is(err, errToolInputNotObject) {
 		return newToolInputTypeValidationError(call, nil, err)
 	}
 	return &toolInputJSONParseError{singleJSONParseError(call.RawArguments, err)}

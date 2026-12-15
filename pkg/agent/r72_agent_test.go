@@ -58,6 +58,7 @@ func (r *r72agentRecorder) get() []string {
 // TS 2275 "should rethrow the generate error when onError throws": a panicking
 // ErrorHandler (TS notify swallows a throwing callback) must not replace the
 // generate error.
+// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > onError > should rethrow the generate error when onError throws
 func TestR72agentGenerateErrorHandlerPanicKeepsError(t *testing.T) {
 	providerErr := errors.New("provider failure")
 	a := NewToolLoopAgent(AgentConfig{
@@ -84,6 +85,7 @@ func TestR72agentGenerateErrorHandlerPanicKeepsError(t *testing.T) {
 }
 
 // TS 2254 "should call onError and rethrow when generate fails".
+// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > onError > should call onError and rethrow when generate fails
 func TestR72agentGenerateCallsErrorHandlerOnceAndReturnsError(t *testing.T) {
 	providerErr := errors.New("provider failure")
 	var got []error
@@ -131,6 +133,7 @@ func TestR72agentGenerateTimeoutDoesNotCallErrorHandler(t *testing.T) {
 }
 
 // TS 2335 "should not call onError when a provider wraps a timeout error".
+// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > onError > should not call onError when a provider wraps a timeout error
 func TestR72agentGenerateWrappedTimeoutDoesNotCallErrorHandler(t *testing.T) {
 	called := false
 	a := NewToolLoopAgent(AgentConfig{
@@ -152,6 +155,7 @@ func TestR72agentGenerateWrappedTimeoutDoesNotCallErrorHandler(t *testing.T) {
 }
 
 // TS 2409 "should not call onError when generate() is aborted with a custom reason".
+// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > onError > should not call onError when generate() is aborted with a custom reason
 func TestR72agentGenerateCustomAbortCauseDoesNotCallErrorHandler(t *testing.T) {
 	called := false
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -179,6 +183,7 @@ func TestR72agentGenerateCustomAbortCauseDoesNotCallErrorHandler(t *testing.T) {
 // TS 2356 / 2381: a provider wrapping an abort or a timeout in stream() does
 // not reach onError.
 func TestR72agentStreamWrappedAbortAndTimeoutDoNotCallOnError(t *testing.T) {
+	// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > onError > should not call onError when a provider wraps an abort in stream()
 	t.Run("abort", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -202,6 +207,7 @@ func TestR72agentStreamWrappedAbortAndTimeoutDoNotCallOnError(t *testing.T) {
 			t.Fatal("OnError called for a wrapped abort")
 		}
 	})
+	// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > onError > should not call onError when a provider wraps a timeout in stream()
 	t.Run("timeout", func(t *testing.T) {
 		called := false
 		a := NewToolLoopAgent(AgentConfig{
@@ -231,6 +237,7 @@ func TestR72agentStreamWrappedAbortAndTimeoutDoNotCallOnError(t *testing.T) {
 
 // TS 2231 "should call onError when a stream step fails": a stream with only
 // stream-start reports NoOutputGeneratedError once.
+// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > onError > should call onError when a stream step fails
 func TestR72agentStreamNoOutputCallsOnErrorOnce(t *testing.T) {
 	var mu sync.Mutex
 	var got []error
@@ -268,6 +275,7 @@ func TestR72agentOnAbort(t *testing.T) {
 		<-c.Done()
 		return nil, c.Err()
 	}
+	// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > onAbort > should call onAbort when stream() is aborted
 	t.Run("stream abort", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		var calls int
@@ -297,6 +305,7 @@ func TestR72agentOnAbort(t *testing.T) {
 			t.Fatalf("AbortHandler calls = %d, want 1", calls)
 		}
 	})
+	// TS: packages/ai/src/agent/tool-loop-agent.test.ts :: ToolLoopAgent > onAbort > should call onAbort when stream() times out
 	t.Run("stream timeout", func(t *testing.T) {
 		var calls int
 		var mu sync.Mutex
@@ -1083,7 +1092,14 @@ func TestR72agentTelemetryIntegrations(t *testing.T) {
 // model call is delivered at step 1 and the run continues past a stop finish
 // (generate with the default stop condition, stream, createAgentUIStream).
 func TestR72agentSteeringDeliveredAtNextStep(t *testing.T) {
-	for _, mode := range []string{"generate", "stream", "ui"} {
+	for _, mode := range []string{
+		// TS: packages/ai/src/agent/tool-loop-agent-steering.test.ts :: ToolLoopAgent experimental_steering > should deliver messages in generate() with the default stop condition
+		"generate",
+		// TS: packages/ai/src/agent/tool-loop-agent-steering.test.ts :: ToolLoopAgent experimental_steering > should deliver messages in stream()
+		"stream",
+		// TS: packages/ai/src/agent/tool-loop-agent-steering.test.ts :: ToolLoopAgent experimental_steering > should deliver messages through createAgentUIStream
+		"ui",
+	} {
 		t.Run(mode, func(t *testing.T) {
 			steering := ai.NewSteering()
 			var mu sync.Mutex

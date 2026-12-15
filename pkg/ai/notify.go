@@ -59,7 +59,7 @@ func publishDiagnosticForCallbackEvent[E any](ctx context.Context, event E) {
 	settings, _ := ctx.Value(callbackTelemetryKey{}).(*telemetry.Options)
 	switch e := any(event).(type) {
 	case ObjectOnStartEvent:
-		if e.IsEnabled != nil && !*e.IsEnabled {
+		if settings != nil && settings.IsEnabled != nil && !*settings.IsEnabled {
 			return
 		}
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnStart, telemetry.FilterEvent(e, settings))

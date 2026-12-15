@@ -109,5 +109,5 @@ func TestValidateUIMessages_InputEncodingMustBeJSONOrText(t *testing.T) {
 	bad := UIMessageChunk{"id": "m", "role": "assistant", "parts": []interface{}{map[string]interface{}{
 		"type": "tool-setHtml", "toolCallId": "c1", "state": "input-streaming", "inputEncoding": "xml",
 	}}}
-	assert.NotEmpty(t, uiToolPartIssue(bad["parts"].([]interface{})[0].(map[string]interface{})))
+	assert.NotEmpty(t, uiToolPartIssues(bad["parts"].([]interface{})[0].(map[string]interface{}), false))
 }

@@ -3,6 +3,8 @@ package telemetry
 import (
 	"errors"
 	"reflect"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 )
 
 // filteredErrorText replaces every error a telemetry event carries when
@@ -27,7 +29,7 @@ func (hiddenToolError) Error() string { return filteredErrorText }
 // recordSpanError do for a non-Error value).
 func isHiddenToolError(err error) bool {
 	var h hiddenToolError
-	return errors.As(err, &h)
+	return errwalk.AsTarget(err, &h)
 }
 
 // FilterEvent returns a copy of event with the content the recording flags

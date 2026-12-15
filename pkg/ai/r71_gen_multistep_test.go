@@ -95,6 +95,7 @@ func TestR71Gen_OnStepErrorMultiStep(t *testing.T) {
 
 // 'options.stopWhen' > '2 stop conditions': every stop condition is called
 // (in order) with the steps so far, and the run stops after one step.
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 stop conditions > result.steps should contain a single step
 func TestR71Gen_TwoStopConditions(t *testing.T) {
 	type stopCall struct {
 		number int

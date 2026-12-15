@@ -46,6 +46,7 @@ func r83genLastUserText(msgs []types.Message) string {
 // TS generate-text.test.ts "re-announces a caller message when the catalog
 // reverts": the caller message follows the active tools of each step, and a
 // catalog that changes back is announced again.
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: experimental_toolCallers > re-announces a caller message when the catalog reverts
 func TestR83genToolCallersReannounceOnCatalogRevert(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex

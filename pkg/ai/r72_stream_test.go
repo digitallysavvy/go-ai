@@ -89,6 +89,7 @@ func r72streamProviderExecutedSteps() []provider.StreamChunk {
 
 var r72streamWebSearch = types.Tool{Name: "web_search", Type: "provider", ProviderID: "test.web_search", ProviderExecuted: true, Parameters: r71streamValueSchema}
 
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > provider-executed tools > single provider-executed tool call and result > should include provider-executed tool call and result in the ui message stream
 func TestR72StreamUIProviderExecutedToolCallAndResult(t *testing.T) {
 	r72streamAssertUI(t, StreamTextOptions{Model: r71streamModel(nil, r72streamProviderExecutedSteps()), Prompt: "test-input", Tools: []types.Tool{r72streamWebSearch}}, `[
 		{"type":"start"},
@@ -131,6 +132,7 @@ func TestR72StreamUIDynamicToolCallAndResult(t *testing.T) {
 // TS 18672 / 18645: the same stream's content and steps. A provider result
 // flagged isError (no Go Error set) is a tool-error part whose error is the
 // result value, and it is not one of the step's tool results.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > provider-executed tools > single provider-executed tool call and result > should only execute a single step
 func TestR72StreamProviderExecutedIsErrorResultIsToolError(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, r72streamProviderExecutedSteps()), Prompt: "test-input", Tools: []types.Tool{r72streamWebSearch}, StopWhen: []StopCondition{StepCountIs(4)}})
 	steps := r.Steps()
@@ -163,6 +165,7 @@ func TestR72StreamProviderExecutedIsErrorResultIsToolError(t *testing.T) {
 
 // TS 20952: tool execution errors > should add tool-error parts to ui
 // message stream (the error text is masked by the default onError).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution errors > should add tool-error parts to ui message stream
 func TestR72StreamUIToolExecutionError(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "id-0", ModelID: "mock-model-id"}},
@@ -266,6 +269,7 @@ func TestR72StreamUIAbortInSecondStep(t *testing.T) {
 // TS 27044: invalid tool calls > single invalid tool call > should add a
 // tool input error part to the ui message stream (TS 8585d7e56f: the
 // injected tool-error is not converted).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > invalid tool calls > single invalid tool call > should add a tool input error part to the ui message stream
 func TestR72StreamUIInvalidToolCall(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeStreamStart},
@@ -289,6 +293,7 @@ func TestR72StreamUIInvalidToolCall(t *testing.T) {
 // TS 27558: provider-executed dynamic tools > single provider-executed dynamic
 // tool with input streaming > should set dynamic and providerExecuted in ui
 // message stream (no tools are declared).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > provider-executed dynamic tools > single provider-executed dynamic tool with input streaming > should set dynamic and providerExecuted in ui message stream
 func TestR72StreamUIProviderExecutedDynamicTool(t *testing.T) {
 	md := map[string]interface{}{"anthropic": map[string]interface{}{"serverName": "echo"}}
 	steps := []provider.StreamChunk{
@@ -351,16 +356,19 @@ const r72streamHelloUI = `
 // reason) in the ui message stream, then the second step.
 func TestR72StreamUIAutomaticApproval(t *testing.T) {
 	for _, tc := range []struct {
+		name    string
 		status  types.ToolApprovalStatus
 		reason  string
 		outcome string
 	}{
-		{types.ToolApprovalStatusDenied, "blocked by policy", `{"approvalId":"id-1","approved":false,"reason":"blocked by policy","type":"tool-approval-response"},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically rejected > should include automatic approval denial in the ui message stream
+		{"should include automatic approval denial in the ui message stream", types.ToolApprovalStatusDenied, "blocked by policy", `{"approvalId":"id-1","approved":false,"reason":"blocked by policy","type":"tool-approval-response"},
 		{"toolCallId":"call-1","type":"tool-output-denied"},`},
-		{types.ToolApprovalStatusApproved, "trusted internal tool", `{"approvalId":"id-1","approved":true,"reason":"trusted internal tool","type":"tool-approval-response"},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should include automatic approval in the ui message stream
+		{"should include automatic approval in the ui message stream", types.ToolApprovalStatusApproved, "trusted internal tool", `{"approvalId":"id-1","approved":true,"reason":"trusted internal tool","type":"tool-approval-response"},
 		{"output":"result1","toolCallId":"call-1","type":"tool-output-available"},`},
 	} {
-		t.Run(string(tc.status), func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			executed := 0
 			var mu sync.Mutex
 			tool := types.Tool{Name: "tool1", Parameters: r71streamValueSchema, Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
@@ -393,6 +401,7 @@ func TestR72StreamUIAutomaticApproval(t *testing.T) {
 // TS 31124: tool execution approval > when a single tool has a user-defined
 // approval function > should add tool approval requests to the UI message
 // stream (the request follows its own call; the other call runs).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should add tool approval requests to the UI message stream
 func TestR72StreamUIUserDefinedApprovalFunction(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeStreamStart},
@@ -433,11 +442,13 @@ func TestR72StreamUIApprovedResumeToolResult(t *testing.T) {
 		execute types.ToolExecutor
 		outputs string
 	}{
-		{"plain", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the ui message stream
+		{"should include the tool result in the ui message stream", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
 			return "result1", nil
 		},
 			`{"output":"result1","toolCallId":"call-1","type":"tool-output-available"},`},
-		{"preliminary", types.StreamingExecutor(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool with preliminary results that needs approval is approved > should include the tool result in the ui message stream
+		{"should include the tool result in the ui message stream", types.StreamingExecutor(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
 			return func(yield func(interface{}, error) bool) {
 				if !yield("preliminary-result", nil) {
 					return
@@ -523,6 +534,7 @@ func r72streamAssertSSE(t *testing.T, got []string, want ...string) {
 
 // TS 5277 and 5301: result.pipeUIMessageStreamToResponse > should mask error
 // messages by default / should support custom error messages (snapshots).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should support custom error messages
 func TestR72StreamPipeErrorMessages(t *testing.T) {
 	for _, custom := range []bool{false, true} {
 		var uiOpts []UIMessageStreamResultOptions
@@ -544,6 +556,7 @@ func TestR72StreamPipeErrorMessages(t *testing.T) {
 }
 
 // TS 5327: should omit message finish event (d:) when sendFinish is false.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should omit message finish event (d:) when sendFinish is false
 func TestR72StreamPipeSendFinishFalse(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"},
@@ -567,6 +580,7 @@ func r72streamRawMD(s string) json.RawMessage { return json.RawMessage(s) }
 
 // TS 5377: should write reasoning content to a Node.js response-like object
 // (modelWithReasoning, sendReasoning true).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should write reasoning content to a Node.js response-like object
 func TestR72StreamPipeReasoning(t *testing.T) {
 	sig1 := r72streamRawMD(`{"testProvider":{"signature":"1234567890"}}`)
 	sig2 := r72streamRawMD(`{"testProvider":{"signature":"0987654321"}}`)
@@ -633,6 +647,7 @@ func TestR72StreamPipeReasoning(t *testing.T) {
 }
 
 // TS 5494: should write source content (modelWithSources, sendSources true).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should write source content to a Node.js response-like object
 func TestR72StreamPipeSources(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeSource, SourceContent: &types.SourceContent{SourceType: "url", ID: "123", URL: "https://example.com", Title: "Example", ProviderMetadata: r72streamRawMD(`{"provider":{"custom":"value"}}`)}},
@@ -659,6 +674,7 @@ func TestR72StreamPipeSources(t *testing.T) {
 
 // TS 5554: should write file content (modelWithFiles; the base64 data is
 // written as given).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should write file content to a Node.js response-like object
 func TestR72StreamPipeFiles(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeFile, GeneratedFileContent: &types.GeneratedFileContent{MediaType: "text/plain", FileData: types.FileData{Type: types.FileDataTypeData, DataString: "Hello World"}}},
@@ -688,6 +704,7 @@ func TestR72StreamPipeFiles(t *testing.T) {
 // the recorded tool results, the response messages and the next step's
 // prompt all carry the transformed result, while the tool call keeps its
 // input.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > should have correct ui message stream
 func TestR72StreamTransformedToolResultTwoSteps(t *testing.T) {
 	var mu sync.Mutex
 	var prompts [][]types.Message
@@ -1061,32 +1078,39 @@ func TestR72StreamTwoStopConditions(t *testing.T) {
 			func(s StopConditionState) string { calls = append(calls, call{1, s.Steps}); return "stop" },
 		},
 	})
-	if n := len(r.Steps()); n != 1 {
-		t.Fatalf("steps = %d, want 1", n)
-	}
-	if len(calls) != 2 || calls[0].number != 0 || calls[1].number != 1 {
-		t.Fatalf("stop condition calls = %+v", calls)
-	}
-	for _, c := range calls {
-		if len(c.steps) != 1 {
-			t.Fatalf("condition %d steps = %d", c.number, len(c.steps))
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 stop conditions > result.steps should contain a single step
+	t.Run("result.steps should contain a single step", func(t *testing.T) {
+		if n := len(r.Steps()); n != 1 {
+			t.Fatalf("steps = %d, want 1", n)
 		}
-		s := c.steps[0]
-		if s.CallID != "test-telemetry-call-id" || s.FinishReason != types.FinishReasonToolCalls || s.Model.ModelID != "mock-model-id" ||
-			s.Response.ID != "id-0" || s.Response.Headers["call"] != "1" || len(s.Content) != 3 || len(s.ResponseMessages) != 2 {
-			t.Fatalf("condition %d step = %+v", c.number, s)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 stop conditions > stopConditionCalls should be called for each stop condition
+	t.Run("stopConditionCalls should be called for each stop condition", func(t *testing.T) {
+		if len(calls) != 2 || calls[0].number != 0 || calls[1].number != 1 {
+			t.Fatalf("stop condition calls = %+v", calls)
 		}
-		if rc, ok := s.Content[0].(types.ReasoningContent); !ok || rc.Text != "thinking" {
-			t.Fatalf("content[0] = %#v", s.Content[0])
+		for _, c := range calls {
+			if len(c.steps) != 1 {
+				t.Fatalf("condition %d steps = %d", c.number, len(c.steps))
+			}
+			s := c.steps[0]
+			if s.CallID != "test-telemetry-call-id" || s.FinishReason != types.FinishReasonToolCalls || s.Model.ModelID != "mock-model-id" ||
+				s.Response.ID != "id-0" || s.Response.Headers["call"] != "1" || len(s.Content) != 3 || len(s.ResponseMessages) != 2 {
+				t.Fatalf("condition %d step = %+v", c.number, s)
+			}
+			if rc, ok := s.Content[0].(types.ReasoningContent); !ok || rc.Text != "thinking" {
+				t.Fatalf("content[0] = %#v", s.Content[0])
+			}
+			if tr, ok := s.Content[2].(types.ToolResultContent); !ok || tr.ToolCallID != "call-1" {
+				t.Fatalf("content[2] = %#v", s.Content[2])
+			}
 		}
-		if tr, ok := s.Content[2].(types.ToolResultContent); !ok || tr.ToolCallID != "call-1" {
-			t.Fatalf("content[2] = %#v", s.Content[2])
-		}
-	}
+	})
 }
 
 // TS 22669: options.onStepEnd should be preferred over deprecated
 // onStepFinish (both the event and the StepResult callback forms).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with transformation that aborts stream > options.onStepEnd should be preferred over deprecated onStepFinish
 func TestR72StreamOnStepEndPreferredOverOnStepFinish(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"},

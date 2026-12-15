@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"errors"
 	"os"
 
 	gatewayerrors "github.com/digitallysavvy/go-ai/pkg/providers/gateway/errors"
@@ -35,8 +34,8 @@ func wrapGatewayError(err error) error {
 	if _, ok := err.(*wrappedGatewayError); ok {
 		return err
 	}
-	var auth *gatewayerrors.GatewayAuthenticationError
-	if !errors.As(err, &auth) {
+	// Bounded walk: err can come from caller code and have a cyclic Unwrap.
+	if _, ok := causeChainAs[*gatewayerrors.GatewayAuthenticationError](err); !ok {
 		return err
 	}
 	if os.Getenv("NODE_ENV") == "production" {

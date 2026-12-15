@@ -76,7 +76,7 @@ func TestR82streamFallbackResponseMetadata(t *testing.T) {
 		{"type":"text-delta","id":"1","text":"world!"},
 		{"type":"text-end","id":"1"},
 		{"type":"finish-step","finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-2000","modelId":"mock-model-id"},"usage":{"inputTokens":3,"outputTokens":10,"totalTokens":13},"hasTimeBetweenOutputChunks":true},
-		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}]`)
+		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}]`)
 	ts := parts[7].Response.Timestamp
 	if ts.Before(before.Add(-time.Second)) || ts.After(time.Now().Add(time.Second)) {
 		t.Fatalf("fallback timestamp %v is not the current time", ts)
@@ -85,6 +85,7 @@ func TestR82streamFallbackResponseMetadata(t *testing.T) {
 
 // stream-text.test.ts 2144: tool choice enforcement > should surface an
 // error when a different tool is called instead of the required tool.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > tool choice enforcement > should surface an error when a different tool is called instead of the required tool
 func TestR82streamToolChoiceDifferentTool(t *testing.T) {
 	var errs r82streamErrors
 	executed := 0
@@ -139,6 +140,7 @@ func TestR82streamToolChoiceDifferentTool(t *testing.T) {
 
 // stream-text.test.ts 2205: tool choice enforcement > should enforce the tool
 // choice returned by prepareStep.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > tool choice enforcement > should enforce the tool choice returned by prepareStep
 func TestR82streamToolChoiceFromPrepareStep(t *testing.T) {
 	var errs r82streamErrors
 	r, err := StreamText(context.Background(), StreamTextOptions{
@@ -755,22 +757,40 @@ func r82streamTwoStepRun(t *testing.T) (*StreamTextResult, OnFinishEvent, []OnSt
 func TestR82streamTwoStepValuePromises(t *testing.T) {
 	r, end, _ := r82streamTwoStepRun(t)
 	const total = `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26}`
-	r75streamAssertJSON(t, "15255 totalUsage", r.TotalUsage(), total)
-	r75streamAssertJSON(t, "15274 usage", r.Usage(), total)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.totalUsage should contain total token usage
+	t.Run("result.totalUsage should contain total token usage", func(t *testing.T) {
+		r75streamAssertJSON(t, "15255 totalUsage", r.TotalUsage(), total)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.usage should contain total token usage
+	t.Run("result.usage should contain total token usage", func(t *testing.T) {
+		r75streamAssertJSON(t, "15274 usage", r.Usage(), total)
+	})
 	const final = `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13}`
-	r75streamAssertJSON(t, "15293 finalStep.usage", r.FinalStep().Usage, final)
-	r75streamAssertJSON(t, "15313 onFinish usage", end.Usage, total)
-	r75streamAssertJSON(t, "15313 onFinish totalUsage", end.TotalUsage, total)
-	r75streamAssertJSON(t, "15313 onFinish finalStep.usage", end.FinalStep.Usage, final)
-	if len(end.Steps) != 2 || end.Steps[1].Response.ID != end.FinalStep.Response.ID {
-		t.Fatalf("15313 finalStep is not the last step: %d steps", len(end.Steps))
-	}
-	if fr := r.FinishReason(); fr != types.FinishReasonStop {
-		t.Fatalf("15335 finishReason = %q", fr)
-	}
-	if txt := r.Text(); txt != "Hello, world!" {
-		t.Fatalf("15339 text = %q", txt)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.finalStep.usage should contain token usage from final step
+	t.Run("result.finalStep.usage should contain token usage from final step", func(t *testing.T) {
+		r75streamAssertJSON(t, "15293 finalStep.usage", r.FinalStep().Usage, final)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > onFinishResult.usage should sum token usage and finalStep should contain final step usage
+	t.Run("onFinishResult.usage should sum token usage and finalStep should contain final step usage", func(t *testing.T) {
+		r75streamAssertJSON(t, "15313 onFinish usage", end.Usage, total)
+		r75streamAssertJSON(t, "15313 onFinish totalUsage", end.TotalUsage, total)
+		r75streamAssertJSON(t, "15313 onFinish finalStep.usage", end.FinalStep.Usage, final)
+		if len(end.Steps) != 2 || end.Steps[1].Response.ID != end.FinalStep.Response.ID {
+			t.Fatalf("15313 finalStep is not the last step: %d steps", len(end.Steps))
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.finishReason should contain finish reason from final step
+	t.Run("result.finishReason should contain finish reason from final step", func(t *testing.T) {
+		if fr := r.FinishReason(); fr != types.FinishReasonStop {
+			t.Fatalf("15335 finishReason = %q", fr)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.text should contain text from final step
+	t.Run("result.text should contain text from final step", func(t *testing.T) {
+		if txt := r.Text(); txt != "Hello, world!" {
+			t.Fatalf("15339 text = %q", txt)
+		}
+	})
 	steps := r.Steps()
 	if fmt.Sprint(steps[0].Response.Headers, steps[1].Response.Headers) != "map[call:1] map[call:2]" {
 		t.Fatalf("step headers = %v %v", steps[0].Response.Headers, steps[1].Response.Headers)
@@ -781,6 +801,7 @@ func TestR82streamTwoStepValuePromises(t *testing.T) {
 // "2 steps: initial, tool-result > value promises": each step's content,
 // finish reasons, model, response id/model/timestamp/headers/messages (the
 // step's own), step numbers, usage and warnings.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > value promises > result.responseMessages should contain response messages from all steps
 func TestR82streamTwoStepSteps(t *testing.T) {
 	r, end, stepEvents := r82streamTwoStepRun(t)
 	steps := r.Steps()
@@ -1002,6 +1023,7 @@ func TestR82streamToolChoiceNoneRejectsCalls(t *testing.T) {
 // stream-text.test.ts 2013: tool choice enforcement > should preserve
 // interrupted output without enforcing tool choice (required and a specific
 // tool).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > tool choice enforcement > should preserve interrupted output without enforcing tool choice %j
 func TestR82streamToolChoiceInterruptedNotEnforced(t *testing.T) {
 	for _, choice := range []types.ToolChoice{{Type: types.ToolChoiceRequired}, {Type: types.ToolChoiceTool, ToolName: "tool1"}} {
 		t.Run(string(choice.Type), func(t *testing.T) {
@@ -1140,6 +1162,7 @@ func r82streamOutcome(t *testing.T, h *SteerHandle) SteeringOutcome {
 // (after the stream finished), 341 (kept out of response messages) and 440
 // (no continuation after a provider error: reason error).
 func TestR82streamSteeringOutcomes(t *testing.T) {
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should deliver messages sent before the stream starts in the first step
 	t.Run("177 before start", func(t *testing.T) {
 		s := NewSteering()
 		h := s.Steer("Answer in French.")
@@ -1153,6 +1176,7 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages while a tool approval is pending
 	t.Run("230 approval pending", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1170,6 +1194,7 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages when the stream is aborted
 	t.Run("259 aborted", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1192,7 +1217,14 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 		if o := r82streamOutcome(t, h); o.Delivered || o.Reason != SteeringAborted {
 			t.Fatalf("outcome = %+v", o)
 		}
+		if o := r82streamOutcome(t, s.Steer("after the abort")); o.Delivered || o.Reason != SteeringAborted {
+			t.Fatalf("steer after the abort: outcome = %+v", o)
+		}
+		if o := r82streamOutcome(t, s.Queue("queued after the abort")); o.Delivered || o.Reason != SteeringAborted {
+			t.Fatalf("queue after the abort: outcome = %+v", o)
+		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages sent after the stream finished
 	t.Run("324 after finish", func(t *testing.T) {
 		s := NewSteering()
 		var prompts [][]types.Message
@@ -1201,6 +1233,7 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should keep steering messages out of response messages
 	t.Run("341 response messages", func(t *testing.T) {
 		s := NewSteering()
 		var prompts [][]types.Message
@@ -1219,6 +1252,7 @@ func TestR82streamSteeringOutcomes(t *testing.T) {
 			t.Fatalf("response message roles = %v", roles)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not continue for a steering message after a provider error
 	t.Run("440 provider error", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1270,6 +1304,7 @@ func (s *r82streamErrStream) Close() error { return nil }
 // sees the steering messages once and the rebuilt prompts keep them), 535
 // (removed by PrepareStep) and 569 (two streams at once).
 func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages when the stream fails
 	t.Run("290 stream fails", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1285,6 +1320,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages when the arguments are invalid
 	t.Run("480 invalid arguments", func(t *testing.T) {
 		s := NewSteering()
 		h := s.Steer("hello")
@@ -1298,6 +1334,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages when the prompt is invalid
 	t.Run("499 invalid prompt", func(t *testing.T) {
 		s := NewSteering()
 		h := s.Steer("hello")
@@ -1311,6 +1348,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should pass steering messages to prepareStep so rebuilt messages keep them in later steps
 	t.Run("368 prepareStep keeps them", func(t *testing.T) {
 		s := NewSteering()
 		steered := false
@@ -1360,6 +1398,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			}
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should not deliver messages that prepareStep removes
 	t.Run("535 removed by prepareStep", func(t *testing.T) {
 		s := NewSteering()
 		var h *SteerHandle
@@ -1384,6 +1423,7 @@ func TestR82streamSteeringErrorsAndPrepareStep(t *testing.T) {
 			t.Fatalf("steps = %d, step 1 steering = %v", len(steps), steps[1].ExperimentalSteeringMessages)
 		}
 	})
+	// TS: packages/ai/src/generate-text/stream-text-steering.test.ts :: streamText experimental_steering > should throw when the steering object is used by two streams at once
 	t.Run("569 two streams at once", func(t *testing.T) {
 		s := NewSteering()
 		var prompts [][]types.Message

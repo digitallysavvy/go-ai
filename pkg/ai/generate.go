@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"strings"
@@ -101,15 +102,15 @@ func validateStreamRetries(streamRetries *int) error {
 }
 
 func isGatewayCallRetryable(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if err == nil || IsCausedByAbort(err) {
 		return false
 	}
 	var gatewayErr gatewayerrors.GatewayError
-	if errors.As(err, &gatewayErr) {
+	if errwalk.AsTarget(err, &gatewayErr) {
 		return gatewayErr.IsRetryable()
 	}
 	var providerErr *providererrors.ProviderError
-	if errors.As(err, &providerErr) {
+	if errwalk.AsTarget(err, &providerErr) {
 		// An explicit override wins (TS APICallError.isRetryable): e.g.
 		// Bedrock's modelStreamErrorException is retryable at status 424,
 		// and an overloaded stream error is retryable by type.
@@ -121,7 +122,7 @@ func isGatewayCallRetryable(err error) bool {
 			// A provider wrapped a cause that classifies itself (e.g. a
 			// failure to connect to the API).
 			var retryable interface{ IsRetryable() bool }
-			if errors.As(providerErr.Cause, &retryable) {
+			if errwalk.AsTarget(providerErr.Cause, &retryable) {
 				return retryable.IsRetryable()
 			}
 		}
@@ -130,14 +131,14 @@ func isGatewayCallRetryable(err error) bool {
 	// Errors that classify themselves (e.g. a failure to connect to the API,
 	// which TS treats as a retryable APICallError).
 	var retryable interface{ IsRetryable() bool }
-	if errors.As(err, &retryable) {
+	if errwalk.AsTarget(err, &retryable) {
 		return retryable.IsRetryable()
 	}
 	// A provider error that carries its HTTP response (e.g. KlingAI and
 	// ByteDance API errors) follows the TS APICallError rule: only 408, 409,
 	// 429 and 5xx are retryable.
 	var httpErr providererrors.HTTPStatusDetails
-	if errors.As(err, &httpErr) {
+	if errwalk.AsTarget(err, &httpErr) {
 		if code, _, _ := httpErr.HTTPStatusDetails(); code != 0 {
 			return code == 408 || code == 409 || code == 429 || code >= 500
 		}
@@ -850,10 +851,17 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	// approval function that waited on one of them is checked against all of
 	// them (resolveToolApproval)
 	ctxChain := []context.Context{ctx}
+	// stepErrWrapped is the wrapped error onStepError received, which is the
+	// one thrown.
+	var stepErrWrapped error
 	// TS generateText rethrows every failure through wrapGatewayError.
 	defer func() {
 		if err != nil {
-			err = wrapGatewayError(err)
+			if stepErrWrapped != nil {
+				err = stepErrWrapped
+			} else {
+				err = wrapGatewayError(err)
+			}
 		}
 	}()
 	// TS generateText starts the steering run before anything else, so a
@@ -1071,12 +1079,15 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			if openStep != nil {
 				step := *openStep
 				openStep = nil
-				// TS notifies onStepError with wrapGatewayError(error).
-				Notify(ctx, OnStepErrorEvent{OnStepStartEvent: step, Error: wrapGatewayError(err)}, opts.OnStepError)
+				// TS notifies onStepError with wrapGatewayError(error), the
+				// very error generateText then throws: the thrown
+				// error reuses it.
+				stepErrWrapped = wrapGatewayError(err)
+				Notify(ctx, OnStepErrorEvent{OnStepStartEvent: step, Error: stepErrWrapped}, opts.OnStepError)
 				// TS notifies telemetry onStepError with it too, for every
 				// failure of a started step, before telemetry onError.
 				if openStepTelemetryCtx != nil {
-					telemetry.FireOnStepError(openStepTelemetryCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: wrapGatewayError(err)})
+					telemetry.FireOnStepError(openStepTelemetryCtx, stepErrorTelemetryEvent(telemetrySettings, callID, &step, opts.SensitiveRuntimeContext, wrapGatewayError(err)))
 					openStepTelemetryCtx = nil
 				}
 			}
@@ -1113,6 +1124,15 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	// Extract telemetry info once for all callback events
 	cbFuncID, cbMeta := telemetryCallbackInfo(telemetrySettings)
 	generateID := internalGenerateID(opts.Internal)
+	// genNow is the clock of step, model-call and tool timings:
+	// InternalOptions.now (TS _internal.now), else time.Now.
+	genNow, genToolNow := time.Now, time.Now
+	if opts.Internal != nil && opts.Internal.now != nil {
+		genNow = opts.Internal.now
+	}
+	if opts.Internal != nil && opts.Internal.toolNow != nil {
+		genToolNow = opts.Internal.toolNow
+	}
 	// callID was already computed above (H5: before FireOnStart) — reused
 	// here rather than generating a second, different id.
 
@@ -1255,8 +1275,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// step callbacks are not called for it.
 		if stepNum > 1 && ctx.Err() != nil {
 			abortErr := context.Cause(ctx)
-			var timeoutErr *TimeoutError
-			if opts.Timeout.HasTotal() && deadlineFired(ctx, totalParent) && !errors.As(abortErr, &timeoutErr) {
+			if opts.Timeout.HasTotal() && deadlineFired(ctx, totalParent) && !hasTimeoutError(abortErr) {
 				abortErr = opts.Timeout.timeoutError(TimeoutReasonTotal, abortErr)
 			}
 			return nil, abortErr
@@ -1284,6 +1303,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		var stepDeliveredSteering []types.Message
 		stepStartNotified := false
 		stepStartRuntimeContext, stepStartToolsContext := runtimeContext, toolsContext
+		// The instructions the step started with (TS commits instructionsForNextStep
+		// only after the step ended, so a redo never sees a cancelled attempt's).
+		stepStartSystem, stepStartInstructionMessages := instructionsForNextStep, instructionMessagesForNextStep
 	stepAttempt:
 		stepModel := opts.Model
 		stepSystem := instructionsForNextStep
@@ -1321,6 +1343,8 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		accumulatedResponseMessages := responseMessagesWithInitial(initialResponseMessages, result.Steps)
 		if opts.PrepareStep != nil {
 			givenInstructions := stepSystem
+			prepareMessages := CloneModelMessages(stepMessages)
+			promptDeprecations.adopt(stepMessages, prepareMessages)
 			prepared := opts.PrepareStep(ctx, PrepareStepOptions{
 				Model:                        stepModel,
 				System:                       stepSystem,
@@ -1328,9 +1352,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				InitialInstructions:          &initialInstructions,
 				InstructionMessages:          cloneInstructionMessages(stepInstructionMessages),
 				InitialInstructionMessages:   cloneInstructionMessages(instructionMessages),
-				Messages:                     append([]types.Message(nil), stepMessages...),
-				InitialMessages:              append([]types.Message(nil), initialMessages...),
-				ResponseMessages:             accumulatedResponseMessages,
+				Messages:                     prepareMessages,
+				InitialMessages:              CloneModelMessages(initialMessages),
+				ResponseMessages:             CloneModelMessages(accumulatedResponseMessages),
 				UserContext:                  runtimeContext,
 				RuntimeContext:               runtimeContext,
 				ToolsContext:                 toolsContext,
@@ -1504,7 +1528,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			Instructions:        stepSystem,
 			InstructionMessages: stepInstructionMessages,
 			System:              stepSystem,
-			Messages:            stepMessages,
+			Messages:            CloneModelMessages(stepMessages),
 			// TS stepStartEvent.tools: the call's tools ("the tools available
 			// for this generation"); ActiveTools narrows them for the step.
 			Tools:               opts.Tools,
@@ -1588,6 +1612,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				StepTools:      stepTools,
 				RuntimeContext: telemetryRuntimeContextWithSensitivity(telemetrySettings, runtimeContext, opts.SensitiveRuntimeContext),
 				ToolsContext:   telemetryToolsContext(telemetrySettings, toolsContext),
+				Steps:          telemetry.RestrictStepContexts(result.Steps, telemetrySettings, opts.SensitiveRuntimeContext),
 			})
 		}
 		stepStartNotified = true
@@ -1597,7 +1622,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// just before onLanguageModelCallStart, and measures both the step
 		// time and the model call's response time from it (retries
 		// included).
-		stepStart := time.Now()
+		stepStart := genNow()
 		Notify(stepCtx, LanguageModelCallStartEvent{
 			CallID:              callID,
 			Provider:            stepModel.Provider(),
@@ -1641,6 +1666,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			FrequencyPenalty:    genOpts.FrequencyPenalty,
 			StopSequences:       genOpts.StopSequences,
 			Seed:                genOpts.Seed,
+			Reasoning:           genOpts.Reasoning,
 		})
 
 		openStepTelemetryCtx = modelCallCtx
@@ -1677,6 +1703,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			// step is made again with the interrupting messages; the
 			// cancelled call is not counted in the usage.
 			runtimeContext, toolsContext = stepStartRuntimeContext, stepStartToolsContext
+			instructionsForNextStep, instructionMessagesForNextStep = stepStartSystem, stepStartInstructionMessages
 			if more := steeringRun.takeMessages(); len(more) > 0 {
 				steeringMessages = append(steeringMessages, more...)
 				currentMessages = append(append([]types.Message(nil), currentMessages...), more...)
@@ -1710,7 +1737,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		lastResponseHeaders = genResult.ResponseHeaders
 
 		modelCallUsage := telemetryUsageFromUsage(genResult.Usage)
-		performance := stepPerformance(modelCallStart, genResult.Usage, nil, nil)
+		performance := stepPerformanceFor(modelCallStart, genNow().Sub(modelCallStart).Milliseconds(), genResult.Usage, nil, nil)
 
 		// Parse (validate / repair) the tool calls of this model call before
 		// the language-model-call-end event (TS parseToolCall).
@@ -1738,7 +1765,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				parseErr = opts.Timeout.timeoutError(TimeoutReasonStep, parseErr)
 			} else if opts.Timeout.HasTotal() && deadlineFired(ctx, totalParent) {
 				parseErr = opts.Timeout.timeoutError(TimeoutReasonTotal, parseErr)
-			} else if cause := context.Cause(stepCtx); cause != nil && errors.Is(parseErr, context.Canceled) {
+			} else if cause := context.Cause(stepCtx); cause != nil && abortCauseIs(parseErr, context.Canceled) {
 				parseErr = cause
 			}
 			return nil, parseErr
@@ -1835,7 +1862,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		}
 		stepRequest := types.StepRequest{Body: requestBody, URL: urlnorm.RequestOrigin(genResult.RequestURL)}
 		if include.RequestMessages {
-			stepRequest.Messages = append([]types.Message(nil), stepMessages...)
+			stepRequest.Messages = CloneModelMessages(stepMessages)
 		}
 
 		// Create step result
@@ -1931,6 +1958,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				telemetrySettings:   telemetrySettings,
 				experimentalSandbox: stepSandbox,
 				toolExecutionMs:     map[string]int64{},
+				now:                 genToolNow,
 				generateID:          generateID,
 				approvalID:          approvalIDs.approvalID,
 				executionBlocked:    !isToolExecutionAllowedFinishReason(genResult.FinishReason),
@@ -1952,7 +1980,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 					err = opts.Timeout.timeoutError(TimeoutReasonTotal, err)
 				}
 				var conversionErr *toolResultModelOutputError
-				if errors.As(err, &conversionErr) {
+				if errwalk.AsTarget(err, &conversionErr) {
 					return nil, conversionErr.Unwrap()
 				}
 				return nil, err
@@ -1985,7 +2013,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			attachToolApprovalSignatures(toolResults, opts.ExperimentalToolApprovalSecret)
 			contentResults := invalidToolErrorsFirst(withApprovedUnexecutedCalls(toolResults, toolsToExecute, stepExecutionTools, preApprovals), toolsToExecute)
 			stepResult.Content = append(stepResult.Content, attachInputSchemaInputs(toolResultsToContentParts(contentResults, opts.ExperimentalToolApprovalSecret), inputSchemaInputs(preRefinementCalls, genResult.ToolCalls))...)
-			stepResult.Performance = finishStepPerformance(stepResult.Performance, stepStart, toolCallbacks.toolExecutionMs)
+			stepResult.Performance = finishStepPerformanceAt(stepResult.Performance, stepStart, genNow(), toolCallbacks.toolExecutionMs)
 			result.ToolResults = append(result.ToolResults, publicResults...)
 			result.StaticToolResults = filterStaticToolResults(result.ToolResults)
 			result.DynamicToolResults = filterDynamicToolResults(result.ToolResults)
@@ -2027,9 +2055,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			// of stepMessages would drop it after one step.
 			currentMessages = append(append([]types.Message(nil), stepMessages...), stepResponseMsgs...)
 			stepResult.ResponseMessages = stepResponseMsgs
-			stepResult.Response.Messages = stepResponseMsgs
+			stepResult.Response.Messages = CloneModelMessages(stepResponseMsgs)
 		} else {
-			stepResult.Performance = finishStepPerformance(stepResult.Performance, stepStart, nil)
+			stepResult.Performance = finishStepPerformanceAt(stepResult.Performance, stepStart, genNow(), nil)
 			// No more tool calls, we're done
 			result.Text = genResult.Text
 			result.Reasoning = stepReasoning
@@ -2066,8 +2094,8 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			// a tool-call-less step, e.g. a pending deferred provider tool).
 			currentMessages = append(append([]types.Message(nil), stepMessages...), finalMsgs...)
 			stepResult.ResponseMessages = finalMsgs
-			stepResult.Response.Messages = finalMsgs
-			result.Response.Messages = finalMsgs
+			stepResult.Response.Messages = CloneModelMessages(finalMsgs)
+			result.Response.Messages = CloneModelMessages(finalMsgs)
 
 		}
 
@@ -2133,7 +2161,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		result.Sources = append(result.Sources, stepResult.Sources...)
 		result.Files = append(result.Files, stepResult.Files...)
 		result.Warnings = append(result.Warnings, stepResult.Warnings...)
-		result.ResponseMessages = responseMessagesWithInitial(initialResponseMessages, result.Steps)
+		result.ResponseMessages = CloneModelMessages(responseMessagesWithInitial(initialResponseMessages, result.Steps))
 		result.FinalStep = stepResult
 
 		openStep = nil
@@ -2181,7 +2209,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				Timestamp: stepResult.Response.Timestamp,
 				ModelID:   stepResult.Response.ModelID,
 				Headers:   stepResult.Response.Headers,
-				Messages:  stepResult.ResponseMessages,
+				Messages:  CloneModelMessages(stepResult.ResponseMessages),
 				Body:      stepResult.Response.Body,
 			},
 			ExperimentalContext: runtimeContext,
@@ -2302,7 +2330,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		if len(stopConditions) > 0 {
 			state := StopConditionState{
 				Steps:    result.Steps,
-				Messages: currentMessages,
+				Messages: CloneModelMessages(currentMessages),
 				Usage:    result.Usage,
 			}
 			if reason := EvaluateStopConditions(stopConditions, state); reason != "" {
@@ -2331,7 +2359,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	// Populate TotalUsage and final shortcuts before finish callbacks observe the result.
 	result.TotalUsage = result.Usage
 	if len(result.Steps) > 0 {
-		result.FinalStep = result.Steps[len(result.Steps)-1]
+		result.FinalStep = cloneStepResultMessages(result.Steps[len(result.Steps)-1])
 		// Final-step shortcuts always reflect the last step (TS
 		// DefaultGenerateTextResult getters), also when the loop ended after a
 		// step with tool calls.
@@ -2343,8 +2371,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		result.ProviderMetadata = result.FinalStep.ProviderMetadata
 		result.Request = result.FinalStep.Request
 		result.Response = result.FinalStep.Response
+		result.Response.Messages = CloneModelMessages(result.Response.Messages)
 		result.ResponseHeaders = lastResponseHeaders
-		result.ResponseMessages = responseMessagesWithInitial(initialResponseMessages, result.Steps)
+		result.ResponseMessages = CloneModelMessages(responseMessagesWithInitial(initialResponseMessages, result.Steps))
 		result.RawRequest = result.Request.Body
 		result.RawResponse = result.Response.Body
 	}
@@ -2571,6 +2600,13 @@ func finalStepModel(steps []types.StepResult, provider, modelID string) (string,
 // and their associated metadata. All fields are optional (nil-safe).
 // fallbackStart/fallbackFinish are the deprecated OnToolCallStart/
 // OnToolCallFinish; each runs only when onStart/onFinish is nil.
+func (c toolCallEventCallbacks) nowOrDefault() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
+}
+
 type toolCallEventCallbacks struct {
 	callID string
 	// ctxParents are the contexts the call's ctx was derived from, the
@@ -2593,6 +2629,9 @@ type toolCallEventCallbacks struct {
 	telemetrySettings   *TelemetrySettings
 	experimentalSandbox interface{}
 	toolExecutionMs     map[string]int64
+	// now is the clock of tool execution times (InternalOptions.toolNow); nil
+	// uses time.Now.
+	now func() time.Time
 	// generateID creates approval IDs (TS generateId, InternalOptions.GenerateID
 	// here); nil uses a random ID.
 	generateID IDGenerator
@@ -2713,7 +2752,7 @@ func (e *toolCallFailureError) Unwrap() error { return e.err }
 // nil when err is not one.
 func unwrapToolCallFailure(err error) error {
 	var failure *toolCallFailureError
-	if errors.As(err, &failure) {
+	if errwalk.AsTarget(err, &failure) {
 		return failure.err
 	}
 	return nil
@@ -3154,17 +3193,26 @@ func executeTools(ctx context.Context, toolCalls []types.ToolCall, availableTool
 				execCtx, execCancel = context.WithTimeoutCause(toolCtx, *toolTimeout, NewToolTimeoutError(*toolTimeout, context.DeadlineExceeded))
 			}
 
-			toolStarted := time.Now()
+			// TS executeToolCall takes the start and end times inside the
+			// execute closure it hands to executeToolInTelemetryContext, so
+			// the duration is the tool's own and leaves out the wrappers'
+			// overhead before and after it.
+			var toolStarted, toolEnded time.Time
 			toolResult, toolErr := telemetry.FireExecuteToolWithSettings(
 				execCtx,
 				callbacks.telemetrySettings,
 				call.ToolName,
 				call.Arguments,
 				func(execCtx context.Context, args map[string]interface{}) (interface{}, error) {
+					toolStarted = callbacks.nowOrDefault()
+					defer func() { toolEnded = callbacks.nowOrDefault() }()
 					return tool.Execute(execCtx, args, execOptions)
 				},
 			)
-			durationMs := time.Since(toolStarted).Milliseconds()
+			var durationMs int64
+			if !toolStarted.IsZero() {
+				durationMs = toolEnded.Sub(toolStarted).Milliseconds()
+			}
 			if callbacks.toolExecutionMs != nil {
 				callbacks.toolExecutionMs[call.ID] = durationMs
 			}
@@ -3558,6 +3606,23 @@ func newStepPromptDeprecations(raw, normalized []types.Message) stepPromptDeprec
 	return d
 }
 
+// adopt gives the messages cloned from stepMessages (the copy PrepareStep
+// receives and may return) the warnings of the originals, which are found by the
+// identity of the message's content array.
+func (d stepPromptDeprecations) adopt(from, to []types.Message) {
+	if d.initial == nil {
+		return
+	}
+	for i := range from {
+		if i >= len(to) || len(from[i].Content) == 0 || len(to[i].Content) == 0 {
+			continue
+		}
+		if warnings, ok := d.initial[&from[i].Content[0]]; ok {
+			d.initial[&to[i].Content[0]] = warnings
+		}
+	}
+}
+
 // forStep returns the warning batches of messages, one per message with
 // deprecated parts, in message order.
 func (d stepPromptDeprecations) forStep(messages []types.Message) [][]types.Warning {
@@ -3610,4 +3675,13 @@ func stepWarningsWithPrompt(prompt, model []types.Warning) []types.Warning {
 	out := make([]types.Warning, 0, len(prompt)+len(model))
 	out = append(out, prompt...)
 	return append(out, model...)
+}
+
+// cloneStepResultMessages returns step with its response messages copied
+// (Response.Messages and the deprecated ResponseMessages), so two holders of the
+// same step never share a message.
+func cloneStepResultMessages(step types.StepResult) types.StepResult {
+	step.ResponseMessages = CloneModelMessages(step.ResponseMessages)
+	step.Response.Messages = CloneModelMessages(step.Response.Messages)
+	return step
 }

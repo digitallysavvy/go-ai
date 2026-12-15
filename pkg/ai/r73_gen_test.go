@@ -277,6 +277,7 @@ func TestR73Gen_StreamObjectProviderMetadataFromFinishOnly(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > should not synthesize a client tool error for an invalid provider-executed tool call
 // generate-text.test.ts 955 'should not synthesize a client tool error for an
 // invalid provider-executed tool call'.
 func TestR73Gen_InvalidProviderExecutedCallNoClientToolError(t *testing.T) {
@@ -338,6 +339,7 @@ func r73genCallStep(id, value string) *types.GenerateResult {
 	return r72genCalls(types.ToolCall{ID: id, ToolName: "tool1", Arguments: map[string]interface{}{"value": value}, RawArguments: `{ "value": "` + value + `" }`})
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.warnings > should send warnings from all steps to onFinish
 // generate-text.test.ts 1419 'should send warnings from all steps to
 // onFinish'.
 func TestR73Gen_OnEndWarningsFromAllSteps(t *testing.T) {
@@ -505,6 +507,7 @@ func TestR73Gen_OnStepStartPreparedContexts(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepError > should report the step that failed in a multi-step run
 // generate-text.test.ts 3973 'should report the step that failed in a
 // multi-step run'.
 func TestR73Gen_OnStepErrorReportsFailedStep(t *testing.T) {
@@ -669,6 +672,7 @@ func TestR73Gen_ToolExecutionCallbacksContext(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionStart and onToolExecutionEnd ordering > should fire tool call callbacks for each tool in a multi-step loop
 // generate-text.test.ts 5444 'should fire tool call callbacks for each tool
 // in a multi-step loop': the second step's events carry the conversation so
 // far (prompt, assistant tool call, tool result).
@@ -678,6 +682,7 @@ func TestR73Gen_ToolExecutionCallbacksMultiStep(t *testing.T) {
 	var ends []OnToolCallFinishEvent
 	opts := r73genToolCallbackOpts(t, r72genValueTool("tool1"), r73genCallStep("call-1", "step0"), r73genCallStep("call-2", "step1"), r72genText("Done."))
 	opts.StopWhen = []StopCondition{StepCountIs(4)}
+	opts.Internal = &InternalOptions{GenerateCallID: func() string { return "test-telemetry-call-id" }}
 	opts.OnToolExecutionStart = func(_ context.Context, e OnToolCallStartEvent) { mu.Lock(); starts = append(starts, e); mu.Unlock() }
 	opts.OnToolExecutionEnd = func(_ context.Context, e OnToolCallFinishEvent) { mu.Lock(); ends = append(ends, e); mu.Unlock() }
 	if _, err := GenerateText(context.Background(), opts); err != nil {
@@ -687,6 +692,11 @@ func TestR73Gen_ToolExecutionCallbacksMultiStep(t *testing.T) {
 	defer mu.Unlock()
 	if len(starts) != 2 || len(ends) != 2 {
 		t.Fatalf("starts = %d, ends = %d", len(starts), len(ends))
+	}
+	for i := range starts {
+		if starts[i].CallID != "test-telemetry-call-id" || ends[i].CallID != "test-telemetry-call-id" || starts[i].ToolContext != nil || ends[i].ToolContext != nil {
+			t.Fatalf("event %d: callId %q / %q, toolContext %v / %v", i, starts[i].CallID, ends[i].CallID, starts[i].ToolContext, ends[i].ToolContext)
+		}
 	}
 	if starts[0].ToolCall.ID != "call-1" || starts[1].ToolCall.ID != "call-2" || ends[0].ToolOutput.Result != "step0-result" || ends[1].ToolOutput.Result != "step1-result" {
 		t.Fatalf("events = %#v / %#v", starts, ends)
@@ -914,6 +924,7 @@ type r73genRecordID struct{}
 
 func (r73genRecordID) MarshalJSON() ([]byte, error) { return []byte(`"507f1f77bcf86cd799439011"`), nil }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.responseMessages should JSON serialize object tool outputs
 // generate-text.test.ts 6375 'result.responseMessages should JSON serialize
 // object tool outputs'.
 func TestR73Gen_ResponseMessagesJSONSerializeToolOutputs(t *testing.T) {
@@ -1025,6 +1036,7 @@ func TestR73Gen_StartEventHasNoTelemetryFields(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > should not execute tools when the finish reason is %s
 // generate-text.test.ts 911 'should not execute tools when the finish reason
 // is %s' (every non-tool-calls finish reason TS lists).
 func TestR73Gen_NoToolExecutionForUnsafeFinishReasons(t *testing.T) {
@@ -1047,6 +1059,7 @@ func TestR73Gen_NoToolExecutionForUnsafeFinishReasons(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.content > should include reasoning-file in content and exclude from files
 // generate-text.test.ts 1256 'should include reasoning-file in content and
 // exclude from files'.
 func TestR73Gen_ReasoningFileInContentNotFiles(t *testing.T) {
@@ -1078,6 +1091,9 @@ func TestR73Gen_ReasoningFileInContentNotFiles(t *testing.T) {
 	gf, ok := res.Content[2].(types.GeneratedFileContent)
 	if !ok || gf.MediaType != "image/jpeg" {
 		t.Fatalf("content[2] = %#v", res.Content[2])
+	}
+	if !reflect.DeepEqual(rf.FileData.Data, []byte{10, 20, 30}) || !reflect.DeepEqual(gf.FileData.Data, []byte{40, 50, 60}) {
+		t.Fatalf("file bytes = %v / %v, want [10 20 30] / [40 50 60]", rf.FileData.Data, gf.FileData.Data)
 	}
 	if len(res.Files) != 1 || res.Files[0].MediaType != "image/jpeg" {
 		t.Fatalf("files = %#v, want only the jpeg", res.Files)
@@ -1180,6 +1196,7 @@ func TestR73Gen_InvalidToolCallErrorResult(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > should surface the reason for user approval requests
 // generate-text.test.ts 12113 'should surface the reason for user approval
 // requests'.
 func TestR73Gen_ApprovalRequestReason(t *testing.T) {
@@ -1229,33 +1246,40 @@ func TestR73Gen_ApprovalSignatureRejects(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		sig, input, want string
-	}{{"", "test", "missing signature"}, {sig, "tampered", "invalid signature"}} {
-		executed := false
-		tool := r72genValueTool("tool1")
-		tool.ToolApproval = types.ToolApprovalStatusUserApproval
-		tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
-			executed = true
-			return "result1", nil
-		}
-		_, err := GenerateText(context.Background(), GenerateTextOptions{
-			Model: &testutil.MockLanguageModel{DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
-				t.Error("model should not be called")
-				return nil, errors.New("model should not be called")
-			}},
-			Tools: []types.Tool{tool}, ExperimentalToolApprovalSecret: secret, StopWhen: []StopCondition{StepCountIs(3)},
-			Messages: []types.Message{
-				{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "test"}}},
-				{Role: types.RoleAssistant, Content: []types.ContentPart{
-					types.ToolCallContent{ToolCallID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": tc.input}},
-					types.ToolApprovalRequestContent{ApprovalID: "approval-1", ToolCallID: "call-1", Signature: tc.sig},
+		name, sig, input, want string
+	}{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > should reject when the signature is missing
+		{"should reject when the signature is missing", "", "test", "missing signature"},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > should reject when the input was tampered after signing
+		{"should reject when the input was tampered after signing", sig, "tampered", "invalid signature"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			executed := false
+			tool := r72genValueTool("tool1")
+			tool.ToolApproval = types.ToolApprovalStatusUserApproval
+			tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				executed = true
+				return "result1", nil
+			}
+			_, err := GenerateText(context.Background(), GenerateTextOptions{
+				Model: &testutil.MockLanguageModel{DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
+					t.Error("model should not be called")
+					return nil, errors.New("model should not be called")
 				}},
-				{Role: types.RoleTool, Content: []types.ContentPart{types.ToolApprovalResponseContent{ApprovalID: "approval-1", Approved: true}}},
-			},
+				Tools: []types.Tool{tool}, ExperimentalToolApprovalSecret: secret, StopWhen: []StopCondition{StepCountIs(3)},
+				Messages: []types.Message{
+					{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "test"}}},
+					{Role: types.RoleAssistant, Content: []types.ContentPart{
+						types.ToolCallContent{ToolCallID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": tc.input}},
+						types.ToolApprovalRequestContent{ApprovalID: "approval-1", ToolCallID: "call-1", Signature: tc.sig},
+					}},
+					{Role: types.RoleTool, Content: []types.ContentPart{types.ToolApprovalResponseContent{ApprovalID: "approval-1", Approved: true}}},
+				},
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.want) || executed {
+				t.Fatalf("%s: err = %v, executed = %v", tc.want, err, executed)
+			}
 		})
-		if err == nil || !strings.Contains(err.Error(), tc.want) || executed {
-			t.Fatalf("%s: err = %v, executed = %v", tc.want, err, executed)
-		}
 	}
 }
 

@@ -114,6 +114,7 @@ func TestR78Gen_InvalidToolErrorTitle(t *testing.T) {
 // with ToolCallRepairError when repair throws": the message is TS
 // `Error repairing tool call: ${getErrorMessage(cause)}`, the cause's
 // toString() ("Error: test error").
+// TS: packages/ai/src/generate-text/parse-tool-call.test.ts :: parseToolCall > tool call repair > should throw ToolCallRepairError if repairToolCall throws
 func TestR78Gen_ToolCallRepairErrorMessage(t *testing.T) {
 	got, err := ParseToolCall(context.Background(), ParseToolCallOptions{
 		ToolCall: types.ToolCall{ID: "123", ToolName: "testTool", RawArguments: "invalid json"},
@@ -160,6 +161,7 @@ type r78genSandbox struct{ name string }
 func TestR78Gen_GenerateContextPorts(t *testing.T) {
 	ctx := context.Background()
 	valueParams := map[string]interface{}{"type": "object", "properties": map[string]interface{}{"value": map[string]interface{}{"type": "string"}}, "required": []interface{}{"value"}}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should send context to tool execution
 	t.Run("should send context to tool execution", func(t *testing.T) {
 		var recorded interface{}
 		tool := types.Tool{Name: "t1", Parameters: valueParams,
@@ -175,7 +177,8 @@ func TestR78Gen_GenerateContextPorts(t *testing.T) {
 			t.Fatalf("context = %#v", recorded)
 		}
 	})
-	t.Run("should pass sandbox to tool execution and prepareStep", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should pass sandbox to tool execution
+	t.Run("should pass sandbox to tool execution", func(t *testing.T) {
 		sandbox := &r78genSandbox{name: "test sandbox"}
 		var toolSandbox, prepareSandbox interface{}
 		tool := types.Tool{Name: "t1", Parameters: valueParams, Execute: func(_ context.Context, in map[string]interface{}, o types.ToolExecutionOptions) (interface{}, error) {
@@ -194,6 +197,7 @@ func TestR78Gen_GenerateContextPorts(t *testing.T) {
 			t.Fatalf("tool sandbox %v, prepareStep sandbox %v", toolSandbox, prepareSandbox)
 		}
 	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should use sandbox returned from prepareStep for that step only
 	t.Run("should use sandbox returned from prepareStep for that step only", func(t *testing.T) {
 		sandbox, stepSandbox := &r78genSandbox{name: "default"}, &r78genSandbox{name: "step"}
 		var recorded []interface{}
@@ -216,7 +220,8 @@ func TestR78Gen_GenerateContextPorts(t *testing.T) {
 			t.Fatalf("sandboxes = %v", recorded)
 		}
 	})
-	t.Run("should pass runtimeContext to prepareStep and onFinish", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should pass runtimeContext to prepareStep
+	t.Run("should pass runtimeContext to prepareStep", func(t *testing.T) {
 		var prepareCtx, finishCtx, endEventCtx interface{}
 		model := &testutil.MockLanguageModel{DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
 			return &types.GenerateResult{Text: "Hello, world!", FinishReason: types.FinishReasonStop, RawFinishReason: "stop"}, nil

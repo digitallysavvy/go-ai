@@ -1067,7 +1067,7 @@ func downloadVideoURL(ctx context.Context, url string, download URLDownloadFunct
 	opts.Timeout = fileutil.NoTimeout
 	result, err := fileutil.DownloadWithMetadata(ctx, url, opts)
 	if err != nil {
-		return nil, "", err
+		return nil, "", firstHopDownloadError(url, err)
 	}
 	return result.Data, result.ContentType, nil
 }

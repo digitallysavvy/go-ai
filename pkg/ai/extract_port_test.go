@@ -567,7 +567,9 @@ func TestPort2genExtractStopsBeforeProviderIOWhenFileDownloadFails(t *testing.T)
 		ExperimentalDownload: CreateDownload(nil),
 		State:                port2genURLFile(types.FileContent{FileData: types.FileData{Type: types.FileDataTypeURL, URL: "http://127.0.0.1/invoice.pdf"}}),
 	})
-	if err == nil || !strings.Contains(err.Error(), "loopback") {
+	// The loopback rejection is a DownloadError (TS text) whose cause is the
+	// download guard's SSRFError.
+	if err == nil || !providererrors.IsSSRFError(err) || !strings.Contains(err.Error(), "127.0.0.1 is not allowed") {
 		t.Fatalf("err = %v, want the download guard's loopback error", err)
 	}
 	if len(model.ExtractCalls) != 0 {

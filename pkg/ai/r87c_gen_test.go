@@ -381,7 +381,7 @@ var (
 // reason and observes it; GenerateText rejects with that reason after one
 // model call, the model call end event carries the gateway metadata, and the
 // end callback never runs.
-// TS: ai/src/generate-text/generate-text.test.ts :: abort signal handling > should reject when the abort signal fires during tool execution
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: abort signal handling > should reject when the abort signal fires during tool execution
 func TestR87cgenAbortDuringToolExecution(t *testing.T) {
 	abortErr := errors.New("tool execution aborted")
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -425,7 +425,7 @@ func TestR87cgenAbortDuringToolExecution(t *testing.T) {
 	}
 }
 
-// TS: ai/src/generate-text/generate-text.test.ts :: abort signal handling > should reject before another model call when a tool completes after cancellation
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: abort signal handling > should reject before another model call when a tool completes after cancellation
 func TestR87cgenCompletedToolAfterCancellation(t *testing.T) {
 	abortErr := errors.New("tool execution aborted")
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -458,7 +458,7 @@ func TestR87cgenCompletedToolAfterCancellation(t *testing.T) {
 
 // generate-text.test.ts 1357 'result.reasoningText' > 'should contain
 // reasoning string from model response'.
-// TS: ai/src/generate-text/generate-text.test.ts :: generateText > result.reasoningText > should contain reasoning string from model response
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.reasoningText > should contain reasoning string from model response
 func TestR87cgenResultReasoningText(t *testing.T) {
 	res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithReasoning(), Prompt: "prompt"})
 	if err != nil {
@@ -473,19 +473,26 @@ func TestR87cgenResultReasoningText(t *testing.T) {
 // generate-text.test.ts 1474 'result.sources' > 'should contain sources'
 // (snapshot) and 1569 'result.files' > 'should contain files' (snapshot).
 func TestR87cgenResultSourcesAndFiles(t *testing.T) {
-	res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithSources(), Prompt: "prompt"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r87cgenCheck(t, "sources", r87cgenRaw(t, res.Sources), `[{"id":"123","providerMetadata":{"provider":{"custom":"value"}},"sourceType":"url","title":"Example","type":"source","url":"https://example.com"},{"id":"456","providerMetadata":{"provider":{"custom":"value2"}},"sourceType":"url","title":"Example 2","type":"source","url":"https://example.com/2"}]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.sources > should contain sources
+	t.Run("should contain sources", func(t *testing.T) {
+		res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithSources(), Prompt: "prompt"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r87cgenCheck(t, "sources", r87cgenRaw(t, res.Sources), `[{"id":"123","providerMetadata":{"provider":{"custom":"value"}},"sourceType":"url","title":"Example","type":"source","url":"https://example.com"},{"id":"456","providerMetadata":{"provider":{"custom":"value2"}},"sourceType":"url","title":"Example 2","type":"source","url":"https://example.com/2"}]`)
 
-	res, err = GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithFiles(), Prompt: "prompt"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r87cgenCheck(t, "files", r87cgenFilesView(t, res.Files), `[{"base64Data":"AQID","mediaType":"image/png"},{"base64Data":"QkFVRw==","mediaType":"image/jpeg"}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should contain files
+	t.Run("should contain files", func(t *testing.T) {
+		res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithFiles(), Prompt: "prompt"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r87cgenCheck(t, "files", r87cgenFilesView(t, res.Files), `[{"base64Data":"AQID","mediaType":"image/png"},{"base64Data":"QkFVRw==","mediaType":"image/jpeg"}]`)
+	})
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.files > should contain file content parts from all steps in result.content
 // generate-text.test.ts 1764 'result.files' > 'should contain file content
 // parts from all steps in result.content'.
 func TestR87cgenFileContentFromAllSteps(t *testing.T) {
@@ -537,8 +544,11 @@ func TestR87cgenResultStepsSnapshots(t *testing.T) {
 		model *testutil.MockLanguageModel
 		want  string
 	}{
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should add the reasoning from the model response to the step result
 		{"reasoning", r87cgenModelWithReasoning(), `[{"callId":"test-telemetry-call-id","content":[{"providerMetadata":{"testProvider":{"signature":"signature"}},"text":"I will open the conversation with witty banter.","type":"reasoning"},{"providerMetadata":{"testProvider":{"redactedData":"redacted-reasoning-data"}},"text":"","type":"reasoning"},{"text":"Hello, world!","type":"text"}],` + common + `,"response":{"id":"id-0","messages":[{"content":[{"providerOptions":{"testProvider":{"signature":"signature"}},"text":"I will open the conversation with witty banter.","type":"reasoning"},{"providerOptions":{"testProvider":{"redactedData":"redacted-reasoning-data"}},"text":"","type":"reasoning"},{"text":"Hello, world!","type":"text"}],"role":"assistant"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"}}]`},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should contain sources
 		{"sources", r87cgenModelWithSources(), `[{"callId":"test-telemetry-call-id","content":[{"text":"Hello, world!","type":"text"},{"id":"123","providerMetadata":{"provider":{"custom":"value"}},"sourceType":"url","title":"Example","type":"source","url":"https://example.com"},{"id":"456","providerMetadata":{"provider":{"custom":"value2"}},"sourceType":"url","title":"Example 2","type":"source","url":"https://example.com/2"}],` + common + `,"response":{"id":"id-0","messages":[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"}}]`},
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should contain files
 		{"files", r87cgenModelWithFiles(), `[{"callId":"test-telemetry-call-id","content":[{"text":"Hello, world!","type":"text"},{"file":{"base64Data":"AQID","mediaType":"image/png"},"type":"file"},{"file":{"base64Data":"QkFVRw==","mediaType":"image/jpeg"},"type":"file"}],` + common + `,"response":{"id":"id-0","messages":[{"content":[{"text":"Hello, world!","type":"text"},{"data":"AQID","mediaType":"image/png","type":"file"},{"data":"QkFVRw==","mediaType":"image/jpeg","type":"file"}],"role":"assistant"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"}}]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -551,6 +561,7 @@ func TestR87cgenResultStepsSnapshots(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.steps > should expose the final step
 // generate-text.test.ts 1874 'result.steps' > 'should expose the final
 // step': finalStep is the last step.
 func TestR87cgenExposeFinalStep(t *testing.T) {
@@ -659,6 +670,7 @@ func TestR87cgenToolChoiceNoneRejects(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.toolCalls > should contain tool calls
 // generate-text.test.ts 2349 'result.toolCalls' > 'should contain tool
 // calls': the model gets both tools, tool choice required and the user
 // prompt; result.toolCalls is the parsed call.
@@ -679,6 +691,7 @@ func TestR87cgenResultToolCalls(t *testing.T) {
 	r87cgenCheck(t, "toolCalls", r87cgenToolCallsView(t, res.ToolCalls), `[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}]`)
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.toolResults > should contain tool results
 // generate-text.test.ts 2494 'result.toolResults' > 'should contain tool
 // results': tool choice auto, the tool gets the parsed input, and
 // result.toolResults is the static result.
@@ -710,7 +723,8 @@ func TestR87cgenResultToolResults(t *testing.T) {
 // gets the parsed input and the user prompt as messages) and 'should contain
 // reasoning' (snapshots).
 func TestR87cgenResultResponseMessages(t *testing.T) {
-	t.Run("no tool calls", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain assistant response message when there are no tool calls
+	t.Run("should contain assistant response message when there are no tool calls", func(t *testing.T) {
 		res, err := GenerateText(context.Background(), GenerateTextOptions{
 			Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) {
 				return r87cgenResult(r87cgenText("Hello, world!")), nil
@@ -722,7 +736,8 @@ func TestR87cgenResultResponseMessages(t *testing.T) {
 		}
 		r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
 	})
-	t.Run("tool calls with results", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain assistant response message and tool message when there are tool calls with results
+	t.Run("should contain assistant response message and tool message when there are tool calls with results", func(t *testing.T) {
 		res, err := GenerateText(context.Background(), GenerateTextOptions{
 			Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) {
 				return r87cgenResult(r87cgenText("Hello, world!"), r87cgenCall("call-1", "tool1", `{ "value": "value" }`)), nil
@@ -741,7 +756,8 @@ func TestR87cgenResultResponseMessages(t *testing.T) {
 		}
 		r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[{"text":"Hello, world!","type":"text"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}]`)
 	})
-	t.Run("reasoning", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain reasoning
+	t.Run("should contain reasoning", func(t *testing.T) {
 		res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithReasoning(), Prompt: "test-input"})
 		if err != nil {
 			t.Fatal(err)
@@ -785,6 +801,7 @@ func TestR87cgenStartEventsRuntimeContext(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should not break generation when callback throws
 // generate-text.test.ts 3258 'options.onStepStart' > 'should not break
 // generation when callback throws' (a Go callback panics).
 func TestR87cgenOnStepStartPanicDoesNotBreakGeneration(t *testing.T) {
@@ -917,6 +934,7 @@ func TestR87cgenOnToolExecutionStartBeforeExecute(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onToolExecutionEnd > should not break generation when callback throws
 // generate-text.test.ts 5146 'options.onToolExecutionEnd' > 'should not
 // break generation when callback throws' (a Go callback panics).
 func TestR87cgenOnToolExecutionEndPanicDoesNotBreakGeneration(t *testing.T) {
@@ -1021,35 +1039,71 @@ func TestR87cgenStopWhenTwoSteps(t *testing.T) {
 		}
 		return out
 	}
-	if res.Text != "Hello, world!" {
-		t.Errorf("6347 text = %q", res.Text)
-	}
-	if got := ids(len(res.ToolCalls), func(i int) string { return res.ToolCalls[i].ID }); !reflect.DeepEqual(got, []string{"call-1"}) {
-		t.Errorf("6351 toolCalls = %v", got)
-	}
-	if len(res.FinalStep.ToolCalls) != 0 {
-		t.Errorf("6357 finalStep.toolCalls = %v", res.FinalStep.ToolCalls)
-	}
-	if got := ids(len(res.ToolResults), func(i int) string { return res.ToolResults[i].ToolCallID }); !reflect.DeepEqual(got, []string{"call-1"}) {
-		t.Errorf("6361 toolResults = %v", got)
-	}
-	if len(res.FinalStep.ToolResults) != 0 {
-		t.Errorf("6367 finalStep.toolResults = %v", res.FinalStep.ToolResults)
-	}
-	r87cgenCheck(t, "6371 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), r87cgenTwoStepMessages)
-	r87cgenCheck(t, "6469 totalUsage", r87cgenRaw(t, res.TotalUsage), r87cgenTotalUsage)
-	r87cgenCheck(t, "6488 usage", r87cgenRaw(t, res.Usage), r87cgenTotalUsage)
-	r87cgenCheck(t, "6507 finalStep.usage", r87cgenRaw(t, res.FinalStep.Usage), r87cgenFinalUsage)
-	// 6527
-	if !reflect.DeepEqual(onFinish.Usage, res.Usage) || !reflect.DeepEqual(onFinish.Usage, res.TotalUsage) || !reflect.DeepEqual(onFinish.TotalUsage, res.TotalUsage) {
-		t.Errorf("6527 onFinish usage = %+v / %+v", onFinish.Usage, onFinish.TotalUsage)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.text should return text from last step
+	t.Run("result.text should return text from last step", func(t *testing.T) {
+		if res.Text != "Hello, world!" {
+			t.Errorf("6347 text = %q", res.Text)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.toolCalls should contain tool calls from all steps
+	t.Run("result.toolCalls should contain tool calls from all steps", func(t *testing.T) {
+		if got := ids(len(res.ToolCalls), func(i int) string { return res.ToolCalls[i].ID }); !reflect.DeepEqual(got, []string{"call-1"}) {
+			t.Errorf("6351 toolCalls = %v", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.toolCalls should return empty tool calls from last step
+	t.Run("result.finalStep.toolCalls should return empty tool calls from last step", func(t *testing.T) {
+		if len(res.FinalStep.ToolCalls) != 0 {
+			t.Errorf("6357 finalStep.toolCalls = %v", res.FinalStep.ToolCalls)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.toolResults should contain tool results from all steps
+	t.Run("result.toolResults should contain tool results from all steps", func(t *testing.T) {
+		if got := ids(len(res.ToolResults), func(i int) string { return res.ToolResults[i].ToolCallID }); !reflect.DeepEqual(got, []string{"call-1"}) {
+			t.Errorf("6361 toolResults = %v", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.toolResults should return empty tool results from last step
+	t.Run("result.finalStep.toolResults should return empty tool results from last step", func(t *testing.T) {
+		if len(res.FinalStep.ToolResults) != 0 {
+			t.Errorf("6367 finalStep.toolResults = %v", res.FinalStep.ToolResults)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.responseMessages should contain response messages from all steps
+	t.Run("result.responseMessages should contain response messages from all steps", func(t *testing.T) {
+		r87cgenCheck(t, "6371 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), r87cgenTwoStepMessages)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.totalUsage should sum token usage
+	t.Run("result.totalUsage should sum token usage", func(t *testing.T) {
+		r87cgenCheck(t, "6469 totalUsage", r87cgenRaw(t, res.TotalUsage), r87cgenTotalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.usage should sum token usage
+	t.Run("result.usage should sum token usage", func(t *testing.T) {
+		r87cgenCheck(t, "6488 usage", r87cgenRaw(t, res.Usage), r87cgenTotalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.finalStep.usage should contain token usage from final step
+	t.Run("result.finalStep.usage should contain token usage from final step", func(t *testing.T) {
+		r87cgenCheck(t, "6507 finalStep.usage", r87cgenRaw(t, res.FinalStep.Usage), r87cgenFinalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > onFinishResult.usage should sum token usage and finalStep should contain final step usage
+	t.Run("onFinishResult.usage should sum token usage and finalStep should contain final step usage", func(t *testing.T) {
+		// 6527
+		if !reflect.DeepEqual(onFinish.Usage, res.Usage) || !reflect.DeepEqual(onFinish.Usage, res.TotalUsage) || !reflect.DeepEqual(onFinish.TotalUsage, res.TotalUsage) {
+			t.Errorf("6527 onFinish usage = %+v / %+v", onFinish.Usage, onFinish.TotalUsage)
+		}
+	})
 	if len(onFinish.Steps) == 0 || !reflect.DeepEqual(onFinish.FinalStep, onFinish.Steps[len(onFinish.Steps)-1]) || !reflect.DeepEqual(onFinish.FinalStep.Usage, res.FinalStep.Usage) {
 		t.Errorf("6527 onFinish finalStep = %+v", onFinish.FinalStep)
 	}
 	steps := "[" + r87cgenSprintf(r87cgenTwoStepStep0, `"title":"Tool One",`, "{}") + "," + r87cgenSprintf(r87cgenTwoStepStep1, "{}") + "]"
-	r87cgenCheck(t, "6547 steps", r87cgenStepsView(t, res.Steps), steps)
-	r87cgenCheck(t, "6556 onStepFinish", r87cgenStepsView(t, onStepFinish), steps)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.steps should contain all steps
+	t.Run("result.steps should contain all steps", func(t *testing.T) {
+		r87cgenCheck(t, "6547 steps", r87cgenStepsView(t, res.Steps), steps)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > callbacks > onStepFinish should be called for each step
+	t.Run("onStepFinish should be called for each step", func(t *testing.T) {
+		r87cgenCheck(t, "6556 onStepFinish", r87cgenStepsView(t, onStepFinish), steps)
+	})
 }
 
 func r87cgenStr(s string) *string { return &s }
@@ -1125,33 +1179,76 @@ func TestR87cgenStopWhenTwoStepsWithPrepareStep(t *testing.T) {
 	}
 	step0 := r87cgenSprintf(r87cgenTwoStepStep0, "", `{"context":"state2"}`)
 	step1 := r87cgenSprintf(r87cgenTwoStepStep1, `{"context":"state3"}`)
-	r87cgenCheck(t, "6709 prepareStep calls", r87cgenRaw(t, prepareCalls), `[{"messages":[{"content":[{"type":"text","text":"test-input"}],"role":"user"}],"modelId":"mock-model-id","runtimeContext":{"context":"state1"},"stepNumber":0,"steps":[]},`+
-		`{"messages":[{"content":[{"type":"text","text":"new input from prepareStep"}],"role":"user"},{"content":[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}],"modelId":"mock-model-id","runtimeContext":{"context":"state2"},"stepNumber":1,"steps":[`+step0+`]}]`)
-	if res.Text != "Hello, world!" {
-		t.Errorf("7237 text = %q", res.Text)
-	}
-	if len(res.ToolCalls) != 1 || res.ToolCalls[0].ID != "call-1" {
-		t.Errorf("7241 toolCalls = %+v", res.ToolCalls)
-	}
-	if len(res.FinalStep.ToolCalls) != 0 {
-		t.Errorf("7247 finalStep.toolCalls = %+v", res.FinalStep.ToolCalls)
-	}
-	if len(res.ToolResults) != 1 || res.ToolResults[0].ToolCallID != "call-1" {
-		t.Errorf("7251 toolResults = %+v", res.ToolResults)
-	}
-	if len(res.FinalStep.ToolResults) != 0 {
-		t.Errorf("7257 finalStep.toolResults = %+v", res.FinalStep.ToolResults)
-	}
-	r87cgenCheck(t, "7261 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), r87cgenTwoStepMessages)
-	r87cgenCheck(t, "7265 totalUsage", r87cgenRaw(t, res.TotalUsage), r87cgenTotalUsage)
-	r87cgenCheck(t, "7284 usage", r87cgenRaw(t, res.Usage), r87cgenTotalUsage)
-	r87cgenCheck(t, "7303 finalStep.usage", r87cgenRaw(t, res.FinalStep.Usage), r87cgenFinalUsage)
-	r87cgenCheck(t, "7323 steps", r87cgenStepsView(t, res.Steps), "["+step0+","+step1+"]")
-	r87cgenCheck(t, "7327 onStepFinish", r87cgenStepsView(t, onStepFinish), "["+step0+","+step1+"]")
-	r87cgenCheck(t, "7331 content", r87cgenContentView(t, res.Content), `[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"},{"text":"Hello, world!","type":"text"}]`)
-	r87cgenCheck(t, "7363 finalStep.content", r87cgenContentView(t, res.FinalStep.Content), `[{"text":"Hello, world!","type":"text"}]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > should contain all prepareStep calls
+	t.Run("should contain all prepareStep calls", func(t *testing.T) {
+		r87cgenCheck(t, "6709 prepareStep calls", r87cgenRaw(t, prepareCalls), `[{"messages":[{"content":[{"type":"text","text":"test-input"}],"role":"user"}],"modelId":"mock-model-id","runtimeContext":{"context":"state1"},"stepNumber":0,"steps":[]},`+
+			`{"messages":[{"content":[{"type":"text","text":"new input from prepareStep"}],"role":"user"},{"content":[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}],"modelId":"mock-model-id","runtimeContext":{"context":"state2"},"stepNumber":1,"steps":[`+step0+`]}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.text should return text from last step
+	t.Run("result.text should return text from last step", func(t *testing.T) {
+		if res.Text != "Hello, world!" {
+			t.Errorf("7237 text = %q", res.Text)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.toolCalls should contain tool calls from all steps
+	t.Run("result.toolCalls should contain tool calls from all steps", func(t *testing.T) {
+		if len(res.ToolCalls) != 1 || res.ToolCalls[0].ID != "call-1" {
+			t.Errorf("7241 toolCalls = %+v", res.ToolCalls)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.toolCalls should return empty tool calls from last step
+	t.Run("result.finalStep.toolCalls should return empty tool calls from last step", func(t *testing.T) {
+		if len(res.FinalStep.ToolCalls) != 0 {
+			t.Errorf("7247 finalStep.toolCalls = %+v", res.FinalStep.ToolCalls)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.toolResults should contain tool results from all steps
+	t.Run("result.toolResults should contain tool results from all steps", func(t *testing.T) {
+		if len(res.ToolResults) != 1 || res.ToolResults[0].ToolCallID != "call-1" {
+			t.Errorf("7251 toolResults = %+v", res.ToolResults)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.toolResults should return empty tool results from last step
+	t.Run("result.finalStep.toolResults should return empty tool results from last step", func(t *testing.T) {
+		if len(res.FinalStep.ToolResults) != 0 {
+			t.Errorf("7257 finalStep.toolResults = %+v", res.FinalStep.ToolResults)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.responseMessages should contain response messages from all steps
+	t.Run("result.responseMessages should contain response messages from all steps", func(t *testing.T) {
+		r87cgenCheck(t, "7261 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), r87cgenTwoStepMessages)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.totalUsage should sum token usage
+	t.Run("result.totalUsage should sum token usage", func(t *testing.T) {
+		r87cgenCheck(t, "7265 totalUsage", r87cgenRaw(t, res.TotalUsage), r87cgenTotalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.usage should sum token usage
+	t.Run("result.usage should sum token usage", func(t *testing.T) {
+		r87cgenCheck(t, "7284 usage", r87cgenRaw(t, res.Usage), r87cgenTotalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.usage should contain token usage from final step
+	t.Run("result.finalStep.usage should contain token usage from final step", func(t *testing.T) {
+		r87cgenCheck(t, "7303 finalStep.usage", r87cgenRaw(t, res.FinalStep.Usage), r87cgenFinalUsage)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.steps should contain all steps
+	t.Run("result.steps should contain all steps", func(t *testing.T) {
+		r87cgenCheck(t, "7323 steps", r87cgenStepsView(t, res.Steps), "["+step0+","+step1+"]")
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > onStepFinish should be called for each step
+	t.Run("onStepFinish should be called for each step", func(t *testing.T) {
+		r87cgenCheck(t, "7327 onStepFinish", r87cgenStepsView(t, onStepFinish), "["+step0+","+step1+"]")
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.content should contain content from all steps
+	t.Run("result.content should contain content from all steps", func(t *testing.T) {
+		r87cgenCheck(t, "7331 content", r87cgenContentView(t, res.Content), `[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"},{"text":"Hello, world!","type":"text"}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.finalStep.content should contain content from the final step
+	t.Run("result.finalStep.content should contain content from the final step", func(t *testing.T) {
+		r87cgenCheck(t, "7363 finalStep.content", r87cgenContentView(t, res.FinalStep.Content), `[{"text":"Hello, world!","type":"text"}]`)
+	})
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > should complete tool loop with isLoopFinished()
 // generate-text.test.ts 7693 'options.stopWhen' > 'should complete tool loop
 // with isLoopFinished()'.
 func TestR87cgenIsLoopFinished(t *testing.T) {
@@ -1487,6 +1584,7 @@ func TestR87cgenTextOutputKeepsAllText(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > programmatic tool calling > should stop an interrupted response with a deferred provider tool result
 // generate-text.test.ts 9743 'programmatic tool calling' > 'should stop an
 // interrupted response with a deferred provider tool result': one model
 // call, one step, finish reason interrupted.
@@ -1623,16 +1721,19 @@ func TestR87cgenTelemetryContextFiltering(t *testing.T) {
 		}
 		return r87cgenRaw(t, got).([]interface{})
 	}
-	t.Run("11463 included toolsContext", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should include configured toolsContext properties in telemetry
+	t.Run("should include configured toolsContext properties in telemetry", func(t *testing.T) {
 		got := run(t, GenerateTextOptions{Tools: []types.Tool{weather}, ToolsContext: toolsContext}, true,
 			TelemetrySettings{IncludeToolsContext: map[string]map[string]bool{"weather": {"region": true}}})
 		r87cgenCheck(t, "toolsContext", got, `[{"weather":{"region":"eu"}},{"weather":{"region":"eu"}},{"weather":{"region":"eu"}},{"weather":{"region":"eu"}}]`)
 	})
-	t.Run("11527 toolsContext excluded by default", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should exclude toolsContext properties from telemetry by default
+	t.Run("should exclude toolsContext properties from telemetry by default", func(t *testing.T) {
 		got := run(t, GenerateTextOptions{Tools: []types.Tool{weather}, ToolsContext: toolsContext}, true, TelemetrySettings{})
 		r87cgenCheck(t, "toolsContext", got, `[{},{},{},{}]`)
 	})
-	t.Run("11581 runtimeContext excluded by default", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should exclude runtimeContext from telemetry by default
+	t.Run("should exclude runtimeContext from telemetry by default", func(t *testing.T) {
 		got := run(t, GenerateTextOptions{RuntimeContext: map[string]interface{}{"userId": "user-123", "requestId": "request-123"}}, false, TelemetrySettings{})
 		r87cgenCheck(t, "runtimeContext", got, `[{},{},{},{}]`)
 	})
@@ -1641,6 +1742,7 @@ func TestR87cgenTelemetryContextFiltering(t *testing.T) {
 // generate-text.test.ts 11870 'tools with preliminary results' > 'single
 // tool with preliminary results' > 'should only include final tool result in
 // step content' (snapshot of result.steps).
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tools with preliminary results > single tool with preliminary results > should only include final tool result in step content
 func TestR87cgenPreliminaryFinalResultInStep(t *testing.T) {
 	res, err := GenerateText(context.Background(), GenerateTextOptions{
 		Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) {
@@ -1682,6 +1784,7 @@ const (
 	r87cgenHelloMessage  = `{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}`
 )
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should call the needsApproval function with the correct input and options
 // Rows: generate-text.test.ts 12433 / 12437 / 12491 / 12543.
 // generate-text.test.ts 'tool execution approval' > 'when a single tool has
 // a needsApproval function' (beforeEach: call-1 needs approval, call-2 does
@@ -1770,14 +1873,24 @@ func TestR87cgenApprovedToolCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(execs) != 1 || !reflect.DeepEqual(execs[0].input, map[string]interface{}{"value": "value"}) || execs[0].hasDeadline || execs[0].id != "call-1" || execs[0].messages == 0 {
-		t.Errorf("12657 executions = %+v", execs)
-	}
 	toolResult := `{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}`
-	r87cgenCheck(t, "12668 prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,`+r87cgenAssistantCall+`,`+toolResult+`]]`)
-	r87cgenCheck(t, "12719 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+toolResult+`,`+r87cgenHelloMessage+`]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should execute the tool
+	t.Run("should execute the tool", func(t *testing.T) {
+		if len(execs) != 1 || !reflect.DeepEqual(execs[0].input, map[string]interface{}{"value": "value"}) || execs[0].hasDeadline || execs[0].id != "call-1" || execs[0].messages == 0 {
+			t.Errorf("12657 executions = %+v", execs)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should call the model with a prompt that includes the tool result
+	t.Run("should call the model with a prompt that includes the tool result", func(t *testing.T) {
+		r87cgenCheck(t, "12668 prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,`+r87cgenAssistantCall+`,`+toolResult+`]]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the response messages
+	t.Run("should include the tool result in the response messages", func(t *testing.T) {
+		r87cgenCheck(t, "12719 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+toolResult+`,`+r87cgenHelloMessage+`]`)
+	})
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when experimental_toolApprovalSecret is configured > should work without a secret (backward compatible)
 // generate-text.test.ts 13160 'when experimental_toolApprovalSecret is
 // configured' > 'should work without a secret (backward compatible)': an
 // unsigned approval request is executed once when no secret is set.
@@ -1829,12 +1942,21 @@ func TestR87cgenDeniedToolCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if executions != 0 {
-		t.Errorf("13405 executions = %d", executions)
-	}
 	denied := `{"content":[{"output":{"type":"execution-denied"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}`
-	r87cgenCheck(t, "13409 prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,`+r87cgenAssistantCall+`,`+denied+`]]`)
-	r87cgenCheck(t, "13460 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+denied+`,`+r87cgenHelloMessage+`]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should not execute the tool
+	t.Run("should not execute the tool", func(t *testing.T) {
+		if executions != 0 {
+			t.Errorf("13405 executions = %d", executions)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should call the model with a prompt that includes the tool error
+	t.Run("should call the model with a prompt that includes the tool error", func(t *testing.T) {
+		r87cgenCheck(t, "13409 prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,`+r87cgenAssistantCall+`,`+denied+`]]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a call from a single tool that needs approval is denied > should include the tool error in the response messages
+	t.Run("should include the tool error in the response messages", func(t *testing.T) {
+		r87cgenCheck(t, "13460 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+denied+`,`+r87cgenHelloMessage+`]`)
+	})
 }
 
 // generate-text.test.ts 14141 'when two calls from a single tool that needs
@@ -1865,9 +1987,18 @@ func TestR87cgenTwoApprovedToolCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[`+
-		`{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"},`+
-		`{"output":{"type":"text","value":"result1"},"toolCallId":"call-2","toolName":"tool1","type":"tool-result"}],"role":"tool"},`+r87cgenHelloMessage+`]`)
+	toolResults := `{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"},` +
+		`{"output":{"type":"text","value":"result1"},"toolCallId":"call-2","toolName":"tool1","type":"tool-result"}],"role":"tool"}`
+		// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when two calls from a single tool that needs approval are approved > should call the model with a prompt that includes the tool results
+	t.Run("should call the model with a prompt that includes the tool results", func(t *testing.T) {
+		r87cgenCheck(t, "prompts", r87cgenPromptsView(t, prompts), `[[`+r87cgenUserTestInput+`,{"content":[`+
+			`{"input":{"value":"value1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},`+
+			`{"input":{"value":"value2"},"toolCallId":"call-2","toolName":"tool1","type":"tool-call"}],"role":"assistant"},`+toolResults+`]]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when two calls from a single tool that needs approval are approved > should include the tool results in the response messages
+	t.Run("should include the tool results in the response messages", func(t *testing.T) {
+		r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[`+toolResults+`,`+r87cgenHelloMessage+`]`)
+	})
 }
 
 var r87cgenMCPTool = types.Tool{Name: "mcp_tool", Type: types.ToolTypeProviderDefined, ProviderExecuted: true, ProviderID: "test.mcp_tool", Parameters: r87cgenSchema("query")}
@@ -1893,17 +2024,30 @@ func TestR87cgenMCPApprovalRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Steps) != 1 {
-		t.Errorf("14226 steps = %d", len(res.Steps))
-	}
-	if res.FinishReason != types.FinishReasonToolCalls {
-		t.Errorf("14230 finishReason = %s", res.FinishReason)
-	}
 	call := `{"input":{"query":"test"},"providerExecuted":true,"toolCallId":"mcp-call-1","toolName":"mcp_tool","type":"tool-call"}`
-	r87cgenCheck(t, "14234 content", r87cgenContentView(t, res.Content), `[`+call+`,{"approvalId":"mcp-approval-1","toolCall":`+call+`,"type":"tool-approval-request"}]`)
-	r87cgenCheck(t, "14267 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[`+call+`,{"approvalId":"mcp-approval-1","toolCallId":"mcp-call-1","type":"tool-approval-request"}],"role":"assistant"}]`)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should only execute 1 step when waiting for approval
+	t.Run("should only execute 1 step when waiting for approval", func(t *testing.T) {
+		if len(res.Steps) != 1 {
+			t.Errorf("14226 steps = %d", len(res.Steps))
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should have tool-calls finish reason
+	t.Run("should have tool-calls finish reason", func(t *testing.T) {
+		if res.FinishReason != types.FinishReasonToolCalls {
+			t.Errorf("14230 finishReason = %s", res.FinishReason)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should add tool approval request with providerExecuted tool call to content
+	t.Run("should add tool approval request with providerExecuted tool call to content", func(t *testing.T) {
+		r87cgenCheck(t, "14234 content", r87cgenContentView(t, res.Content), `[`+call+`,{"approvalId":"mcp-approval-1","toolCall":`+call+`,"type":"tool-approval-request"}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should include tool approval request in response messages
+	t.Run("should include tool approval request in response messages", func(t *testing.T) {
+		r87cgenCheck(t, "14267 responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[`+call+`,{"approvalId":"mcp-approval-1","toolCallId":"mcp-call-1","type":"tool-approval-request"}],"role":"assistant"}]`)
+	})
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should include provider-executed tool result in content
 // generate-text.test.ts 14441 'when a provider-executed tool approval is
 // approved' > 'should include provider-executed tool result in content'.
 func TestR87cgenMCPApprovedContent(t *testing.T) {
@@ -1951,8 +2095,14 @@ func TestR87cgenMCPDenied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r87cgenCheck(t, "14612 content", r87cgenContentView(t, res.Content), `[{"text":"I understand. The tool execution was not approved.","type":"text"}]`)
-	if res.FinishReason != types.FinishReasonStop {
-		t.Errorf("14623 finishReason = %s", res.FinishReason)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should include text response from model in content
+	t.Run("should include text response from model in content", func(t *testing.T) {
+		r87cgenCheck(t, "14612 content", r87cgenContentView(t, res.Content), `[{"text":"I understand. The tool execution was not approved.","type":"text"}]`)
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should have stop finish reason
+	t.Run("should have stop finish reason", func(t *testing.T) {
+		if res.FinishReason != types.FinishReasonStop {
+			t.Errorf("14623 finishReason = %s", res.FinishReason)
+		}
+	})
 }

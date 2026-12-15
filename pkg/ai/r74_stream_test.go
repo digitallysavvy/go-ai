@@ -107,6 +107,7 @@ func r74streamDropRawResults(t *testing.T, label string, v interface{}) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.steps > should add the reasoning from the model response to the step result
 func TestR74StreamStepReasoningContent(t *testing.T) {
 	r, _ := r73streamParts(t, StreamTextOptions{Model: r71streamModel(nil, r74streamReasoningSteps()), Prompt: "test-input", Internal: r72streamIDs()})
 	steps := r.Steps()
@@ -145,6 +146,7 @@ func TestR74StreamStepReasoningContent(t *testing.T) {
 // the step result (modelWithSources): sources stay in the step content in
 // stream order, the response message holds only the text, and a step with
 // a single output chunk has no timeBetweenOutputChunksMs.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.steps > should add the sources from the model response to the step result
 func TestR74StreamStepSourcesContent(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "id-0", ModelID: "mock-model-id"}},
@@ -170,9 +172,10 @@ func TestR74StreamStepSourcesContent(t *testing.T) {
 	}
 }
 
-// TS 2354: result.stream > should send tool call deltas (snapshot): the
-// tool-input-start (dynamic false), every delta as given, tool-input-end,
-// the parsed tool-call, and the finish-step/finish parts with tool-calls.
+// Snapshot case: the tool-input-start (dynamic false), every delta as given,
+// tool-input-end, the parsed tool-call, and the finish-step/finish parts with
+// tool-calls.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should send tool call deltas
 func TestR74StreamToolCallDeltas(t *testing.T) {
 	const id = "call_O17Uplv4lJvD6DVdIvFFeRMw"
 	deltas := []string{`{"`, "value", `":"`, "Spark", "le", " Day", `"}`}
@@ -186,7 +189,7 @@ func TestR74StreamToolCallDeltas(t *testing.T) {
 	step = append(step,
 		provider.StreamChunk{Type: provider.ChunkTypeToolInputEnd, ToolCall: &types.ToolCall{ID: id}},
 		provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: id, ToolName: "test-tool", RawArguments: `{"value":"Sparkle Day"}`}},
-		provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, Usage: r72streamTestUsage},
+		provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, Usage: r87cstreamTestUsage2()},
 	)
 	tool := types.Tool{Name: "test-tool", Parameters: r71streamValueSchema}
 	_, parts := r73streamParts(t, StreamTextOptions{Model: r71streamModel(nil, step), Prompt: "test-input", Tools: []types.Tool{tool}, ToolChoice: types.RequiredToolChoice()})
@@ -217,9 +220,15 @@ func TestR74StreamToolCallDeltas(t *testing.T) {
 			if p.FinishReason != types.FinishReasonToolCalls || p.RawFinishReason != "" || p.Response == nil || p.Response.ID != "id-0" || p.Response.ModelID != "mock-model-id" || p.ProviderMetadata != nil {
 				t.Errorf("finish-step = %+v", p)
 			}
+			if p.Usage == nil || !reflect.DeepEqual(p.Usage, r87cstreamTestUsage2()) {
+				t.Errorf("finish-step usage = %+v, want testUsage2 details", p.Usage)
+			}
 		case provider.ChunkTypeFinish:
 			if p.FinishReason != types.FinishReasonToolCalls || p.RawFinishReason != "" || p.Usage == nil || p.Usage.GetTotalTokens() != 13 {
 				t.Errorf("finish = %+v", p)
+			}
+			if !reflect.DeepEqual(p.Usage, r87cstreamTestUsage2()) || p.StoppedBy != "tool-without-execute" {
+				t.Errorf("finish totalUsage = %+v, stoppedBy = %q, want testUsage2 details and tool-without-execute", p.Usage, p.StoppedBy)
 			}
 		}
 	}
@@ -333,6 +342,7 @@ const (
 // send correct information: the content of every step with the transformed
 // tool result, the final step's text/reasoning/finish reason, the
 // transformed static tool results, and response messages of all steps.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > callbacks > onFinish should send correct information
 func TestR74StreamTransformedToolResultOnEnd(t *testing.T) {
 	_, end, _, _ := r74streamTransformedRun(t)
 	content := strings.TrimSuffix(r74streamTransformedStep0Content, "]") + `,{"type":"text","text":"Hello, world!"}]`
@@ -368,6 +378,7 @@ func TestR74StreamTransformedToolResultOnEnd(t *testing.T) {
 // TS 17183: ... with transformed tool results > callbacks > onStepFinish
 // should send correct information: step 0 carries the transformed tool
 // result in its content, tool results and response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > callbacks > onStepFinish should send correct information
 func TestR74StreamTransformedToolResultOnStepFinish(t *testing.T) {
 	r, _, events, results := r74streamTransformedRun(t)
 	if len(events) != 2 || len(results) != 2 {
@@ -468,6 +479,7 @@ func TestR74StreamTransformOnEndReceivesTransformedData(t *testing.T) {
 
 // TS 22007: options.transform > with base transformation >
 // options.onStepFinish should receive transformed data (snapshot).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > options.onStepFinish should receive transformed data
 func TestR74StreamTransformOnStepFinishReceivesTransformedData(t *testing.T) {
 	_, events, _ := r74streamUpperRun(t)
 	if len(events) != 1 {
@@ -490,6 +502,7 @@ func TestR74StreamTransformOnStepFinishReceivesTransformedData(t *testing.T) {
 // transform's own finish-step part (its response, null usage, performance
 // without the per-second and first-output figures), with the text produced
 // before the stop.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with transformation that aborts stream > options.onStepFinish should be called
 func TestR74StreamTransformStopOnStepFinish(t *testing.T) {
 	stopWord := func(ctx context.Context, c provider.StreamChunk) []provider.StreamChunk {
 		if c.Type != provider.ChunkTypeText || !strings.Contains(c.Text, "STOP") {
@@ -912,6 +925,7 @@ func TestR74StreamUIEmptyTextDeltaWithProviderMetadata(t *testing.T) {
 // calls in the UI message stream: the request (isAutomatic), response and
 // output-denied chunks, and readUIMessageStream's last message holds the
 // tool part in output-denied with the automatic denial.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > should settle automatically denied tool calls in the UI message stream
 func TestR74StreamUIAutomaticDenialSettlesToolPart(t *testing.T) {
 	var mu sync.Mutex
 	executed := 0
@@ -987,6 +1001,7 @@ func TestR74StreamUIAutomaticDenialSettlesToolPart(t *testing.T) {
 // TS "should surface the reason for streamed user approval requests": a
 // user-approval with a reason carries it on the content's approval request,
 // the UI tool-approval-request chunk and the response message's request.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > should surface the reason for streamed user approval requests
 func TestR74StreamUserApprovalReasonSurfaced(t *testing.T) {
 	reason := "requires operator review"
 	tool := types.Tool{Name: "tool1", Parameters: r71streamValueSchema}
@@ -1036,6 +1051,7 @@ func TestR74StreamUserApprovalReasonSurfaced(t *testing.T) {
 // ExperimentalRefineToolInput, TS: a schema transform) survives readUIMessages,
 // a JSON round trip, ValidateUIMessages and ConvertToModelMessages, and the
 // resumed run executes the tool once with the transformed input.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > should execute transformed approved input after a persisted UI message round trip
 func TestR74StreamTransformedApprovedInputPersistedRoundTrip(t *testing.T) {
 	var mu sync.Mutex
 	var executed []map[string]interface{}

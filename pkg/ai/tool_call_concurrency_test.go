@@ -334,7 +334,7 @@ func startGenerateToolConcurrencyCase(ctx context.Context, concurrency *int, rel
 	return events, done
 }
 
-// TS: ai/src/generate-text/generate-text.test.ts :: toolCallConcurrency > should execute tool calls concurrently by default
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: toolCallConcurrency > should execute tool calls concurrently by default
 func TestGenerateText_DefaultToolExecutionStartsInModelOrder(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -358,7 +358,7 @@ func TestGenerateText_DefaultToolExecutionStartsInModelOrder(t *testing.T) {
 	}
 }
 
-// TS: ai/src/generate-text/generate-text.test.ts :: toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1
 func TestGenerateText_QueuedToolWaitsForPreviousTool(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

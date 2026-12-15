@@ -797,7 +797,7 @@ func TestValidateUIMessages_TextCitationsAreValidatedStructurally(t *testing.T) 
 	}
 }
 
-// TS: ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > invalid messages and parts > should stop at the first invalid steering message part
+// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > invalid messages and parts > should stop at the first invalid steering message part
 func TestValidateUIMessages_FirstInvalidSteeringPartPath(t *testing.T) {
 	const messages = `[{"id":"1","role":"assistant","parts":[
 		{"type":"steering-message","id":"steer-1","parts":[{"type":"text","text":"valid"},{},{}]}
@@ -810,11 +810,11 @@ func TestValidateUIMessages_FirstInvalidSteeringPartPath(t *testing.T) {
 
 func TestValidateUIMessages_MalformedContainerPaths(t *testing.T) {
 	for _, tc := range []struct{ name, messages, want string }{
-		{"messages not an array", `{}`, "Invalid input: expected array"},
-		{"message not an object", `[false]`, "[0]: Invalid input: expected object"},
-		{"message parts not an array", `[{"id":"1","role":"assistant","parts":{}}]`, "[0].parts: Invalid input: expected array"},
-		{"steering parts not an array", `[{"id":"1","role":"assistant","parts":[{"type":"steering-message","id":"s","parts":{}}]}]`, "[0].parts[0]: Invalid input: expected array for parts"},
-		{"steering element not an object", `[{"id":"1","role":"assistant","parts":[{"type":"steering-message","id":"s","parts":[false]}]}]`, "[0].parts[0]: Invalid input: expected object for parts[0]"},
+		{"messages not an array", `{}`, "Invalid input: expected array, received object"},
+		{"message not an object", `[false]`, "[0]: Invalid input: expected object, received boolean"},
+		{"message parts not an array", `[{"id":"1","role":"assistant","parts":{}}]`, "[0].parts: Invalid input: expected array, received object"},
+		{"steering parts not an array", `[{"id":"1","role":"assistant","parts":[{"type":"steering-message","id":"s","parts":{}}]}]`, "[0].parts[0].parts: Invalid input: expected array, received object"},
+		{"steering element not an object", `[{"id":"1","role":"assistant","parts":[{"type":"steering-message","id":"s","parts":[false]}]}]`, "[0].parts[0].parts[0]: Invalid input: expected object, received boolean"},
 		{"tool metadata boolean", `[{"id":"1","role":"assistant","parts":[{"type":"dynamic-tool","toolName":"foo","toolCallId":"1","state":"input-available","input":{},"toolMetadata":false}]}]`, "[0].parts[0].toolMetadata: Invalid input: expected record, received boolean"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

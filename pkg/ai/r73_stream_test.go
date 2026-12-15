@@ -535,6 +535,7 @@ func TestR73StreamFallbackResponseMetadata(t *testing.T) {
 }
 
 // TS 1408: result.stream > should send files with providerMetadata.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should send files with providerMetadata
 func TestR73StreamFilesWithProviderMetadata(t *testing.T) {
 	step := []provider.StreamChunk{
 		{Type: provider.ChunkTypeFile, GeneratedFileContent: &types.GeneratedFileContent{MediaType: "text/plain", Data: []byte("Hello World"), ProviderMetadata: json.RawMessage(`{"testProvider":{"signature":"sig-1"}}`)}},
@@ -594,21 +595,28 @@ func TestR73StreamWarningsFromAllSteps(t *testing.T) {
 		OnEndEvent: func(_ context.Context, e OnFinishEvent) { end = e },
 	})
 	all := []types.Warning{r73streamWarning0, r73streamWarning1}
-	if got := r.Warnings(); !reflect.DeepEqual(got, all) {
-		t.Errorf("Warnings() = %+v", got)
-	}
-	if got := r.FinalStep().Warnings; !reflect.DeepEqual(got, []types.Warning{r73streamWarning1}) {
-		t.Errorf("FinalStep().Warnings = %+v", got)
-	}
-	if !reflect.DeepEqual(end.Warnings, all) {
-		t.Errorf("onEnd warnings = %+v", end.Warnings)
-	}
-	if len(end.Steps) != 2 || !reflect.DeepEqual(end.Steps[1].Warnings, []types.Warning{r73streamWarning1}) {
-		t.Errorf("onEnd steps = %d, last warnings %+v", len(end.Steps), end.Steps)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should resolve with warnings from all steps
+	t.Run("should resolve with warnings from all steps", func(t *testing.T) {
+		if got := r.Warnings(); !reflect.DeepEqual(got, all) {
+			t.Errorf("Warnings() = %+v", got)
+		}
+		if got := r.FinalStep().Warnings; !reflect.DeepEqual(got, []types.Warning{r73streamWarning1}) {
+			t.Errorf("FinalStep().Warnings = %+v", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should send warnings from all steps to onFinish
+	t.Run("should send warnings from all steps to onFinish", func(t *testing.T) {
+		if !reflect.DeepEqual(end.Warnings, all) {
+			t.Errorf("onEnd warnings = %+v", end.Warnings)
+		}
+		if len(end.Steps) != 2 || !reflect.DeepEqual(end.Steps[1].Warnings, []types.Warning{r73streamWarning1}) {
+			t.Errorf("onEnd steps = %d, last warnings %+v", len(end.Steps), end.Steps)
+		}
+	})
 }
 
 // TS 7917: result.providerMetadata resolves with the finish part's metadata.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.providerMetadata > should resolve with provider metadata
 func TestR73StreamProviderMetadataAccessor(t *testing.T) {
 	step := []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"},
@@ -702,7 +710,7 @@ func TestR73StreamFilesFromAllStepsToOnFinish(t *testing.T) {
 
 // TS 9571: toolCallConcurrency > should reject invalid concurrency
 // synchronously.
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > toolCallConcurrency > should reject invalid concurrency synchronously
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > toolCallConcurrency > should reject invalid concurrency synchronously
 func TestR73StreamInvalidToolCallConcurrency(t *testing.T) {
 	zero := 0
 	_, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input", ToolCallConcurrency: &zero})
@@ -758,6 +766,7 @@ func TestR73StreamMultiStepPartIDs(t *testing.T) {
 		return "result1", nil
 	}}
 	call := provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": "test"}, RawArguments: `{ "value": "test" }`}}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > multi-step part IDs > should keep provider part IDs as-is when they are unique across steps
 	t.Run("unique ids kept", func(t *testing.T) {
 		model := r71streamModel(nil,
 			[]provider.StreamChunk{
@@ -936,7 +945,7 @@ func TestR73StreamJSONOutputNullAndEmptyString(t *testing.T) {
 // TS 26308 (abort signal > abort during tool execution): the full stream ends
 // with start, start-step, the tool call and the abort part (no tool result,
 // no finish-step), onError is not called and onAbort has no steps.
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should end full stream with abort part
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should end full stream with abort part
 func TestR73StreamAbortDuringToolExecutionFullStream(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -1103,6 +1112,7 @@ func r73streamToolMessageOutput(t *testing.T, msgs []types.Message) *types.ToolR
 // TS 31285: tool execution approval > when a single tool has a user-defined
 // approval function > should call the approval function with the correct
 // input and options (Go RuntimeContext stays nil, known difference).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should call the approval function with the correct input and options
 func TestR73StreamApprovalFunctionInputAndOptions(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeStreamStart},
@@ -1233,6 +1243,7 @@ func TestR73StreamApprovedResume(t *testing.T) {
 
 // TS 32527: tool execution approval > should emit denied output without
 // duplicating an existing execution-denied result.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > should emit denied output without duplicating an existing execution-denied result
 func TestR73StreamDeniedWithExistingExecutionDeniedResult(t *testing.T) {
 	executed := false
 	tool := r71streamTool1(true, nil, nil)
@@ -1323,43 +1334,58 @@ func TestR73StreamProviderExecutedApprovalResume(t *testing.T) {
 		}
 		var prompts [][]types.Message
 		r := r71streamRun(t, StreamTextOptions{Model: r73streamPromptModel(&prompts, step), Messages: history(true, ""), Tools: []types.Tool{mcp}, Internal: r72streamIDs()})
-		if len(prompts) != 1 {
-			t.Fatalf("model calls = %d", len(prompts))
-		}
-		checkPrompt(t, prompts[0], true, "")
-		content := r.Content()
-		if len(content) != 3 {
-			t.Fatalf("content = %#v", content)
-		}
-		if c, ok := content[0].(types.ToolCallContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted || !reflect.DeepEqual(c.Arguments, map[string]interface{}{"query": "test"}) {
-			t.Errorf("content[0] = %#v", content[0])
-		}
-		if c, ok := content[1].(types.ToolResultContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted || c.Output == nil ||
-			!reflect.DeepEqual(c.Output.Value, map[string]interface{}{"shortened_url": "https://short.url/abc"}) || !reflect.DeepEqual(c.Input, map[string]interface{}{"query": "test"}) {
-			t.Errorf("content[1] = %#v", content[1])
-		}
-		if c, ok := content[2].(types.TextContent); !ok || c.Text != "Here is your shortened URL: https://short.url/abc" {
-			t.Errorf("content[2] = %#v", content[2])
-		}
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should send tool-approval-response to the model exactly once
+		t.Run("should send tool-approval-response to the model exactly once", func(t *testing.T) {
+			if len(prompts) != 1 {
+				t.Fatalf("model calls = %d", len(prompts))
+			}
+			checkPrompt(t, prompts[0], true, "")
+		})
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should include provider-executed tool result in content
+		t.Run("should include provider-executed tool result in content", func(t *testing.T) {
+			content := r.Content()
+			if len(content) != 3 {
+				t.Fatalf("content = %#v", content)
+			}
+			if c, ok := content[0].(types.ToolCallContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted || !reflect.DeepEqual(c.Arguments, map[string]interface{}{"query": "test"}) {
+				t.Errorf("content[0] = %#v", content[0])
+			}
+			if c, ok := content[1].(types.ToolResultContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted || c.Output == nil ||
+				!reflect.DeepEqual(c.Output.Value, map[string]interface{}{"shortened_url": "https://short.url/abc"}) || !reflect.DeepEqual(c.Input, map[string]interface{}{"query": "test"}) {
+				t.Errorf("content[1] = %#v", content[1])
+			}
+			if c, ok := content[2].(types.TextContent); !ok || c.Text != "Here is your shortened URL: https://short.url/abc" {
+				t.Errorf("content[2] = %#v", content[2])
+			}
+		})
 	})
 	t.Run("denied", func(t *testing.T) {
 		step := r73streamTextStep("I understand. The tool execution was not approved.")
 		var prompts [][]types.Message
 		r := r71streamRun(t, StreamTextOptions{Model: r73streamPromptModel(&prompts, step), Messages: history(false, "User denied the request"), Tools: []types.Tool{mcp}, Internal: r72streamIDs()})
-		if len(prompts) != 1 {
-			t.Fatalf("model calls = %d", len(prompts))
-		}
-		checkPrompt(t, prompts[0], false, "User denied the request")
-		content := r.Content()
-		if len(content) != 1 {
-			t.Fatalf("content = %#v", content)
-		}
-		if c, ok := content[0].(types.TextContent); !ok || c.Text != "I understand. The tool execution was not approved." {
-			t.Errorf("content[0] = %#v", content[0])
-		}
-		if r.FinishReason() != types.FinishReasonStop {
-			t.Errorf("finishReason = %q", r.FinishReason())
-		}
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should send denied tool-approval-response to the model exactly once
+		t.Run("should send denied tool-approval-response to the model exactly once", func(t *testing.T) {
+			if len(prompts) != 1 {
+				t.Fatalf("model calls = %d", len(prompts))
+			}
+			checkPrompt(t, prompts[0], false, "User denied the request")
+		})
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should include text response from model in content
+		t.Run("should include text response from model in content", func(t *testing.T) {
+			content := r.Content()
+			if len(content) != 1 {
+				t.Fatalf("content = %#v", content)
+			}
+			if c, ok := content[0].(types.TextContent); !ok || c.Text != "I understand. The tool execution was not approved." {
+				t.Errorf("content[0] = %#v", content[0])
+			}
+		})
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should have stop finish reason
+		t.Run("should have stop finish reason", func(t *testing.T) {
+			if r.FinishReason() != types.FinishReasonStop {
+				t.Errorf("finishReason = %q", r.FinishReason())
+			}
+		})
 	})
 }
 
@@ -1452,6 +1478,8 @@ func TestR73StreamRuntimeAndToolsContextInCallbacksAndTelemetry(t *testing.T) {
 		wantRuntime interface{}
 		wantTools   interface{}
 	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should pass full runtimeContext to callbacks
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should include configured toolsContext properties in telemetry
 		{"included keys", TelemetrySettings{IncludeRuntimeContext: map[string]bool{"requestId": true}, IncludeToolsContext: map[string]map[string]bool{"weather": {"region": true}}},
 			map[string]interface{}{"requestId": "request-123"}, map[string]interface{}{"weather": map[string]interface{}{"region": "eu"}}},
 		{"excluded by default", TelemetrySettings{}, map[string]interface{}{}, map[string]interface{}{}},
@@ -1496,6 +1524,7 @@ func TestR73StreamRuntimeAndToolsContextInCallbacksAndTelemetry(t *testing.T) {
 // TS 10597 / 10803: onStepStart exposes providerOptions and runtimeContext,
 // and the toolsContext a prepareStep returns reaches later prepareStep calls,
 // both step-start events and the tool execution.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should pass updated toolsContext from prepareStep
 func TestR73StreamStepStartContextsAndPrepareStepToolsContext(t *testing.T) {
 	label := func(v string) map[string]interface{} {
 		return map[string]interface{}{"tool1": map[string]interface{}{"label": v}}

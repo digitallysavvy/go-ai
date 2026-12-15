@@ -272,6 +272,7 @@ func (s *simulatedStream) buildChunks() {
 	chunks = append(chunks, &provider.StreamChunk{
 		Type:             provider.ChunkTypeFinish,
 		FinishReason:     s.result.FinishReason,
+		RawFinishReason:  s.result.RawFinishReason,
 		Usage:            &s.result.Usage,
 		ProviderMetadata: providerMetadataRawJSON(s.result.ProviderMetadata),
 	})

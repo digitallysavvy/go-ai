@@ -16,17 +16,49 @@ func ParsePartialJSON(text string) jsonparser.ParseResult {
 
 // SimulateReadableStream creates a simple text stream from in-memory chunks.
 // perChunkDelay is waited between chunks (TS chunkDelayInMs); the first chunk
-// is emitted without delay, as TS initialDelayInMs defaults to 0.
+// is emitted without delay, as TS initialDelayInMs defaults to 0. See
+// SimulateReadableStreamWithOptions for the initial delay and for skipping
+// delays.
 func SimulateReadableStream(chunks []provider.StreamChunk, perChunkDelay time.Duration) provider.TextStream {
-	copied := make([]provider.StreamChunk, len(chunks))
-	copy(copied, chunks)
-	return &simulatedReadableStream{chunks: copied, perChunkDelay: perChunkDelay, done: make(chan struct{})}
+	return SimulateReadableStreamWithOptions(SimulateReadableStreamOptions{Chunks: chunks, ChunkDelay: perChunkDelay})
+}
+
+// SimulateReadableStreamOptions configures SimulateReadableStreamWithOptions.
+// Mirrors TS simulateReadableStream's options.
+type SimulateReadableStreamOptions struct {
+	// Chunks are emitted in order.
+	Chunks []provider.StreamChunk
+	// InitialDelay is waited before the first chunk (TS initialDelayInMs,
+	// default 0).
+	InitialDelay time.Duration
+	// ChunkDelay is waited before every chunk after the first (TS
+	// chunkDelayInMs, default 0).
+	ChunkDelay time.Duration
+	// SkipInitialDelay emits the first chunk without any wait (TS
+	// initialDelayInMs: null); InitialDelay is ignored.
+	SkipInitialDelay bool
+	// SkipChunkDelay emits the chunks after the first without any wait (TS
+	// chunkDelayInMs: null); ChunkDelay is ignored.
+	SkipChunkDelay bool
+
+	// internalDelay replaces the wait (TS _internal.delay). It is called
+	// before each chunk with the delay, or nil when the delay is skipped.
+	internalDelay func(d *time.Duration)
+}
+
+// SimulateReadableStreamWithOptions creates a text stream that emits the
+// chunks with an optional initial delay and delay between chunks. Mirrors TS
+// simulateReadableStream.
+func SimulateReadableStreamWithOptions(opts SimulateReadableStreamOptions) provider.TextStream {
+	copied := make([]provider.StreamChunk, len(opts.Chunks))
+	copy(copied, opts.Chunks)
+	return &simulatedReadableStream{chunks: copied, opts: opts, done: make(chan struct{})}
 }
 
 type simulatedReadableStream struct {
-	chunks        []provider.StreamChunk
-	idx           int
-	perChunkDelay time.Duration
+	chunks []provider.StreamChunk
+	idx    int
+	opts   SimulateReadableStreamOptions
 
 	// done is closed by Close, which may run on another goroutine while Next
 	// waits out a chunk delay; idx is only touched by the goroutine in Next.
@@ -43,12 +75,29 @@ func (s *simulatedReadableStream) closed() bool {
 	}
 }
 
+// delayBeforeNext is the delay before the next chunk, nil when it is skipped.
+func (s *simulatedReadableStream) delayBeforeNext() *time.Duration {
+	if s.idx == 0 {
+		if s.opts.SkipInitialDelay {
+			return nil
+		}
+		return &s.opts.InitialDelay
+	}
+	if s.opts.SkipChunkDelay {
+		return nil
+	}
+	return &s.opts.ChunkDelay
+}
+
 func (s *simulatedReadableStream) Next() (*provider.StreamChunk, error) {
 	if s.closed() || s.idx >= len(s.chunks) {
 		return nil, io.EOF
 	}
-	if s.idx > 0 && s.perChunkDelay > 0 {
-		timer := time.NewTimer(s.perChunkDelay)
+	delay := s.delayBeforeNext()
+	if s.opts.internalDelay != nil {
+		s.opts.internalDelay(delay)
+	} else if delay != nil && *delay > 0 {
+		timer := time.NewTimer(*delay)
 		select {
 		case <-timer.C:
 		case <-s.done:

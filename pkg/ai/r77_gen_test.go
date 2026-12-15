@@ -85,9 +85,13 @@ func TestR77Gen_ValidateApprovedToolApprovalsTransformingSchema(t *testing.T) {
 		approval    CollectedToolApproval
 		wantInvalid string
 	}{
+		// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should keep approvals whose schema input transforms to the approved input
 		{name: "transforms to the approved input", tool: r77genCountTool(nil), approval: r77genApproval(map[string]interface{}{"count": 3}, map[string]interface{}{"count": "3"})},
+		// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should reject approvals when missing schema input would change the approved input
 		{name: "missing schema input changes the approved input", tool: reshape, approval: r77genApproval(map[string]interface{}{"raw": "999"}, nil), wantInvalid: "does not match the validated schema output"},
+		// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should keep approvals whose schema input reshapes to the approved input
 		{name: "reshapes to the approved input", tool: reshape, approval: r77genApproval(map[string]interface{}{"count": 3}, map[string]interface{}{"raw": "3"})},
+		// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > should reject approvals whose transformed schema output was changed
 		{name: "transformed schema output was changed", tool: r77genCountTool(nil), approval: r77genApproval(map[string]interface{}{"count": 4}, map[string]interface{}{"count": "3"}), wantInvalid: "does not match the validated schema output"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -407,6 +411,7 @@ func TestR77Gen_TransformedApprovedInputPersistedRoundTrip(t *testing.T) {
 // policy then sees the approved input; without inputSchemaInput the signed
 // input would be transformed again, so the approval is invalid and the
 // policy is not called.
+// TS: packages/ai/src/generate-text/validate-tool-approvals.test.ts :: validateApprovedToolApprovals > signature verification (experimental_toolApprovalSecret) > should preserve signed transformed input or reject it when schema input is missing (schema input: %s)
 func TestR77Gen_SignedTransformedApprovalInput(t *testing.T) {
 	secret := []byte("test-secret-for-signature")
 	plusOne := types.Tool{

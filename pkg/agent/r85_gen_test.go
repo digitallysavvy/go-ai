@@ -12,6 +12,7 @@ import (
 // Port of tool-loop-agent-steering.test.ts 'should deliver queued messages
 // one task at a time in generate()' (TS cf2796985a): with the default stop
 // condition, each queued message starts the next task.
+// TS: packages/ai/src/agent/tool-loop-agent-steering.test.ts :: ToolLoopAgent experimental_steering > should deliver queued messages one task at a time in generate()
 func TestR85genAgentQueueOneTaskAtATime(t *testing.T) {
 	steering := ai.NewSteering()
 	first := steering.Queue("Then tell me about Tokyo.")

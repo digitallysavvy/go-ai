@@ -9,6 +9,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -469,10 +470,10 @@ func (c *xNetWebSocketConn) Send(ctx context.Context, message []byte) error {
 func (c *xNetWebSocketConn) Receive(ctx context.Context) ([]byte, error) {
 	frame, err := c.receiveFrame(ctx)
 	if err != nil {
-		if errors.Is(err, io.EOF) || wsutil.IsCleanClose(err) {
+		if errwalk.Is(err, io.EOF) || wsutil.IsCleanClose(err) {
 			return nil, io.EOF
 		}
-		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		if ctx.Err() != nil && errwalk.Is(err, ctx.Err()) {
 			return nil, err
 		}
 		return nil, fmt.Errorf("realtime websocket receive failed: %w", err)
@@ -603,10 +604,10 @@ type realtimeFrame struct {
 func (c *xNetWebSocketConn) ReceiveFrame(ctx context.Context) ([]byte, bool, error) {
 	frame, err := c.receiveFrame(ctx)
 	if err != nil {
-		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		if ctx.Err() != nil && errwalk.Is(err, ctx.Err()) {
 			return nil, false, err
 		}
-		if errors.Is(err, io.EOF) {
+		if errwalk.Is(err, io.EOF) {
 			return nil, false, io.EOF
 		}
 		return nil, false, fmt.Errorf("realtime websocket receive failed: %w", err)

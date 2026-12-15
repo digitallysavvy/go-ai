@@ -121,6 +121,9 @@ type fakeHarnessOptions struct {
 	doSuspendTurn func(context.Context) (*harness.ContinueTurnState, error)
 	// detachError, when set, makes DoDetach fail instead of succeeding.
 	detachError error
+	// builtinTools, when set, are the harness's runtime-executed tools (a
+	// provider-executed tool call must name one to be available).
+	builtinTools map[string]harness.BuiltinTool
 }
 
 type fakeSession struct {
@@ -219,6 +222,9 @@ type fakeHarnessAdapter struct {
 func (h *fakeHarnessAdapter) SpecificationVersion() string { return harness.SpecificationVersion }
 func (h *fakeHarnessAdapter) HarnessID() string            { return "fake" }
 func (h *fakeHarnessAdapter) BuiltinTools() map[string]harness.BuiltinTool {
+	if h.session != nil && h.session.opts.builtinTools != nil {
+		return h.session.opts.builtinTools
+	}
 	return map[string]harness.BuiltinTool{}
 }
 func (h *fakeHarnessAdapter) DoStart(context.Context, harness.StartOptions) (harness.Session, error) {
@@ -462,6 +468,7 @@ func TestRunHarnessAgentTimeSlice_ToolApprovalPause(t *testing.T) {
 // harness_test's own reconstruction, though the raw chunk log below only
 // carries the delta/end pair — the -start replay is a UI-message-stream
 // reconstruction concern on the reader side, not this writer's).
+// TS: packages/workflow-harness/src/run-harness-agent-slice.test.ts :: runHarnessAgentTimeSlice > continued slice reopens active parts and preserves aggregate token usage
 func TestRunHarnessAgentTimeSlice_SuspendsAtBudgetAndContinues(t *testing.T) {
 	suspendReached := make(chan struct{})
 	blockUntil := make(chan struct{})
@@ -621,6 +628,7 @@ type scoreOutput struct {
 // "persists parsed and schema-validated HarnessAgent output"
 // (run-harness-agent-output.test.ts): d70a334, the item explicitly deferred
 // to WG13.
+// TS: packages/workflow-harness/src/run-harness-agent-output.test.ts :: runHarnessAgentStep output > persists parsed and schema-validated HarnessAgent output
 func TestRunHarnessAgentTimeSlice_PersistsValidatedOutput(t *testing.T) {
 	a := newFakeHarnessAgent(t, fakeHarnessOptions{
 		script: func() []harness.StreamPart {
@@ -715,6 +723,7 @@ func TestRunHarnessAgentTimeSlice_OutputValidationFailurePreservesResumeState(t 
 // TestRunHarnessAgentTimeSlice_NoOutputCapabilitySkipsOutput ports TS
 // "finishes a text-only HarnessAgent turn without reading output": an agent
 // with no configured Output never populates FinalResult.Output.
+// TS: packages/workflow-harness/src/run-harness-agent-output.test.ts :: runHarnessAgentStep output > finishes a text-only HarnessAgent turn without reading output
 func TestRunHarnessAgentTimeSlice_NoOutputCapabilitySkipsOutput(t *testing.T) {
 	a := newFakeHarnessAgent(t, fakeHarnessOptions{
 		script: func() []harness.StreamPart {
@@ -750,6 +759,7 @@ func TestRunHarnessAgentTimeSlice_NoOutputCapabilitySkipsOutput(t *testing.T) {
 // must still fail cleanly through the ordinary detach path: status=failed,
 // the rejection's own message as Error, ResumeFrom populated from Detach,
 // and DoDestroy never called (destroyOnFinish defaults to false).
+// TS: packages/workflow-harness/src/run-harness-agent-slice.test.ts :: runHarnessAgentTimeSlice > stream startup failures detach the session and return fresh resume state
 func TestRunHarnessAgentTimeSlice_StreamStartupFailureDetachesSession(t *testing.T) {
 	fake := &fakeSession{}
 	real, err := harness.NewAgent(harness.AgentSettings{
@@ -795,8 +805,8 @@ func TestRunHarnessAgentTimeSlice_StreamStartupFailureDetachesSession(t *testing
 	if next.Error != "configuration unavailable" {
 		t.Fatalf("Error = %q, want %q", next.Error, "configuration unavailable")
 	}
-	if next.ResumeFrom == nil {
-		t.Fatal("ResumeFrom should be populated from Detach, not left stale/empty")
+	if next.ResumeFrom == nil || next.ResumeFrom == staleResumeFrom {
+		t.Fatal("ResumeFrom should be the fresh state from Detach, not the stale one")
 	}
 	if detach, destroy := fake.counts(); detach != 1 || destroy != 0 {
 		t.Fatalf("detachCalls=%d destroyCalls=%d, want 1, 0", detach, destroy)
@@ -1159,6 +1169,7 @@ func TestRunHarnessAgentTimeSlice_MidTurnContinuationWithoutNewPrompt(t *testing
 // records the call and returns a canned result. The stub's Stream still
 // delegates to a real *harness.Agent.Stream over a fresh session so the run
 // completes through genuine session/turn bookkeeping (detach, finish, etc.).
+// TS: packages/workflow-harness/src/run-harness-agent-slice.test.ts :: runHarnessAgentTimeSlice > approval response messages resume through stream messages
 func TestRunHarnessAgentTimeSlice_ApprovalResponseMessagesResume(t *testing.T) {
 	fake := &fakeSession{opts: fakeHarnessOptions{
 		script: func() []harness.StreamPart {

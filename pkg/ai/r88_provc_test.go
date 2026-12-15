@@ -258,7 +258,7 @@ func TestR88provcTranscribeNativeURL(t *testing.T) {
 		model := &r88provcURLTranscriber{fromURL: func(int) (*types.TranscriptionResult, error) { return nil, nil }}
 		zero := 0
 		_, err := Transcribe(context.Background(), TranscribeOptions{Model: model, AudioURL: "http://127.0.0.1/audio", MaxRetries: &zero})
-		if err == nil || !strings.Contains(err.Error(), "loopback") || len(model.fileOpts) != 0 {
+		if err == nil || !strings.Contains(err.Error(), "URL with IP address 127.0.0.1 is not allowed") || len(model.fileOpts) != 0 {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -309,7 +309,7 @@ var _ = fileutil.IsFullMediaType
 
 // TS generate-video.test.ts (2e44144812): uploaded video outcomes.
 func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
-	// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > returns upload confirmations without downloading or synthesizing files
+	// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > returns upload confirmations without downloading or synthesizing files
 	t.Run("upload confirmations are counted, not downloaded", func(t *testing.T) {
 		downloads := 0
 		model := &mockVideoModel{generateFn: func(context.Context, *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
@@ -343,7 +343,7 @@ func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
 		}
 	})
 
-	// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > counts uploads alongside downloadable videos across calls
+	// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > counts uploads alongside downloadable videos across calls
 	t.Run("uploads alongside downloadable videos across calls", func(t *testing.T) {
 		one := 1
 		call := 0
@@ -392,7 +392,7 @@ func TestR88provcGenerateVideoUploadedOutcome(t *testing.T) {
 		}
 	})
 
-	// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > accepts uploaded outcomes through the asynchronous start/status flow
+	// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > accepts uploaded outcomes through the asynchronous start/status flow
 	t.Run("uploaded outcomes through the start/status flow", func(t *testing.T) {
 		zero := 0
 		downloads := 0

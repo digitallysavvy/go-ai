@@ -322,7 +322,9 @@ func TestR78StreamToUIMessageStreamResponseErrorText(t *testing.T) {
 		opts    []UIMessageStreamResultOptions
 		errText string
 	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should mask error messages by default
 		{"mask by default", nil, "An error occurred."},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should support custom error messages
 		{"custom", []UIMessageStreamResultOptions{{OnError: func(err error) string { return "custom error message: " + err.Error() }}}, "custom error message: error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -369,40 +371,49 @@ func TestR78StreamProviderExecutedApprovalRequest(t *testing.T) {
 		}
 		return StreamTextOptions{Model: r71streamModel(nil, step), Prompt: "test-input", Internal: r71streamInternal, Tools: []types.Tool{mcp}}
 	}
-	r72streamAssertUI(t, opts(), `[
-		{"type":"start"},
-		{"type":"start-step"},
-		{"input":{"query":"test"},"providerExecuted":true,"toolCallId":"mcp-call-1","toolName":"mcp_tool","type":"tool-input-available"},
-		{"approvalId":"mcp-approval-1","toolCallId":"mcp-call-1","type":"tool-approval-request"},
-		{"type":"finish-step"},
-		{"finishReason":"tool-calls","type":"finish"}]`)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should add provider-executed tool approval request to UI message stream
+	t.Run("should add provider-executed tool approval request to UI message stream", func(t *testing.T) {
+		r72streamAssertUI(t, opts(), `[
+			{"type":"start"},
+			{"type":"start-step"},
+			{"input":{"query":"test"},"providerExecuted":true,"toolCallId":"mcp-call-1","toolName":"mcp_tool","type":"tool-input-available"},
+			{"approvalId":"mcp-approval-1","toolCallId":"mcp-call-1","type":"tool-approval-request"},
+			{"type":"finish-step"},
+			{"finishReason":"tool-calls","type":"finish"}]`)
 
-	r := r71streamRun(t, opts())
-	content := r.Steps()[0].Content
-	if len(content) != 2 {
-		t.Fatalf("content = %#v", content)
-	}
-	call, ok := content[0].(types.ToolCallContent)
-	if !ok || call.ToolCallID != "mcp-call-1" || call.ToolName != "mcp_tool" || !call.ProviderExecuted || !reflect.DeepEqual(call.Arguments, map[string]interface{}{"query": "test"}) {
-		t.Fatalf("content[0] = %#v", content[0])
-	}
-	req, ok := content[1].(types.ToolApprovalRequestContent)
-	if !ok || req.ApprovalID != "mcp-approval-1" || req.ToolCallID != "mcp-call-1" {
-		t.Fatalf("content[1] = %#v", content[1])
-	}
-	msgs := r.ResponseMessages()
-	if len(msgs) != 1 || msgs[0].Role != types.RoleAssistant || len(msgs[0].Content) != 2 {
-		t.Fatalf("response messages = %#v", msgs)
-	}
-	if c, ok := msgs[0].Content[0].(types.ToolCallContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted {
-		t.Fatalf("response content[0] = %#v", msgs[0].Content[0])
-	}
-	if c, ok := msgs[0].Content[1].(types.ToolApprovalRequestContent); !ok || c.ApprovalID != "mcp-approval-1" || c.ToolCallID != "mcp-call-1" || c.IsAutomatic {
-		t.Fatalf("response content[1] = %#v", msgs[0].Content[1])
-	}
-	if r.FinishReason() != types.FinishReasonToolCalls {
-		t.Fatalf("finish reason = %q", r.FinishReason())
-	}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should have tool-calls finish reason
+	t.Run("should have tool-calls finish reason", func(t *testing.T) {
+		r := r71streamRun(t, opts())
+		if r.FinishReason() != types.FinishReasonToolCalls {
+			t.Fatalf("finish reason = %q", r.FinishReason())
+		}
+	})
+	t.Run("content and response messages carry the call and the request (cited in ts_port_core3_approval_test.go)", func(t *testing.T) {
+		r := r71streamRun(t, opts())
+		content := r.Steps()[0].Content
+		if len(content) != 2 {
+			t.Fatalf("content = %#v", content)
+		}
+		call, ok := content[0].(types.ToolCallContent)
+		if !ok || call.ToolCallID != "mcp-call-1" || call.ToolName != "mcp_tool" || !call.ProviderExecuted || !reflect.DeepEqual(call.Arguments, map[string]interface{}{"query": "test"}) {
+			t.Fatalf("content[0] = %#v", content[0])
+		}
+		req, ok := content[1].(types.ToolApprovalRequestContent)
+		if !ok || req.ApprovalID != "mcp-approval-1" || req.ToolCallID != "mcp-call-1" {
+			t.Fatalf("content[1] = %#v", content[1])
+		}
+		msgs := r.ResponseMessages()
+		if len(msgs) != 1 || msgs[0].Role != types.RoleAssistant || len(msgs[0].Content) != 2 {
+			t.Fatalf("response messages = %#v", msgs)
+		}
+		if c, ok := msgs[0].Content[0].(types.ToolCallContent); !ok || c.ToolCallID != "mcp-call-1" || !c.ProviderExecuted {
+			t.Fatalf("response content[0] = %#v", msgs[0].Content[0])
+		}
+		if c, ok := msgs[0].Content[1].(types.ToolApprovalRequestContent); !ok || c.ApprovalID != "mcp-approval-1" || c.ToolCallID != "mcp-call-1" || c.IsAutomatic {
+			t.Fatalf("response content[1] = %#v", msgs[0].Content[1])
+		}
+	})
 }
 
 // handle-ui-message-stream-finish.test.ts 176: a UI message processing

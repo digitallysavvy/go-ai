@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -18,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 )
@@ -95,13 +95,13 @@ func collectActionableErrors(value interface{}, sch map[string]interface{}, hint
 // sent (an encode error), nests past the depth limit, or holds a cycle.
 func ajvViewIssue(err error, path string) string {
 	var ee *ajvEncodeError
-	if errors.As(err, &ee) {
+	if errwalk.AsTarget(err, &ee) {
 		return ee.issue(path)
 	}
-	if errors.Is(err, cycleguard.ErrTooDeep) {
+	if errwalk.Is(err, cycleguard.ErrTooDeep) {
 		return path + " must not be nested more than 10000 levels deep"
 	}
-	if errors.Is(err, errAjvViewTooLarge) {
+	if errwalk.Is(err, errAjvViewTooLarge) {
 		return path + " is too large to validate (shared values repeat in its JSON form)"
 	}
 	return path + " must not contain a reference cycle"
@@ -428,12 +428,12 @@ func ajvInputView(value interface{}) (view interface{}, n int, err error) {
 	st := &ajvViewState{path: cycleguard.New()}
 	view, _, _, err = st.viewMemo(value)
 	var ee *ajvEncodeError
-	if errors.As(err, &ee) {
+	if errwalk.AsTarget(err, &ee) {
 		// Walk again recording the instance path (only now: it costs a
 		// string per level); keep the first error if the second walk does
 		// not end at the same kind of error.
 		again := &ajvViewState{path: cycleguard.New(), track: true}
-		if _, _, _, err2 := again.viewMemo(value); errors.As(err2, &ee) {
+		if _, _, _, err2 := again.viewMemo(value); errwalk.AsTarget(err2, &ee) {
 			err = err2
 		}
 	}
@@ -840,7 +840,7 @@ func ajvCallerPanic(f *guard.Fault) {
 		return
 	}
 	wrapped := false
-	if g := guard.CallIsolated(context.Background(), "panic value Is", func() { wrapped = errors.Is(e, http.ErrAbortHandler) }, nil); g == nil && wrapped {
+	if g := guard.CallIsolated(context.Background(), "panic value Is", func() { wrapped = errwalk.Is(e, http.ErrAbortHandler) }, nil); g == nil && wrapped {
 		panic(f.Value)
 	}
 }

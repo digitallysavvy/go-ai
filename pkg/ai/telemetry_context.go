@@ -1,6 +1,10 @@
 package ai
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/digitallysavvy/go-ai/pkg/telemetry"
+)
 
 func telemetryRuntimeContext(settings *TelemetrySettings, contextValue interface{}) map[string]interface{} {
 	return filterIncludedContext(contextValue, settingsIncludeRuntime(settings))
@@ -80,4 +84,19 @@ func contextAsMap(contextValue interface{}) map[string]interface{} {
 		out[iter.Key().String()] = iter.Value().Interface()
 	}
 	return out
+}
+
+// stepErrorTelemetryEvent builds the telemetry step error event: TS
+// GenerateTextStepErrorEvent is the step start event of the step that failed
+// plus the error, so it carries the step's runtime context, tools context and
+// previous steps restricted to what the call's telemetry settings include
+// (TS createRestrictedTelemetryDispatcher.onStepError).
+func stepErrorTelemetryEvent(settings *TelemetrySettings, callID string, step *OnStepStartEvent, sensitiveRuntime bool, err error) telemetry.TelemetryErrorEvent {
+	e := telemetry.TelemetryErrorEvent{Settings: settings, CallID: callID, Error: err}
+	if step != nil {
+		e.RuntimeContext = telemetryRuntimeContextWithSensitivity(settings, step.RuntimeContext, sensitiveRuntime)
+		e.ToolsContext = telemetryToolsContext(settings, step.ToolsContext)
+		e.Steps = telemetry.RestrictStepContexts(step.Steps, settings, sensitiveRuntime)
+	}
+	return e
 }

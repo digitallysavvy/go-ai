@@ -590,7 +590,7 @@ func transcriptionPartFromProvider(part *provider.TranscriptionStreamPart) Trans
 // done ctx at random.
 func sendTranscriptionPart(ctx context.Context, ch chan<- TranscriptionStreamPart, part TranscriptionStreamPart) bool {
 	if ctx.Err() != nil {
-		if errors.Is(context.Cause(ctx), errTranscriptionStreamCancelled) {
+		if causeChainIs(context.Cause(ctx), errTranscriptionStreamCancelled) {
 			return false
 		}
 		select {

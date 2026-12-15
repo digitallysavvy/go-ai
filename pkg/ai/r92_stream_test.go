@@ -319,13 +319,13 @@ func TestR92streamValidateUIMessagesBoundedIssues(t *testing.T) {
 	}
 	many := strings.TrimSuffix(strings.Repeat("1e999,", 1000), ",")
 	for name, tc := range map[string]struct{ raw, want string }{
-		"2465 part schema":    {`[{"id":"1","role":"user","parts":[{"type":"text"}]}]`, "[0].parts[0]: Invalid input: expected string for text"},
+		"2465 part schema":    {`[{"id":"1","role":"user","parts":[{"type":"text"}]}]`, "[0].parts[0].text: Invalid input: expected string, received undefined"},
 		"2488 unknown type":   {`[{"id":"1","role":"user","parts":[{"type":"unknown"}]}]`, "[0].parts[0].type: " + uiPartTypeMessage},
 		"2524 tool state":     {`[{"id":"1","role":"assistant","parts":[{"type":"tool-foo","toolCallId":"1","state":"unknown"}]}]`, "[0].parts[0].state: " + uiToolStateMessage},
 		"2564 first message":  {`[{"id":"1","role":"user","parts":[{"type":"text","text":"valid"}]},{},{}]`, "[1].id: "},
 		"2581 first part":     {`[{"id":"1","role":"user","parts":[{"type":"text","text":"valid"},{},{}]}]`, "[0].parts[1].type: "},
 		"2596 steering part":  {`[{"id":"1","role":"assistant","parts":[{"type":"steering-message","id":"steer-1","parts":[{"type":"text","text":"valid"},{},{}]}]}]`, "[0].parts[0].parts[1].type: " + steeringTypeMessage},
-		"2619 first citation": {`[{"id":"1","role":"assistant","parts":[{"type":"text","text":"valid","citations":[{},{}]}]}]`, "citations[0].source"},
+		"2619 first citation": {`[{"id":"1","role":"assistant","parts":[{"type":"text","text":"valid","citations":[{},{}]}]}]`, "[0].parts[0].citations[0].source: "},
 		"2668 provider meta":  {`[{"id":"1","role":"user","parts":[{"type":"text","text":"Hello","providerMetadata":{"provider":{"key":[1e999]}}}]}]`, uiInvalidJSONValueMessage},
 		"2705 deep nested":    {`[{"id":"1","role":"user","parts":[{"type":"text","text":"Hello","providerMetadata":{"provider":{"key":` + nest("1e999", 300) + `}}}]}]`, uiInvalidJSONValueMessage},
 		"2739 many values":    {`[{"id":"1","role":"assistant","parts":[{"type":"tool-foo","toolCallId":"1","state":"input-available","input":{},"callProviderMetadata":{"provider":{"key":` + nest(many, 100) + `}}}]}]`, uiInvalidJSONValueMessage},

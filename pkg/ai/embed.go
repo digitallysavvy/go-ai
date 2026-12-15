@@ -75,18 +75,6 @@ type EmbedOnStartEvent struct {
 	// ProviderOptions holds provider-specific options keyed by provider name.
 	// Example: map[string]interface{}{"openai": map[string]interface{}{"dimensions": 256}}
 	ProviderOptions map[string]interface{}
-	// TelemetryEnabled indicates whether telemetry is active for this call.
-	TelemetryEnabled bool
-	// IsEnabled mirrors TelemetryEnabled for TS SDK API parity.
-	IsEnabled bool
-	// RecordInputs indicates whether inputs are recorded in telemetry.
-	RecordInputs bool
-	// RecordOutputs indicates whether outputs are recorded in telemetry.
-	RecordOutputs bool
-	// FunctionID is the telemetry function identifier for grouping related operations.
-	FunctionID string
-	// Metadata holds additional telemetry key-value pairs.
-	Metadata map[string]any
 }
 
 // EmbedOnFinishEvent is emitted after the embedding model returns.
@@ -114,16 +102,6 @@ type EmbedOnFinishEvent struct {
 	// Responses holds the HTTP response metadata from the provider.
 	// Length 1 for Embed; one entry per batch request for EmbedMany.
 	Responses []types.EmbeddingResponse
-	// IsEnabled indicates whether telemetry was active for this call.
-	IsEnabled bool
-	// RecordInputs indicates whether inputs are recorded in telemetry.
-	RecordInputs bool
-	// RecordOutputs indicates whether outputs are recorded in telemetry.
-	RecordOutputs bool
-	// FunctionID is the telemetry function identifier.
-	FunctionID string
-	// Metadata holds additional telemetry key-value pairs.
-	Metadata map[string]any
 }
 
 // EmbedStartEvent is the canonical name for EmbedOnStartEvent (TS parity,
@@ -239,35 +217,19 @@ func Embed(ctx context.Context, opts EmbedOptions) (*EmbedResult, error) {
 	// Generate a unique call ID for correlating start/finish events.
 	callID := newCallID()
 
-	// Extract telemetry fields for callback population.
-	telEnabled := opts.ExperimentalTelemetry != nil && telemetry.Enabled(opts.ExperimentalTelemetry)
-	var telFuncID string
-	var telRecordInputs, telRecordOutputs bool
-	if opts.ExperimentalTelemetry != nil {
-		telFuncID = opts.ExperimentalTelemetry.FunctionID
-		// The event carries TS telemetry?.recordInputs: unset reads as false.
-		telRecordInputs = opts.ExperimentalTelemetry.RecordInputs != nil && *opts.ExperimentalTelemetry.RecordInputs
-		telRecordOutputs = opts.ExperimentalTelemetry.RecordOutputs != nil && *opts.ExperimentalTelemetry.RecordOutputs
-	}
-
 	// Fire ExperimentalOnStart callback
 	startEvent := EmbedOnStartEvent{
-		CallID:           callID,
-		OperationID:      "ai.embed",
-		Provider:         opts.Model.Provider(),
-		ModelID:          opts.Model.ModelID(),
-		RuntimeContext:   opts.RuntimeContext,
-		Values:           []string{opts.Input},
-		Dimensions:       opts.Dimensions,
-		MaxRetries:       resolvedMaxRetries,
-		Ctx:              ctx,
-		Headers:          opts.Headers,
-		ProviderOptions:  opts.ProviderOptions,
-		TelemetryEnabled: telEnabled,
-		IsEnabled:        telEnabled,
-		RecordInputs:     telRecordInputs,
-		RecordOutputs:    telRecordOutputs,
-		FunctionID:       telFuncID,
+		CallID:          callID,
+		OperationID:     "ai.embed",
+		Provider:        opts.Model.Provider(),
+		ModelID:         opts.Model.ModelID(),
+		RuntimeContext:  opts.RuntimeContext,
+		Values:          []string{opts.Input},
+		Dimensions:      opts.Dimensions,
+		MaxRetries:      resolvedMaxRetries,
+		Ctx:             ctx,
+		Headers:         opts.Headers,
+		ProviderOptions: opts.ProviderOptions,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedStart, telemetry.FilterEvent(startEvent, opts.ExperimentalTelemetry))
@@ -394,10 +356,6 @@ func Embed(ctx context.Context, opts EmbedOptions) (*EmbedResult, error) {
 		Warnings:         embedResult.Warnings,
 		ProviderMetadata: providerMetadataRaw(result.ProviderMetadata),
 		Responses:        []types.EmbeddingResponse{result.Response},
-		IsEnabled:        telEnabled,
-		RecordInputs:     telRecordInputs,
-		RecordOutputs:    telRecordOutputs,
-		FunctionID:       telFuncID,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedEnd, telemetry.FilterEvent(finishEvent, opts.ExperimentalTelemetry))
@@ -551,35 +509,19 @@ func EmbedMany(ctx context.Context, opts EmbedManyOptions) (*EmbedManyResult, er
 	// Generate a unique call ID for correlating start/finish events.
 	callID := newCallID()
 
-	// Extract telemetry fields for callback population.
-	telEnabled := opts.ExperimentalTelemetry != nil && telemetry.Enabled(opts.ExperimentalTelemetry)
-	var telFuncID string
-	var telRecordInputs, telRecordOutputs bool
-	if opts.ExperimentalTelemetry != nil {
-		telFuncID = opts.ExperimentalTelemetry.FunctionID
-		// The event carries TS telemetry?.recordInputs: unset reads as false.
-		telRecordInputs = opts.ExperimentalTelemetry.RecordInputs != nil && *opts.ExperimentalTelemetry.RecordInputs
-		telRecordOutputs = opts.ExperimentalTelemetry.RecordOutputs != nil && *opts.ExperimentalTelemetry.RecordOutputs
-	}
-
 	// Fire ExperimentalOnStart callback
 	startEvent := EmbedOnStartEvent{
-		CallID:           callID,
-		OperationID:      "ai.embedMany",
-		Provider:         opts.Model.Provider(),
-		ModelID:          opts.Model.ModelID(),
-		RuntimeContext:   opts.RuntimeContext,
-		Values:           opts.Inputs,
-		Dimensions:       opts.Dimensions,
-		MaxRetries:       resolvedMaxRetries,
-		Ctx:              ctx,
-		Headers:          opts.Headers,
-		ProviderOptions:  opts.ProviderOptions,
-		TelemetryEnabled: telEnabled,
-		IsEnabled:        telEnabled,
-		RecordInputs:     telRecordInputs,
-		RecordOutputs:    telRecordOutputs,
-		FunctionID:       telFuncID,
+		CallID:          callID,
+		OperationID:     "ai.embedMany",
+		Provider:        opts.Model.Provider(),
+		ModelID:         opts.Model.ModelID(),
+		RuntimeContext:  opts.RuntimeContext,
+		Values:          opts.Inputs,
+		Dimensions:      opts.Dimensions,
+		MaxRetries:      resolvedMaxRetries,
+		Ctx:             ctx,
+		Headers:         opts.Headers,
+		ProviderOptions: opts.ProviderOptions,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedStart, telemetry.FilterEvent(startEvent, opts.ExperimentalTelemetry))
@@ -628,10 +570,6 @@ func EmbedMany(ctx context.Context, opts EmbedManyOptions) (*EmbedManyResult, er
 		Warnings:         embedResult.Warnings,
 		ProviderMetadata: providerMetadataRaw(embedResult.ProviderMetadata),
 		Responses:        embedResult.Responses,
-		IsEnabled:        telEnabled,
-		RecordInputs:     telRecordInputs,
-		RecordOutputs:    telRecordOutputs,
-		FunctionID:       telFuncID,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedEnd, telemetry.FilterEvent(finishEvent, opts.ExperimentalTelemetry))

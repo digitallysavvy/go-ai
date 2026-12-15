@@ -574,6 +574,12 @@ type loopStepTelemetry struct {
 	// too), the step ctx otherwise.
 	errCtx context.Context
 	closed bool
+	// startRuntimeContext, startToolsContext and startSteps are the
+	// restricted values the step start event carried; a step error event
+	// repeats them.
+	startRuntimeContext map[string]interface{}
+	startToolsContext   map[string]interface{}
+	startSteps          []types.StepResult
 	// startedAt is the step's TS stepStartTimestampMs: taken just before the
 	// language model call start, it times both the model call and the step.
 	startedAt time.Time
@@ -587,7 +593,7 @@ type loopStepTelemetry struct {
 	sensitiveRuntimeContext bool
 }
 
-func (a *ToolLoopAgent) startStepTelemetry(ctx context.Context, lt *loopTelemetry, stepIndex int, c PrepareCallConfig) *loopStepTelemetry {
+func (a *ToolLoopAgent) startStepTelemetry(ctx context.Context, lt *loopTelemetry, stepIndex int, c PrepareCallConfig, previousSteps []types.StepResult) *loopStepTelemetry {
 	// TS stepToolChoice is prepareToolChoice of the step's choice: an unset
 	// choice is auto, as the model call gets it (executeStep).
 	toolChoice := c.ToolChoice
@@ -610,6 +616,13 @@ func (a *ToolLoopAgent) startStepTelemetry(ctx context.Context, lt *loopTelemetr
 		toolChoice, promptMessages, stepTools = types.ToolChoice{}, nil, nil
 		stepSystem = ""
 	}
+	// The step's contexts and previous steps hold only what the telemetry
+	// settings include (TS createRestrictedTelemetryDispatcher); a failure of
+	// the step reports the same values (TS step error event = step start
+	// event + error).
+	runtimeCtx := telemetryRuntimeContextFor(lt.settings, c.RuntimeContext, c.SensitiveRuntimeContext)
+	toolsCtx := telemetryToolsContextFor(lt.settings, c.ToolsContext)
+	steps := telemetry.RestrictStepContexts(previousSteps, lt.settings, c.SensitiveRuntimeContext)
 	stepCtx := telemetry.FireOnStepStart(ctx, telemetry.TelemetryStepStartEvent{
 		CallID:         lt.callID,
 		OperationType:  "ai.generateText",
@@ -621,13 +634,14 @@ func (a *ToolLoopAgent) startStepTelemetry(ctx context.Context, lt *loopTelemetr
 		PromptMessages: promptMessages,
 		System:         stepSystem,
 		StepTools:      stepTools,
-		RuntimeContext: telemetryRuntimeContextFor(lt.settings, c.RuntimeContext, c.SensitiveRuntimeContext),
-		ToolsContext:   telemetryToolsContextFor(lt.settings, c.ToolsContext),
+		RuntimeContext: runtimeCtx,
+		ToolsContext:   toolsCtx,
+		Steps:          steps,
 	})
 	if c.SensitiveRuntimeContext {
 		lt.sensitiveRuntimeContext = true
 	}
-	return &loopStepTelemetry{lt: lt, stepCtx: stepCtx, errCtx: stepCtx, sensitiveRuntimeContext: c.SensitiveRuntimeContext}
+	return &loopStepTelemetry{lt: lt, stepCtx: stepCtx, errCtx: stepCtx, sensitiveRuntimeContext: c.SensitiveRuntimeContext, startRuntimeContext: runtimeCtx, startToolsContext: toolsCtx, startSteps: steps}
 }
 
 // loopPromptMessages is the step's prompt messages for the step span (TS
@@ -653,7 +667,8 @@ func (s *loopStepTelemetry) fail(err error) {
 	s.closed = true
 	// TS generateText notifies telemetry onStepError with
 	// wrapGatewayError(error); telemetry onError gets the original error.
-	telemetry.FireOnStepError(s.errCtx, telemetry.TelemetryErrorEvent{Settings: s.lt.settings, CallID: s.lt.callID, Error: aibridge.WrapGatewayError(err)})
+	telemetry.FireOnStepError(s.errCtx, telemetry.TelemetryErrorEvent{Settings: s.lt.settings, CallID: s.lt.callID, Error: aibridge.WrapGatewayError(err),
+		RuntimeContext: s.startRuntimeContext, ToolsContext: s.startToolsContext, Steps: s.startSteps})
 }
 
 func (s *loopStepTelemetry) finish(step *types.StepResult, rc interface{}, tc map[string]interface{}) {
@@ -722,6 +737,7 @@ func (s *loopStepTelemetry) modelCallStart(c PrepareCallConfig, model interface 
 		FrequencyPenalty:    c.FrequencyPenalty,
 		StopSequences:       c.StopSequences,
 		Seed:                c.Seed,
+		Reasoning:           c.Reasoning,
 	})
 	s.errCtx = ctx
 	return ctx

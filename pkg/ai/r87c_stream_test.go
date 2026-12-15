@@ -205,6 +205,9 @@ func r87cstreamTSPart(c provider.StreamChunk) map[string]interface{} {
 			m["rawFinishReason"] = c.RawFinishReason
 		}
 		m["totalUsage"] = c.Usage
+		if c.StoppedBy != "" {
+			m["stoppedBy"] = c.StoppedBy
+		}
 	case provider.ChunkTypeError:
 		if c.Err != nil {
 			m["error"] = c.Err.Error()
@@ -326,7 +329,7 @@ func r87cstreamModelWithReasoningFiles() *testutil.MockLanguageModel {
 }
 
 const r87cstreamFinishStepStop = `{"finishReason":"stop","performance":` + r87cstreamPerfKeys + `,"rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13}}`
-const r87cstreamFinishStop = `{"finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13},"type":"finish"}`
+const r87cstreamFinishStop = `{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13},"type":"finish"}`
 
 // stream-text.test.ts 1284: result.stream > should send files.
 func TestR87cstreamSendFiles(t *testing.T) {
@@ -352,6 +355,7 @@ func TestR87cstreamSendReasoningFiles(t *testing.T) {
 
 // stream-text.test.ts 2085: result.stream > tool choice enforcement > should
 // surface an error when a required tool choice produces no tool call.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > tool choice enforcement > should surface an error when a required tool choice produces no tool call
 func TestR87cstreamRequiredToolChoiceNoToolCall(t *testing.T) {
 	var errs r82streamErrors
 	r, err := StreamText(context.Background(), StreamTextOptions{
@@ -425,6 +429,7 @@ func r87cstreamThrowingModel() *testutil.MockLanguageModel {
 
 // stream-text.test.ts 2892: errors > should swallow error to prevent server
 // crash (the textStream snapshot is `[]`).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should swallow error to prevent server crash
 func TestR87cstreamSwallowErrorTextStream(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r87cstreamThrowingModel(), Prompt: "test-input", OnError: func(context.Context, error) {}})
 	if err != nil {
@@ -444,6 +449,7 @@ func TestR87cstreamSwallowErrorTextStream(t *testing.T) {
 // stream-text.test.ts 4411: errors > should reject text promise when error is
 // thrown. Go's accessors do not reject: Text() is empty, and OutputErr()
 // reports the NoOutputGeneratedError TS rejects result.output with.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should reject text promise when error is thrown
 func TestR87cstreamRejectTextWhenErrorThrown(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r87cstreamThrowingModel(), Prompt: "test-input", OnError: func(context.Context, error) {}})
 	if err != nil {
@@ -471,6 +477,7 @@ func TestR87cstreamRejectTextWhenErrorThrown(t *testing.T) {
 
 // stream-text.test.ts 5099: retries > should retry after a 500 error and
 // stream the successful response.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > retries > should retry after a 500 error and stream the successful response
 func TestR87cstreamRetryAfter500(t *testing.T) {
 	calls := 0
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id", DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
@@ -654,6 +661,7 @@ func r87cstreamHelloResult(t *testing.T) *StreamTextResult {
 
 // stream-text.test.ts 5143: result.pipeUIMessageStreamToResponse > should
 // write data stream parts to a Node.js response-like object.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should write data stream parts to a Node.js response-like object
 func TestR87cstreamPipeUIMessageStreamToResponse(t *testing.T) {
 	w := &r87cstreamWriteRecorder{}
 	if err := r87cstreamHelloResult(t).PipeUIMessageStreamToResponse(context.Background(), w); err != nil {
@@ -670,6 +678,7 @@ func TestR87cstreamPipeUIMessageStreamToResponse(t *testing.T) {
 // create a Response with a data stream and custom headers. net/http cannot
 // send a custom reason phrase, so statusText ('foo') is not observable on a
 // ResponseWriter (known difference); status and headers are.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should create a Response with a data stream and custom headers
 func TestR87cstreamPipeUIMessageStreamToResponseCustomHeaders(t *testing.T) {
 	w := &r87cstreamWriteRecorder{}
 	if err := PipeUIMessageStreamToResponseWithInit(context.Background(), r87cstreamHelloResult(t), w, &UIMessageStreamResponseInit{Status: 201, StatusText: "foo", Headers: map[string]string{"custom-header": "custom-value"}}); err != nil {
@@ -684,6 +693,7 @@ func TestR87cstreamPipeUIMessageStreamToResponseCustomHeaders(t *testing.T) {
 
 // stream-text.test.ts 5614: result.pipeTextStreamToResponse > should write
 // text deltas to a Node.js response-like object.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeTextStreamToResponse > should write text deltas to a Node.js response-like object
 func TestR87cstreamPipeTextStreamToResponse(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"},
@@ -864,6 +874,7 @@ func (s *r87cstreamGateStream) Close() error { return nil }
 
 // stream-text.test.ts 7218: result.toUIMessageStreamResponse > should
 // create a Response with a data stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should create a Response with a data stream
 func TestR87cstreamToUIMessageStreamResponse(t *testing.T) {
 	resp, err := r87cstreamHelloResult(t).ToUIMessageStreamResponse(context.Background(), nil)
 	if err != nil {
@@ -882,6 +893,7 @@ func TestR87cstreamToUIMessageStreamResponse(t *testing.T) {
 
 // stream-text.test.ts 7279: result.toUIMessageStreamResponse > should
 // create a Response with a data stream and custom headers.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should create a Response with a data stream and custom headers
 func TestR87cstreamToUIMessageStreamResponseCustomHeaders(t *testing.T) {
 	resp, err := r87cstreamHelloResult(t).ToUIMessageStreamResponse(context.Background(), &UIMessageStreamResponseInit{Status: 201, StatusText: "foo", Headers: map[string]string{"custom-header": "custom-value"}})
 	if err != nil {
@@ -1093,12 +1105,14 @@ func r87cstreamTSStep(t *testing.T, s types.StepResult) map[string]interface{} {
 const r87cstreamUsageJSON = `{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13}`
 
 // stream-text.test.ts 7707: result.warnings > should resolve with warnings.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should resolve with warnings
 func TestR87cstreamResultWarnings(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, r87cstreamDefaultStream([]types.Warning{{Type: "other", Message: "test-warning"}})), Prompt: "test-input"})
 	r75streamAssertJSON(t, "warnings", r.Warnings(), `[{"type":"other","message":"test-warning"}]`)
 }
 
 // stream-text.test.ts 7858: result.usage > should resolve with token usage.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.usage > should resolve with token usage
 func TestR87cstreamResultUsage(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"}, {Type: provider.ChunkTypeText, ID: "1", Text: "Hello"}, {Type: provider.ChunkTypeTextEnd, ID: "1"},
@@ -1129,21 +1143,25 @@ func r87cstreamBodyModel() *testutil.MockLanguageModel {
 // stream-text.test.ts 8078 / 8109: result.request > should accept deprecated
 // experimental_include as an alias for include; should prefer include over
 // deprecated experimental_include.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should accept deprecated experimental_include as an alias for include
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should prefer include over deprecated experimental_include
 func TestR87cstreamRequestExperimentalInclude(t *testing.T) {
-	r := r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input", ExperimentalInclude: &IncludeOptions{RequestBody: true}})
-	r75streamAssertJSON(t, "8078 request", r.Request(), `{"body":"test body"}`)
-	if r.Request().Messages != nil {
-		t.Fatalf("8078 messages = %v", r.Request().Messages)
-	}
-	r = r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input", Include: &IncludeOptions{RequestBody: false}, ExperimentalInclude: &IncludeOptions{RequestBody: true}})
-	if req := r.Request(); req.Body != nil || req.Messages != nil {
-		t.Fatalf("8109 request = %+v", req)
-	}
-	if req := r.Request(); !reflect.DeepEqual(req, types.StepRequest{}) {
-		t.Fatalf("8109 request = %#v, want empty request metadata", req)
-	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should accept deprecated experimental_include as an alias for include
+	t.Run("should accept deprecated experimental_include as an alias for include", func(t *testing.T) {
+		r := r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input", ExperimentalInclude: &IncludeOptions{RequestBody: true}})
+		r75streamAssertJSON(t, "8078 request", r.Request(), `{"body":"test body"}`)
+		if r.Request().Messages != nil {
+			t.Fatalf("8078 messages = %v", r.Request().Messages)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should prefer include over deprecated experimental_include
+	t.Run("should prefer include over deprecated experimental_include", func(t *testing.T) {
+		r := r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input", Include: &IncludeOptions{RequestBody: false}, ExperimentalInclude: &IncludeOptions{RequestBody: true}})
+		if req := r.Request(); req.Body != nil || req.Messages != nil {
+			t.Fatalf("8109 request = %+v", req)
+		}
+		if req := r.Request(); !reflect.DeepEqual(req, types.StepRequest{}) {
+			t.Fatalf("8109 request = %#v, want empty request metadata", req)
+		}
+	})
 }
 
 // stream-text.test.ts 8175: result.request > should resolve with messages
@@ -1199,6 +1217,7 @@ func TestR87cstreamRequestMessagesCarriedForward(t *testing.T) {
 
 // stream-text.test.ts 8292: result.response > should resolve with response
 // information.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.response > should resolve with response information
 func TestR87cstreamResultResponse(t *testing.T) {
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id", DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
 		meta := r87cstreamMeta("id-0")
@@ -1222,6 +1241,7 @@ func TestR87cstreamResultResponse(t *testing.T) {
 
 // stream-text.test.ts 8645: result.files > should contain file content parts
 // from all steps in result.content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.files > should contain file content parts from all steps in result.content
 func TestR87cstreamContentFilesFromAllSteps(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{
 		Model: r71streamModel(nil,
@@ -1252,6 +1272,7 @@ func TestR87cstreamContentFilesFromAllSteps(t *testing.T) {
 
 // stream-text.test.ts 9135: result.steps > should add reasoning-files from
 // the model response to the step result (modelWithReasoningFiles).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.steps > should add reasoning-files from the model response to the step result
 func TestR87cstreamStepReasoningFiles(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r87cstreamModelWithReasoningFiles(), Prompt: "prompt", Internal: r87cstreamDefaultInternal()})
 	var steps []interface{}
@@ -1263,6 +1284,7 @@ func TestR87cstreamStepReasoningFiles(t *testing.T) {
 
 // stream-text.test.ts 9274: result.steps > exposes the final step
 // (finalStep is steps.at(-1)).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.steps > should expose the final step
 func TestR87cstreamFinalStep(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, r87cstreamDefaultStream(nil)), Prompt: "prompt", Internal: r87cstreamDefaultInternal()})
 	steps := r.Steps()
@@ -1296,6 +1318,7 @@ func r87cstreamToolCallJSON(calls []types.ToolCall) []interface{} {
 
 // stream-text.test.ts 9377: result.toolCalls > should resolve with tool
 // calls.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toolCalls > should resolve with tool calls
 func TestR87cstreamResultToolCalls(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "value" }`}},
@@ -1339,6 +1362,7 @@ func r87cstreamResultIDs(results []types.ToolResult) []string {
 
 // stream-text.test.ts 9419: result.toolCalls > should resolve with tool
 // calls from all steps.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toolCalls > should resolve with tool calls from all steps
 func TestR87cstreamResultToolCallsAllSteps(t *testing.T) {
 	r := r87cstreamAllStepsRun(t)
 	r87cstreamAssertStrings(t, "toolCalls", r87cstreamCallIDs(r.ToolCalls()), []string{"call-1", "call-2"})
@@ -1351,6 +1375,7 @@ func TestR87cstreamResultToolCallsAllSteps(t *testing.T) {
 
 // stream-text.test.ts 9627: result.toolResults > should resolve with tool
 // results from all steps.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toolResults > should resolve with tool results from all steps
 func TestR87cstreamResultToolResultsAllSteps(t *testing.T) {
 	r := r87cstreamAllStepsRun(t)
 	r87cstreamAssertStrings(t, "toolResults", r87cstreamResultIDs(r.ToolResults()), []string{"call-1", "call-2"})
@@ -1363,6 +1388,7 @@ func TestR87cstreamResultToolResultsAllSteps(t *testing.T) {
 
 // stream-text.test.ts 9585: result.toolResults > should resolve with tool
 // results.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toolResults > should resolve with tool results
 func TestR87cstreamResultToolResults(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "value" }`}},
@@ -1377,7 +1403,7 @@ func TestR87cstreamResultToolResults(t *testing.T) {
 
 // stream-text.test.ts 9505: toolCallConcurrency > should execute tool calls
 // sequentially in model order with concurrency 1.
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > toolCallConcurrency > should execute tool calls sequentially in model order with concurrency 1
 func TestR87cstreamToolCallConcurrencyOne(t *testing.T) {
 	firstStarted, secondStarted, releaseFirst := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var order r71streamOrder
@@ -1432,7 +1458,9 @@ func TestR87cstreamTelemetryRuntimeContext(t *testing.T) {
 		settings TelemetrySettings
 		want     string
 	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should include configured runtimeContext properties in telemetry
 		{9824, TelemetrySettings{IncludeRuntimeContext: map[string]bool{"requestId": true}}, `[{"requestId":"request-123"},{"requestId":"request-123"},{"requestId":"request-123"},{"requestId":"request-123"}]`},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should exclude runtimeContext from telemetry by default
 		{9931, TelemetrySettings{}, `[{},{},{},{}]`},
 	} {
 		rec := &r73streamCtxRecorder{}
@@ -1448,6 +1476,7 @@ func TestR87cstreamTelemetryRuntimeContext(t *testing.T) {
 
 // stream-text.test.ts 10576: options.onStepStart > should validate model
 // call settings returned from prepareStep.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should validate model call settings returned from prepareStep
 func TestR87cstreamPrepareStepSettingsValidated(t *testing.T) {
 	var errs r82streamErrors
 	zero := 0
@@ -1468,6 +1497,7 @@ func TestR87cstreamPrepareStepSettingsValidated(t *testing.T) {
 
 // stream-text.test.ts 10645: options.onStepStart > should pass
 // initialInstructions, initialMessages, and responseMessages to prepareStep.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should pass initialInstructions, initialMessages, and responseMessages to prepareStep
 func TestR87cstreamPrepareStepInitialAndResponseMessages(t *testing.T) {
 	type call struct {
 		instructions, initialInstructions           *string
@@ -1533,6 +1563,7 @@ func TestR87cstreamPrepareStepInitialAndResponseMessages(t *testing.T) {
 
 // stream-text.test.ts 10911: options.onLanguageModelCallStart and
 // onLanguageModelCallEnd > should expose provider metadata on model-call end.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onLanguageModelCallStart and onLanguageModelCallEnd > should expose provider metadata on model-call end
 func TestR87cstreamModelCallEndProviderMetadata(t *testing.T) {
 	finish := r87cstreamFinish(types.FinishReasonStop, "stop")
 	finish.ProviderMetadata = r87cstreamRawMD(`{"gateway":{"generationId":"generation-id"}}`)
@@ -1563,10 +1594,11 @@ func TestR87cstreamOnChunkCustomParts(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	r87cstreamEpochFallback(t, chunks)
-	r87cstreamAssert(t, "onChunk", r87cstreamTSParts(chunks), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},{"id":"1","type":"text-start"},{"id":"1","text":"Hello!","type":"text-delta"},{"id":"1","type":"text-end"},{"kind":"openai.compaction","providerMetadata":{"openai":{"itemId":"cmp_123"}},"type":"custom"},{"finishReason":"stop","performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeToFirstOutputMs":0,"toolExecutionMs":{}},"rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"type":"finish-step","usage":`+r87cstreamUsageJSON+`},{"finishReason":"stop","rawFinishReason":"stop","totalUsage":`+r87cstreamUsageJSON+`,"type":"finish"}]`)
+	r87cstreamAssert(t, "onChunk", r87cstreamTSParts(chunks), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},{"id":"1","type":"text-start"},{"id":"1","text":"Hello!","type":"text-delta"},{"id":"1","type":"text-end"},{"kind":"openai.compaction","providerMetadata":{"openai":{"itemId":"cmp_123"}},"type":"custom"},{"finishReason":"stop","performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeToFirstOutputMs":0,"toolExecutionMs":{}},"rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"type":"finish-step","usage":`+r87cstreamUsageJSON+`},{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":`+r87cstreamUsageJSON+`,"type":"finish"}]`)
 }
 
 // stream-text.test.ts 12591: options.onError > should invoke onError.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onError > should invoke onError
 func TestR87cstreamOnErrorInvoked(t *testing.T) {
 	var errs r82streamErrors
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r87cstreamThrowingModel(), Prompt: "test-input", OnError: errs.onError})
@@ -1582,6 +1614,7 @@ func TestR87cstreamOnErrorInvoked(t *testing.T) {
 
 // stream-text.test.ts 13947: options.onEnd > should not prevent error from
 // being forwarded (onFinish defined; the stream is start + error).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onEnd > should not prevent error from being forwarded
 func TestR87cstreamOnFinishDoesNotSwallowError(t *testing.T) {
 	_, parts := r73streamParts(t, StreamTextOptions{Model: r87cstreamThrowingModel(), Prompt: "test-input", OnFinish: func(*StreamTextResult) {}})
 	r87cstreamAssert(t, "parts", r87cstreamTSParts(parts), `[{"type":"start"},{"type":"error","error":"test error"}]`)
@@ -1592,18 +1625,24 @@ func TestR87cstreamOnFinishDoesNotSwallowError(t *testing.T) {
 // tool message when there are tool calls with results.
 func TestR87cstreamResponseMessagesTextAndTools(t *testing.T) {
 	text := []provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "1"}, {Type: provider.ChunkTypeText, ID: "1", Text: "Hello, "}, {Type: provider.ChunkTypeText, ID: "1", Text: "world!"}, {Type: provider.ChunkTypeTextEnd, ID: "1"}}
-	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, append(append([]provider.StreamChunk(nil), text...), r87cstreamFinish(types.FinishReasonStop, "stop"))), Prompt: "test-input"})
-	r87cstreamAssert(t, "13972", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.responseMessages > should contain assistant response message when there are no tool calls
+	t.Run("should contain assistant response message when there are no tool calls", func(t *testing.T) {
+		r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, append(append([]provider.StreamChunk(nil), text...), r87cstreamFinish(types.FinishReasonStop, "stop"))), Prompt: "test-input"})
+		r87cstreamAssert(t, "13972", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
 
-	withTool := append(append([]provider.StreamChunk(nil), text...),
-		provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "value" }`}},
-		r87cstreamFinish(types.FinishReasonStop, "stop"))
-	tool := r71streamTool1(false, nil, nil)
-	tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
-		return "result1", nil
-	}
-	r = r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, withTool), Tools: []types.Tool{tool}, Prompt: "test-input"})
-	r87cstreamAssert(t, "14006", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"Hello, world!","type":"text"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}]`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.responseMessages > should contain assistant response message and tool message when there are tool calls with results
+	t.Run("should contain assistant response message and tool message when there are tool calls with results", func(t *testing.T) {
+		withTool := append(append([]provider.StreamChunk(nil), text...),
+			provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "tool1", RawArguments: `{ "value": "value" }`}},
+			r87cstreamFinish(types.FinishReasonStop, "stop"))
+		tool := r71streamTool1(false, nil, nil)
+		tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return "result1", nil
+		}
+		r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, withTool), Tools: []types.Tool{tool}, Prompt: "test-input"})
+		r87cstreamAssert(t, "14006", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"Hello, world!","type":"text"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}]`)
+	})
 }
 
 // r87cstreamTestUsage2 is TS testUsage2 (cache 0, reasoning 10).
@@ -1776,9 +1815,10 @@ func r87cstreamTSEnd(t *testing.T, e OnFinishEvent) map[string]interface{} {
 // stream-text.test.ts 14347: options.stopWhen > 2 steps: initial,
 // tool-result > should contain assistant response message and tool message
 // from all steps (the full stream).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > should contain assistant response message and tool message from all steps
 func TestR87cstreamTwoStepsFullStream(t *testing.T) {
 	run := r87cstreamTwoSteps(t, StreamTextOptions{})
-	r87cstreamAssert(t, "parts", r87cstreamTSParts(run.parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},{"id":"0","type":"reasoning-start"},{"id":"0","text":"thinking","type":"reasoning-delta"},{"id":"0","type":"reasoning-end"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"},{"finishReason":"tool-calls","performance":{"effectiveOutputTokensPerSecond":16.666666666666668,"effectiveTotalTokensPerSecond":21.666666666666668,"inputTokensPerSecond":30,"outputTokensPerSecond":20,"responseTimeMs":600,"stepTimeMs":1000,"timeBetweenOutputChunksMs":{"avg":400,"max":400,"median":400,"min":400,"p10":400,"p90":400},"timeToFirstOutputMs":100,"toolExecutionMs":{"call-1":0}},"response":{"headers":{"call":"1"},"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13}},{"request":{},"type":"start-step","warnings":[]},{"id":"1","type":"text-start"},{"id":"1","text":"Hello, ","type":"text-delta"},{"id":"1","text":"world!","type":"text-delta"},{"id":"1","type":"text-end"},{"finishReason":"stop","performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeBetweenOutputChunksMs":{"avg":0,"max":0,"median":0,"min":0,"p10":0,"p90":0},"timeToFirstOutputMs":0,"toolExecutionMs":{}},"rawFinishReason":"stop","response":{"headers":{"call":"2"},"id":"id-1","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:01.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13}},{"finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26},"type":"finish"}]`)
+	r87cstreamAssert(t, "parts", r87cstreamTSParts(run.parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},{"id":"0","type":"reasoning-start"},{"id":"0","text":"thinking","type":"reasoning-delta"},{"id":"0","type":"reasoning-end"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"},{"finishReason":"tool-calls","performance":{"effectiveOutputTokensPerSecond":16.666666666666668,"effectiveTotalTokensPerSecond":21.666666666666668,"inputTokensPerSecond":30,"outputTokensPerSecond":20,"responseTimeMs":600,"stepTimeMs":1000,"timeBetweenOutputChunksMs":{"avg":400,"max":400,"median":400,"min":400,"p10":400,"p90":400},"timeToFirstOutputMs":100,"toolExecutionMs":{"call-1":0}},"response":{"headers":{"call":"1"},"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13}},{"request":{},"type":"start-step","warnings":[]},{"id":"1","type":"text-start"},{"id":"1","text":"Hello, ","type":"text-delta"},{"id":"1","text":"world!","type":"text-delta"},{"id":"1","type":"text-end"},{"finishReason":"stop","performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeBetweenOutputChunksMs":{"avg":0,"max":0,"median":0,"min":0,"p10":0,"p90":0},"timeToFirstOutputMs":0,"toolExecutionMs":{}},"rawFinishReason":"stop","response":{"headers":{"call":"2"},"id":"id-1","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:01.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13}},{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26},"type":"finish"}]`)
 }
 
 // stream-text.test.ts 14549: options.stopWhen > 2 steps: initial,
@@ -1797,6 +1837,7 @@ func TestR87cstreamTwoStepsOnStepFinish(t *testing.T) {
 
 // stream-text.test.ts 15605: options.stopWhen > 2 steps: initial,
 // tool-result > should have correct ui message stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result > should have correct ui message stream
 func TestR87cstreamTwoStepsUIMessageStream(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r87cstreamTwoStepChunks()...),
 		Tools: []types.Tool{func() types.Tool {
@@ -1917,6 +1958,7 @@ func r87cstreamPrepareStepRun(t *testing.T) ([]*provider.GenerateOptions, []r87c
 
 // stream-text.test.ts 15803: options.stopWhen > 2 steps: initial,
 // tool-result with prepareStep > should contain all doStream calls.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > should contain all doStream calls
 func TestR87cstreamPrepareStepDoStreamCalls(t *testing.T) {
 	calls, _, _ := r87cstreamPrepareStepRun(t)
 	var got []interface{}
@@ -1932,6 +1974,7 @@ func TestR87cstreamPrepareStepDoStreamCalls(t *testing.T) {
 // both steps in both calls; Go passes a snapshot, so the steps each call saw
 // are checked against the final steps at call time ([] and [step 0]), and
 // the final steps against the TS step snapshot.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > should contain all prepareStep calls
 func TestR87cstreamPrepareStepCalls(t *testing.T) {
 	_, prepares, r := r87cstreamPrepareStepRun(t)
 	var want []map[string]interface{}
@@ -1998,9 +2041,10 @@ func r87cstreamTransformedRun(t *testing.T) *r87cstreamTwoStepRun {
 // stream-text.test.ts 16491: options.stopWhen > 2 steps: initial,
 // tool-result with transformed tool results > should contain assistant
 // response message and tool message from all steps.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > should contain assistant response message and tool message from all steps
 func TestR87cstreamTransformedFullStream(t *testing.T) {
 	run := r87cstreamTransformedRun(t)
-	r87cstreamAssert(t, "parts", r87cstreamTSParts(run.parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},{"id":"id-0","type":"reasoning-start"},{"id":"id-0","text":"thinking","type":"reasoning-delta"},{"id":"id-0","type":"reasoning-end"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"VALUE"},"output":"RESULT1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"},{"finishReason":"tool-calls","performance":{"effectiveOutputTokensPerSecond":16.666666666666668,"effectiveTotalTokensPerSecond":21.666666666666668,"inputTokensPerSecond":30,"outputTokensPerSecond":20,"responseTimeMs":600,"stepTimeMs":1000,"timeBetweenOutputChunksMs":{"avg":400,"max":400,"median":400,"min":400,"p10":400,"p90":400},"timeToFirstOutputMs":100,"toolExecutionMs":{"call-1":0}},"response":{"headers":{"call":"1"},"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13}},{"request":{},"type":"start-step","warnings":[]},{"id":"1","type":"text-start"},{"id":"1","text":"Hello, ","type":"text-delta"},{"id":"1","text":"world!","type":"text-delta"},{"id":"1","type":"text-end"},{"finishReason":"stop","performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeBetweenOutputChunksMs":{"avg":0,"max":0,"median":0,"min":0,"p10":0,"p90":0},"timeToFirstOutputMs":0,"toolExecutionMs":{}},"rawFinishReason":"stop","response":{"headers":{"call":"2"},"id":"id-1","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:01.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13}},{"finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26},"type":"finish"}]`)
+	r87cstreamAssert(t, "parts", r87cstreamTSParts(run.parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},{"id":"id-0","type":"reasoning-start"},{"id":"id-0","text":"thinking","type":"reasoning-delta"},{"id":"id-0","type":"reasoning-end"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"VALUE"},"output":"RESULT1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"},{"finishReason":"tool-calls","performance":{"effectiveOutputTokensPerSecond":16.666666666666668,"effectiveTotalTokensPerSecond":21.666666666666668,"inputTokensPerSecond":30,"outputTokensPerSecond":20,"responseTimeMs":600,"stepTimeMs":1000,"timeBetweenOutputChunksMs":{"avg":400,"max":400,"median":400,"min":400,"p10":400,"p90":400},"timeToFirstOutputMs":100,"toolExecutionMs":{"call-1":0}},"response":{"headers":{"call":"1"},"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13}},{"request":{},"type":"start-step","warnings":[]},{"id":"1","type":"text-start"},{"id":"1","text":"Hello, ","type":"text-delta"},{"id":"1","text":"world!","type":"text-delta"},{"id":"1","type":"text-end"},{"finishReason":"stop","performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeBetweenOutputChunksMs":{"avg":0,"max":0,"median":0,"min":0,"p10":0,"p90":0},"timeToFirstOutputMs":0,"toolExecutionMs":{}},"rawFinishReason":"stop","response":{"headers":{"call":"2"},"id":"id-1","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:01.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13}},{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26},"type":"finish"}]`)
 }
 
 // stream-text.test.ts 17395, 17414, 17433, 17453, 17457, 17461, 17671:
@@ -2008,21 +2052,43 @@ func TestR87cstreamTransformedFullStream(t *testing.T) {
 // results > value promises.
 func TestR87cstreamTransformedValuePromises(t *testing.T) {
 	r := r87cstreamTransformedRun(t).result
-	r87cstreamAssert(t, "17395 totalUsage", r.TotalUsage(), `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26}`)
-	r87cstreamAssert(t, "17414 usage", r.Usage(), `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26}`)
-	r87cstreamAssert(t, "17433 finalStep.usage", r.FinalStep().Usage, `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13}`)
-	if r.FinishReason() != types.FinishReasonStop {
-		t.Fatalf("17453 finishReason = %q", r.FinishReason())
-	}
-	if r.Text() != "Hello, world!" {
-		t.Fatalf("17457 text = %q", r.Text())
-	}
-	r87cstreamAssert(t, "17461 steps", r87cstreamTSSteps(t, r.Steps()), `[{"callId":"test-telemetry-call-id","content":[{"text":"thinking","type":"reasoning"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"VALUE"},"output":"RESULT1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"finishReason":"tool-calls","model":{"modelId":"mock-model-id","provider":"mock-provider"},"performance":{"effectiveOutputTokensPerSecond":16.666666666666668,"effectiveTotalTokensPerSecond":21.666666666666668,"inputTokensPerSecond":30,"outputTokensPerSecond":20,"responseTimeMs":600,"stepTimeMs":1000,"timeBetweenOutputChunksMs":{"avg":400,"max":400,"median":400,"min":400,"p10":400,"p90":400},"timeToFirstOutputMs":100,"toolExecutionMs":{"call-1":0}},"request":{},"response":{"headers":{"call":"1"},"id":"id-0","messages":[{"content":[{"text":"thinking","type":"reasoning"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"RESULT1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"runtimeContext":{},"stepNumber":0,"toolsContext":{},"usage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13},"warnings":[]},{"callId":"test-telemetry-call-id","content":[{"text":"Hello, world!","type":"text"}],"finishReason":"stop","model":{"modelId":"mock-model-id","provider":"mock-provider"},"performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeBetweenOutputChunksMs":{"avg":0,"max":0,"median":0,"min":0,"p10":0,"p90":0},"timeToFirstOutputMs":0,"toolExecutionMs":{}},"rawFinishReason":"stop","request":{},"response":{"headers":{"call":"2"},"id":"id-1","messages":[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:01.000Z"},"runtimeContext":{},"stepNumber":1,"toolsContext":{},"usage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13},"warnings":[]}]`)
-	r87cstreamAssert(t, "17671 responseMessages", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"thinking","type":"reasoning"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"RESULT1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"},{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > value promises > result.totalUsage should contain total token usage
+	t.Run("result.totalUsage should contain total token usage", func(t *testing.T) {
+		r87cstreamAssert(t, "17395 totalUsage", r.TotalUsage(), `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26}`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > value promises > result.usage should contain total token usage
+	t.Run("result.usage should contain total token usage", func(t *testing.T) {
+		r87cstreamAssert(t, "17414 usage", r.Usage(), `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":6},"inputTokens":6,"outputTokenDetails":{"reasoningTokens":10,"textTokens":20},"outputTokens":20,"totalTokens":26}`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > value promises > result.finalStep.usage should contain token usage from final step
+	t.Run("result.finalStep.usage should contain token usage from final step", func(t *testing.T) {
+		r87cstreamAssert(t, "17433 finalStep.usage", r.FinalStep().Usage, `{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13}`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > value promises > result.finishReason should contain finish reason from final step
+	t.Run("result.finishReason should contain finish reason from final step", func(t *testing.T) {
+		if r.FinishReason() != types.FinishReasonStop {
+			t.Fatalf("17453 finishReason = %q", r.FinishReason())
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > value promises > result.text should contain text from final step
+	t.Run("result.text should contain text from final step", func(t *testing.T) {
+		if r.Text() != "Hello, world!" {
+			t.Fatalf("17457 text = %q", r.Text())
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > value promises > result.steps should contain all steps
+	t.Run("result.steps should contain all steps", func(t *testing.T) {
+		r87cstreamAssert(t, "17461 steps", r87cstreamTSSteps(t, r.Steps()), `[{"callId":"test-telemetry-call-id","content":[{"text":"thinking","type":"reasoning"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"VALUE"},"output":"RESULT1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"finishReason":"tool-calls","model":{"modelId":"mock-model-id","provider":"mock-provider"},"performance":{"effectiveOutputTokensPerSecond":16.666666666666668,"effectiveTotalTokensPerSecond":21.666666666666668,"inputTokensPerSecond":30,"outputTokensPerSecond":20,"responseTimeMs":600,"stepTimeMs":1000,"timeBetweenOutputChunksMs":{"avg":400,"max":400,"median":400,"min":400,"p10":400,"p90":400},"timeToFirstOutputMs":100,"toolExecutionMs":{"call-1":0}},"request":{},"response":{"headers":{"call":"1"},"id":"id-0","messages":[{"content":[{"text":"thinking","type":"reasoning"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"RESULT1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"runtimeContext":{},"stepNumber":0,"toolsContext":{},"usage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13},"warnings":[]},{"callId":"test-telemetry-call-id","content":[{"text":"Hello, world!","type":"text"}],"finishReason":"stop","model":{"modelId":"mock-model-id","provider":"mock-provider"},"performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeBetweenOutputChunksMs":{"avg":0,"max":0,"median":0,"min":0,"p10":0,"p90":0},"timeToFirstOutputMs":0,"toolExecutionMs":{}},"rawFinishReason":"stop","request":{},"response":{"headers":{"call":"2"},"id":"id-1","messages":[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}],"modelId":"mock-model-id","timestamp":"1970-01-01T00:00:01.000Z"},"runtimeContext":{},"stepNumber":1,"toolsContext":{},"usage":{"inputTokenDetails":{"cacheReadTokens":0,"cacheWriteTokens":0,"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"reasoningTokens":10,"textTokens":10},"outputTokens":10,"totalTokens":13},"warnings":[]}]`)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > 2 steps: initial, tool-result with transformed tool results > value promises > result.responseMessages should contain response messages from all steps
+	t.Run("result.responseMessages should contain response messages from all steps", func(t *testing.T) {
+		r87cstreamAssert(t, "17671 responseMessages", r87cstreamTSMessages(t, r.ResponseMessages()), `[{"content":[{"text":"thinking","type":"reasoning"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"RESULT1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"},{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
+	})
 }
 
 // stream-text.test.ts 18152: options.stopWhen > should complete tool loop
 // with isLoopFinished().
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.stopWhen > should complete tool loop with isLoopFinished()
 func TestR87cstreamIsLoopFinished(t *testing.T) {
 	tool := r71streamTool1(false, nil, nil)
 	tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
@@ -2039,6 +2105,7 @@ func TestR87cstreamIsLoopFinished(t *testing.T) {
 
 // stream-text.test.ts 18336: multi-step part IDs > should emit unique
 // reasoning part IDs across steps when providers reuse IDs.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > multi-step part IDs > should emit unique reasoning part IDs across steps when providers reuse IDs
 func TestR87cstreamUniqueReasoningIDsAcrossSteps(t *testing.T) {
 	tool := r71streamTool1(false, nil, nil)
 	tool.Execute = func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
@@ -2079,6 +2146,7 @@ func TestR87cstreamUniqueReasoningIDsAcrossSteps(t *testing.T) {
 
 // stream-text.test.ts 18553: options.headers > should set headers (the
 // doStream headers are exactly the call's headers).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.headers > should set headers
 func TestR87cstreamSetHeaders(t *testing.T) {
 	var got map[string]string
 	model := r71streamModel(nil, []provider.StreamChunk{
@@ -2125,6 +2193,7 @@ func r87cstreamDynamicRun(t *testing.T) (*StreamTextResult, []provider.StreamChu
 
 // stream-text.test.ts 19290: dynamic tools > single dynamic tool call and
 // result > should include dynamic tool call and result content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > dynamic tools > single dynamic tool call and result > should include dynamic tool call and result content
 func TestR87cstreamDynamicToolContent(t *testing.T) {
 	r, _ := r87cstreamDynamicRun(t)
 	r87cstreamAssert(t, "content", r87cstreamTSContents(t, r.Content()), `[{"dynamic":true,"input":{"value":"value"},"toolCallId":"call-1","toolName":"dynamicTool","type":"tool-call"},{"dynamic":true,"input":{"value":"value"},"output":{"value":"test-result"},"toolCallId":"call-1","toolName":"dynamicTool","type":"tool-result"}]`)
@@ -2135,7 +2204,7 @@ func TestR87cstreamDynamicToolContent(t *testing.T) {
 func TestR87cstreamDynamicToolFullStream(t *testing.T) {
 	_, parts := r87cstreamDynamicRun(t)
 	r87cstreamEpochFallback(t, parts)
-	r87cstreamAssert(t, "parts", r87cstreamTSParts(parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},{"dynamic":true,"id":"call-1","toolName":"dynamicTool","type":"tool-input-start"},{"delta":"{ \"value\": \"value\" }","id":"call-1","type":"tool-input-delta"},{"id":"call-1","type":"tool-input-end"},{"dynamic":true,"input":{"value":"value"},"toolCallId":"call-1","toolName":"dynamicTool","type":"tool-call"},{"dynamic":true,"input":{"value":"value"},"output":{"value":"test-result"},"toolCallId":"call-1","toolName":"dynamicTool","type":"tool-result"},{"finishReason":"tool-calls","performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeBetweenOutputChunksMs":{"avg":0,"max":0,"median":0,"min":0,"p10":0,"p90":0},"timeToFirstOutputMs":0,"toolExecutionMs":{"call-1":0}},"response":{"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13}},{"finishReason":"tool-calls","totalUsage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13},"type":"finish"}]`)
+	r87cstreamAssert(t, "parts", r87cstreamTSParts(parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},{"dynamic":true,"id":"call-1","toolName":"dynamicTool","type":"tool-input-start"},{"delta":"{ \"value\": \"value\" }","id":"call-1","type":"tool-input-delta"},{"id":"call-1","type":"tool-input-end"},{"dynamic":true,"input":{"value":"value"},"toolCallId":"call-1","toolName":"dynamicTool","type":"tool-call"},{"dynamic":true,"input":{"value":"value"},"output":{"value":"test-result"},"toolCallId":"call-1","toolName":"dynamicTool","type":"tool-result"},{"finishReason":"tool-calls","performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"inputTokensPerSecond":0,"outputTokensPerSecond":0,"responseTimeMs":0,"stepTimeMs":0,"timeBetweenOutputChunksMs":{"avg":0,"max":0,"median":0,"min":0,"p10":0,"p90":0},"timeToFirstOutputMs":0,"toolExecutionMs":{"call-1":0}},"response":{"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"type":"finish-step","usage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13}},{"finishReason":"tool-calls","stoppedBy":"stop-condition","totalUsage":{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13},"type":"finish"}]`)
 }
 
 // r87cstreamCapture is a model whose doStream records its options and
@@ -2152,6 +2221,7 @@ func r87cstreamCapture(opts *[]*provider.GenerateOptions, chunks ...provider.Str
 
 // stream-text.test.ts 19498: options.providerMetadata > should pass provider
 // metadata to model.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.providerMetadata > should pass provider metadata to model
 func TestR87cstreamProviderOptionsToModel(t *testing.T) {
 	var calls []*provider.GenerateOptions
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r87cstreamCapture(&calls,
@@ -2177,6 +2247,7 @@ func TestR87cstreamProviderOptionsToModel(t *testing.T) {
 
 // stream-text.test.ts 19565: options.reasoning > should pass through
 // provider-default.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.reasoning > should pass through provider-default
 func TestR87cstreamReasoningProviderDefault(t *testing.T) {
 	var calls []*provider.GenerateOptions
 	level := types.ReasoningDefault
@@ -2197,6 +2268,7 @@ type r87cstreamCtxKey struct{}
 // caller's context: the tool's context derives from it (it carries the
 // caller's values and is cancelled with it), and the options carry the tool
 // call id, no tool context and the messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.abortSignal > should forward abort signal to tool execution during streaming
 func TestR87cstreamAbortSignalToToolExecution(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), r87cstreamCtxKey{}, "caller"))
 	defer cancel()
@@ -2245,6 +2317,7 @@ func TestR87cstreamAbortSignalToToolExecution(t *testing.T) {
 // when abort signal is aborted (an abort before doStream returns: the run
 // fails with the abort reason, context.Canceled in Go, and result.output
 // rejects with it).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should throw Timeout error when abort signal is aborted
 func TestR87cstreamAbortBeforeDoStreamReturns(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	release := make(chan struct{})
@@ -2297,7 +2370,9 @@ func TestR87cstreamTimeoutTotalAndStepDeadlines(t *testing.T) {
 		line int
 		cfg  *TimeoutConfig
 	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should support timeout object with totalMs
 		{19770, &TimeoutConfig{Total: r82streamDur(5000)}},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should forward stepMs as abort signal to each step
 		{19867, &TimeoutConfig{PerStep: r82streamDur(5000)}},
 	} {
 		var deadlines []bool
@@ -2311,6 +2386,7 @@ func TestR87cstreamTimeoutTotalAndStepDeadlines(t *testing.T) {
 // stream-text.test.ts 20144: options.timeout > should complete successfully
 // when chunks arrive within chunkMs timeout (the doStream context is not
 // cancelled by the chunk timer).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should complete successfully when chunks arrive within chunkMs timeout
 func TestR87cstreamChunkTimeoutNotFired(t *testing.T) {
 	var deadlines []bool
 	var ctxs []context.Context
@@ -2363,6 +2439,7 @@ func (s *r87cstreamStallStream) Close() error { return nil }
 
 // stream-text.test.ts 20177: options.timeout > should abort when chunk
 // timeout expires (the doStream context is cancelled with a TimeoutError).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.timeout > should abort when chunk timeout expires
 func TestR87cstreamChunkTimeoutAbortsModelCall(t *testing.T) {
 	release := make(chan struct{})
 	var mu sync.Mutex

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"reflect"
@@ -445,7 +446,7 @@ func (a *ToolLoopAgent) Generate(ctx context.Context, opts AgentGenerateOptions)
 	// GenerateText has no error callback, so report the error before it is
 	// returned. Aborts and timeouts are not reported, like in Stream.
 	if genErr != nil && config.ErrorHandler != nil && ctx.Err() == nil &&
-		!errors.Is(genErr, context.Canceled) && !errors.Is(genErr, context.DeadlineExceeded) {
+		!ai.IsCausedByAbort(genErr) {
 		// TS notify swallows a throwing onError and rethrows the generate
 		// error.
 		_ = guard.Call("ErrorHandler", func() { config.ErrorHandler(ctx, genErr) })
@@ -978,7 +979,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		}
 
 		// Open the step telemetry span; tools and the model call run under it.
-		stepTel := a.startStepTelemetry(ctx, lt, stepIndex, callConfig)
+		stepTel := a.startStepTelemetry(ctx, lt, stepIndex, callConfig, result.Steps)
 		// The per-step timeout (a PrepareCall override included) spans the
 		// model call and the step's tool execution, as TS generateText's
 		// step timeout aborts mergedAbortSignal, which executeTools uses.
@@ -1118,7 +1119,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 			if err != nil {
 				cancelStepTimeout()
 				var conversionErr *toolResultModelOutputError
-				if errors.As(err, &conversionErr) {
+				if errwalk.AsTarget(err, &conversionErr) {
 					failStep(conversionErr.Unwrap())
 				} else {
 					failStep(err)
@@ -2000,12 +2001,12 @@ func cloneAgentStringAnyMap(in map[string]interface{}) map[string]interface{} {
 // validateAgentPromptOptions sets (the *ValidationError v0.5.2 returned).
 func withAgentPromptCause(err error, prompt string, messages []types.Message) error {
 	var invalid *providererrors.InvalidPromptError
-	if err == nil || !errors.As(err, &invalid) || invalid.Cause != nil {
+	if err == nil || !errwalk.AsTarget(err, &invalid) || invalid.Cause != nil {
 		return err
 	}
 	if inputErr := validateAgentPromptOptions(prompt, messages); inputErr != nil {
 		var own *providererrors.InvalidPromptError
-		if errors.As(inputErr, &own) && own.Message == invalid.Message {
+		if errwalk.AsTarget(inputErr, &own) && own.Message == invalid.Message {
 			invalid.Cause = own.Cause
 		}
 	}
@@ -2018,7 +2019,7 @@ func validateAgentPromptOptions(prompt string, messages []types.Message) error {
 	// v0.5.2 returned, so errors.As on either type matches.
 	if err := promptutils.ValidatePromptInput(prompt, messages); err != nil {
 		var invalid *providererrors.InvalidPromptError
-		if errors.As(err, &invalid) {
+		if errwalk.AsTarget(err, &invalid) {
 			invalid.Cause = providererrors.NewValidationErrorWithContext(
 				map[string]interface{}{"prompt": prompt, "messages": messages},
 				invalid.Message,
@@ -2344,7 +2345,7 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 		// Parsing fails only when the call is aborted (a repair is
 		// abandoned): TS throwIfAborted() rethrows the abort reason, as
 		// GenerateText and the between-step abort report it.
-		if cause := context.Cause(stepCtx); cause != nil && errors.Is(err, context.Canceled) {
+		if cause := context.Cause(stepCtx); cause != nil && ai.IsCausedByAbort(err) {
 			err = cause
 		}
 		return nil, false, callConfig.CustomData, nil, err
@@ -2988,9 +2989,9 @@ func includeAgentRequestMessages(include bool, internal *ai.InternalOptions, mes
 		if prompt.System != "" {
 			out = append(out, types.Message{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: prompt.System}}})
 		}
-		return append(out, prompt.Messages...)
+		return append(out, ai.CloneModelMessages(prompt.Messages)...)
 	}
-	return append([]types.Message(nil), messages...)
+	return ai.CloneModelMessages(messages)
 }
 
 func contentFromGenerateResult(result *types.GenerateResult, toolCalls []types.ToolCall) []types.ContentPart {

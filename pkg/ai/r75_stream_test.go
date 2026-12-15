@@ -712,6 +712,7 @@ func TestR75StreamUIFinishStepCallbacks(t *testing.T) {
 // stream-text.test.ts 20546: tools with custom schema > should send tool
 // calls. The JSON schema tool is sent as is with tool choice required, and
 // the tool-call part carries the parsed input and the tool's title.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tools with custom schema > should send tool calls
 func TestR75StreamCustomSchemaToolCall(t *testing.T) {
 	schema := map[string]interface{}{
 		"type":                 "object",
@@ -756,6 +757,9 @@ func TestR75StreamCustomSchemaToolCall(t *testing.T) {
 	}
 	if call == nil || call.Title != "Tool 1" || !reflect.DeepEqual(call.Arguments, map[string]interface{}{"value": "value"}) || call.Invalid {
 		t.Fatalf("tool-call part = %#v", call)
+	}
+	if last := parts[len(parts)-1]; last.Type != provider.ChunkTypeFinish || last.StoppedBy != "tool-without-execute" {
+		t.Fatalf("finish part = %+v, want stoppedBy tool-without-execute", last)
 	}
 	if err := r.Err(); err != nil {
 		t.Fatalf("result error = %v", err)

@@ -15,8 +15,6 @@ const parityVideoWebM = "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2Vib"
 
 // Pinned generate-video.test.ts, base64 video data cases at lines 307–343.
 // Both cases inspect media types without decoding the WebM fixture.
-// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > base64 video data > should return generated videos with correct mime types
-// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > base64 video data > should return the first video
 func TestGenerateVideo_TSBase64MetadataBeforeDecode(t *testing.T) {
 	model := &mockVideoModel{generateFn: func(context.Context, *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
 		return &provider.VideoModelV3Response{Videos: []provider.VideoModelV3VideoData{
@@ -30,69 +28,76 @@ func TestGenerateVideo_TSBase64MetadataBeforeDecode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Videos) != 2 {
-		t.Fatalf("videos = %d, want 2", len(result.Videos))
-	}
-	for i, want := range []string{"video/mp4", "video/webm"} {
-		if got := result.Videos[i]; got == nil || got.MediaType != want {
-			t.Errorf("video %d = %+v, want %s", i, got, want)
+	// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > base64 video data > should return generated videos with correct mime types
+	t.Run("should return generated videos with correct mime types", func(t *testing.T) {
+		if len(result.Videos) != 2 {
+			t.Fatalf("videos = %d, want 2", len(result.Videos))
 		}
-	}
-	if result.Video == nil || result.Video.MediaType != "video/mp4" {
-		t.Errorf("first video = %+v, want MP4", result.Video)
-	}
-
-	if result.Video != result.Videos[0] {
-		t.Fatal("primary is not the first video")
-	}
-	checkVideoBytesUnavailable(t, result.Videos[1])
-	if _, err := json.Marshal(result); err == nil {
-		t.Fatal("marshaling a result with an invalid later file succeeded")
-	}
-	legacy, err := GenerateVideo(ctx, opts)
-	if legacy != nil {
-		t.Fatal("strict generation returned a result")
-	}
-	checkVideoDecodeError(t, err)
-
-	file := result.Video
-	if original := file.OriginalBase64(); original != parityVideoMP4 {
-		t.Fatalf("original base64 = %q", original)
-	}
-	data, err := file.Bytes()
-	if err != nil || base64.StdEncoding.EncodeToString(data) != parityVideoMP4 {
-		t.Fatalf("bytes = %x, err = %v", data, err)
-	}
-	data[0] ^= 0xff
-	again, err := file.Bytes()
-	if err != nil || base64.StdEncoding.EncodeToString(again) != parityVideoMP4 {
-		t.Fatalf("second read = %x, err = %v", again, err)
-	}
-	wantJSON := `{"data":"` + parityVideoMP4 + `","mediaType":"video/mp4"}`
-	for _, value := range []any{file, *file} {
-		got, err := json.Marshal(value)
-		if err != nil || string(got) != wantJSON {
-			t.Fatalf("valid video JSON = %s, err = %v", got, err)
+		for i, want := range []string{"video/mp4", "video/webm"} {
+			if got := result.Videos[i]; got == nil || got.MediaType != want {
+				t.Errorf("video %d = %+v, want %s", i, got, want)
+			}
 		}
-	}
-	var restored GeneratedVideoFile
-	if err := json.Unmarshal([]byte(wantJSON), &restored); err != nil {
-		t.Fatal(err)
-	}
-	restoredBytes, err := restored.Bytes()
-	if err != nil || !bytes.Equal(restoredBytes, again) || restored.MediaType != file.MediaType {
-		t.Fatalf("restored file = %+v, bytes = %x, err = %v", restored, restoredBytes, err)
-	}
-	if err := json.Unmarshal([]byte(`{"data":"!","mediaType":"video/webm"}`), &restored); err == nil {
-		t.Fatal("malformed JSON video bytes accepted")
-	}
-	if err := json.Unmarshal([]byte(`{"mediaType":"video/mp4"}`), &restored); err != nil {
-		t.Fatal(err)
-	}
-	empty, err := restored.Bytes()
-	if err != nil || len(empty) != 0 {
-		t.Fatalf("zero-byte JSON restored bytes = %x, err = %v", empty, err)
-	}
+	})
+	// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > base64 video data > should return the first video
+	t.Run("should return the first video", func(t *testing.T) {
+		if result.Video == nil || result.Video.MediaType != "video/mp4" {
+			t.Errorf("first video = %+v, want MP4", result.Video)
+		}
+		if result.Video != result.Videos[0] {
+			t.Fatal("primary is not the first video")
+		}
+	})
+	t.Run("later files decode lazily and the first file round-trips (Go extra, no TS case)", func(t *testing.T) {
+		checkVideoBytesUnavailable(t, result.Videos[1])
+		if _, err := json.Marshal(result); err == nil {
+			t.Fatal("marshaling a result with an invalid later file succeeded")
+		}
+		legacy, err := GenerateVideo(ctx, opts)
+		if legacy != nil {
+			t.Fatal("strict generation returned a result")
+		}
+		checkVideoDecodeError(t, err)
+
+		file := result.Video
+		if original := file.OriginalBase64(); original != parityVideoMP4 {
+			t.Fatalf("original base64 = %q", original)
+		}
+		data, err := file.Bytes()
+		if err != nil || base64.StdEncoding.EncodeToString(data) != parityVideoMP4 {
+			t.Fatalf("bytes = %x, err = %v", data, err)
+		}
+		data[0] ^= 0xff
+		again, err := file.Bytes()
+		if err != nil || base64.StdEncoding.EncodeToString(again) != parityVideoMP4 {
+			t.Fatalf("second read = %x, err = %v", again, err)
+		}
+		wantJSON := `{"data":"` + parityVideoMP4 + `","mediaType":"video/mp4"}`
+		for _, value := range []any{file, *file} {
+			got, err := json.Marshal(value)
+			if err != nil || string(got) != wantJSON {
+				t.Fatalf("valid video JSON = %s, err = %v", got, err)
+			}
+		}
+		var restored GeneratedVideoFile
+		if err := json.Unmarshal([]byte(wantJSON), &restored); err != nil {
+			t.Fatal(err)
+		}
+		restoredBytes, err := restored.Bytes()
+		if err != nil || !bytes.Equal(restoredBytes, again) || restored.MediaType != file.MediaType {
+			t.Fatalf("restored file = %+v, bytes = %x, err = %v", restored, restoredBytes, err)
+		}
+		if err := json.Unmarshal([]byte(`{"data":"!","mediaType":"video/webm"}`), &restored); err == nil {
+			t.Fatal("malformed JSON video bytes accepted")
+		}
+		if err := json.Unmarshal([]byte(`{"mediaType":"video/mp4"}`), &restored); err != nil {
+			t.Fatal(err)
+		}
+		empty, err := restored.Bytes()
+		if err != nil || len(empty) != 0 {
+			t.Fatalf("zero-byte JSON restored bytes = %x, err = %v", empty, err)
+		}
+	})
 }
 
 func TestGenerateVideoWithMetadataAsync(t *testing.T) {

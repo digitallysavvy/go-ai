@@ -79,6 +79,7 @@ func TestGenerateText_OnStepErrorFiresForFailedStep(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepError > should not be called when the step completes
 func TestGenerateText_OnStepErrorNotCalledOnSuccess(t *testing.T) {
 	t.Parallel()
 

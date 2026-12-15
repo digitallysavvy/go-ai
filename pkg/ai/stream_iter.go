@@ -43,7 +43,7 @@ func StreamChunks(stream provider.TextStream) iter.Seq2[*provider.StreamChunk, e
 		for {
 			chunk, err := stream.Next()
 			if err != nil {
-				if !errors.Is(err, io.EOF) {
+				if !causeChainIs(err, io.EOF) {
 					yield(nil, err)
 				}
 				return
@@ -164,9 +164,9 @@ func (r *StreamTextResult) rangeSharedCursor(ctx context.Context, stream provide
 		}
 		if err != nil {
 			switch {
-			case ctx.Err() != nil && (errors.Is(err, errReadAborted) || errors.Is(err, io.EOF)):
+			case ctx.Err() != nil && (causeChainIs(err, errReadAborted) || causeChainIs(err, io.EOF)):
 				yield(nil, ctx.Err())
-			case errors.Is(err, io.EOF):
+			case causeChainIs(err, io.EOF):
 			default:
 				yield(nil, err)
 			}
@@ -256,7 +256,12 @@ func (s *StreamTextSingleConsumerResult) TextDeltas(ctx context.Context) iter.Se
 // elements of a streamed array as they complete (the element still being
 // streamed is held back), following the same per-step rules as ElementStream.
 // A stream or maxItems validation error is yielded once as (zero, err) and
-// ends the loop. Closing the result ends the loop without an error.
+// ends the loop. Calling Close on the result ends the loop without an error,
+// but when another reader's cancelled ctx closed the result while the stream
+// was still producing, a loop that is still running ends with
+// ErrResultClosedByReader (its sequence is truncated); a stream that already
+// ended, or one whose last element was published before the close, ends
+// without it.
 //
 // The OnElement, OnError and OnComplete callbacks of opts are not used: the
 // loop body and the yielded error replace them.
@@ -325,6 +330,33 @@ func AllElementsSingleConsumer[ELEMENT any](ctx context.Context, s *StreamTextSi
 	}
 }
 
+// ErrResultClosedByReader ends an AllElements or AllPartialOutputs loop whose
+// sequence was cut short because another reader's cancelled context closed the
+// shared result (which cancels the generation) before the stream ended. It is
+// not returned for the loop's own cancel (that is ctx.Err()), for a Close made
+// by the caller (the loop ends without an error), for a stream that had ended
+// or had published its last element, or when the stream failed (that error is
+// returned).
+var ErrResultClosedByReader = errors.New("stream result closed by a cancelled reader before the stream ended")
+
+// closeAfterReaderCancel closes the result for a reader whose ctx was
+// cancelled, remembering that the close cut the stream short (the result had
+// not finished) so the other readers can report it.
+func (r *StreamTextResult) closeAfterReaderCancel() {
+	r.mu.Lock()
+	if !r.closedFlag && r.status != StreamStatusDone && !r.outputsEnded {
+		r.readerClosed = true
+	}
+	r.mu.Unlock()
+	_ = r.Close()
+}
+
+func (r *StreamTextResult) closedByReader() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.readerClosed
+}
+
 // rangeElements runs a synchronous element producer as an iterator. run calls
 // emit for each element and stops when emit returns false.
 func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, run func(emit func(ElementStreamResult[ELEMENT]) bool) error) iter.Seq2[ElementStreamResult[ELEMENT], error] {
@@ -339,7 +371,7 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 			return
 		}
 		closeFault := newAfterFuncFault()
-		stop := context.AfterFunc(ctx, closeFault.wrapClose(func() { _ = result.Close() }))
+		stop := context.AfterFunc(ctx, closeFault.wrapClose(result.closeAfterReaderCancel))
 		defer stop()
 		abandoned := false
 		err := run(func(e ElementStreamResult[ELEMENT]) bool {
@@ -355,13 +387,18 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 		if abandoned {
 			return
 		}
-		if err != nil && errors.Is(err, context.Canceled) && result.closedNow() {
+		if err != nil && abortCauseIs(err, context.Canceled) && result.closedNow() {
 			// The caller closed the result: the cancellation Close caused
 			// ends the loop, it is not a failure to report.
 			err = nil
 		}
 		if err == nil {
 			err = ctx.Err()
+		}
+		if err == nil && result.closedByReader() {
+			// Another reader's cancelled ctx closed the shared result before
+			// the stream ended: this loop's sequence is truncated.
+			err = ErrResultClosedByReader
 		}
 		if ctx.Err() != nil {
 			if ferr := closeFault.wait(stop); ferr != nil {
