@@ -83,12 +83,12 @@ func TestTSPOWrapOPAReportsDecisionToShadowTelemetry(t *testing.T) {
 		}
 	}
 	want := []types.ToolApprovalStatus{types.ToolApprovalStatusApproved, types.ToolApprovalStatusNotApplicable}
-	var types_ []types.ToolApprovalStatus
+	var gotTypes []types.ToolApprovalStatus
 	for _, d := range got {
-		types_ = append(types_, d.Type)
+		gotTypes = append(gotTypes, d.Type)
 	}
-	if !reflect.DeepEqual(types_, want) {
-		t.Fatalf("decision types = %v, want %v", types_, want)
+	if !reflect.DeepEqual(gotTypes, want) {
+		t.Fatalf("decision types = %v, want %v", gotTypes, want)
 	}
 }
 
