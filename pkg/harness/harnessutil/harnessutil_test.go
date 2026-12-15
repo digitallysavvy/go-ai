@@ -607,69 +607,92 @@ func TestShellQuoteAndOS(t *testing.T) {
 	}
 }
 
-// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > preserves the environment when no callback is provided
-// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > forwards each present credential separately
-// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > propagates callback errors without using the original credential
-// TS: packages/harness/src/utils/credential-forwarding.test.ts :: resolveSandboxCredentialEnvironment > forwards generated placeholders and returns the exact results
-// TS: packages/harness/src/utils/credential-forwarding.test.ts :: resolveSandboxCredentialEnvironment > does not add absent credential variables
 func TestCredentialForwarding(t *testing.T) {
 	ctx := context.Background()
-	env := map[string]string{"API_KEY": "real-secret", "BASE_URL": "https://api.example.com"}
-	out, _ := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{Environment: env, CredentialEnvironmentVariables: []string{"API_KEY"}})
-	if !reflect.DeepEqual(out, env) {
-		t.Fatal(out)
-	}
 
-	var calls []harness.CredentialForwardingOptions
-	forward := func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
-		calls = append(calls, o)
-		return "ephemeral-" + o.EnvironmentVariableName, nil
-	}
-	out, err := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{
-		Environment:                    map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "SECOND_API_KEY", "BASE_URL": "https://api.example.com"},
-		CredentialEnvironmentVariables: []string{"API_KEY", "SECOND_API_KEY", "API_KEY", "MISSING_API_KEY"},
-		CredentialForwarding:           forward,
-	})
-	if err != nil || !reflect.DeepEqual(out, map[string]string{"API_KEY": "ephemeral-API_KEY", "SECOND_API_KEY": "ephemeral-SECOND_API_KEY", "BASE_URL": "https://api.example.com"}) {
-		t.Fatal(out, err)
-	}
-	if len(calls) != 2 || calls[0] != (harness.CredentialForwardingOptions{Credential: "real-secret", EnvironmentVariableName: "API_KEY"}) || calls[1].Credential != "SECOND_API_KEY" {
-		t.Fatal(calls)
-	}
-	_, err = ApplyCredentialForwarding(ctx, CredentialForwardingOptions{
-		Environment: map[string]string{"API_KEY": "real-secret"}, CredentialEnvironmentVariables: []string{"API_KEY"},
-		CredentialForwarding: func(context.Context, harness.CredentialForwardingOptions) (string, error) {
-			return "", errors.New("credential forwarding failed")
-		},
-	})
-	if err == nil || err.Error() != "credential forwarding failed" {
-		t.Fatal(err)
-	}
-
-	calls = nil
-	sandboxEnv, err := ResolveSandboxCredentialEnvironment(ctx, CredentialForwardingOptions{
-		Environment:                    map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second", "BASE_URL": "x"},
-		CredentialEnvironmentVariables: []string{"API_KEY", "SECOND_API_KEY"},
-		CredentialForwarding: func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
-			calls = append(calls, o)
-			return "wrapped-" + o.Credential, nil
-		},
-	})
-	if err != nil || len(calls) != 2 {
-		t.Fatal(err, calls)
-	}
-	for _, c := range calls {
-		if !IsSandboxCredentialPlaceholder(c.Credential) {
-			t.Fatal(c.Credential)
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > preserves the environment when no callback is provided
+	t.Run("applyCredentialForwarding preserves the environment when no callback is provided", func(t *testing.T) {
+		env := map[string]string{"API_KEY": "real-secret", "BASE_URL": "https://api.example.com"}
+		out, err := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{Environment: env, CredentialEnvironmentVariables: []string{"API_KEY"}})
+		if err != nil || !reflect.DeepEqual(out, env) {
+			t.Fatal(out, err)
 		}
-	}
-	if !strings.HasPrefix(sandboxEnv["API_KEY"], "wrapped-aisdkhc_") || !strings.HasPrefix(sandboxEnv["SECOND_API_KEY"], "wrapped-aisdkhc_") {
-		t.Fatal(sandboxEnv)
-	}
-	empty, _ := ResolveSandboxCredentialEnvironment(ctx, CredentialForwardingOptions{Environment: map[string]string{"BASE_URL": "x"}, CredentialEnvironmentVariables: []string{"API_KEY"}})
-	if len(empty) != 0 {
-		t.Fatal(empty)
-	}
+		if !reflect.DeepEqual(env, map[string]string{"API_KEY": "real-secret", "BASE_URL": "https://api.example.com"}) {
+			t.Fatalf("input environment was changed: %v", env)
+		}
+	})
+
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > forwards each present credential separately
+	t.Run("applyCredentialForwarding forwards each present credential separately", func(t *testing.T) {
+		var calls []harness.CredentialForwardingOptions
+		forward := func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
+			calls = append(calls, o)
+			return "ephemeral-" + o.EnvironmentVariableName, nil
+		}
+		out, err := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{
+			Environment:                    map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "SECOND_API_KEY", "BASE_URL": "https://api.example.com"},
+			CredentialEnvironmentVariables: []string{"API_KEY", "SECOND_API_KEY", "API_KEY", "MISSING_API_KEY"},
+			CredentialForwarding:           forward,
+		})
+		if err != nil || !reflect.DeepEqual(out, map[string]string{"API_KEY": "ephemeral-API_KEY", "SECOND_API_KEY": "ephemeral-SECOND_API_KEY", "BASE_URL": "https://api.example.com"}) {
+			t.Fatal(out, err)
+		}
+		if len(calls) != 2 ||
+			calls[0] != (harness.CredentialForwardingOptions{Credential: "real-secret", EnvironmentVariableName: "API_KEY"}) ||
+			calls[1] != (harness.CredentialForwardingOptions{Credential: "SECOND_API_KEY", EnvironmentVariableName: "SECOND_API_KEY"}) {
+			t.Fatal(calls)
+		}
+	})
+
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: applyCredentialForwarding > propagates callback errors without using the original credential
+	t.Run("applyCredentialForwarding propagates callback errors without using the original credential", func(t *testing.T) {
+		out, err := ApplyCredentialForwarding(ctx, CredentialForwardingOptions{
+			Environment: map[string]string{"API_KEY": "real-secret"}, CredentialEnvironmentVariables: []string{"API_KEY"},
+			CredentialForwarding: func(context.Context, harness.CredentialForwardingOptions) (string, error) {
+				return "", errors.New("credential forwarding failed")
+			},
+		})
+		if err == nil || err.Error() != "credential forwarding failed" {
+			t.Fatal(err)
+		}
+		for _, v := range out {
+			if v == "real-secret" {
+				t.Fatalf("original credential returned with the error: %v", out)
+			}
+		}
+	})
+
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: resolveSandboxCredentialEnvironment > forwards generated placeholders and returns the exact results
+	t.Run("resolveSandboxCredentialEnvironment forwards generated placeholders and returns the exact results", func(t *testing.T) {
+		var calls []harness.CredentialForwardingOptions
+		sandboxEnv, err := ResolveSandboxCredentialEnvironment(ctx, CredentialForwardingOptions{
+			Environment:                    map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-real-secret", "BASE_URL": "https://api.example.com"},
+			CredentialEnvironmentVariables: []string{"API_KEY", "SECOND_API_KEY"},
+			CredentialForwarding: func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
+				calls = append(calls, o)
+				return "wrapped-" + o.Credential, nil
+			},
+		})
+		if err != nil || len(calls) != 2 {
+			t.Fatal(err, calls)
+		}
+		for _, c := range calls {
+			if !IsSandboxCredentialPlaceholder(c.Credential) {
+				t.Fatal(c.Credential)
+			}
+		}
+		if !strings.HasPrefix(sandboxEnv["API_KEY"], "wrapped-aisdkhc_") || !strings.HasPrefix(sandboxEnv["SECOND_API_KEY"], "wrapped-aisdkhc_") {
+			t.Fatal(sandboxEnv)
+		}
+	})
+
+	// TS: packages/harness/src/utils/credential-forwarding.test.ts :: resolveSandboxCredentialEnvironment > does not add absent credential variables
+	t.Run("resolveSandboxCredentialEnvironment does not add absent credential variables", func(t *testing.T) {
+		empty, err := ResolveSandboxCredentialEnvironment(ctx, CredentialForwardingOptions{Environment: map[string]string{"BASE_URL": "https://api.example.com"}, CredentialEnvironmentVariables: []string{"API_KEY"}})
+		if err != nil || len(empty) != 0 {
+			t.Fatal(empty, err)
+		}
+	})
 }
 
 // TS "resolveSandboxCredentialEnvironment" describe block (credential-forwarding.test.ts).
