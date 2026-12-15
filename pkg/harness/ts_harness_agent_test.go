@@ -1178,3 +1178,182 @@ func TestTSHarnessAgentResumeFromContinueFromMustContinueBeforeNewPrompt(t *test
 		t.Fatalf("continues=%d prompts=%v", len(rec.continues), rec.prompts)
 	}
 }
+
+func tsHAWeatherClientTool() types.Tool {
+	return types.Tool{Name: "weather", Description: "Get weather", Parameters: map[string]any{"type": "object"}}
+}
+
+func tsHALimaResult() []types.ToolResultContent {
+	return []types.ToolResultContent{{ToolCallID: "c1", ToolName: "weather",
+		Output: &types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]interface{}{"city": "Lima", "celsius": float64(19)}}}}
+}
+
+func tsHAAssertLimaToolResultSubmitted(t *testing.T, mock *mockHarnessResult) {
+	t.Helper()
+	if len(mock.toolResults) != 1 {
+		t.Fatalf("toolResults = %+v", mock.toolResults)
+	}
+	got := mock.toolResults[0]
+	if got.ToolCallID != "c1" || !reflect.DeepEqual(got.Output, map[string]interface{}{"city": "Lima", "celsius": float64(19)}) || got.IsError {
+		t.Fatalf("submitted result = %+v", got)
+	}
+	tr, ok := got.ToolResult.(types.ToolResultContent)
+	if !ok {
+		if p, isPtr := got.ToolResult.(*types.ToolResultContent); isPtr && p != nil {
+			tr, ok = *p, true
+		}
+	}
+	if !ok || tr.ToolCallID != "c1" || tr.ToolName != "weather" || tr.Output == nil || tr.Output.Type != types.ToolResultOutputJSON ||
+		!reflect.DeepEqual(tr.Output.Value, map[string]interface{}{"city": "Lima", "celsius": float64(19)}) {
+		t.Fatalf("submitted toolResult = %#v", got.ToolResult)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > serializes and resumes a client-side tool result pause
+func TestTSHarnessAgentSerializesAndResumesClientSideToolResultPause(t *testing.T) {
+	call := &ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"Lima"}`}
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart { return []StreamPart{call} },
+		continueScript: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{
+				call,
+				&ToolResultPart{ToolCallID: "c1", ToolName: "weather", Result: map[string]any{"city": "Lima", "celsius": 19}},
+				&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonToolCalls, Raw: "tool_use"}, Usage: stringUsage(0, 0)},
+				&TextDeltaPart{ID: "t1", Delta: "It is 19°C in Lima."},
+				tsHAStopStep(), tsHAFinish(),
+			}
+		},
+	})
+	rec := tsHAWrapTurns(mock, nil)
+	prepared := 0
+	a, err := NewAgent(AgentSettings{
+		Harness:   mock.harness,
+		UserTools: map[string]types.Tool{"weather": tsHAWeatherClientTool()},
+		PrepareCall: func(_ context.Context, o PrepareCallOptions) (PrepareCallResult, error) {
+			prepared++
+			city := o.CallOptions.(map[string]interface{})["city"].(string)
+			return PrepareCallResult{
+				Prompt:          o.Prompt,
+				Skills:          []Skill{{Name: city + "-weather", Description: "Weather guidance.", Content: "Use the weather tool."}},
+				Instructions:    "Be concise about " + city + ".",
+				HasInstructions: true,
+				Tools:           map[string]types.Tool{"weather": tsHAWeatherClientTool()},
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	sandbox := testSandbox()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: sandbox})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "Check Lima weather", HarnessSession: session, CallOptions: map[string]interface{}{"city": "lima"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !session.HasUnfinishedTurn() || len(first.Steps()) != 1 || len(mock.toolResults) != 0 {
+		t.Fatalf("unfinished=%v steps=%d toolResults=%v", session.HasUnfinishedTurn(), len(first.Steps()), mock.toolResults)
+	}
+	sessionID := session.SessionID()
+	continueFrom, err := session.SuspendTurn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !session.HasUnfinishedTurn() {
+		t.Fatal("suspended session lost its unfinished turn")
+	}
+	if len(continueFrom.PendingToolResults) != 1 || continueFrom.PendingToolResults[0].ToolCallID != "c1" ||
+		continueFrom.PendingToolResults[0].ToolName != "weather" || continueFrom.PendingToolResults[0].Input != `{"city":"Lima"}` {
+		t.Fatalf("pendingToolResults = %+v", continueFrom.PendingToolResults)
+	}
+	ts := continueFrom.TurnSettings
+	if ts == nil || len(ts.Skills) != 1 || ts.Skills[0].Name != "lima-weather" || ts.Instructions != "Be concise about lima." ||
+		len(ts.Tools) != 1 || ts.Tools[0].Name != "weather" || ts.Tools[0].Description != "Get weather" {
+		t.Fatalf("turnSettings = %+v", ts)
+	}
+	// structuredClone: the state survives a JSON round trip.
+	raw, _ := json.Marshal(continueFrom)
+	var cloned ContinueTurnState
+	if err := json.Unmarshal(raw, &cloned); err != nil {
+		t.Fatal(err)
+	}
+	session, err = a.CreateSession(ctx, CreateSessionOptions{SessionID: sessionID, ContinueFrom: &cloned, SandboxSession: sandbox})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(ctx) }()
+	if !session.HasUnfinishedTurn() {
+		t.Fatal("restored session has no unfinished turn")
+	}
+	continued, err := a.ContinueStream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session}}, nil, tsHALimaResult())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var partTypes []string
+	for {
+		c, err := continued.FullStream().Next()
+		if err != nil {
+			break
+		}
+		partTypes = append(partTypes, string(c.Type))
+	}
+	tsHAAssertLimaToolResultSubmitted(t, mock)
+	// Go idiom: the raw chunk type for TS `text-delta` is `text`.
+	if want := []string{"start", "start-step", "text", "finish-step", "finish"}; !reflect.DeepEqual(partTypes, want) {
+		t.Fatalf("continued part types = %v, want %v", partTypes, want)
+	}
+	steps := continued.Steps()
+	if len(steps) != 1 || steps[0].Text != "It is 19°C in Lima." || session.HasUnfinishedTurn() || prepared != 1 {
+		t.Fatalf("steps=%d unfinished=%v prepared=%d", len(steps), session.HasUnfinishedTurn(), prepared)
+	}
+	if len(rec.continues) != 1 {
+		t.Fatalf("continues = %d", len(rec.continues))
+	}
+	c := rec.continues[0]
+	if len(c.Skills) != 1 || c.Skills[0].Name != "lima-weather" || c.Instructions != "Be concise about lima." || len(c.Tools) != 1 || c.Tools[0].Name != "weather" {
+		t.Fatalf("continue turn settings = %+v", c.TurnSettings)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > collects a client-side tool result from messages
+func TestTSHarnessAgentCollectsClientSideToolResultFromMessages(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"Lima"}`}}
+		},
+		continueScript: finishEventsScript,
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, UserTools: map[string]types.Tool{"weather": tsHAWeatherClientTool()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	session, err := a.CreateSession(ctx, CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Destroy(ctx) }()
+	first, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "Check Lima weather", HarnessSession: session}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = first.Err()
+	continued, err := a.Stream(ctx, agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{HarnessSession: session,
+		Messages: []types.Message{{Role: types.RoleTool, Content: []types.ContentPart{tsHALimaResult()[0]}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := continued.Err(); err != nil {
+		t.Fatal(err)
+	}
+	tsHAAssertLimaToolResultSubmitted(t, mock)
+	if session.HasUnfinishedTurn() {
+		t.Fatal("session still has an unfinished turn")
+	}
+}
