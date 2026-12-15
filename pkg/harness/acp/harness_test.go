@@ -609,6 +609,7 @@ func setSandboxFile(t *testing.T, s *fakeSandbox, path, content string) {
 // with BRIDGE_REPLAY_FROM_DISK=1 and resume the channel from the persisted
 // cursor, without sending a new `start` frame, and the resulting session
 // must reject a subsequent DoPromptTurn (replay-only).
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > respawns a replay-only bridge for a coherent completed disk tail
 func TestDoStartACPProcessLossDiskReplay(t *testing.T) {
 	const token = "replay-token"
 	started := make(chan struct{}, 1)
@@ -700,6 +701,7 @@ func TestDoStartACPProcessLossDiskReplay(t *testing.T) {
 // bridge fresh (no disk replay) and DoContinueTurn must send a brand new
 // `start` frame carrying `recoveryMode: {type: "lossy-rerun", ...}` built
 // from the persisted turn-start configuration and native ACP session id.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > reruns an incomplete turn only through session resume with fresh Gateway credentials
 func TestDoStartACPProcessLossLossyRerun(t *testing.T) {
 	const token = "rerun-token"
 	var mu sync.Mutex
@@ -831,6 +833,7 @@ func TestDoStartACPProcessLossLossyRerun(t *testing.T) {
 // `recoveryMode: {type: "cold-restore", ...}`, resolved through the
 // bridge's `acp-session-restored` raw frame before any real prompt turn is
 // possible.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > restores cold lifecycle state independently of the per-turn model
 func TestDoStartACPProcessLossColdRestore(t *testing.T) {
 	const token = "cold-token"
 	var mu sync.Mutex
@@ -929,6 +932,7 @@ func TestDoStartACPProcessLossColdRestore(t *testing.T) {
 // classify unknown ACP tools" and "serializes built-in matching fields and
 // input schemas across the bridge" (acp-harness.test.ts), plus commit
 // 1291df7 (hostToolMcpTransport forwarded into the bridge environment).
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > forwards MCP servers and lets the agent classify unknown ACP tools
 func TestDoStartForwardsHostToolMCPTransportMCPServersAndBuiltinToolMetadata(t *testing.T) {
 	const token = "mcp-token"
 	var mu sync.Mutex
@@ -1090,6 +1094,7 @@ func TestDoStart_AuthResolvedAtStartNotConstruction(t *testing.T) {
 // identical `reconnect` config, and a custom
 // PortEndpoint's headers must travel to both the initial and the reattach
 // WebSocket handshake.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > keeps the bridge private key on the host and passes endpoint headers when attaching
 func TestDoDetach_ReattachReusesTokenHeadersAndReconnect(t *testing.T) {
 	const token = "acp-detach-reattach-token"
 	srv := newServer(t, token, func(*bridgetest.Turn, map[string]any) {})

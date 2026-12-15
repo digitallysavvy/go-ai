@@ -8,10 +8,14 @@
 // process table while the tests run, and at the end fails the package when a
 // process the test binary started is still alive. Only the binary's own
 // descendants are considered: a process counts only when it is (a) a
-// descendant of the test binary now, (b) a process the sampler saw as a
-// descendant while the tests ran, or (c) a member of a process group that
-// contained such a process. Another user's or another test binary's
-// processes are never matched, and nothing outside this set is ever signalled.
+// descendant of the test binary now, or (b) a process the sampler saw as a
+// descendant while the tests ran, identified by pid, start time and command
+// together (a recycled pid has another start time). On Linux the binary also
+// becomes a subreaper, so an orphaned grandchild is a descendant again.
+// Another user's or another test binary's processes are never matched (a
+// process group id is deliberately not used: ids are recycled, and a run of
+// thousands of scripts did hand a dead group's id to an unrelated system
+// daemon), and nothing outside this set is ever signalled.
 package procleak
 
 import (
@@ -32,6 +36,7 @@ import (
 type Proc struct {
 	PID, PPID, PGID int
 	Stat            string
+	Start           string // the process start time as ps prints it
 	Command         string
 }
 
@@ -39,7 +44,7 @@ type Proc struct {
 var snapshot = psSnapshot
 
 func psSnapshot() ([]Proc, error) {
-	cmd := exec.Command("ps", "-axo", "pid=,ppid=,pgid=,stat=,command=")
+	cmd := exec.Command("ps", "-axo", "pid=,ppid=,pgid=,stat=,lstart=,command=")
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
@@ -47,7 +52,7 @@ func psSnapshot() ([]Proc, error) {
 	var procs []Proc
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Fields(line)
-		if len(f) < 4 {
+		if len(f) < 9 { // pid ppid pgid stat + lstart (5 fields) + command
 			continue
 		}
 		pid, e1 := strconv.Atoi(f[0])
@@ -56,7 +61,7 @@ func psSnapshot() ([]Proc, error) {
 		if e1 != nil || e2 != nil || e3 != nil {
 			continue
 		}
-		procs = append(procs, Proc{PID: pid, PPID: ppid, PGID: pgid, Stat: f[3], Command: strings.Join(f[4:], " ")})
+		procs = append(procs, Proc{PID: pid, PPID: ppid, PGID: pgid, Stat: f[3], Start: strings.Join(f[4:9], " "), Command: strings.Join(f[9:], " ")})
 	}
 	return procs, nil
 }
@@ -64,12 +69,11 @@ func psSnapshot() ([]Proc, error) {
 // tracker remembers which processes and process groups belong to this binary.
 type tracker struct {
 	self, ownGroup int
-	pids           map[int]string // pid -> command seen as a descendant
-	groups         map[int]bool   // process groups that held a descendant
+	pids           map[int]string // pid -> start time and command seen as a descendant
 }
 
 func newTracker() *tracker {
-	return &tracker{self: os.Getpid(), ownGroup: syscall.Getpgrp(), pids: map[int]string{}, groups: map[int]bool{}}
+	return &tracker{self: os.Getpid(), ownGroup: syscall.Getpgrp(), pids: map[int]string{}}
 }
 
 func alive(p Proc) bool { return !strings.HasPrefix(p.Stat, "Z") }
@@ -103,10 +107,7 @@ func (tr *tracker) observe(procs []Proc, ignore int) {
 		if pid == ignore || !alive(p) {
 			continue
 		}
-		tr.pids[pid] = p.Command
-		if p.PGID != tr.ownGroup && p.PGID > 1 {
-			tr.groups[p.PGID] = true
-		}
+		tr.pids[pid] = p.Start + "|" + p.Command
 	}
 }
 
@@ -119,11 +120,10 @@ func (tr *tracker) leaked(procs []Proc, ignore int) []Proc {
 			continue
 		}
 		_, isDesc := desc[p.PID]
-		seenCmd, wasSeen := tr.pids[p.PID]
-		// a recycled pid is not the process that was seen: the command differs
-		wasSeen = wasSeen && seenCmd == p.Command
-		inGroup := p.PGID != tr.ownGroup && tr.groups[p.PGID]
-		if isDesc || wasSeen || inGroup {
+		seen, wasSeen := tr.pids[p.PID]
+		// a recycled pid is not the process that was seen: its start time differs
+		wasSeen = wasSeen && seen == p.Start+"|"+p.Command
+		if isDesc || wasSeen {
 			out = append(out, p)
 		}
 	}
@@ -190,12 +190,16 @@ func format(left []Proc) string {
 	return b.String()
 }
 
-const sampleEvery = 50 * time.Millisecond
+const sampleEvery = 250 * time.Millisecond
 
 // Main is a TestMain body: it runs the tests, then fails the package (exit
 // code 1) when the binary left child processes behind. Use
 // `func TestMain(m *testing.M) { procleak.Main(m) }`.
-func Main(m *testing.M) { os.Exit(run(m.Run, os.Stderr, 2*time.Second)) }
+func Main(m *testing.M) { os.Exit(Run(m)) }
+
+// Run is Main for a TestMain that has cleanup of its own: it returns the exit
+// code (the tests' code, or 1 when children were left behind).
+func Run(m *testing.M) int { return run(m.Run, os.Stderr, 2*time.Second) }
 
 func run(tests func() int, w io.Writer, grace time.Duration) int {
 	becomeSubreaper()

@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -32,7 +33,8 @@ func (s *porttoolsSandbox) RunGuardCommand(ctx context.Context, command string) 
 	if s.result != nil {
 		return *s.result, nil
 	}
-	cmd := exec.CommandContext(ctx, "bash", "-c", command)
+	cmd := procleak.Command(ctx, "bash", "-c", command)
+	defer procleak.Reap(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

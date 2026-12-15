@@ -11,11 +11,11 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"math/rand"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -572,7 +573,8 @@ trap __r116_cnt DEBUG
 	r116vgMust(t, os.WriteFile(xRC, []byte("PS4='@@@ ${FUNCNAME[*]-}| '\nset -x\n"), 0o644))
 	run := func(rc string) (stderr string, log string) {
 		logf := filepath.Join(dir, filepath.Base(rc)+".log")
-		cmd := exec.CommandContext(t.Context(), "bash", "-c", cmdline)
+		cmd := procleak.Command(t.Context(), "bash", "-c", cmdline)
+		defer procleak.Reap(cmd)
 		cmd.Dir = lay.root
 		cmd.Env = append(os.Environ(), "BASH_ENV="+rc, "R116_LOG="+logf, "TMPDIR="+lay.tmp, "PATH="+tools+":"+os.Getenv("PATH"))
 		var se bytes.Buffer
@@ -730,9 +732,10 @@ func r116vgForwarded(t *testing.T, cmdline string, lay *gmLayout, tools string) 
 	}()
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "bash", "-c", cmdline)
+	cmd := procleak.Command(ctx, "bash", "-c", cmdline)
+	defer procleak.Reap(cmd)
 	cmd.Dir = lay.root
-	cmd.Env = append(os.Environ(), "BASH_ENV="+rc, "R116_REQ="+req, "R116_ACK="+ack, "TMPDIR="+lay.tmp, "PATH="+tools+":"+os.Getenv("PATH"))
+	cmd.Env = append(os.Environ(), "BASH_ENV="+rc, "R116_REQ="+req, "R116_ACK="+ack, "R116_OWNER="+strconv.Itoa(os.Getpid()), "TMPDIR="+lay.tmp, "PATH="+tools+":"+os.Getenv("PATH"))
 	out, err := cmd.Output()
 	if err != nil || !isExactToken(string(out), guardedWriteDoneOutput) {
 		t.Fatalf("the traced script did not succeed: %v out=%q", err, out)
@@ -803,7 +806,7 @@ func r116vgTraced(t *testing.T, sb providerutils.SandboxSession) (providerutils.
 		_ = reqF.Close()
 		_ = ackF.Close()
 	})
-	inner.env = append(inner.env, "BASH_ENV="+rc, "R116_REQ="+req, "R116_ACK="+ack)
+	inner.env = append(inner.env, "BASH_ENV="+rc, "R116_REQ="+req, "R116_ACK="+ack, "R116_OWNER="+strconv.Itoa(os.Getpid()))
 	return inner, func() int { mu.Lock(); defer mu.Unlock(); return stops }
 }
 

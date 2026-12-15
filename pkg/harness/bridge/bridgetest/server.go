@@ -56,6 +56,9 @@ type Options struct {
 	// OnToolResult, when set, receives the decoded body of every inbound
 	// `tool-result` frame, so tests can assert what the host forwarded.
 	OnToolResult func(frame map[string]any)
+	// OnToolApproval, when set, receives the decoded body of every inbound
+	// `tool-approval-response` frame.
+	OnToolApproval func(frame map[string]any)
 	// OnFrame, when set, is called synchronously from the connection's read
 	// loop with the type of every inbound frame, before it is dispatched.
 	// Unlike OnStart (which runs on its own goroutine) it is ordered with
@@ -350,6 +353,15 @@ func (s *Server) handleInbound(c *serverConn, raw []byte) {
 			var payload map[string]any
 			_ = json.Unmarshal(raw, &payload)
 			onToolResult(payload)
+		}
+	case "tool-approval-response":
+		s.mu.Lock()
+		onApproval := s.opts.OnToolApproval
+		s.mu.Unlock()
+		if onApproval != nil {
+			var payload map[string]any
+			_ = json.Unmarshal(raw, &payload)
+			onApproval(payload)
 		}
 	case bridge.TypeStopCommand:
 		s.mu.Lock()

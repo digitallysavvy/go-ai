@@ -140,6 +140,8 @@ func newBasicSandbox(srv *bridgetest.Server) basicSandbox {
 // TS: 'requires explicit bridge settings for a basic sandbox session',
 // 'uses a basic sandbox session with explicit bridge settings' and
 // 'requires a sandbox id for custom bridge token minting'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > requires explicit bridge settings for a basic sandbox session
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses a basic sandbox session with explicit bridge settings
 func TestTSReplay_BasicSandboxSession(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
 	t.Cleanup(srv.Close)
@@ -212,6 +214,7 @@ func TestTSReplay_CompactionUnsupported(t *testing.T) {
 }
 
 // TS: 'keeps stop and destroy idempotent without stopping the framework sandbox'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > keeps stop and destroy idempotent without stopping the framework sandbox
 func TestTSReplay_StopAndDestroyIdempotent(t *testing.T) {
 	var mu sync.Mutex
 	counts := map[string]int{}
@@ -275,6 +278,7 @@ func TestTSReplay_StopAndDestroyIdempotent(t *testing.T) {
 
 // TS: 'rejects a cancelled turn when the bridge connection fails': partial
 // blocks are closed and the turn rejects with the abort reason.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > rejects a cancelled turn when the bridge connection fails
 func TestTSReplay_CancelledTurnRejectsWhenConnectionFails(t *testing.T) {
 	started := make(chan *bridgetest.Turn, 1)
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey, OnStart: func(turn *bridgetest.Turn, _ map[string]any) { started <- turn }})
@@ -342,6 +346,8 @@ func waitForParts(t *testing.T, get func() []string, n int) {
 // TS: 'suspends at an exact cursor and resumes a nested continuation by
 // replay only' and 'continues a terminal event replayed before the
 // continuation is wired'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > suspends at an exact cursor and resumes a nested continuation by replay only
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > continues a terminal event replayed before the continuation is wired
 func TestTSReplay_SuspendAndAttachContinuation(t *testing.T) {
 	for _, tc := range []struct {
 		name          string

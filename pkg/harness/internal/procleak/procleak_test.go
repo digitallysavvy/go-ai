@@ -32,13 +32,13 @@ func TestLeakChildProcesses(t *testing.T) {
 			t.Fatal(err)
 		}
 	case "orphan":
-		cmd := exec.Command("sh", "-c", "sleep 4712 & sleep 0.2; exit 0")
+		cmd := exec.Command("sh", "-c", "sleep 4712 & sleep 0.6; exit 0")
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		if err := cmd.Run(); err != nil {
 			t.Fatal(err)
 		}
 	case "reaped":
-		cmd := Command(t.Context(), "sh", "-c", "sleep 4713 & sleep 0.2; exit 0")
+		cmd := Command(t.Context(), "sh", "-c", "sleep 4713 & sleep 0.6; exit 0")
 		if err := cmd.Run(); err != nil {
 			t.Fatal(err)
 		}
@@ -102,21 +102,23 @@ func TestMainPassesWithoutChildren(t *testing.T) {
 }
 
 func TestLeakedIgnoresForeignProcesses(t *testing.T) {
-	tr := &tracker{self: 100, ownGroup: 100, pids: map[int]string{}, groups: map[int]bool{}}
+	tr := &tracker{self: 100, ownGroup: 100, pids: map[int]string{}}
 	procs := []Proc{
-		{PID: 100, PPID: 1, PGID: 100, Stat: "S", Command: "self"},
-		{PID: 200, PPID: 100, PGID: 200, Stat: "S", Command: "bash guard"},
-		{PID: 201, PPID: 200, PGID: 200, Stat: "S", Command: "sleep 1"},
-		{PID: 300, PPID: 1, PGID: 300, Stat: "S", Command: "someone else"},
-		{PID: 301, PPID: 1, PGID: 100, Stat: "S", Command: "same group as the binary, not ours to judge"},
+		{PID: 100, PPID: 1, PGID: 100, Stat: "S", Start: "t0", Command: "self"},
+		{PID: 200, PPID: 100, PGID: 200, Stat: "S", Start: "t1", Command: "bash guard"},
+		{PID: 201, PPID: 200, PGID: 200, Stat: "S", Start: "t1", Command: "sleep 1"},
+		{PID: 300, PPID: 1, PGID: 300, Stat: "S", Start: "t0", Command: "someone else"},
 	}
 	tr.observe(procs, -1)
-	// the bash and its child exit; the grandchild is orphaned to init
+	// the bash and its child exit; the grandchild is orphaned to init. A system
+	// daemon was handed the dead bash's pid and group id (a recycled id), and an
+	// unseen process sits in the dead group.
 	after := []Proc{
-		{PID: 201, PPID: 1, PGID: 200, Stat: "S", Command: "sleep 1"},
-		{PID: 300, PPID: 1, PGID: 300, Stat: "S", Command: "someone else"},
-		{PID: 301, PPID: 1, PGID: 100, Stat: "S", Command: "same group"},
-		{PID: 202, PPID: 1, PGID: 200, Stat: "Z", Command: "zombie"},
+		{PID: 201, PPID: 1, PGID: 200, Stat: "S", Start: "t1", Command: "sleep 1"},
+		{PID: 200, PPID: 1, PGID: 200, Stat: "S", Start: "t9", Command: "mdworker"},
+		{PID: 205, PPID: 1, PGID: 200, Stat: "S", Start: "t5", Command: "unseen member of the dead group"},
+		{PID: 300, PPID: 1, PGID: 300, Stat: "S", Start: "t0", Command: "someone else"},
+		{PID: 202, PPID: 1, PGID: 200, Stat: "Z", Start: "t1", Command: "zombie"},
 	}
 	got := tr.leaked(after, -1)
 	if len(got) != 1 || got[0].PID != 201 {

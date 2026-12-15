@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -76,7 +77,8 @@ func port2carryHelperMain(mode string) {
 type port2carryLocalSandbox struct{ providerutils.SandboxSession }
 
 func (port2carryLocalSandbox) Run(ctx context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	cmd := exec.CommandContext(ctx, "bash", "-c", o.Command)
+	cmd := procleak.Command(ctx, "bash", "-c", o.Command)
+	defer procleak.Reap(cmd)
 	out, err := cmd.Output()
 	res := providerutils.SandboxRunResult{Stdout: string(out)}
 	if ee, ok := err.(*exec.ExitError); ok {

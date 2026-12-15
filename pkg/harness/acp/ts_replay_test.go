@@ -86,6 +86,7 @@ func bearerTransformation(host, pathPrefix, sandboxValue, hostValue string) harn
 }
 
 // TS 'brokers host-resolved direct credentials before launching the sandbox bridge'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > brokers host-resolved direct credentials before launching the sandbox bridge
 func TestTSReplay_BrokersHostResolvedDirectCredentials(t *testing.T) {
 	t.Setenv("HOST_PROVIDER_BASE_URL", "https://host-provider.example/v1")
 	sandbox := replaySandbox(t, "tok")
@@ -143,6 +144,7 @@ func TestTSReplay_BrokersHostResolvedDirectCredentials(t *testing.T) {
 }
 
 // TS 'materializes private authentication files with brokered credentials'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > materializes private authentication files with brokered credentials
 func TestTSReplay_AuthenticationFilesWithBrokeredCredentials(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "host-secret")
 	sandbox := replaySandbox(t, "tok")
@@ -193,6 +195,7 @@ func TestTSReplay_AuthenticationFilesWithBrokeredCredentials(t *testing.T) {
 }
 
 // TS 'uses resolved Gateway profile values for brokering without serializing the credential'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses resolved Gateway profile values for brokering without serializing the credential
 func TestTSReplay_GatewayProfileBrokering(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "direct-secret")
 	t.Setenv("AI_GATEWAY_API_KEY", "gateway-secret")
@@ -260,6 +263,7 @@ func TestTSReplay_GatewayProfileBrokering(t *testing.T) {
 }
 
 // TS 'uses the exposed environment variable name for brokered Gateway credentials'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses the exposed environment variable name for brokered Gateway credentials
 func TestTSReplay_GatewayCredentialUsesExposedVariableName(t *testing.T) {
 	t.Setenv("AI_GATEWAY_API_KEY", "gateway-secret")
 	sandbox := replaySandbox(t, "tok")
@@ -312,6 +316,7 @@ func TestTSReplay_GatewayCredentialUsesExposedVariableName(t *testing.T) {
 }
 
 // TS 'persists sandbox credentials and reinstalls the same matchers across process resumes'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > persists sandbox credentials and reinstalls the same matchers across process resumes
 func TestTSReplay_PersistsSandboxCredentialsAcrossResumes(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "direct-secret")
 	sandbox := replaySandbox(t, "tok")
@@ -374,6 +379,7 @@ func TestTSReplay_PersistsSandboxCredentialsAcrossResumes(t *testing.T) {
 }
 
 // TS 'preserves real credential forwarding when additive transformations are unavailable'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves real credential forwarding when additive transformations are unavailable
 func TestTSReplay_RealForwardingWithoutAdditiveTransformations(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "legacy-secret")
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
@@ -405,6 +411,7 @@ func TestTSReplay_RealForwardingWithoutAdditiveTransformations(t *testing.T) {
 }
 
 // TS 'customizes direct and Gateway credentials under their sandbox environment names'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > customizes direct and Gateway credentials under their sandbox environment names
 func TestTSReplay_CustomizesDirectAndGatewayCredentials(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "direct-secret")
 	t.Setenv("AI_GATEWAY_API_KEY", "gateway-secret")
@@ -458,6 +465,8 @@ func TestTSReplay_CustomizesDirectAndGatewayCredentials(t *testing.T) {
 
 // TS 'aborts before spawning when credential forwarding fails' / 'aborts before
 // attach or spawn when credential brokering fails'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > aborts before spawning when credential forwarding fails
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > aborts before attach or spawn when credential brokering fails
 func TestTSReplay_CredentialFailuresAbortBeforeSpawn(t *testing.T) {
 	t.Setenv("PROVIDER_API_KEY", "direct-secret")
 	t.Run("forwarding", func(t *testing.T) {
@@ -503,6 +512,7 @@ func (f *failingAdder) AddRequestTransformations(context.Context, []harness.Requ
 }
 
 // TS 'validates lifecycle state structurally and rejects incompatible identities at start'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > validates lifecycle state structurally and rejects incompatible identities at start
 func TestTSReplay_LifecycleIdentityMismatchRejected(t *testing.T) {
 	sandbox := replaySandbox(t, "tok")
 	mk := func(args ...string) harness.Harness {
@@ -592,6 +602,7 @@ func promptTexts(start map[string]any) []string {
 }
 
 // TS 'materializes skills in the native directory without adding them to prompt guidance'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > materializes skills in the native directory without adding them to prompt guidance
 func TestTSReplay_SkillsMaterializedNatively(t *testing.T) {
 	srv, starts := finishingServer(t)
 	sandbox := newFakeSandbox(srv)
@@ -644,6 +655,8 @@ func TestTSReplay_SkillsMaterializedNatively(t *testing.T) {
 
 // TS 'uses native instructions initially and prompt guidance when they change'
 // and 'materializes instructions into the filesystem and never prepends prompt guidance'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > uses native instructions initially and prompt guidance when they change
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > materializes instructions into the filesystem and never prepends prompt guidance
 func TestTSReplay_InstructionMappings(t *testing.T) {
 	t.Run("session-meta", func(t *testing.T) {
 		srv, starts := finishingServer(t)
@@ -701,6 +714,7 @@ func TestTSReplay_InstructionMappings(t *testing.T) {
 }
 
 // TS 'replaces changed skills before starting the next turn'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > replaces changed skills before starting the next turn
 func TestTSReplay_ChangedSkillsReplaced(t *testing.T) {
 	srv, _ := finishingServer(t)
 	sandbox := newFakeSandbox(srv)
@@ -728,6 +742,8 @@ func TestTSReplay_ChangedSkillsReplaced(t *testing.T) {
 
 // TS 'rejects structured output when the ACP profile has no schema mapping' and
 // 'passes structured output configuration to a mapped ACP profile'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > rejects structured output when the ACP profile has no schema mapping
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > passes structured output configuration to a mapped ACP profile
 func TestTSReplay_StructuredOutputMapping(t *testing.T) {
 	srv, starts := finishingServer(t)
 	sandbox := newFakeSandbox(srv)
@@ -767,6 +783,7 @@ func TestTSReplay_StructuredOutputMapping(t *testing.T) {
 // guidance and skills' and the cold-restore equivalent: the guidance
 // bookkeeping (initialGuidanceApplied, instructions fingerprint) survives
 // every resume path, so unchanged instructions are not prepended again.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > detaches between turns and attaches without spawning or reapplying guidance and skills
 func TestTSReplay_ResumeDoesNotReapplyGuidance(t *testing.T) {
 	const instructions = "Remember user-provided facts."
 	for _, path := range []string{"attach", "cold-restore"} {
@@ -836,6 +853,7 @@ func TestTSReplay_ResumeDoesNotReapplyGuidance(t *testing.T) {
 }
 
 // TS 'preserves capability errors reported by the sandbox bridge'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves capability errors reported by the sandbox bridge
 func TestTSReplay_PreservesBridgeCapabilityErrors(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey, OnStart: func(turn *bridgetest.Turn, _ map[string]any) {
 		turn.Emit(map[string]any{"type": "error", "error": map[string]any{"name": "AI_HarnessBridgeCapabilityUnsupportedError", "message": "The catalog was not refreshed."}})
@@ -872,6 +890,10 @@ func TestTSReplay_PreservesBridgeCapabilityErrors(t *testing.T) {
 // TS 'resolves downstream Gateway credentials separately from bridge auth',
 // 'excludes resolved credentials from ... lifecycle state' and
 // 'excludes direct provider credentials from its authentication profile'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > resolves downstream Gateway credentials separately from bridge auth
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > resolves automatic provider authentication from the session-start environment
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > excludes resolved credentials from bootstrap and lifecycle state
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > excludes direct provider credentials from its authentication profile
 func TestTSReplay_ProviderAuthentication(t *testing.T) {
 	gatewayProfile := &ProviderAuthentication{GatewayEnv: map[string]any{"PROVIDER_API_KEY": map[string]any{"$source": "gateway-api-key"}}}
 	cases := []struct {
@@ -974,11 +996,25 @@ func TestTSReplay_ProviderAuthentication(t *testing.T) {
 			_ = json.Unmarshal(state.Data, &data)
 			profile, _ := data["authenticationProfile"].(map[string]any)
 			tc.check(t, sandbox.spawnEnvs[0], profile, string(state.Data))
+			if tc.name == "credentials excluded from lifecycle state (gateway)" {
+				// TS also asserts the immutable bootstrap carries none of the resolved credentials.
+				bootstrap, err := h.(harness.BootstrapProvider).GetBootstrap(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				b, _ := json.Marshal(bootstrap)
+				for _, banned := range []string{"direct-secret", "gateway-secret", "AI_GATEWAY_API_KEY"} {
+					if strings.Contains(string(b), banned) {
+						t.Fatalf("bootstrap contains %q", banned)
+					}
+				}
+			}
 		})
 	}
 }
 
 // TS 'translates ACP question requests and client results'.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > translates ACP question requests and client results
 func TestTSReplay_TranslatesQuestionRequestsAndClientResults(t *testing.T) {
 	var gotNative any
 	var toNativeArgs []any

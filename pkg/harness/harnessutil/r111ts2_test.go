@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -31,7 +32,8 @@ func (s *r111ts2Sandbox) RunGuardCommand(ctx context.Context, command string) (p
 	if s.result != nil {
 		return *s.result, nil
 	}
-	cmd := exec.CommandContext(ctx, "bash", "-c", s.prefix+command)
+	cmd := procleak.Command(ctx, "bash", "-c", s.prefix+command)
+	defer procleak.Reap(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

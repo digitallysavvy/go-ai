@@ -3,7 +3,6 @@ package fx
 import (
 	"bytes"
 	"context"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/procleak"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -31,7 +31,8 @@ func porttoolsProtectionSandbox(sb *fakeSandbox, workDir string, protectionRuns 
 			mu.Lock()
 			*protectionRuns++
 			mu.Unlock()
-			cmd := exec.CommandContext(ctx, "bash", "-c", opts.Command)
+			cmd := procleak.Command(ctx, "bash", "-c", opts.Command)
+			defer procleak.Reap(cmd)
 			var stdout bytes.Buffer
 			cmd.Stdout = &stdout
 			code := 0

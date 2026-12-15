@@ -20,10 +20,24 @@ import (
 // host sent and the turn error.
 func r85toolsRunResolution(t *testing.T, resolver ResolveHostToolCallFunc, requests ...map[string]any) ([]map[string]any, []harness.StreamPart, error) {
 	t.Helper()
+	results, parts, _, err := r85toolsRunResolutionFrames(t, resolver, requests...)
+	return results, parts, err
+}
+
+// r85toolsRunResolutionFrames is r85toolsRunResolution that also returns the
+// type of every frame the bridge received, in order.
+func r85toolsRunResolutionFrames(t *testing.T, resolver ResolveHostToolCallFunc, requests ...map[string]any) ([]map[string]any, []harness.StreamPart, []string, error) {
+	t.Helper()
 	var mu sync.Mutex
 	var results []map[string]any
+	var frames []string
 	srv := bridgetest.NewServer(bridgetest.Options{
 		PublicKey: bridgeauthkeys.Testing().PublicKey,
+		OnFrame: func(ft string) {
+			mu.Lock()
+			frames = append(frames, ft)
+			mu.Unlock()
+		},
 		OnStart: func(turn *bridgetest.Turn, _ map[string]any) {
 			for _, r := range requests {
 				turn.Emit(r)
@@ -73,7 +87,7 @@ func r85toolsRunResolution(t *testing.T, resolver ResolveHostToolCallFunc, reque
 	time.Sleep(20 * time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
-	return append([]map[string]any(nil), results...), append([]harness.StreamPart(nil), parts...), control.Err()
+	return append([]map[string]any(nil), results...), append([]harness.StreamPart(nil), parts...), append([]string(nil), frames...), control.Err()
 }
 
 func r85toolsResolutionRequest(id string, toolCall map[string]any) map[string]any {
@@ -85,6 +99,7 @@ func r85toolsResolutionRequest(id string, toolCall map[string]any) map[string]an
 
 // Ports TS acp-harness.test.ts "resolves host tool calls through the adapter
 // resolver" (03dac28304).
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > resolves host tool calls through the adapter resolver
 func TestR85toolsResolvesHostToolCallsThroughResolver(t *testing.T) {
 	var mu sync.Mutex
 	var calls []ResolveHostToolCallOptions
@@ -115,7 +130,8 @@ func TestR85toolsResolvesHostToolCallsThroughResolver(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(calls) != 2 || calls[0].ServerName != "ai-sdk-harness-tools" || !reflect.DeepEqual(calls[0].ToolNames, []string{"weather"}) || calls[0].ToolCall.ToolCallID != "call-1" || calls[0].ToolCall.Title != "mcp.ai-sdk-harness-tools.weather" {
+	if len(calls) != 2 || calls[0].ServerName != "ai-sdk-harness-tools" || !reflect.DeepEqual(calls[0].ToolNames, []string{"weather"}) || calls[0].ToolCall.ToolCallID != "call-1" || calls[0].ToolCall.Title != "mcp.ai-sdk-harness-tools.weather" ||
+		!reflect.DeepEqual(calls[0].ToolCall.RawInput, map[string]any{"server": "ai-sdk-harness-tools", "tool": "weather", "arguments": map[string]any{"city": "Lima"}}) {
 		t.Fatalf("resolver calls = %+v", calls)
 	}
 	got, _ := json.Marshal(results)
@@ -128,6 +144,7 @@ func TestR85toolsResolvesHostToolCallsThroughResolver(t *testing.T) {
 // Ports TS "fails the turn when the host tool resolver has a $name": an
 // unknown tool name, a nil (non-object) input and a panic (TS throw) each
 // answer {hostToolCall: null} and fail the turn with an error part.
+// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > fails the turn when the host tool resolver has a $name
 func TestR85toolsResolverFailureFailsTurn(t *testing.T) {
 	sentinel := errors.New("resolver failed")
 	for name, resolver := range map[string]ResolveHostToolCallFunc{
@@ -140,10 +157,20 @@ func TestR85toolsResolverFailureFailsTurn(t *testing.T) {
 		"thrown error": func(ResolveHostToolCallOptions) *ResolvedHostToolCall { panic(sentinel) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			results, parts, turnErr := r85toolsRunResolution(t, resolver,
+			results, parts, frames, turnErr := r85toolsRunResolutionFrames(t, resolver,
 				r85toolsResolutionRequest("resolution-1", map[string]any{"toolCallId": "call-1", "title": "Weather", "rawInput": map[string]any{}}))
 			if turnErr == nil {
 				t.Fatal("turn succeeded; want the resolver error")
+			}
+			// TS: the bridge receives the null resolution, then an abort.
+			var tail []string
+			for _, ft := range frames {
+				if ft == "tool-result" || ft == "abort" {
+					tail = append(tail, ft)
+				}
+			}
+			if !reflect.DeepEqual(tail, []string{"tool-result", "abort"}) {
+				t.Fatalf("tool-result/abort frames = %v, want [tool-result abort]", tail)
 			}
 			if name == "thrown error" {
 				if !errors.Is(turnErr, sentinel) {
