@@ -67,9 +67,17 @@ type Proc struct {
 	stopCtx   context.Context // set by KillOnDone
 }
 
-// Start runs Setup and cmd.Start and returns the handle. The command must not
-// come from exec.CommandContext (use KillOnDone: a context kill by the
-// standard library only reaches the leader).
+// Start runs Setup and cmd.Start and returns the handle. Build the command
+// with exec.Command and give the ctx to KillOnDone. A command from
+// exec.CommandContext still has its whole group killed by KillOnDone (callers
+// such as subscription.RunCapped pass one), but os/exec then also runs the
+// command's Cancel from its own goroutine, concurrently with the reap in
+// Wait: the default Cancel (Process.Kill) reaches only the leader, and it is
+// ordered against the reap by the os.Process handle alone (a pidfd on Linux;
+// elsewhere a done flag set only after wait4 returns, which leaves a window of
+// a few instructions in which a cancel can hit the just-reaped pid). Never set
+// a Cancel that signals a raw pid or group id: it is not ordered against the
+// reap at all.
 func Start(cmd *exec.Cmd) (*Proc, error) {
 	Setup(cmd)
 	// os/exec names a missing working directory ("chdir <dir>: ...") only when
