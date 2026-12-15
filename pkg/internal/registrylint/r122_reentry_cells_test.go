@@ -15,6 +15,7 @@ package registrylint
 import (
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"runtime/debug"
 	"strings"
@@ -26,6 +27,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/faultcell"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -36,8 +38,9 @@ const (
 )
 
 type r122Slot struct {
-	path string
-	v    reflect.Value
+	path  string
+	v     reflect.Value
+	after []func() // run after the slot is filled (a map entry holds a copy: put it back)
 }
 
 // r122Settable returns v as a settable value even for an unexported field.
@@ -48,22 +51,38 @@ func r122Settable(v reflect.Value) reflect.Value {
 	return reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem()
 }
 
-func r122Collect(v reflect.Value, depth int, seen map[reflect.Type]int, path string, out *[]r122Slot) {
-	if depth > 6 {
+func r122Collect(v reflect.Value, depth int, seen map[reflect.Type]int, path string, after []func(), out *[]r122Slot) {
+	if depth > 12 {
 		return
 	}
 	v = r122Settable(v)
 	t := v.Type()
 	switch t.Kind() {
 	case reflect.Interface:
-		*out = append(*out, r122Slot{path, v})
+		*out = append(*out, r122Slot{path, v, after})
 	case reflect.Map:
-		if t.Elem().Kind() == reflect.Interface {
-			*out = append(*out, r122Slot{path, v})
+		switch t.Elem().Kind() {
+		case reflect.Interface:
+			*out = append(*out, r122Slot{path, v, after})
+		case reflect.Struct, reflect.Pointer, reflect.Slice, reflect.Map:
+			if seen[t]++; seen[t] > 2 {
+				return
+			}
+			m := reflect.MakeMap(t)
+			k := reflect.New(t.Key()).Elem()
+			if k.Kind() == reflect.String {
+				k.SetString("k")
+			}
+			ev := reflect.New(t.Elem()).Elem()
+			if ev.Kind() == reflect.Pointer && ev.Type().Elem().Kind() == reflect.Struct {
+				ev.Set(reflect.New(ev.Type().Elem()))
+			}
+			put := func() { m.SetMapIndex(k, ev); v.Set(m) }
+			r122Collect(ev, depth+1, seen, path+"[k]", append(append([]func(){}, after...), put), out)
 		}
 	case reflect.Slice:
 		if t.Elem().Kind() == reflect.Interface {
-			*out = append(*out, r122Slot{path, v})
+			*out = append(*out, r122Slot{path, v, after})
 			return
 		}
 		if et := t.Elem(); et.Kind() == reflect.Struct || et.Kind() == reflect.Pointer {
@@ -72,7 +91,7 @@ func r122Collect(v reflect.Value, depth int, seen map[reflect.Type]int, path str
 			}
 			s := reflect.MakeSlice(t, 1, 1)
 			v.Set(s)
-			r122Collect(v.Index(0), depth+1, seen, path+"[0]", out)
+			r122Collect(v.Index(0), depth+1, seen, path+"[0]", after, out)
 		}
 	case reflect.Pointer:
 		if t.Elem().Kind() != reflect.Struct {
@@ -82,34 +101,80 @@ func r122Collect(v reflect.Value, depth int, seen map[reflect.Type]int, path str
 			return
 		}
 		v.Set(reflect.New(t.Elem()))
-		r122Collect(v.Elem(), depth+1, seen, path+"*", out)
+		r122Collect(v.Elem(), depth+1, seen, path+"*", after, out)
 	case reflect.Struct:
 		if seen[t]++; seen[t] > 3 {
 			return
 		}
 		for i := 0; i < t.NumField(); i++ {
-			r122Collect(v.Field(i), depth+1, seen, path+"."+t.Field(i).Name, out)
+			r122Collect(v.Field(i), depth+1, seen, path+"."+t.Field(i).Name, after, out)
 		}
 	case reflect.Array:
 		if t.Len() > 0 && (t.Elem().Kind() == reflect.Struct || t.Elem().Kind() == reflect.Interface) {
-			r122Collect(v.Index(0), depth+1, seen, path+"[0]", out)
+			r122Collect(v.Index(0), depth+1, seen, path+"[0]", after, out)
 		}
 	}
 }
 
 // r122Elem returns target as a value for an interface type et, or false.
-func r122Elem(et reflect.Type, target reflect.Value) (reflect.Value, bool) {
+func r122Elem(et reflect.Type, target reflect.Value, bridges bool) (reflect.Value, bool) {
 	if et.NumMethod() == 0 {
 		return target, true
 	}
 	if target.Type().AssignableTo(et) {
 		return target, true
 	}
+	if !bridges {
+		return reflect.Value{}, false
+	}
+	return r122Bridge(et, target)
+}
+
+// r122Reader is a caller's own io.Reader that holds a value: a way back to the
+// root through an interface the SDK types do not implement.
+type r122Reader struct{ Back any }
+
+func (r *r122Reader) Read([]byte) (int, error) { return 0, nil }
+
+var r122ReaderType = reflect.TypeFor[io.Reader]()
+
+// r122Bridge returns a value for the interface type it that leads back to
+// target: a caller's reader holding it, or a listed marshaler type that
+// implements it and holds target in a slot of its own (two marshalers in
+// the cycle).
+func r122Bridge(it reflect.Type, target reflect.Value) (reflect.Value, bool) {
+	if it == r122ReaderType {
+		return reflect.ValueOf(&r122Reader{Back: target.Interface()}), true
+	}
+	for _, c := range r122ReentrantTypes {
+		if !reflect.PointerTo(c).AssignableTo(it) || c == target.Type().Elem() {
+			continue
+		}
+		b := reflect.New(c)
+		var slots []r122Slot
+		r122Collect(b.Elem(), 0, map[reflect.Type]int{}, "", nil, &slots)
+		for _, s := range slots {
+			if s.v.Kind() == reflect.Interface && s.v.NumMethod() != 0 {
+				continue // no further bridges: one level is enough
+			}
+			if r122FillPlain(s.v, target) {
+				for i := len(s.after) - 1; i >= 0; i-- {
+					s.after[i]()
+				}
+				return b, true
+			}
+		}
+	}
 	return reflect.Value{}, false
 }
 
 // r122Fill puts a path back to target (a pointer to the root) into the slot.
-func r122Fill(slot, target reflect.Value) bool {
+func r122Fill(slot, target reflect.Value) bool { return r122fill(slot, target, true) }
+
+// r122FillPlain is r122Fill without bridges.
+func r122FillPlain(slot, target reflect.Value) bool { return r122fill(slot, target, false) }
+
+func r122fill(slot, target reflect.Value, bridges bool) bool {
 	t := slot.Type()
 	switch t.Kind() {
 	case reflect.Interface:
@@ -121,8 +186,14 @@ func r122Fill(slot, target reflect.Value) bool {
 			slot.Set(target)
 			return true
 		}
+		if bridges {
+			if b, ok := r122Bridge(t, target); ok {
+				slot.Set(b)
+				return true
+			}
+		}
 	case reflect.Map:
-		e, ok := r122Elem(t.Elem(), target)
+		e, ok := r122Elem(t.Elem(), target, bridges)
 		if !ok {
 			return false
 		}
@@ -135,7 +206,7 @@ func r122Fill(slot, target reflect.Value) bool {
 		slot.Set(m)
 		return true
 	case reflect.Slice:
-		e, ok := r122Elem(t.Elem(), target)
+		e, ok := r122Elem(t.Elem(), target, bridges)
 		if !ok {
 			return false
 		}
@@ -150,7 +221,7 @@ func r122Fill(slot, target reflect.Value) bool {
 func r122Slots(t reflect.Type) (int, []string) {
 	root := reflect.New(t)
 	var slots []r122Slot
-	r122Collect(root.Elem(), 0, map[reflect.Type]int{}, "", &slots)
+	r122Collect(root.Elem(), 0, map[reflect.Type]int{}, "", nil, &slots)
 	paths := make([]string, len(slots))
 	for i, s := range slots {
 		paths[i] = s.path
@@ -163,8 +234,14 @@ func r122Slots(t reflect.Type) (int, []string) {
 func r122Build(t reflect.Type, k int, target func(root reflect.Value) reflect.Value) (reflect.Value, bool) {
 	root := reflect.New(t)
 	var slots []r122Slot
-	r122Collect(root.Elem(), 0, map[reflect.Type]int{}, "", &slots)
-	return root, r122Fill(slots[k].v, target(root))
+	r122Collect(root.Elem(), 0, map[reflect.Type]int{}, "", nil, &slots)
+	ok := r122Fill(slots[k].v, target(root))
+	if ok {
+		for i := len(slots[k].after) - 1; i >= 0; i-- {
+			slots[k].after[i]()
+		}
+	}
+	return root, ok
 }
 
 // r122Encode runs the door under the watchdog.
@@ -249,8 +326,25 @@ func r122Cell(typ reflect.Type) faultcell.Cell {
 	}}
 }
 
+// r122Proven is the instance of the report: a tool-result output that holds a
+// custom content block whose provider options point back to the output.
+func r122Proven() faultcell.Cell {
+	return faultcell.Cell{Name: "proven/ToolResultOutput+CustomContentBlock", Run: func(t *testing.T) {
+		debug.SetMaxStack(r122MaxStack)
+		circular := map[string]any{}
+		output := types.ToolResultOutput{Type: types.ToolResultOutputContent}
+		output.Content = []types.ToolResultContentBlock{types.CustomContentBlock{ProviderOptions: map[string]any{"test": circular}}}
+		circular["circular"] = &output
+		err := r122Encode(t, "the proven instance", &output)
+		var uv *json.UnsupportedValueError
+		if !errors.As(err, &uv) {
+			t.Fatalf("got %v, want the cycle error of the door", err)
+		}
+	}}
+}
+
 func TestR122ReentrantMarshalersTerminate(t *testing.T) {
-	var cells []faultcell.Cell
+	cells := []faultcell.Cell{r122Proven()}
 	for _, typ := range r122ReentrantTypes {
 		cells = append(cells, r122Cell(typ))
 	}

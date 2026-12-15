@@ -18,7 +18,6 @@ import (
 	r122mcp "github.com/digitallysavvy/go-ai/pkg/mcp"
 	r122provider "github.com/digitallysavvy/go-ai/pkg/provider"
 	r122provider_types "github.com/digitallysavvy/go-ai/pkg/provider/types"
-	r122providers_anthropic "github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
 	r122providers_bedrock "github.com/digitallysavvy/go-ai/pkg/providers/bedrock"
 	r122providers_bytedance "github.com/digitallysavvy/go-ai/pkg/providers/bytedance"
 	r122providers_gemini "github.com/digitallysavvy/go-ai/pkg/providers/gemini"
@@ -36,7 +35,6 @@ var r122ReentrantTypes = []reflect.Type{
 	reflect.TypeFor[r122ai.CustomContentUIPart](),
 	reflect.TypeFor[r122ai.DataUIPart](),
 	reflect.TypeFor[r122ai.FileUIPart](),
-	reflect.TypeFor[r122ai.GeneratedVideoFile](),
 	reflect.TypeFor[r122ai.ReasoningFileUIPart](),
 	reflect.TypeFor[r122ai.ReasoningUIPart](),
 	reflect.TypeFor[r122ai.SourceDocumentUIPart](),
@@ -117,8 +115,6 @@ var r122ReentrantTypes = []reflect.Type{
 	reflect.TypeFor[r122provider_types.ToolErrorContent](),
 	reflect.TypeFor[r122provider_types.ToolResultContent](),
 	reflect.TypeFor[r122provider_types.ToolResultOutput](),
-	reflect.TypeFor[r122providers_anthropic.ClearThinkingEdit](),
-	reflect.TypeFor[r122providers_anthropic.ContextManagement](),
 	reflect.TypeFor[r122providers_bedrock.RerankingOptions](),
 	reflect.TypeFor[r122providers_bytedance.ImageModelOptions](),
 	reflect.TypeFor[r122providers_bytedance.ProviderOptions](),
@@ -134,8 +130,6 @@ var r122ReentrantTypes = []reflect.Type{
 	reflect.TypeFor[r122schema.JSONSchemaValidator](),
 	reflect.TypeFor[r122schema.OrderedSchema](),
 	reflect.TypeFor[r122schema.SimpleJSONSchema](),
-	reflect.TypeFor[r122schema.SimpleStructSchema](),
-	reflect.TypeFor[r122schema.StructValidator](),
 	reflect.TypeFor[r122telemetry.SemConvPart](),
 	reflect.TypeFor[r122telemetry.SemConvSystemInstruction](),
 	reflect.TypeFor[r122workflow.SerializableToolDef](),

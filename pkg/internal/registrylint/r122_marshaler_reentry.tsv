@@ -1,0 +1,188 @@
+# r122: every type of the module (pkg/ and cmd/) with its own MarshalJSON or MarshalText method.
+# Columns: key<TAB>sig<TAB>covered_by<TAB>note.
+# sig: none | door | direct, the route to an encoder that TestR122MarshalerReentryRegistry finds in the method
+#   (and the functions of its package it reaches by name): door = jsonstr / jsstr / jsonorder / ordered /
+#   providerutils / schema, direct = encoding/json Marshal*, NewEncoder. A row whose route changes fails the lint.
+# covered_by: walk:fields | walk:all   in cycleguard.reentrantMarshalers: the loop walk looks through the marshaler at the data it
+#     writes, so a cycle that runs back through it ends in the cycle error, not in nested encodes without end.
+#     An exported type is in r122ReentrantTypes and its cells (TestR122ReentrantMarshalersTerminate) cycle every
+#     caller-data slot and a 100,000-deep chain; an unexported type names the exported value that reaches it (via ...).
+#   scalar:<why>   no field can hold an interface (sealed interfaces, with an unexported method, do not count)
+#   derived:<why>  reviewed: a field can hold an interface but the method writes data the SDK derived, not the field
+#   fixture:<why>  a test fixture that hides a cycle from the walk on purpose
+# Re-entering marshalers (sig door or direct) that hold caller data are the walk rows; the others cannot start a nested walk of caller data.
+# Rows are append-only: a deleted row needs an owner ruling.
+pkg/ai.CustomContentUIPart	door	walk:fields	cells
+pkg/ai.DataUIPart	door	walk:fields	cells
+pkg/ai.FileUIPart	door	walk:fields	cells
+pkg/ai.GeneratedVideoFile	door	derived:the unexported decode error is returned, never encoded; the method writes the bytes and media type
+pkg/ai.ReasoningFileUIPart	door	walk:fields	cells
+pkg/ai.ReasoningUIPart	door	walk:fields	cells
+pkg/ai.SourceDocumentUIPart	door	walk:fields	cells
+pkg/ai.SourceURLUIPart	door	walk:fields	cells
+pkg/ai.SteeringMessageUIPart	door	walk:fields	cells
+pkg/ai.StepStartUIPart	none	scalar:no field can hold an interface
+pkg/ai.TextUIPart	door	walk:fields	cells
+pkg/ai.ToolUIPart	door	walk:fields	cells
+pkg/ai.ToolUIPartApproval	door	walk:fields	cells
+pkg/ai.UIMessage	door	walk:fields	cells
+pkg/ai.sfSchema	door	walk:all	via ai.SchemaFor; unexported, not cycled by a cell of its own
+pkg/ai.sfValidator	door	walk:all	via ai.SchemaFor; unexported, not cycled by a cell of its own
+pkg/harness.AllowFreeForm	direct	scalar:no field can hold an interface
+pkg/harness.Authentication	direct	scalar:no field can hold an interface
+pkg/harness.BuiltinToolFiltering	direct	scalar:no field can hold an interface
+pkg/harness.CallWarning	direct	scalar:no field can hold an interface
+pkg/harness.ContinueTurnState	door	walk:fields	cells
+pkg/harness.NetworkPolicy	direct	scalar:no field can hold an interface
+pkg/harness.Prompt	direct	walk:fields	cells
+pkg/harness.Question	direct	scalar:no field can hold an interface
+pkg/harness.QuestionAnswer	direct	scalar:no field can hold an interface
+pkg/harness.QuestionsToolOutput	direct	scalar:no field can hold an interface
+pkg/harness.ResumeSessionState	direct	walk:fields	cells
+pkg/harness.TurnSettings	door	walk:fields	cells
+pkg/harness.orderedRecord	door	walk:all	via the harness file reporter records; unexported, not cycled by a cell of its own
+pkg/harness/acp.Authentication	door	walk:fields	cells
+pkg/harness/acp.ColdSessionState	door	walk:fields	cells
+pkg/harness/acp.ContentBlock	direct	scalar:no field can hold an interface
+pkg/harness/acp.InstructionMapping	direct	scalar:no field can hold an interface
+pkg/harness/acp.OutputSchemaMapping	direct	scalar:no field can hold an interface
+pkg/harness/acp.PermissionModeMapping	direct	walk:fields	cells
+pkg/harness/acp.PermissionModeTarget	direct	walk:fields	cells
+pkg/harness/acp.StartMessage	door	walk:fields	cells
+pkg/harness/acp.TurnStartConfig	door	walk:fields	cells
+pkg/harness/acp.bridgeConfiguration	door	walk:fields	via harness/acp start: the bridge environment; unexported, not cycled by a cell of its own
+pkg/harness/acp.providerAuthenticationCompatibility	direct	walk:fields	via harness/acp.Authentication legacy digest; unexported, not cycled by a cell of its own
+pkg/harness/bridge.Stop	direct	scalar:no field can hold an interface
+pkg/harness/bridge.ToolApprovalResponseCommand	door	scalar:no field can hold an interface
+pkg/harness/claudecode.StartFrame	door	walk:fields	cells
+pkg/harness/claudecode.ThinkingConfig	door	scalar:no field can hold an interface
+pkg/harness/codex.StartFrame	door	walk:fields	cells
+pkg/harness/deepagents.StartMessage	door	walk:fields	cells
+pkg/harness/deepagents.ThinkingConfig	door	scalar:no field can hold an interface
+pkg/harness/harnessutil.PromptContent	direct	scalar:no field can hold an interface
+pkg/harness/opencode.StartMessage	door	walk:fields	cells
+pkg/harness/sandbox/vercel.NetworkPolicy	direct	walk:fields	cells
+pkg/harness/sandbox/vercel.PolicyRuleMatcher	direct	scalar:no field can hold an interface
+pkg/harness/sandbox/vercel.apiNetworkPolicy	direct	walk:fields	via vercel.NetworkPolicy requests; unexported, not cycled by a cell of its own
+pkg/harness/sandbox/vercel.createSandboxRequest	direct	walk:fields	via vercel.CreateParams; unexported, not cycled by a cell of its own
+pkg/internal/adversarial.CorpusMarsh	none	scalar:no field can hold an interface
+pkg/internal/adversarial.CorpusText	none	scalar:no field can hold an interface
+pkg/internal/adversarial.HiddenCycle	direct	fixture:hides a cycle behind its marshaler on purpose (walk tests)
+pkg/internal/adversarial.PtrHiddenCycle	direct	fixture:hides a cycle behind its marshaler on purpose (walk tests)
+pkg/internal/adversarial.recMP	none	scalar:no field can hold an interface
+pkg/internal/adversarial.recMV	none	scalar:no field can hold an interface
+pkg/internal/adversarial.recTP	none	scalar:no field can hold an interface
+pkg/internal/adversarial.recTV	none	scalar:no field can hold an interface
+pkg/internal/jsonorder.Hinted	direct	walk:fields	cells
+pkg/internal/jsonorder.Object	direct	walk:all	cells
+pkg/internal/jsonorder.unencodable	none	scalar:no field can hold an interface
+pkg/internal/vboracle.Key	none	scalar:no field can hold an interface
+pkg/mcp.CallToolParams	door	walk:fields	cells
+pkg/mcp.CallToolResult	door	walk:fields	cells
+pkg/mcp.ClientCapabilities	door	walk:fields	cells
+pkg/mcp.ClientInfo	door	scalar:no field can hold an interface
+pkg/mcp.CompleteRequestParams	door	scalar:no field can hold an interface
+pkg/mcp.CompleteResult	door	walk:fields	cells
+pkg/mcp.CompleteResultCompletion	door	walk:fields	cells
+pkg/mcp.CompletionsCapability	door	scalar:no field can hold an interface
+pkg/mcp.DiscoverResult	door	walk:fields	cells
+pkg/mcp.ElicitResult	door	walk:fields	cells
+pkg/mcp.EventsCapability	door	scalar:no field can hold an interface
+pkg/mcp.GetPromptParams	door	walk:fields	cells
+pkg/mcp.GetPromptResult	door	walk:fields	cells
+pkg/mcp.InitializeResult	door	walk:fields	cells
+pkg/mcp.ListEventsResult	door	walk:fields	cells
+pkg/mcp.ListPromptsResult	door	walk:fields	cells
+pkg/mcp.ListResourceTemplatesResult	door	walk:fields	cells
+pkg/mcp.ListResourcesResult	door	walk:fields	cells
+pkg/mcp.ListToolsResult	door	walk:fields	cells
+pkg/mcp.LoggingCapability	door	scalar:no field can hold an interface
+pkg/mcp.MCPAppResource	door	walk:fields	cells
+pkg/mcp.MCPAppToolMeta	door	walk:fields	cells
+pkg/mcp.MCPEvent	door	walk:fields	cells
+pkg/mcp.MCPEventDefinition	door	walk:fields	cells
+pkg/mcp.MCPEventGap	door	scalar:no field can hold an interface
+pkg/mcp.MCPEventTermination	door	walk:fields	cells
+pkg/mcp.MCPEventTerminationError	door	walk:fields	cells
+pkg/mcp.MCPMessage	door	walk:fields	cells
+pkg/mcp.MCPPrompt	door	walk:fields	cells
+pkg/mcp.MCPPromptArgument	door	scalar:no field can hold an interface
+pkg/mcp.MCPResource	door	walk:fields	cells
+pkg/mcp.MCPResourceTemplate	door	walk:fields	cells
+pkg/mcp.MCPTool	door	walk:all	cells
+pkg/mcp.Nullable	door	scalar:no field can hold an interface
+pkg/mcp.PromptContent	door	walk:fields	cells
+pkg/mcp.PromptMessage	door	walk:fields	cells
+pkg/mcp.PromptsCapability	door	scalar:no field can hold an interface
+pkg/mcp.ReadResourceResult	door	walk:fields	cells
+pkg/mcp.ResourceContent	door	walk:fields	cells
+pkg/mcp.ResourcesCapability	door	scalar:no field can hold an interface
+pkg/mcp.RootsCapability	door	scalar:no field can hold an interface
+pkg/mcp.SamplingCapability	door	scalar:no field can hold an interface
+pkg/mcp.ServerCapabilities	door	walk:fields	cells
+pkg/mcp.ServerInfo	door	scalar:no field can hold an interface
+pkg/mcp.SubscribeEventResult	door	walk:fields	cells
+pkg/mcp.ToolResultContent	door	walk:fields	cells
+pkg/mcp.ToolsCapability	door	scalar:no field can hold an interface
+pkg/mcp.inputRequiredRetryParams	door	walk:all	via mcp client retry of an input-required request; unexported, not cycled by a cell of its own
+pkg/provider.DecisionStatePart	door	walk:fields	cells
+pkg/provider.ExtractionAnswer	direct	walk:fields	cells
+pkg/provider.ExtractionSource	direct	scalar:no field can hold an interface
+pkg/provider.RealtimeUsage	direct	scalar:no field can hold an interface
+pkg/provider/types.CustomContent	door	walk:fields	cells
+pkg/provider/types.CustomContentBlock	door	walk:fields	cells
+pkg/provider/types.EmbeddingUsage	door	scalar:no field can hold an interface
+pkg/provider/types.FileContent	door	walk:fields	cells
+pkg/provider/types.FileContentBlock	door	walk:fields	cells
+pkg/provider/types.FileData	door	walk:fields	cells
+pkg/provider/types.GeneratedFileContent	door	walk:fields	cells
+pkg/provider/types.ImageContent	door	walk:fields	cells
+pkg/provider/types.ImageContentBlock	door	walk:fields	cells
+pkg/provider/types.RawToolResultContentBlock	door	scalar:no field can hold an interface
+pkg/provider/types.ReasoningContent	door	walk:fields	cells
+pkg/provider/types.ReasoningFileContent	door	walk:fields	cells
+pkg/provider/types.SourceContent	door	scalar:no field can hold an interface
+pkg/provider/types.SpeechResult	door	walk:fields	cells
+pkg/provider/types.TextContent	door	walk:fields	cells
+pkg/provider/types.TextContentBlock	door	walk:fields	cells
+pkg/provider/types.ToolApprovalRequestContent	door	walk:fields	cells
+pkg/provider/types.ToolApprovalResponseContent	door	walk:fields	cells
+pkg/provider/types.ToolCallContent	door	walk:fields	cells
+pkg/provider/types.ToolErrorContent	door	walk:fields	cells
+pkg/provider/types.ToolResultContent	door	walk:fields	cells
+pkg/provider/types.ToolResultOutput	door	walk:fields	cells
+pkg/providers/anthropic.ClearThinkingEdit	door	scalar:no field can hold an interface
+pkg/providers/anthropic.ContextManagement	door	scalar:no field can hold an interface
+pkg/providers/bedrock.ImageModelOptions	direct	scalar:no field can hold an interface
+pkg/providers/bedrock.RerankingOptions	door	walk:fields	cells
+pkg/providers/bytedance.ImageModelOptions	door	walk:fields	cells
+pkg/providers/bytedance.ProviderOptions	door	walk:fields	cells
+pkg/providers/gateway.GatewayModelFallback	door	scalar:no field can hold an interface
+pkg/providers/gemini.UsageMetadata	direct	walk:all	cells
+pkg/providers/huggingface.hfContentPart	door	scalar:no field can hold an interface
+pkg/providers/klingai.ProviderOptions	door	walk:fields	cells
+pkg/providers/luma.ImageModelOptions	door	walk:fields	cells
+pkg/providers/openai/responses.FunctionToolDef	door	walk:fields	cells
+pkg/providers/openai/responses.McpErrorValue	door	scalar:no field can hold an interface
+pkg/providers/openai/responses.ShellNetworkPolicy	door	scalar:no field can hold an interface
+pkg/providers/openai/responses.ShellToolDefEnvironment	door	scalar:no field can hold an interface
+pkg/providers/openai/responses.TextAnnotation	door	scalar:no field can hold an interface
+pkg/providers/openai/tool.CodeInterpreterNetworkPolicy	direct	scalar:no field can hold an interface
+pkg/providers/openresponses.Annotation	door	scalar:no field can hold an interface
+pkg/providers/openresponses.CustomToolCallItem	door	scalar:no field can hold an interface
+pkg/providers/openresponses.FunctionCallItem	door	scalar:no field can hold an interface
+pkg/providers/openresponses.FunctionTool	door	walk:fields	cells
+pkg/providers/openresponses.MessageItem	door	walk:fields	cells
+pkg/providers/openresponses.OpenResponsesProviderOptions	door	walk:fields	cells
+pkg/providers/openresponses.OutputTextContent	door	walk:fields	cells
+pkg/providers/openresponses.ReasoningInputItem	door	scalar:no field can hold an interface
+pkg/providerutils.OrderedMap	door	walk:fields	cells
+pkg/providerutils/streaming.WireName	direct	scalar:no field can hold an interface
+pkg/schema.JSONSchemaValidator	direct	walk:all	cells
+pkg/schema.OrderedSchema	direct	walk:all	cells
+pkg/schema.SimpleJSONSchema	direct	walk:all	cells
+pkg/schema.SimpleStructSchema	direct	derived:writes the precomputed wire bytes of the schema, not a field	caller data: none
+pkg/schema.StructValidator	door	derived:writes the precomputed wire bytes of the schema, not a field	caller data: none
+pkg/telemetry.SemConvPart	direct	walk:fields	cells
+pkg/telemetry.SemConvSystemInstruction	direct	walk:fields	cells
+pkg/workflow.SerializableToolDef	door	walk:all	cells
