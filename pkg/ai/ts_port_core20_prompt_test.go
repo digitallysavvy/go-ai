@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -138,9 +139,17 @@ func core20Sorted(v interface{}) string {
 	}
 }
 
+// core20B64 renders inline data as its base64 text (TS keeps a data URL's
+// payload as a base64 string; Go decodes it to bytes, whose JSON form is the
+// same base64 text). Cases that compare that payload set it.
+var core20B64 bool
+
 func core20FileData(fd types.FileData) string {
 	switch fd.Type {
 	case types.FileDataTypeData:
+		if core20B64 && fd.DataString == "" {
+			return "str:" + base64.StdEncoding.EncodeToString(fd.Data)
+		}
 		if fd.DataString != "" {
 			return "str:" + fd.DataString
 		}
@@ -194,6 +203,20 @@ func core20Part(p types.ContentPart) string {
 		return core20File(x)
 	case types.ImageContent:
 		return fmt.Sprintf("IMAGE{%v}", x)
+	case types.ReasoningFileContent:
+		fd := x.FileData
+		if fd.Type == "" {
+			fd = types.FileData{Type: types.FileDataTypeData, Data: x.Data}
+		}
+		mt := x.MediaType
+		if mt == "" {
+			mt = fd.MediaType
+		}
+		s := "reasoning-file{mt=" + mt + ",data=" + core20FileData(fd)
+		if po := core20Opt(x.ProviderOptions); po != "" {
+			s += ",po=" + po
+		}
+		return s + "}"
 	case types.ToolCallContent:
 		s := fmt.Sprintf("call{%s,%s,in=%s", x.ToolCallID, x.ToolName, x.Input)
 		if x.ProviderExecuted {
@@ -625,5 +648,63 @@ func TestTSPortCore20CustomDownload(t *testing.T) {
 		if r := core20Render(got); !reflect.DeepEqual(r, want) {
 			t.Fatalf("prompt = %q, want %q", r, want)
 		}
+	})
+}
+
+// TS convertToLanguageModelMessage cases run with downloadedAssets {} (no
+// download); the Go path is the same conversion with the https URL kept as a
+// supported URL.
+func TestTSPortCore20ConvertUserMessage(t *testing.T) {
+	check := func(t *testing.T, in types.ContentPart, want string) {
+		t.Helper()
+		core20B64 = true
+		defer func() { core20B64 = false }()
+		core20Check(t, core20Opts{messages: core20User(in), supported: core20AnyHTTPS}, []string{want})
+	}
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > user message > text parts > should filter out empty text parts
+	t.Run("filter out empty text parts", func(t *testing.T) {
+		check(t, types.TextContent{Text: ""}, "user[]")
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > user message > text parts > should pass through non-empty text parts
+	t.Run("pass through non-empty text parts", func(t *testing.T) {
+		check(t, types.TextContent{Text: "hello, world!"}, "user[text{hello, world!}]")
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > user message > image parts > should convert image string https url to URL object
+	t.Run("image string https url to URL", func(t *testing.T) {
+		check(t, types.ImageContent{URL: "https://example.com/image.jpg"}, "user[file{mt=image,data=url:https://example.com/image.jpg}]")
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > user message > image parts > should convert image string data url to base64 content
+	t.Run("image string data url to base64 content", func(t *testing.T) {
+		check(t, types.ImageContent{URL: "data:image/jpg;base64,/9j/3Q=="}, "user[file{mt=image/jpeg,data=str:/9j/3Q==}]")
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > user message > image parts > should prefer detected mediaType
+	t.Run("prefer detected mediaType", func(t *testing.T) {
+		check(t, types.ImageContent{URL: "data:image/png;base64,/9j/3Q=="}, "user[file{mt=image/jpeg,data=str:/9j/3Q==}]")
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > user message > file parts > should convert file string https url to URL object
+	t.Run("file string https url to URL", func(t *testing.T) {
+		check(t, types.FileContent{URL: "https://example.com/image.jpg", MediaType: "image/jpg"}, "user[file{mt=image/jpg,data=url:https://example.com/image.jpg}]")
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > user message > file parts > should convert file string data url to base64 content
+	t.Run("file string data url to base64 content", func(t *testing.T) {
+		check(t, types.FileContent{URL: "data:image/jpg;base64,dGVzdA==", MediaType: "image/jpg"}, "user[file{mt=image/jpg,data=str:dGVzdA==}]")
+	})
+}
+
+func TestTSPortCore20ConvertAssistantMessage(t *testing.T) {
+	check := func(t *testing.T, in types.ContentPart, want string) {
+		t.Helper()
+		core20Check(t, core20Opts{messages: []types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{in}}, {Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "x"}}}}, supported: core20AnyHTTPS},
+			[]string{want, "user[text{x}]"})
+	}
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > assistant message > file parts with provider reference > should pass through provider reference for assistant file parts without conversion
+	t.Run("provider reference for assistant file parts passes through", func(t *testing.T) {
+		check(t, types.FileContent{FileData: types.FileData{Type: types.FileDataTypeReference, Reference: types.ProviderReference{"openai": "file-abc123", "anthropic": "file-xyz789"}}, MediaType: "application/pdf", Filename: "doc.pdf"},
+			"assistant[file{mt=application/pdf,fn=doc.pdf,data=ref:{anthropic:file-xyz789,openai:file-abc123}}]")
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > assistant message > reasoning-file parts > should convert reasoning-file part with Uint8Array data
+	t.Run("reasoning-file part with Uint8Array data", func(t *testing.T) {
+		check(t, types.ReasoningFileContent{Data: []byte{137, 80, 78, 71, 13, 10, 26, 10}, MediaType: "image/png"},
+			"assistant[reasoning-file{mt=image/png,data=bytes:[137 80 78 71 13 10 26 10]}]")
 	})
 }
