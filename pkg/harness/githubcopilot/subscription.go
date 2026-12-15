@@ -225,8 +225,8 @@ func readHostGitHubCliToken(ctx context.Context, executable, hostname string, en
 	// Mirrors TS `readHostGitHubCliToken`'s `timeout: 10_000`.
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	return subscription.RunCapped(ctx, func(ctx context.Context) *exec.Cmd {
-		cmd := exec.CommandContext(ctx, executable, "auth", "token", "--hostname", hostname)
+	return subscription.RunCapped(ctx, func() *exec.Cmd {
+		cmd := exec.Command(executable, "auth", "token", "--hostname", hostname)
 		cmd.Env = mapToEnvList(env)
 		return cmd
 	})

@@ -62,6 +62,9 @@ func (p *Proc) release() {
 
 func killTree(cmd *exec.Cmd) { _ = cmd.Process.Kill() }
 
+// sigchldIgnoredNow: no SIGCHLD here.
+func sigchldIgnoredNow() bool { return false }
+
 // killLeftovers: the job handle is the only way to reach them; nothing to do.
 func killLeftovers(*exec.Cmd) {}
 

@@ -9,12 +9,15 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
 	"github.com/digitallysavvy/go-ai/pkg/harness/claudecode"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/pidguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // ccBridgeKillSandbox is the TS fakeNetworkSandboxSessionWithRecordedBridge:
 // once record() ran, bridge-meta.json names pid 4242, which "runs session s1's
-// bridge" until it gets `kill -TERM`.
+// bridge" until it gets `kill -TERM`. Like the TS sandbox it is remote: it
+// reports processes isolated from the host, answers pidguard identify
+// commands, and commands() shows a guarded signal command in its TS form.
 type ccBridgeKillSandbox struct {
 	*recAdderSandbox
 	mu                sync.Mutex
@@ -25,6 +28,16 @@ type ccBridgeKillSandbox struct {
 }
 
 func (s *ccBridgeKillSandbox) Restricted() providerutils.SandboxSession { return s }
+
+func (*ccBridgeKillSandbox) ProcessesIsolatedFromHost(context.Context) bool { return true }
+
+// lookup: the caller holds s.mu.
+func (s *ccBridgeKillSandbox) lookup(pid int) (pidguard.FakeProcess, bool) {
+	if pid != 4242 || s.stopped || !s.recorded {
+		return pidguard.FakeProcess{}, false
+	}
+	return pidguard.FakeProcess{Start: "100", CommandLine: "node bridge.mjs --bridge-state-dir " + s.stateDir}, true
+}
 
 func (s *ccBridgeKillSandbox) record() {
 	s.mu.Lock()
@@ -47,12 +60,24 @@ func (s *ccBridgeKillSandbox) ReadTextFile(ctx context.Context, o providerutils.
 }
 
 func (s *ccBridgeKillSandbox) Run(ctx context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+	s.mu.Lock()
+	out, identify := pidguard.AnswerIdentify(o.Command, s.lookup)
+	s.mu.Unlock()
+	if identify {
+		return providerutils.SandboxRunResult{Stdout: out}, nil
+	}
 	res, err := s.recAdderSandbox.Run(ctx, o) // records the command
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if o.Command == "kill -TERM 4242" {
-		s.stopped = true
-		s.spawnsWhenStopped = s.SpawnCount()
+	if pidguard.IsSignal(o.Command) {
+		if _, aerr := pidguard.ApplySignal(o.Command, s.lookup, func(pid int, sig string) {
+			if pid == 4242 && sig == "TERM" {
+				s.stopped = true
+				s.spawnsWhenStopped = s.SpawnCount()
+			}
+		}); aerr != nil {
+			return res, aerr
+		}
 	}
 	if s.stopped || !s.recorded {
 		return res, err
@@ -69,7 +94,14 @@ func (s *ccBridgeKillSandbox) Run(ctx context.Context, o providerutils.SandboxPr
 func (s *ccBridgeKillSandbox) commands() []string {
 	s.recSandbox.mu.Lock()
 	defer s.recSandbox.mu.Unlock()
-	return append([]string(nil), s.runs...)
+	out := make([]string, len(s.runs))
+	for i, r := range s.runs {
+		if c := pidguard.Canonical(r); c != "" {
+			r = c
+		}
+		out[i] = r
+	}
+	return out
 }
 
 func ccRefuseConn(n int) func(o *bridgetest.Options) {

@@ -5,6 +5,7 @@ package procgroup
 import (
 	"errors"
 	"os/exec"
+	"os/signal"
 	"syscall"
 )
 
@@ -42,8 +43,21 @@ func (p *Proc) attach()  { _ = p.plat }
 func (p *Proc) release() {}
 func (p *Proc) killJob() {}
 
+// sigchldIgnoredNow reports whether the program ignores SIGCHLD
+// (signal.Ignore): the kernel then reaps exited children by itself.
+func sigchldIgnoredNow() bool { return signal.Ignored(syscall.SIGCHLD) }
+
+// rawTarget reports whether pid may be used for a raw group kill: a real
+// child pid. 0, 1 and negative values would address the caller's group,
+// init's group or every process (a Released os.Process has Pid -1).
+func rawTarget(pid int) bool { return pid > 1 }
+
 // killTree kills the child's process group, then the child itself.
 func killTree(cmd *exec.Cmd) {
+	if !rawTarget(cmd.Process.Pid) {
+		_ = cmd.Process.Kill()
+		return
+	}
 	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
 		_ = cmd.Process.Kill()
 		return
@@ -56,7 +70,7 @@ func killTree(cmd *exec.Cmd) {
 // group id reserved, so the kill can only reach the child's own group (after
 // the reap the pid, and so the group id, could be reused).
 func killLeftovers(cmd *exec.Cmd) {
-	if cmd.Process != nil {
+	if cmd.Process != nil && rawTarget(cmd.Process.Pid) {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 }

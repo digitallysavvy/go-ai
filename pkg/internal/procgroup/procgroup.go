@@ -21,6 +21,13 @@
 //     pid or pgid kill).
 //   - A group of a leader that exited and was reaped is out of reach: it is
 //     not signalled.
+//   - When the program ignores SIGCHLD (signal.Ignore), the kernel may reap
+//     an exited child by itself, so there is no zombie to keep the id
+//     reserved: no raw group kill is issued at all, only the os.Process
+//     handle is used, and once the exit is seen the child counts as reaped
+//     and gets no signal of any kind.
+//   - No raw kill is issued for a pid of 1 or less (os.Process.Release sets
+//     the pid to -1, which kill(2) would read as "every process").
 //
 // A daemon that called setsid (or setpgid) leaves the group by design and is
 // out of reach on unix without cgroups; callers must still return promptly
@@ -29,6 +36,7 @@ package procgroup
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -40,10 +48,16 @@ import (
 // fallback branch of Reap can be forced on a platform that has the non-reaping
 // wait, and the kills observed.
 var (
-	waitUnreaped = waitExitUnreaped
-	rawKillTree  = killTree
-	handleKill   = func(cmd *exec.Cmd) { _ = cmd.Process.Kill() }
+	waitUnreaped     = waitExitUnreaped
+	rawKillTree      = killTree
+	rawKillLeftovers = killLeftovers
+	handleKill       = func(cmd *exec.Cmd) { _ = cmd.Process.Kill() }
+	sigchldIgnored   = sigchldIgnoredNow
 )
+
+// errExecContext: Run was given a command from exec.CommandContext (Cancel is
+// set), whose cancel would race the reap.
+var errExecContext = errors.New("procgroup: build the command with exec.Command, not exec.CommandContext; Run kills its group when ctx ends")
 
 // Proc is one started child. Reap runs cmd.Wait exactly once.
 type Proc struct {
@@ -67,9 +81,14 @@ type Proc struct {
 	stopCtx   context.Context // set by KillOnDone
 }
 
-// Start runs Setup and cmd.Start and returns the handle. The command must not
-// come from exec.CommandContext (use KillOnDone: a context kill by the
-// standard library only reaches the leader).
+// Start runs Setup and cmd.Start and returns the handle. Build the command
+// with exec.Command and give the ctx to KillOnDone. Do not pass a command from
+// exec.CommandContext: os/exec would run its Cancel from its own goroutine,
+// concurrently with the reap in Wait; the default Cancel (Process.Kill) is
+// ordered against the reap by the os.Process handle alone (a pidfd on Linux;
+// on darwin a done flag set only after wait4 returns, which leaves a window of
+// a few instructions in which a cancel can hit the just-reaped pid). Run
+// rejects such a command; the module's own callers use exec.Command.
 func Start(cmd *exec.Cmd) (*Proc, error) {
 	Setup(cmd)
 	// os/exec names a missing working directory ("chdir <dir>: ...") only when
@@ -91,6 +110,9 @@ func Start(cmd *exec.Cmd) (*Proc, error) {
 // New wraps a command that Setup prepared and that was started.
 func New(cmd *exec.Cmd) *Proc {
 	p := &Proc{cmd: cmd, done: make(chan struct{}), killed: make(chan struct{})}
+	// With SIGCHLD ignored the kernel may reap the child by itself: from the
+	// start only the os.Process handle is used (kill-audit-2 L-3).
+	p.noRawKill = sigchldIgnored()
 	p.attach()
 	return p
 }
@@ -122,13 +144,26 @@ func (p *Proc) ReapAfter(leftovers bool, gate <-chan struct{}) error {
 	p.reapOnce.Do(func() {
 		defer close(p.done)
 		if p.cmd.Process != nil && waitUnreaped(p.cmd.Process.Pid) {
-			if gate != nil {
-				<-gate
-			}
-			p.killIfStopped()
+			// The child exited. Unless SIGCHLD is ignored it is an unreaped
+			// zombie that only this Wait reaps. With SIGCHLD ignored the kernel
+			// may already have reaped it and its pid may be free: it counts as
+			// reaped now, so neither Kill nor the leftover kill signals it
+			// (kill-audit-2 L-3).
 			p.mu.Lock()
-			if leftovers {
-				killLeftovers(p.cmd)
+			autoReaped := p.noRawKill || sigchldIgnored()
+			if autoReaped {
+				p.reaped = true
+			}
+			p.mu.Unlock()
+			if !autoReaped {
+				if gate != nil {
+					<-gate
+				}
+				p.killIfStopped()
+			}
+			p.mu.Lock()
+			if leftovers && !autoReaped {
+				rawKillLeftovers(p.cmd)
 			}
 			p.err = p.cmd.Wait()
 			p.reaped = true
@@ -178,7 +213,7 @@ func (p *Proc) Kill() {
 	defer p.mu.Unlock()
 	switch {
 	case p.reaped, p.cmd.Process == nil:
-	case p.noRawKill:
+	case p.noRawKill || sigchldIgnored():
 		handleKill(p.cmd)
 		p.killJob()
 	default:
@@ -214,6 +249,9 @@ func (p *Proc) KillOnDone(ctx context.Context) {
 func Run(ctx context.Context, cmd *exec.Cmd, grace time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if cmd.Cancel != nil {
+		return errExecContext
 	}
 	cmd.WaitDelay = grace
 	p, err := Start(cmd)

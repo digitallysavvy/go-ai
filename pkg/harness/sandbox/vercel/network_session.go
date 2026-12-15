@@ -30,6 +30,8 @@ var (
 	_ harness.RequestTransformationSetter = (*NetworkSession)(nil)
 	_ harness.RequestTransformationAdder  = (*NetworkSession)(nil)
 	_ harness.PortsSetter                 = (*NetworkSession)(nil)
+	_ harness.ProcessIsolationReporter    = (*NetworkSession)(nil)
+	_ harness.ProcessIsolationReporter    = (*Session)(nil)
 )
 
 // NewNetworkSession wraps sandbox as a network sandbox session.

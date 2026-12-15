@@ -15,11 +15,21 @@
 // Another user's or another test binary's processes are never matched (a
 // process group id is deliberately not used: ids are recycled, and a run of
 // thousands of scripts did hand a dead group's id to an unrelated system
-// daemon), and nothing outside this set is ever signalled.
+// daemon).
+//
+// The check signals nothing: it lists what was left and fails the package.
+// What it finds is identified only by a process table snapshot (pid, start
+// time, command); between the snapshot and a kill the process can exit, be
+// reaped by its parent (init, or a stray goroutine still in Wait) and its pid
+// can be handed to another process, so a kill could reach a stranger. The
+// processes the tests start are contained instead (Command): their group is
+// killed by procgroup while the leader is provably not reaped.
 package procleak
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -30,6 +40,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup"
 )
 
 // Proc is one row of the process table.
@@ -151,8 +163,8 @@ func exclude(procs []Proc) int {
 }
 
 // check reports the processes this binary left behind. It waits up to grace
-// for processes that are already exiting, kills what remains (every one of them
-// was started by this binary), and returns the final list.
+// for processes that are already exiting and returns what remains. It signals
+// nothing.
 func (tr *tracker) check(grace time.Duration) []Proc {
 	deadline := time.Now().Add(grace)
 	var left []Proc
@@ -171,15 +183,9 @@ func (tr *tracker) check(grace time.Duration) []Proc {
 	}
 }
 
-func kill(left []Proc) {
-	for _, p := range left {
-		_ = syscall.Kill(p.PID, syscall.SIGKILL)
-	}
-}
-
 func format(left []Proc) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "procleak: the test binary left %d child process(es) behind (killed now):\n", len(left))
+	fmt.Fprintf(&b, "procleak: the test binary left %d child process(es) behind (not killed: a pid from a process table snapshot may name another process by the time it is signalled; they are still running):\n", len(left))
 	for _, p := range left {
 		cmd := p.Command
 		if len(cmd) > 160 {
@@ -227,30 +233,133 @@ func run(tests func() int, w io.Writer, grace time.Duration) int {
 		return code
 	}
 	_, _ = io.WriteString(w, format(left))
-	kill(left)
 	if code == 0 {
 		code = 1
 	}
 	return code
 }
 
-// Command is exec.CommandContext whose process runs in its own process group
-// and whose cancellation kills the group, not only the leader: a script's
-// subshells and helpers die with it. Pair it with Reap after the wait.
-func Command(ctx context.Context, name string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 3 * time.Second
-	return cmd
+// Cmd is a contained command: it runs in a process group of its own (a
+// session, see procgroup.Setup), and its whole group is killed when its ctx
+// ends and, when the command exits, whatever it left in the group (a
+// script's background helper). Both kills are procgroup's: issued only while
+// the leader is provably not reaped (a zombie leader keeps the group id), so a
+// reused id is never signalled.
+//
+// Cmd does not expose its *exec.Cmd or os.Process (kill-audit-2 I-2): procgroup
+// must be the only reaper of the child, and a second Wait (exec.Cmd.Wait or
+// os.Process.Wait) from a caller would reap it behind procgroup's back. The
+// fields below are copied to the command when it starts.
+type Cmd struct {
+	// Args holds the command line, the program name first (exec.Cmd.Args).
+	Args      []string
+	Dir       string
+	Env       []string
+	Stdin     io.Reader
+	Stdout    io.Writer
+	Stderr    io.Writer
+	WaitDelay time.Duration
+
+	name string
+	ctx  context.Context
+	cmd  *exec.Cmd
+	proc *procgroup.Proc
 }
 
-// Reap kills what a contained command left in its group after it was waited
-// for (a script's background helper). The group is the one this process
-// created for cmd (see Command); for any other command it is a no-op.
-func Reap(cmd *exec.Cmd) {
-	if cmd == nil || cmd.Process == nil || cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setpgid {
+// Command is exec.CommandContext for a contained command (see Cmd). Pair it
+// with `defer Reap(cmd)`, which ends a command that was started and never
+// waited for (a test that returned early).
+func Command(ctx context.Context, name string, args ...string) *Cmd {
+	if ctx == nil {
+		panic("procleak: nil Context")
+	}
+	return &Cmd{Args: append([]string{name}, args...), name: name, ctx: ctx, WaitDelay: 3 * time.Second}
+}
+
+// Start starts the command in its own group. Like exec.CommandContext, a ctx
+// that is already done fails the call without starting it.
+func (c *Cmd) Start() error {
+	if c.proc != nil {
+		return errors.New("exec: already started")
+	}
+	if err := c.ctx.Err(); err != nil {
+		return err
+	}
+	if len(c.Args) == 0 {
+		return errors.New("exec: no command")
+	}
+	cmd := exec.Command(c.name, c.Args[1:]...)
+	cmd.Args = c.Args
+	cmd.Dir, cmd.Env, cmd.WaitDelay = c.Dir, c.Env, c.WaitDelay
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.Stdin, c.Stdout, c.Stderr
+	p, err := procgroup.Start(cmd)
+	if err != nil {
+		return err
+	}
+	c.cmd, c.proc = cmd, p
+	p.KillOnDone(c.ctx)
+	return nil
+}
+
+// Wait waits for the command; when it exits, what it left in its group is
+// killed before it is reaped. A second Wait returns the first result.
+func (c *Cmd) Wait() error {
+	if c.proc == nil {
+		return errors.New("exec: not started")
+	}
+	return c.proc.Reap(true)
+}
+
+// Run starts the command and waits for it.
+func (c *Cmd) Run() error {
+	if err := c.Start(); err != nil {
+		return err
+	}
+	return c.Wait()
+}
+
+// Output is exec.Cmd.Output for a contained command: stdout is returned, and
+// stderr is kept in the *exec.ExitError when the caller did not set Stderr.
+func (c *Cmd) Output() ([]byte, error) {
+	if c.Stdout != nil {
+		return nil, errors.New("exec: Stdout already set")
+	}
+	var stdout, stderr bytes.Buffer
+	c.Stdout = &stdout
+	captureErr := c.Stderr == nil
+	if captureErr {
+		c.Stderr = &stderr
+	}
+	err := c.Run()
+	var ee *exec.ExitError
+	if captureErr && errors.As(err, &ee) {
+		ee.Stderr = stderr.Bytes()
+	}
+	return stdout.Bytes(), err
+}
+
+// CombinedOutput is exec.Cmd.CombinedOutput for a contained command.
+func (c *Cmd) CombinedOutput() ([]byte, error) {
+	if c.Stdout != nil {
+		return nil, errors.New("exec: Stdout already set")
+	}
+	if c.Stderr != nil {
+		return nil, errors.New("exec: Stderr already set")
+	}
+	var b bytes.Buffer
+	c.Stdout, c.Stderr = &b, &b
+	err := c.Run()
+	return b.Bytes(), err
+}
+
+// Reap ends a contained command that was started and not waited for: its
+// group is killed (procgroup, while the leader is not reaped) and it is
+// reaped. After a Wait it does nothing: a reaped command's group is out of
+// reach and is not signalled. A nil or unstarted command is a no-op.
+func Reap(c *Cmd) {
+	if c == nil || c.proc == nil {
 		return
 	}
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	c.proc.Kill()
+	_ = c.proc.Reap(true)
 }

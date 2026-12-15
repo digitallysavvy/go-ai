@@ -15,6 +15,9 @@ func (p *Proc) killJob() {}
 
 func killTree(cmd *exec.Cmd) { _ = cmd.Process.Kill() }
 
+// sigchldIgnoredNow: no SIGCHLD here.
+func sigchldIgnoredNow() bool { return false }
+
 // killLeftovers: no process groups here; nothing to do.
 func killLeftovers(*exec.Cmd) {}
 

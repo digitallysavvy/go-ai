@@ -30,21 +30,24 @@ import (
 // Cells (1) is run below as a log of the limit; (2) and (3) have no
 // portable cell.
 func TestR117harnessLocalGroupKillCells(t *testing.T) {
+	// HOLD is the cell's r116hold script: a stand-in for `sleep 30` that ends
+	// at the test's release, so the cell never signals a pid it read back.
 	shapes := map[string]string{
-		"direct":    "sleep 30 & echo $!; wait",
-		"subshell":  "( sleep 30 & echo $!; wait ) & wait",
-		"nested-sh": "sh -c 'sleep 30 & echo $!; wait'",
-		"two-deep":  "sh -c 'sh -c \"sleep 30 & echo \\$!; wait\"; wait'",
-		"pipeline":  "{ sleep 30 & echo $!; wait; } | cat",
+		"direct":    "HOLD & echo $!; wait",
+		"subshell":  "( HOLD & echo $!; wait ) & wait",
+		"nested-sh": "sh -c 'HOLD & echo $!; wait'",
+		"two-deep":  "sh -c 'sh -c \"HOLD & echo \\$!; wait\"; wait'",
+		"pipeline":  "{ HOLD & echo $!; wait; } | cat",
 	}
 	enders := []string{"kill", "stop", "destroy", "context"}
 	for name, command := range shapes {
 		for _, ender := range enders {
 			t.Run(name+"/"+ender, func(t *testing.T) {
 				s := r116lNew(t)
+				hold, record := r116hold(t)
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
-				p, err := s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: command})
+				p, err := s.Spawn(ctx, providerutils.SandboxProcessOptions{Command: strings.ReplaceAll(command, "HOLD", hold)})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -54,7 +57,7 @@ func TestR117harnessLocalGroupKillCells(t *testing.T) {
 				if pid <= 0 {
 					t.Fatalf("no descendant pid in %q", line[:n])
 				}
-				defer r116pidKill(pid) // the PID this cell started
+				record(pid)
 				switch ender {
 				case "kill":
 					_ = p.Kill()
@@ -68,10 +71,10 @@ func TestR117harnessLocalGroupKillCells(t *testing.T) {
 				go func() { _, _ = io.Copy(io.Discard, p.Stdout()) }()
 				r116lWithin(t, 10*time.Second, "Wait", func() { _, _ = p.Wait() })
 				deadline := time.Now().Add(10 * time.Second) // failure net only
-				for r116pidAlive(pid) && time.Now().Before(deadline) {
+				for r116running(t, pid) && time.Now().Before(deadline) {
 					time.Sleep(10 * time.Millisecond)
 				}
-				if r116pidAlive(pid) {
+				if r116running(t, pid) {
 					t.Errorf("descendant %d survived %s of its process (shape %s)", pid, ender, name)
 				}
 			})

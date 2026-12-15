@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/procgroup/proctest"
 )
 
 // Round 116 verify-sweep-lifecycle. Contract: Close reaps the MCP server and
@@ -24,8 +26,9 @@ func TestR116VerifyStdioHostChild(t *testing.T) {
 	if dir == "" {
 		t.Skip("child of TestR116VerifyStdioSignals")
 	}
-	// a server that ignores stdin EOF and has a grandchild
-	tr := NewStdioTransport(StdioTransportConfig{Command: "sh", Args: []string{"-c", "sleep 300 & echo $! > " + dir + "/gc; echo $$ > " + dir + "/srv; " + os.Getenv("R116V_BODY")}})
+	// a server that ignores stdin EOF and has a grandchild (a waiter that
+	// names dir and ends at dir/release, never signalled by the test)
+	tr := NewStdioTransport(StdioTransportConfig{Command: "sh", Args: []string{"-c", proctest.Waiter(dir) + " & echo $! > " + dir + "/gc; echo $$ > " + dir + "/srv; " + os.Getenv("R116V_BODY")}})
 	if err := tr.Connect(context.Background()); err != nil {
 		fmt.Println("R116V-ERR", err)
 		os.Exit(2)
@@ -38,8 +41,6 @@ func TestR116VerifyStdioHostChild(t *testing.T) {
 	}
 	time.Sleep(60 * time.Second)
 }
-
-func r116vAlive(pid int) bool { return syscall.Kill(pid, 0) == nil }
 
 func r116vReadPid(t *testing.T, p string) int {
 	for i := 0; i < 100; i++ {
@@ -65,7 +66,9 @@ func TestR116VerifyStdioSignals(t *testing.T) {
 				cmd := exec.Command(os.Args[0], "-test.run=^TestR116VerifyStdioHostChild$", "-test.v")
 				body := "wait"
 				if eof { // a well-behaved server: exits on stdin EOF, taking its grandchild down
-					body = "cat >/dev/null; kill $!"
+					// (by releasing it: a shell's `kill $!` may hit a job the
+					// shell already reaped)
+					body = "cat >/dev/null; : > " + dir + "/release; wait"
 				}
 				cmd.Env = append(os.Environ(), "R116V_DIR="+dir, "R116V_BODY="+body)
 				if mode == "close" {
@@ -76,14 +79,16 @@ func TestR116VerifyStdioSignals(t *testing.T) {
 				if err := cmd.Start(); err != nil {
 					t.Fatal(err)
 				}
-				host := cmd.Process.Pid
+				// The host is this test's direct child, held un-waited until
+				// the deferred Wait: it is signalled only through its
+				// os.Process handle. The server and its grandchild are read
+				// back from files: they are released, never signalled.
+				proctest.Cleanup(t, dir)
 				gc := r116vReadPid(t, dir+"/gc")
 				srv := r116vReadPid(t, dir+"/srv")
-				defer func() { // only PIDs this test started
-					for _, p := range []int{gc, srv} {
-						_ = syscall.Kill(p, syscall.SIGKILL)
-					}
-					_ = syscall.Kill(-host, syscall.SIGKILL)
+				r116vAlive := func(pid int) bool { return proctest.RunningIn(pid, dir) }
+				defer func() {
+					_ = cmd.Process.Kill() // the un-waited direct child (a zombie at worst)
 					_ = cmd.Wait()
 				}()
 				buf := make([]byte, 4096)
@@ -99,15 +104,18 @@ func TestR116VerifyStdioSignals(t *testing.T) {
 						t.Fatalf("host output ended: %q", seen)
 					}
 				}
+				// Every signal goes to the un-waited host through its handle.
+				// "SIGINT-group" was kill(-host): the host leads a group of its
+				// own (Setpgid) and its only children, the servers, run in
+				// groups of their own, so the host is the group's only member
+				// and the handle reaches the same process.
 				switch mode {
-				case "SIGINT-group":
-					_ = syscall.Kill(-host, syscall.SIGINT)
-				case "SIGINT-host":
-					_ = syscall.Kill(host, syscall.SIGINT)
+				case "SIGINT-group", "SIGINT-host":
+					_ = cmd.Process.Signal(syscall.SIGINT)
 				case "SIGTERM-host":
-					_ = syscall.Kill(host, syscall.SIGTERM)
+					_ = cmd.Process.Signal(syscall.SIGTERM)
 				case "SIGKILL-host":
-					_ = syscall.Kill(host, syscall.SIGKILL)
+					_ = cmd.Process.Kill()
 				}
 				time.Sleep(1500 * time.Millisecond)
 				t.Logf("%s: server alive=%v grandchild alive=%v", mode, r116vAlive(srv), r116vAlive(gc))

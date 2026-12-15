@@ -12,10 +12,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/pidguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // Ports of the 974e80ec5a additions to harness/src/utils/stop-previous-bridge.test.ts.
+//
+// The sandbox reports isolated processes (a TS remote sandbox). Go's
+// pidguard identify commands are answered from the current listing and not
+// recorded; each guarded signal command is recorded in its TS form
+// `kill -<SIG> <pids>` (an unguarded one as "BAD: <error>"), so the TS
+// command counts and batch sizes are compared unchanged.
 
 type r100carryaSandbox struct {
 	providerutils.SandboxSession
@@ -29,6 +36,41 @@ type r100carryaSandbox struct {
 	killed        bool
 	runs          []string
 	opts          []providerutils.SandboxProcessOptions
+	// table caches the parsed listing per killed state for identify answers.
+	table map[bool]map[int]string
+}
+
+func (*r100carryaSandbox) ProcessesIsolatedFromHost(context.Context) bool { return true }
+
+// lookup answers identity questions from the current listing; the caller
+// holds s.mu.
+func (s *r100carryaSandbox) lookup(pid int) (pidguard.FakeProcess, bool) {
+	if s.table == nil {
+		s.table = map[bool]map[int]string{}
+	}
+	starts, ok := s.table[s.killed]
+	if !ok {
+		starts = map[int]string{}
+		for _, line := range strings.Split(s.listing(s.killed), "\n") {
+			f := strings.Fields(line)
+			if len(f) < 4 || strings.HasPrefix(f[2], "Z") {
+				continue
+			}
+			if n, err := strconv.Atoi(f[0]); err == nil {
+				starts[n] = strings.Join(f[3:], " ")
+			}
+		}
+		s.table[s.killed] = starts
+	}
+	start, ok := starts[pid]
+	if !ok {
+		return pidguard.FakeProcess{}, false
+	}
+	cmd := ""
+	if pid == 42 {
+		cmd = s.cmdline
+	}
+	return pidguard.FakeProcess{Start: start, CommandLine: cmd}, true
 }
 
 func (s *r100carryaSandbox) ReadTextFile(context.Context, providerutils.SandboxReadTextFileOptions) (*string, error) {
@@ -38,12 +80,22 @@ func (s *r100carryaSandbox) ReadTextFile(context.Context, providerutils.SandboxR
 func (s *r100carryaSandbox) Run(_ context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if out, ok := pidguard.AnswerIdentify(o.Command, s.lookup); ok {
+		return providerutils.SandboxRunResult{Stdout: out}, nil
+	}
+	if pidguard.IsSignal(o.Command) || strings.Contains(o.Command, "kill") {
+		canonical, err := pidguard.ApplySignal(o.Command, s.lookup, func(int, string) {})
+		if err != nil {
+			canonical = "BAD: " + err.Error()
+		}
+		s.runs = append(s.runs, canonical)
+		s.opts = append(s.opts, o)
+		s.killed = true
+		return providerutils.SandboxRunResult{}, nil
+	}
 	s.runs = append(s.runs, o.Command)
 	s.opts = append(s.opts, o)
 	switch {
-	case strings.HasPrefix(o.Command, "kill -"):
-		s.killed = true
-		return providerutils.SandboxRunResult{}, nil
 	case strings.HasPrefix(o.Command, "{ tr "):
 		return providerutils.SandboxRunResult{Stdout: s.cmdline}, nil
 	}
@@ -70,7 +122,7 @@ func r100carryaStop(t *testing.T, s *r100carryaSandbox) {
 func (s *r100carryaSandbox) killRuns() []string {
 	var out []string
 	for _, r := range s.runs {
-		if strings.HasPrefix(r, "kill -TERM ") {
+		if strings.HasPrefix(r, "kill -TERM ") || strings.HasPrefix(r, "BAD: ") {
 			out = append(out, r)
 		}
 	}

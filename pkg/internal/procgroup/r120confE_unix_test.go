@@ -46,6 +46,7 @@ func confESchedule(t *testing.T, fallback bool) {
 		p := cur.Load()
 		if p.reaped || (fallback && p.noRawKill) || cmd.ProcessState != nil || syscall.Kill(cmd.Process.Pid, 0) == syscall.ESRCH {
 			afterReap.Add(1)
+			return // recorded; never forwarded to a pid that may be reused (kill-audit-2 L-5)
 		}
 		oldR(cmd)
 	}

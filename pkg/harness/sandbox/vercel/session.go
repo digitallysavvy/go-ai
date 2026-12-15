@@ -38,6 +38,11 @@ var (
 	_ providerutils.SandboxFileDeleter     = (*Session)(nil)
 )
 
+// ProcessesIsolatedFromHost is true: commands run in the remote Vercel
+// sandbox VM, whose processes belong to the sandbox
+// (harness.ProcessIsolationReporter). Go-only.
+func (s *Session) ProcessesIsolatedFromHost(context.Context) bool { return true }
+
 // NewSession wraps an existing native sandbox as a restricted session.
 func NewSession(sandbox *Sandbox) *Session { return &Session{sandbox: sandbox} }
 
