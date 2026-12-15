@@ -424,6 +424,7 @@ func TestR87cstreambStepTimeoutCleanedUpOnDoStreamError(t *testing.T) {
 
 // stream-text.test.ts 20281: tool callbacks > should invoke callbacks in the
 // correct order with the step tool context.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool callbacks > should invoke callbacks in the correct order with the step tool context
 func TestR87cstreambToolCallbacksStepToolContext(t *testing.T) {
 	const id = "call_O17Uplv4lJvD6DVdIvFFeRMw"
 	var mu sync.Mutex
@@ -1252,6 +1253,7 @@ func TestR87cstreambChoiceNonAmbiguous(t *testing.T) {
 
 // stream-text.test.ts 24518: options.activeTools > should filter available
 // tools to only the ones in activeTools.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.activeTools > should filter available tools to only the ones in activeTools
 func TestR87cstreambActiveTools(t *testing.T) {
 	var got map[string]interface{}
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id",

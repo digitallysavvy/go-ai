@@ -17,6 +17,7 @@ import (
 // options while preserving direct access). See tool_caller_test.go for the
 // generateText equivalents.
 
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.experimental_toolCallers > late-binds local caller tools and hides local-only callees
 func TestStreamText_ToolCallers_LateBindsLocalCaller(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
@@ -86,6 +87,7 @@ func TestStreamText_ToolCallers_LateBindsLocalCaller(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.experimental_toolCallers > announces local caller tools in a message while preserving the caller definition
 func TestStreamText_ToolCallers_AnnouncesLocalCallerInMessage(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
@@ -155,6 +157,7 @@ func TestStreamText_ToolCallers_AnnouncesLocalCallerInMessage(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.experimental_toolCallers > adds provider caller options while preserving direct access
 func TestStreamText_ToolCallers_AddsProviderCallerOptions(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex

@@ -2,12 +2,15 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
@@ -336,4 +339,80 @@ func TestTSPortCore1_StreamOnChunkPanicContinues(t *testing.T) {
 	if stepFinish != 1 || finish != 1 {
 		t.Fatalf("onStepFinish = %d, onFinish = %d, want 1 each", stepFinish, finish)
 	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should pass context on error
+func TestTSPortCore1_StreamToolExecutionEndContextOnError(t *testing.T) {
+	toolErr := errors.New("Tool execution failed")
+	var mu sync.Mutex
+	var ends []OnToolCallFinishEvent
+	tool := r71streamTool1(true, toolErr, nil)
+	tool.ContextSchema = schema.NewSimpleJSONSchema(map[string]interface{}{"type": "object", "properties": map[string]interface{}{"context": map[string]interface{}{"type": "string"}}, "required": []interface{}{"context"}})
+	r71streamRun(t, StreamTextOptions{
+		Model: r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test"})), Prompt: "prompt", Tools: []types.Tool{tool},
+		ToolsContext: map[string]interface{}{"tool1": map[string]interface{}{"context": "test"}}, Internal: r71streamInternal,
+		OnToolExecutionEnd: func(_ context.Context, e OnToolCallFinishEvent) { mu.Lock(); ends = append(ends, e); mu.Unlock() },
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if len(ends) != 1 {
+		t.Fatalf("ends = %d", len(ends))
+	}
+	e := ends[0]
+	wantCall := types.ToolCall{ID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": "test"}, RawArguments: `{ "value": "test" }`}
+	if e.CallID != "test-telemetry-call-id" || !reflect.DeepEqual(e.ToolCall, wantCall) || !reflect.DeepEqual(e.Messages, r71streamUserMessages("prompt")) || e.ToolExecutionMs < 0 {
+		t.Fatalf("end = %#v", e)
+	}
+	if !reflect.DeepEqual(e.ToolContext, map[string]interface{}{"context": "test"}) {
+		t.Fatalf("toolContext = %#v", e.ToolContext)
+	}
+	out := e.ToolOutput
+	if !errors.Is(out.Error, toolErr) || out.ToolCallID != "call-1" || out.ToolName != "tool1" || out.Dynamic || !reflect.DeepEqual(out.Input, map[string]interface{}{"value": "test"}) {
+		t.Fatalf("toolOutput = %#v", out)
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onLanguageModelCallStart and onLanguageModelCallEnd > should fire the model-call callbacks before tool execution and step finish
+// Go idiom: the TS snapshot's performance block comes from a mocked clock (all
+// zeros); Go measures real time, so only the usage and identity fields are compared.
+func TestTSPortCore1_StreamModelCallCallbacksBeforeToolExecution(t *testing.T) {
+	var mu sync.Mutex
+	var order []string
+	var ends []LanguageModelCallEndEvent
+	push := func(s string) { mu.Lock(); order = append(order, s); mu.Unlock() }
+	r71streamRun(t, StreamTextOptions{
+		Model: r71streamModel(nil, append(append([]provider.StreamChunk{
+			{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "response-1", ModelID: "response-model", Timestamp: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)}}},
+			r87cstreambText("1", "Before tool.")...),
+			r87cstreambCall("call-1", "tool1", `{ "value": "test-arg" }`), r87cstreambFinish(types.FinishReasonToolCalls, ""))),
+		Prompt: "test-input", Tools: []types.Tool{r71streamTool1(true, nil, nil)},
+		OnStepStart:              func(context.Context, OnStepStartEvent) { push("onStepStart") },
+		OnLanguageModelCallStart: func(context.Context, LanguageModelCallStartEvent) { push("onLanguageModelCallStart") },
+		OnLanguageModelCallEnd: func(_ context.Context, e LanguageModelCallEndEvent) {
+			push("onLanguageModelCallEnd")
+			mu.Lock()
+			ends = append(ends, e)
+			mu.Unlock()
+		},
+		OnToolExecutionStart: func(context.Context, OnToolCallStartEvent) { push("onToolExecutionStart") },
+		OnToolExecutionEnd:   func(context.Context, OnToolCallFinishEvent) { push("onToolExecutionEnd") },
+		OnStepFinish:         func(context.Context, types.StepResult, interface{}) { push("onStepFinish") },
+		Internal:             &InternalOptions{GenerateCallID: func() string { return "test-telemetry-call-id" }},
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"onStepStart", "onLanguageModelCallStart", "onLanguageModelCallEnd", "onToolExecutionStart", "onToolExecutionEnd", "onStepFinish"}
+	if !reflect.DeepEqual(order, want) {
+		t.Fatalf("callback order = %v, want %v", order, want)
+	}
+	if len(ends) != 1 {
+		t.Fatalf("model-call end events = %d", len(ends))
+	}
+	e := ends[0]
+	r87cstreambAssert(t, "model call end", map[string]interface{}{
+		"callId": e.CallID, "finishReason": string(e.FinishReason), "modelId": e.ModelID, "provider": e.Provider, "responseId": e.ResponseID,
+		"usage": e.Usage, "content": r87cstreambContent(t, e.Content),
+	}, `{"callId":"test-telemetry-call-id","finishReason":"tool-calls","modelId":"response-model","provider":"mock-provider","responseId":"response-1",
+		"usage":`+r87cstreambUsageJSON+`,
+		"content":[{"text":"Before tool.","type":"text"},{"input":{"value":"test-arg"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}]}`)
 }

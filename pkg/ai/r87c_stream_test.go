@@ -1547,6 +1547,7 @@ func TestR87cstreamPrepareStepInitialAndResponseMessages(t *testing.T) {
 
 // stream-text.test.ts 10911: options.onLanguageModelCallStart and
 // onLanguageModelCallEnd > should expose provider metadata on model-call end.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onLanguageModelCallStart and onLanguageModelCallEnd > should expose provider metadata on model-call end
 func TestR87cstreamModelCallEndProviderMetadata(t *testing.T) {
 	finish := r87cstreamFinish(types.FinishReasonStop, "stop")
 	finish.ProviderMetadata = r87cstreamRawMD(`{"gateway":{"generationId":"generation-id"}}`)
@@ -2108,6 +2109,7 @@ func TestR87cstreamUniqueReasoningIDsAcrossSteps(t *testing.T) {
 
 // stream-text.test.ts 18553: options.headers > should set headers (the
 // doStream headers are exactly the call's headers).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.headers > should set headers
 func TestR87cstreamSetHeaders(t *testing.T) {
 	var got map[string]string
 	model := r71streamModel(nil, []provider.StreamChunk{
@@ -2181,6 +2183,7 @@ func r87cstreamCapture(opts *[]*provider.GenerateOptions, chunks ...provider.Str
 
 // stream-text.test.ts 19498: options.providerMetadata > should pass provider
 // metadata to model.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.providerMetadata > should pass provider metadata to model
 func TestR87cstreamProviderOptionsToModel(t *testing.T) {
 	var calls []*provider.GenerateOptions
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r87cstreamCapture(&calls,
@@ -2206,6 +2209,7 @@ func TestR87cstreamProviderOptionsToModel(t *testing.T) {
 
 // stream-text.test.ts 19565: options.reasoning > should pass through
 // provider-default.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.reasoning > should pass through provider-default
 func TestR87cstreamReasoningProviderDefault(t *testing.T) {
 	var calls []*provider.GenerateOptions
 	level := types.ReasoningDefault
@@ -2226,6 +2230,7 @@ type r87cstreamCtxKey struct{}
 // caller's context: the tool's context derives from it (it carries the
 // caller's values and is cancelled with it), and the options carry the tool
 // call id, no tool context and the messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.abortSignal > should forward abort signal to tool execution during streaming
 func TestR87cstreamAbortSignalToToolExecution(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), r87cstreamCtxKey{}, "caller"))
 	defer cancel()

@@ -120,6 +120,7 @@ func (s *r88streamBlockingStream) Close() error { return nil }
 // stream-text.test.ts 'ping forwarding' > does not hold heartbeats behind
 // buffered tool input during retries (TS stream-text.ts 2885-2890).
 // Appendix A: stream-text.test.ts 24668 (TS 0f3a85f92d).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > ping forwarding > does not hold heartbeats behind buffered tool input during retries
 func TestR88streamPingNotHeldBehindBufferedToolInput(t *testing.T) {
 	stream := &r88streamBlockingStream{ch: make(chan provider.StreamChunk, 8)}
 	stream.ch <- provider.StreamChunk{Type: provider.ChunkTypeStreamStart}

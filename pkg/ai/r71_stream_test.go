@@ -912,6 +912,10 @@ func TestR71StreamOnStepStartProviderOptionsAndRuntimeContext(t *testing.T) {
 
 // TS 11080 / 11124 / 11516 / 11560: the deprecated OnToolCallStart /
 // OnToolCallFinish run only when OnToolExecutionStart / End are unset.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should use experimental_onToolCallStart as a fallback
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should prefer onToolExecutionStart over experimental_onToolCallStart
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should use experimental_onToolCallFinish as a fallback
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should prefer onToolExecutionEnd over experimental_onToolCallFinish
 func TestR71StreamToolExecutionCallbackAliases(t *testing.T) {
 	for _, preferNew := range []bool{false, true} {
 		order := &r71streamOrder{}
@@ -938,6 +942,11 @@ func TestR71StreamToolExecutionCallbackAliases(t *testing.T) {
 // TS 11171 / 11607 / 11854: onToolExecutionStart and onToolExecutionEnd
 // payloads (callId, messages, toolCall, toolContext; toolOutput and
 // toolExecutionMs on end), without and with a tool context.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should be called with correct tool name, id, and input
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should pass context
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should be called with correct data on success
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should have a positive toolExecutionMs
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should pass context on success
 func TestR71StreamToolExecutionPayloads(t *testing.T) {
 	for _, withContext := range []bool{false, true} {
 		var starts []OnToolCallStartEvent
@@ -978,6 +987,7 @@ func TestR71StreamToolExecutionPayloads(t *testing.T) {
 
 // TS 11654 / 11939: onToolExecutionEnd carries the tool error (TS
 // toolOutput type tool-error, error is the thrown error).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should be called with error data when tool execution fails
 func TestR71StreamToolExecutionEndError(t *testing.T) {
 	toolErr := errors.New("Tool execution failed")
 	var ends []OnToolCallFinishEvent
@@ -1000,6 +1010,7 @@ func TestR71StreamToolExecutionEndError(t *testing.T) {
 }
 
 // TS 11246: once per tool call in a multi-tool step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should be called once per tool call in a multi-tool step
 func TestR71StreamToolExecutionStartPerCall(t *testing.T) {
 	var mu sync.Mutex
 	var ids []string
@@ -1035,6 +1046,8 @@ func TestR71StreamToolExecutionOrder(t *testing.T) {
 }
 
 // TS 11349 / 11763: panicking tool execution callbacks do not break the run.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should not break generation when callback throws
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should not break generation when callback throws
 func TestR71StreamToolExecutionCallbackPanics(t *testing.T) {
 	for name, opts := range map[string]StreamTextOptions{
 		"start": {OnToolExecutionStart: func(context.Context, OnToolCallStartEvent) { panic(errors.New("callback error")) }},
@@ -1051,6 +1064,8 @@ func TestR71StreamToolExecutionCallbackPanics(t *testing.T) {
 }
 
 // TS 11394 / 11808: no tool execution callbacks for a tool without Execute.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should not fire for tools without execute
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should not fire for tools without execute
 func TestR71StreamToolExecutionCallbacksSkipToolsWithoutExecute(t *testing.T) {
 	starts, ends := 0, 0
 	r71streamRun(t, StreamTextOptions{
@@ -1066,6 +1081,7 @@ func TestR71StreamToolExecutionCallbacksSkipToolsWithoutExecute(t *testing.T) {
 }
 
 // TS 12077: tool execution callbacks fire for each tool in a multi-step loop.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart and onToolExecutionEnd ordering > should fire tool call callbacks for each tool in a multi-step loop
 func TestR71StreamToolExecutionCallbacksMultiStep(t *testing.T) {
 	var mu sync.Mutex
 	var starts, ends []string
