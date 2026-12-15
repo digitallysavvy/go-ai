@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"reflect"
 	"strings"
@@ -125,7 +126,7 @@ func (a *tsScriptedAgent) Stream(ctx context.Context, opts agent.AgentStreamOpti
 			return testutil.NewMockTextStream(chunks), nil
 		},
 	}
-	return ai.StreamText(ctx, ai.StreamTextOptions{Model: model, Messages: opts.Messages, Tools: a.tools})
+	return agent.NewToolLoopAgent(agent.AgentConfig{Model: model, Tools: a.tools}).Stream(ctx, opts)
 }
 
 func tsTextChunks(text string) []provider.StreamChunk {
@@ -329,4 +330,175 @@ func (r *tsInterruptedPromptRenderer) ReadPrompt(context.Context, TerminalSessio
 func (r *tsInterruptedPromptRenderer) RenderStream(context.Context, AgentTUIStreamResult, TerminalSessionOptions) ([]types.Message, error) {
 	r.renders++
 	panic("Expected no stream to render.")
+}
+
+func tsToolChunk(id, name string, args map[string]interface{}) []provider.StreamChunk {
+	return []provider.StreamChunk{
+		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: id, ToolName: name, Arguments: args}},
+		{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls},
+	}
+}
+
+func tsToolLoopAgent(tools []types.Tool, step func(call, step int) []provider.StreamChunk) *tsScriptedAgent {
+	return &tsScriptedAgent{tools: tools, stepScript: step}
+}
+
+// TS: packages/tui/src/agent-tui.test.ts :: AgentTUIRunner > collects assistant text after tool calls in a multi-step stream
+// Go idiom: the TS stream is one fullStream that the TS UI-message reader
+// merges into ONE assistant message [tool-call, text] plus a tool message.
+// The Go agent runs two model steps and its response messages keep them
+// apart: assistant[tool-call], tool[result], assistant[text]. The content of
+// the call, the result value and the text are the TS ones; only the grouping
+// into messages is Go's.
+func TestTSAgentTUIRunnerCollectsAssistantTextAfterToolCalls(t *testing.T) {
+	weather := types.Tool{Name: "weather", Parameters: map[string]interface{}{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return map[string]interface{}{"city": "Berlin", "temperature": 72, "weather": "snowy"}, nil
+		}}
+	a := tsToolLoopAgent([]types.Tool{weather}, func(call, step int) []provider.StreamChunk {
+		if step == 1 {
+			return tsToolChunk("call-1", "weather", map[string]interface{}{"city": "Berlin"})
+		}
+		return tsTextChunks("Berlin is snowy and 72F.")
+	})
+	r := &tsRecorder{prompts: []string{"weather", "next"}}
+	tsRunAgent(t, a, r, nil)
+
+	if len(a.calls) != 2 {
+		t.Fatalf("stream calls = %d, want 2", len(a.calls))
+	}
+	if got := a.calls[0].Messages; !reflect.DeepEqual(got, []types.Message{tsUser("weather")}) {
+		t.Fatalf("first call = %#v", got)
+	}
+	second := a.calls[1].Messages
+	if len(second) != 5 {
+		t.Fatalf("second call has %d messages, want 5", len(second))
+	}
+	if !reflect.DeepEqual(second[0], tsUser("weather")) || !reflect.DeepEqual(second[4], tsUser("next")) {
+		t.Fatalf("user messages = %#v / %#v", second[0], second[4])
+	}
+	call, ok := second[1].Content[0].(types.ToolCallContent)
+	if second[1].Role != types.RoleAssistant || !ok || call.ToolCallID != "call-1" || call.ToolName != "weather" || !reflect.DeepEqual(call.Arguments, map[string]interface{}{"city": "Berlin"}) || call.ProviderExecuted {
+		t.Fatalf("assistant tool call = %#v", second[1])
+	}
+	result, ok := second[2].Content[0].(types.ToolResultContent)
+	if second[2].Role != types.RoleTool || !ok || result.ToolCallID != "call-1" || result.ToolName != "weather" || result.Output == nil || result.Output.Type != types.ToolResultOutputJSON {
+		t.Fatalf("tool result = %#v", second[2])
+	}
+	// compared as JSON: the number 72 may be an int or a float64 in Go
+	if got, _ := json.Marshal(result.Output.Value); string(got) != `{"city":"Berlin","temperature":72,"weather":"snowy"}` {
+		t.Fatalf("tool output value = %s", got)
+	}
+	if !reflect.DeepEqual(second[3], tsAssistant("Berlin is snowy and 72F.")) {
+		t.Fatalf("assistant text = %#v", second[3])
+	}
+}
+
+// TS: packages/tui/src/agent-tui.test.ts :: AgentTUIRunner > sends UI message history through a chat transport
+// Go idiom: ChatTransportSendMessagesRequest carries []types.Message, which
+// has no id field, so the TS ids (message-1, response-1, message-2) and the
+// `messageId: undefined` check cannot be made; the trigger, the history
+// order and content, and the shared chat id are.
+func TestTSAgentTUIRunnerSendsHistoryThroughChatTransport(t *testing.T) {
+	respond := func(text string) []ai.UIMessageChunk {
+		return []ai.UIMessageChunk{
+			{"type": "start", "messageId": "response"},
+			{"type": "text-start", "id": "text-1"},
+			{"type": "text-delta", "id": "text-1", "delta": text},
+			{"type": "text-end", "id": "text-1"},
+			{"type": "finish"},
+		}
+	}
+	transport := &fakeChatTransport{responses: [][]ai.UIMessageChunk{respond("response to first"), respond("response to second")}}
+	r := &tsRecorder{prompts: []string{"first", "second"}}
+	if err := NewAgentTUIRunner(AgentTUIRunnerOptions{Transport: transport, Title: "Test Agent", Renderer: r}).Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	calls := transport.requests()
+	if len(calls) != 2 {
+		t.Fatalf("transport calls = %d, want 2", len(calls))
+	}
+	for i, c := range calls {
+		if c.Trigger != "submit-message" {
+			t.Fatalf("call %d trigger = %q", i, c.Trigger)
+		}
+	}
+	if !reflect.DeepEqual(textsOf(calls[0].Messages), []string{"first"}) {
+		t.Fatalf("first history = %#v", calls[0].Messages)
+	}
+	if got := textsOf(calls[1].Messages); !reflect.DeepEqual(got, []string{"first", "response to first", "second"}) {
+		t.Fatalf("second history = %#v", got)
+	}
+	if calls[1].Messages[0].Role != types.RoleUser || calls[1].Messages[1].Role != types.RoleAssistant || calls[1].Messages[2].Role != types.RoleUser {
+		t.Fatalf("second history roles = %v %v %v", calls[1].Messages[0].Role, calls[1].Messages[1].Role, calls[1].Messages[2].Role)
+	}
+	if calls[0].ChatID == "" || calls[1].ChatID != calls[0].ChatID {
+		t.Fatalf("chat ids = %q, %q", calls[0].ChatID, calls[1].ChatID)
+	}
+	if !reflect.DeepEqual(r.submittedPrompts, []string{"first", "second"}) {
+		t.Fatalf("submitted = %v", r.submittedPrompts)
+	}
+}
+
+func textsOf(messages []types.Message) []string {
+	var out []string
+	for _, m := range messages {
+		out = append(out, textFromMessages([]types.Message{m}))
+	}
+	return out
+}
+
+// runAgentTUIRenderer runs RunAgentTUI on an empty input (the prompt reader
+// ends at once, like the TS renderer whose prompts are [undefined]) and
+// returns the default renderer the run options produce. Go idiom: TS
+// asserts the constructor arguments of the mocked TerminalRenderer; Go
+// asserts the settings of the renderer built by newRunRenderer, the function
+// RunAgentTUI uses, after the same option normalisation.
+func runAgentTUIRenderer(t *testing.T, opts RunAgentTUIOptions) *TerminalRenderer {
+	t.Helper()
+	opts.Agent = &tsScriptedAgent{}
+	opts.Title = "Test Agent"
+	opts.Input = strings.NewReader("")
+	opts.Output = &recordingWriter{}
+	if err := RunAgentTUI(context.Background(), opts); err != nil {
+		t.Fatalf("RunAgentTUI: %v", err)
+	}
+	normalizeRunOptions(&opts)
+	return newRunRenderer(opts)
+}
+
+func TestTSRunAgentTUI(t *testing.T) {
+	// TS: packages/tui/src/agent-tui.test.ts :: runAgentTUI > creates the default terminal renderer when none is provided
+	t.Run("creates the default terminal renderer when none is provided", func(t *testing.T) {
+		r := runAgentTUIRenderer(t, RunAgentTUIOptions{})
+		if r.tools != TerminalPartDisplayAutoCollapsed || r.reasoning != TerminalPartDisplayAutoCollapsed || r.responseStatistics != ResponseStatisticsOutputTokensPerSecond || r.defaultContextSize != 0 {
+			t.Fatalf("renderer defaults = %v %v %v %d", r.tools, r.reasoning, r.responseStatistics, r.defaultContextSize)
+		}
+	})
+	// TS: packages/tui/src/agent-tui.test.ts :: runAgentTUI > passes display modes to the default terminal renderer
+	t.Run("passes display modes to the default terminal renderer", func(t *testing.T) {
+		r := runAgentTUIRenderer(t, RunAgentTUIOptions{Tools: TerminalPartDisplayCollapsed, Reasoning: TerminalPartDisplayHidden})
+		if r.tools != TerminalPartDisplayCollapsed || r.reasoning != TerminalPartDisplayHidden {
+			t.Fatalf("tools %v reasoning %v", r.tools, r.reasoning)
+		}
+	})
+	// TS: packages/tui/src/agent-tui.test.ts :: runAgentTUI > passes response statistics mode to the default terminal renderer
+	t.Run("passes response statistics mode to the default terminal renderer", func(t *testing.T) {
+		r := runAgentTUIRenderer(t, RunAgentTUIOptions{ResponseStatistics: ResponseStatisticsOutputTokensPerSecond})
+		if r.responseStatistics != "outputTokensPerSecond" {
+			t.Fatalf("statistics = %v", r.responseStatistics)
+		}
+		// the default is the same value, so the other mode proves the pass-through
+		r = runAgentTUIRenderer(t, RunAgentTUIOptions{ResponseStatistics: ResponseStatisticsOutputTokenCount})
+		if r.responseStatistics != "outputTokenCount" {
+			t.Fatalf("statistics = %v", r.responseStatistics)
+		}
+	})
+	// TS: packages/tui/src/agent-tui.test.ts :: runAgentTUI > passes context size to the default terminal renderer
+	t.Run("passes context size to the default terminal renderer", func(t *testing.T) {
+		r := runAgentTUIRenderer(t, RunAgentTUIOptions{ContextSize: 200_000})
+		if r.defaultContextSize != 200_000 {
+			t.Fatalf("context size = %d", r.defaultContextSize)
+		}
+	})
 }

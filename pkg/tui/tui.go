@@ -113,15 +113,8 @@ func RunAgentTUI(ctx context.Context, opts RunAgentTUIOptions) error {
 		ResponseStatistics: opts.ResponseStatistics,
 		ContextSize:        opts.ContextSize,
 		Sandbox:            opts.Sandbox,
-		Renderer: NewTerminalRenderer(TerminalRendererOptions{
-			Input:              opts.Input,
-			Output:             opts.Output,
-			Tools:              opts.Tools,
-			Reasoning:          opts.Reasoning,
-			ResponseStatistics: opts.ResponseStatistics,
-			ContextSize:        opts.ContextSize,
-		}),
-		Input: opts.Input,
+		Renderer:           newRunRenderer(opts),
+		Input:              opts.Input,
 	})
 
 	err := runner.Run(ctx)
@@ -129,6 +122,20 @@ func RunAgentTUI(ctx context.Context, opts RunAgentTUIOptions) error {
 		return nil
 	}
 	return err
+}
+
+// newRunRenderer builds the default terminal renderer RunAgentTUI uses, from
+// the run options (TS run-agent-tui.ts: new TerminalRenderer({tools, reasoning,
+// responseStatistics, contextSize})).
+func newRunRenderer(opts RunAgentTUIOptions) *TerminalRenderer {
+	return NewTerminalRenderer(TerminalRendererOptions{
+		Input:              opts.Input,
+		Output:             opts.Output,
+		Tools:              opts.Tools,
+		Reasoning:          opts.Reasoning,
+		ResponseStatistics: opts.ResponseStatistics,
+		ContextSize:        opts.ContextSize,
+	})
 }
 
 func normalizeRunOptions(opts *RunAgentTUIOptions) {
