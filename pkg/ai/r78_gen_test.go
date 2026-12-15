@@ -114,6 +114,7 @@ func TestR78Gen_InvalidToolErrorTitle(t *testing.T) {
 // with ToolCallRepairError when repair throws": the message is TS
 // `Error repairing tool call: ${getErrorMessage(cause)}`, the cause's
 // toString() ("Error: test error").
+// TS: packages/ai/src/generate-text/parse-tool-call.test.ts :: parseToolCall > tool call repair > should throw ToolCallRepairError if repairToolCall throws
 func TestR78Gen_ToolCallRepairErrorMessage(t *testing.T) {
 	got, err := ParseToolCall(context.Background(), ParseToolCallOptions{
 		ToolCall: types.ToolCall{ID: "123", ToolName: "testTool", RawArguments: "invalid json"},

@@ -180,6 +180,7 @@ func TestR79Gen_RepairAbortRejectsWithCause(t *testing.T) {
 			},
 		}
 	}
+	// TS: packages/ai/src/generate-text/parse-tool-call.test.ts :: parseToolCall > tool call repair > repair rejection after synchronous cancellation > should observe the repair rejection
 	t.Run("repair rejection after cancellation", func(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(context.Background())
 		defer cancel(nil)
@@ -196,6 +197,7 @@ func TestR79Gen_RepairAbortRejectsWithCause(t *testing.T) {
 			t.Fatalf("err = %v, want the abort reason", err)
 		}
 	})
+	// TS: packages/ai/src/generate-text/parse-tool-call.test.ts :: parseToolCall > tool call repair > should reject when aborted during repaired input validation
 	t.Run("aborted during repaired input validation", func(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(context.Background())
 		defer cancel(nil)
