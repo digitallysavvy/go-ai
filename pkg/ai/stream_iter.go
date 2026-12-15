@@ -256,7 +256,12 @@ func (s *StreamTextSingleConsumerResult) TextDeltas(ctx context.Context) iter.Se
 // elements of a streamed array as they complete (the element still being
 // streamed is held back), following the same per-step rules as ElementStream.
 // A stream or maxItems validation error is yielded once as (zero, err) and
-// ends the loop. Closing the result ends the loop without an error.
+// ends the loop. Calling Close on the result ends the loop without an error,
+// but when another reader's cancelled ctx closed the result while the stream
+// was still producing, a loop that is still running ends with
+// ErrResultClosedByReader (its sequence is truncated); a stream that already
+// ended, or one whose last element was published before the close, ends
+// without it.
 //
 // The OnElement, OnError and OnComplete callbacks of opts are not used: the
 // loop body and the yielded error replace them.
@@ -327,7 +332,11 @@ func AllElementsSingleConsumer[ELEMENT any](ctx context.Context, s *StreamTextSi
 
 // ErrResultClosedByReader ends an AllElements or AllPartialOutputs loop whose
 // sequence was cut short because another reader's cancelled context closed the
-// shared result (which cancels the generation) before the stream ended.
+// shared result (which cancels the generation) before the stream ended. It is
+// not returned for the loop's own cancel (that is ctx.Err()), for a Close made
+// by the caller (the loop ends without an error), for a stream that had ended
+// or had published its last element, or when the stream failed (that error is
+// returned).
 var ErrResultClosedByReader = errors.New("stream result closed by a cancelled reader before the stream ended")
 
 // closeAfterReaderCancel closes the result for a reader whose ctx was
@@ -335,7 +344,7 @@ var ErrResultClosedByReader = errors.New("stream result closed by a cancelled re
 // not finished) so the other readers can report it.
 func (r *StreamTextResult) closeAfterReaderCancel() {
 	r.mu.Lock()
-	if !r.closedFlag && r.status != StreamStatusDone {
+	if !r.closedFlag && r.status != StreamStatusDone && !r.outputsEnded {
 		r.readerClosed = true
 	}
 	r.mu.Unlock()

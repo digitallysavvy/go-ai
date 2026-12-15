@@ -219,7 +219,12 @@ func (p *arrayOutputStreamParser) feed(ctx context.Context, textDelta string) (p
 //
 // A single-consumer log (consume) is for StreamTextLowMemory: the one reader
 // drops each entry as it reads it, and disable stops (and clears) the log when
-// another accessor claims the stream instead.
+// another accessor claims the stream instead. That reader is also the one that
+// drains the chunk buffer (StreamTextResult.allPartialOutputs), pulling a chunk
+// only when no entry is ready, so the producer's backpressure (the chunk buffer
+// limit) bounds the unread entries too: an entry is added before the chunk it
+// belongs to is pushed, so at most the chunks that fit the buffer plus the one
+// being pushed have entries waiting.
 type partialLog struct {
 	mu      sync.Mutex
 	cond    *sync.Cond
@@ -238,6 +243,10 @@ type partialLog struct {
 	disabled   bool
 	done       bool
 	err        error
+	// notify, when set, is called (without l.mu) after an entry is added or
+	// the log closes, so a reader that waits on something else (the chunk
+	// buffer of a low-memory result) can re-check ready.
+	notify func()
 }
 
 // partialEntry is a published partial: the value itself, or (lazy) the first
@@ -266,6 +275,9 @@ func (l *partialLog) push(fill func() partialEntry) {
 	}
 	l.mu.Unlock()
 	l.cond.Broadcast()
+	if l.notify != nil {
+		l.notify()
+	}
 }
 
 func (l *partialLog) add(v any) {
@@ -324,6 +336,17 @@ func (l *partialLog) close(err error) {
 	}
 	l.mu.Unlock()
 	l.cond.Broadcast()
+	if l.notify != nil {
+		l.notify()
+	}
+}
+
+// ready reports whether next(i) would return without waiting: the entry
+// exists or the log is closed.
+func (l *partialLog) ready(i int) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return i-l.base < len(l.entries) || l.done
 }
 
 // disable stops recording and drops what was recorded (another accessor took

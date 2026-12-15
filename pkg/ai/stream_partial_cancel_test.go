@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"iter"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -140,23 +142,45 @@ func TestAllPartialOutputsNoErrorWhenCancelCameAfterTheEnd(t *testing.T) {
 // and waiting. stop is the state the broadcast announces and it changes
 // outside the log's lock, so wake must broadcast under the lock: with an
 // unlocked broadcast the wake-up below is lost and next never returns.
+//
+// No timing is involved. The first evaluation of stop (made under the log's
+// lock) starts the watcher and then waits, by looking at the goroutine stacks,
+// until the watcher either has returned from wake (the bug: it did not take
+// the lock) or is blocked on the lock inside wake (the fix). Both outcomes are
+// reached whatever the machine's speed; the 10 s limits only end a run that
+// cannot get there.
 func TestPartialLogWakeIsNotLost(t *testing.T) {
 	l := newPartialLog()
 	var closed bool
 	var calls int
+	wakeReturned := make(chan struct{})
 	stop := func() bool {
 		calls++
-		if calls == 1 {
-			// First evaluation: not closed yet. The watcher closes and wakes
-			// while this goroutine still holds the log lock, before Wait.
-			go func() {
-				closed = true // read again by stop() under l.mu: ordered by wake's lock
-				l.wake()
-			}()
-			time.Sleep(100 * time.Millisecond)
-			return false
+		if calls > 1 {
+			return closed
 		}
-		return closed
+		go func() {
+			closed = true // read again by stop() under l.mu: ordered by wake's lock
+			l.wake()
+			close(wakeReturned)
+		}()
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			select {
+			case <-wakeReturned:
+				// wake returned while next holds the lock: it broadcast
+				// without the lock, before next could wait.
+				return false
+			default:
+			}
+			buf := make([]byte, 1<<16)
+			dump := string(buf[:runtime.Stack(buf, true)])
+			if strings.Contains(dump, "partialLog).wake") && strings.Contains(dump, "sync.(*Mutex).Lock") {
+				return false // the watcher waits for the lock: it takes it
+			}
+			runtime.Gosched()
+		}
+		return false
 	}
 	done := make(chan struct{})
 	go func() {
@@ -168,7 +192,90 @@ func TestPartialLogWakeIsNotLost(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("next missed the wake-up")
+	}
+}
+
+// A reader's cancel that lands after the step loop published its last partial
+// but before the run is Done (here: while the stream-finish part is handed to
+// OnChunk, which runs after the last publication and before the status
+// becomes Done) cuts nothing short: the other loop still ends with the full
+// sequence and no ErrResultClosedByReader. The seam is the caller's OnChunk
+// (it runs on the producer, so the cancel and the close it causes are ordered
+// before the rest of the run).
+func TestAllPartialOutputsNoErrorForCancelBetweenLastPublicationAndDone(t *testing.T) {
+	resultCh := make(chan *StreamTextResult, 1)
+	aFirst, bFirst := make(chan struct{}), make(chan struct{})
+	actx, cancelA := context.WithCancel(context.Background())
+	defer cancelA()
+	var once sync.Once
+	handlerErr := make(chan string, 1)
+	onChunk := func(c provider.StreamChunk) {
+		if c.Type != provider.ChunkTypeStreamFinish {
+			return
+		}
+		once.Do(func() {
+			r := <-resultCh
+			for _, ch := range []chan struct{}{aFirst, bFirst} {
+				select {
+				case <-ch:
+				case <-time.After(10 * time.Second):
+					handlerErr <- "a reader got no value"
+					return
+				}
+			}
+			cancelA()
+			select {
+			case <-r.closedSignal():
+			case <-time.After(10 * time.Second):
+				handlerErr <- "the cancel did not close the result"
+			}
+		})
+	}
+	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r87cstreambObjectStep(r87cstreambSixDeltas...)), Prompt: "p", Output: r87cstreambValueOutput(), OnChunk: onChunk, OnError: func(context.Context, error) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(ctx context.Context, first chan struct{}) (string, error) {
+		seq := []interface{}{}
+		var last error
+		for v, err := range r.AllPartialOutputs(ctx) {
+			if err != nil {
+				last = err
+				continue
+			}
+			if len(seq) == 0 {
+				close(first)
+			}
+			seq = append(seq, v)
+		}
+		return r71streamJSON(t, seq), last
+	}
+	aDone := make(chan error, 1)
+	go func() { _, e := read(actx, aFirst); aDone <- e }()
+	bDone := make(chan struct{})
+	var bSeq string
+	var bErr error
+	go func() { bSeq, bErr = read(context.Background(), bFirst); close(bDone) }()
+	resultCh <- r
+	select {
+	case <-bDone:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the second reader did not end")
+	}
+	if e := <-aDone; !errors.Is(e, context.Canceled) {
+		t.Errorf("the cancelled reader ended with %v, want context.Canceled", e)
+	}
+	select {
+	case msg := <-handlerErr:
+		t.Fatal(msg)
+	default:
+	}
+	if bErr != nil {
+		t.Errorf("reader after a cancel that came after the last publication ended with %v, want nil", bErr)
+	}
+	if bSeq != r2ObjectSeq {
+		t.Errorf("sequence = %s, want %s", bSeq, r2ObjectSeq)
 	}
 }

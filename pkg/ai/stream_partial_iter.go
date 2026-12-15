@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"iter"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -17,15 +18,33 @@ import (
 // produced some (TS tees the stream), and several loops each get the whole
 // sequence. The loop ends when the stream ends; a stream error is yielded once
 // as (nil, err), as AllElements does. Leaving the loop early releases
-// everything it holds and does not touch the result. Cancelling ctx ends the
-// loop with ctx.Err() and closes the result, as for AllElements. Closing the
-// result ends the loop without an error.
+// everything it holds and does not touch the result.
+//
+// Ending the loop from outside: cancelling ctx ends the loop with ctx.Err()
+// and closes the result (cancelling the generation), as for AllElements. Calling
+// Close on the result ends the loops without an error. When another reader's
+// cancelled ctx closes the result while the stream was still producing, the
+// loops that are still running end with ErrResultClosedByReader, after the
+// values published so far: the sequence is truncated. A loop that has read
+// everything the stream published before such a close (the step loop had
+// finished publishing) or a stream that already ended ends without that error.
 //
 // It is safe to use while the stream runs and next to ConsumeStream and the
 // other accessors. The result keeps every published partial for this
 // iterator (see StreamText); a result with no partial log (StreamTextLowMemory
 // results, harness results) yields one UnsupportedFunctionalityError.
 func (r *StreamTextResult) AllPartialOutputs(ctx context.Context) iter.Seq2[any, error] {
+	return r.allPartialOutputs(ctx, false)
+}
+
+// allPartialOutputs is AllPartialOutputs. With drain (a low-memory result,
+// whose caller claimed the stream) the loop is the only consumer of the chunk
+// stream: it reads the log, and when no entry is ready it takes chunks from
+// the chunk buffer, which lets the producer go on and, when the loop stops
+// taking them, makes the producer wait (backpressure). The log is fed by the
+// output stage itself, before the chunk of a publication is pushed, so retry
+// and step resets show in it; the chunks themselves are dropped here.
+func (r *StreamTextResult) allPartialOutputs(ctx context.Context, drain bool) iter.Seq2[any, error] {
 	return func(yield func(any, error) bool) {
 		log := r.partials
 		if log == nil {
@@ -34,6 +53,13 @@ func (r *StreamTextResult) AllPartialOutputs(ctx context.Context) iter.Seq2[any,
 		}
 		seq := rangeElements[any](ctx, r, func(emit func(ElementStreamResult[any]) bool) error {
 			closed := r.closedSignal()
+			var chunks *chunkBufferReader
+			if drain {
+				var ok bool
+				if chunks, ok = r.Stream().(*chunkBufferReader); !ok {
+					return ErrStreamAlreadyConsumed
+				}
+			}
 			finished := make(chan struct{})
 			defer close(finished)
 			go func() {
@@ -52,6 +78,14 @@ func (r *StreamTextResult) AllPartialOutputs(ctx context.Context) iter.Seq2[any,
 				}
 			}
 			for i := 0; ; i++ {
+				for chunks != nil && !log.ready(i) {
+					// Take chunks (they carry nothing this loop needs) until
+					// an entry is ready, the buffer ends or the result closes;
+					// then next below returns or waits for the end of the log.
+					if _, err := chunks.nextUnless(func() bool { return log.ready(i) }); err != nil && !errors.Is(err, errReadAborted) {
+						break
+					}
+				}
 				v, ok, err := log.next(i, isClosed)
 				if !ok {
 					return err
@@ -92,9 +126,15 @@ func AllPartialOutputsAs[PARTIAL any](ctx context.Context, result *StreamTextRes
 // stream when ranging starts (ErrStreamAlreadyConsumed as the only element if
 // another accessor did) and yields the same sequence as a StreamTextResult
 // (the output stage's own publications, stream retries included); entries are
-// dropped as they are read, so only the step text the publications were
-// parsed from is kept. Early exit, an error and a cancelled ctx close the
-// result, as for AllElementsSingleConsumer.
+// dropped as they are read. The loop is also the stream's only consumer: it
+// takes the chunks off the chunk buffer, so the producer runs while the loop
+// reads and waits when it stops. Retained: at most singleConsumerBufferLimit+2
+// unread log entries (48 bytes each), the unread chunks (at most
+// singleConsumerBufferLimit), and the text of the steps the publications are
+// parsed from (the Output needs that text anyway), whatever the number of
+// deltas. Early exit, an error and a cancelled ctx close the result, as for
+// AllElementsSingleConsumer, with the same ErrResultClosedByReader rule as
+// StreamTextResult.AllPartialOutputs.
 func (s *StreamTextSingleConsumerResult) AllPartialOutputs(ctx context.Context) iter.Seq2[any, error] {
 	return func(yield func(any, error) bool) {
 		if !s.r.hasOutputSpec {
@@ -112,7 +152,7 @@ func (s *StreamTextSingleConsumerResult) AllPartialOutputs(ctx context.Context) 
 			}
 		}()
 		clean := true
-		s.r.AllPartialOutputs(ctx)(func(v any, err error) bool {
+		s.r.allPartialOutputs(ctx, true)(func(v any, err error) bool {
 			if err != nil {
 				clean = false
 			}

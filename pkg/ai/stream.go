@@ -637,6 +637,9 @@ type StreamTextResult struct {
 	// readerClosed: a reader's cancelled ctx closed the result before it
 	// finished (see closeAfterReaderCancel).
 	readerClosed bool
+	// outputsEnded: the step loop published its last partial output (set
+	// before the final bookkeeping that precedes StreamStatusDone).
+	outputsEnded bool
 
 	// Timeout configuration for per-chunk timeouts
 	timeout *TimeoutConfig
@@ -1007,6 +1010,9 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 		// stream turns the log off (StreamTextSingleConsumerResult.claim).
 		result.partials = newPartialLog()
 		result.partials.consume = true
+		// Its one reader also drains the chunk buffer and sleeps there when no
+		// entry is ready: a new entry or the end of the log wakes it.
+		result.partials.notify = result.chunkBuf.wake
 	}
 	if opts.Internal != nil {
 		result.onStreamDone = opts.Internal.onStreamDone
@@ -5128,6 +5134,11 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		}
 	}
 
+	// Nothing is published to the output stage after this point: a reader's
+	// cancel from here on cuts no partial output short.
+	r.mu.Lock()
+	r.outputsEnded = true
+	r.mu.Unlock()
 	if r.err == nil {
 		finishChunk := provider.StreamChunk{Type: provider.ChunkTypeStreamFinish}
 		if onChunk != nil {

@@ -84,7 +84,11 @@ func pgKinds() []pgKind {
 				return append(c, `7]`)
 			},
 			partial: func(_ int, text string, _ int) (any, bool) {
-				return make([]int, strings.Count(text, "7")), true
+				items := make([]int, strings.Count(text, "7"))
+				for i := range items {
+					items[i] = 7
+				}
+				return items, true
 			},
 		},
 		{
@@ -362,6 +366,14 @@ func TestAllPartialOutputsGenerated(t *testing.T) {
 		for _, n := range counts {
 			for _, sh := range shapes {
 				for _, rd := range readers {
+					// The 200-delta streams cost O(n^2) parsing per case under
+					// -race; they run with the shapes and readers that cover
+					// the buffer pressure (full read, early stop deep in the
+					// stream, late reader) to keep the test under 20 s.
+					if n == 200 && !(sh.name == "single" || sh.name == "retry3" || sh.name == "two-steps") ||
+						n == 200 && !(rd.name == "all" || rd.name == "break20" || rd.name == "late") {
+						continue
+					}
 					name := fmt.Sprintf("%s/n=%d/%s/%s", k.name, n, sh.name, rd.name)
 					cases++
 					done := make(chan []string, 1)
