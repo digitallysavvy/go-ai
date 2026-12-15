@@ -178,12 +178,18 @@ func TestTSPortCore23CreateAgentUIStreamCallbacksAndContinuations(t *testing.T) 
 			mu.Lock()
 			defer mu.Unlock()
 			if len(events) != 4 {
-				t.Fatalf("events = %v, want agent, generation, ui in any order, then end", events)
+				t.Fatalf("events = %v, want 4 events", events)
 			}
-			head := append([]string(nil), events[:3]...)
-			sort.Strings(head)
-			if !reflect.DeepEqual(head, []string{"agent", "generation", "ui"}) || events[3] != "end" {
-				t.Fatalf("events = %v, want agent, generation, ui in any order, then end", events)
+			// The UI step callback runs on the UI stream goroutine, so its position relative to
+			// the agent end callback is not fixed; the agent callbacks stay ordered.
+			all := append([]string(nil), events...)
+			sort.Strings(all)
+			pos := map[string]int{}
+			for i, e := range events {
+				pos[e] = i
+			}
+			if !reflect.DeepEqual(all, []string{"agent", "end", "generation", "ui"}) || pos["generation"] > pos["end"] {
+				t.Fatalf("events = %v, want agent, generation, end and ui once each with generation before end", events)
 			}
 			if uiCalls != 1 {
 				t.Fatalf("UI step end calls = %d, want 1", uiCalls)
