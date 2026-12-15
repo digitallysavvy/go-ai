@@ -276,6 +276,12 @@ func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []strin
 			loc = "at " + pathText(path) + ": "
 		}
 		err := Check(a, Got{Value: gv, Err: o.err})
+		if err != nil && IsUnsupported(err) && strings.Contains(err.Error(), "object identity") {
+			// toBe on an object: identity is not in a recording, so the
+			// assertion cannot be judged (partial, never a failure).
+			v.partial("assertion %d (%s): %v", a.I, a.Matcher, err)
+			continue
+		}
 		if err != nil {
 			dumpFailure(w.Key, a, gv)
 			v.failAssert(a, loc, err)

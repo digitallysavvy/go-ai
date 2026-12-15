@@ -550,6 +550,9 @@ func subset(got, want interface{}) (bool, error) {
 	}
 	switch w := want.(type) {
 	case map[string]interface{}:
+		if e, isErr := got.(*ErrVal); isErr {
+			got = errAsMap(e)
+		}
 		g, ok := got.(map[string]interface{})
 		if !ok {
 			return false, nil
