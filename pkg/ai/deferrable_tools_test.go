@@ -3,7 +3,9 @@ package ai
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,79 +14,101 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-// TestDeferrableTools_ProviderExecutedTool tests that provider-executed tools are handled correctly
 func TestDeferrableTools_ProviderExecutedTool(t *testing.T) {
 	t.Parallel()
 
-	// Create a provider-executed tool (Anthropic tool-search).
-	// ProviderExecuted must be set on the Tool so executeTools skips local execution.
-	searchTool := types.Tool{
-		Name:                    "tool-search-bm25",
-		Description:             "Search using BM25",
-		Parameters:              map[string]interface{}{"type": "object"},
-		ProviderExecuted:        true,
-		SupportsDeferredResults: true,
-		Execute: func(ctx context.Context, input map[string]interface{}, options types.ToolExecutionOptions) (interface{}, error) {
-			t.Fatal("provider-executed tool should not be executed locally")
-			return nil, nil
-		},
-	}
-
-	callCount := 0
-	model := &testutil.MockLanguageModel{
-		DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
-			callCount++
-			if callCount == 1 {
-				// First call: model requests tool
-				return &types.GenerateResult{
-					Text:         "",
-					FinishReason: types.FinishReasonToolCalls,
-					ToolCalls: []types.ToolCall{
-						{
-							ID:        "call_1",
-							ToolName:  "tool-search-bm25",
-							Arguments: map[string]interface{}{"query": "test"},
-						},
-					},
-				}, nil
-			}
-			// Second call: model provides final response
-			return &types.GenerateResult{
-				Text:         "Found results",
-				FinishReason: types.FinishReasonStop,
-				Content: []types.ContentPart{
-					types.ToolResultContent{
-						ToolCallID: "call_1",
-						ToolName:   "tool-search-bm25",
-						Result:     map[string]interface{}{"results": []string{"result"}},
-					},
+	for _, tc := range []struct {
+		name   string
+		hosted bool
+	}{
+		{name: "unmarked call"},
+		{name: "explicitly hosted call", hosted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var executions atomic.Int32
+			searchTool := types.Tool{
+				Name:                    "tool-search-bm25",
+				Description:             "Search using BM25",
+				Parameters:              map[string]interface{}{"type": "object"},
+				ProviderExecuted:        true,
+				SupportsDeferredResults: true,
+				Execute: func(ctx context.Context, input map[string]interface{}, options types.ToolExecutionOptions) (interface{}, error) {
+					executions.Add(1)
+					return "local search result", nil
 				},
-			}, nil
-		},
-	}
+			}
 
-	result, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model:    model,
-		Prompt:   "Search for test",
-		Tools:    []types.Tool{searchTool},
-		StopWhen: []StopCondition{StepCountIs(5)},
-	})
+			callCount := 0
+			model := &testutil.MockLanguageModel{
+				DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+					callCount++
+					if callCount == 1 {
+						// First call: model requests tool
+						return &types.GenerateResult{
+							Text:         "",
+							FinishReason: types.FinishReasonToolCalls,
+							ToolCalls: []types.ToolCall{
+								{
+									ID:                  "call_1",
+									ToolName:            "tool-search-bm25",
+									Arguments:           map[string]interface{}{"query": "test"},
+									ProviderExecuted:    tc.hosted,
+									ProviderExecutedSet: tc.hosted,
+								},
+							},
+						}, nil
+					}
+					// Second call: model provides final response
+					return &types.GenerateResult{
+						Text:         "Found results",
+						FinishReason: types.FinishReasonStop,
+						Content: []types.ContentPart{
+							types.ToolResultContent{
+								ToolCallID: "call_1",
+								ToolName:   "tool-search-bm25",
+								Result:     map[string]interface{}{"results": []string{"result"}},
+							},
+						},
+					}, nil
+				},
+			}
 
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Text != "Found results" {
-		t.Errorf("unexpected text: %s", result.Text)
-	}
-	if len(result.Steps) != 2 {
-		t.Errorf("expected 2 steps, got %d", len(result.Steps))
-	}
-	// Check that tool result is marked as provider-executed
-	if len(result.ToolResults) != 1 {
-		t.Fatalf("expected 1 tool result, got %d", len(result.ToolResults))
-	}
-	if !result.ToolResults[0].ProviderExecuted {
-		t.Error("expected tool result to be marked as provider-executed")
+			result, err := GenerateText(context.Background(), GenerateTextOptions{
+				Model:    model,
+				Prompt:   "Search for test",
+				Tools:    []types.Tool{searchTool},
+				StopWhen: []StopCondition{StepCountIs(5)},
+			})
+
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if result.Text != "Found results" {
+				t.Errorf("unexpected text: %s", result.Text)
+			}
+			if callCount != 2 || len(result.Steps) != 2 {
+				t.Fatalf("model calls = %d, steps = %d, want 2 each", callCount, len(result.Steps))
+			}
+			wantLocal := 1
+			if tc.hosted {
+				wantLocal = 0
+			}
+			first, second := result.Steps[0].ToolResults, result.Steps[1].ToolResults
+			if executions.Load() != int32(wantLocal) || len(first) != wantLocal || len(second) != 1 || len(result.ToolResults) != wantLocal+1 {
+				t.Fatalf("local executions = %d, step results = %d then %d, total results = %d; want %d, %d, 1, %d",
+					executions.Load(), len(first), len(second), len(result.ToolResults), wantLocal, wantLocal, wantLocal+1)
+			}
+			if !tc.hosted {
+				if got := first[0]; got.ToolCallID != "call_1" || got.ToolName != searchTool.Name ||
+					got.ProviderExecuted || got.ProviderExecutedSet || got.Result != "local search result" {
+					t.Fatalf("first step tool result = %+v, want local search result for call_1", got)
+				}
+			}
+			if got := second[0]; got.ToolCallID != "call_1" || got.ToolName != searchTool.Name || !got.ProviderExecuted ||
+				!reflect.DeepEqual(got.Result, map[string]interface{}{"results": []string{"result"}}) {
+				t.Fatalf("second step tool result = %+v, want provider result for call_1", got)
+			}
+		})
 	}
 }
 
@@ -145,52 +169,79 @@ func TestDeferrableTools_LocalTool(t *testing.T) {
 	}
 }
 
-// TestDeferrableTools_ErrorResult tests error handling for provider-executed tools
 func TestDeferrableTools_ErrorResult(t *testing.T) {
 	t.Parallel()
 
-	searchTool := types.Tool{
-		Name:             "tool-search-bm25",
-		Description:      "Search using BM25",
-		Parameters:       map[string]interface{}{"type": "object"},
-		ProviderExecuted: true,
-		Execute: func(ctx context.Context, input map[string]interface{}, options types.ToolExecutionOptions) (interface{}, error) {
-			t.Fatal("provider-executed tool should not be executed locally")
-			return nil, nil
-		},
-	}
-
-	model := &testutil.MockLanguageModel{
-		DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
-			return &types.GenerateResult{
-				Text:         "",
-				FinishReason: types.FinishReasonToolCalls,
-				ToolCalls: []types.ToolCall{
-					{
-						ID:        "call_1",
-						ToolName:  "tool-search-bm25",
-						Arguments: map[string]interface{}{"query": "test"},
-					},
+	for _, tc := range []struct {
+		name   string
+		hosted bool
+	}{
+		{name: "unmarked call"},
+		{name: "explicitly hosted call", hosted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var executions atomic.Int32
+			searchErr := errors.New("local search failed")
+			searchTool := types.Tool{
+				Name:             "tool-search-bm25",
+				Description:      "Search using BM25",
+				Parameters:       map[string]interface{}{"type": "object"},
+				ProviderExecuted: true,
+				Execute: func(ctx context.Context, input map[string]interface{}, options types.ToolExecutionOptions) (interface{}, error) {
+					executions.Add(1)
+					return nil, searchErr
 				},
-			}, nil
-		},
-	}
+			}
 
-	result, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model:    model,
-		Prompt:   "Search for test",
-		Tools:    []types.Tool{searchTool},
-		MaxSteps: intPtr(1), // Only one step, so validation should catch missing result
-	})
+			model := &testutil.MockLanguageModel{
+				DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+					return &types.GenerateResult{
+						Text:         "",
+						FinishReason: types.FinishReasonToolCalls,
+						ToolCalls: []types.ToolCall{
+							{
+								ID:                  "call_1",
+								ToolName:            "tool-search-bm25",
+								Arguments:           map[string]interface{}{"query": "test"},
+								ProviderExecuted:    tc.hosted,
+								ProviderExecutedSet: tc.hosted,
+							},
+						},
+					}, nil
+				},
+			}
 
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+			result, err := GenerateText(context.Background(), GenerateTextOptions{
+				Model:    model,
+				Prompt:   "Search for test",
+				Tools:    []types.Tool{searchTool},
+				MaxSteps: intPtr(1),
+			})
 
-	// A provider-executed call without a result yet is not a tool result (TS
-	// toolResults holds tool-result content parts only).
-	if len(result.ToolResults) != 0 {
-		t.Fatalf("expected no tool results, got %d", len(result.ToolResults))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if len(result.ToolResults) != 0 {
+				t.Fatalf("tool results = %+v, want no successful results", result.ToolResults)
+			}
+			if tc.hosted {
+				if executions.Load() != 0 || len(result.Content) != 1 {
+					t.Fatalf("local executions = %d, content = %#v; want only the hosted call", executions.Load(), result.Content)
+				}
+				if call, ok := result.Content[0].(types.ToolCallContent); !ok || call.ToolCallID != "call_1" || !call.ProviderExecuted {
+					t.Fatalf("content[0] = %#v, want hosted call_1", result.Content[0])
+				}
+				return
+			}
+			if executions.Load() != 1 || len(result.Content) != 2 {
+				t.Fatalf("local executions = %d, content = %#v; want the call and its local error", executions.Load(), result.Content)
+			}
+			if part, ok := result.Content[1].(types.ToolErrorContent); !ok || part.ToolCallID != "call_1" ||
+				part.ToolName != searchTool.Name || part.ProviderExecuted || !errors.Is(part.Err, searchErr) {
+				t.Fatalf("content[1] = %#v, want local search error for call_1", result.Content[1])
+			}
+		})
 	}
 }
 
@@ -306,103 +357,113 @@ func TestValidateToolResults_ValidResults(t *testing.T) {
 func TestDeferrableTools_MixedLocalAndProvider(t *testing.T) {
 	t.Parallel()
 
-	localExecuted := false
-	localTool := types.Tool{
-		Name:        "get_weather",
-		Description: "Get weather info",
-		Parameters:  map[string]interface{}{"type": "object"},
-		Execute: func(ctx context.Context, input map[string]interface{}, options types.ToolExecutionOptions) (interface{}, error) {
-			localExecuted = true
-			return map[string]interface{}{"temperature": 72}, nil
-		},
-	}
-
-	providerTool := types.Tool{
-		Name:                    "tool-search-bm25",
-		Description:             "Search using BM25",
-		Parameters:              map[string]interface{}{"type": "object"},
-		ProviderExecuted:        true,
-		SupportsDeferredResults: true,
-		Execute: func(ctx context.Context, input map[string]interface{}, options types.ToolExecutionOptions) (interface{}, error) {
-			t.Fatal("provider-executed tool should not be executed locally")
-			return nil, nil
-		},
-	}
-
-	callCount := 0
-	model := &testutil.MockLanguageModel{
-		DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
-			callCount++
-			if callCount == 1 {
-				// Request both tools
-				return &types.GenerateResult{
-					Text:         "",
-					FinishReason: types.FinishReasonToolCalls,
-					ToolCalls: []types.ToolCall{
-						{
-							ID:        "call_1",
-							ToolName:  "get_weather",
-							Arguments: map[string]interface{}{"location": "SF"},
-						},
-						{
-							ID:        "call_2",
-							ToolName:  "tool-search-bm25",
-							Arguments: map[string]interface{}{"query": "test"},
-						},
-					},
-				}, nil
+	for _, tc := range []struct {
+		name   string
+		hosted bool
+	}{
+		{name: "unmarked call"},
+		{name: "explicitly hosted call", hosted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var weatherExecutions, searchExecutions atomic.Int32
+			localTool := types.Tool{
+				Name:        "get_weather",
+				Description: "Get weather info",
+				Parameters:  map[string]interface{}{"type": "object"},
+				Execute: func(ctx context.Context, input map[string]interface{}, options types.ToolExecutionOptions) (interface{}, error) {
+					weatherExecutions.Add(1)
+					return map[string]interface{}{"temperature": 72}, nil
+				},
 			}
-			return &types.GenerateResult{
-				Text:         "Weather is 72 degrees, found search results",
-				FinishReason: types.FinishReasonStop,
-				// The provider delivers the deferred result of call_2.
-				Content: []types.ContentPart{types.ToolResultContent{
-					ToolCallID: "call_2", ToolName: "tool-search-bm25", Result: "found",
-				}},
-			}, nil
-		},
-	}
 
-	result, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model:    model,
-		Prompt:   "Get weather and search",
-		Tools:    []types.Tool{localTool, providerTool},
-		StopWhen: []StopCondition{StepCountIs(5)},
-	})
+			providerTool := types.Tool{
+				Name:                    "tool-search-bm25",
+				Description:             "Search using BM25",
+				Parameters:              map[string]interface{}{"type": "object"},
+				ProviderExecuted:        true,
+				SupportsDeferredResults: true,
+				Execute: func(ctx context.Context, input map[string]interface{}, options types.ToolExecutionOptions) (interface{}, error) {
+					searchExecutions.Add(1)
+					return "local search result", nil
+				},
+			}
 
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !localExecuted {
-		t.Error("expected local tool to be executed")
-	}
-	if len(result.ToolResults) != 2 {
-		t.Fatalf("expected 2 tool results, got %d", len(result.ToolResults))
-	}
+			callCount := 0
+			model := &testutil.MockLanguageModel{
+				DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+					callCount++
+					if callCount == 1 {
+						// Request both tools
+						return &types.GenerateResult{
+							Text:         "",
+							FinishReason: types.FinishReasonToolCalls,
+							ToolCalls: []types.ToolCall{
+								{
+									ID:        "call_1",
+									ToolName:  "get_weather",
+									Arguments: map[string]interface{}{"location": "SF"},
+								},
+								{
+									ID:                  "call_2",
+									ToolName:            "tool-search-bm25",
+									Arguments:           map[string]interface{}{"query": "test"},
+									ProviderExecuted:    tc.hosted,
+									ProviderExecutedSet: tc.hosted,
+								},
+							},
+						}, nil
+					}
+					return &types.GenerateResult{
+						Text:         "Weather is 72 degrees, found search results",
+						FinishReason: types.FinishReasonStop,
+						// The provider delivers the deferred result of call_2.
+						Content: []types.ContentPart{types.ToolResultContent{
+							ToolCallID: "call_2", ToolName: "tool-search-bm25", Result: "found",
+						}},
+					}, nil
+				},
+			}
 
-	// Check that results are marked correctly
-	var localResult, providerResult *types.ToolResult
-	for i := range result.ToolResults {
-		switch result.ToolResults[i].ToolName {
-		case "get_weather":
-			localResult = &result.ToolResults[i]
-		case "tool-search-bm25":
-			providerResult = &result.ToolResults[i]
-		}
-	}
+			result, err := GenerateText(context.Background(), GenerateTextOptions{
+				Model:    model,
+				Prompt:   "Get weather and search",
+				Tools:    []types.Tool{localTool, providerTool},
+				StopWhen: []StopCondition{StepCountIs(5)},
+			})
 
-	if localResult == nil {
-		t.Fatal("local tool result not found")
-	}
-	if providerResult == nil {
-		t.Fatal("provider tool result not found")
-	}
-
-	if localResult.ProviderExecuted {
-		t.Error("local tool should not be marked as provider-executed")
-	}
-	if !providerResult.ProviderExecuted {
-		t.Error("provider tool should be marked as provider-executed")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if callCount != 2 || len(result.Steps) != 2 {
+				t.Fatalf("model calls = %d, steps = %d, want 2 each", callCount, len(result.Steps))
+			}
+			wantSearchExecutions := 1
+			if tc.hosted {
+				wantSearchExecutions = 0
+			}
+			if weatherExecutions.Load() != 1 || searchExecutions.Load() != int32(wantSearchExecutions) {
+				t.Fatalf("local weather executions = %d, local search executions = %d; want 1 and %d",
+					weatherExecutions.Load(), searchExecutions.Load(), wantSearchExecutions)
+			}
+			first, second := result.Steps[0].ToolResults, result.Steps[1].ToolResults
+			if len(first) != 1+wantSearchExecutions || len(second) != 1 || len(result.ToolResults) != 2+wantSearchExecutions {
+				t.Fatalf("step results = %d then %d, total results = %d; want %d, 1, %d",
+					len(first), len(second), len(result.ToolResults), 1+wantSearchExecutions, 2+wantSearchExecutions)
+			}
+			if got := first[0]; got.ToolCallID != "call_1" || got.ToolName != localTool.Name || got.ProviderExecuted ||
+				!reflect.DeepEqual(got.Result, map[string]interface{}{"temperature": 72}) {
+				t.Fatalf("first tool result = %+v, want local weather result for call_1", got)
+			}
+			if !tc.hosted {
+				if got := first[1]; got.ToolCallID != "call_2" || got.ToolName != providerTool.Name ||
+					got.ProviderExecuted || got.ProviderExecutedSet || got.Result != "local search result" {
+					t.Fatalf("second tool result = %+v, want local search result for call_2", got)
+				}
+			}
+			if got := second[0]; got.ToolCallID != "call_2" || got.ToolName != providerTool.Name || !got.ProviderExecuted || got.Result != "found" {
+				t.Fatalf("second step tool result = %+v, want deferred provider result for call_2", got)
+			}
+		})
 	}
 }
 

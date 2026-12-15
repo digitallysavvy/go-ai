@@ -184,45 +184,59 @@ func TestToolLoopAgent_ResponseMessagesUseFullStepContent(t *testing.T) {
 }
 
 func TestToolLoopAgent_ProviderExecutedToolResolvesApproval(t *testing.T) {
-	mock := &mockLanguageModel{
-		responses: []types.GenerateResult{{
-			ToolCalls:    []types.ToolCall{{ID: "call-1", ToolName: "server_tool", Arguments: map[string]interface{}{"q": "docs"}}},
-			FinishReason: types.FinishReasonToolCalls,
-		}},
-	}
-	tool := types.Tool{Name: "server_tool", ProviderExecuted: true}
-	reason := "approved"
-	agent := NewToolLoopAgent(AgentConfig{
-		Model: mock,
-		Tools: []types.Tool{tool},
-		ToolApproval: map[string]types.ToolApprovalValue{
-			"server_tool": types.ToolApprovalResult{Status: types.ToolApprovalStatusApproved, Reason: &reason},
-		},
-		MaxSteps: 1,
-	})
+	for _, tc := range []struct {
+		name   string
+		hosted bool
+	}{
+		{name: "unmarked call"},
+		{name: "explicitly hosted call", hosted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &mockLanguageModel{
+				responses: []types.GenerateResult{{
+					ToolCalls:    []types.ToolCall{{ID: "call-1", ToolName: "server_tool", Arguments: map[string]interface{}{"q": "docs"}, ProviderExecuted: tc.hosted, ProviderExecutedSet: tc.hosted}},
+					FinishReason: types.FinishReasonToolCalls,
+				}},
+			}
+			tool := types.Tool{Name: "server_tool", ProviderExecuted: true}
+			reason := "approved"
+			agent := NewToolLoopAgent(AgentConfig{
+				Model: mock,
+				Tools: []types.Tool{tool},
+				ToolApproval: map[string]types.ToolApprovalValue{
+					"server_tool": types.ToolApprovalResult{Status: types.ToolApprovalStatusApproved, Reason: &reason},
+				},
+				MaxSteps: 1,
+			})
 
-	result, err := agent.Execute(context.Background(), "lookup")
-	if err != nil {
-		t.Fatalf("Execute error = %v", err)
-	}
-	if len(result.Steps) != 1 {
-		t.Fatalf("steps len = %d, want 1", len(result.Steps))
-	}
-	step := result.Steps[0]
-	// The provider returns the result itself; until it does there is no
-	// tool-result part, so TS toolResults is empty.
-	if len(step.ToolResults) != 0 {
-		t.Fatalf("tool results = %#v, want none", step.ToolResults)
-	}
-	if got, want := len(step.Content), 3; got != want {
-		t.Fatalf("step content len = %d, want tool-call + approval request/response: %#v", got, step.Content)
-	}
-	resp, ok := step.Content[2].(types.ToolApprovalResponseContent)
-	if !ok {
-		t.Fatalf("content[2] = %T, want ToolApprovalResponseContent", step.Content[2])
-	}
-	if !resp.Approved || !resp.ProviderExecuted {
-		t.Fatalf("approval response = %+v, want approved provider-executed response", resp)
+			result, err := agent.Execute(context.Background(), "lookup")
+			if err != nil {
+				t.Fatalf("Execute error = %v", err)
+			}
+			if len(result.Steps) != 1 {
+				t.Fatalf("steps len = %d, want 1", len(result.Steps))
+			}
+			step := result.Steps[0]
+			// The unmarked tool has no executor. The hosted tool awaits a provider result.
+			if len(step.ToolResults) != 0 {
+				t.Fatalf("tool results = %#v, want none", step.ToolResults)
+			}
+			if got, want := len(step.Content), 3; got != want {
+				t.Fatalf("step content len = %d, want tool-call + approval request/response: %#v", got, step.Content)
+			}
+			resp, ok := step.Content[2].(types.ToolApprovalResponseContent)
+			if !ok {
+				t.Fatalf("content[2] = %T, want ToolApprovalResponseContent", step.Content[2])
+			}
+			req, ok := step.Content[1].(types.ToolApprovalRequestContent)
+			if !ok || !req.IsAutomatic || req.ApprovalID == "" || req.ApprovalID != resp.ApprovalID || req.ToolCallID != "call-1" ||
+				req.ToolCall.ProviderExecuted != tc.hosted || req.ToolCall.ProviderExecutedSet != tc.hosted {
+				t.Fatalf("approval request = %#v, want automatic request for call-1 (hosted %t)", step.Content[1], tc.hosted)
+			}
+			if !resp.Approved || resp.Reason != reason || resp.ProviderExecuted != tc.hosted || resp.ProviderExecutedSet != tc.hosted {
+				t.Fatalf("approval response = %+v, want approved response with reason %q (hosted %t)", resp, reason, tc.hosted)
+			}
+		})
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -1840,57 +1841,85 @@ func TestGenerateText_ToolApprovalOverridesNeedsApproval(t *testing.T) {
 func TestGenerateText_ProviderExecutedResolvesApproval(t *testing.T) {
 	t.Parallel()
 
-	approvalCalls := 0
-	tool := types.Tool{
-		Name:             "provider_tool",
-		ProviderExecuted: true,
-		Execute: func(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
-			t.Fatal("provider-executed tool should not execute locally")
-			return nil, nil
-		},
-	}
+	for _, tc := range []struct {
+		name       string
+		hosted     bool
+		approved   bool
+		executions int32
+	}{
+		{name: "unmarked call denied"},
+		{name: "explicitly hosted call denied", hosted: true},
+		{name: "unmarked call approved", approved: true, executions: 1},
+		{name: "explicitly hosted call approved", hosted: true, approved: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var approvalCalls, executions atomic.Int32
+			tool := types.Tool{
+				Name:             "provider_tool",
+				ProviderExecuted: true,
+				Execute: func(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
+					executions.Add(1)
+					return "local output", nil
+				},
+			}
 
-	model := &testutil.MockLanguageModel{
-		ToolSupport: true,
-		DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
-			return &types.GenerateResult{
-				FinishReason: types.FinishReasonToolCalls,
-				ToolCalls:    []types.ToolCall{{ID: "call_1", ToolName: "provider_tool", Arguments: map[string]interface{}{}}},
-			}, nil
-		},
-	}
+			model := &testutil.MockLanguageModel{
+				ToolSupport: true,
+				DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+					return &types.GenerateResult{
+						FinishReason: types.FinishReasonToolCalls,
+						ToolCalls:    []types.ToolCall{{ID: "call_1", ToolName: "provider_tool", Arguments: map[string]interface{}{}, ProviderExecuted: tc.hosted, ProviderExecutedSet: tc.hosted}},
+					}, nil
+				},
+			}
 
-	result, err := GenerateText(context.Background(), GenerateTextOptions{
-		Prompt: "hi",
-		Model:  model,
-		Tools:  []types.Tool{tool},
-		ToolApproval: types.ToolApprovalFunc(func(toolCall types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck // exercises the legacy function-type approval path for backward compatibility
-			approvalCalls++
-			return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied}
-		}),
-		MaxSteps: intPtr(1),
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if approvalCalls != 1 {
-		t.Fatalf("approval calls = %d, want 1", approvalCalls)
-	}
-	if len(result.ToolResults) != 0 {
-		t.Fatalf("expected no tool results (denied calls are approval parts), got %#v", result.ToolResults)
-	}
-	if got, want := len(result.Content), 3; got != want {
-		t.Fatalf("content len = %d, want %d: %#v", got, want, result.Content)
-	}
-	if _, ok := result.Content[1].(types.ToolApprovalRequestContent); !ok {
-		t.Fatalf("content[1] = %T, want ToolApprovalRequestContent", result.Content[1])
-	}
-	resp, ok := result.Content[2].(types.ToolApprovalResponseContent)
-	if !ok {
-		t.Fatalf("content[2] = %T, want ToolApprovalResponseContent", result.Content[2])
-	}
-	if resp.Approved || !resp.ProviderExecuted {
-		t.Fatalf("approval response = %+v, want denied provider-executed response", resp)
+			result, err := GenerateText(context.Background(), GenerateTextOptions{
+				Prompt: "hi",
+				Model:  model,
+				Tools:  []types.Tool{tool},
+				ToolApproval: types.ToolApprovalFunc(func(toolCall types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck // exercises the legacy function-type approval path for backward compatibility
+					approvalCalls.Add(1)
+					if tc.approved {
+						return types.ToolApprovalResult{Status: types.ToolApprovalStatusApproved}
+					}
+					return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied}
+				}),
+				MaxSteps: intPtr(1),
+			})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := approvalCalls.Load(); got != 1 {
+				t.Fatalf("approval calls = %d, want 1", got)
+			}
+			if got := executions.Load(); got != tc.executions {
+				t.Fatalf("local executions = %d, want %d", got, tc.executions)
+			}
+			if len(result.ToolResults) != int(tc.executions) {
+				t.Fatalf("tool results = %#v, want %d", result.ToolResults, tc.executions)
+			}
+			if tc.executions == 1 {
+				got := result.ToolResults[0]
+				if got.ToolCallID != "call_1" || got.Result != "local output" || got.Error != nil || got.ProviderExecuted || got.ProviderExecutedSet {
+					t.Fatalf("tool result = %+v, want local output for call_1", got)
+				}
+			}
+			if got, want := len(result.Content), 3+int(tc.executions); got != want {
+				t.Fatalf("content len = %d, want %d: %#v", got, want, result.Content)
+			}
+			if req, ok := result.Content[1].(types.ToolApprovalRequestContent); !ok || !req.IsAutomatic || req.ToolCallID != "call_1" ||
+				req.ToolCall.ProviderExecuted != tc.hosted || req.ToolCall.ProviderExecutedSet != tc.hosted {
+				t.Fatalf("approval request = %#v, want automatic request for call_1 (hosted %t)", result.Content[1], tc.hosted)
+			}
+			resp, ok := result.Content[2].(types.ToolApprovalResponseContent)
+			if !ok {
+				t.Fatalf("content[2] = %T, want ToolApprovalResponseContent", result.Content[2])
+			}
+			if resp.Approved != tc.approved || resp.ProviderExecuted != tc.hosted || resp.ProviderExecutedSet != tc.hosted ||
+				resp.Reason != "" || resp.ReasonSet {
+				t.Fatalf("approval response = %+v, want approved %t, hosted %t, and no reason", resp, tc.approved, tc.hosted)
+			}
+		})
 	}
 }
 
