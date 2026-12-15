@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1848,4 +1849,205 @@ func TestTSRunPromptHostToolExecutesCyclicSchemaOutputWhileProjectingSeparateCyc
 func tsRPSameMap(v any, m map[string]interface{}) bool {
 	vm, ok := v.(map[string]interface{})
 	return ok && reflect.ValueOf(vm).Pointer() == reflect.ValueOf(m).Pointer()
+}
+
+func tsRPWeatherTool(execute types.ToolExecutor) types.Tool {
+	return types.Tool{Name: "weather", Description: "Get weather", Parameters: tsRPObjectSchema([]string{"city"}, map[string]string{"city": "string"}), Execute: execute}
+}
+
+func tsRPChunkTypes(chunks []provider.StreamChunk, only ...provider.ChunkType) []provider.ChunkType {
+	var got []provider.ChunkType
+	for _, c := range chunks {
+		for _, o := range only {
+			if c.Type == o {
+				got = append(got, c.Type)
+			}
+		}
+	}
+	return got
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > suppresses replayed tool input for settled host calls
+func TestTSRunPromptSuppressesReplayedToolInputForSettledHostCalls(t *testing.T) {
+	json72 := types.ToolResultOutput{Type: types.ToolResultOutputJSON, Value: map[string]interface{}{"city": "SF", "temperature": float64(72)}}
+	mock := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{
+			&ToolInputStartPart{ID: "c1", ToolName: "weather", ProviderExecuted: false},
+			&ToolInputDeltaPart{ID: "c1", Delta: `{"city":"SF"}`},
+			&ToolInputEndPart{ID: "c1"},
+			&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`},
+		}, tsRPFinishEvents()...)
+	}})
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox(),
+		PendingToolResults:      []PendingToolResult{{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`}},
+		ToolResultContinuations: []types.ToolResultContent{{ToolCallID: "c1", ToolName: "weather", Output: &json72}},
+	})
+	chunks := drainRunPrompt(t, out)
+	if len(mock.toolResults) != 1 {
+		t.Fatalf("submissions = %#v, want exactly one", mock.toolResults)
+	}
+	sub := mock.toolResults[0]
+	if sub.ToolCallID != "c1" || sub.IsError || !reflect.DeepEqual(sub.Output, map[string]interface{}{"city": "SF", "temperature": float64(72)}) {
+		t.Fatalf("submission = %#v", sub)
+	}
+	if !tsRPJSONEqual(t, sub.ToolResult, `{"type":"tool-result","toolCallId":"c1","toolName":"weather","output":{"type":"json","value":{"city":"SF","temperature":72}}}`) {
+		b, _ := json.Marshal(sub.ToolResult)
+		t.Fatalf("submitted toolResult = %s", b)
+	}
+	if got := tsRPChunkTypes(chunks, provider.ChunkTypeToolInputStart, provider.ChunkTypeToolInputDelta, provider.ChunkTypeToolInputEnd, provider.ChunkTypeToolCall); len(got) != 0 {
+		t.Fatalf("replayed chunks = %v, want none", got)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > executes independent host tool calls concurrently
+func TestTSRunPromptExecutesIndependentHostToolCallsConcurrently(t *testing.T) {
+	var active, maxActive atomic.Int32
+	var firstObservedSecondStart atomic.Bool
+	secondStarted := make(chan struct{})
+	start := func() {
+		n := active.Add(1)
+		for {
+			m := maxActive.Load()
+			if n <= m || maxActive.CompareAndSwap(m, n) {
+				break
+			}
+		}
+	}
+	first := types.Tool{Name: "first", Description: "First independent tool", Parameters: map[string]interface{}{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			start()
+			select {
+			case <-secondStarted:
+				firstObservedSecondStart.Store(true)
+			case <-time.After(100 * time.Millisecond):
+			}
+			active.Add(-1)
+			return map[string]interface{}{"tool": "first"}, nil
+		}}
+	second := types.Tool{Name: "second", Description: "Second independent tool", Parameters: map[string]interface{}{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			start()
+			close(secondStarted)
+			active.Add(-1)
+			return map[string]interface{}{"tool": "second"}, nil
+		}}
+	_, _, mock := tsRPHost(t, map[string]types.Tool{"first": first, "second": second}, nil, append([]StreamPart{
+		&ToolCallPart{ToolCallID: "c1", ToolName: "first", Input: "{}"},
+		&ToolCallPart{ToolCallID: "c2", ToolName: "second", Input: "{}"},
+	}, tsRPFinishEvents()...)...)
+	if !firstObservedSecondStart.Load() || maxActive.Load() != 2 {
+		t.Fatalf("firstObservedSecondStart=%v maxActiveTools=%d, want true/2", firstObservedSecondStart.Load(), maxActive.Load())
+	}
+	var ids []string
+	for _, s := range mock.toolResults {
+		ids = append(ids, s.ToolCallID)
+	}
+	sort.Strings(ids)
+	if !reflect.DeepEqual(ids, []string{"c1", "c2"}) {
+		t.Fatalf("submitted ids = %v", ids)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > waits for every concurrent host tool when result submission fails
+func TestTSRunPromptWaitsForEveryConcurrentHostToolWhenResultSubmissionFails(t *testing.T) {
+	releaseSlow := make(chan struct{})
+	var slowFinished atomic.Bool
+	fast := types.Tool{Name: "fast", Description: "Fast independent tool", Parameters: map[string]interface{}{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return map[string]interface{}{"tool": "fast"}, nil
+		}}
+	slow := types.Tool{Name: "slow", Description: "Slow independent tool", Parameters: map[string]interface{}{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			<-releaseSlow
+			slowFinished.Store(true)
+			return map[string]interface{}{"tool": "slow"}, nil
+		}}
+	var mu sync.Mutex
+	var submittedIDs []string
+	failedAttempts := 0
+	secondFailedAttempt := make(chan struct{})
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{
+			&ToolCallPart{ToolCallID: "fast-call", ToolName: "fast", Input: "{}"},
+			&ToolCallPart{ToolCallID: "slow-call", ToolName: "slow", Input: "{}"},
+		}, tsRPFinishEvents()...)
+	}})
+	sess := mock.session.(*mockSession)
+	inner := sess.doPromptTurn
+	sess.doPromptTurn = func(ctx context.Context, o PromptTurnOptions) (PromptControl, error) {
+		c, err := inner(ctx, o)
+		if err != nil {
+			return nil, err
+		}
+		return tsRPFailingSubmit{PromptControl: c, onSubmit: func(s ToolResultSubmission) error {
+			mu.Lock()
+			defer mu.Unlock()
+			submittedIDs = append(submittedIDs, s.ToolCallID)
+			if s.ToolCallID != "fast-call" {
+				return nil
+			}
+			failedAttempts++
+			if failedAttempts == 2 {
+				close(secondFailedAttempt)
+			}
+			return errors.New("result submission failed")
+		}}, nil
+	}
+	tools := map[string]types.Tool{"fast": fast, "slow": slow}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools,
+	})
+	var settled atomic.Bool
+	go func() { <-out.Done; settled.Store(true) }()
+	consumed := make(chan struct{})
+	go func() {
+		defer close(consumed)
+		stream := out.Result.Stream()
+		for {
+			if _, err := stream.Next(); err != nil {
+				return
+			}
+		}
+	}()
+	released := false
+	release := func() {
+		if !released {
+			released = true
+			close(releaseSlow)
+		}
+	}
+	defer release()
+	testwait.Recv(t, secondFailedAttempt)
+	time.Sleep(10 * time.Millisecond)
+	if slowFinished.Load() || settled.Load() {
+		t.Fatalf("slowToolFinished=%v turnSettled=%v before the slow tool was released, want false/false", slowFinished.Load(), settled.Load())
+	}
+	release()
+	testwait.Recv(t, out.Done)
+	testwait.Recv(t, consumed)
+	if !slowFinished.Load() {
+		t.Fatal("slow tool did not finish")
+	}
+	tsRPWaitFor(t, "turn settled", settled.Load)
+	mu.Lock()
+	ids := append([]string(nil), submittedIDs...)
+	mu.Unlock()
+	if !reflect.DeepEqual(ids, []string{"fast-call", "fast-call", "slow-call"}) {
+		t.Fatalf("submitted tool call ids = %v, want [fast-call fast-call slow-call]", ids)
+	}
+	if err := out.Result.Err(); err == nil || !strings.Contains(err.Error(), "result submission failed") {
+		t.Fatalf("result error = %v, want 'result submission failed'", err)
+	}
+}
+
+// tsRPFailingSubmit wraps a PromptControl so SubmitToolResult is decided by onSubmit.
+type tsRPFailingSubmit struct {
+	PromptControl
+	onSubmit func(ToolResultSubmission) error
+}
+
+func (f tsRPFailingSubmit) SubmitToolResult(_ context.Context, s ToolResultSubmission) error {
+	return f.onSubmit(s)
 }
