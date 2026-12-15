@@ -477,3 +477,35 @@ func TestTSPortVertexStreamSparseArrayArguments(t *testing.T) {
 		t.Fatalf("input deltas = %s", deltas)
 	}
 }
+
+// TS: packages/google/src/google-speech-model.test.ts :: doGenerate > should read provider options under `googleVertex` for a Vertex provider
+// TS builds GoogleSpeechModel with provider google.vertex.speech; the Go
+// caller reaches it through googlevertex.Provider.SpeechModel. The request
+// body is compared whole (toStrictEqual); the PCM response is the TS default.
+func TestTSPortVertexSpeechReadsGoogleVertexOptions(t *testing.T) {
+	c := &tsVertexCapture{resp: `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"audio/L16;rate=24000","data":"AQIDBAUGBwg="}}]}}]}`}
+	p, err := New(Config{Project: "p", Location: "l", AccessToken: "test-token", BaseURL: tsVertexBase, HTTPClient: &http.Client{Transport: c}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := p.SpeechModel("gemini-2.5-flash-preview-tts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	multi := map[string]interface{}{"speakerVoiceConfigs": []interface{}{
+		map[string]interface{}{"speaker": "Joe", "voiceConfig": map[string]interface{}{"prebuiltVoiceConfig": map[string]interface{}{"voiceName": "Kore"}}},
+		map[string]interface{}{"speaker": "Jane", "voiceConfig": map[string]interface{}{"prebuiltVoiceConfig": map[string]interface{}{"voiceName": "Puck"}}},
+	}}
+	r, err := m.DoGenerate(context.Background(), &provider.SpeechGenerateOptions{Text: "Joe: Hi. Jane: Hello.", Language: "en-US",
+		ProviderOptions: map[string]interface{}{"googleVertex": map[string]interface{}{"multiSpeakerVoiceConfig": multi}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonEq(t, c.body(t), map[string]any{
+		"contents":         []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "Joe: Hi. Jane: Hello."}}}},
+		"generationConfig": map[string]any{"responseModalities": []any{"AUDIO"}, "speechConfig": map[string]any{"languageCode": "en-US", "multiSpeakerVoiceConfig": multi}},
+	})
+	if len(r.Warnings) != 0 {
+		t.Fatalf("warnings = %+v", r.Warnings)
+	}
+}
