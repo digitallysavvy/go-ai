@@ -75,6 +75,8 @@ type fakeServer struct {
 	commands     map[string]*fakeCommand
 	nextID       int
 	nextSnapshot int
+	// failStop makes the stop endpoint answer 400 "already stopped".
+	failStop bool
 	// rejectStopped makes command and file endpoints of a stopped session
 	// answer 410 sandbox_stopped, as the API does; sessionToWire then also
 	// reports the session status "stopped".
@@ -283,6 +285,17 @@ func (f *fakeServer) handleCreateOrList(w http.ResponseWriter, r *http.Request) 
 
 func (f *fakeServer) handleSandboxPath(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/v2/sandboxes/")
+	if rest == "sessions" && r.Method == http.MethodGet { // listSessions: the sandbox's current session
+		f.mu.Lock()
+		state, ok := f.byName[r.URL.Query().Get("name")]
+		f.mu.Unlock()
+		sessions := []sessionWire{}
+		if ok {
+			sessions = append(sessions, f.sessionToWire(state))
+		}
+		writeJSON(w, 200, map[string]interface{}{"sessions": sessions, "pagination": map[string]interface{}{"count": len(sessions), "next": nil}})
+		return
+	}
 	if rest == "sessions" || strings.HasPrefix(rest, "sessions/") {
 		f.handleSessionPath(w, r, strings.TrimPrefix(rest, "sessions/"))
 		return
@@ -421,6 +434,10 @@ func (f *fakeServer) handleSessionPath(w http.ResponseWriter, r *http.Request, r
 }
 
 func (f *fakeServer) handleStop(w http.ResponseWriter, state *fakeSandboxState) {
+	if f.failStop {
+		writeAPIError(w, 400, "bad_request", "already stopped")
+		return
+	}
 	state.stopped = true
 	resp := stopSessionResponse{Session: f.sessionToWire(state)}
 	if f.snapshotOnStop {
