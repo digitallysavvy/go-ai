@@ -708,3 +708,133 @@ func TestTSPortCore20ConvertAssistantMessage(t *testing.T) {
 			"assistant[reasoning-file{mt=image/png,data=bytes:[137 80 78 71 13 10 26 10]}]")
 	})
 }
+
+func TestTSPortCore20DeprecatedToolResultContent(t *testing.T) {
+	const info = "info"
+	depr := func(kind, tail string) string {
+		return `Deprecated: ""tool-result" content of type "` + kind + `"". ` + tail
+	}
+	const useData = `The "%s" type for tool result content is deprecated. Use the "file" type with mediaType and { type: 'data', data } instead.`
+	const useRef = `The "%s" type for tool result content is deprecated. Use the "file" type with mediaType and { type: 'reference', reference } instead.`
+	const useURL = `The "%s" type for tool result content is deprecated. Use the "file" type with mediaType and { type: 'url', url } instead.`
+	rows := []struct {
+		name     string
+		role     types.MessageRole
+		blocks   string   // TS output value (JSON)
+		warnings []string // TS emitWarning(message, {code}) calls after the first-use notice, "CODE|message"
+		wantOut  string   // "" = TS case does not assert the output
+		count    int      // TS mockProcessEmitWarning call count
+	}{
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-data and emit type: "file"
+		{"file-data", types.RoleTool, `[{"type":"file-data","data":"dGVzdA==","mediaType":"image/png"}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_FILE_DATA|" + depr("file-data", fmt.Sprintf(useData, "file-data"))},
+			"content:file{mt=image/png,data=str:dGVzdA==}", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-reference and emit type: "file" with application default
+		{"file-reference", types.RoleTool, `[{"type":"file-reference","providerReference":{"test-provider":"fileId"}}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_FILE_REFERENCE|" + depr("file-reference", fmt.Sprintf(useRef, "file-reference"))},
+			"content:file{mt=application,data=ref:{test-provider:fileId}}", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-data and emit type: "file"
+		{"image-data", types.RoleTool, `[{"type":"image-data","data":"dGVzdA==","mediaType":"image/png"}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_IMAGE_DATA|" + depr("image-data", fmt.Sprintf(useData, "image-data"))},
+			"content:file{mt=image/png,data=str:dGVzdA==}", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-url and emit type: "file" with mediaType "image"
+		{"image-url", types.RoleTool, `[{"type":"image-url","url":"https://example.com/image.png"}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_IMAGE_URL|" + depr("image-url", `The "image-url" type for tool result content is deprecated. Use the "file" type with mediaType 'image' (or a specific image/* subtype) and { type: 'url', url } instead.`)},
+			"content:file{mt=image,data=url:https://example.com/image.png}", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-file-reference and emit type: "file" with mediaType "image"
+		{"image-file-reference", types.RoleTool, `[{"type":"image-file-reference","providerReference":{"test-provider":"fileId"}}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_IMAGE_FILE_REFERENCE|" + depr("image-file-reference", fmt.Sprintf(useRef, "image-file-reference"))},
+			"content:file{mt=image,data=ref:{test-provider:fileId}}", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for image-file-id with object fileId and emit type: "file" with mediaType "image"
+		{"image-file-id with object fileId", types.RoleTool, `[{"type":"image-file-id","fileId":{"test-provider":"fileId"}}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_IMAGE_FILE_ID|" + depr("image-file-id", fmt.Sprintf(useRef, "image-file-id"))},
+			"content:file{mt=image,data=ref:{test-provider:fileId}}", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-id with object fileId and emit type: "file" with application default
+		{"file-id with object fileId", types.RoleTool, `[{"type":"file-id","fileId":{"test-provider":"fileId"}}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_FILE_ID|" + depr("file-id", fmt.Sprintf(useRef, "file-id"))},
+			"content:file{mt=application,data=ref:{test-provider:fileId}}", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-url with mediaType
+		{"file-url with mediaType", types.RoleTool, `[{"type":"file-url","url":"https://example.com/image.png","mediaType":"image/png"}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_FILE_URL|" + depr("file-url", fmt.Sprintf(useURL, "file-url"))}, "", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-url without mediaType (inferred)
+		{"file-url without mediaType (inferred)", types.RoleTool, `[{"type":"file-url","url":"https://example.com/image.png"}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_FILE_URL|" + depr("file-url", `A "file-url" tool result content part is missing a "mediaType". Inferred media type 'image/png' from URL. `+fmt.Sprintf(useURL, "file-url"))}, "", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for file-url without mediaType (not inferable)
+		{"file-url without mediaType (not inferable)", types.RoleTool, `[{"type":"file-url","url":"https://example.com/file"}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_FILE_URL|" + depr("file-url", `A "file-url" tool result content part is missing a "mediaType". Unable to infer media type from URL. Defaulting to 'application/octet-stream'. `+fmt.Sprintf(useURL, "file-url"))}, "", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should fall back when file-url extension collides with Object.prototype (e.g. `.constructor`)
+		{"file-url extension collides with Object.prototype", types.RoleTool, `[{"type":"file-url","url":"https://example.com/foo.constructor"}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_FILE_URL|" + depr("file-url", `A "file-url" tool result content part is missing a "mediaType". Unable to infer media type from URL. Defaulting to 'application/octet-stream'. `+fmt.Sprintf(useURL, "file-url"))}, "", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit DeprecationWarning for deprecated types in assistant message tool-result content
+		{"deprecated types in assistant message tool-result content", types.RoleAssistant, `[{"type":"image-data","data":"dGVzdA==","mediaType":"image/png"}]`,
+			[]string{"AISDK_DEP_TOOL_RESULT_IMAGE_DATA|" + depr("image-data", fmt.Sprintf(useData, "image-data"))}, "", 2},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should emit one DeprecationWarning per deprecated item
+		{"one warning per deprecated item", types.RoleTool, `[{"type":"image-data","data":"dGVzdA==","mediaType":"image/png"},{"type":"image-url","url":"https://example.com/image.png"}]`,
+			[]string{
+				"AISDK_DEP_TOOL_RESULT_IMAGE_DATA|" + depr("image-data", fmt.Sprintf(useData, "image-data")),
+				"AISDK_DEP_TOOL_RESULT_IMAGE_URL|" + depr("image-url", `The "image-url" type for tool result content is deprecated. Use the "file" type with mediaType 'image' (or a specific image/* subtype) and { type: 'url', url } instead.`),
+			}, "", 3},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should not emit warnings for non-deprecated content types
+		{"no warnings for non-deprecated content types", types.RoleTool, `[{"type":"file","data":{"type":"data","data":"dGVzdA=="},"mediaType":"image/png"},{"type":"file","data":{"type":"url","url":"https://example.com/image.png"},"mediaType":"image/png"},{"type":"file","data":{"type":"reference","reference":{"test-provider":"fileId"}},"mediaType":"application/octet-stream"}]`,
+			nil, "", 0},
+		// TS: packages/ai/src/prompt/convert-to-language-model-prompt.test.ts :: convertToLanguageModelMessage > tool message > deprecated content type warnings > should pass the new "file" shape through unchanged
+		{"new file shape passes through unchanged", types.RoleTool, `[{"type":"file","data":{"type":"data","data":"dGVzdA=="},"mediaType":"image/png","filename":"image.png"},{"type":"file","data":{"type":"url","url":"https://example.com/image.png"},"mediaType":"image/png"},{"type":"file","data":{"type":"reference","reference":{"test-provider":"fileId"}},"mediaType":"application/pdf"},{"type":"file","data":{"type":"text","text":"inline text"},"mediaType":"text/plain"}]`,
+			nil, "content:file{mt=image/png,fn=image.png,data=str:dGVzdA==};file{mt=image/png,data=url:https://example.com/image.png};file{mt=application/pdf,data=ref:{test-provider:fileId}};file{mt=text/plain,data=text:inline text}", 0},
+	}
+	_ = info
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			var buf strings.Builder
+			resetLogWarningsState(&buf)
+			t.Cleanup(func() { resetLogWarningsState(nil) })
+			core20B64 = true
+			defer func() { core20B64 = false }()
+			result := types.ToolResultContent{ToolCallID: "toolCallId", ToolName: "toolName", Output: core20Out(t, `{"type":"content","value":`+row.blocks+`}`)}
+			var msgs []types.Message
+			if row.role == types.RoleTool {
+				msgs = []types.Message{core20Assistant(core20Call("toolCallId")), core20ToolMsg(nil, result)}
+			} else {
+				msgs = []types.Message{core20Assistant(result), {Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "x"}}}}
+			}
+			got, err := core20Convert(t, core20Opts{messages: msgs, supported: core20AnyHTTPS})
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+			if buf.Len() == 0 {
+				lines = nil
+			}
+			if len(lines) != row.count {
+				t.Fatalf("emitted %d lines, TS emitWarning called %d times: %q", len(lines), row.count, lines)
+			}
+			if row.count > 0 {
+				// First line: the one-time warning-system notice (TS emits it as
+				// the first emitWarning call); then one line per warning.
+				if lines[0] != FirstWarningInfoMessage {
+					t.Errorf("first line = %q, want the one-time notice", lines[0])
+				}
+				for i, w := range row.warnings {
+					code, text, _ := strings.Cut(w, "|")
+					if want := "[" + code + "] AI SDK Warning: " + text; lines[1+i] != want {
+						t.Errorf("warning %d = %q, want %q", i, lines[1+i], want)
+					}
+				}
+			}
+			if row.wantOut != "" {
+				var last types.ContentPart
+				for _, m := range got.Messages {
+					if m.Role == row.role || (row.role == types.RoleTool && m.Role == types.RoleTool) {
+						last = m.Content[0]
+					}
+				}
+				tr, ok := last.(types.ToolResultContent)
+				if !ok {
+					t.Fatalf("no tool result in prompt: %v", core20Render(got))
+				}
+				if o := core20Output(tr.Output); o != row.wantOut {
+					t.Errorf("output = %q, want %q", o, row.wantOut)
+				}
+			}
+		})
+	}
+}
