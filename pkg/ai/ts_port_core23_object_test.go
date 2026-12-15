@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -766,4 +767,92 @@ func TestTSPortCore23ObjectCallbackThrows(t *testing.T) {
 		t.Fatal(err)
 	}
 	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
+}
+
+// Supporting check for the experimental_telemetry alias row (settled only by the tsportred test, which fails).
+func TestTSPortCore23ObjectExperimentalTelemetryAliasAccepted(t *testing.T) {
+	enabled := true
+	alias := &TelemetrySettings{IsEnabled: &enabled, FunctionID: "deprecated-fn"}
+	if got := effectiveTelemetrySettings(nil, alias); got != alias {
+		t.Fatalf("effective telemetry = %+v, want the deprecated alias when Telemetry is unset", got)
+	}
+	called := false
+	res, err := core23GenObj(t, core23ObjModel(`{ "content": "Hello, world!" }`, nil, nil), func(o *GenerateObjectOptions) {
+		o.ExperimentalTelemetry = alias
+		o.OnStart = func(context.Context, ObjectOnStartEvent) { called = true }
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
+	if !called {
+		t.Fatal("onStart not called")
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: sanitizes provider request URLs in object results and callbacks
+func TestTSPortCore23ObjectSanitizesRequestURL(t *testing.T) {
+	model := core23ObjModel(`{"value":"hello"}`, func(r *types.GenerateResult) {
+		r.RequestURL = "https://user:password@model.example.test:8443/private?key=secret#fragment"
+	}, nil)
+	var mu sync.Mutex
+	var stepEvt ObjectOnStepFinishEvent
+	var endEvt ObjectOnFinishEvent
+	res, err := core23GenObj(t, model, func(o *GenerateObjectOptions) {
+		o.Schema = schema.NewSimpleJSONSchema(map[string]interface{}{"type": "object", "properties": map[string]interface{}{"value": map[string]interface{}{"type": "string"}}, "required": []interface{}{"value"}})
+		o.OnStepEnd = func(_ context.Context, e ObjectOnStepFinishEvent) { mu.Lock(); stepEvt = e; mu.Unlock() }
+		o.OnEnd = func(_ context.Context, e ObjectOnFinishEvent) { mu.Lock(); endEvt = e; mu.Unlock() }
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "https://model.example.test:8443"
+	mu.Lock()
+	defer mu.Unlock()
+	if res.Request.URL != want || stepEvt.Request.URL != want || endEvt.Request.URL != want {
+		t.Fatalf("urls result=%q step=%q end=%q, want %q", res.Request.URL, stepEvt.Request.URL, endEvt.Request.URL, want)
+	}
+	b, _ := json.Marshal([]interface{}{stepEvt.Request, endEvt.Request, res.Request})
+	for _, bad := range []string{"password", "private", "secret", "fragment"} {
+		if strings.Contains(string(b), bad) {
+			t.Fatalf("serialized request metadata leaks %q: %s", bad, b)
+		}
+	}
+}
+
+// TS: packages/ai/src/generate-object/output-strategy.test.ts :: array output strategy > should preserve root-level %s when wrapping the element schema
+func TestTSPortCore23ObjectArrayPreservesRootDefs(t *testing.T) {
+	for _, keyword := range []string{"definitions", "$defs"} {
+		t.Run(keyword, func(t *testing.T) {
+			ref := "#/definitions/Shared"
+			if keyword == "$defs" {
+				ref = "#/$defs/Shared"
+			}
+			var seen *provider.GenerateOptions
+			model := core23ObjModel(`{"elements":[{"shared":"x"}]}`, nil, func(o *provider.GenerateOptions) { seen = o })
+			_, err := core23GenObj(t, model, func(o *GenerateObjectOptions) {
+				o.OutputMode = ObjectModeArray
+				o.Schema = schema.NewSimpleJSONSchema(map[string]interface{}{
+					"type": "object", "properties": map[string]interface{}{"shared": map[string]interface{}{"$ref": ref}},
+					"required": []interface{}{"shared"}, "additionalProperties": false,
+					keyword: map[string]interface{}{"Shared": map[string]interface{}{"type": "string"}},
+				})
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := core23NormAny(t, responseFormatSchema(t, seen.ResponseFormat)).(map[string]interface{})
+			if !reflect.DeepEqual(got[keyword], map[string]interface{}{"Shared": map[string]interface{}{"type": "string"}}) {
+				t.Fatalf("root %s = %v", keyword, got[keyword])
+			}
+			elements := got["properties"].(map[string]interface{})["elements"].(map[string]interface{})
+			items := elements["items"].(map[string]interface{})
+			if !reflect.DeepEqual(items["properties"], map[string]interface{}{"shared": map[string]interface{}{"$ref": ref}}) {
+				t.Fatalf("items.properties = %v", items["properties"])
+			}
+			if _, ok := items[keyword]; ok {
+				t.Fatalf("items still carries %s", keyword)
+			}
+		})
+	}
 }
