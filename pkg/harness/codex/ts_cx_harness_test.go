@@ -16,6 +16,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
 	"github.com/digitallysavvy/go-ai/pkg/harness/codex"
+	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/bridgeauthkeys"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -142,6 +143,8 @@ type cxRecSandbox struct {
 	*testSandbox
 	mu     sync.Mutex
 	record []string // every command, spawn environment and written file, as text
+	envs   []map[string]string
+	trans  [][]harness.RequestTransformation
 }
 
 func (s *cxRecSandbox) note(parts ...string) {
@@ -177,6 +180,9 @@ func newCXRecSandbox(srv *bridgetest.Server) *cxRecSandbox {
 			envs = append(envs, k+"="+v)
 		}
 		sort.Strings(envs)
+		rec.mu.Lock()
+		rec.envs = append(rec.envs, o.Env)
+		rec.mu.Unlock()
 		rec.note(append([]string{o.Command}, envs...)...)
 		atomic.AddInt32(&ts.spawnCount, 1)
 		proc := bridgetest.NewProcess()
@@ -404,5 +410,147 @@ func TestTSCXUsesBasicSandboxSessionWithExplicitBridgeSettings(t *testing.T) {
 	}
 	if key, _ := bridgeData["privateKey"].(string); key == "" {
 		t.Fatalf("resume data has no privateKey: %s", resume.Data)
+	}
+}
+
+// cxAdderSandbox additionally accepts request transformations.
+type cxAdderSandbox struct{ *cxRecSandbox }
+
+func (s cxAdderSandbox) Restricted() providerutils.SandboxSession { return s }
+func (s cxAdderSandbox) AddRequestTransformations(_ context.Context, t []harness.RequestTransformation) error {
+	s.mu.Lock()
+	s.trans = append(s.trans, t)
+	s.mu.Unlock()
+	return nil
+}
+
+func cxTransformationJSON(host, sandboxCredential, hostCredential string) string {
+	return `[[{"match":{"host":"` + host + `","path":{"startsWith":"/v1"},"headers":[{"key":{"exact":"Authorization"},"value":{"exact":"Bearer ` +
+		sandboxCredential + `"}}]},"transform":{"headers":{"Authorization":"Bearer ` + hostCredential + `"}}}]]`
+}
+
+var cxPlaceholder = regexp.MustCompile(`^aisdkhc_[A-Za-z0-9_-]{43}$`)
+
+func cxStartWith(t *testing.T, settings codex.Settings, sandbox harness.NetworkSandboxSession, opts harness.StartOptions) harness.Session {
+	t.Helper()
+	settings.StartupTimeout = 2 * time.Second
+	opts.SandboxSession = sandbox
+	if opts.SessionID == "" {
+		opts.SessionID = "s1"
+	}
+	if opts.SessionWorkDir == "" {
+		opts.SessionWorkDir = "/vercel/sandbox/codex-s1"
+	}
+	session, err := codex.New(settings).DoStart(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("DoStart: %v", err)
+	}
+	t.Cleanup(func() { _ = session.DoDestroy(context.Background()) })
+	return session
+}
+
+func cxJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > brokers credentials when the sandbox supports additive request transformations
+func TestTSCXBrokersCredentialsWithAdditiveTransformations(t *testing.T) {
+	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
+	t.Cleanup(srv.Close)
+	sandbox := cxAdderSandbox{newCXRecSandbox(srv)}
+	var forwarded []harness.CredentialForwardingOptions
+	cxStartWith(t, codex.Settings{
+		Auth: harness.AuthEnvironment(map[string]string{"OPENAI_API_KEY": "openai-secret", "OPENAI_BASE_URL": "https://openai.example/v1"}),
+		CredentialForwarding: func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
+			forwarded = append(forwarded, o)
+			return "ephemeral-" + o.EnvironmentVariableName, nil
+		},
+	}, sandbox, harness.StartOptions{})
+	if got, want := cxJSON(sandbox.trans), cxTransformationJSON("openai.example", "ephemeral-CODEX_API_KEY", "openai-secret"); got != want {
+		t.Fatalf("transformations:\n got %s\nwant %s", got, want)
+	}
+	if len(forwarded) != 1 || forwarded[0].EnvironmentVariableName != "CODEX_API_KEY" || !cxPlaceholder.MatchString(forwarded[0].Credential) {
+		t.Fatalf("forwarded = %+v", forwarded)
+	}
+	if sandbox.envs[0]["CODEX_API_KEY"] != "ephemeral-CODEX_API_KEY" || strings.Contains(cxJSON(sandbox.envs[0]), "openai-secret") {
+		t.Fatalf("spawn env = %v", sandbox.envs[0])
+	}
+}
+
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > customizes real credentials when request transformations are unavailable
+func TestTSCXCustomizesRealCredentialsWithoutTransformations(t *testing.T) {
+	var warnings []string
+	old := harnessutil.Warn
+	harnessutil.Warn = func(m string) { warnings = append(warnings, m) }
+	t.Cleanup(func() { harnessutil.Warn = old })
+
+	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
+	t.Cleanup(srv.Close)
+	sandbox := newCXRecSandbox(srv)
+	var forwarded []harness.CredentialForwardingOptions
+	cxStartWith(t, codex.Settings{
+		Auth: harness.AuthEnvironment(map[string]string{"OPENAI_API_KEY": "openai-secret"}),
+		CredentialForwarding: func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
+			forwarded = append(forwarded, o)
+			return "caller-managed-credential", nil
+		},
+	}, sandbox, harness.StartOptions{})
+	if len(forwarded) != 1 || forwarded[0].Credential != "openai-secret" || forwarded[0].EnvironmentVariableName != "CODEX_API_KEY" {
+		t.Fatalf("forwarded = %+v", forwarded)
+	}
+	if sandbox.envs[0]["CODEX_API_KEY"] != "caller-managed-credential" || strings.Contains(cxJSON(sandbox.envs[0]), "openai-secret") {
+		t.Fatalf("spawn env = %v", sandbox.envs[0])
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %q, want none for a customized credential", warnings)
+	}
+	// An identity forwarder leaves the real credential in the sandbox: one warning.
+	identity := newCXRecSandbox(srv)
+	cxStartWith(t, codex.Settings{
+		Auth: harness.AuthEnvironment(map[string]string{"OPENAI_API_KEY": "openai-secret"}),
+		CredentialForwarding: func(_ context.Context, o harness.CredentialForwardingOptions) (string, error) {
+			return o.Credential, nil
+		},
+	}, identity, harness.StartOptions{SessionID: "s2", SessionWorkDir: "/vercel/sandbox/codex-s2"})
+	if len(warnings) != 1 || warnings[0] != harnessutil.CredentialBrokeringUnavailableWarning {
+		t.Fatalf("warnings = %q, want exactly the brokering-unavailable warning", warnings)
+	}
+}
+
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > adds a Gateway placeholder when resuming direct authentication
+func TestTSCXGatewayPlaceholderWhenResumingDirectAuthentication(t *testing.T) {
+	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
+	t.Cleanup(srv.Close)
+	sandbox := cxAdderSandbox{newCXRecSandbox(srv)}
+	resume, err := harness.NewResumeSessionState(codex.HarnessID, map[string]any{
+		"sandboxCredentialEnvironment": map[string]any{"CODEX_API_KEY": "saved-codex-placeholder"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cxStartWith(t, codex.Settings{Auth: harness.AuthEnvironment(map[string]string{"AI_GATEWAY_API_KEY": "current-gateway-secret"})},
+		sandbox, harness.StartOptions{ResumeFrom: resume})
+	env := sandbox.envs[0]
+	if env["CODEX_API_KEY"] != "saved-codex-placeholder" || !cxPlaceholder.MatchString(env["AI_GATEWAY_API_KEY"]) || strings.Contains(cxJSON(env), "current-gateway-secret") {
+		t.Fatalf("spawn env = %v", env)
+	}
+	if got, want := cxJSON(sandbox.trans), cxTransformationJSON("ai-gateway.vercel.sh", "saved-codex-placeholder", "current-gateway-secret"); got != want {
+		t.Fatalf("transformations:\n got %s\nwant %s", got, want)
+	}
+}
+
+// TS: packages/harness-codex/src/codex-harness.test.ts :: createCodex adapter > configures the standard OpenAI URL for brokered direct auth
+func TestTSCXStandardOpenAIURLForBrokeredDirectAuth(t *testing.T) {
+	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey})
+	t.Cleanup(srv.Close)
+	sandbox := cxAdderSandbox{newCXRecSandbox(srv)}
+	cxStartWith(t, codex.Settings{Auth: harness.AuthEnvironment(map[string]string{"OPENAI_API_KEY": "openai-secret"})}, sandbox, harness.StartOptions{})
+	credential := sandbox.envs[0]["CODEX_API_KEY"]
+	if !cxPlaceholder.MatchString(credential) {
+		t.Fatalf("sandbox credential = %q", credential)
+	}
+	if got, want := cxJSON(sandbox.trans), cxTransformationJSON("api.openai.com", credential, "openai-secret"); got != want {
+		t.Fatalf("transformations:\n got %s\nwant %s", got, want)
+	}
+	if sandbox.envs[0]["OPENAI_BASE_URL"] != "https://api.openai.com/v1" {
+		t.Fatalf("OPENAI_BASE_URL = %q", sandbox.envs[0]["OPENAI_BASE_URL"])
 	}
 }
