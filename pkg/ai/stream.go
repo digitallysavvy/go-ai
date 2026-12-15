@@ -634,6 +634,9 @@ type StreamTextResult struct {
 	// Output and for a single-consumer run. Set before StreamText returns.
 	partials       *partialLog
 	partialsOutput any
+	// readerClosed: a reader's cancelled ctx closed the result before it
+	// finished (see closeAfterReaderCancel).
+	readerClosed bool
 
 	// Timeout configuration for per-chunk timeouts
 	timeout *TimeoutConfig
@@ -998,6 +1001,12 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 		if isBuiltinArrayOutput(opts.Output) {
 			result.partialsOutput = opts.Output
 		}
+	} else if opts.Output != nil {
+		// A low-memory result keeps no replay: its one partial output reader
+		// drops entries as it reads them, and another accessor claiming the
+		// stream turns the log off (StreamTextSingleConsumerResult.claim).
+		result.partials = newPartialLog()
+		result.partials.consume = true
 	}
 	if opts.Internal != nil {
 		result.onStreamDone = opts.Internal.onStreamDone

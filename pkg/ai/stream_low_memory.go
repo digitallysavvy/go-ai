@@ -96,6 +96,17 @@ func (s *StreamTextSingleConsumerResult) Stream() (provider.TextStream, error) {
 
 // claim reserves the only consumer; it fails when one was already chosen.
 func (s *StreamTextSingleConsumerResult) claim() error {
+	if err := s.claimKeepingPartials(); err != nil {
+		return err
+	}
+	// Another accessor took the stream: nobody will read the partial log.
+	s.r.partials.disable()
+	return nil
+}
+
+// claimKeepingPartials is claim for the partial output iterator, which reads
+// (and drops) the log.
+func (s *StreamTextSingleConsumerResult) claimKeepingPartials() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.claimed {

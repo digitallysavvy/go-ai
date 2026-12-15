@@ -325,6 +325,29 @@ func AllElementsSingleConsumer[ELEMENT any](ctx context.Context, s *StreamTextSi
 	}
 }
 
+// ErrResultClosedByReader ends an AllElements or AllPartialOutputs loop whose
+// sequence was cut short because another reader's cancelled context closed the
+// shared result (which cancels the generation) before the stream ended.
+var ErrResultClosedByReader = errors.New("stream result closed by a cancelled reader before the stream ended")
+
+// closeAfterReaderCancel closes the result for a reader whose ctx was
+// cancelled, remembering that the close cut the stream short (the result had
+// not finished) so the other readers can report it.
+func (r *StreamTextResult) closeAfterReaderCancel() {
+	r.mu.Lock()
+	if !r.closedFlag && r.status != StreamStatusDone {
+		r.readerClosed = true
+	}
+	r.mu.Unlock()
+	_ = r.Close()
+}
+
+func (r *StreamTextResult) closedByReader() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.readerClosed
+}
+
 // rangeElements runs a synchronous element producer as an iterator. run calls
 // emit for each element and stops when emit returns false.
 func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, run func(emit func(ElementStreamResult[ELEMENT]) bool) error) iter.Seq2[ElementStreamResult[ELEMENT], error] {
@@ -339,7 +362,7 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 			return
 		}
 		closeFault := newAfterFuncFault()
-		stop := context.AfterFunc(ctx, closeFault.wrapClose(func() { _ = result.Close() }))
+		stop := context.AfterFunc(ctx, closeFault.wrapClose(result.closeAfterReaderCancel))
 		defer stop()
 		abandoned := false
 		err := run(func(e ElementStreamResult[ELEMENT]) bool {
@@ -362,6 +385,11 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 		}
 		if err == nil {
 			err = ctx.Err()
+		}
+		if err == nil && result.closedByReader() {
+			// Another reader's cancelled ctx closed the shared result before
+			// the stream ended: this loop's sequence is truncated.
+			err = ErrResultClosedByReader
 		}
 		if ctx.Err() != nil {
 			if ferr := closeFault.wait(stop); ferr != nil {

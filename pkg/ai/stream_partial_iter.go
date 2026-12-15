@@ -2,8 +2,6 @@ package ai
 
 import (
 	"context"
-	"errors"
-	"io"
 	"iter"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -92,23 +90,20 @@ func AllPartialOutputsAs[PARTIAL any](ctx context.Context, result *StreamTextRes
 // option: without one the only element is an UnsupportedFunctionalityError
 // (TS throws it), and the stream stays unclaimed. Otherwise it claims the
 // stream when ranging starts (ErrStreamAlreadyConsumed as the only element if
-// another accessor did) and derives the partials from the chunks it reads,
-// retaining nothing: it yields the same sequence, except that the reset a
-// stream retry does to the output stage is not visible in the chunks.
-// Early exit, an error and a cancelled ctx close the result, as for
-// AllElementsSingleConsumer.
+// another accessor did) and yields the same sequence as a StreamTextResult
+// (the output stage's own publications, stream retries included); entries are
+// dropped as they are read, so only the step text the publications were
+// parsed from is kept. Early exit, an error and a cancelled ctx close the
+// result, as for AllElementsSingleConsumer.
 func (s *StreamTextSingleConsumerResult) AllPartialOutputs(ctx context.Context) iter.Seq2[any, error] {
 	return func(yield func(any, error) bool) {
 		if !s.r.hasOutputSpec {
 			yield(nil, partialOutputsUnsupported("partialOutputStream without an explicit output specification with experimental_streamTextLowMemory"))
 			return
 		}
-		if err := s.claim(); err != nil {
+		if err := s.claimKeepingPartials(); err != nil {
 			yield(nil, err)
 			return
-		}
-		if ctx == nil {
-			ctx = context.Background()
 		}
 		ranToEnd := false
 		defer func() {
@@ -116,33 +111,18 @@ func (s *StreamTextSingleConsumerResult) AllPartialOutputs(ctx context.Context) 
 				_ = s.r.Close()
 			}
 		}()
-		stream := s.r.Stream()
-		var tracker partialOutputTracker
-		for {
-			if err := ctx.Err(); err != nil {
-				yield(nil, err)
-				return
-			}
-			chunk, err := stream.Next()
+		clean := true
+		s.r.AllPartialOutputs(ctx)(func(v any, err error) bool {
 			if err != nil {
-				if errors.Is(err, io.EOF) {
-					ranToEnd = true
-				} else {
-					yield(nil, err)
-				}
-				return
+				clean = false
 			}
-			if s.r.partialSpec == nil {
-				continue
+			if !yield(v, err) {
+				clean = false
+				return false
 			}
-			partial, ok, perr := tracker.observe(ctx, s.r.partialSpec, *chunk)
-			if perr != nil || !ok {
-				continue
-			}
-			if !yield(partial, nil) {
-				return
-			}
-		}
+			return true
+		})
+		ranToEnd = clean
 	}
 }
 
