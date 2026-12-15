@@ -79,6 +79,9 @@ func (m *ResponsesLanguageModel) SupportsImageInput() bool { return true }
 
 // DoGenerate performs non-streaming generation via POST /v1/responses.
 func (m *ResponsesLanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
@@ -270,6 +273,9 @@ func responsesCreatedAt(data []byte, event bool) (time.Time, bool) {
 
 // DoStream performs streaming generation via POST /v1/responses with stream=true.
 func (m *ResponsesLanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}

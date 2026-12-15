@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"reflect"
 
@@ -41,7 +40,7 @@ func (m *RerankingModel) ModelID() string {
 // DoRerank reranks documents through the AI Gateway reranking endpoint.
 func (m *RerankingModel) DoRerank(ctx context.Context, opts *provider.RerankOptions) (*types.RerankResult, error) {
 	if opts == nil {
-		return nil, fmt.Errorf("rerank options cannot be nil")
+		opts = &provider.RerankOptions{}
 	}
 	body := map[string]interface{}{
 		"documents": gatewayRerankDocuments(opts.Documents),

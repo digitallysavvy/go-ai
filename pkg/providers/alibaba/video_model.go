@@ -529,6 +529,9 @@ func containsString(list []string, s string) bool {
 // video-synthesis endpoint and returns an opaque operation reference
 // (TS AlibabaVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	currentDate := time.Now() // TS: taken before the request is built and sent
 	// TS buildRequest runs parseProviderOptions first; invalid options throw.
 	if err := validateVideoProviderOptions(opts.ProviderOptions); err != nil {
@@ -592,6 +595,9 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 // response), matching TS's `getFromApi({ validateUrl: false })` for this
 // call, so no additional SSRF validation is required.
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	currentDate := time.Now() // TS: taken before the status request
 	var operation alibabaOperation
 	if err := jsonexact.UnmarshalPlain(opts.Operation, &operation); err != nil {
@@ -727,6 +733,9 @@ func (m *VideoModel) VideoStartStatusPollDefaults(providerOptions map[string]int
 // equivalent of that default polling behavior, built entirely on top of
 // DoStart/DoStatus rather than a separate request implementation.
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	startResult, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: *opts})
 	if err != nil {
 		return nil, err

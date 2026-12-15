@@ -52,6 +52,9 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 
 // DoEmbed generates an embedding for a single input
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	body := map[string]interface{}{
 		"values": []string{input},
 	}
@@ -101,6 +104,9 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 
 // DoEmbedMany generates embeddings for multiple inputs
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	body := map[string]interface{}{
 		"values": inputs,
 	}

@@ -42,5 +42,8 @@ func (m *SpeechModel) ModelID() string {
 // providerOptions.openai speed/instructions, warnings and response metadata
 // match.
 func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGenerateOptions) (*types.SpeechResult, error) {
+	if opts == nil {
+		opts = &provider.SpeechGenerateOptions{}
+	}
 	return openai.NewSpeechModel(m.provider.openaiDelegate(m.deploymentID), m.deploymentID).DoGenerate(ctx, opts)
 }

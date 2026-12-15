@@ -174,6 +174,9 @@ func (m *VideoModel) buildStartRequestBody(opts *provider.VideoModelV3CallOption
 // DoStart starts an asynchronous video generation via the fal.ai queue and
 // returns an opaque operation reference (TS FalVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	currentDate := time.Now()
 	callOpts := &opts.VideoModelV3CallOptions
 
@@ -244,6 +247,9 @@ const falStillInProgressDetail = "Request is still in progress"
 // generic SSRF blocklist (matching TS's `credentialedOrigin`/
 // `trustedOrigin: submitUrl`), while every other origin is fully validated.
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	currentDate := time.Now()
 
 	var op falVideoOperation
@@ -437,6 +443,9 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 // method is the Go equivalent of that default polling behavior, built
 // entirely on top of DoStart/DoStatus.
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	startResult, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: *opts})
 	if err != nil {
 		return nil, err

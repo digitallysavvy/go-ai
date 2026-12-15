@@ -55,6 +55,9 @@ func (m *LanguageModel) SupportsImageInput() bool { return false }
 
 // DoGenerate performs non-streaming text generation.
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
@@ -152,6 +155,9 @@ func (m *LanguageModel) convertGenerateResponse(response gmicloudResponse, body 
 
 // DoStream performs streaming text generation.
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}

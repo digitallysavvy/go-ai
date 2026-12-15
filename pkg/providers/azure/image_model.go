@@ -76,6 +76,9 @@ func (m *ImageModel) SupportsMaskInputs() *bool {
 // DoGenerate performs image generation, routing to the MAI or OpenAI image
 // API per providerOptions.azure.api (default by model ID).
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts == nil {
+		opts = &provider.ImageGenerateOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("azure", opts.ProviderOptions["azure"]); err != nil {
 			return nil, err

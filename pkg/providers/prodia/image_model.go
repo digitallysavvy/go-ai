@@ -106,6 +106,9 @@ func extractProviderOptions(opts *provider.ImageGenerateOptions) *ProdiaImagePro
 
 // DoGenerate performs image generation using the Prodia API.
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts == nil {
+		opts = &provider.ImageGenerateOptions{}
+	}
 	if err := validateImageOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}

@@ -71,6 +71,9 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 // so this sends the same wire request as a one-value batch (array input,
 // encoding_format float).
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	many, err := m.DoEmbedMany(ctx, []string{input}, opts)
 	if err != nil {
 		return nil, err
@@ -95,6 +98,9 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	if opts != nil {
 		if err := m.provider.checkOptionCycle(opts.ProviderOptions, "openai"); err != nil {
 			return nil, err

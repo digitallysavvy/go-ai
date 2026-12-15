@@ -183,6 +183,9 @@ func xaiUploadError(err error, message string) error {
 // mode-appropriate xAI endpoint and returns an opaque operation reference
 // (TS XaiVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	currentDate := time.Now()
 	callOpts := &opts.VideoModelV3CallOptions
 	warnings := []types.Warning{}
@@ -250,6 +253,9 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 // extension started with DoStart via xAI's video status endpoint (TS
 // XaiVideoModel#doStatus).
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	currentDate := time.Now()
 
 	var op xaiVideoOperation
@@ -430,6 +436,9 @@ func convertXAIHeaders(h http.Header) map[string]string {
 // this method is the Go equivalent of that default polling behavior, built
 // entirely on top of DoStart/DoStatus.
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	startResult, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: *opts})
 	if err != nil {
 		return nil, err

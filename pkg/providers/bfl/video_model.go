@@ -486,6 +486,9 @@ func (m *VideoModel) buildVideoArgs(opts *provider.VideoModelV3CallOptions) (map
 // DoStart submits a FLUX 3 video generation request and returns an opaque
 // operation reference (TS BlackForestLabsVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("blackForestLabs", opts.ProviderOptions["blackForestLabs"]); err != nil {
 			return nil, err
@@ -676,6 +679,9 @@ func (m *VideoModel) fetchStatusJSON(ctx context.Context, pollURL string, header
 // DoStatus checks the status of an asynchronous FLUX 3 video generation
 // started with DoStart (TS BlackForestLabsVideoModel#doStatus).
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	currentDate := time.Now()
 	var op bflVideoOperation
 	if err := jsonexact.UnmarshalPlain(opts.Operation, &op); err != nil {
@@ -828,6 +834,9 @@ func (m *VideoModel) handleVideoPollError(ctx context.Context, err error) error 
 // timeout elapses (TS BlackForestLabsVideoModel#doGenerate, which is itself
 // built directly on doStart/doStatus with no separate implementation).
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	startResult, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: *opts})
 	if err != nil {
 		return nil, err

@@ -77,6 +77,9 @@ type minimaxResolvedInputs struct {
 // creation endpoint and returns an opaque operation reference (TS
 // MiniMaxVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	if m.prov.videoURLErr != nil {
 		return nil, m.prov.videoURLErr
 	}
@@ -172,6 +175,9 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 // DNS-pinning transport, and credentials are only forwarded on the trusted
 // hop.
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	result, statusErr, err := m.getStatus(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -340,6 +346,9 @@ func (m *VideoModel) getStatus(ctx context.Context, opts *provider.VideoModelV3S
 // by the SDK's own async polling flow) reports referenceVideoIndices
 // instead, since it has no access to the original call options.
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	startResult, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: *opts})
 	if err != nil {
 		return nil, err

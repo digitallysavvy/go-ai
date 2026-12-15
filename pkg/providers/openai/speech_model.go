@@ -48,6 +48,9 @@ func (m *SpeechModel) ModelID() string {
 
 // DoGenerate performs speech synthesis
 func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGenerateOptions) (*types.SpeechResult, error) {
+	if opts == nil {
+		opts = &provider.SpeechGenerateOptions{}
+	}
 	if opts != nil {
 		if err := m.provider.checkOptionCycle(opts.ProviderOptions, "openai"); err != nil {
 			return nil, err

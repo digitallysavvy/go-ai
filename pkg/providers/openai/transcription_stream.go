@@ -67,6 +67,9 @@ func IsRealtimeTranscriptionModelID(modelID string) bool {
 // dated snapshots). Mirrors TS OpenAITranscriptionModel#doStream /
 // createOpenAIRealtimeTranscriptionStream.
 func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.TranscriptionStreamOptions) (*provider.TranscriptionStreamResult, error) {
+	if opts == nil {
+		opts = &provider.TranscriptionStreamOptions{}
+	}
 	if !SupportsStreamingTranscription(m.modelID) {
 		return nil, &providererrors.UnsupportedFunctionalityError{
 			Functionality: fmt.Sprintf("streaming transcription with %s", m.modelID),

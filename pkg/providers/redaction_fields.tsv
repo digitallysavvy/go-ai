@@ -158,6 +158,8 @@ google	Headers	survive
 google	Name	survive	
 google	HTTPClient	omitted	dropped: not plain data or flagged
 google	GenerateID	omitted	func field
+google	HeadersFunc	omitted	func field
+google	HeadersFuncCtx	omitted	func field
 googlevertex	APIKey	credential	
 googlevertex	APIKeyFunc	omitted	func field
 googlevertex	Project	survive	

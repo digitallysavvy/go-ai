@@ -92,6 +92,9 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 
 // DoEmbed performs embedding for a single input
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	result, err := m.embedValues(ctx, []string{input}, opts)
 	if err != nil {
 		return nil, err
@@ -511,6 +514,9 @@ func intOption(value interface{}) (int, bool) {
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	// Cohere embedding models on Bedrock accept up to 96 texts in a single
 	// `texts: [...]` request; Titan and Nova models one. ai.EmbedMany splits
 	// the values by MaxEmbeddingsPerCall; DoEmbedMany also chunks so a direct

@@ -185,6 +185,9 @@ func bytedanceResolveLastFrameImage(opts *provider.VideoModelV3CallOptions, prov
 // creation endpoint and returns an opaque operation reference
 // (TS ByteDanceVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	// TS: the response timestamp is taken before the request is built and sent.
 	currentDate := time.Now()
 	provOpts, err := extractProviderOptions(opts.ProviderOptions)
@@ -292,6 +295,9 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 // DNS-pinning transport, and credentials are only forwarded on the trusted
 // hop.
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	currentDate := time.Now() // TS: taken before the status request
 	var operation bytedanceOperation
 	if err := jsonexact.UnmarshalPlain(opts.Operation, &operation); err != nil {
@@ -402,6 +408,9 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 // entirely on top of DoStart/DoStatus rather than a separate request
 // implementation.
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	startResult, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: *opts})
 	if err != nil {
 		return nil, err

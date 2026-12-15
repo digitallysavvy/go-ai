@@ -184,6 +184,9 @@ type XAIImageFileOutput struct {
 
 // DoGenerate performs image generation or editing
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts == nil {
+		opts = &provider.ImageGenerateOptions{}
+	}
 	callCtx, cancel := imageCallContext(ctx, opts.AbortSignal)
 	if cancel != nil {
 		defer cancel()

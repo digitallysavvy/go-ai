@@ -99,6 +99,9 @@ func extractVideoProviderOptions(opts *provider.VideoModelV3CallOptions) *Prodia
 // When opts.Image is non-nil, an image-to-video request is sent as
 // multipart/form-data.
 func (m *ProdiaVideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	if err := validateVideoOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}

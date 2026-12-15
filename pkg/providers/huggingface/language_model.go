@@ -171,6 +171,9 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (map[string]inte
 
 // DoGenerate performs non-streaming generation via POST /responses.
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
@@ -380,6 +383,9 @@ func hfItemMetadata(itemID string) json.RawMessage {
 // DoStream performs streaming generation via POST /responses (stream: true),
 // returning a real SSE-backed TextStream.
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}

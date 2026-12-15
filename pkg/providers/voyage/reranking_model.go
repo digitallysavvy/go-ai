@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -31,7 +30,7 @@ func (m *RerankingModel) ModelID() string              { return m.modelID }
 
 func (m *RerankingModel) DoRerank(ctx context.Context, opts *provider.RerankOptions) (*types.RerankResult, error) {
 	if opts == nil {
-		return nil, fmt.Errorf("rerank options cannot be nil")
+		opts = &provider.RerankOptions{}
 	}
 	if err := validateRerankProviderOptions(opts.ProviderOptions); err != nil {
 		return nil, err

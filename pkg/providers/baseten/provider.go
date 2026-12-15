@@ -308,6 +308,9 @@ func (m *embeddingModel) MaxEmbeddingsPerCall() int {
 // DoEmbedMany enforces Baseten's lower batch limit (TS maxEmbeddingsPerCall
 // check in the OpenAI-compatible embedding model).
 func (m *embeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	if len(inputs) > maxEmbeddingsPerCall {
 		return nil, &providerrors.TooManyEmbeddingValuesForCallError{
 			Provider:             m.Provider(),

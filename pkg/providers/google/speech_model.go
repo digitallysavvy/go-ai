@@ -99,6 +99,9 @@ func (m *SpeechModel) ModelID() string              { return m.modelID }
 
 // DoGenerate synthesizes speech using Gemini :generateContent with AUDIO output.
 func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGenerateOptions) (*types.SpeechResult, error) {
+	if opts == nil {
+		opts = &provider.SpeechGenerateOptions{}
+	}
 	if opts != nil {
 		for _, keys := range [][]string{m.cfg.ProviderOptionsKeys, m.cfg.OptionCycleKeys} {
 			for _, key := range keys {

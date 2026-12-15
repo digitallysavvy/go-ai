@@ -49,6 +49,9 @@ func (m *LanguageModel) SupportedURLs() map[string][]string {
 }
 
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("quiverai", opts.ProviderOptions["quiverai"]); err != nil {
 			return nil, err
@@ -71,6 +74,9 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 }
 
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("quiverai", opts.ProviderOptions["quiverai"]); err != nil {
 			return nil, err

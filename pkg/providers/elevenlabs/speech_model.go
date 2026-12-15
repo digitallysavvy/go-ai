@@ -117,6 +117,9 @@ func (m *SpeechModel) ModelID() string {
 // share this interface; providerOptions.elevenlabs.inputs generates a
 // multi-voice dialogue with an eleven_v3 or eleven_v4 model.
 func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGenerateOptions) (*types.SpeechResult, error) {
+	if opts == nil {
+		opts = &provider.SpeechGenerateOptions{}
+	}
 	if opts != nil && opts.ProviderOptions != nil {
 		// Go-typed option literals are read through their JSON form, once,
 		// before validation (the caller's options are not modified).

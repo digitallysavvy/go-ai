@@ -45,6 +45,9 @@ type fishAudioTranscriptionResponse struct {
 
 // DoTranscribe performs speech-to-text transcription via POST /v1/asr.
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	if opts == nil {
+		opts = &provider.TranscriptionOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("fishAudio", opts.ProviderOptions["fishAudio"]); err != nil {
 			return nil, err
