@@ -989,9 +989,15 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 		result.skipTextAccumulation = !opts.collectContent
 	}
 	result.processingDone = make(chan struct{})
-	if !opts.lowMemory && (isBuiltinArrayOutput(opts.Output) || (opts.Internal != nil && opts.Internal.recordPartials)) {
+	if !opts.lowMemory {
+		// The partial log backs AllPartialOutputs (TS partialOutputStream is a
+		// tee, so a late reader still gets every publication) and the element
+		// iterators of the call's own built-in ArrayOutput. It keeps every
+		// published partial until the result is released.
 		result.partials = newPartialLog()
-		result.partialsOutput = opts.Output
+		if isBuiltinArrayOutput(opts.Output) {
+			result.partialsOutput = opts.Output
+		}
 	}
 	if opts.Internal != nil {
 		result.onStreamDone = opts.Internal.onStreamDone
@@ -2410,7 +2416,11 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 							r.mu.Lock()
 							r.partialOutput = partial
 							r.mu.Unlock()
-							r.partials.add(partial)
+							if outputTracker.parsedText {
+								r.partials.addParsed(r.partialSpec, outputTracker.text)
+							} else {
+								r.partials.add(partial)
+							}
 						}
 					}
 					staged = outputText.stage(c, publish)

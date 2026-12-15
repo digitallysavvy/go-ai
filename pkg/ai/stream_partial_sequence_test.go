@@ -18,33 +18,29 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-// r2PartialSequence runs StreamText over one model step with the test seam
-// that logs every publication of the output stage (InternalOptions.
-// recordPartials), consumes the stream and returns the whole publication
-// sequence as JSON, so a published JSON null, a published empty string and no
-// publication at all are distinct ("[null]", `[""]`, "[]"). The public
-// PartialOutput() accessor cannot show this (see
-// TestStreamText_PartialOutputShowsPublishedNull).
+// r2PartialSequence runs StreamText over one model step, consumes the stream
+// and returns the whole publication sequence read through the public
+// AllPartialOutputs iterator as JSON, so a published JSON null, a published
+// empty string and no publication at all are distinct ("[null]", `[""]`, "[]").
 func r2PartialSequence(t *testing.T, chunks []provider.StreamChunk, output interface{}) (string, *StreamTextResult) {
 	t.Helper()
-	r, err := StreamText(context.Background(), StreamTextOptions{
-		Model: r71streamModel(nil, chunks), Prompt: "prompt", Output: output,
-		Internal: &InternalOptions{recordPartials: true},
-	})
+	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, chunks), Prompt: "prompt", Output: output})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := r.ConsumeStream(); err != nil {
 		t.Fatal(err)
 	}
+	return r2Sequence(t, r), r
+}
+
+// r2Sequence reads the whole AllPartialOutputs sequence of r as JSON.
+func r2Sequence(t *testing.T, r *StreamTextResult) string {
+	t.Helper()
 	seq := []interface{}{}
-	for i := 0; ; i++ {
-		v, ok, perr := r.partials.next(i, nil)
-		if perr != nil {
-			t.Fatalf("partial log error: %v", perr)
-		}
-		if !ok {
-			break
+	for v, err := range r.AllPartialOutputs(context.Background()) {
+		if err != nil {
+			t.Fatalf("partial output iterator error: %v", err)
 		}
 		seq = append(seq, v)
 	}
@@ -52,7 +48,7 @@ func r2PartialSequence(t *testing.T, chunks []provider.StreamChunk, output inter
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b), r
+	return string(b)
 }
 
 func r2AssertSequence(t *testing.T, chunks []provider.StreamChunk, output interface{}, want string) {
@@ -131,15 +127,19 @@ func TestStreamText_ChoiceNonAmbiguousPartialOutputSequence(t *testing.T) {
 		ChoiceOutput[string](ChoiceOutputOptions[string]{Options: []string{"foobar", "barfoo"}}), `["foobar"]`)
 }
 
-// Product finding: the public accessor cannot tell a published JSON null from
-// no publication. TS partialOutputStream yields [null] for a model that
-// streams `null` and [] for one that streams nothing; PartialOutput() returns
-// nil in both cases. This test keeps failing until Go exposes the sequence.
+// TS partialOutputStream yields [null] for a model that streams null and []
+// for one that streams nothing; PartialOutput() is nil in both cases, so the
+// public iterator is what tells them apart.
 func TestStreamText_PartialOutputShowsPublishedNull(t *testing.T) {
-	published := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, r87cstreambObjectStep("null")), Prompt: "prompt", Output: JSONOutput(JSONOutputOptions{})})
-	none := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, r87cstreambObjectStep()), Prompt: "prompt", Output: JSONOutput(JSONOutputOptions{})})
-	if published.PartialOutput() == nil && none.PartialOutput() == nil {
-		t.Errorf("PartialOutput() is nil both after a published JSON null and after no publication; the public API cannot show the TS partialOutputStream sequence [null]")
+	run := func(deltas ...string) string {
+		r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, r87cstreambObjectStep(deltas...)), Prompt: "prompt", Output: JSONOutput(JSONOutputOptions{})})
+		return r2Sequence(t, r)
+	}
+	if got := run("null"); got != "[null]" {
+		t.Errorf("sequence after a streamed null = %s, want [null]", got)
+	}
+	if got := run(); got != "[]" {
+		t.Errorf("sequence after no publication = %s, want []", got)
 	}
 }
 
@@ -180,7 +180,6 @@ func TestStreamText_ObjectOutputAfterEarlierToolStepSequence(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{
 		Model: r2ToolThenAnswer("intro", `{"value":"done"}`), Prompt: "Look up the value and return it.",
 		Tools: []types.Tool{lookupTool()}, Output: r87cstreambValueOutput(), StopWhen: []StopCondition{IsStepCount(2)},
-		Internal: &InternalOptions{recordPartials: true},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -188,15 +187,10 @@ func TestStreamText_ObjectOutputAfterEarlierToolStepSequence(t *testing.T) {
 	if err := r.ConsumeStream(); err != nil {
 		t.Fatal(err)
 	}
-	var seq []interface{}
-	for i := 0; ; i++ {
-		v, ok, _ := r.partials.next(i, nil)
-		if !ok {
-			break
-		}
-		seq = append(seq, v)
+	seq := r2Sequence(t, r)
+	if seq != `[{"value":"done"}]` {
+		t.Errorf("partialOutputStream = %s", seq)
 	}
-	r87cstreambAssert(t, "partialOutputStream", seq, `[{"value":"done"}]`)
 	r87cstreambAssert(t, "output", r.Output(), `{"value":"done"}`)
 }
 
@@ -211,7 +205,6 @@ func TestStreamText_ArrayOutputAfterEarlierToolStep(t *testing.T) {
 		r, err := StreamText(context.Background(), StreamTextOptions{
 			Model: r2ToolThenAnswer("answer", `{"elements":[{"value":"done"}]}`), Prompt: "Look up the value and return it.",
 			Tools: []types.Tool{lookupTool()}, Output: output, StopWhen: []StopCondition{IsStepCount(2)},
-			Internal: &InternalOptions{recordPartials: true},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -222,15 +215,10 @@ func TestStreamText_ArrayOutputAfterEarlierToolStep(t *testing.T) {
 	if err := r.ConsumeStream(); err != nil {
 		t.Fatal(err)
 	}
-	var partials []interface{}
-	for i := 0; ; i++ {
-		v, ok, _ := r.partials.next(i, nil)
-		if !ok {
-			break
-		}
-		partials = append(partials, v)
+	partials := r2Sequence(t, r)
+	if partials != `[[{"value":"done"}]]` {
+		t.Errorf("partialOutputStream = %s", partials)
 	}
-	r87cstreambAssert(t, "partialOutputStream", partials, `[[{"value":"done"}]]`)
 	r87cstreambAssert(t, "output", r.Output(), `[{"value":"done"}]`)
 
 	var elements []interface{}

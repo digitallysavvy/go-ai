@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"sync"
@@ -27,6 +28,9 @@ type partialOutputTracker struct {
 	// (TS createArrayStreamParser, 91a67c2f56); arrayChecked reports that
 	// it was set up for this stream state, lastArrayPartial is its last
 	// published partial.
+	// parsedText is set by observe when the publication it reported was
+	// parsed from text (not taken from arrayParser).
+	parsedText       bool
 	arrayParser      *arrayOutputStreamParser
 	arrayChecked     bool
 	lastArrayPartial any
@@ -36,6 +40,7 @@ func (t *partialOutputTracker) reset() { *t = partialOutputTracker{} }
 
 // observe folds one chunk in and reports a partial to publish, if any.
 func (t *partialOutputTracker) observe(ctx context.Context, spec outputProcessor, c provider.StreamChunk) (partial any, publish bool, err error) {
+	t.parsedText = false
 	switch c.Type {
 	case provider.ChunkTypeStartStep:
 		t.reset()
@@ -94,6 +99,7 @@ func (t *partialOutputTracker) observe(ctx context.Context, spec outputProcessor
 	}
 	t.hasLast = true
 	t.lastKey = key
+	t.parsedText = true
 	return p, true, nil
 }
 
@@ -197,11 +203,25 @@ func (p *arrayOutputStreamParser) feed(ctx context.Context, textDelta string) (p
 // mark. Readers replay it from the start and block for values not published
 // yet; close ends it with the run's error.
 type partialLog struct {
-	mu     sync.Mutex
-	cond   *sync.Cond
-	values []any
+	mu      sync.Mutex
+	cond    *sync.Cond
+	entries []partialEntry
+	// chains holds the texts the lazily stored partials were parsed from: a
+	// publication that extends the previous text appends only its new bytes,
+	// so n publications of one growing text cost O(text), not O(n * text).
+	chains [][]byte
+	spec   outputProcessor
 	done   bool
 	err    error
+}
+
+// partialEntry is a published partial: the value itself, or (lazy) the first
+// n bytes of chains[chain], parsed again by the output when it is read.
+type partialEntry struct {
+	v     any
+	lazy  bool
+	chain int
+	n     int
 }
 
 func newPartialLog() *partialLog {
@@ -215,7 +235,30 @@ func (l *partialLog) add(v any) {
 		return
 	}
 	l.mu.Lock()
-	l.values = append(l.values, v)
+	l.entries = append(l.entries, partialEntry{v: v})
+	l.mu.Unlock()
+	l.cond.Broadcast()
+}
+
+// addParsed records the partial that spec.parsePartialOutput returned for
+// text without keeping the parsed value: the value is parsed again, from the
+// same text, when a reader asks for it. Streams of structured or plain text
+// output keep one copy of the growing text instead of every partial value.
+func (l *partialLog) addParsed(spec outputProcessor, text string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.spec = spec
+	e := partialEntry{lazy: true, n: len(text)}
+	if k := len(l.chains) - 1; k >= 0 && len(text) >= len(l.chains[k]) && text[:len(l.chains[k])] == string(l.chains[k]) {
+		l.chains[k] = append(l.chains[k], text[len(l.chains[k]):]...)
+		e.chain = k
+	} else {
+		l.chains = append(l.chains, []byte(text))
+		e.chain = len(l.chains) - 1
+	}
+	l.entries = append(l.entries, e)
 	l.mu.Unlock()
 	l.cond.Broadcast()
 }
@@ -239,14 +282,30 @@ func (l *partialLog) wake() { l.cond.Broadcast() }
 // closes (ok false, with the run's error) or stop reports true.
 func (l *partialLog) next(i int, stop func() bool) (v any, ok bool, err error) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	for i >= len(l.values) && !l.done && (stop == nil || !stop()) {
+	for i >= len(l.entries) && !l.done && (stop == nil || !stop()) {
 		l.cond.Wait()
 	}
-	if i < len(l.values) {
-		return l.values[i], true, nil
+	if i >= len(l.entries) {
+		defer l.mu.Unlock()
+		return nil, false, l.err
 	}
-	return nil, false, l.err
+	e, spec := l.entries[i], l.spec
+	var text string
+	if e.lazy {
+		text = string(l.chains[e.chain][:e.n])
+	}
+	l.mu.Unlock()
+	if !e.lazy {
+		return e.v, true, nil
+	}
+	p, parsed, perr := spec.parsePartialOutput(context.Background(), ParsePartialOutputOptions{Text: text})
+	if perr != nil || !parsed {
+		if perr == nil {
+			perr = errors.New("partial output no longer parses")
+		}
+		return nil, false, perr
+	}
+	return p, true, nil
 }
 
 // partialOutputLog returns the result's partial log when spec is the output
