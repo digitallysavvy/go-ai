@@ -1058,9 +1058,9 @@ func resolveAnthropicFile(fileData types.FileData, data []byte, url, reference, 
 		f.kind = types.FileDataTypeData
 		f.data = parsed.Data
 		f.url = ""
-		if f.mediaType == "" {
-			f.mediaType = parsed.MediaType
-		}
+		// TS `dataUrlMediaType ?? part.mediaType`: the media type written in
+		// the data URL (an empty one included) wins over the declared one.
+		f.mediaType = parsed.MediaType
 	}
 	return f, nil
 }
