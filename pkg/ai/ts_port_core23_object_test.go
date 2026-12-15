@@ -395,3 +395,148 @@ func errorsAsTypeValidation(err error) (*providererrors.TypeValidationError, boo
 	var e *providererrors.TypeValidationError
 	return e, errors.As(err, &e)
 }
+
+func core23UserPrompt() []types.Message {
+	return []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "prompt"}}}}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > result.response > should contain response information
+func TestTSPortCore23ObjectResponseInfo(t *testing.T) {
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, func(r *types.GenerateResult) {
+		r.ResponseMetadata = &types.ResponseMetadata{
+			ID: "test-id-from-model", Timestamp: time.UnixMilli(10000), ModelID: "test-response-model-id",
+			Headers: map[string]string{"custom-response-header": "response-header-value", "user-agent": "ai/0.0.0-test"},
+		}
+		r.RawResponse = "test body"
+	}, nil)
+	res, err := core23GenObj(t, model, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.Response
+	if got.ID != "test-id-from-model" || !got.Timestamp.Equal(time.UnixMilli(10000)) || got.ModelID != "test-response-model-id" ||
+		!reflect.DeepEqual(got.Headers, map[string]string{"custom-response-header": "response-header-value", "user-agent": "ai/0.0.0-test"}) || got.Body != "test body" {
+		t.Fatalf("response = %+v", got)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > custom schema > should generate object
+func TestTSPortCore23ObjectCustomSchema(t *testing.T) {
+	var seen *provider.GenerateOptions
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, nil, func(o *provider.GenerateOptions) { seen = o })
+	custom := map[string]interface{}{
+		"type": "object", "properties": map[string]interface{}{"content": map[string]interface{}{"type": "string"}},
+		"required": []interface{}{"content"}, "additionalProperties": false,
+	}
+	res, err := core23GenObj(t, model, func(o *GenerateObjectOptions) { o.Schema = schema.NewSimpleJSONSchema(custom) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
+	if !reflect.DeepEqual(seen.Prompt.Messages, core23UserPrompt()) {
+		t.Fatalf("prompt = %+v", seen.Prompt.Messages)
+	}
+	rf := seen.ResponseFormat
+	if rf == nil || rf.Type != "json" || rf.Name != "" || rf.Description != "" || !reflect.DeepEqual(responseFormatSchema(t, rf), custom) {
+		t.Fatalf("responseFormat = %+v, want the custom schema unchanged (no $schema added)", rf)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "object" > result.providerMetadata > should contain provider metadata
+func TestTSPortCore23ObjectProviderMetadata(t *testing.T) {
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, func(r *types.GenerateResult) {
+		r.ProviderMetadata = map[string]interface{}{"exampleProvider": map[string]interface{}{"a": 10, "b": 20}}
+	}, nil)
+	res, err := core23GenObj(t, model, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]interface{}{"exampleProvider": map[string]interface{}{"a": 10, "b": 20}}; !reflect.DeepEqual(res.ProviderMetadata, want) {
+		t.Fatalf("providerMetadata = %#v, want %#v", res.ProviderMetadata, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "array" > should generate an array with 3 elements
+func TestTSPortCore23ObjectArray(t *testing.T) {
+	var seen *provider.GenerateOptions
+	model := core23ObjModel(`{"elements":[{"content":"element 1"},{"content":"element 2"},{"content":"element 3"}]}`, nil, func(o *provider.GenerateOptions) { seen = o })
+	res, err := core23GenObj(t, model, func(o *GenerateObjectOptions) { o.OutputMode = ObjectModeArray })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []interface{}{map[string]interface{}{"content": "element 1"}, map[string]interface{}{"content": "element 2"}, map[string]interface{}{"content": "element 3"}}
+	if !reflect.DeepEqual(res.Array, want) {
+		t.Fatalf("array = %#v, want %#v", res.Array, want)
+	}
+	if !reflect.DeepEqual(seen.Prompt.Messages, core23UserPrompt()) {
+		t.Fatalf("prompt = %+v", seen.Prompt.Messages)
+	}
+	wantSchema := map[string]interface{}{
+		"$schema": "http://json-schema.org/draft-07/schema#", "additionalProperties": false, "required": []interface{}{"elements"}, "type": "object",
+		"properties": map[string]interface{}{"elements": map[string]interface{}{"type": "array", "items": core23WantSchema()}},
+	}
+	// TS items carry no $schema of their own.
+	delete(wantSchema["properties"].(map[string]interface{})["elements"].(map[string]interface{})["items"].(map[string]interface{}), "$schema")
+	rf := seen.ResponseFormat
+	if rf == nil || rf.Type != "json" || rf.Name != "" || rf.Description != "" || !reflect.DeepEqual(responseFormatSchema(t, rf), wantSchema) {
+		t.Fatalf("responseFormat = %+v, schema %v", rf, responseFormatSchema(t, rf))
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "enum" > should generate an enum value
+func TestTSPortCore23ObjectEnum(t *testing.T) {
+	var seen *provider.GenerateOptions
+	model := core23ObjModel(`{"result":"sunny"}`, nil, func(o *provider.GenerateOptions) { seen = o })
+	res, err := core23GenObj(t, model, func(o *GenerateObjectOptions) {
+		o.Schema, o.OutputMode, o.EnumValues = nil, ObjectModeEnum, []string{"sunny", "rainy", "snowy"}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.EnumValue != "sunny" {
+		t.Fatalf("enum = %q, want sunny", res.EnumValue)
+	}
+	if !reflect.DeepEqual(seen.Prompt.Messages, core23UserPrompt()) {
+		t.Fatalf("prompt = %+v", seen.Prompt.Messages)
+	}
+	wantSchema := map[string]interface{}{
+		"$schema": "http://json-schema.org/draft-07/schema#", "additionalProperties": false, "required": []interface{}{"result"}, "type": "object",
+		"properties": map[string]interface{}{"result": map[string]interface{}{"type": "string", "enum": []interface{}{"sunny", "rainy", "snowy"}}},
+	}
+	rf := seen.ResponseFormat
+	if rf == nil || rf.Type != "json" || rf.Name != "" || rf.Description != "" || !reflect.DeepEqual(responseFormatSchema(t, rf), wantSchema) {
+		t.Fatalf("responseFormat = %+v, schema %v", rf, responseFormatSchema(t, rf))
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > output = "no-schema" > should generate object
+func TestTSPortCore23ObjectNoSchema(t *testing.T) {
+	var seen *provider.GenerateOptions
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, nil, func(o *provider.GenerateOptions) { seen = o })
+	res, err := core23GenObj(t, model, func(o *GenerateObjectOptions) { o.Schema, o.OutputMode = nil, ObjectModeNoSchema })
+	if err != nil {
+		t.Fatal(err)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
+	if !reflect.DeepEqual(seen.Prompt.Messages, core23UserPrompt()) {
+		t.Fatalf("prompt = %+v", seen.Prompt.Messages)
+	}
+	if rf := seen.ResponseFormat; rf == nil || rf.Type != "json" || rf.Schema != nil || rf.Name != "" || rf.Description != "" {
+		t.Fatalf("responseFormat = %+v, want {type: json} only", rf)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > reasoning > should include reasoning in the result
+func TestTSPortCore23ObjectReasoning(t *testing.T) {
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, func(r *types.GenerateResult) {
+		r.Content = []types.ContentPart{types.ReasoningContent{Text: "This is a test reasoning."}, types.ReasoningContent{Text: "This is another test reasoning."}, types.TextContent{Text: `{ "content": "Hello, world!" }`}}
+	}, nil)
+	res, err := core23GenObj(t, model, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "This is a test reasoning.\nThis is another test reasoning."; res.Reasoning != want {
+		t.Fatalf("reasoning = %q, want %q", res.Reasoning, want)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
+}
