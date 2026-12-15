@@ -3,9 +3,11 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"iter"
 	"runtime"
+	"runtime/pprof"
 	"strings"
 	"sync"
 	"testing"
@@ -154,16 +156,17 @@ func TestPartialLogWakeIsNotLost(t *testing.T) {
 	var closed bool
 	var calls int
 	wakeReturned := make(chan struct{})
+	label := fmt.Sprintf("%s-%d", t.Name(), time.Now().UnixNano())
 	stop := func() bool {
 		calls++
 		if calls > 1 {
 			return closed
 		}
-		go func() {
+		go pprof.Do(context.Background(), pprof.Labels("partiallogwake", label), func(context.Context) {
 			closed = true // read again by stop() under l.mu: ordered by wake's lock
 			l.wake()
 			close(wakeReturned)
-		}()
+		})
 		deadline := time.Now().Add(10 * time.Second)
 		for time.Now().Before(deadline) {
 			select {
@@ -173,9 +176,7 @@ func TestPartialLogWakeIsNotLost(t *testing.T) {
 				return false
 			default:
 			}
-			buf := make([]byte, 1<<16)
-			dump := string(buf[:runtime.Stack(buf, true)])
-			if strings.Contains(dump, "partialLog).wake") && strings.Contains(dump, "sync.(*Mutex).Lock") {
+			if watcherBlockedInWake(label) {
 				return false // the watcher waits for the lock: it takes it
 			}
 			runtime.Gosched()
@@ -278,4 +279,26 @@ func TestAllPartialOutputsNoErrorForCancelBetweenLastPublicationAndDone(t *testi
 	if bSeq != r2ObjectSeq {
 		t.Errorf("sequence = %s, want %s", bSeq, r2ObjectSeq)
 	}
+}
+
+// watcherBlockedInWake reports whether the goroutine carrying the pprof label
+// partiallogwake=label is blocked on a mutex inside partialLog.wake. Only that
+// goroutine's own record is read (the profile is grouped per stack and
+// labelled, and is not truncated), so other tests' goroutines, however many,
+// neither hide it nor imitate it.
+func watcherBlockedInWake(label string) bool {
+	var sb strings.Builder
+	if err := pprof.Lookup("goroutine").WriteTo(&sb, 1); err != nil {
+		return false
+	}
+	want := fmt.Sprintf("# labels: {%q:%q}", "partiallogwake", label)
+	for _, rec := range strings.Split(sb.String(), "\n\n") {
+		if !strings.Contains(rec, want) {
+			continue
+		}
+		if strings.Contains(rec, "partialLog).wake") && (strings.Contains(rec, "sync.(*Mutex).Lock") || strings.Contains(rec, "sync.runtime_SemacquireMutex") || strings.Contains(rec, "sync.(*Mutex).lockSlow")) {
+			return true
+		}
+	}
+	return false
 }
