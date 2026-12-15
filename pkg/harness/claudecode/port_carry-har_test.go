@@ -12,6 +12,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
 	"github.com/digitallysavvy/go-ai/pkg/harness/claudecode"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/pidguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -65,12 +66,36 @@ func TestPortcarryharKeepAliveForwardedToChannels(t *testing.T) {
 // recorded pid, answers the command-line probe with the session's bridge
 // state directory, and records every other command with the number of
 // spawns seen so far.
+//
+// It reports processes isolated from the host (a TS remote sandbox) unless
+// host is set. pidguard identify commands are answered and not recorded; a
+// guarded signal command is recorded in its TS form `kill -<SIG> <pids>`
+// (an unguarded one as "BAD: <error>").
 type portcarryharKillSandbox struct {
 	*testSandbox
 	mu       sync.Mutex
 	stateDir string
 	cmds     []string
 	spawnsAt map[string]int
+	host     bool
+	// gone makes the command-line probe report that the bridge exited.
+	gone bool
+}
+
+func (s *portcarryharKillSandbox) ProcessesIsolatedFromHost(context.Context) bool { return !s.host }
+
+// lookup is the identity of a listed process; the caller holds s.mu.
+func (s *portcarryharKillSandbox) lookup(pid int) (pidguard.FakeProcess, bool) {
+	if s.SpawnCount() != 0 || s.killedLocked() {
+		return pidguard.FakeProcess{}, false
+	}
+	switch pid {
+	case 4242:
+		return pidguard.FakeProcess{Start: "t0", CommandLine: "node bridge.mjs --bridge-state-dir " + s.stateDir}, true
+	case 4243:
+		return pidguard.FakeProcess{Start: "t1"}, true
+	}
+	return pidguard.FakeProcess{}, false
 }
 
 func (s *portcarryharKillSandbox) ReadTextFile(ctx context.Context, o providerutils.SandboxReadTextFileOptions) (*string, error) {
@@ -88,12 +113,30 @@ func (s *portcarryharKillSandbox) ReadTextFile(ctx context.Context, o providerut
 
 func (s *portcarryharKillSandbox) Run(ctx context.Context, o providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
 	s.mu.Lock()
-	s.cmds = append(s.cmds, o.Command)
-	s.spawnsAt[o.Command] = s.SpawnCount()
+	if out, ok := pidguard.AnswerIdentify(o.Command, s.lookup); ok {
+		s.mu.Unlock()
+		return providerutils.SandboxRunResult{Stdout: out}, nil
+	}
+	command := o.Command
+	if pidguard.IsSignal(command) || strings.Contains(command, "kill") {
+		canonical, err := pidguard.ApplySignal(command, s.lookup, func(int, string) {})
+		if err != nil {
+			canonical = "BAD: " + err.Error()
+		}
+		command = canonical
+	}
+	s.cmds = append(s.cmds, command)
+	s.spawnsAt[command] = s.SpawnCount()
 	dir := s.stateDir
 	s.mu.Unlock()
 	switch {
 	case strings.HasPrefix(o.Command, "{ tr "):
+		s.mu.Lock()
+		gone := s.gone
+		s.mu.Unlock()
+		if gone {
+			return providerutils.SandboxRunResult{}, nil
+		}
 		return providerutils.SandboxRunResult{Stdout: "node bridge.mjs --bridge-state-dir " + dir}, nil
 	case strings.HasPrefix(o.Command, "if [ -r /proc/self/stat ]"):
 		if s.SpawnCount() == 0 && !s.killed() {
@@ -107,8 +150,12 @@ func (s *portcarryharKillSandbox) Run(ctx context.Context, o providerutils.Sandb
 func (s *portcarryharKillSandbox) killed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.killedLocked()
+}
+
+func (s *portcarryharKillSandbox) killedLocked() bool {
 	for _, c := range s.cmds {
-		if strings.HasPrefix(c, "kill -") {
+		if strings.HasPrefix(c, "kill -") || strings.HasPrefix(c, "BAD: ") {
 			return true
 		}
 	}

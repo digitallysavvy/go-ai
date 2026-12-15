@@ -288,6 +288,39 @@ func (s *Session) Stop(context.Context) error {
 	return errors.Join(errs...)
 }
 
+// ProcessesIsolatedFromHost is false: the local sandbox runs commands as
+// processes of the host (harness.ProcessIsolationReporter).
+func (s *Session) ProcessesIsolatedFromHost(context.Context) bool { return false }
+
+// StopSpawnedProcesses kills, through their procgroup handles, the process
+// groups of the processes this session spawned and still holds (not yet seen
+// exit) whose command contains commandContains, and reports how many
+// (harness.SpawnedProcessStopper). An empty marker stops nothing. No process
+// id read from elsewhere is used: the handle's kill is issued only while its
+// leader is unreaped.
+func (s *Session) StopSpawnedProcesses(_ context.Context, commandContains string) int {
+	if commandContains == "" {
+		return 0
+	}
+	s.mu.Lock()
+	var procs []*process
+	for p := range s.procs {
+		if strings.Contains(p.command, commandContains) {
+			procs = append(procs, p)
+		}
+	}
+	s.mu.Unlock()
+	n := 0
+	for _, p := range procs {
+		if _, exited := p.ExitCode(); exited {
+			continue
+		}
+		_ = p.Kill()
+		n++
+	}
+	return n
+}
+
 // Destroy stops the session and removes its directory (unless KeepFiles).
 func (s *Session) Destroy(ctx context.Context) error {
 	stopErr := s.Stop(ctx)
@@ -407,7 +440,7 @@ func (s *Session) spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 		return nil, startErr
 	}
 	stdout, stderr := io.Reader(stdoutR), io.Reader(stderrR)
-	p := &process{cmd: cmd, proc: proc, stdout: stdout, stderr: stderr, done: make(chan struct{}), exitCode: 1}
+	p := &process{cmd: cmd, command: opts.Command, proc: proc, stdout: stdout, stderr: stderr, done: make(chan struct{}), exitCode: 1}
 	var handle providerutils.SandboxProcess = p
 	if stdin != nil {
 		handle = &writableProcess{process: p, stdin: stdin}
@@ -735,12 +768,21 @@ func (r restricted) DeleteFile(ctx context.Context, p string) (bool, error) {
 func (r restricted) WriteTextFile(ctx context.Context, o providerutils.SandboxWriteTextFileOptions) error {
 	return r.s.WriteTextFile(ctx, o)
 }
+func (r restricted) ProcessesIsolatedFromHost(ctx context.Context) bool {
+	return r.s.ProcessesIsolatedFromHost(ctx)
+}
+func (r restricted) StopSpawnedProcesses(ctx context.Context, commandContains string) int {
+	return r.s.StopSpawnedProcesses(ctx, commandContains)
+}
 
 type process struct {
-	cmd    *exec.Cmd
-	proc   *procgroup.Proc
-	stdout io.Reader
-	stderr io.Reader
+	cmd *exec.Cmd
+	// command is the command line as given to Spawn, for
+	// StopSpawnedProcesses.
+	command string
+	proc    *procgroup.Proc
+	stdout  io.Reader
+	stderr  io.Reader
 
 	done     chan struct{}
 	mu       sync.Mutex
@@ -837,4 +879,8 @@ var (
 	_ providerutils.SandboxDirectoryLister = restricted{}
 	_ providerutils.SandboxFileDeleter     = restricted{}
 	_ providerutils.WritableSandboxProcess = (*writableProcess)(nil)
+	_ harness.ProcessIsolationReporter     = (*Session)(nil)
+	_ harness.ProcessIsolationReporter     = restricted{}
+	_ harness.SpawnedProcessStopper        = (*Session)(nil)
+	_ harness.SpawnedProcessStopper        = restricted{}
 )

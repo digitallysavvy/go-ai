@@ -4,19 +4,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/pidguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // Ports stop-previous-bridge.test.ts. tsSPBSandbox is the Go form of its
 // makeSandbox(): a process table holding the recorded bridge (pid 42) and the
 // `others`; `onSignal` decides what a kill does to the table.
+//
+// TS sandboxes are remote, so tsSPBSandbox reports its processes isolated
+// from the host (the Go kill path runs only then). Go guards every signal
+// with an identity re-check (pidguard): the sandbox answers the identify
+// command without recording it, and records each guarded signal command in
+// its TS form `kill -<SIG> <pids>`; a signal command that is not guarded
+// fails the test. rawRuns keeps every command as sent.
 
 const (
 	tsSPBStateDir   = "/home/user/.ai-sdk-harness/.agent-runs/s1/bridge"
@@ -39,10 +46,22 @@ type tsSPBSandbox struct {
 	meta     *string
 	procs    map[int]*tsSPBProc
 	runs     []string
+	rawRuns  []string
 	onSignal func(pid int, signal string, procs map[int]*tsSPBProc)
+	badRun   error
 }
 
-var tsSPBKill = regexp.MustCompile(`^kill -(\w+) ([\d ]+)$`)
+func (*tsSPBSandbox) ProcessesIsolatedFromHost(context.Context) bool { return true }
+
+// lookup is the identity the sandbox reports for a running pid; the caller
+// holds s.mu.
+func (s *tsSPBSandbox) lookup(pid int) (pidguard.FakeProcess, bool) {
+	p := s.procs[pid]
+	if p == nil || strings.HasPrefix(p.state, "Z") {
+		return pidguard.FakeProcess{}, false
+	}
+	return pidguard.FakeProcess{Start: p.start, CommandLine: p.command}, true
+}
 
 func newTSSPBSandbox(meta *string, commandLine string, others map[int]tsSPBProc) *tsSPBSandbox {
 	s := &tsSPBSandbox{
@@ -69,15 +88,23 @@ func (s *tsSPBSandbox) Run(_ context.Context, o providerutils.SandboxProcessOpti
 	s.mu.Lock()
 	signal := ""
 	var pids []int
-	s.runs = append(s.runs, o.Command)
+	s.rawRuns = append(s.rawRuns, o.Command)
+	if out, ok := pidguard.AnswerIdentify(o.Command, s.lookup); ok {
+		s.mu.Unlock()
+		return providerutils.SandboxRunResult{Stdout: out}, nil
+	}
 	stdout := ""
-	if m := tsSPBKill.FindStringSubmatch(o.Command); m != nil {
-		signal = m[1]
-		for _, f := range strings.Fields(m[2]) {
-			n, _ := strconv.Atoi(f)
-			pids = append(pids, n)
+	if pidguard.IsSignal(o.Command) || strings.Contains(o.Command, "kill") {
+		canonical, err := pidguard.ApplySignal(o.Command, s.lookup, func(pid int, sig string) {
+			signal = sig
+			pids = append(pids, pid)
+		})
+		if err != nil {
+			s.badRun = err
+			canonical = o.Command
 		}
-	} else if strings.Contains(o.Command, tsSPBProbeMark) {
+		s.runs = append(s.runs, canonical)
+	} else if s.runs = append(s.runs, o.Command); strings.Contains(o.Command, tsSPBProbeMark) {
 		if p := s.procs[42]; p != nil {
 			stdout = p.command
 		}
@@ -122,8 +149,19 @@ func (s *tsSPBSandbox) snapshot() []string {
 	return append([]string(nil), s.runs...)
 }
 
+// checkGuarded fails the test when a signal command was not guarded.
+func (s *tsSPBSandbox) checkGuarded(t *testing.T) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.badRun != nil {
+		t.Fatalf("unguarded signal command: %v", s.badRun)
+	}
+}
+
 func tsSPBRun(t *testing.T, ctx context.Context, s *tsSPBSandbox, grace time.Duration) error {
 	t.Helper()
+	t.Cleanup(func() { s.checkGuarded(t) })
 	return StopPreviousBridge(ctx, StopPreviousBridgeOptions{Sandbox: s, BridgeStateDir: tsSPBStateDir, BridgeType: "claude-code", GracePeriod: grace})
 }
 

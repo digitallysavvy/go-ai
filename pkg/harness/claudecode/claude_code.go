@@ -282,7 +282,9 @@ func (h *Harness) DoStart(ctx context.Context, opts harness.StartOptions) (harne
 			// v0.5.2 token coordinates: the agent layer rejects them before
 			// DoStart (TS: bridge.privateKey is required). A direct DoStart
 			// caller still must not leave the recorded bridge running, so
-			// stop it by the pid bridge-meta.json records, then reject.
+			// stop it by the pid bridge-meta.json records, then reject. On a
+			// sandbox that runs on the host there is no key to ask it with
+			// and no pid is killed: a bridge that still runs is reported.
 			if err := bridge.StopPreviousBridge(ctx, bridge.StopPreviousBridgeOptions{
 				Sandbox: restricted, BridgeStateDir: bridgeStateDir, BridgeType: HarnessID,
 			}); err != nil {
@@ -306,9 +308,16 @@ func (h *Harness) DoStart(ctx context.Context, opts harness.StartOptions) (harne
 		// Not reachable: respawning below. A bridge that is only too slow to
 		// answer still holds its port and runs its turn, so stop it and the
 		// processes it started, by the pid bridge-meta.json records, before
-		// MarkBridgeStarting overwrites that record (TS d84bf245a0).
+		// MarkBridgeStarting overwrites that record (TS d84bf245a0). On a
+		// sandbox that runs on the host nothing is killed by pid: the bridge
+		// is stopped through the sandbox's handle or asked to exit with a
+		// `destroy` frame over its authenticated socket (Go-only).
 		if err := bridge.StopPreviousBridge(ctx, bridge.StopPreviousBridgeOptions{
 			Sandbox: restricted, BridgeStateDir: bridgeStateDir, BridgeType: HarnessID,
+			RequestStop: bridge.DestroyRequester("claude-code bridge", coords.PrivateKey, bridge.DefaultStopGracePeriod,
+				func(ctx context.Context) (harness.PortEndpoint, error) {
+					return bridge.ResolveBridgeEndpoint(ctx, sandboxSession, settings.PortEndpoint, coords.Port)
+				}),
 		}); err != nil {
 			return nil, err
 		}
