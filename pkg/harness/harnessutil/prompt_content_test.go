@@ -20,14 +20,22 @@ func userMessage(parts ...types.ContentPart) harness.Prompt {
 }
 
 // TS: "preserves string prompts and string content"
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > preserves string prompts and string content
 func TestExtractPromptContent_StringPrompt(t *testing.T) {
 	got, err := harnessutil.ExtractPromptContent(harness.TextPrompt("hello"))
 	if err != nil || !got.IsText() || got.Text != "hello" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
+	// TS `{ role: 'user', content: 'hello' }`: a Go message holds parts, so string
+	// content is one text part.
+	got, err = harnessutil.ExtractPromptContent(userMessage(types.TextContent{Text: "hello"}))
+	if err != nil || !got.IsText() || got.Text != "hello" {
+		t.Fatalf("message content: got %+v, %v", got, err)
+	}
 }
 
 // TS: "joins text-only parts with blank lines"
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > joins text-only parts with blank lines
 func TestExtractPromptContent_JoinsTextOnly(t *testing.T) {
 	got, err := harnessutil.ExtractPromptContent(userMessage(types.TextContent{Text: "First"}, types.TextContent{Text: "Second"}))
 	if err != nil || !got.IsText() || got.Text != "First\n\nSecond" {
@@ -36,6 +44,7 @@ func TestExtractPromptContent_JoinsTextOnly(t *testing.T) {
 }
 
 // TS: "normalizes inline images and preserves content order"
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > normalizes inline images and preserves content order
 func TestExtractPromptContent_NormalizesInlineImages(t *testing.T) {
 	raw, _ := base64.StdEncoding.DecodeString(pngB64)
 	got, err := harnessutil.ExtractPromptContent(userMessage(
@@ -60,6 +69,8 @@ func TestExtractPromptContent_NormalizesInlineImages(t *testing.T) {
 }
 
 // TS: "rejects $name with a harness capability error"
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > rejects $name with a harness capability error
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: extractHarnessPromptContent > rejects unsupported content part types
 func TestExtractPromptContent_Rejects(t *testing.T) {
 	tests := []struct {
 		name string
@@ -88,6 +99,8 @@ func TestExtractPromptContent_Rejects(t *testing.T) {
 }
 
 // TS: harnessPromptContentSchema accepts/rejects
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: harnessPromptContentSchema > accepts normalized text and image prompts
+// TS: packages/harness/src/utils/extract-harness-prompt-content.test.ts :: harnessPromptContentSchema > rejects unsupported prompt content parts
 func TestPromptContent_JSON(t *testing.T) {
 	for _, in := range []string{`"hello"`, `[{"type":"text","text":"hello"}]`, `[{"type":"image","data":"iVBORw0KGgo=","mediaType":"image/png"}]`} {
 		var c harnessutil.PromptContent
