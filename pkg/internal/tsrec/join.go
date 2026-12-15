@@ -101,7 +101,7 @@ func ReadStatus(dir, pkg string) (VitestStatus, error) {
 	return out, nil
 }
 
-var placeholder = regexp.MustCompile(`%[sdifjoOp#$%]|\$[A-Za-z_][A-Za-z0-9_.]*`)
+var placeholder = regexp.MustCompile(`%[sdifjoOp#$%]|\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_.]*`)
 
 // titleRegexp turns a case title with test.each placeholders (%s, %d, $name)
 // into an anchored regexp over expanded names; ok is false for a title without
@@ -205,7 +205,9 @@ func Join(pkg string, recs []Raw, st VitestStatus, snap []tsmap.Row) Report {
 			}
 		}
 		if found != nil {
-			found.used = true
+			// an .each case whose title has no placeholder is expanded N times
+			// under the same name: it stays available
+			found.used = !strings.Contains(found.row.Flags, "each")
 		} else {
 			best := -1
 			for _, c := range cases[j.TSPath] {

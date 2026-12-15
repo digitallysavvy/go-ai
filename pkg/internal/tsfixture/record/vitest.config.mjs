@@ -16,7 +16,7 @@ function resolveSrc(id) {
   if (!m || !pkgs[m[1]]) return null;
   const sub = (m[2] || '').replace(/^\//, '');
   const base = path.join(pkgs[m[1]], 'src');
-  const cands = sub ? [path.join(base, sub, 'index.ts'), path.join(base, sub + '.ts')] : [path.join(base, 'index.ts')];
+  const cands = sub ? [path.join(base, sub, 'index.ts'), path.join(base, sub + '.ts'), path.join(pkgs[m[1]], sub, 'index.ts')] : [path.join(base, 'index.ts')];
   return cands.find(c => fs.existsSync(c)) ?? null;
 }
 // REC_FN_AUTO=1: record the exported functions of every source file that has a sibling .test.ts
@@ -57,6 +57,15 @@ function tagExpects(code, id) {
   return code;
 }
 const OUT = process.env.REC_OUT;
+// A package may define build-time constants in its own vitest config
+// (bridge package.json texts, ...): take its `define`, nothing else.
+let ownDefine = {};
+for (const n of ['vitest.node.config.js', 'vitest.config.js', 'vitest.config.mjs', 'vitest.config.ts']) {
+  const p = path.join(process.cwd(), n);
+  if (!fs.existsSync(p)) continue;
+  try { const m = await import(p); const c = typeof m.default === 'function' ? await m.default({ mode: 'test', command: 'serve' }) : m.default; ownDefine = { ...ownDefine, ...(c?.define ?? {}) }; } catch (e) { /* the package config needs a build: no defines */ }
+  break;
+}
 export default defineConfig({
   // Keep Vite's cache in the scratch directory, never in a linked TS
   // checkout node_modules (NO_INSTALL=1 leaves the checkout read-only).
@@ -85,6 +94,6 @@ export default defineConfig({
     },
   }],
   esbuild: { tsconfigRaw: '{"compilerOptions":{"target":"ES2022","useDefineForClassFields":true}}' },
-  define: { __PACKAGE_VERSION__: JSON.stringify('0.0.0-test') },
+  define: { __PACKAGE_VERSION__: JSON.stringify('0.0.0-test'), ...ownDefine },
   test: { environment: 'node', include: ['**/*.test.ts'], setupFiles: [path.join(W, 'rec/setup.mjs')], reporters: ['dot', 'json'], outputFile: { json: path.join(OUT ?? W, path.basename(process.cwd()) + '.status.json') }, testTimeout: 20000 },
 });

@@ -35,7 +35,7 @@ func main() {
 	files := fs.String("files", "", "comma separated TS test files (emit), e.g. packages/gateway/src/gateway-language-model.test.ts")
 	pkgs := fs.String("pkgs", "", "comma separated packages (default: all)")
 	snapshot := fs.String("snapshot", "pkg/internal/tsmap/ts_cases.tsv.gz", "case snapshot")
-	mapDir := fs.String("map", "pkg/internal/tsmap/map", "case map directory")
+	mapDir := fs.String("map", "pkg/internal/tsmap", "tsmap directory (holds map/)")
 	rec := fs.String("recorder", "pkg/internal/tsfixture/record", "recorder directory (hashed into fixtures)")
 	pin := fs.String("pin", "", "TS commit the recording ran at (default: from the snapshot)")
 	root := fs.String("tsroot", "", "absolute path of the TS clone, replaced by <ts-repo> in fixtures")
@@ -48,9 +48,9 @@ func main() {
 	must(err)
 	switch os.Args[1] {
 	case "join":
-		must(writeJoin(l, *out))
+		must(writeJoin(l, *out, *mapDir))
 	case "yield":
-		must(writeJoin(l, *out))
+		must(writeJoin(l, *out, *mapDir))
 		must(writeYield(l, *out, *mapDir))
 	case "emit":
 		must(emit(l, *to, *files, *rec, *pin, *root, *snapshot))
@@ -78,19 +78,27 @@ func tsv(path string, header string, rows [][]string) error {
 	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
-func writeJoin(l *tsrec.Loaded, out string) error {
+func writeJoin(l *tsrec.Loaded, out, mapDir string) error {
+	mrows, err := tsmap.LoadMapDir(mapDir)
+	if err != nil {
+		return err
+	}
+	inMap := map[string]bool{}
+	for _, r := range mrows {
+		inMap[r.Key] = true
+	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
 	var recs, repro [][]string
 	for _, e := range l.Entries {
 		recs = append(recs, []string{e.Key, e.TSPath, e.W.Test, e.Status, e.Family, fmt.Sprint(e.Complete), strings.Join(e.Partial, ","),
-			fmt.Sprint(len(e.W.Assertions)), fmt.Sprint(len(e.W.FnCalls)), fmt.Sprint(len(e.W.Calls)), fmt.Sprint(len(e.W.HTTP))})
+			fmt.Sprint(len(e.W.Assertions)), fmt.Sprint(len(e.W.FnCalls)), fmt.Sprint(len(e.W.Calls)), fmt.Sprint(len(e.W.HTTP)), fmt.Sprint(inMap[e.Key])})
 		if e.Repro != "" {
 			repro = append(repro, []string{e.Key, e.TSPath, e.W.Test, e.Repro})
 		}
 	}
-	if err := tsv(filepath.Join(out, "records.tsv"), "key\tts_path\ttest\tvitest\tfamily\tcomplete\tpartial_reasons\tassertions\tfncalls\tcalls\thttp", recs); err != nil {
+	if err := tsv(filepath.Join(out, "records.tsv"), "key\tts_path\ttest\tvitest\tfamily\tcomplete\tpartial_reasons\tassertions\tfncalls\tcalls\thttp\tin_map", recs); err != nil {
 		return err
 	}
 	if err := tsv(filepath.Join(out, "repro_differences.tsv"), "key\tts_path\ttest\tdifference", repro); err != nil {
@@ -105,6 +113,9 @@ func writeJoin(l *tsrec.Loaded, out string) error {
 	}
 	var uc [][]string
 	for _, c := range l.UnmatchedCases {
+		if !inMap[c.Key] {
+			continue // a package outside the map's scope
+		}
 		uc = append(uc, []string{c.Key, c.Path, c.ChainTitle, c.Kind, c.Flags})
 	}
 	return tsv(filepath.Join(out, "unmatched_cases.tsv"), "key\tts_path\tchain_title\tkind\tflags", uc)
@@ -117,10 +128,10 @@ func writeYield(l *tsrec.Loaded, out, mapDir string) error {
 	}
 	keys := l.ByKey()
 	type agg struct {
-		missing, withRec, complete, partial          int
-		fam                                          map[string]int
-		reasons                                      map[string]int
-		nonMissingWithRec, nonMissingComplete, total int
+		missing, withRec, complete, partial, mockOnly int
+		fam                                           map[string]int
+		reasons                                       map[string]int
+		nonMissingWithRec, nonMissingComplete, total  int
 	}
 	files := map[string]*agg{}
 	pkgsA := map[string]*agg{}
@@ -165,6 +176,9 @@ func writeYield(l *tsrec.Loaded, out, mapDir string) error {
 				a.fam[ks.Family]++
 			} else {
 				a.partial++
+				if onlyMocks(ks.Reasons) {
+					a.mockOnly++
+				}
 				for _, re := range ks.Reasons {
 					a.reasons[re]++
 				}
@@ -199,19 +213,20 @@ func writeYield(l *tsrec.Loaded, out, mapDir string) error {
 				continue
 			}
 			tr = append(tr, []string{k, fmt.Sprint(a.missing), fmt.Sprint(a.withRec), fmt.Sprint(a.complete), fmt.Sprint(a.partial),
-				fmt.Sprint(a.fam[tsrec.FamilyWire]), fmt.Sprint(a.fam[tsrec.FamilyPure]), fmt.Sprint(a.fam[tsrec.FamilyPureCandidate]), fmt.Sprint(a.fam[tsrec.FamilyOther]),
+				fmt.Sprint(a.fam[tsrec.FamilyWire]), fmt.Sprint(a.fam[tsrec.FamilyPure]), fmt.Sprint(a.fam[tsrec.FamilyPureCandidate]), fmt.Sprint(a.fam[tsrec.FamilyOther]), fmt.Sprint(a.mockOnly),
 				topReasons(a.reasons)})
 			tot.missing += a.missing
 			tot.withRec += a.withRec
 			tot.complete += a.complete
 			tot.partial += a.partial
+			tot.mockOnly += a.mockOnly
 			for f, n := range a.fam {
 				tot.fam[f] += n
 			}
 		}
 		tr = append(tr, []string{"TOTAL", fmt.Sprint(tot.missing), fmt.Sprint(tot.withRec), fmt.Sprint(tot.complete), fmt.Sprint(tot.partial),
-			fmt.Sprint(tot.fam[tsrec.FamilyWire]), fmt.Sprint(tot.fam[tsrec.FamilyPure]), fmt.Sprint(tot.fam[tsrec.FamilyPureCandidate]), fmt.Sprint(tot.fam[tsrec.FamilyOther]), ""})
-		return tsv(filepath.Join(out, name), first+"\tmissing_rows\twith_record\tcomplete\tpartial\ta_wire\tb_pure\tb_hook_needed\tc_not_mechanical\ttop_partial_reasons", tr)
+			fmt.Sprint(tot.fam[tsrec.FamilyWire]), fmt.Sprint(tot.fam[tsrec.FamilyPure]), fmt.Sprint(tot.fam[tsrec.FamilyPureCandidate]), fmt.Sprint(tot.fam[tsrec.FamilyOther]), fmt.Sprint(tot.mockOnly), ""})
+		return tsv(filepath.Join(out, name), first+"\tmissing_rows\twith_record\tcomplete\tpartial\ta_wire\tb_pure\tb_hook_needed\tc_not_mechanical\tpartial_only_vi_mock_or_fn\ttop_partial_reasons", tr)
 	}
 	if err := emitTable("yield_by_map_file.tsv", files, "map_file"); err != nil {
 		return err
@@ -229,6 +244,18 @@ func writeYield(l *tsrec.Loaded, out, mapDir string) error {
 		rr = append(rr, []string{k, fmt.Sprint(allReasons[k])})
 	}
 	return tsv(filepath.Join(out, "partial_reasons_missing_keys.tsv"), "reason\tmissing_keys_with_reason", rr)
+}
+
+// onlyMocks reports whether every reason is a file-level or helper-level vi
+// use that a finer recorder could resolve (vi.mock of an unrelated module, a
+// vi.fn that is not the unit's input).
+func onlyMocks(rs []string) bool {
+	for _, r := range rs {
+		if r != "module-mock" && r != "mock-function" {
+			return false
+		}
+	}
+	return len(rs) > 0
 }
 
 func topReasons(m map[string]int) string {
