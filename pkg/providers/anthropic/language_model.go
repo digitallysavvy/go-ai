@@ -2032,7 +2032,6 @@ func (s *anthropicStream) Next() (*provider.StreamChunk, error) {
 }
 
 type anthropicStreamContentBlock struct {
-	Type        string                 `json:"type"`
 	ID          string                 `json:"id"`
 	Name        string                 `json:"name"`
 	Input       json.RawMessage        `json:"input"` // non-empty for programmatic deferred tool calls
@@ -2040,12 +2039,9 @@ type anthropicStreamContentBlock struct {
 	Caller      map[string]interface{} `json:"caller"`
 	// mcp_tool_use fields
 	ServerName string `json:"server_name"`
-	// mcp_tool_result / web_search_tool_result / web_fetch_tool_result fields
-	ToolUseID string          `json:"tool_use_id"`
-	IsError   *bool           `json:"is_error"`
-	Content   json.RawMessage `json:"content"`
 	// compaction fields (nil when absent or null: TS != null)
-	Signature *string `json:"signature"`
+	Content   json.RawMessage `json:"content"`
+	Signature *string         `json:"signature"`
 	// redacted_thinking field
 	Data string `json:"data"`
 	// fallback fields
@@ -2053,16 +2049,27 @@ type anthropicStreamContentBlock struct {
 	To   map[string]interface{} `json:"to"`
 }
 
+type anthropicServerToolResultBlock struct {
+	ToolUseID string          `json:"tool_use_id"`
+	Content   json.RawMessage `json:"content"`
+}
+
 // serverToolResultChunks emits completed server tool results from either a
-// content_block_start or a resumed message_start.
-func (s *anthropicStream) serverToolResultChunks(index int, block anthropicStreamContentBlock) []*provider.StreamChunk {
-	switch block.Type {
+// content_block_start or a resumed message_start. The frame schema has already
+// validated the block. Decode only fields declared by its variant, as Zod
+// strips extra fields before handing the result to the stream handler.
+func (s *anthropicStream) serverToolResultChunks(index int, blockType string, raw json.RawMessage) ([]*provider.StreamChunk, error) {
+	switch blockType {
 	case "mcp_tool_result":
-		// MCP tool results arrive in content_block_start. Emit as ChunkTypeToolResult
-		// so the SDK's pendingDeferredToolCalls map is cleared. Resolve
-		// toolName/providerMetadata from the paired mcp_tool_use call (TS:
-		// `mcpToolCalls[part.tool_use_id].toolName` / `.providerMetadata`) and
-		// mark the result dynamic like TS.
+		var block struct {
+			anthropicServerToolResultBlock
+			IsError *bool `json:"is_error"`
+		}
+		if err := jsonexact.UnmarshalPlain(raw, &block); err != nil {
+			return nil, err
+		}
+		// Emit a dynamic ToolResult so the SDK clears the pending deferred call.
+		// Resolve the tool name and provider metadata from the paired mcp_tool_use.
 		call := s.mcpToolCalls[block.ToolUseID]
 		tr := &types.ToolResult{
 			ToolCallID:       block.ToolUseID,
@@ -2071,8 +2078,8 @@ func (s *anthropicStream) serverToolResultChunks(index int, block anthropicStrea
 			ProviderMetadata: call.providerMetadata,
 		}
 		var mcpResultContent interface{}
-		if len(block.Content) > 0 {
-			jsonexact.Unmarshal(block.Content, &mcpResultContent) //nolint:errcheck
+		if err := jsonexact.UnmarshalPlain(block.Content, &mcpResultContent); err != nil {
+			return nil, err
 		}
 		// TS: isError: part.is_error, result: part.content (both kept).
 		tr.IsError = block.IsError
@@ -2087,22 +2094,26 @@ func (s *anthropicStream) serverToolResultChunks(index int, block anthropicStrea
 		return []*provider.StreamChunk{{
 			Type:       provider.ChunkTypeToolResult,
 			ToolResult: tr,
-		}}
+		}}, nil
 
 	case "code_execution_tool_result", "bash_code_execution_tool_result",
 		"text_editor_code_execution_tool_result", "tool_search_tool_result", "advisor_tool_result":
+		var block anthropicServerToolResultBlock
+		if err := jsonexact.UnmarshalPlain(raw, &block); err != nil {
+			return nil, err
+		}
 		// Provider-executed results arrive fully formed in
 		// content_block_start (TS emits a tool-result for each).
 		s.contentBlocks[index] = &streamContentBlock{blockType: "deferred-tool-result"}
-		dr, ok := convertDeferredToolResult(block.Type, block.Content, s.toolNameMap, s.serverToolProviderNames[block.ToolUseID])
+		dr, ok := convertDeferredToolResult(blockType, block.Content, s.toolNameMap, s.serverToolProviderNames[block.ToolUseID])
 		if !ok {
-			return nil
+			return nil, nil
 		}
 		tr := &types.ToolResult{
 			ToolCallID:       block.ToolUseID,
 			ToolName:         dr.ToolName,
 			Result:           dr.Result,
-			ProviderExecuted: block.Type == "advisor_tool_result",
+			ProviderExecuted: blockType == "advisor_tool_result",
 		}
 		if dr.IsError {
 			tr.Error = fmt.Errorf("%s", dr.ErrorCode)
@@ -2111,78 +2122,52 @@ func (s *anthropicStream) serverToolResultChunks(index int, block anthropicStrea
 		return []*provider.StreamChunk{{
 			Type:       provider.ChunkTypeToolResult,
 			ToolResult: tr,
-		}}
+		}}, nil
 
-	case "web_fetch_tool_result":
-		// Live-streamed deferred tool result (TS anthropic-language-model.ts
-		// content_block_start "web_fetch_tool_result" case, ~line 2226).
-		// Resolve toolName from the paired server_tool_use block tracked in
-		// s.serverToolCallNames, remap snake_case wire fields to camelCase,
-		// and grow citationDocuments so a later page_location/char_location
-		// citation can resolve against this fetched document.
-		// TS toCustomToolName('web_fetch' / 'web_search'), whatever
-		// server tool the tool_use_id belongs to.
-		toolName := mapAnthropicToolName(providerToolResultName(block.Type), s.toolNameMap)
+	case "web_fetch_tool_result", "web_search_tool_result":
+		var block struct {
+			anthropicServerToolResultBlock
+			Caller map[string]interface{} `json:"caller"`
+		}
+		if err := jsonexact.UnmarshalPlain(raw, &block); err != nil {
+			return nil, err
+		}
+		// TS toCustomToolName('web_fetch' / 'web_search'), regardless of
+		// which server tool the tool_use_id belongs to.
 		tr := &types.ToolResult{
 			ToolCallID:       block.ToolUseID,
-			ToolName:         toolName,
+			ToolName:         mapAnthropicToolName(providerToolResultName(blockType), s.toolNameMap),
 			ProviderExecuted: true,
 			ProviderMetadata: anthropicCallerMetadata(block.Caller),
 		}
-		if errResult, ok := parseAnthropicWebToolResultError(block.Content, "web_fetch_tool_result_error", isTrue(block.IsError)); ok {
+		var sources []types.SourceContent
+		if errResult, ok := parseAnthropicWebToolResultError(block.Content, blockType+"_error", false); ok {
 			tr.Result = errResult
 			tr.Error = cycleguard.Errorf("%v", errResult["errorCode"])
 			tr.IsError = trueFlag()
-		} else if len(block.Content) > 0 {
+		} else if blockType == "web_fetch_tool_result" {
 			tr.Result = convertWebFetchToolResult(block.Content)
+			// A later page or character citation can refer to this document.
 			if doc, ok := extractWebFetchCitationDocument(block.Content); ok {
 				s.citationDocuments = append(s.citationDocuments, doc)
 			}
-		}
-		s.contentBlocks[index] = &streamContentBlock{blockType: "web-fetch-tool-result"}
-		return []*provider.StreamChunk{{
-			Type:       provider.ChunkTypeToolResult,
-			ToolResult: tr,
-		}}
-
-	case "web_search_tool_result":
-		// Live-streamed deferred tool result (TS anthropic-language-model.ts
-		// content_block_start "web_search_tool_result" case, ~line 2272).
-		// Emits the tool-result chunk followed by a source chunk for each
-		// search result (TS enqueues 'source' parts after the 'tool-result').
-		// TS toCustomToolName('web_fetch' / 'web_search'), whatever
-		// server tool the tool_use_id belongs to.
-		toolName := mapAnthropicToolName(providerToolResultName(block.Type), s.toolNameMap)
-		tr := &types.ToolResult{
-			ToolCallID:       block.ToolUseID,
-			ToolName:         toolName,
-			ProviderExecuted: true,
-			ProviderMetadata: anthropicCallerMetadata(block.Caller),
-		}
-		var webSearchSources []types.SourceContent
-		if errResult, ok := parseAnthropicWebToolResultError(block.Content, "web_search_tool_result_error", isTrue(block.IsError)); ok {
-			tr.Result = errResult
-			tr.Error = cycleguard.Errorf("%v", errResult["errorCode"])
-			tr.IsError = trueFlag()
-		} else if len(block.Content) > 0 {
-			mapped, sources := convertWebSearchToolResult(block.Content, s.newID)
-			tr.Result = mapped
-			webSearchSources = sources
+		} else {
+			tr.Result, sources = convertWebSearchToolResult(block.Content, s.newID)
 			if len(sources) > 0 {
 				s.hasWebSearchResults = true
 			}
 		}
-		s.contentBlocks[index] = &streamContentBlock{blockType: "web-search-tool-result"}
+		s.contentBlocks[index] = &streamContentBlock{blockType: "deferred-tool-result"}
 		chunks := []*provider.StreamChunk{{Type: provider.ChunkTypeToolResult, ToolResult: tr}}
-		for _, src := range webSearchSources {
+		for _, src := range sources {
 			chunks = append(chunks, &provider.StreamChunk{
 				Type:          provider.ChunkTypeSource,
 				SourceContent: &src,
 			})
 		}
-		return chunks
+		return chunks, nil
 	}
-	return nil
+	return nil, nil
 }
 
 func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
@@ -2299,35 +2284,47 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 			// Parse the opening of a content block. Store tool_use, server_tool_use,
 			// and thinking blocks in s.contentBlocks for later accumulation/emission.
 			var start struct {
-				Index        int                         `json:"index"`
-				ContentBlock anthropicStreamContentBlock `json:"content_block"`
+				Index        int             `json:"index"`
+				ContentBlock json.RawMessage `json:"content_block"`
 			}
 			if err := jsonexact.Unmarshal([]byte(event.Data), &start); err != nil {
 				// Malformed start event: skip gracefully
 				continue
 			}
-			if start.ContentBlock.Type != "fallback" {
-				s.lastBlockType = start.ContentBlock.Type
+			blockType := anthropicChunkType(string(start.ContentBlock))
+			isResult := isServerToolResultBlock(blockType)
+			var part anthropicStreamContentBlock
+			if !isResult {
+				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+					err := fmt.Errorf("failed to parse content block start: %w", err)
+					return &provider.StreamChunk{Type: provider.ChunkTypeError, Text: err.Error(), Err: err}, nil
+				}
+			}
+			if blockType != "fallback" {
+				s.lastBlockType = blockType
 				// Text before a tool call or result is preamble, not the
 				// answer (TS e10aebbad6).
-				if !textOrThinkingBlockTypes[start.ContentBlock.Type] {
+				if !textOrThinkingBlockTypes[blockType] {
 					s.heldBackText = nil
 				}
 			}
-			if isServerToolResultBlock(start.ContentBlock.Type) {
-				chunks := s.serverToolResultChunks(start.Index, start.ContentBlock)
+			if isResult {
+				chunks, err := s.serverToolResultChunks(start.Index, blockType, start.ContentBlock)
+				if err != nil {
+					return nil, fmt.Errorf("failed to parse server tool result: %w", err)
+				}
 				if len(chunks) != 0 {
 					s.pending = append(s.pending, chunks[1:]...)
 					return chunks[0], nil
 				}
 				continue
 			}
-			switch start.ContentBlock.Type {
+			switch blockType {
 			case "tool_use":
 				// When jsonTool mode is active and the block is the synthetic json
 				// tool, treat it as a text block: input_json_delta events will be
 				// emitted as ChunkTypeText rather than accumulated for a tool call.
-				if s.usesJsonResponseTool && start.ContentBlock.Name == "json" {
+				if s.usesJsonResponseTool && part.Name == "json" {
 					s.isJsonResponseFromTool = true
 					s.contentBlocks[start.Index] = &streamContentBlock{
 						blockType: "json-response-tool",
@@ -2343,25 +2340,25 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				// Serialize it as the initial buffer content so content_block_stop
 				// emits the correct arguments even with no following deltas.
 				var initialInput string
-				if startInput := jsonorder.Input(start.ContentBlock.Input, nil); startInput.Len() > 0 {
+				if startInput := jsonorder.Input(part.Input, nil); startInput.Len() > 0 {
 					initialInput = startInput.String()
 				}
 				block := &streamContentBlock{
 					blockType:    "tool-call",
-					toolCallID:   start.ContentBlock.ID,
-					toolName:     mapAnthropicToolName(start.ContentBlock.Name, s.clientToolNameMap),
+					toolCallID:   part.ID,
+					toolName:     mapAnthropicToolName(part.Name, s.clientToolNameMap),
 					firstDelta:   initialInput == "", // expect deltas only when no initial input
 					isCustomTool: true,               // user-defined function tool
-					caller:       anthropicCallerInfo(start.ContentBlock.Caller),
+					caller:       anthropicCallerInfo(part.Caller),
 				}
-				if start.ContentBlock.ToolsetName != "" {
-					if err := validateToolsetMember(start.ContentBlock.ToolsetName, start.ContentBlock.Name, s.preparedTools); err != nil {
+				if part.ToolsetName != "" {
+					if err := validateToolsetMember(part.ToolsetName, part.Name, s.preparedTools); err != nil {
 						s.failed = err
 						return nil, err
 					}
-					block.toolName = mapAnthropicToolName(start.ContentBlock.ToolsetName, s.toolNameMap)
-					block.toolsetName = start.ContentBlock.ToolsetName
-					block.memberName = start.ContentBlock.Name
+					block.toolName = mapAnthropicToolName(part.ToolsetName, s.toolNameMap)
+					block.toolsetName = part.ToolsetName
+					block.memberName = part.Name
 					block.firstDelta = true
 				}
 				if initialInput != "" {
@@ -2396,7 +2393,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					blockType: "reasoning",
 				}
 				meta, _ := jsonstr.StdMarshal(map[string]interface{}{
-					"anthropic": map[string]interface{}{"redactedData": start.ContentBlock.Data},
+					"anthropic": map[string]interface{}{"redactedData": part.Data},
 				})
 				return &provider.StreamChunk{
 					Type:             provider.ChunkTypeReasoningStart,
@@ -2410,7 +2407,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				// bash/text_editor variants are normalized to "code_execution" for
 				// the emitted tool name, but the original name is stored so the
 				// first-delta type prefix can be injected (see input_json_delta).
-				name := start.ContentBlock.Name
+				name := part.Name
 				providerToolName := name
 				inputType := ""
 				switch name {
@@ -2428,21 +2425,21 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				toolName := mapAnthropicToolName(providerToolName, s.toolNameMap)
 				// Track tool call ID → tool name so the corresponding *_tool_result
 				// block (deferred result) can resolve the tool name.
-				s.serverToolCallNames[start.ContentBlock.ID] = toolName
+				s.serverToolCallNames[part.ID] = toolName
 				// TS serverToolCalls records only the tool-search calls.
 				if name == "tool_search_tool_regex" || name == "tool_search_tool_bm25" {
-					s.serverToolProviderNames[start.ContentBlock.ID] = name
+					s.serverToolProviderNames[part.ID] = name
 				}
 				block := &streamContentBlock{
 					blockType:             "tool-call",
-					toolCallID:            start.ContentBlock.ID,
+					toolCallID:            part.ID,
 					toolName:              toolName,
 					providerToolName:      providerToolName,
 					providerToolInputType: inputType,
 					providerExecuted:      true,
 					dynamic:               s.markCodeExecutionDynamic && providerToolName == "code_execution",
 					firstDelta:            true,
-					caller:                anthropicCallerInfo(start.ContentBlock.Caller),
+					caller:                anthropicCallerInfo(part.Caller),
 				}
 				switch name {
 				case "advisor":
@@ -2451,7 +2448,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				default:
 					// Dynamic web tools provide their input here; other tools
 					// stream it via deltas, so only non-empty input is used.
-					if startInput := jsonorder.Input(start.ContentBlock.Input, nil); startInput.Len() > 0 {
+					if startInput := jsonorder.Input(part.Input, nil); startInput.Len() > 0 {
 						block.inputBuf.WriteString(startInput.String())
 						block.firstDelta = false
 					}
@@ -2475,22 +2472,22 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				// MCP tool calls have their full input pre-populated in content_block_start.
 				// Emit immediately as a tool call chunk (no input_json_delta accumulation needed).
 				input := map[string]interface{}{}
-				if len(start.ContentBlock.Input) > 0 {
-					_ = jsonexact.Unmarshal(start.ContentBlock.Input, &input)
+				if len(part.Input) > 0 {
+					_ = jsonexact.Unmarshal(part.Input, &input)
 					if input == nil {
 						input = map[string]interface{}{}
 					}
 				}
 				// TS JSON.stringify(part.input): an input that is not an object
 				// (z.unknown(), null included) keeps its own text.
-				mcpInput := inputText(start.ContentBlock.Input, nil)
+				mcpInput := inputText(part.Input, nil)
 				// Track tool call ID → tool name for mcp_tool_result lookup, and the
 				// full toolName/providerMetadata pair so the paired mcp_tool_result
 				// can resolve the same values (TS mcpToolCalls[part.id]).
-				s.serverToolCallNames[start.ContentBlock.ID] = start.ContentBlock.Name
-				mcpMeta := anthropicMCPToolUseMetadata(start.ContentBlock.ServerName)
-				s.mcpToolCalls[start.ContentBlock.ID] = mcpToolCallInfo{
-					toolName:         start.ContentBlock.Name,
+				s.serverToolCallNames[part.ID] = part.Name
+				mcpMeta := anthropicMCPToolUseMetadata(part.ServerName)
+				s.mcpToolCalls[part.ID] = mcpToolCallInfo{
+					toolName:         part.Name,
 					providerMetadata: mcpMeta,
 				}
 				// Track as a non-buffering block so content_block_stop is a clean no-op.
@@ -2500,8 +2497,8 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				return &provider.StreamChunk{
 					Type: provider.ChunkTypeToolCall,
 					ToolCall: &types.ToolCall{
-						ID:               start.ContentBlock.ID,
-						ToolName:         start.ContentBlock.Name,
+						ID:               part.ID,
+						ToolName:         part.Name,
 						Arguments:        input,
 						RawArguments:     mcpInput,
 						ProviderExecuted: true,
@@ -2537,8 +2534,8 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				// (TS content_block_start "compaction" case).
 				s.contentBlocks[start.Index] = &streamContentBlock{blockType: "compaction"}
 				meta := map[string]interface{}{"type": "compaction"}
-				if start.ContentBlock.Signature != nil {
-					meta["signature"] = *start.ContentBlock.Signature
+				if part.Signature != nil {
+					meta["signature"] = *part.Signature
 				}
 				metaJSON, _ := jsonstr.StdMarshal(map[string]interface{}{"anthropic": meta})
 				textStart := &provider.StreamChunk{
@@ -2549,9 +2546,9 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				// On-demand compaction blocks may arrive fully formed in
 				// content_block_start — without any following compaction_delta
 				// events — when both signature and content are present.
-				if start.ContentBlock.Signature != nil {
+				if part.Signature != nil {
 					var text string
-					if err := json.Unmarshal(start.ContentBlock.Content, &text); err == nil && text != "" {
+					if err := json.Unmarshal(part.Content, &text); err == nil && text != "" {
 						s.pending = append(s.pending, &provider.StreamChunk{
 							Type: provider.ChunkTypeText,
 							ID:   strconv.Itoa(start.Index),
@@ -2575,7 +2572,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					Type: provider.ChunkTypeCustom,
 					CustomContent: &types.CustomContent{
 						Kind:             "anthropic.fallback",
-						ProviderMetadata: anthropicFallbackMetadata(start.ContentBlock.From, start.ContentBlock.To),
+						ProviderMetadata: anthropicFallbackMetadata(part.From, part.To),
 					},
 				}, nil
 
@@ -2583,7 +2580,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				// Any unknown types: record so content_block_stop is always a
 				// clean no-op.
 				s.contentBlocks[start.Index] = &streamContentBlock{
-					blockType: start.ContentBlock.Type,
+					blockType: blockType,
 				}
 			}
 			continue
@@ -2717,11 +2714,13 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				}
 
 				for index, raw := range msg.Message.Content {
-					if isServerToolResultBlock(anthropicChunkType(string(raw))) {
-						var block anthropicStreamContentBlock
-						if jsonexact.Unmarshal(raw, &block) == nil {
-							s.pending = append(s.pending, s.serverToolResultChunks(index, block)...)
+					blockType := anthropicChunkType(string(raw))
+					if isServerToolResultBlock(blockType) {
+						chunks, err := s.serverToolResultChunks(index, blockType, raw)
+						if err != nil {
+							return nil, fmt.Errorf("failed to parse server tool result: %w", err)
 						}
+						s.pending = append(s.pending, chunks...)
 						continue
 					}
 					var part anthropicContent
