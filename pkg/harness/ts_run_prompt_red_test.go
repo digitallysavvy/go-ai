@@ -189,3 +189,27 @@ func TestTSRunPromptHostToolCyclicDisplayInputKeepsCycleIdentity(t *testing.T) {
 		t.Fatalf("displayed.self is not displayed itself (displayed nil: %v)", displayed == nil)
 	}
 }
+
+// Failing TS assertion (finding, medium): for a tool executed after an approved
+// continuation Go calls the telemetry ExecuteTool wrapper but never calls the
+// integration's OnToolExecutionStart / OnToolExecutionEnd; TS records
+// [tool-start wrapper-start wrapper-end tool-end].
+// Assertion of: runPrompt host tool generator results > emits one final result after approved pending custom tool execution
+func TestTSRunPromptApprovedContinuationFiresToolTelemetryEvents(t *testing.T) {
+	log := &tsRPEventLog{}
+	integ := &tsRPToolTelemetry{log: log}
+	weather := tsRPWeatherTool(func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+		return map[string]interface{}{"city": in["city"], "temperature": float64(72)}, nil
+	})
+	mock := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart { return nil }})
+	tools := map[string]types.Tool{"weather": weather}
+	drainRunPrompt(t, runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox(), Tools: tools, ActiveTools: tools,
+		PendingToolApprovals:      []PendingToolApproval{{ApprovalID: "approval-1", ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`, Kind: PendingToolApprovalCustom, ProviderExecuted: tsRPBool(false)}},
+		ToolApprovalContinuations: []types.ToolApprovalResponseContent{{ApprovalID: "approval-1", ToolCallID: "c1", Approved: true}},
+		Telemetry:                 tsRPTelemetry(integ),
+	}))
+	if got := log.snapshot(); !reflect.DeepEqual(got, []string{"tool-start", "wrapper-start", "wrapper-end", "tool-end"}) {
+		t.Fatalf("telemetry events = %v, want [tool-start wrapper-start wrapper-end tool-end]", got)
+	}
+}

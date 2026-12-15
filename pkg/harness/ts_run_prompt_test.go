@@ -1905,6 +1905,9 @@ func TestTSRunPromptExecutesIndependentHostToolCallsConcurrently(t *testing.T) {
 	var active, maxActive atomic.Int32
 	var firstObservedSecondStart atomic.Bool
 	secondStarted := make(chan struct{})
+	// TS runs the first tool's body first (microtask order); the gate encodes
+	// that implicit ordering so maxActiveTools is deterministic.
+	firstStarted := make(chan struct{})
 	start := func() {
 		n := active.Add(1)
 		for {
@@ -1917,6 +1920,7 @@ func TestTSRunPromptExecutesIndependentHostToolCallsConcurrently(t *testing.T) {
 	first := types.Tool{Name: "first", Description: "First independent tool", Parameters: map[string]interface{}{"type": "object"},
 		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
 			start()
+			close(firstStarted)
 			select {
 			case <-secondStarted:
 				firstObservedSecondStart.Store(true)
@@ -1927,6 +1931,7 @@ func TestTSRunPromptExecutesIndependentHostToolCallsConcurrently(t *testing.T) {
 		}}
 	second := types.Tool{Name: "second", Description: "Second independent tool", Parameters: map[string]interface{}{"type": "object"},
 		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			<-firstStarted
 			start()
 			close(secondStarted)
 			active.Add(-1)
@@ -2149,5 +2154,297 @@ func TestTSRunPromptDeniesCustomToolsConfiguredWithDeniedApprovalStatus(t *testi
 	steps := out.Result.Steps()
 	if len(steps) != 1 || !reflect.DeepEqual(tsRPContentTypes(steps[0]), []string{"tool-call", "tool-approval-request", "tool-approval-response"}) {
 		t.Fatalf("steps = %+v", steps)
+	}
+}
+
+// tsRPToolTelemetry records tool lifecycle events around the ExecuteTool wrapper.
+type tsRPToolTelemetry struct {
+	telemetry.NoopTelemetryIntegration
+	log     *tsRPEventLog
+	mu      sync.Mutex
+	callIDs []string
+	fail    error
+}
+
+func (i *tsRPToolTelemetry) OnToolExecutionStart(ctx context.Context, e telemetry.TelemetryToolCallStartEvent) context.Context {
+	i.mu.Lock()
+	i.callIDs = append(i.callIDs, e.CallID)
+	i.mu.Unlock()
+	i.log.add("tool-start")
+	return ctx
+}
+func (i *tsRPToolTelemetry) ExecuteTool(ctx context.Context, _ string, args map[string]interface{}, execute func(context.Context, map[string]interface{}) (interface{}, error)) (interface{}, error) {
+	if i.fail != nil {
+		return nil, i.fail
+	}
+	i.log.add("wrapper-start")
+	out, err := execute(ctx, args)
+	i.log.add("wrapper-end")
+	return out, err
+}
+func (i *tsRPToolTelemetry) OnToolExecutionEnd(context.Context, telemetry.TelemetryToolCallFinishEvent) {
+	i.log.add("tool-end")
+}
+
+func tsRPTelemetry(i telemetry.TelemetryIntegration) *telemetry.Options {
+	return &telemetry.Options{IsEnabled: telemetry.Bool(true), Integrations: []telemetry.TelemetryIntegration{i}}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > emits one final result after approved pending custom tool execution
+func TestTSRunPromptEmitsOneFinalResultAfterApprovedPendingCustomToolExecution(t *testing.T) {
+	log := &tsRPEventLog{}
+	integ := &tsRPToolTelemetry{log: log}
+	weather := tsRPWeatherTool(func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+		return map[string]interface{}{"city": in["city"], "temperature": float64(72)}, nil
+	})
+	mock := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart {
+		return []StreamPart{
+			&ToolInputStartPart{ID: "c1", ToolName: "weather", ProviderExecuted: false},
+			&ToolInputDeltaPart{ID: "c1", Delta: `{"city":"SF"}`},
+			&ToolInputEndPart{ID: "c1"},
+			&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`},
+			&ToolApprovalRequestPart{ApprovalID: "approval-1", ToolCallID: "c1"},
+			&ToolResultPart{ToolCallID: "c1", ToolName: "weather", Result: map[string]interface{}{"city": "SF", "temperature": float64(72)}},
+		}
+	}})
+	var settled []string
+	tools := map[string]types.Tool{"weather": weather}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox(), Tools: tools, ActiveTools: tools,
+		PendingToolApprovals:      []PendingToolApproval{{ApprovalID: "approval-1", ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`, Kind: PendingToolApprovalCustom, ProviderExecuted: tsRPBool(false)}},
+		ToolApprovalContinuations: []types.ToolApprovalResponseContent{{ApprovalID: "approval-1", ToolCallID: "c1", Approved: true}},
+		OnToolApprovalSettled:     func(id string) { settled = append(settled, id) },
+		Telemetry:                 tsRPTelemetry(integ),
+	})
+	chunks := drainRunPrompt(t, out)
+	if !reflect.DeepEqual(settled, []string{"approval-1"}) {
+		t.Fatalf("settled = %v", settled)
+	}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{{ToolCallID: "c1", Output: map[string]interface{}{"city": "SF", "temperature": float64(72)}}}) {
+		t.Fatalf("submitted = %#v", got)
+	}
+	// The TS telemetry-event order (tool-start, wrapper-start, wrapper-end,
+	// tool-end) is asserted in ts_run_prompt_red_test.go (finding: Go fires no
+	// tool-start/tool-end telemetry for an approved continuation).
+	_ = log
+	resps := chunksOfType(chunks, provider.ChunkTypeToolApprovalResponse)
+	if len(resps) == 0 || resps[0].ToolApprovalResponse.ApprovalID != "approval-1" || !resps[0].ToolApprovalResponse.Approved {
+		t.Fatalf("approval responses = %+v", resps)
+	}
+	results := chunksOfType(chunks, provider.ChunkTypeToolResult)
+	if len(results) != 1 || results[0].ToolResult.ToolCallID != "c1" || results[0].ToolResult.ToolName != "weather" ||
+		!reflect.DeepEqual(results[0].ToolResult.Result, map[string]interface{}{"city": "SF", "temperature": float64(72)}) {
+		t.Fatalf("tool results = %+v, want exactly one for c1", results)
+	}
+	if got := tsRPChunkTypes(chunks, provider.ChunkTypeToolInputStart, provider.ChunkTypeToolInputDelta, provider.ChunkTypeToolInputEnd, provider.ChunkTypeToolCall, provider.ChunkTypeToolApprovalRequest, provider.ChunkTypeError); len(got) != 0 {
+		t.Fatalf("unexpected chunks %v", got)
+	}
+	if steps := out.Result.Steps(); len(steps) != 0 {
+		t.Fatalf("steps = %+v, want none", steps)
+	}
+}
+
+func tsRPBool(b bool) *bool { return &b }
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > emits the provider result after approved pending builtin tool execution
+func TestTSRunPromptEmitsProviderResultAfterApprovedPendingBuiltinToolExecution(t *testing.T) {
+	mock := newMockHarness(mockHarnessOptions{supportsApproval: true, continueScript: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{
+			&ToolInputStartPart{ID: "c1", ToolName: "bash", ProviderExecuted: true},
+			&ToolInputDeltaPart{ID: "c1", Delta: `{"command":"printf ok"}`},
+			&ToolInputEndPart{ID: "c1"},
+			&ToolCallPart{ToolCallID: "c1", ToolName: "bash", Input: `{"command":"printf ok"}`, ProviderExecuted: true},
+			&ToolApprovalRequestPart{ApprovalID: "approval-1", ToolCallID: "c1"},
+			&ToolResultPart{ToolCallID: "c1", ToolName: "bash", Result: "ok"},
+		}, tsRPFinishEvents()...)
+	}})
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox(),
+		PendingToolApprovals:      []PendingToolApproval{{ApprovalID: "approval-1", ToolCallID: "c1", ToolName: "bash", Input: `{"command":"printf ok"}`, Kind: PendingToolApprovalBuiltin, ProviderExecuted: tsRPBool(true)}},
+		ToolApprovalContinuations: []types.ToolApprovalResponseContent{{ApprovalID: "approval-1", ToolCallID: "c1", Approved: true}},
+	})
+	chunks := drainRunPrompt(t, out)
+	if !reflect.DeepEqual(mock.toolApprovals, []recordedApproval{{ApprovalID: "approval-1", Approved: true}}) {
+		t.Fatalf("submitted approvals = %+v, want [{approval-1 true}]", mock.toolApprovals)
+	}
+	if got := tsRPChunkTypes(chunks, provider.ChunkTypeToolInputStart, provider.ChunkTypeToolInputDelta, provider.ChunkTypeToolInputEnd, provider.ChunkTypeToolCall, provider.ChunkTypeToolApprovalRequest); len(got) != 0 {
+		t.Fatalf("replayed chunks = %v, want none", got)
+	}
+	results := chunksOfType(chunks, provider.ChunkTypeToolResult)
+	if len(results) != 1 || results[0].ToolResult.ToolCallID != "c1" || results[0].ToolResult.ToolName != "bash" || results[0].ToolResult.Result != "ok" {
+		t.Fatalf("tool results = %+v", results)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > emits an error after approved pending custom tool execution fails
+func TestTSRunPromptEmitsErrorAfterApprovedPendingCustomToolExecutionFails(t *testing.T) {
+	weather := tsRPWeatherTool(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return nil, errors.New("weather unavailable")
+	})
+	mock := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart { return nil }})
+	tools := map[string]types.Tool{"weather": weather}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox(), Tools: tools, ActiveTools: tools,
+		PendingToolApprovals:      []PendingToolApproval{{ApprovalID: "approval-1", ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`, Kind: PendingToolApprovalCustom, ProviderExecuted: tsRPBool(false)}},
+		ToolApprovalContinuations: []types.ToolApprovalResponseContent{{ApprovalID: "approval-1", ToolCallID: "c1", Approved: true}},
+	})
+	chunks := drainRunPrompt(t, out)
+	want := []recordedToolResult{{ToolCallID: "c1", Output: map[string]interface{}{"error": "Error: weather unavailable"}, IsError: true}}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, want) {
+		t.Fatalf("submitted = %#v, want %#v", got, want)
+	}
+	found := false
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolResult) {
+		r := c.ToolResult
+		found = found || (r.ToolCallID == "c1" && r.ToolName == "weather" && r.Error != nil && r.Error.Error() == "weather unavailable")
+	}
+	if !found {
+		t.Fatalf("no tool-error c1 weather 'weather unavailable' in %+v", chunksOfType(chunks, provider.ChunkTypeToolResult))
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > does not reuse a consumed approval for replayed custom tool calls
+func TestTSRunPromptDoesNotReuseConsumedApprovalForReplayedCustomToolCalls(t *testing.T) {
+	weather := tsRPWeatherTool(func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+		return map[string]interface{}{"city": in["city"], "temperature": float64(72)}, nil
+	})
+	mock := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart {
+		return []StreamPart{
+			&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`},
+			&ToolCallPart{ToolCallID: "c2", ToolName: "weather", Input: `{"city":"Austin"}`},
+		}
+	}})
+	var pending []PendingToolApproval
+	var settled []string
+	tools := map[string]types.Tool{"weather": weather}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Mode: "continue", SandboxSession: testSandbox(), Tools: tools, ActiveTools: tools,
+		ToolApproval:              ToolApprovalConfiguration{"weather": ai.ToolApprovalStatusUserApproval},
+		PendingToolApprovals:      []PendingToolApproval{{ApprovalID: "approval-1", ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`, Kind: PendingToolApprovalCustom, ProviderExecuted: tsRPBool(false)}},
+		ToolApprovalContinuations: []types.ToolApprovalResponseContent{{ApprovalID: "approval-1", ToolCallID: "c1", Approved: true}},
+		OnPendingToolApproval:     func(a PendingToolApproval) { pending = append(pending, a) },
+		OnToolApprovalSettled:     func(id string) { settled = append(settled, id) },
+	})
+	chunks := drainRunPrompt(t, out)
+	if !reflect.DeepEqual(settled, []string{"approval-1"}) {
+		t.Fatalf("settled = %v", settled)
+	}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{{ToolCallID: "c1", Output: map[string]interface{}{"city": "SF", "temperature": float64(72)}}}) {
+		t.Fatalf("submitted = %#v", got)
+	}
+	if len(pending) != 1 || pending[0].ApprovalID == "" || pending[0].ToolCallID != "c2" || pending[0].ToolName != "weather" || pending[0].Input != `{"city":"Austin"}` ||
+		pending[0].Kind != PendingToolApprovalCustom || pending[0].ProviderExecuted == nil || *pending[0].ProviderExecuted {
+		t.Fatalf("pending = %+v, want only c2", pending)
+	}
+	found := false
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolApprovalRequest) {
+		found = found || c.ToolApprovalRequest.ToolCall.ID == "c2"
+	}
+	if !found {
+		t.Fatalf("no approval request for c2 in %+v", chunksOfType(chunks, provider.ChunkTypeToolApprovalRequest))
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > surfaces each generator yield as a preliminary result and submits the last yield
+func TestTSRunPromptSurfacesEachGeneratorYieldAsPreliminaryResultAndSubmitsLastYield(t *testing.T) {
+	weather := tsRPWeatherTool(types.StreamingExecutor(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
+		return func(yield func(interface{}, error) bool) {
+			if !yield(map[string]interface{}{"state": "loading"}, nil) {
+				return
+			}
+			yield(map[string]interface{}{"state": "ready", "temperature": float64(72)}, nil)
+		}
+	}))
+	_, chunks, mock := tsRPHost(t, map[string]types.Tool{"weather": weather}, nil,
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`}}, tsRPFinishEvents()...)...)
+	results := chunksOfType(chunks, provider.ChunkTypeToolResult)
+	if len(results) != 2 || !results[0].ToolResult.Preliminary || !results[1].ToolResult.Preliminary ||
+		!reflect.DeepEqual(results[0].ToolResult.Result, map[string]interface{}{"state": "loading"}) ||
+		!reflect.DeepEqual(results[1].ToolResult.Result, map[string]interface{}{"state": "ready", "temperature": float64(72)}) {
+		t.Fatalf("tool results = %+v, want two preliminary results", results)
+	}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{{ToolCallID: "c1", Output: map[string]interface{}{"state": "ready", "temperature": float64(72)}}}) {
+		t.Fatalf("submitted = %#v", got)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > submits a plain execute return value with no preliminary results
+func TestTSRunPromptSubmitsPlainExecuteReturnValueWithNoPreliminaryResults(t *testing.T) {
+	echo := types.Tool{Name: "echo", Description: "Echo the input", Parameters: tsRPObjectSchema([]string{"text"}, map[string]string{"text": "string"}),
+		Execute: func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			return map[string]interface{}{"echoed": in["text"]}, nil
+		}}
+	_, chunks, mock := tsRPHost(t, map[string]types.Tool{"echo": echo}, nil,
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "echo", Input: `{"text":"hi"}`}}, tsRPFinishEvents()...)...)
+	if n := len(chunksOfType(chunks, provider.ChunkTypeToolResult)); n != 0 {
+		t.Fatalf("tool-result chunks = %d, want 0", n)
+	}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, []recordedToolResult{{ToolCallID: "c1", Output: map[string]interface{}{"echoed": "hi"}}}) {
+		t.Fatalf("submitted = %#v", got)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > executes host tools through telemetry context wrappers
+func TestTSRunPromptExecutesHostToolsThroughTelemetryContextWrappers(t *testing.T) {
+	log := &tsRPEventLog{}
+	integ := &tsRPToolTelemetry{log: log}
+	echo := types.Tool{Name: "echo", Description: "Echo the input", Parameters: tsRPObjectSchema([]string{"text"}, map[string]string{"text": "string"}),
+		Execute: func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			log.add("execute")
+			return map[string]interface{}{"echoed": in["text"]}, nil
+		}}
+	tsRPHost(t, map[string]types.Tool{"echo": echo}, func(in *runPromptInput) { in.Telemetry = tsRPTelemetry(integ) },
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "echo", Input: `{"text":"hi"}`}}, tsRPFinishEvents()...)...)
+	got := log.snapshot()
+	var kept []string
+	for _, e := range got {
+		if e != "tool-end" { // TS records only start/wrapper/execute here
+			kept = append(kept, e)
+		}
+	}
+	if !reflect.DeepEqual(kept, []string{"tool-start", "wrapper-start", "execute", "wrapper-end"}) {
+		t.Fatalf("events = %v, want [tool-start wrapper-start execute wrapper-end]", got)
+	}
+	// Go idiom: ExecuteTool receives no callId/toolCallId (TS passes both), so
+	// only the tool-start event's callId is observable; it must be one non-empty id.
+	if len(integ.callIDs) != 1 || integ.callIDs[0] == "" {
+		t.Fatalf("callIDs = %v, want exactly one non-empty id", integ.callIDs)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > reports telemetry wrapper failures as tool errors
+func TestTSRunPromptReportsTelemetryWrapperFailuresAsToolErrors(t *testing.T) {
+	executed := false
+	integ := &tsRPToolTelemetry{log: &tsRPEventLog{}, fail: errors.New("telemetry wrapper failed")}
+	echo := types.Tool{Name: "echo", Description: "Echo the input", Parameters: tsRPObjectSchema([]string{"text"}, map[string]string{"text": "string"}),
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			executed = true
+			return nil, nil
+		}}
+	_, _, mock := tsRPHost(t, map[string]types.Tool{"echo": echo}, func(in *runPromptInput) { in.Telemetry = tsRPTelemetry(integ) },
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "echo", Input: `{"text":"hi"}`}}, tsRPFinishEvents()...)...)
+	if executed {
+		t.Fatal("execute was called")
+	}
+	want := []recordedToolResult{{ToolCallID: "c1", Output: map[string]interface{}{"error": "Error: telemetry wrapper failed"}, IsError: true}}
+	if got := tsRPSubmitted(mock); !reflect.DeepEqual(got, want) {
+		t.Fatalf("submitted = %#v, want %#v", got, want)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > strips the workDir from preliminary results before they reach consumers
+func TestTSRunPromptStripsWorkDirFromPreliminaryResultsBeforeTheyReachConsumers(t *testing.T) {
+	const workDir = "/vercel/sandbox/claude-code-abc123"
+	find := types.Tool{Name: "find", Description: "Find a file", Parameters: tsRPObjectSchema([]string{"name"}, map[string]string{"name": "string"}),
+		Execute: types.StreamingExecutor(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
+			return func(yield func(interface{}, error) bool) {
+				yield(map[string]interface{}{"path": workDir + "/src/foo.ts"}, nil)
+			}
+		})}
+	_, chunks, _ := tsRPHost(t, map[string]types.Tool{"find": find}, nil,
+		append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "find", Input: `{"name":"foo.ts"}`}}, tsRPFinishEvents()...)...)
+	results := chunksOfType(chunks, provider.ChunkTypeToolResult)
+	if len(results) != 1 || !results[0].ToolResult.Preliminary || !reflect.DeepEqual(results[0].ToolResult.Result, map[string]interface{}{"path": "src/foo.ts"}) {
+		t.Fatalf("tool results = %+v, want one preliminary {path: src/foo.ts}", results)
 	}
 }
