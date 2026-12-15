@@ -762,56 +762,90 @@ func TestResolveSandboxCredentialEnvironment(t *testing.T) {
 	})
 }
 
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > does not warn when credential forwarding replaces all credentials
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > warns when credential forwarding preserves a credential
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > warns when a forwarded credential contains an original credential
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > does not warn when no original credentials are present
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: maskSandboxCredentials > replaces credential values with same-name placeholders
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: maskSandboxCredentials > does not add an absent credential variable
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: sandbox credential placeholders > generates recognizable random values
-// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: sandbox credential placeholders > rejects values outside the complete placeholder format
 func TestCredentialBrokering(t *testing.T) {
-	var warnings []string
-	orig := Warn
-	Warn = func(m string) { warnings = append(warnings, m) }
-	defer func() { Warn = orig }()
-
+	// captureWarn runs fn with Warn replaced (TS: vi.spyOn(console, 'warn')) and
+	// returns the warnings it received and fn's result.
+	captureWarn := func(fn func() bool) (bool, []string) {
+		var warnings []string
+		orig := Warn
+		Warn = func(m string) { warnings = append(warnings, m) }
+		defer func() { Warn = orig }()
+		return fn(), warnings
+	}
 	names := []string{"API_KEY", "SECOND_API_KEY"}
 	env := map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-real-secret"}
-	if WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: env, ForwardedEnvironment: map[string]string{"API_KEY": "caller-managed-credential", "SECOND_API_KEY": "second-caller-managed-credential"}, CredentialEnvironmentVariables: names}) {
-		t.Fatal("no warning when forwarding replaces all credentials")
-	}
-	if !WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: env, ForwardedEnvironment: map[string]string{"API_KEY": "caller-managed-credential", "SECOND_API_KEY": "second-real-secret"}, CredentialEnvironmentVariables: names}) {
-		t.Fatal("warn when a credential is preserved")
-	}
-	if !WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: map[string]string{"API_KEY": "real-secret"}, ForwardedEnvironment: map[string]string{"API_KEY": "wrapped-real-secret"}, CredentialEnvironmentVariables: []string{"API_KEY"}}) {
-		t.Fatal("warn when a forwarded value contains a credential")
-	}
-	if WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: map[string]string{}, ForwardedEnvironment: map[string]string{}, CredentialEnvironmentVariables: []string{"API_KEY"}}) {
-		t.Fatal("no credentials, no warning")
-	}
-	if len(warnings) != 2 || warnings[0] != CredentialBrokeringUnavailableWarning {
-		t.Fatal(warnings)
-	}
 
-	env2 := map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-secret", "BASE_URL": "https://api.example.com/v1"}
-	masked := MaskSandboxCredentials(env2, names)
-	if !reflect.DeepEqual(masked, map[string]string{"API_KEY": "API_KEY", "SECOND_API_KEY": "SECOND_API_KEY", "BASE_URL": "https://api.example.com/v1"}) || env2["API_KEY"] != "real-secret" {
-		t.Fatal(masked)
-	}
-	if m := MaskSandboxCredentials(map[string]string{"OTHER": "value"}, []string{"API_KEY"}); !reflect.DeepEqual(m, map[string]string{"OTHER": "value"}) {
-		t.Fatal(m)
-	}
-
-	first, second := GenerateSandboxCredentialPlaceholder(), GenerateSandboxCredentialPlaceholder()
-	if !regexp.MustCompile(`^aisdkhc_[A-Za-z0-9_-]{43}$`).MatchString(first) || first == second || !IsSandboxCredentialPlaceholder(first) {
-		t.Fatal(first, second)
-	}
-	for _, v := range []string{"real-secret", "aisdkhc_", "prefix-" + first} {
-		if IsSandboxCredentialPlaceholder(v) {
-			t.Fatal(v)
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > does not warn when credential forwarding replaces all credentials
+	t.Run("warnCredentialBrokeringUnavailable does not warn when credential forwarding replaces all credentials", func(t *testing.T) {
+		got, warnings := captureWarn(func() bool {
+			return WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: env, ForwardedEnvironment: map[string]string{"API_KEY": "caller-managed-credential", "SECOND_API_KEY": "second-caller-managed-credential"}, CredentialEnvironmentVariables: names})
+		})
+		if got || len(warnings) != 0 {
+			t.Fatalf("returned %v, warnings %v; want no warning", got, warnings)
 		}
-	}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > warns when credential forwarding preserves a credential
+	t.Run("warnCredentialBrokeringUnavailable warns when credential forwarding preserves a credential", func(t *testing.T) {
+		got, warnings := captureWarn(func() bool {
+			return WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: env, ForwardedEnvironment: map[string]string{"API_KEY": "caller-managed-credential", "SECOND_API_KEY": "second-real-secret"}, CredentialEnvironmentVariables: names})
+		})
+		if !got || !reflect.DeepEqual(warnings, []string{CredentialBrokeringUnavailableWarning}) {
+			t.Fatalf("returned %v, warnings %v; want exactly one brokering warning", got, warnings)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > warns when a forwarded credential contains an original credential
+	t.Run("warnCredentialBrokeringUnavailable warns when a forwarded credential contains an original credential", func(t *testing.T) {
+		got, warnings := captureWarn(func() bool {
+			return WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: map[string]string{"API_KEY": "real-secret"}, ForwardedEnvironment: map[string]string{"API_KEY": "wrapped-real-secret"}, CredentialEnvironmentVariables: []string{"API_KEY"}})
+		})
+		if !got || !reflect.DeepEqual(warnings, []string{CredentialBrokeringUnavailableWarning}) {
+			t.Fatalf("returned %v, warnings %v; want exactly one brokering warning", got, warnings)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: warnCredentialBrokeringUnavailable > does not warn when no original credentials are present
+	t.Run("warnCredentialBrokeringUnavailable does not warn when no original credentials are present", func(t *testing.T) {
+		got, warnings := captureWarn(func() bool {
+			return WarnCredentialBrokeringUnavailable(WarnCredentialBrokeringUnavailableOptions{Environment: map[string]string{}, ForwardedEnvironment: map[string]string{}, CredentialEnvironmentVariables: []string{"API_KEY"}})
+		})
+		if got || len(warnings) != 0 {
+			t.Fatalf("returned %v, warnings %v; want no warning", got, warnings)
+		}
+	})
+
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: maskSandboxCredentials > replaces credential values with same-name placeholders
+	t.Run("maskSandboxCredentials replaces credential values with same-name placeholders", func(t *testing.T) {
+		env2 := map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-secret", "BASE_URL": "https://api.example.com/v1"}
+		masked := MaskSandboxCredentials(env2, names)
+		if !reflect.DeepEqual(masked, map[string]string{"API_KEY": "API_KEY", "SECOND_API_KEY": "SECOND_API_KEY", "BASE_URL": "https://api.example.com/v1"}) {
+			t.Fatal(masked)
+		}
+		if !reflect.DeepEqual(env2, map[string]string{"API_KEY": "real-secret", "SECOND_API_KEY": "second-secret", "BASE_URL": "https://api.example.com/v1"}) {
+			t.Fatalf("input environment was changed: %v", env2)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: maskSandboxCredentials > does not add an absent credential variable
+	t.Run("maskSandboxCredentials does not add an absent credential variable", func(t *testing.T) {
+		if m := MaskSandboxCredentials(map[string]string{"OTHER": "value"}, []string{"API_KEY"}); !reflect.DeepEqual(m, map[string]string{"OTHER": "value"}) {
+			t.Fatal(m)
+		}
+	})
+
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: sandbox credential placeholders > generates recognizable random values
+	t.Run("sandbox credential placeholders generates recognizable random values", func(t *testing.T) {
+		re := regexp.MustCompile(`^aisdkhc_[A-Za-z0-9_-]{43}$`)
+		first, second := GenerateSandboxCredentialPlaceholder(), GenerateSandboxCredentialPlaceholder()
+		if !re.MatchString(first) || !re.MatchString(second) || second == first || !IsSandboxCredentialPlaceholder(first) {
+			t.Fatal(first, second)
+		}
+	})
+	// TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: sandbox credential placeholders > rejects values outside the complete placeholder format
+	t.Run("sandbox credential placeholders rejects values outside the complete placeholder format", func(t *testing.T) {
+		for _, v := range []string{"real-secret", "aisdkhc_", "prefix-" + GenerateSandboxCredentialPlaceholder()} {
+			if IsSandboxCredentialPlaceholder(v) {
+				t.Fatal(v)
+			}
+		}
+	})
 }
 
 // TS: packages/harness/src/utils/sandbox-credential-brokering.test.ts :: createCredentialRequestTransformation > maps an HTTPS base URL to a request transformation
