@@ -85,6 +85,7 @@ func TestR82streamFallbackResponseMetadata(t *testing.T) {
 
 // stream-text.test.ts 2144: tool choice enforcement > should surface an
 // error when a different tool is called instead of the required tool.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > tool choice enforcement > should surface an error when a different tool is called instead of the required tool
 func TestR82streamToolChoiceDifferentTool(t *testing.T) {
 	var errs r82streamErrors
 	executed := 0
@@ -139,6 +140,7 @@ func TestR82streamToolChoiceDifferentTool(t *testing.T) {
 
 // stream-text.test.ts 2205: tool choice enforcement > should enforce the tool
 // choice returned by prepareStep.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > tool choice enforcement > should enforce the tool choice returned by prepareStep
 func TestR82streamToolChoiceFromPrepareStep(t *testing.T) {
 	var errs r82streamErrors
 	r, err := StreamText(context.Background(), StreamTextOptions{
@@ -1009,6 +1011,7 @@ func TestR82streamToolChoiceNoneRejectsCalls(t *testing.T) {
 // stream-text.test.ts 2013: tool choice enforcement > should preserve
 // interrupted output without enforcing tool choice (required and a specific
 // tool).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > tool choice enforcement > should preserve interrupted output without enforcing tool choice %j
 func TestR82streamToolChoiceInterruptedNotEnforced(t *testing.T) {
 	for _, choice := range []types.ToolChoice{{Type: types.ToolChoiceRequired}, {Type: types.ToolChoiceTool, ToolName: "tool1"}} {
 		t.Run(string(choice.Type), func(t *testing.T) {

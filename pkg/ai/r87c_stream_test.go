@@ -355,6 +355,7 @@ func TestR87cstreamSendReasoningFiles(t *testing.T) {
 
 // stream-text.test.ts 2085: result.stream > tool choice enforcement > should
 // surface an error when a required tool choice produces no tool call.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > tool choice enforcement > should surface an error when a required tool choice produces no tool call
 func TestR87cstreamRequiredToolChoiceNoToolCall(t *testing.T) {
 	var errs r82streamErrors
 	r, err := StreamText(context.Background(), StreamTextOptions{
@@ -2159,6 +2160,7 @@ func r87cstreamDynamicRun(t *testing.T) (*StreamTextResult, []provider.StreamChu
 
 // stream-text.test.ts 19290: dynamic tools > single dynamic tool call and
 // result > should include dynamic tool call and result content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > dynamic tools > single dynamic tool call and result > should include dynamic tool call and result content
 func TestR87cstreamDynamicToolContent(t *testing.T) {
 	r, _ := r87cstreamDynamicRun(t)
 	r87cstreamAssert(t, "content", r87cstreamTSContents(t, r.Content()), `[{"dynamic":true,"input":{"value":"value"},"toolCallId":"call-1","toolName":"dynamicTool","type":"tool-call"},{"dynamic":true,"input":{"value":"value"},"output":{"value":"test-result"},"toolCallId":"call-1","toolName":"dynamicTool","type":"tool-result"}]`)

@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"encoding/json"
 	"context"
 	"strings"
 	"testing"
@@ -78,4 +79,74 @@ func TestTSPortCore2_StreamDelayedAsyncToolResultFull(t *testing.T) {
 	if perf == nil || perf.ToolExecutionMs["call-1"] < 50 {
 		t.Fatalf("performance = %+v, want toolExecutionMs[call-1] >= 50", perf)
 	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.fullStream (deprecated) > should expose the same stream parts as result.stream
+func TestTSPortCore2_FullStreamAliasParts(t *testing.T) {
+	_, parts := r73streamParts(t, StreamTextOptions{
+		Model:  r71streamModel(nil, []provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "1"}, {Type: provider.ChunkTypeText, ID: "1", Text: "Hello"}, {Type: provider.ChunkTypeTextEnd, ID: "1"}, r77streamFinishStop()}),
+		Prompt: "test-input",
+	})
+	var types_ []string
+	var text string
+	for _, p := range parts {
+		name := tsPartName(&p)
+		if i := strings.IndexByte(name, ':'); i >= 0 {
+			name = name[:i]
+		}
+		types_ = append(types_, name)
+		if p.Type == provider.ChunkTypeText {
+			text = p.Text
+		}
+	}
+	want := []string{"start", "start-step", "text-start", "text-delta", "text-end", "finish-step", "finish"}
+	if strings.Join(types_, ",") != strings.Join(want, ",") || text != "Hello" {
+		t.Fatalf("part types = %v, text = %q; want %v and Hello", types_, text, want)
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > dynamic tools > single dynamic tool call and result > should include dynamic tool call and result in the ui message stream
+func TestTSPortCore2_DynamicToolUIMessageStream(t *testing.T) {
+	r72streamAssertUI(t, StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
+		{Type: provider.ChunkTypeToolInputStart, ID: "call-1", ToolCall: &types.ToolCall{ID: "call-1", ToolName: "dynamicTool"}},
+		{Type: provider.ChunkTypeToolInputDelta, ID: "call-1", Text: `{ "value": "value" }`},
+		{Type: provider.ChunkTypeToolInputEnd, ID: "call-1", ToolCall: &types.ToolCall{ID: "call-1"}},
+		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "dynamicTool", RawArguments: `{ "value": "value" }`}},
+		r87cstreamFinish(types.FinishReasonToolCalls, ""),
+	}), Tools: []types.Tool{{Name: "dynamicTool", Type: types.ToolTypeDynamic, Parameters: r87cstreamZodValueSchema, Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return map[string]interface{}{"value": "test-result"}, nil
+	}}}, Prompt: "prompt", Internal: r87cstreamDefaultInternal()},
+		`[{"type":"start"},{"type":"start-step"},
+		{"type":"tool-input-start","toolCallId":"call-1","toolName":"dynamicTool","dynamic":true},
+		{"type":"tool-input-delta","toolCallId":"call-1","inputTextDelta":"{ \"value\": \"value\" }"},
+		{"type":"tool-input-available","toolCallId":"call-1","toolName":"dynamicTool","input":{"value":"value"},"dynamic":true},
+		{"type":"tool-output-available","toolCallId":"call-1","output":{"value":"test-result"},"dynamic":true},
+		{"type":"finish-step"},{"type":"finish","finishReason":"tool-calls"}]`)
+}
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should pass through providerMetadata on tool-input-start
+func TestTSPortCore2_ToolInputStartProviderMetadata(t *testing.T) {
+	pmd := json.RawMessage(`{"testProvider":{"someKey":"someValue"}}`)
+	_, parts := r73streamParts(t, StreamTextOptions{
+		Model: r71streamModel(nil, []provider.StreamChunk{
+			{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "id-0", ModelID: "mock-model-id"}},
+			{Type: provider.ChunkTypeToolInputStart, ID: "call-1", ToolCall: &types.ToolCall{ID: "call-1", ToolName: "test-tool"}, ProviderMetadata: pmd},
+			{Type: provider.ChunkTypeToolInputDelta, ID: "call-1", Text: `{"value":"test"}`},
+			{Type: provider.ChunkTypeToolInputEnd, ID: "call-1", ToolCall: &types.ToolCall{ID: "call-1"}},
+			{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "test-tool", RawArguments: `{"value":"test"}`}},
+			r87cstreamFinish(types.FinishReasonToolCalls, ""),
+		}),
+		Tools:      []types.Tool{{Name: "test-tool", Parameters: r71streamValueSchema}},
+		ToolChoice: types.RequiredToolChoice(),
+		Prompt:     "test-input",
+	})
+	for _, p := range parts {
+		if p.Type == provider.ChunkTypeToolInputStart {
+			if string(p.ProviderMetadata) != string(pmd) {
+				t.Fatalf("tool-input-start providerMetadata = %s, want %s", p.ProviderMetadata, pmd)
+			}
+			return
+		}
+	}
+	t.Fatal("no tool-input-start part")
 }
