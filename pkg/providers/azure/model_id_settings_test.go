@@ -74,14 +74,27 @@ func TestSeparateDeploymentAndModelIDs(t *testing.T) {
 					}
 					temp := 0.5
 					opts := &provider.GenerateOptions{Prompt: types.Prompt{System: "Be helpful.", Text: "Hello"}, Temperature: &temp}
+					responseModel := ""
+					sawMetadata, sawErrorChunk := false, false
 					if op == "generate" {
-						_, err = m.DoGenerate(context.Background(), opts)
+						var res *types.GenerateResult
+						res, err = m.DoGenerate(context.Background(), opts)
+						if err == nil && res.ResponseMetadata != nil {
+							responseModel = res.ResponseMetadata.ModelID
+						}
 					} else {
 						var s provider.TextStream
 						if s, err = m.DoStream(context.Background(), opts); err == nil {
 							for {
-								if _, serr := s.Next(); serr != nil {
+								c, serr := s.Next()
+								if serr != nil {
 									break
+								}
+								if c.Type == provider.ChunkTypeError {
+									sawErrorChunk = true
+								}
+								if c.Type == provider.ChunkTypeResponseMetadata && c.ResponseMetadata != nil && c.ResponseMetadata.ModelID == "gpt-5-2025-08-07" {
+									sawMetadata = true
 								}
 							}
 							_ = s.Close()
@@ -90,13 +103,26 @@ func TestSeparateDeploymentAndModelIDs(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
+					if op == "generate" && responseModel != "gpt-5-2025-08-07" {
+						t.Fatalf("response model = %q, want the response model ID", responseModel)
+					}
+					if op == "stream" && (sawErrorChunk || !sawMetadata) {
+						t.Fatalf("stream: error chunk = %v, response-metadata with the response model = %v", sawErrorChunk, sawMetadata)
+					}
 					mu.Lock()
 					defer mu.Unlock()
 					if body["model"] != deployment {
 						t.Fatalf("request model = %v, want deployment %q", body["model"], deployment)
 					}
-					if useDeploymentURLs && path != "/openai/deployments/"+deployment+map[string]string{"responses": "/responses", "chat": "/chat/completions", "completion": "/completions"}[api] {
-						t.Fatalf("path = %q", path)
+					suffix := map[string]string{"responses": "/responses", "chat": "/chat/completions", "completion": "/completions"}[api]
+					// The test server is not an Azure host, so (TS getAzureOpenAIBaseURLInfo) a
+					// custom gateway URL is used as {baseURL}{path} without the /v1 segment.
+					wantPath := "/openai" + suffix
+					if useDeploymentURLs {
+						wantPath = "/openai/deployments/" + deployment + suffix
+					}
+					if path != wantPath {
+						t.Fatalf("path = %q, want %q", path, wantPath)
 					}
 					if api == "completion" {
 						if body["temperature"] != 0.5 {
