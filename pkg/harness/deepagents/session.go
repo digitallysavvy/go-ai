@@ -278,12 +278,21 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	if !content.IsText() {
 		msg.PromptContent = &content
 	}
+	// An already-cancelled turn settled in wireTurn: its start is never sent
+	// (otherwise it races the abort and the bridge may run a turn nobody
+	// wants, which then owes a terminal frame to the next prompt).
+	if ctx.Err() != nil {
+		return control, nil
+	}
 	// the write is one step with respect to the abort (startgate): a cancel that
 	// ran first leaves no orphan start behind
 	if f := chanseam.StartPending.Get(); f != nil {
 		f()
 	}
 	if _, err := control.gate.Start(func() error {
+		if ctx.Err() != nil {
+			return nil
+		}
 		if f := chanseam.BeforeStartWrite.Get(); f != nil {
 			f()
 		}
