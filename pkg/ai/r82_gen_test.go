@@ -235,10 +235,6 @@ func TestR82genSingleToolNeedsApproval(t *testing.T) {
 	})
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should only execute 1 step when the tool needs approval
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should have tool-calls finish reason
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should add a tool approval request to the content
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should include tool approval request in response messages
 // 'when a single tool has a needsApproval function' 12433 / 12437 / 12491 /
 // 12543: only call-1 needs approval; call-2 runs. The content is both calls,
 // call-2's result, then call-1's request; the response messages are the
@@ -276,26 +272,43 @@ func TestR82genNeedsApprovalFunction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Steps) != 1 || res.FinishReason != types.FinishReasonToolCalls || executed != 1 {
-		t.Fatalf("steps=%d finish=%s executed=%d", len(res.Steps), res.FinishReason, executed)
-	}
-	if got := r63ContentShape(res.Content); got != "call:call-1 call:call-2 result:call-2 request:call-1:id-1:auto=false" {
-		t.Errorf("content = %s", got)
-	}
-	r71genCheckJSON(t, "responseMessages", r71genJSON(t, res.ResponseMessages), []interface{}{
-		r71genObj{"role": "assistant", "content": []interface{}{r82genCall("call-1", "value-needs-approval"), r82genCall("call-2", "value-no-approval"), r82genRequest("call-1", "id-1", false)}},
-		r71genObj{"role": "tool", "content": []interface{}{r82genResult("call-2", r71genObj{"type": "text", "value": "result for value-no-approval"})}},
-	})
-	if len(calls) != 2 {
-		t.Fatalf("approval calls = %d, want 2", len(calls))
-	}
-	for i, want := range []struct{ id, value string }{{"call-1", "value-needs-approval"}, {"call-2", "value-no-approval"}} {
-		c := calls[i]
-		if c.id != want.id || c.input["value"] != want.value || c.toolCtx != nil {
-			t.Errorf("approval call %d = %+v", i, c)
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should only execute 1 step when the tool needs approval
+	t.Run("should only execute 1 step when the tool needs approval", func(t *testing.T) {
+		if len(res.Steps) != 1 || executed != 1 {
+			t.Fatalf("steps=%d executed=%d", len(res.Steps), executed)
 		}
-		r71genCheckJSON(t, "approval messages", c.messages, []interface{}{r82genUserPrompt})
-	}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should have tool-calls finish reason
+	t.Run("should have tool-calls finish reason", func(t *testing.T) {
+		if res.FinishReason != types.FinishReasonToolCalls {
+			t.Fatalf("finish=%s", res.FinishReason)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should add a tool approval request to the content
+	t.Run("should add a tool approval request to the content", func(t *testing.T) {
+		if got := r63ContentShape(res.Content); got != "call:call-1 call:call-2 result:call-2 request:call-1:id-1:auto=false" {
+			t.Errorf("content = %s", got)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution approval > when a single tool has a needsApproval function > should include tool approval request in response messages
+	t.Run("should include tool approval request in response messages", func(t *testing.T) {
+		r71genCheckJSON(t, "responseMessages", r71genJSON(t, res.ResponseMessages), []interface{}{
+			r71genObj{"role": "assistant", "content": []interface{}{r82genCall("call-1", "value-needs-approval"), r82genCall("call-2", "value-no-approval"), r82genRequest("call-1", "id-1", false)}},
+			r71genObj{"role": "tool", "content": []interface{}{r82genResult("call-2", r71genObj{"type": "text", "value": "result for value-no-approval"})}},
+		})
+	})
+	t.Run("the approval function sees each call's input, id and messages", func(t *testing.T) {
+		if len(calls) != 2 {
+			t.Fatalf("approval calls = %d, want 2", len(calls))
+		}
+		for i, want := range []struct{ id, value string }{{"call-1", "value-needs-approval"}, {"call-2", "value-no-approval"}} {
+			c := calls[i]
+			if c.id != want.id || c.input["value"] != want.value || c.toolCtx != nil {
+				t.Errorf("approval call %d = %+v", i, c)
+			}
+			r71genCheckJSON(t, "approval messages", c.messages, []interface{}{r82genUserPrompt})
+		}
+	})
 }
 
 // generate-text.test.ts 13646 / 13652 / 13715 / 13840 / 13853 / 13916:
@@ -540,16 +553,13 @@ func r82genHelloOnly() *testutil.MockLanguageModel {
 	}}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should call per-call integration listeners for all lifecycle events
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should call integration listeners alongside user callbacks
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should not break generation when an integration listener throws
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should support multiple per-call integrations as an array
 // generate-text.test.ts 14771 / 14896 / 14941 / 14968:
 // 'telemetry integrations' 14771 'should call per-call integration listeners
 // for all lifecycle events', 14896 'alongside user callbacks', 14941 'should
 // not break generation when an integration listener throws' and 14968
 // 'multiple per-call integrations as an array'.
 func TestR82genTelemetryIntegrations(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should call per-call integration listeners for all lifecycle events
 	t.Run("lifecycle", func(t *testing.T) {
 		var mu sync.Mutex
 		var events []string
@@ -580,6 +590,7 @@ func TestR82genTelemetryIntegrations(t *testing.T) {
 			t.Fatalf("events = %v, want %v", events, want)
 		}
 	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should call integration listeners alongside user callbacks
 	t.Run("alongside user callbacks", func(t *testing.T) {
 		var mu sync.Mutex
 		var events []string
@@ -607,6 +618,7 @@ func TestR82genTelemetryIntegrations(t *testing.T) {
 			t.Fatalf("events = %v, want %v", events, want)
 		}
 	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should not break generation when an integration listener throws
 	t.Run("listener panics", func(t *testing.T) {
 		var mu sync.Mutex
 		var events []string
@@ -619,6 +631,7 @@ func TestR82genTelemetryIntegrations(t *testing.T) {
 			t.Fatalf("text = %v, err = %v", res, err)
 		}
 	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > telemetry integrations > should support multiple per-call integrations as an array
 	t.Run("multiple", func(t *testing.T) {
 		var mu sync.Mutex
 		var events []string
