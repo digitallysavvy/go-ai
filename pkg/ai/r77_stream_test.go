@@ -399,6 +399,7 @@ func r77streamFinishStop() provider.StreamChunk {
 // stream-text.test.ts 669: result.stream > should send text deltas (the
 // provider's response metadata id, model id and timestamp on finish-step;
 // timeBetweenOutputChunksMs set for three deltas; the prompt sent).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should send text deltas
 func TestR77StreamFullStreamTextDeltas(t *testing.T) {
 	var prompt types.Prompt
 	model := r71streamModel(nil, []provider.StreamChunk{
@@ -434,6 +435,7 @@ func TestR77StreamFullStreamTextDeltas(t *testing.T) {
 // stream-text.test.ts 1061 / 1180: result.stream > should send sources /
 // custom parts (TS modelWithSources / modelWithCustom), with the fallback
 // response id id-0 and model id mock-model-id.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should send sources
 func TestR77StreamFullStreamSourcesAndCustomParts(t *testing.T) {
 	source := func(id, url, title, custom string) provider.StreamChunk {
 		return provider.StreamChunk{Type: provider.ChunkTypeSource, SourceContent: &types.SourceContent{SourceType: "url", ID: id, URL: url, Title: title, ProviderMetadata: json.RawMessage(`{"provider":{"custom":"` + custom + `"}}`)}}
