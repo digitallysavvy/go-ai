@@ -184,6 +184,16 @@ func TestTSVercelSessionResumedCWDRelativePaths(t *testing.T) {
 					_, err = p.Wait()
 					return err
 				}, wantCWD(resumedCWD + "/project")},
+				{"writeBinaryFile without a parent directory (no mkdir first)", func(s *Session) error {
+					return s.WriteBinaryFile(ctx, "d.bin", []byte{7})
+				}, func(t *testing.T, f *fakeServer, _ []resumeSeen) {
+					f.mu.Lock()
+					defer f.mu.Unlock()
+					state := f.byName["sbx_resume_"+variant]
+					if got := state.files["resumed/home/d.bin"]; len(got) != 1 || got[0] != 7 {
+						t.Fatalf("file not written under the resumed cwd; entries: %v", state.files)
+					}
+				}},
 				{"writeBinaryFile", func(s *Session) error {
 					return s.WriteBinaryFile(ctx, "sub/c.bin", []byte{7})
 				}, func(t *testing.T, f *fakeServer, _ []resumeSeen) {

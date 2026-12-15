@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 )
 
@@ -444,21 +445,56 @@ func (s *Sandbox) resumeLocked(ctx context.Context) error {
 }
 
 // withSession runs op against the current session, resuming a stopped
-// sandbox first. When op fails because the session turned out to be stopped
-// (410, or 422 sandbox_stopping) and retry says no command or write had been
-// started, the sandbox is resumed and op runs once more on the new session.
-func (s *Sandbox) withSession(ctx context.Context, op func(sessionID string) (retry bool, err error)) error {
+// sandbox first. op gets the id and the default working directory of the
+// session that serves the request, read together under the lock, so a
+// relative path is resolved against the cwd of that session even when the
+// sandbox was resumed (before op, or by the retry) with a different cwd.
+// When op fails because the session turned out to be stopped (410, or 422
+// sandbox_stopping) and retry says no command or write had been started, the
+// sandbox is resumed and op runs once more on the new session.
+func (s *Sandbox) withSession(ctx context.Context, op func(sessionID, sessionCWD string) (retry bool, err error)) error {
 	if err := s.ensureRunning(ctx); err != nil {
 		return err
 	}
-	id := s.currentSessionID()
-	retry, err := op(id)
+	id, cwd := s.currentSession()
+	retry, err := op(id, cwd)
 	if err == nil || !retry || !isSandboxStoppedOrStopping(err) {
 		return err
 	}
 	if rerr := s.resumeStale(ctx, id); rerr != nil {
 		return rerr
 	}
-	_, err = op(s.currentSessionID())
+	id, cwd = s.currentSession()
+	_, err = op(id, cwd)
 	return err
+}
+
+// currentSession is the id and cwd of the session requests go to.
+func (s *Sandbox) currentSession() (id, cwd string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessionID, s.cwd
+}
+
+// cwdResolver turns the session cwd into the working directory a request
+// carries.
+type cwdResolver func(sessionCWD string) string
+
+// fixedCWD sends cwd as given.
+func fixedCWD(cwd string) cwdResolver { return func(string) string { return cwd } }
+
+// sessionRelativeCWD makes a relative working directory absolute against the
+// session cwd: the Vercel API resolves a relative cwd against "/" instead (TS
+// resolveWorkingDirectory, 5c247e9b85). The paths are joined as text, not
+// cleaned, so symbolic links are followed.
+func sessionRelativeCWD(wd string) cwdResolver {
+	return func(sessionCWD string) string {
+		if wd == "" || strings.HasPrefix(wd, "/") {
+			return wd
+		}
+		if sessionCWD == "" || sessionCWD == "/" {
+			return "/" + wd
+		}
+		return sessionCWD + "/" + wd
+	}
 }

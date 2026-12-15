@@ -27,13 +27,19 @@ type RunResult struct {
 // command never reported one) rather than being zeroed out — see
 // RunCommandWait's doc comment.
 func (s *Sandbox) RunCommand(ctx context.Context, cmd string, args []string, cwd string, env map[string]string) (RunResult, error) {
+	return s.runCommand(ctx, cmd, args, fixedCWD(cwd), env)
+}
+
+// runCommand is RunCommand with the working directory resolved against the
+// cwd of the session that serves the request.
+func (s *Sandbox) runCommand(ctx context.Context, cmd string, args []string, cwd cwdResolver, env map[string]string) (RunResult, error) {
 	var result *RunCommandWaitResult
-	err := s.withSession(ctx, func(id string) (bool, error) {
+	err := s.withSession(ctx, func(id, sessionCWD string) (bool, error) {
 		var err error
 		result, err = s.client.RunCommandWait(ctx, id, runCommandRequest{
 			Command: cmd,
 			Args:    args,
-			CWD:     cwd,
+			CWD:     cwd(sessionCWD),
 			Env:     env,
 		})
 		// Only a refused start may be retried; a command that started
@@ -80,7 +86,7 @@ type RemoteProcess struct {
 // (`sandbox.runCommand({..., detached: true})` followed by independent
 // `command.logs()` consumption).
 func (s *Sandbox) SpawnCommand(ctx context.Context, cmd string, args []string, cwd string, env map[string]string) (*RemoteProcess, error) {
-	return s.spawnCommand(ctx, cmd, args, cwd, env, false)
+	return s.spawnCommand(ctx, cmd, args, fixedCWD(cwd), env, false)
 }
 
 // SpawnCommandWithStdin is SpawnCommand with a writable stdin (TS
@@ -88,17 +94,17 @@ func (s *Sandbox) SpawnCommand(ctx context.Context, cmd string, args []string, c
 // `attachStdin: true`). The returned process's Stdin writes through
 // @vercel/sandbox 3.9.0 writeStdin / closeStdin with ctx.
 func (s *Sandbox) SpawnCommandWithStdin(ctx context.Context, cmd string, args []string, cwd string, env map[string]string) (*RemoteProcess, error) {
-	return s.spawnCommand(ctx, cmd, args, cwd, env, true)
+	return s.spawnCommand(ctx, cmd, args, fixedCWD(cwd), env, true)
 }
 
-func (s *Sandbox) spawnCommand(ctx context.Context, cmd string, args []string, cwd string, env map[string]string, attachStdin bool) (*RemoteProcess, error) {
+func (s *Sandbox) spawnCommand(ctx context.Context, cmd string, args []string, cwd cwdResolver, env map[string]string, attachStdin bool) (*RemoteProcess, error) {
 	var created *commandWire
 	var sessionID string
-	err := s.withSession(ctx, func(id string) (bool, error) {
+	err := s.withSession(ctx, func(id, sessionCWD string) (bool, error) {
 		var err error
 		sessionID = id
 		created, err = s.client.RunCommandDetached(ctx, id, runCommandRequest{
-			Command: cmd, Args: args, CWD: cwd, Env: env, AttachStdin: attachStdin,
+			Command: cmd, Args: args, CWD: cwd(sessionCWD), Env: env, AttachStdin: attachStdin,
 		})
 		return true, err
 	})
@@ -211,7 +217,7 @@ func (p *RemoteProcess) ExitCode() (int, bool) {
 // into memory. Returns nil, nil when the file does not exist.
 func (s *Sandbox) ReadFileToBuffer(ctx context.Context, filePath, cwd string) ([]byte, error) {
 	var rc io.ReadCloser
-	err := s.withSession(ctx, func(id string) (bool, error) {
+	err := s.withSession(ctx, func(id, _ string) (bool, error) {
 		var err error
 		rc, err = s.client.ReadFile(ctx, id, filePath, cwd)
 		return true, err
@@ -237,15 +243,21 @@ type WriteFileInput struct {
 // as the extraction directory (mirrors TS `Session.writeFiles`, which always
 // passes `extractDir: '/'`).
 func (s *Sandbox) WriteFiles(ctx context.Context, files []WriteFileInput, cwd string) error {
-	toWrite := make([]FileToWrite, len(files))
-	for i, f := range files {
-		name, err := normalizePath(f.Path, cwd, "/")
-		if err != nil {
-			return err
+	return s.writeFiles(ctx, files, fixedCWD(cwd))
+}
+
+// writeFiles is WriteFiles with relative paths resolved against the cwd of the
+// session that serves the request (after any resume).
+func (s *Sandbox) writeFiles(ctx context.Context, files []WriteFileInput, cwd cwdResolver) error {
+	return s.withSession(ctx, func(id, sessionCWD string) (bool, error) {
+		toWrite := make([]FileToWrite, len(files))
+		for i, f := range files {
+			name, err := normalizePath(f.Path, cwd(sessionCWD), "/")
+			if err != nil {
+				return false, err
+			}
+			toWrite[i] = FileToWrite{Name: name, Content: f.Content, Mode: f.Mode}
 		}
-		toWrite[i] = FileToWrite{Name: name, Content: f.Content, Mode: f.Mode}
-	}
-	return s.withSession(ctx, func(id string) (bool, error) {
 		err := s.client.WriteFiles(ctx, id, "/", toWrite)
 		return true, err
 	})
