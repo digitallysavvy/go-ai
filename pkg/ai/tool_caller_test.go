@@ -60,6 +60,7 @@ func toolCallResponse(id, name string, args map[string]interface{}) *types.Gener
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: experimental_toolCallers > late-binds local caller tools and hides local-only callees
 func TestGenerateText_ToolCallers_LateBindsLocalCaller(t *testing.T) {
 	t.Parallel()
 	var modelTools []types.Tool
@@ -103,6 +104,7 @@ func TestGenerateText_ToolCallers_LateBindsLocalCaller(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: experimental_toolCallers > does not execute local-only callees emitted as direct model calls
 func TestGenerateText_ToolCallers_DoesNotExecuteLocalOnlyCalleesCalledDirectly(t *testing.T) {
 	t.Parallel()
 	executed := false
@@ -149,6 +151,7 @@ func TestGenerateText_ToolCallers_DoesNotExecuteLocalOnlyCalleesCalledDirectly(t
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: experimental_toolCallers > announces local caller tools in a message while preserving the caller definition
 func TestGenerateText_ToolCallers_AnnouncesLocalCallerInMessage(t *testing.T) {
 	t.Parallel()
 	var modelTools []types.Tool
@@ -162,12 +165,20 @@ func TestGenerateText_ToolCallers_AnnouncesLocalCallerInMessage(t *testing.T) {
 	}
 
 	msg := "Available caller tools: getInventory."
+	caller := localCallerTool("code_mode", func(tools []types.Tool) *string { return &msg })
+	caller.Description = "Stable caller description."
+	innerBind := caller.ExperimentalToolCaller.Bind
+	caller.ExperimentalToolCaller.Bind = func(tools []types.Tool) types.Tool {
+		bound := innerBind(tools)
+		bound.Description = "Bound to getInventory."
+		return bound
+	}
 	result, err := GenerateText(context.Background(), GenerateTextOptions{
 		Model:    model,
 		StopWhen: []StopCondition{IsStepCount(1)},
 		Prompt:   "Check inventory.",
 		Tools: []types.Tool{
-			localCallerTool("code_mode", func(tools []types.Tool) *string { return &msg }),
+			caller,
 			{
 				Name:       "getInventory",
 				Parameters: map[string]interface{}{"type": "object"},
@@ -185,6 +196,10 @@ func TestGenerateText_ToolCallers_AnnouncesLocalCallerInMessage(t *testing.T) {
 	}
 	if len(modelTools) != 1 || modelTools[0].Name != "code_mode" {
 		t.Fatalf("modelTools = %v", toolNames(modelTools))
+	}
+	// The model sees the caller's stable definition, not the bound one.
+	if modelTools[0].Description != "Stable caller description." {
+		t.Fatalf("modelTools[0].Description = %q", modelTools[0].Description)
 	}
 	foundOriginal := false
 	foundCaller := false
@@ -211,6 +226,7 @@ func TestGenerateText_ToolCallers_AnnouncesLocalCallerInMessage(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: experimental_toolCallers > does not repeat a caller message already present in model messages
 func TestGenerateText_ToolCallers_DoesNotRepeatCallerMessageAlreadyPresent(t *testing.T) {
 	t.Parallel()
 	var modelMessages []types.Message
@@ -260,6 +276,7 @@ func TestGenerateText_ToolCallers_DoesNotRepeatCallerMessageAlreadyPresent(t *te
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: experimental_toolCallers > adds provider caller options while preserving direct access
 func TestGenerateText_ToolCallers_AddsProviderCallerOptions(t *testing.T) {
 	t.Parallel()
 	var modelTools []types.Tool
@@ -333,6 +350,7 @@ func TestGenerateText_ToolCallers_AddsProviderCallerOptions(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: experimental_toolCallers > distinguishes the direct marker from a caller named direct
 func TestGenerateText_ToolCallers_DistinguishesDirectMarkerFromCallerNamedDirect(t *testing.T) {
 	t.Parallel()
 	var modelTools []types.Tool
