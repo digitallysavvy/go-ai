@@ -845,7 +845,10 @@ var r87cstreambSixDeltas = []string{`{ `, `"value": `, `"Hello, `, `world`, `!"`
 func TestR87cstreambObjectOutputCallOptions(t *testing.T) {
 	var got map[string]interface{}
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id",
-		DoStreamFunc: func(_ context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
+		DoStreamFunc: func(ctx context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
+			if ctx == nil || r87cgenHasDeadline(ctx) || ctx.Err() != nil {
+				t.Errorf("provider context = %v, want an active context with no deadline", ctx)
+			}
 			got = r87cstreambCallOptions(t, o)
 			return testutil.NewMockTextStream(r87cstreambObjectStep(r87cstreambSixDeltas...)), nil
 		}}
@@ -866,7 +869,6 @@ func TestR87cstreambObjectOutputCallOptions(t *testing.T) {
 // stream-text.test.ts 23042: options.output > object output > should send
 // valid partial text fragments (the text after a ':' is combined with the
 // next delta).
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > object output > should send valid partial text fragments
 func TestR87cstreambObjectOutputTextFragments(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r87cstreambObjectStep(r87cstreambSixDeltas...)), Output: r87cstreambValueOutput(), Prompt: "prompt"})
 	if err != nil {
@@ -1123,7 +1125,6 @@ func TestR87cstreambArray3PartialOutputStream(t *testing.T) {
 
 // stream-text.test.ts 23845: options.output > array output > array with 3
 // elements > should stream individual elements in elementStream.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > array output > array with 3 elements > should stream individual elements in elementStream
 func TestR87cstreambArray3ElementStream(t *testing.T) {
 	r := r87cstreambArrayRun(t, r87cstreambArray3)
 	r87cstreambAssert(t, "elementStream", r87cstreambElements(t, r), `[{"content":"element 1"},{"content":"element 2"},{"content":"element 3"}]`)
@@ -1164,7 +1165,6 @@ func TestR87cstreambArray2PartialOutputStream(t *testing.T) {
 // stream-text.test.ts 23929: options.output > array output > array with 2
 // elements streamed in 1 chunk > should stream individual elements in
 // elementStream.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.output > array output > array with 2 elements streamed in 1 chunk > should stream individual elements in elementStream
 func TestR87cstreambArray2ElementStream(t *testing.T) {
 	r := r87cstreambArrayRun(t, r87cstreambArray2)
 	r87cstreambAssert(t, "elementStream", r87cstreambElements(t, r), `[{"content":"element 1"},{"content":"element 2"}]`)

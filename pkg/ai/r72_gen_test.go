@@ -388,8 +388,6 @@ func TestR72Gen_StructuredOutputTextNotReusedAcrossSteps(t *testing.T) {
 // truncated' and 9256 'should reject invalid selected text %j without
 // falling back to valid content': the NoObjectGeneratedError carries the
 // text, finish reason and usage.
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > object output > should expose parse diagnostics when output is truncated
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.output > provider-selected structured output > should reject invalid selected text %j without falling back to valid content
 func TestR72Gen_OutputParseDiagnostics(t *testing.T) {
 	valueSchema := schema.NewSimpleJSONSchema(map[string]interface{}{"type": "object", "properties": map[string]interface{}{"value": map[string]interface{}{"type": "string"}}, "required": []interface{}{"value"}})
 	truncated := r72genText(`{"value":"test`)

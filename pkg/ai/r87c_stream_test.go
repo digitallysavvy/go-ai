@@ -1141,11 +1141,13 @@ func TestR87cstreamRequestExperimentalInclude(t *testing.T) {
 	if req := r.Request(); req.Body != nil || req.Messages != nil {
 		t.Fatalf("8109 request = %+v", req)
 	}
+	if req := r.Request(); !reflect.DeepEqual(req, types.StepRequest{}) {
+		t.Fatalf("8109 request = %#v, want empty request metadata", req)
+	}
 }
 
 // stream-text.test.ts 8175: result.request > should resolve with messages
 // from after prepareStep.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should resolve with messages from after prepareStep
 func TestR87cstreamRequestMessagesAfterPrepareStep(t *testing.T) {
 	prepared := r71streamUserMessages("prepared prompt")
 	r := r71streamRun(t, StreamTextOptions{Model: r87cstreamBodyModel(), Prompt: "test-input",
@@ -1164,7 +1166,6 @@ func TestR87cstreamRequestMessagesAfterPrepareStep(t *testing.T) {
 
 // stream-text.test.ts 8212: result.request > should carry messages from
 // prepareStep forward to the next step.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.request > should carry messages from prepareStep forward to the next step
 func TestR87cstreamRequestMessagesCarriedForward(t *testing.T) {
 	prepared := r71streamUserMessages("prepared prompt")
 	var mu sync.Mutex
