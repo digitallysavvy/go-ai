@@ -175,6 +175,7 @@ func TestPortgenLogDefaultStopConditionWarning(t *testing.T) {
 
 // Port of stopped-by.test.ts 'reports stop-condition when a ToolLoopAgent
 // reaches its default step limit' (TS 7760e33531).
+// TS: packages/ai/src/generate-text/stopped-by.test.ts :: stoppedBy > reports stop-condition when a ToolLoopAgent reaches its default step limit
 func TestPortgenToolLoopAgentDefaultStepLimitStoppedBy(t *testing.T) {
 	captureWarnings(t)
 	responses := toolLoopResponses(21, 0)
