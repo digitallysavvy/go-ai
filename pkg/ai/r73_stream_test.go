@@ -586,6 +586,8 @@ var r73streamEmptyTool = types.Tool{Name: "tool1", Parameters: map[string]interf
 
 // TS 7720 / 7785: result.warnings and onFinish warnings span all steps; the
 // final step keeps its own warnings.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should resolve with warnings from all steps
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should send warnings from all steps to onFinish
 func TestR73StreamWarningsFromAllSteps(t *testing.T) {
 	var end OnFinishEvent
 	r := r71streamRun(t, StreamTextOptions{
@@ -609,6 +611,7 @@ func TestR73StreamWarningsFromAllSteps(t *testing.T) {
 }
 
 // TS 7917: result.providerMetadata resolves with the finish part's metadata.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.providerMetadata > should resolve with provider metadata
 func TestR73StreamProviderMetadataAccessor(t *testing.T) {
 	step := []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"},

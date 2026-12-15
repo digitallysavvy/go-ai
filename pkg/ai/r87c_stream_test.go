@@ -1093,12 +1093,14 @@ func r87cstreamTSStep(t *testing.T, s types.StepResult) map[string]interface{} {
 const r87cstreamUsageJSON = `{"inputTokenDetails":{"noCacheTokens":3},"inputTokens":3,"outputTokenDetails":{"textTokens":10},"outputTokens":10,"totalTokens":13}`
 
 // stream-text.test.ts 7707: result.warnings > should resolve with warnings.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.warnings > should resolve with warnings
 func TestR87cstreamResultWarnings(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, r87cstreamDefaultStream([]types.Warning{{Type: "other", Message: "test-warning"}})), Prompt: "test-input"})
 	r75streamAssertJSON(t, "warnings", r.Warnings(), `[{"type":"other","message":"test-warning"}]`)
 }
 
 // stream-text.test.ts 7858: result.usage > should resolve with token usage.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.usage > should resolve with token usage
 func TestR87cstreamResultUsage(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"}, {Type: provider.ChunkTypeText, ID: "1", Text: "Hello"}, {Type: provider.ChunkTypeTextEnd, ID: "1"},
@@ -1199,6 +1201,7 @@ func TestR87cstreamRequestMessagesCarriedForward(t *testing.T) {
 
 // stream-text.test.ts 8292: result.response > should resolve with response
 // information.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.response > should resolve with response information
 func TestR87cstreamResultResponse(t *testing.T) {
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id", DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
 		meta := r87cstreamMeta("id-0")
@@ -1222,6 +1225,7 @@ func TestR87cstreamResultResponse(t *testing.T) {
 
 // stream-text.test.ts 8645: result.files > should contain file content parts
 // from all steps in result.content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.files > should contain file content parts from all steps in result.content
 func TestR87cstreamContentFilesFromAllSteps(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{
 		Model: r71streamModel(nil,
