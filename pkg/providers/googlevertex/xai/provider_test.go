@@ -49,6 +49,7 @@ func TestNew_BaseURLConstruction(t *testing.T) {
 			location: "us-central1",
 			want:     "https://aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/endpoints/openapi",
 		},
+		// // TS: packages/google-vertex/src/xai/google-vertex-xai-provider.test.ts :: google-vertex-xai-provider > should construct the default base URL when baseURL is an empty string
 		{
 			name:     "empty baseURL override falls back to constructed URL",
 			location: "global",
@@ -80,8 +81,9 @@ func TestNew_BaseURLConstruction(t *testing.T) {
 	}
 }
 
-// TestProvider_EmbeddingAndImageModel_NoSuchModelError mirrors TS "should
-// throw NoSuchModelError for embedding and image models".
+// TS: packages/google-vertex/src/xai/google-vertex-xai-provider.test.ts :: google-vertex-xai-provider > should throw NoSuchModelError for embedding and image models
+//
+// Cited: both embeddingModel and imageModel of an invalid id return a NoSuchModelError (an error value instead of a throw).
 func TestProvider_EmbeddingAndImageModel_NoSuchModelError(t *testing.T) {
 	prov, err := New(Config{Project: "test-project", AccessToken: "test-token"})
 	require.NoError(t, err)
