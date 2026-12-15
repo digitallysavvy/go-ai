@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -278,42 +279,158 @@ func TestPortcarrytelGoogleMCPWireAndToolsRedacted(t *testing.T) {
 
 // TS 83026e8e0f gateway-byok-telemetry / redact-gateway-request-credentials
 // tests: BYOK values are redacted in single and batch bodies, JSON text
-// included; names, shape and unrelated options stay.
+// included; names, shape and unrelated options stay. One subtest per TS case
+// (inputs and expected values verbatim, as Go maps and slices); the telemetry
+// view is redactBody, the wire value is the body itself (Go has no wrapper
+// object: the Gateway receives the body unchanged, and redaction never
+// modifies it).
 func TestPortcarrytelGatewayByokRedacted(t *testing.T) {
-	body := map[string]interface{}{"prompt": "p", "providerOptions": map[string]interface{}{
-		"gateway": map[string]interface{}{"order": []interface{}{"a"}, "byok": map[string]interface{}{
-			"anthropic": []interface{}{map[string]interface{}{"apiKey": "secret"}},
-			"bedrock":   []interface{}{map[string]interface{}{"accessKeyId": "secret"}}}},
-		"openai": map[string]interface{}{"x": "keep"}}}
-	before := r88carryJSON(t, body)
-	got := r88carryJSON(t, portcarrytelRedactBody(t, body))
-	want := `{"prompt":"p","providerOptions":{"gateway":{"byok":{"anthropic":[{"apiKey":"[redacted]"}],"bedrock":[{"accessKeyId":"[redacted]"}]},"order":["a"]},"openai":{"x":"keep"}}}`
-	if got != want {
-		t.Errorf("got  %s\nwant %s", got, want)
-	}
-	if r88carryJSON(t, body) != before {
-		t.Errorf("body mutated")
-	}
+	// TS: packages/gateway/src/redact-gateway-request-credentials.test.ts :: withGatewayRequestTelemetryRedaction > redacts every BYOK value in the telemetry view
+	t.Run("redacts every BYOK value in the telemetry view", func(t *testing.T) {
+		body := map[string]interface{}{
+			"stateParts": []interface{}{map[string]interface{}{"type": "text", "text": "hello"}},
+			"fields":     map[string]interface{}{},
+			"providerOptions": map[string]interface{}{
+				"openai": map[string]interface{}{"reasoningEffort": "low"},
+				"gateway": map[string]interface{}{
+					"tags": []interface{}{"team-a"},
+					"byok": map[string]interface{}{
+						"openai": []interface{}{map[string]interface{}{"apiKey": "sk-byok-openai"}},
+						"bedrock": []interface{}{
+							map[string]interface{}{
+								"accessKeyId":     "AKIAEXAMPLE",
+								"secretAccessKey": "bedrock-secret",
+								"region":          "us-east-1",
+							},
+						},
+					},
+				},
+			},
+		}
+		telemetryView := portcarrytelRedactBody(t, body)
+		want := map[string]interface{}{
+			"stateParts": []interface{}{map[string]interface{}{"type": "text", "text": "hello"}},
+			"fields":     map[string]interface{}{},
+			"providerOptions": map[string]interface{}{
+				"openai": map[string]interface{}{"reasoningEffort": "low"},
+				"gateway": map[string]interface{}{
+					"tags": []interface{}{"team-a"},
+					"byok": map[string]interface{}{
+						"openai": []interface{}{map[string]interface{}{"apiKey": "[redacted]"}},
+						"bedrock": []interface{}{
+							map[string]interface{}{
+								"accessKeyId":     "[redacted]",
+								"secretAccessKey": "[redacted]",
+								"region":          "[redacted]",
+							},
+						},
+					},
+				},
+			},
+		}
+		if !reflect.DeepEqual(telemetryView, want) {
+			t.Errorf("telemetry view\n got %s\nwant %s", r88carryJSON(t, telemetryView), r88carryJSON(t, want))
+		}
+		// The request the Gateway receives keeps the credentials.
+		serialized := r88carryJSON(t, body)
+		if !strings.Contains(serialized, "sk-byok-openai") || !strings.Contains(serialized, "bedrock-secret") {
+			t.Errorf("the request body lost its credentials: %s", serialized)
+		}
+	})
 
-	batch := map[string]interface{}{"requests": []interface{}{
-		map[string]interface{}{"id": "1", "options": map[string]interface{}{"providerOptions": map[string]interface{}{
-			"gateway": map[string]interface{}{"byok": map[string]interface{}{"openai": []interface{}{map[string]interface{}{"apiKey": "secret"}}}}}}},
-		"x"}}
-	got = r88carryJSON(t, portcarrytelRedactBody(t, batch))
-	if strings.Contains(got, "secret") || !strings.Contains(got, `"x"`) || !strings.Contains(got, `"openai":[{"apiKey":"[redacted]"}]`) {
-		t.Errorf("batch = %s", got)
-	}
+	// TS: packages/gateway/src/redact-gateway-request-credentials.test.ts :: withGatewayRequestTelemetryRedaction > keeps the serialized request body unchanged
+	t.Run("keeps the serialized request body unchanged", func(t *testing.T) {
+		body := map[string]interface{}{
+			"prompt": []interface{}{map[string]interface{}{"role": "user", "content": []interface{}{map[string]interface{}{"type": "text", "text": "hi"}}}},
+			"providerOptions": map[string]interface{}{
+				"gateway": map[string]interface{}{"byok": map[string]interface{}{"openai": []interface{}{map[string]interface{}{"apiKey": "secret"}}}},
+			},
+		}
+		before := r88carryJSON(t, body)
+		view := portcarrytelRedactBody(t, body)
+		if after := r88carryJSON(t, body); after != before {
+			t.Errorf("redaction changed the serialized body:\n got %s\nwant %s", after, before)
+		}
+		if r88carryJSON(t, view) == before {
+			t.Errorf("the telemetry view is not redacted: %s", r88carryJSON(t, view))
+		}
+	})
 
-	text := `{"providerOptions":{"gateway":{"byok":{"a":"secret"}}}}`
-	out, ok := portcarrytelRedactBody(t, text).(string)
-	if !ok || strings.Contains(out, "secret") || !strings.Contains(out, "[redacted]") {
-		t.Errorf("text body = %v", out)
-	}
+	// TS: packages/gateway/src/redact-gateway-request-credentials.test.ts :: withGatewayRequestTelemetryRedaction > redacts BYOK credentials in batch request options
+	t.Run("redacts BYOK credentials in batch request options", func(t *testing.T) {
+		body := map[string]interface{}{
+			"requests": []interface{}{
+				map[string]interface{}{
+					"id":      "request-1",
+					"type":    "text",
+					"modelId": "openai/gpt-5",
+					"options": map[string]interface{}{
+						"prompt": []interface{}{},
+						"providerOptions": map[string]interface{}{
+							"gateway": map[string]interface{}{"byok": map[string]interface{}{"openai": []interface{}{map[string]interface{}{"apiKey": "sk-byok-batch"}}}},
+						},
+					},
+				},
+			},
+		}
+		telemetryView := portcarrytelRedactBody(t, body)
+		want := map[string]interface{}{
+			"requests": []interface{}{
+				map[string]interface{}{
+					"id":      "request-1",
+					"type":    "text",
+					"modelId": "openai/gpt-5",
+					"options": map[string]interface{}{
+						"prompt": []interface{}{},
+						"providerOptions": map[string]interface{}{
+							"gateway": map[string]interface{}{"byok": map[string]interface{}{"openai": []interface{}{map[string]interface{}{"apiKey": "[redacted]"}}}},
+						},
+					},
+				},
+			},
+		}
+		if !reflect.DeepEqual(telemetryView, want) {
+			t.Errorf("telemetry view\n got %s\nwant %s", r88carryJSON(t, telemetryView), r88carryJSON(t, want))
+		}
+		if !strings.Contains(r88carryJSON(t, body), "sk-byok-batch") {
+			t.Errorf("the request body lost its credential")
+		}
+	})
 
-	none := map[string]interface{}{"providerOptions": map[string]interface{}{"gateway": map[string]interface{}{"order": []interface{}{"a"}}}}
-	if out := portcarrytelRedactBody(t, none).(map[string]interface{}); r88carryJSON(t, out) != r88carryJSON(t, none) {
-		t.Errorf("byok-free body changed")
-	}
+	// TS: packages/gateway/src/redact-gateway-request-credentials.test.ts :: withGatewayRequestTelemetryRedaction > preserves bodies without BYOK credentials
+	t.Run("preserves bodies without BYOK credentials", func(t *testing.T) {
+		// TS asserts reference identity (toBe); a Go map is a reference value,
+		// so the same map pointer is the Go equivalent.
+		withoutByok := map[string]interface{}{
+			"prompt":          []interface{}{},
+			"providerOptions": map[string]interface{}{"gateway": map[string]interface{}{"tags": []interface{}{"team-a"}}},
+		}
+		if got, changed := redactBody(withoutByok); changed || reflect.ValueOf(got).Pointer() != reflect.ValueOf(withoutByok).Pointer() {
+			t.Errorf("body without byok: changed = %v, same map = %v", changed, reflect.ValueOf(got).Pointer() == reflect.ValueOf(withoutByok).Pointer())
+		}
+		withoutProviderOptions := map[string]interface{}{"prompt": []interface{}{}}
+		if got, changed := redactBody(withoutProviderOptions); changed || reflect.ValueOf(got).Pointer() != reflect.ValueOf(withoutProviderOptions).Pointer() {
+			t.Errorf("body without providerOptions: changed = %v", changed)
+		}
+		// undefined: a nil body (Go has no undefined; nil is the nearest).
+		if got, changed := redactBody(nil); changed || got != nil {
+			t.Errorf("nil body: got %v, changed = %v", got, changed)
+		}
+	})
+
+	// Go addition (no TS case): a JSON text body is redacted as text, and a
+	// non-object batch entry stays.
+	t.Run("JSON text body and non-object batch entry", func(t *testing.T) {
+		text := `{"providerOptions":{"gateway":{"byok":{"a":"secret"}}}}`
+		out, ok := portcarrytelRedactBody(t, text).(string)
+		if !ok || strings.Contains(out, "secret") || !strings.Contains(out, "[redacted]") {
+			t.Errorf("text body = %v", out)
+		}
+		batch := map[string]interface{}{"requests": []interface{}{"x"}}
+		if got := r88carryJSON(t, portcarrytelRedactBody(t, batch)); !strings.Contains(got, `"x"`) {
+			t.Errorf("batch = %s", got)
+		}
+	})
 }
 
 // TS 797dc0254e: part-level provider options never reach extract telemetry,
