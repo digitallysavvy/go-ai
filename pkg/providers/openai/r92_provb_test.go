@@ -99,18 +99,21 @@ func TestR92provbResponsesFormatUpdateRejections(t *testing.T) {
 		}
 
 		// TS 201.
+		// TS: packages/openai/src/responses/openai-responses-text-format-update.test.ts :: Responses format updates (%s) > rejects unsupported models instead of silently losing historical updates
 		t.Run(prefix+"rejects unsupported models instead of silently losing historical updates", func(t *testing.T) {
 			calls, err := r92provbFormatRequest(t, method, []types.Message{r92provbUpdate(map[string]interface{}{"textFormatUpdate": r92provbFormat}, ""), r92provbUser}, nil, "gpt-5.4")
 			r92provbWantUnsupported(t, err, calls, "Message-level textFormatUpdate", "Configuration updates are only supported by GPT-6 and later models")
 		})
 
 		// TS 216.
+		// TS: packages/openai/src/responses/openai-responses-text-format-update.test.ts :: Responses format updates (%s) > requires an empty control message
 		t.Run(prefix+"requires an empty control message", func(t *testing.T) {
 			calls, err := r92provbFormatRequest(t, method, []types.Message{r92provbUpdate(map[string]interface{}{"textFormatUpdate": r92provbFormat}, "Instructions"), r92provbUser}, nil, "gpt-6-sol")
 			r92provbWantUnsupported(t, err, calls, "Message-level textFormatUpdate", "Message-level textFormatUpdate requires empty system message content.")
 		})
 
 		// TS 226.
+		// TS: packages/openai/src/responses/openai-responses-text-format-update.test.ts :: Responses format updates (%s) > rejects adjacent reasoning and format updates
 		t.Run(prefix+"rejects adjacent reasoning and format updates", func(t *testing.T) {
 			calls, err := r92provbFormatRequest(t, method, []types.Message{
 				r92provbUpdate(map[string]interface{}{"reasoningEffortUpdate": "low"}, ""),
@@ -137,6 +140,7 @@ func TestR92provbResponsesFormatUpdateRejections(t *testing.T) {
 		}
 
 		// TS 280.
+		// TS: packages/openai/src/responses/openai-responses-text-format-update.test.ts :: Responses format updates (%s) > rejects json_object as an update format
 		t.Run(prefix+"rejects json_object as an update format", func(t *testing.T) {
 			calls, err := r92provbFormatRequest(t, method, []types.Message{r92provbUpdate(map[string]interface{}{"textFormatUpdate": map[string]interface{}{"type": "json_object"}}, ""), r92provbUser}, nil, "gpt-6-sol")
 			var ia *providererrors.InvalidArgumentError
