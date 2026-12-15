@@ -1085,6 +1085,7 @@ func portgenText(text string, output int64) *types.GenerateResult {
 	return &types.GenerateResult{Text: text, FinishReason: types.FinishReasonStop, Usage: types.Usage{OutputTokens: &output}}
 }
 
+// TS: packages/ai/src/generate-text/generate-text-steering-interrupt.test.ts :: generateText experimental_steering interrupt > should cancel a model call without output and redo it in the same step with the message
 func TestPortgenSteeringInterruptRedoesTheStep(t *testing.T) {
 	steering := NewSteering()
 	var handle *SteerHandle
@@ -1110,7 +1111,7 @@ func TestPortgenSteeringInterruptRedoesTheStep(t *testing.T) {
 	if len(result.Steps) != 1 || result.Text != "It is sunny in Paris, Texas." || stepStarts != 1 {
 		t.Fatalf("steps = %d, text = %q, stepStarts = %d", len(result.Steps), result.Text, stepStarts)
 	}
-	if len(result.Steps[0].ExperimentalSteeringMessages) != 1 {
+	if !reflect.DeepEqual(result.Steps[0].ExperimentalSteeringMessages, []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "Use Paris, Texas instead."}}}}) {
 		t.Fatalf("steering messages = %+v", result.Steps[0].ExperimentalSteeringMessages)
 	}
 	// the cancelled call is left out of the usage
@@ -1194,6 +1195,7 @@ func TestPortgenSteeringInterruptPrepareStepRunsAgainWithStartContexts(t *testin
 }
 
 func TestPortgenSteeringInterruptSentDuringPrepareStepOrBeforeTheRun(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text-steering-interrupt.test.ts :: generateText experimental_steering interrupt > should interrupt for a message sent during prepareStep
 	t.Run("during prepareStep", func(t *testing.T) {
 		// The interrupt waits for the model call and cancels it right away.
 		// TS calls doGenerate with the aborted signal (the model rejects),
@@ -1230,6 +1232,7 @@ func TestPortgenSteeringInterruptSentDuringPrepareStepOrBeforeTheRun(t *testing.
 			t.Fatalf("outcome = %+v", o)
 		}
 	})
+	// TS: packages/ai/src/generate-text/generate-text-steering-interrupt.test.ts :: generateText experimental_steering interrupt > should deliver an interrupt message sent before the run in the first step without an extra call
 	t.Run("before the run: no extra call", func(t *testing.T) {
 		steering := NewSteering()
 		handle := steering.Steer("Use Paris, Texas instead.", WithSteerInterrupt())
@@ -1247,6 +1250,7 @@ func TestPortgenSteeringInterruptSentDuringPrepareStepOrBeforeTheRun(t *testing.
 	})
 }
 
+// TS: packages/ai/src/generate-text/generate-text-steering-interrupt.test.ts :: generateText experimental_steering interrupt > should fall back to the next step and let tools finish when the model call already returned
 func TestPortgenSteeringInterruptFallsBackWhenTheModelCallReturned(t *testing.T) {
 	steering := NewSteering()
 	var handle *SteerHandle
@@ -1273,6 +1277,10 @@ func TestPortgenSteeringInterruptFallsBackWhenTheModelCallReturned(t *testing.T)
 	}
 	if executed != 1 || calls != 2 || len(result.Steps) != 2 {
 		t.Fatalf("executed = %d, calls = %d, steps = %d", executed, calls, len(result.Steps))
+	}
+	// TS: the tool finished and its output is kept in the step that returned it.
+	if trs := result.Steps[0].ToolResults; len(trs) != 1 || trs[0].Result != "ok" {
+		t.Fatalf("step 0 tool results = %+v", trs)
 	}
 	if o := waitOutcome(t, handle); !o.Delivered || o.StepNumber != 1 {
 		t.Fatalf("outcome = %+v", o)
@@ -1306,6 +1314,7 @@ func TestPortgenSteeringWithoutInterruptDoesNotCancelTheModelCall(t *testing.T) 
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text-steering-interrupt.test.ts :: generateText experimental_steering interrupt > should treat a caller abort as an abort and not as an interrupt
 func TestPortgenSteeringInterruptCallerAbortIsNotAnInterrupt(t *testing.T) {
 	steering := NewSteering()
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -1328,6 +1337,7 @@ func TestPortgenSteeringInterruptCallerAbortIsNotAnInterrupt(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/generate-text/generate-text-steering-interrupt.test.ts :: generateText experimental_steering interrupt > should only interrupt once for a message sent again with the same id
 func TestPortgenSteeringInterruptRepeatedIDInterruptsOnce(t *testing.T) {
 	steering := NewSteering()
 	h := &portgenHangingModel{}
