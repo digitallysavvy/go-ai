@@ -14,6 +14,8 @@ import (
 // basicSandbox hides the network surface of a sandbox (TS `restricted()`).
 type basicSandbox struct{ providerutils.SandboxSession }
 
+// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: validateBridgeSandboxSettings > requires a port setting for a basic sandbox session
+// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: validateBridgeSandboxSettings > requires a portEndpoint setting for a basic sandbox session
 func TestValidateBridgeSandboxSettings(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{})
 	t.Cleanup(srv.Close)
@@ -53,6 +55,7 @@ func TestValidateBridgeSandboxSettings(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: resolveBridgeEndpoint > throws for a basic sandbox session without a portEndpoint setting
 func TestResolveBridgePortAndEndpointOrUnsupported(t *testing.T) {
 	_, err := bridge.ResolveBridgePortOrUnsupported(basicSandbox{}, 0, "h")
 	if want := "The harness needs a TCP port exposed by the sandbox. Create the sandbox with `ports: [<port>]` or configure the harness `port` setting."; err == nil || err.Error() != want {

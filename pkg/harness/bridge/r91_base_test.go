@@ -349,6 +349,8 @@ func TestR91baseLaunchPassesOnlyThePublicKey(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: warnMintBridgeTokenIgnored > warns when a mintBridgeToken callback is passed
+// TS: packages/harness/src/utils/bridge-endpoint.test.ts :: warnMintBridgeTokenIgnored > does not warn without a mintBridgeToken callback
 func TestR91baseWarnMintBridgeTokenIgnored(t *testing.T) {
 	var got []string
 	warn := func(s string) { got = append(got, s) }
