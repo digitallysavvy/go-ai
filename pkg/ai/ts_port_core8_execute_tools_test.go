@@ -381,25 +381,36 @@ func TestTSPortCore8_ExecNoCallbacksForProviderExecuted(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/execute-tools-from-stream.test.ts :: executeToolsFromStream > tool execution error handling > should handle error thrown in async tool execution
-// TS: packages/ai/src/generate-text/execute-tools-from-stream.test.ts :: executeToolsFromStream > tool execution error handling > should handle error thrown in sync tool execution
 func TestTSPortCore8_ExecToolErrorBecomesToolError(t *testing.T) {
-	boom := errors.New("Sync tool failed!")
-	tool := tsp8ValueTool("failingTool", func(v string) (interface{}, error) {
-		if v == "test" {
-			return nil, boom
-		}
-		return "test-result", nil
-	})
-	run := tsp8Go(t, StreamTextOptions{Tools: []types.Tool{tool}}, 0, tsp8ToolCallStep(types.FinishReasonToolCalls, tsp8Call("call-1", "failingTool", `{"value":"test"}`)))
-	var errs []types.ToolResult
-	for _, p := range run.Parts {
-		if p.ToolResult != nil && p.ToolResult.Error != nil {
-			errs = append(errs, *p.ToolResult)
-		}
-	}
-	if len(errs) != 1 || !errors.Is(errs[0].Error, boom) || errs[0].ToolCallID != "call-1" || errs[0].ToolName != "failingTool" || !reflect.DeepEqual(errs[0].Input, map[string]interface{}{"value": "test"}) {
-		t.Fatalf("tool errors = %+v; parts = %v", errs, tsp8Names(run.Parts))
+	for _, tc := range []struct {
+		name  string
+		delay time.Duration
+		err   error
+	}{
+		// TS: packages/ai/src/generate-text/execute-tools-from-stream.test.ts :: executeToolsFromStream > tool execution error handling > should handle error thrown in async tool execution
+		{"should handle error thrown in async tool execution", 10 * time.Millisecond, errors.New("Tool execution failed!")},
+		// TS: packages/ai/src/generate-text/execute-tools-from-stream.test.ts :: executeToolsFromStream > tool execution error handling > should handle error thrown in sync tool execution
+		{"should handle error thrown in sync tool execution", 0, errors.New("Sync tool failed!")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tool := tsp8ValueTool("failingTool", func(v string) (interface{}, error) {
+				time.Sleep(tc.delay)
+				if v == "test" {
+					return nil, tc.err
+				}
+				return "test-result", nil
+			})
+			run := tsp8Go(t, StreamTextOptions{Tools: []types.Tool{tool}}, 0, tsp8ToolCallStep(types.FinishReasonToolCalls, tsp8Call("call-1", "failingTool", `{"value":"test"}`)))
+			var errs []types.ToolResult
+			for _, p := range run.Parts {
+				if p.ToolResult != nil && p.ToolResult.Error != nil {
+					errs = append(errs, *p.ToolResult)
+				}
+			}
+			if len(errs) != 1 || !errors.Is(errs[0].Error, tc.err) || errs[0].ToolCallID != "call-1" || errs[0].ToolName != "failingTool" || !reflect.DeepEqual(errs[0].Input, map[string]interface{}{"value": "test"}) {
+				t.Fatalf("tool errors = %+v; parts = %v", errs, tsp8Names(run.Parts))
+			}
+		})
 	}
 }
 
