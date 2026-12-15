@@ -16,6 +16,8 @@ import (
 // Ported from azure-model-id.test.ts (TS #23463): the settings modelId is the
 // reported identity and drives capability detection; requests keep using the
 // deployment ID.
+// TS: packages/azure/src/azure-model-id.test.ts :: separate Azure deployment and model IDs > %s reports the supplied model ID and falls back to the deployment ID
+// TS: packages/azure/src/azure-model-id.test.ts :: separate Azure deployment and model IDs > deployment-based URLs: %s > %s > %s routes by deployment and infers capabilities from the model ID
 func TestSeparateDeploymentAndModelIDs(t *testing.T) {
 	const deployment, modelID = "production-chat", "gpt-5"
 	p := mustNewProvider(t, Config{APIKey: "k", BaseURL: "https://example.test/openai"})
