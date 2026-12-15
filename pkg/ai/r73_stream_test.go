@@ -1455,6 +1455,8 @@ func TestR73StreamRuntimeAndToolsContextInCallbacksAndTelemetry(t *testing.T) {
 		wantRuntime interface{}
 		wantTools   interface{}
 	}{
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should pass full runtimeContext to callbacks
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should include configured toolsContext properties in telemetry
 		{"included keys", TelemetrySettings{IncludeRuntimeContext: map[string]bool{"requestId": true}, IncludeToolsContext: map[string]map[string]bool{"weather": {"region": true}}},
 			map[string]interface{}{"requestId": "request-123"}, map[string]interface{}{"weather": map[string]interface{}{"region": "eu"}}},
 		{"excluded by default", TelemetrySettings{}, map[string]interface{}{}, map[string]interface{}{}},
@@ -1499,6 +1501,7 @@ func TestR73StreamRuntimeAndToolsContextInCallbacksAndTelemetry(t *testing.T) {
 // TS 10597 / 10803: onStepStart exposes providerOptions and runtimeContext,
 // and the toolsContext a prepareStep returns reaches later prepareStep calls,
 // both step-start events and the tool execution.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should pass updated toolsContext from prepareStep
 func TestR73StreamStepStartContextsAndPrepareStepToolsContext(t *testing.T) {
 	label := func(v string) map[string]interface{} {
 		return map[string]interface{}{"tool1": map[string]interface{}{"label": v}}

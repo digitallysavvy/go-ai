@@ -375,6 +375,7 @@ func TestR79StreamFinalErrorAfterRetriesExhausted(t *testing.T) {
 // stream-text.test.ts 12611 (Go form: OnError panics): the error part is
 // still in the full stream, the finish reason is error, one step is recorded
 // and the step/finish callbacks each run once.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onError > should preserve error parts and finish callbacks when onError throws
 func TestR79StreamOnErrorPanicKeepsErrorAndFinish(t *testing.T) {
 	providerErr := errors.New("provider error")
 	step := []provider.StreamChunk{

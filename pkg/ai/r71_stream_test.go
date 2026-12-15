@@ -743,6 +743,7 @@ func r71streamRun(t *testing.T, opts StreamTextOptions) *StreamTextResult {
 // (snapshot). Go leaves unset settings at their zero values; ToolsContext is
 // {} as in TS, while RuntimeContext stays nil where TS defaults it to {}
 // (open item, r71).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should send correct information with text prompt
 func TestR71StreamOnStartTextPrompt(t *testing.T) {
 	var got OnStartEvent
 	calls := 0
@@ -767,6 +768,7 @@ func TestR71StreamOnStartTextPrompt(t *testing.T) {
 }
 
 // TS 9969: options.onStart > should send correct information with system and messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should send correct information with system and messages
 func TestR71StreamOnStartSystemAndMessages(t *testing.T) {
 	var got OnStartEvent
 	instructions := "you are a helpful assistant"
@@ -789,6 +791,8 @@ func TestR71StreamOnStartSystemAndMessages(t *testing.T) {
 }
 
 // TS 9998 / 10237: onStart, then onStepStart, run before doStream (each step).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should be called before doStream
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should be called before doStream on each step
 func TestR71StreamOnStartAndStepStartBeforeDoStream(t *testing.T) {
 	order := &r71streamOrder{}
 	r71streamRun(t, StreamTextOptions{
@@ -806,6 +810,8 @@ func TestR71StreamOnStartAndStepStartBeforeDoStream(t *testing.T) {
 }
 
 // TS 10041 / 10280: a panicking onStart or onStepStart does not break generation.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should not break generation when callback throws
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should not break generation when callback throws
 func TestR71StreamStartCallbacksPanicDoNotBreak(t *testing.T) {
 	for name, opts := range map[string]StreamTextOptions{
 		"onStart":     {OnStart: func(context.Context, OnStartEvent) { panic(errors.New("callback error")) }},
@@ -821,6 +827,9 @@ func TestR71StreamStartCallbacksPanicDoNotBreak(t *testing.T) {
 
 // TS 10054 / 10078 / 10098: onStart exposes tools, toolChoice,
 // providerOptions and timeout.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should expose tools and toolChoice
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should expose providerOptions
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should expose timeout and stopWhen
 func TestR71StreamOnStartExposesSettings(t *testing.T) {
 	var got OnStartEvent
 	total, step := 5000*time.Millisecond, 1000*time.Millisecond
@@ -848,6 +857,7 @@ func TestR71StreamOnStartExposesSettings(t *testing.T) {
 }
 
 // TS 10119: onStepStart > should be called with correct data for a single step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should be called with correct data for a single step
 func TestR71StreamOnStepStartSingleStep(t *testing.T) {
 	var events []OnStepStartEvent
 	r71streamRun(t, StreamTextOptions{
@@ -867,6 +877,7 @@ func TestR71StreamOnStepStartSingleStep(t *testing.T) {
 }
 
 // TS 10148: onStepStart > should be called once per step in a multi-step tool loop.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should be called once per step in a multi-step tool loop
 func TestR71StreamOnStepStartPerStep(t *testing.T) {
 	var events []OnStepStartEvent
 	r71streamRun(t, StreamTextOptions{
@@ -882,6 +893,7 @@ func TestR71StreamOnStepStartPerStep(t *testing.T) {
 }
 
 // TS 10597: onStepStart exposes providerOptions and runtimeContext.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should expose providerOptions and runtimeContext
 func TestR71StreamOnStepStartProviderOptionsAndRuntimeContext(t *testing.T) {
 	var got OnStepStartEvent
 	r71streamRun(t, StreamTextOptions{

@@ -1442,7 +1442,9 @@ func TestR87cstreamTelemetryRuntimeContext(t *testing.T) {
 		settings TelemetrySettings
 		want     string
 	}{
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should include configured runtimeContext properties in telemetry
 		{9824, TelemetrySettings{IncludeRuntimeContext: map[string]bool{"requestId": true}}, `[{"requestId":"request-123"},{"requestId":"request-123"},{"requestId":"request-123"},{"requestId":"request-123"}]`},
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStart > should exclude runtimeContext from telemetry by default
 		{9931, TelemetrySettings{}, `[{},{},{},{}]`},
 	} {
 		rec := &r73streamCtxRecorder{}
@@ -1458,6 +1460,7 @@ func TestR87cstreamTelemetryRuntimeContext(t *testing.T) {
 
 // stream-text.test.ts 10576: options.onStepStart > should validate model
 // call settings returned from prepareStep.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should validate model call settings returned from prepareStep
 func TestR87cstreamPrepareStepSettingsValidated(t *testing.T) {
 	var errs r82streamErrors
 	zero := 0
@@ -1478,6 +1481,7 @@ func TestR87cstreamPrepareStepSettingsValidated(t *testing.T) {
 
 // stream-text.test.ts 10645: options.onStepStart > should pass
 // initialInstructions, initialMessages, and responseMessages to prepareStep.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onStepStart > should pass initialInstructions, initialMessages, and responseMessages to prepareStep
 func TestR87cstreamPrepareStepInitialAndResponseMessages(t *testing.T) {
 	type call struct {
 		instructions, initialInstructions           *string
@@ -1577,6 +1581,7 @@ func TestR87cstreamOnChunkCustomParts(t *testing.T) {
 }
 
 // stream-text.test.ts 12591: options.onError > should invoke onError.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onError > should invoke onError
 func TestR87cstreamOnErrorInvoked(t *testing.T) {
 	var errs r82streamErrors
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: r87cstreamThrowingModel(), Prompt: "test-input", OnError: errs.onError})
@@ -1592,6 +1597,7 @@ func TestR87cstreamOnErrorInvoked(t *testing.T) {
 
 // stream-text.test.ts 13947: options.onEnd > should not prevent error from
 // being forwarded (onFinish defined; the stream is start + error).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onEnd > should not prevent error from being forwarded
 func TestR87cstreamOnFinishDoesNotSwallowError(t *testing.T) {
 	_, parts := r73streamParts(t, StreamTextOptions{Model: r87cstreamThrowingModel(), Prompt: "test-input", OnFinish: func(*StreamTextResult) {}})
 	r87cstreamAssert(t, "parts", r87cstreamTSParts(parts), `[{"type":"start"},{"type":"error","error":"test error"}]`)
