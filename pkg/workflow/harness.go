@@ -729,6 +729,11 @@ type suspendGate struct {
 	stopped bool
 }
 
+// harnessAfterFunc starts the time-slice timer. It is a variable so that a
+// test can drive the slice deadline with a manual clock instead of waiting
+// for wall time; production code never reassigns it.
+var harnessAfterFunc = time.AfterFunc
+
 func newSuspendGate(ctx context.Context, session *harness.AgentSession, timeSliceSeconds float64) *suspendGate {
 	g := &suspendGate{}
 	if timeSliceSeconds <= 0 {
@@ -737,7 +742,7 @@ func newSuspendGate(ctx context.Context, session *harness.AgentSession, timeSlic
 	g.firedCh = make(chan struct{})
 	g.doneCh = make(chan struct{})
 	dur := time.Duration(timeSliceSeconds * float64(time.Second))
-	g.timer = time.AfterFunc(dur, func() {
+	g.timer = harnessAfterFunc(dur, func() {
 		g.mu.Lock()
 		if g.stopped || !session.HasUnfinishedTurn() {
 			g.mu.Unlock()

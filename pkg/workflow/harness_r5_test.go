@@ -23,6 +23,7 @@ func stopFinishScript() []harness.StreamPart {
 }
 
 // Ports TS "provider errors detach the session and return fresh resume state".
+// TS: packages/workflow-harness/src/run-harness-agent-slice.test.ts :: runHarnessAgentTimeSlice > provider errors detach the session and return fresh resume state
 func TestRunHarnessAgentTimeSlice_ProviderErrorDetachesSession(t *testing.T) {
 	fake := &fakeSession{opts: fakeHarnessOptions{script: func() []harness.StreamPart {
 		return []harness.StreamPart{&harness.StreamStartPart{}, &harness.ErrorPart{Error: "provider unavailable"}}
@@ -48,6 +49,7 @@ func TestRunHarnessAgentTimeSlice_ProviderErrorDetachesSession(t *testing.T) {
 }
 
 // Ports TS "failed runs still destroy the session when destroyOnFinish is enabled".
+// TS: packages/workflow-harness/src/run-harness-agent-slice.test.ts :: runHarnessAgentTimeSlice > failed runs still destroy the session when destroyOnFinish is enabled
 func TestRunHarnessAgentTimeSlice_FailedRunDestroysWhenDestroyOnFinish(t *testing.T) {
 	fake := &fakeSession{}
 	real, err := harness.NewAgent(harness.AgentSettings{Harness: &fakeHarnessAdapter{session: fake}, Sandbox: fakeSandboxProvider{}})
@@ -83,6 +85,7 @@ func TestRunHarnessAgentTimeSlice_FailedRunDestroysWhenDestroyOnFinish(t *testin
 }
 
 // Ports TS "new user turn resumes the warm session and sends the prompt (multi-turn)".
+// TS: packages/workflow-harness/src/run-harness-agent-slice.test.ts :: runHarnessAgentTimeSlice > new user turn resumes the warm session and sends the prompt (multi-turn)
 func TestRunHarnessAgentTimeSlice_NewUserTurnResumesWarmSession(t *testing.T) {
 	fake := &fakeSession{opts: fakeHarnessOptions{script: stopFinishScript}}
 	real, err := harness.NewAgent(harness.AgentSettings{Harness: &fakeHarnessAdapter{session: fake}, Sandbox: fakeSandboxProvider{}})
@@ -124,6 +127,7 @@ func TestRunHarnessAgentTimeSlice_NewUserTurnResumesWarmSession(t *testing.T) {
 }
 
 // Ports TS "destroys the session when output validation fails with destroyOnFinish".
+// TS: packages/workflow-harness/src/run-harness-agent-output.test.ts :: runHarnessAgentStep output > destroys the session when output validation fails with destroyOnFinish
 func TestRunHarnessAgentTimeSlice_OutputFailureDestroysWhenDestroyOnFinish(t *testing.T) {
 	fake := &fakeSession{opts: fakeHarnessOptions{script: func() []harness.StreamPart {
 		s := stopFinishScript()
