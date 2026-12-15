@@ -391,6 +391,13 @@ func uiMessagesToJSONValue(messages interface{}) (interface{}, error) {
 			// whole value fails with that issue.
 			var unsupported *json.UnsupportedValueError
 			if errors.As(err, &unsupported) {
+				// A value that contains itself is reported at the path of
+				// the back reference, like TS normalizeJsonValue.
+				var cyclePath []string
+				if uiInvalidJSONPath(reflect.ValueOf(v), 0, cycleguard.New(), &cyclePath, true) && len(cyclePath) > 0 {
+					issue := uiSchemaIssue{path: uiTrailPath(cyclePath), message: uiInvalidJSONValueMessage}
+					return nil, providererrors.NewValidationErrorWithContext(nil, issue.String(), err, &providererrors.ValidationContext{})
+				}
 				return nil, providererrors.NewValidationErrorWithContext(nil, uiInvalidJSONValueMessage, err, &providererrors.ValidationContext{})
 			}
 			return nil, &providererrors.InvalidArgumentError{Field: "messages", Message: err.Error(), Cause: err}
@@ -543,6 +550,14 @@ func uiValueHasNonFinite(rv reflect.Value, depth int, path *cycleguard.Path) boo
 
 // uiNonFinitePath is uiValueHasNonFinite with the path of the number in trail.
 func uiNonFinitePath(rv reflect.Value, depth int, path *cycleguard.Path, trail *[]string) (found bool) {
+	return uiInvalidJSONPath(rv, depth, path, trail, false)
+}
+
+// uiInvalidJSONPath is uiNonFinitePath that, with cycles set, also stops at a
+// container that contains itself: trail then ends at the path of the back
+// reference (TS normalizeJsonValue reports [list, 0, self] for an object whose
+// list holds an object that holds the object again).
+func uiInvalidJSONPath(rv reflect.Value, depth int, path *cycleguard.Path, trail *[]string, cycles bool) (found bool) {
 	if depth > 512 || !rv.IsValid() {
 		return false
 	}
@@ -555,7 +570,7 @@ func uiNonFinitePath(rv reflect.Value, depth int, path *cycleguard.Path, trail *
 	}
 	ref, err := path.EnterValue(rv)
 	if err != nil {
-		return false
+		return cycles && errors.Is(err, cycleguard.ErrCycle)
 	}
 	defer path.Leave(ref)
 	defer func() {
@@ -569,7 +584,7 @@ func uiNonFinitePath(rv reflect.Value, depth int, path *cycleguard.Path, trail *
 		if seg != "" && tr != nil {
 			*tr = append(*tr, seg)
 		}
-		if uiNonFinitePath(child, depth+1, path, tr) {
+		if uiInvalidJSONPath(child, depth+1, path, tr, cycles) {
 			return true
 		}
 		if seg != "" && tr != nil {
