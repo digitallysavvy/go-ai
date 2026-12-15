@@ -850,10 +850,17 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	// approval function that waited on one of them is checked against all of
 	// them (resolveToolApproval)
 	ctxChain := []context.Context{ctx}
+	// stepErrWrapped is the wrapped error onStepError received, which is the
+	// one thrown.
+	var stepErrWrapped error
 	// TS generateText rethrows every failure through wrapGatewayError.
 	defer func() {
 		if err != nil {
-			err = wrapGatewayError(err)
+			if stepErrWrapped != nil {
+				err = stepErrWrapped
+			} else {
+				err = wrapGatewayError(err)
+			}
 		}
 	}()
 	// TS generateText starts the steering run before anything else, so a
@@ -1071,8 +1078,11 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			if openStep != nil {
 				step := *openStep
 				openStep = nil
-				// TS notifies onStepError with wrapGatewayError(error).
-				Notify(ctx, OnStepErrorEvent{OnStepStartEvent: step, Error: wrapGatewayError(err)}, opts.OnStepError)
+				// TS notifies onStepError with wrapGatewayError(error), the
+				// very error generateText then throws: the thrown
+				// error reuses it.
+				stepErrWrapped = wrapGatewayError(err)
+				Notify(ctx, OnStepErrorEvent{OnStepStartEvent: step, Error: stepErrWrapped}, opts.OnStepError)
 				// TS notifies telemetry onStepError with it too, for every
 				// failure of a started step, before telemetry onError.
 				if openStepTelemetryCtx != nil {
