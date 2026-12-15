@@ -52,6 +52,7 @@ func (r *debugRecorder) has(name string) bool {
 // TS #24065: `onDebug` is forwarded to both the fresh and the attached
 // channel, so a host that caches idle sessions sees the bridge connection
 // closing for good.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > forwards channel debug events for fresh and attached sessions
 func TestSettingsOnDebug_ForwardedToFreshAndAttachedChannels(t *testing.T) {
 	for _, attach := range []bool{false, true} {
 		name := "fresh"

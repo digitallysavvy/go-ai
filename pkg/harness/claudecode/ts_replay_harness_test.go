@@ -127,6 +127,7 @@ func replayHarness(t *testing.T, s claudecode.Settings) *claudecode.Harness {
 }
 
 // TS 'quotes dynamic startup paths in shell commands'.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > quotes dynamic startup paths in shell commands
 func TestTSReplay_QuotesDynamicStartupPaths(t *testing.T) {
 	srv, _ := newReplayServer()
 	t.Cleanup(srv.Close)
@@ -158,6 +159,7 @@ func TestTSReplay_QuotesDynamicStartupPaths(t *testing.T) {
 }
 
 // TS 'sets custom headers for Gateway and direct auth'.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > sets custom headers for Gateway and direct auth
 func TestTSReplay_CustomHeaders(t *testing.T) {
 	for name, auth := range map[string]map[string]string{
 		"gateway": {"AI_GATEWAY_API_KEY": "gateway-key"},
@@ -177,6 +179,7 @@ func TestTSReplay_CustomHeaders(t *testing.T) {
 }
 
 // TS 'brokers credentials when the sandbox supports additive request transformations'.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > brokers credentials when the sandbox supports additive request transformations
 func TestTSReplay_BrokersCredentials(t *testing.T) {
 	srv, ch := newReplayServer()
 	t.Cleanup(srv.Close)
@@ -207,6 +210,7 @@ func TestTSReplay_BrokersCredentials(t *testing.T) {
 }
 
 // TS 'adds a Gateway placeholder when resuming with a new authentication mode'.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > adds a Gateway placeholder when resuming with a new authentication mode
 func TestTSReplay_GatewayPlaceholderOnResumeWithNewAuthMode(t *testing.T) {
 	srv, ch := newReplayServer()
 	t.Cleanup(srv.Close)
@@ -243,6 +247,7 @@ func TestTSReplay_GatewayPlaceholderOnResumeWithNewAuthMode(t *testing.T) {
 }
 
 // TS 'brokers an explicit Claude OAuth token at the host boundary'.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > brokers an explicit Claude OAuth token at the host boundary
 func TestTSReplay_BrokersExplicitOAuthToken(t *testing.T) {
 	srv, ch := newReplayServer()
 	t.Cleanup(srv.Close)
@@ -294,6 +299,7 @@ func TestTSReplay_CustomizesRealCredentialsWithoutTransformations(t *testing.T) 
 }
 
 // TS 'customizes credentials forwarded through the Claude process environment'.
+// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > customizes credentials forwarded through the Claude process environment
 func TestTSReplay_CustomizesProcessEnvironmentCredentials(t *testing.T) {
 	srv, ch := newReplayServer()
 	t.Cleanup(srv.Close)

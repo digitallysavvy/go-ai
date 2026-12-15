@@ -23,6 +23,7 @@ type ccScenario struct {
 	t       *testing.T
 	srv     *bridgetest.Server
 	sandbox *recAdderSandbox
+	plain   bool
 	h       *claudecode.Harness
 
 	mu          sync.Mutex
@@ -38,6 +39,7 @@ type ccScenario struct {
 type ccCase struct {
 	name     string
 	settings claudecode.Settings
+	plain    bool                                                     // the sandbox has no addRequestTransformations
 	script   func(n int, turn *bridgetest.Turn, start map[string]any) // nil: finish every turn
 	run      func(t *testing.T, sc *ccScenario)
 }
@@ -72,6 +74,7 @@ func newCCScenario(t *testing.T, c ccCase) *ccScenario {
 	})
 	t.Cleanup(sc.srv.Close)
 	sc.sandbox = &recAdderSandbox{recSandbox: newRecSandbox(sc.srv)}
+	sc.plain = c.plain
 	sc.h = replayHarness(t, c.settings)
 	return sc
 }
@@ -86,6 +89,9 @@ func runCCCases(t *testing.T, cases []ccCase) {
 func (sc *ccScenario) start(opts harness.StartOptions) harness.Session {
 	sc.t.Helper()
 	opts.SandboxSession = sc.sandbox
+	if sc.plain {
+		opts.SandboxSession = sc.sandbox.recSandbox
+	}
 	if opts.SessionID == "" {
 		opts.SessionID = "s1"
 	}
