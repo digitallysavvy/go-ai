@@ -60,6 +60,12 @@ type InteractionsLanguageModel struct {
 	cfg     InteractionsConfig
 	modelID string
 	agent   string
+
+	// pollInitialDelay and pollMaxDelay override the background polling
+	// cadence for tests (TS pollGoogleInteractionUntilTerminal initialDelayMs
+	// and maxDelayMs); zero means the defaults.
+	pollInitialDelay time.Duration
+	pollMaxDelay     time.Duration
 }
 
 // interactionsConfigFromProvider builds the InteractionsConfig for the base
@@ -564,7 +570,13 @@ func (m *InteractionsLanguageModel) pollUntilTerminal(ctx context.Context, inter
 	if timeoutMs > 0 {
 		timeout = time.Duration(timeoutMs) * time.Millisecond
 	}
-	nextDelay := defaultInteractionsPollInitialDelay
+	nextDelay, maxDelay := defaultInteractionsPollInitialDelay, defaultInteractionsPollMaxDelay
+	if m.pollInitialDelay > 0 {
+		nextDelay = m.pollInitialDelay
+	}
+	if m.pollMaxDelay > 0 {
+		maxDelay = m.pollMaxDelay
+	}
 	startedAt := time.Now()
 	for {
 		if time.Since(startedAt) > timeout {
@@ -598,8 +610,8 @@ func (m *InteractionsLanguageModel) pollUntilTerminal(ctx context.Context, inter
 			return response, resp, nil
 		}
 		nextDelay *= 2
-		if nextDelay > defaultInteractionsPollMaxDelay {
-			nextDelay = defaultInteractionsPollMaxDelay
+		if nextDelay > maxDelay {
+			nextDelay = maxDelay
 		}
 	}
 }
