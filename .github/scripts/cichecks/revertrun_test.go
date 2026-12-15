@@ -35,15 +35,66 @@ func TestClassifyRun(t *testing.T) {
 		{"pass", true, "=== RUN   TestX\n--- PASS: TestX (0.00s)\nPASS\nok  \tpkg/a\t0.01s\n", OutPass},
 		{"assertion", false, "=== RUN   TestX\n    x_test.go:9: got 1\n--- FAIL: TestX (0.00s)\nFAIL\nFAIL\tpkg/a\t0.01s\n", OutFail},
 		{"panic", false, "--- FAIL: TestX (0.00s)\npanic: boom\n", OutFail},
-		{"timeout", false, "panic: test timed out after 1s\nFAIL\tpkg/a\t1.0s\n", OutFail},
+		{"timeout", false, "panic: test timed out after 1s\nrunning tests:\n\tTestOther (1s)\n\tTestX (1s)\n\nFAIL\tpkg/a\t1.0s\n", OutFail},
+		{"unattributed timeout", false, "panic: test timed out after 1s\nFAIL\tpkg/a\t1.0s\n", OutNotRun},
+		{"unattributed panic", false, "=== RUN   TestX\npanic: boom\nFAIL\tpkg/a\t0.1s\n", OutNotRun},
+		{"package fails after test passes", false, "--- PASS: TestX (0.00s)\nFAIL\tpkg/a\t0.1s\n", OutNotRun},
 		{"build error", false, "# pkg/a [pkg/a.test]\npkg/a/x_test.go:9:2: undefined: helper\nFAIL\tpkg/a [build failed]\n", OutBuild},
 		{"setup failed", false, "FAIL\tpkg/a [setup failed]\n", OutBuild},
 		{"no tests", true, "testing: warning: no tests to run\nPASS\nok  \tpkg/a\t0.01s [no tests to run]\n", OutNoTest},
+		{"skipped", true, "=== RUN   TestX\n--- SKIP: TestX (0.00s)\nPASS\nok  \tpkg/a\t0.01s\n", OutSkip},
+		{"skip with package failure", false, "--- SKIP: TestX (0.00s)\nFAIL\tpkg/a\t0.01s\n", OutNotRun},
+		{"other test passes", true, "--- PASS: TestOther (0.00s)\nok  \tpkg/a\t0.01s\n", OutNoTest},
 		{"nothing at all", false, "go: cannot find main module\n", OutNotRun},
 	} {
-		if got := ClassifyRun(tc.ok, tc.out); got != tc.want {
+		if got := ClassifyRun(tc.ok, tc.out, "^TestX$"); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestClassifyRunSubtest(t *testing.T) {
+	for _, tc := range []struct {
+		output string
+		want   RunOutcome
+	}{
+		{"--- PASS: TestX (0.00s)\n    --- PASS: TestX/case (0.00s)\n", OutPass},
+		{"--- PASS: TestX (0.00s)\n    --- SKIP: TestX/case (0.00s)\n", OutSkip},
+		{"--- PASS: TestX (0.00s)\n    --- SKIP: TestX/case2 (0.00s)\n", OutNoTest},
+		{"--- SKIP: TestX (0.00s)\n", OutSkip},
+	} {
+		if got := ClassifyRun(true, tc.output, "^TestX$/^case$"); got != tc.want {
+			t.Errorf("%q classified as %v, want %v", tc.output, got, tc.want)
+		}
+	}
+}
+
+func TestClassifyRunSubtestFailure(t *testing.T) {
+	for _, tc := range []struct {
+		output string
+		want   RunOutcome
+	}{
+		{"=== RUN   TestX\n--- FAIL: TestX (0.00s)\nFAIL\tpkg/a\t0.1s\n", OutNotRun},
+		{"--- FAIL: TestX (0.00s)\n    --- PASS: TestX/case (0.00s)\n", OutNotRun},
+		{"--- FAIL: TestX (0.00s)\n    --- FAIL: TestX/case2 (0.00s)\n", OutNotRun},
+		{"--- FAIL: TestX (0.00s)\n    --- FAIL: TestX/case (0.00s)\n", OutFail},
+		{"panic: test timed out after 1s\nrunning tests:\n\tTestX (1s)\n", OutNotRun},
+		{"panic: test timed out after 1s\nrunning tests:\n\tTestX/case (1s)\n", OutFail},
+		{"panic: test timed out after 1s\nrunning tests:\n\tTestX/case/nested (1s)\n", OutFail},
+	} {
+		if got := ClassifyRun(false, tc.output, "^TestX$/^case$"); got != tc.want {
+			t.Errorf("%q classified as %v, want %v", tc.output, got, tc.want)
+		}
+	}
+}
+
+func TestClassifyRunQuotedSubtest(t *testing.T) {
+	_, run, err := ParseRegressionTest("pkg/a.TestX/case.[1]+$", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ClassifyRun(true, "    --- PASS: TestX/case.[1]+$ (0.00s)\n", run); got != OutPass {
+		t.Errorf("quoted subtest classified as %v, want pass", got)
 	}
 }
 
@@ -61,12 +112,16 @@ func TestJudge(t *testing.T) {
 		{OutNoTest, OutNoTest, false, VerdictNoTest},
 		{OutFail, OutNoTest, false, VerdictNoTest},
 		{OutNotRun, OutPass, false, VerdictError},
+		{OutSkip, OutPass, false, VerdictSkipped},
+		{OutFail, OutSkip, false, VerdictSkipped},
+		{OutBuild, OutSkip, true, VerdictSkipped},
+		{OutSkip, OutFail, false, VerdictBroken},
 	} {
 		if got := Judge(tc.without, tc.with, tc.declared); got != tc.want {
 			t.Errorf("Judge(%v, %v, %v) = %q, want %q", tc.without, tc.with, tc.declared, got, tc.want)
 		}
 	}
-	if !VerdictProven.OK() || !VerdictCompileDeclared.OK() || VerdictNotFailing.OK() || VerdictBuild.OK() {
+	if !VerdictProven.OK() || !VerdictCompileDeclared.OK() || VerdictNotFailing.OK() || VerdictBuild.OK() || VerdictSkipped.OK() {
 		t.Error("only PROVEN and COMPILE (declared) pass")
 	}
 }
