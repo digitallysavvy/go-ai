@@ -78,7 +78,7 @@ pkg/providers/xai	open: no child-process cell hands this package's API a pointer
 pkg/providers/zai	pkg/providers:TestR121ProviderRestoreJSONDoor/zai-language
 pkg/providerutils	pkg/providerutils:TestR121ProviderUtilsJSONDoor/deserialize-extraction-language-model
 pkg/providerutils/prompt	pkg/providerutils/prompt:TestR121PromptJSONDoor/json-stringify
-pkg/schema	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
-pkg/telemetry	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/schema	pkg/schema:TestR121SchemaJSONDoor/struct-validator-decoded-map
+pkg/telemetry	pkg/telemetry:TestR121TelemetryJSONDoor/semconv-part-marshal
 pkg/tui	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
-pkg/workflow	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
+pkg/workflow	pkg/workflow:TestR121WorkflowJSONDoor/serializable-tool-def-marshal
