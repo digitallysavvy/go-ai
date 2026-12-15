@@ -2989,3 +2989,39 @@ func tsRPRepeatedBuiltinApprovals(t *testing.T, approved, fails, replay bool) {
 		t.Fatalf("text=%q finishReason=%q, want Done/stop", resumed.Result.Text(), resumed.Result.FinishReason())
 	}
 }
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt step accounting > formats a failed host tool result with onError when tool errors are redacted
+func TestTSRunPromptFormatsFailedHostToolResultWithOnErrorWhenToolErrorsAreRedacted(t *testing.T) {
+	weather := types.Tool{Name: "weather", Parameters: map[string]interface{}{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return nil, errors.New("weather unavailable")
+		}}
+	mock := newScriptedHarness(
+		func(emit func(StreamPart)) {
+			emit(&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: "{}", ProviderExecuted: false})
+		},
+		func(sub ToolResultSubmission, emit func(StreamPart)) {
+			emit(&ToolResultPart{ToolCallID: sub.ToolCallID, ToolName: "weather", Result: sub.Output, IsError: sub.IsError})
+			for _, e := range tsRPFinishEvents() {
+				emit(e)
+			}
+		})
+	tools := map[string]types.Tool{"weather": weather}
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(), Tools: tools, ActiveTools: tools,
+	})
+	var ui []map[string]interface{}
+	uiDone := make(chan struct{})
+	go func() { defer close(uiDone); ui = tsRPUIChunks(t, out) }()
+	drainRunPrompt(t, out)
+	testwait.Recv(t, uiDone)
+	var outputs []map[string]interface{}
+	for _, c := range ui {
+		if ty, _ := c["type"].(string); strings.HasPrefix(ty, "tool-output-") {
+			outputs = append(outputs, c)
+		}
+	}
+	if len(outputs) != 1 || outputs[0]["type"] != "tool-output-error" || outputs[0]["toolCallId"] != "c1" || outputs[0]["errorText"] != "Tool failed" {
+		t.Fatalf("tool-output UI chunks = %+v, want one tool-output-error c1 'Tool failed'", outputs)
+	}
+}
