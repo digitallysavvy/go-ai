@@ -47,6 +47,11 @@ type fakeSandboxState struct {
 	networkPolicy     *NetworkPolicy
 	files             map[string][]byte // tar entry name -> content
 	stopped           bool
+	// resumedSessionID and resumedCWD, when set, are what the next
+	// GET ...?resume=true gives the sandbox as its new session (a real
+	// resume starts a new session).
+	resumedSessionID string
+	resumedCWD       string
 }
 
 // CommandScript answers one RunCommand/RunCommandDetached call.
@@ -64,6 +69,10 @@ type fakeServer struct {
 	commands     map[string]*fakeCommand
 	nextID       int
 	nextSnapshot int
+	// rejectStopped makes command and file endpoints of a stopped session
+	// answer 410 sandbox_stopped, as the API does; sessionToWire then also
+	// reports the session status "stopped".
+	rejectStopped bool
 	// kills counts POST .../cmd/{id}/kill requests.
 	kills int
 
@@ -169,7 +178,11 @@ func (f *fakeServer) snapshotToWire(s *fakeSandboxState) sandboxWire {
 }
 
 func (f *fakeServer) sessionToWire(s *fakeSandboxState) sessionWire {
-	return sessionWire{ID: s.sessionID, CWD: s.cwd, NetworkPolicy: s.networkPolicy, Status: "running"}
+	status := "running"
+	if f.rejectStopped && s.stopped {
+		status = "stopped"
+	}
+	return sessionWire{ID: s.sessionID, CWD: s.cwd, NetworkPolicy: s.networkPolicy, Status: status}
 }
 
 func (f *fakeServer) handleCreateOrList(w http.ResponseWriter, r *http.Request) {
@@ -255,6 +268,14 @@ func (f *fakeServer) handleGetSandbox(w http.ResponseWriter, r *http.Request, na
 	}
 	if resume == "true" && state.stopped {
 		state.stopped = false
+		if state.resumedSessionID != "" {
+			f.mu.Lock()
+			delete(f.bySession, state.sessionID)
+			state.sessionID = state.resumedSessionID
+			state.cwd = state.resumedCWD
+			f.bySession[state.sessionID] = state
+			f.mu.Unlock()
+		}
 	}
 	writeJSON(w, 200, sandboxAndSessionResponse{
 		Sandbox: f.snapshotToWire(state), Session: f.sessionToWire(state), Routes: state.routes,
@@ -324,6 +345,10 @@ func (f *fakeServer) handleSessionPath(w http.ResponseWriter, r *http.Request, r
 	f.mu.Unlock()
 	if !ok {
 		writeAPIError(w, 404, "not_found", "session not found")
+		return
+	}
+	if f.rejectStopped && state.stopped && (sub == "cmd" || strings.HasPrefix(sub, "cmd/") || strings.HasPrefix(sub, "fs/")) {
+		writeAPIError(w, 410, "sandbox_stopped", "sandbox is stopped")
 		return
 	}
 	switch {
