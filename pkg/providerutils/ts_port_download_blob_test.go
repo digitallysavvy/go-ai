@@ -30,11 +30,13 @@ type tsPortDLTransport struct {
 	mu     sync.Mutex
 	routes []tsPortDLRoute
 	urls   []string
+	reqs   []*http.Request
 }
 
 func (tr *tsPortDLTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	tr.mu.Lock()
 	tr.urls = append(tr.urls, req.URL.String())
+	tr.reqs = append(tr.reqs, req)
 	var route tsPortDLRoute
 	if len(tr.routes) > 0 {
 		route, tr.routes = tr.routes[0], tr.routes[1:]
@@ -377,4 +379,10 @@ func TestTSPortDownloadErrorIdentifiesInstances(t *testing.T) {
 	if providererrors.IsDownloadError(nil) {
 		t.Error("nil is identified as a DownloadError")
 	}
+}
+
+func (tr *tsPortDLTransport) requests() []*http.Request {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	return append([]*http.Request(nil), tr.reqs...)
 }
