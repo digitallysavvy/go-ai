@@ -2,13 +2,13 @@ package retry
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	gatewayerrors "github.com/digitallysavvy/go-ai/pkg/providers/gateway/errors"
@@ -97,7 +97,7 @@ func Do(ctx context.Context, cfg Config, fn RetryFunc) error {
 
 		// An aborted call is never retried and never wrapped (TS rethrows
 		// abort errors as is, even after earlier failed attempts).
-		if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		if ctx.Err() != nil && (errwalk.Is(err, context.Canceled) || errwalk.Is(err, context.DeadlineExceeded)) {
 			return err
 		}
 
@@ -219,7 +219,7 @@ func StreamDelay(err error, fallbackHeaders map[string]string, exponentialMs flo
 func retryHeaderMs(err error, fallbackHeaders map[string]string, exponentialMs float64, now time.Time) (float64, bool) {
 	headers := fallbackHeaders
 	var providerErr *providererrors.ProviderError
-	if errors.As(err, &providerErr) && providerErr.ResponseHeaders != nil {
+	if errwalk.AsTarget(err, &providerErr) && providerErr.ResponseHeaders != nil {
 		headers = providerErr.ResponseHeaders
 	}
 	if len(headers) == 0 {
@@ -299,31 +299,31 @@ func IsRetryable(err error) bool {
 		return false
 	}
 
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errwalk.Is(err, context.Canceled) || errwalk.Is(err, context.DeadlineExceeded) {
 		return false
 	}
 
 	var gatewayErr gatewayerrors.GatewayError
-	if errors.As(err, &gatewayErr) {
+	if errwalk.AsTarget(err, &gatewayErr) {
 		return gatewayErr.IsRetryable()
 	}
 
 	var providerErr *providererrors.ProviderError
-	if errors.As(err, &providerErr) {
+	if errwalk.AsTarget(err, &providerErr) {
 		return providerErr.IsRetryable()
 	}
 
 	// Errors that classify themselves (e.g. a failure to connect to the API,
 	// which TS treats as a retryable APICallError).
 	var retryable interface{ IsRetryable() bool }
-	if errors.As(err, &retryable) {
+	if errwalk.AsTarget(err, &retryable) {
 		return retryable.IsRetryable()
 	}
 
 	// A bare HTTP error response (not wrapped in a ProviderError) follows the
 	// TS APICallError rule: only 408, 409, 429 and 5xx are retryable.
 	var httpErr providererrors.HTTPStatusDetails
-	if errors.As(err, &httpErr) {
+	if errwalk.AsTarget(err, &httpErr) {
 		code, _, _ := httpErr.HTTPStatusDetails()
 		if code != 0 {
 			return code == 408 || code == 409 || code == 429 || code >= 500
@@ -381,7 +381,7 @@ func jsParseFloat(s string) (float64, bool) {
 	if err != nil {
 		// Only a range error is possible here: JS gives +-Infinity or 0.
 		var numErr *strconv.NumError
-		if errors.As(err, &numErr) && errors.Is(numErr.Err, strconv.ErrRange) {
+		if errwalk.AsTarget(err, &numErr) && errwalk.Is(numErr.Err, strconv.ErrRange) {
 			return f, true
 		}
 		return 0, false

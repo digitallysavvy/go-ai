@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -11,18 +9,13 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-// Red (core-17, MEDIUM, change request to the platform owner): the retry loop
-// in pkg/internal/retry (retry.go:100 errors.Is(err, context.Canceled /
-// DeadlineExceeded) when the context is done; also :222, :302-326 IsRetryable,
-// :384) walks the model error without a bound, so a cyclic error with a
-// cancelled context never returns from GenerateText (a joined cycle
-// overflows the stack). Fix: use errwalk.IsWithin(err, ..., errwalk.AbortDepth)
-// / errwalk.As in retry.go. Move this test into error_walk_paths_test.go when
-// fixed.
+// The retry loop in pkg/internal/retry reads the model error through the
+// bounded errwalk (it used unbounded errors.Is / errors.As: a cyclic error with
+// a context cancelled during the call never returned from GenerateText).
 
 // The context is cancelled while the model call fails with the error: the retry
 // loop then asks whether the error is an abort.
-func TestErrorWalkRedRetryLoopCancelledContext(t *testing.T) {
+func TestErrorWalkRetryLoopCancelledContext(t *testing.T) {
 	for _, tc := range errorWalkAllShapes() {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.err()
