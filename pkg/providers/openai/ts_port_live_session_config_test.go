@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"regexp"
@@ -115,5 +116,20 @@ func TestTSPortLiveSessionConfigContextAppendDefaultsToThinking(t *testing.T) {
 		ProviderOptions: tsLiveOpenAIOptions(t, `{"channel":"invalid"}`),
 	}); err == nil {
 		t.Fatalf("invalid channel accepted: %s", raw)
+	}
+}
+
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > rejects a transcription intent across connection and serialization helpers
+func TestTSPortLiveModelRejectsTranscriptionIntent(t *testing.T) {
+	m := tsLiveModel()
+	notSupported := regexp.MustCompile(`not supported`)
+	if _, err := m.GetServerConnection(context.Background(), provider.RealtimeServerConnectionOptions{Intent: provider.RealtimeSessionIntentTranscription}); err == nil || !notSupported.MatchString(err.Error()) {
+		t.Fatalf("GetServerConnection err = %v", err)
+	}
+	if _, err := m.SerializeClientEventForIntent(provider.RealtimeClientEvent{Type: "response-create"}, provider.RealtimeSessionIntentTranscription); err == nil || !notSupported.MatchString(err.Error()) {
+		t.Fatalf("SerializeClientEventForIntent err = %v", err)
+	}
+	if _, err := m.BuildSessionConfigForIntent(provider.RealtimeSessionConfig{}, provider.RealtimeSessionIntentTranscription); err == nil || !notSupported.MatchString(err.Error()) {
+		t.Fatalf("BuildSessionConfigForIntent err = %v", err)
 	}
 }
