@@ -1,0 +1,288 @@
+package google
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+)
+
+// Ports of the groundingMetadataSchema and urlContextMetadata describe blocks
+// of packages/google/src/google-language-model.test.ts. Go has no exported
+// zod schema: the schema is applied while the response is decoded, so
+// safeParse(x).success becomes "DoGenerate on a response carrying x as
+// groundingMetadata / urlContextMetadata returns no error and the metadata"
+// and success === false becomes "DoGenerate returns an error". Where TS
+// asserts parse(x) toEqual x, the Go test compares providerMetadata.google
+// with x. The recorded response is a one-text-part Gemini candidate.
+
+func tsGroundingGenerate(t *testing.T, key, metadata string) (map[string]any, error) {
+	t.Helper()
+	c := &providerCapture{body: `{"candidates":[{"content":{"parts":[{"text":"ok"}],"role":"model"},"finishReason":"STOP","` + key + `":` + metadata + `}]}`}
+	p := New(Config{APIKey: "test-api-key", HTTPClient: &http.Client{Transport: c}})
+	m, _ := p.LanguageModel("gemini-pro")
+	r, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "Hello"}})
+	if err != nil {
+		return nil, err
+	}
+	b, _ := json.Marshal(r.ProviderMetadata["google"])
+	var md map[string]any
+	_ = json.Unmarshal(b, &md)
+	return md, nil
+}
+
+func tsEqualJSON(t *testing.T, got any, wantJSON string) {
+	t.Helper()
+	var want any
+	if err := json.Unmarshal([]byte(wantJSON), &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		g, _ := json.Marshal(got)
+		t.Fatalf("got  %s\nwant %s", g, wantJSON)
+	}
+}
+
+const tsFileSearchGrounding = `{"groundingChunks":[{"retrievedContext":{"title":"I, Claudius","text":"A historical novel about the Roman emperor Claudius.","fileSearchStore":"fileSearchStores/test-store","customMetadata":[{"key":"author","stringValue":"Robert Graves"},{"key":"year","numericValue":1934},{"key":"genres","stringListValue":{"values":["historical fiction","novel"]}},{"key":"page","numericValue":0},{"key":"description","stringValue":""},{"key":"tags","stringListValue":{"values":[]}}]}}]}`
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > preserves custom metadata on retrieved context chunks
+func TestTSPortGroundingPreservesCustomMetadata(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", tsFileSearchGrounding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsEqualJSON(t, md["groundingMetadata"], tsFileSearchGrounding)
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > accepts $name custom metadata
+// TS `missing` is customMetadata undefined (key absent); `null` is JSON null.
+func TestTSPortGroundingAcceptsNamedCustomMetadata(t *testing.T) {
+	for name, cm := range map[string]string{"missing": ``, "null": `,"customMetadata":null`, "empty": `,"customMetadata":[]`} {
+		t.Run(name, func(t *testing.T) {
+			metadata := `{"groundingChunks":[{"retrievedContext":{` + trimComma(cm) + `}}]}`
+			md, err := tsGroundingGenerate(t, "groundingMetadata", metadata)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// parse(x) toEqual x: for `missing` and `null` the TS value keeps the
+			// same shape; null stays null.
+			tsEqualJSON(t, md["groundingMetadata"], metadata)
+		})
+	}
+}
+
+func trimComma(s string) string {
+	if len(s) > 0 && s[0] == ',' {
+		return s[1:]
+	}
+	return s
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > accepts nullish custom metadata values
+func TestTSPortGroundingAcceptsNullishCustomMetadataValues(t *testing.T) {
+	metadata := `{"groundingChunks":[{"retrievedContext":{"customMetadata":[{"key":"missing"},{"key":"null","stringValue":null,"numericValue":null,"stringListValue":null},{"key":"missing-list","stringListValue":{}},{"key":"null-list","stringListValue":{"values":null}}]}}]}`
+	md, err := tsGroundingGenerate(t, "groundingMetadata", metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsEqualJSON(t, md["groundingMetadata"], metadata)
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates complete grounding metadata with web search results
+func TestTSPortGroundingWebSearchResults(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"webSearchQueries":["What's the weather in Chicago this weekend?"],"searchEntryPoint":{"renderedContent":"Sample rendered content for search results"},"groundingChunks":[{"web":{"uri":"https://example.com/weather","title":"Chicago Weather Forecast"}}],"groundingSupports":[{"segment":{"startIndex":0,"endIndex":65,"text":"Chicago weather changes rapidly, so layers let you adjust easily."},"groundingChunkIndices":[0],"confidenceScores":[0.99]}],"retrievalMetadata":{"webDynamicRetrievalScore":0.96879}}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates groundingChunks[].web with missing title
+func TestTSPortGroundingWebMissingTitle(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"groundingChunks":[{"web":{"uri":"https://example.com/weather"}}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates complete grounding metadata with Vertex AI Search results
+func TestTSPortGroundingVertexAiSearch(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"retrievalQueries":["How to make appointment to renew driving license?"],"groundingChunks":[{"retrievedContext":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AXiHM.....QTN92V5ePQ==","title":"dmv"}}],"groundingSupports":[{"segment":{"startIndex":25,"endIndex":147},"segment_text":"ipsum lorem ...","supportChunkIndices":[1,2],"confidenceScore":[0.9541752,0.97726375]}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates groundingChunks[].retrievedContext with missing title
+func TestTSPortGroundingRcMissingTitle(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"groundingChunks":[{"retrievedContext":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AXiHM.....QTN92V5ePQ=="}}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates groundingChunks[].retrievedContext with fileSearchStore (new format)
+func TestTSPortGroundingFilesearchstore(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"groundingChunks":[{"retrievedContext":{"text":"Sample content for testing...","fileSearchStore":"fileSearchStores/test-store-xyz","title":"Test Document"}}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates groundingChunks[].retrievedContext with fileSearchStore and missing uri
+func TestTSPortGroundingFilesearchstoreNoUri(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"groundingChunks":[{"retrievedContext":{"text":"Content without uri field","fileSearchStore":"fileSearchStores/store-abc"}}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates groundingChunks[].image
+func TestTSPortGroundingImage(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"imageSearchQueries":["Super Bowl halftime show in space"],"groundingChunks":[{"image":{"sourceUri":"https://example.com/article","imageUri":"https://example.com/image.jpg","title":"Image Title","domain":"example.com"}}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates groundingChunks[].image with missing optional fields
+func TestTSPortGroundingImageOptional(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"groundingChunks":[{"image":{"sourceUri":"https://example.com/article","imageUri":"https://example.com/image.jpg"}}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates partial grounding metadata
+func TestTSPortGroundingPartial(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"webSearchQueries":["sample query"]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates empty grounding metadata
+func TestTSPortGroundingEmpty(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates grounding metadata with maps chunks
+func TestTSPortGroundingMaps(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"groundingChunks":[{"maps":{"uri":"https://maps.google.com/maps?cid=12345","title":"Best Italian Restaurant","text":"A great Italian restaurant","placeId":"ChIJ12345"}}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates groundingChunks[].maps with missing optional fields
+func TestTSPortGroundingMapsOptional(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"groundingChunks":[{"maps":{"uri":"https://maps.google.com/maps?cid=12345"}}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates metadata with empty retrievalMetadata
+func TestTSPortGroundingEmptyRetrievalmetadata(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"webSearchQueries":["sample query"],"retrievalMetadata":{}}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > validates groundingSupports with missing segment
+func TestTSPortGroundingSupportMissingSegment(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"groundingSupports":[{"groundingChunkIndices":[0]}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["groundingMetadata"]; !present {
+		t.Fatalf("groundingMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: groundingMetadataSchema > rejects invalid data types
+func TestTSPortGroundingInvalidTypes(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "groundingMetadata", `{"webSearchQueries":"not an array","groundingSupports":[{"confidenceScores":"not an array"}]}`)
+	if err == nil {
+		t.Fatalf("safeParse should fail, got metadata %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: urlContextMetadata > validates complete url context output
+func TestTSPortUrlContextValidatesCompleteUrlContextOutput(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "urlContextMetadata", `{"urlMetadata":[{"retrievedUrl":"https://example.com/weather","urlRetrievalStatus":"URL_RETRIEVAL_STATUS_SUCCESS"}]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["urlContextMetadata"]; !present {
+		t.Fatalf("urlContextMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: urlContextMetadata > validates empty url context output
+func TestTSPortUrlContextValidatesEmptyUrlContextOutput(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "urlContextMetadata", `{"urlMetadata":[]}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["urlContextMetadata"]; !present {
+		t.Fatalf("urlContextMetadata missing: %v", md)
+	}
+}
+
+// TS: packages/google/src/google-language-model.test.ts :: urlContextMetadata > validates empty object without urlMetadata key
+func TestTSPortUrlContextValidatesEmptyObjectWithoutUrlmetadataKey(t *testing.T) {
+	md, err := tsGroundingGenerate(t, "urlContextMetadata", `{}`)
+	if err != nil {
+		t.Fatalf("safeParse should succeed: %v", err)
+	}
+	if _, present := md["urlContextMetadata"]; !present {
+		t.Fatalf("urlContextMetadata missing: %v", md)
+	}
+}
