@@ -2,6 +2,8 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"sync"
@@ -415,5 +417,182 @@ func TestTSPortCore5_GenStructuredOutputDoesNotReuseEarlierSelection(t *testing.
 				t.Errorf("output %#v text %q steps %d step0 %q toolResults %+v", res.Output, res.Text, len(res.Steps), res.Steps[0].Text, res.ToolResults)
 			}
 		})
+	}
+}
+
+func tsp5ToolErrorRun(t *testing.T) *GenerateTextResult {
+	t.Helper()
+	res, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) {
+			return r87cgenResult(r87cgenCall("call-1", "tool1", `{ "value": "value" }`)), nil
+		}),
+		Tools: []types.Tool{r87cgenTool("tool1", func(map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return nil, errors.New("test error")
+		}, "value")},
+		Prompt: "test-input",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution errors > should add tool error part to the content
+func TestTSPortCore5_GenToolExecutionErrorContent(t *testing.T) {
+	res := tsp5ToolErrorRun(t)
+	if len(res.Content) != 2 {
+		t.Fatalf("content = %#v", res.Content)
+	}
+	r87cgenCheck(t, "tool call", r87cgenContentView(t, res.Content[:1]), `[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}]`)
+	e, ok := res.Content[1].(types.ToolErrorContent)
+	if !ok || e.ToolCallID != "call-1" || e.ToolName != "tool1" || e.Dynamic || !reflect.DeepEqual(e.Input, map[string]interface{}{"value": "value"}) {
+		t.Fatalf("content[1] = %#v", res.Content[1])
+	}
+	// TS error is the Error object [Error: test error].
+	if err, ok := e.Error.(error); !ok || err.Error() != "test error" {
+		if e.Error != "test error" {
+			t.Errorf("tool error = %#v, want test error", e.Error)
+		}
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tool execution errors > should include error result in response messages
+func TestTSPortCore5_GenToolExecutionErrorResponseMessages(t *testing.T) {
+	res := tsp5ToolErrorRun(t)
+	// TS stringifies the thrown Error as "Error: test error".
+	r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"error-text","value":"Error: test error"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}]`)
+}
+
+func tsp5InvalidToolCallRun(t *testing.T) (*GenerateTextResult, *bool) {
+	t.Helper()
+	executed := new(bool)
+	r := r87cgenToolCalls(r87cgenCall("call-1", "cityAttractions", `{ "cities": "San Francisco" }`))
+	r.Usage = r87cgenUsage(10, 20)
+	tool := r87cgenTool("cityAttractions", func(map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		*executed = true
+		return nil, nil
+	}, "city")
+	tool.ToolApproval = types.ToolApprovalStatusUserApproval
+	res, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model:  r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) { return r, nil }),
+		Tools:  []types.Tool{tool},
+		Prompt: "What are the tourist attractions in San Francisco?",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res, executed
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > invalid tool calls > single invalid tool call > should not request approval or execute the invalid tool call
+func TestTSPortCore5_GenInvalidToolCallNoApprovalNoExecution(t *testing.T) {
+	res, executed := tsp5InvalidToolCallRun(t)
+	for _, p := range res.Content {
+		if _, ok := p.(types.ToolApprovalRequestContent); ok {
+			t.Errorf("content has an approval request: %#v", p)
+		}
+	}
+	if *executed {
+		t.Error("the invalid tool call was executed")
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > invalid tool calls > single invalid tool call > should add tool error part to the content
+func TestTSPortCore5_GenInvalidToolCallErrorContent(t *testing.T) {
+	res, _ := tsp5InvalidToolCallRun(t)
+	if len(res.Content) != 2 {
+		t.Fatalf("content = %#v", res.Content)
+	}
+	call, ok := res.Content[0].(types.ToolCallContent)
+	if !ok || !call.Dynamic || !call.Invalid || call.ToolCallID != "call-1" || call.ToolName != "cityAttractions" {
+		t.Errorf("content[0] = %#v, want a dynamic invalid tool call", res.Content[0])
+	}
+	e, ok := res.Content[1].(types.ToolErrorContent)
+	if !ok || !e.Dynamic || e.ToolCallID != "call-1" || e.ToolName != "cityAttractions" || !reflect.DeepEqual(e.Input, map[string]interface{}{"cities": "San Francisco"}) {
+		t.Fatalf("content[1] = %#v, want a dynamic tool error with the raw input", res.Content[1])
+	}
+	// Go idiom: the validation detail text is the schema validator's, not the
+	// Zod issue dump TS embeds; the error name and message prefix are TS's.
+	if s, _ := e.Error.(string); !strings.HasPrefix(s, "AI_InvalidToolInputError: Invalid input for tool cityAttractions: ") {
+		t.Errorf("tool error = %#v", e.Error)
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > invalid tool calls > single invalid tool call > should include error result in response messages
+func TestTSPortCore5_GenInvalidToolCallResponseMessages(t *testing.T) {
+	res, _ := tsp5InvalidToolCallRun(t)
+	msgs := r87cgenMessagesView(t, res.ResponseMessages)
+	if len(msgs) != 2 {
+		t.Fatalf("responseMessages = %v", msgs)
+	}
+	raw, _ := json.Marshal(msgs)
+	var got []map[string]interface{}
+	_ = json.Unmarshal(raw, &got)
+	tr := got[1]["content"].([]interface{})[0].(map[string]interface{})
+	out := tr["output"].(map[string]interface{})
+	val, _ := out["value"].(string)
+	if got[0]["role"] != "assistant" || got[1]["role"] != "tool" || tr["toolCallId"] != "call-1" || tr["toolName"] != "cityAttractions" || tr["type"] != "tool-result" ||
+		out["type"] != "error-text" || !strings.HasPrefix(val, "AI_InvalidToolInputError: Invalid input for tool cityAttractions: ") {
+		t.Errorf("tool message = %v", got[1])
+	}
+	call := got[0]["content"].([]interface{})[0].(map[string]interface{})
+	if !reflect.DeepEqual(call["input"], map[string]interface{}{"cities": "San Francisco"}) || call["toolCallId"] != "call-1" || call["type"] != "tool-call" {
+		t.Errorf("assistant message = %v", got[0])
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tools with preliminary results > single tool with preliminary results > should only include final tool result in content
+func TestTSPortCore5_GenPreliminaryOnlyFinalResultInContent(t *testing.T) {
+	res, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) {
+			r := r87cgenToolCalls(r87cgenCall("call-1", "cityAttractions", `{ "city": "San Francisco" }`))
+			r.Usage = r87cgenUsage(10, 20)
+			return r, nil
+		}),
+		Prompt:   "test-input",
+		Internal: &InternalOptions{GenerateID: func() string { return "test-id" }, GenerateCallID: func() string { return "test-telemetry-call-id" }},
+		Tools:    []types.Tool{cityAttractionsTool()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r87cgenCheck(t, "content", r87cgenContentView(t, res.Content), `[{"input":{"city":"San Francisco"},"toolCallId":"call-1","toolName":"cityAttractions","type":"tool-call"},{"dynamic":false,"input":{"city":"San Francisco"},"output":{"status":"success","temperature":72,"text":"The weather in San Francisco is 72°F"},"toolCallId":"call-1","toolName":"cityAttractions","type":"tool-result"}]`)
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should pass sandbox to prepareStep
+func TestTSPortCore5_GenSandboxPassedToPrepareStep(t *testing.T) {
+	sandbox := &struct{ description string }{"test sandbox"}
+	var captured interface{}
+	_, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model:               r87cgenHello("Hello, world!"),
+		ExperimentalSandbox: sandbox,
+		PrepareStep: func(_ context.Context, s PrepareStepOptions) PrepareStepOptions {
+			captured = s.ExperimentalSandbox
+			return PrepareStepOptions{}
+		},
+		Prompt: "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if captured != interface{}(sandbox) {
+		t.Fatalf("prepareStep sandbox = %v, want the configured one", captured)
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should send runtimeContext in onFinish callback
+func TestTSPortCore5_GenRuntimeContextInOnFinish(t *testing.T) {
+	var got interface{}
+	_, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model:          r87cgenHello("Hello, world!"),
+		RuntimeContext: map[string]interface{}{"context": "test"},
+		Prompt:         "test-input",
+		OnFinishEvent:  func(_ context.Context, e OnFinishEvent) { got = e.RuntimeContext },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, map[string]interface{}{"context": "test"}) {
+		t.Fatalf("onFinish runtimeContext = %#v", got)
 	}
 }

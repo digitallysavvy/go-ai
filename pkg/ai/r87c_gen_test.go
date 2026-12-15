@@ -1686,6 +1686,7 @@ func TestR87cgenTelemetryContextFiltering(t *testing.T) {
 // generate-text.test.ts 11870 'tools with preliminary results' > 'single
 // tool with preliminary results' > 'should only include final tool result in
 // step content' (snapshot of result.steps).
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > tools with preliminary results > single tool with preliminary results > should only include final tool result in step content
 func TestR87cgenPreliminaryFinalResultInStep(t *testing.T) {
 	res, err := GenerateText(context.Background(), GenerateTextOptions{
 		Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) {
