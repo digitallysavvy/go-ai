@@ -121,7 +121,22 @@
 // the TS tree at PinnedCommit: only a run with TSMAP_TS_REPO set does. The
 // ledger and known-cases tables protect the pull-request run, not a direct push.
 // Run-time skips are modelled from source or listed in the census; a skip the
-// census did not see (a new one) is only found when the census is regenerated.
+// census did not see (a new one) is only found when the census is regenerated,
+// or by TestWireCreditMatchesRun: with TSMAP_WIRE_SUMMARY set to the
+// $TSWIRE_SUMMARY file of a run of the replay tests, it fails for every
+// fixture row credited by a recording none of whose matching tests ran.
+//
+// How the replay suites are read (wire.go, wire_resolve.go): the wireSuites
+// registry, and every tsfixture.RunWire(t, <recording>, <suite>) call, followed
+// through identifiers with go/types: a literal path and suite, a suite
+// variable assigned once and never changed, a loop over a filepath.Glob of
+// recordings, a slice literal of (recording, suite) rows, keyed or positional.
+// Each iteration pairs a recording with its own suite. A call the reader cannot
+// follow (a helper that builds the suite, a path from the environment, a suite
+// that is assigned again or has its address taken) makes WireSuites fail with
+// file:line, so no call shape silently loses credit; what a followed suite
+// skips (Skip, SkipLanguage, SkipStream, SkipModel, SkipResults, calls the
+// replay cannot run) still decides credit entry by entry (WireInfo.NotReplayed).
 //
 // How a Go test is found for a case (Build, first rule that matches; a rule
 // under 95% measured precision does not count as coverage):
