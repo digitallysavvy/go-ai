@@ -121,6 +121,9 @@ type fakeHarnessOptions struct {
 	doSuspendTurn func(context.Context) (*harness.ContinueTurnState, error)
 	// detachError, when set, makes DoDetach fail instead of succeeding.
 	detachError error
+	// builtinTools, when set, are the harness's runtime-executed tools (a
+	// provider-executed tool call must name one to be available).
+	builtinTools map[string]harness.BuiltinTool
 }
 
 type fakeSession struct {
@@ -219,6 +222,9 @@ type fakeHarnessAdapter struct {
 func (h *fakeHarnessAdapter) SpecificationVersion() string { return harness.SpecificationVersion }
 func (h *fakeHarnessAdapter) HarnessID() string            { return "fake" }
 func (h *fakeHarnessAdapter) BuiltinTools() map[string]harness.BuiltinTool {
+	if h.session != nil && h.session.opts.builtinTools != nil {
+		return h.session.opts.builtinTools
+	}
 	return map[string]harness.BuiltinTool{}
 }
 func (h *fakeHarnessAdapter) DoStart(context.Context, harness.StartOptions) (harness.Session, error) {
