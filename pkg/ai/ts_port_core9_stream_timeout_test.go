@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"iter"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -299,6 +301,184 @@ func TestTSPortCore9_ChunkTimeoutNotResetByNonOutputChunks(t *testing.T) {
 			var te *TimeoutError
 			if !errors.As(context.Cause(m.ctx(0)), &te) || te.ErrorName() != "TimeoutError" {
 				t.Fatalf("cause = %v", context.Cause(m.ctx(0)))
+			}
+		})
+	}
+}
+
+// ---- streamText model output timeout boundaries ----
+
+func tstoInstantRetry() *InternalOptions {
+	// TS advances fake timers over the 2 s retry delay; the wait is injected
+	// so the cases keep the TS budgets without real 2 s sleeps.
+	return &InternalOptions{retryWait: func(context.Context, time.Duration, <-chan struct{}, <-chan struct{}) retryWaitEnd {
+		return retryWaitElapsed
+	}}
+}
+
+func tstoSlowTool(name string, exec types.ToolExecutor) types.Tool {
+	return types.Tool{Name: name, Parameters: map[string]interface{}{"type": "object"}, Execute: exec}
+}
+
+func tstoLast(parts []string, n int) []string {
+	if len(parts) < n {
+		return parts
+	}
+	return parts[len(parts)-n:]
+}
+
+func tstoCount(parts []string, typ string) int {
+	n := 0
+	for _, p := range parts {
+		if p == typ {
+			n++
+		}
+	}
+	return n
+}
+
+// TS: packages/ai/src/generate-text/stream-text-timeout.test.ts :: streamText model output timeout boundaries > should clear chunkMs before a long streaming tool (streamRetries: ${streamRetries})
+func TestTSPortCore9_ChunkMsClearedBeforeLongStreamingTool(t *testing.T) {
+	for _, retries := range []int{0, 1} {
+		t.Run(string(rune('0'+retries)), func(t *testing.T) {
+			m := &tstoModel{}
+			model := m.model(func(_ int, ctx context.Context) (provider.TextStream, error) {
+				return &tstoStream{ctx: ctx, steps: tstoChunks(tstoToolCall("slow"), tstoFinish(types.FinishReasonToolCalls))}, nil
+			})
+			slow := tstoSlowTool("slow", types.StreamingExecutor(func(ctx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
+				return func(yield func(interface{}, error) bool) {
+					for i := 0; i < 4; i++ {
+						select {
+						case <-time.After(40 * time.Millisecond):
+						case <-ctx.Done():
+							yield(nil, context.Cause(ctx))
+							return
+						}
+						if !yield(i, nil) {
+							return
+						}
+					}
+				}
+			}))
+			_, parts := tstoRun(t, StreamTextOptions{Model: model, Prompt: "test", Tools: []types.Tool{slow}, StreamRetries: &retries,
+				Timeout: &TimeoutConfig{FirstChunk: tstoMs(50), PerChunk: tstoMs(50)}})
+			if msg := tstoCauseMessage(m.ctx(0)); msg != "" {
+				t.Fatalf("model call aborted: %q", msg)
+			}
+			if n := tstoCount(parts, "tool-result"); n != 5 {
+				t.Fatalf("tool-result parts = %d (%v)", n, parts)
+			}
+			if got := tstoLast(parts, 2); got[0] != "finish-step" || got[1] != "finish" {
+				t.Fatalf("last parts = %v", got)
+			}
+		})
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-timeout.test.ts :: streamText model output timeout boundaries > should keep ${budget} active during local tool execution
+func TestTSPortCore9_BudgetActiveDuringLocalToolExecution(t *testing.T) {
+	for _, budget := range []string{"stepMs", "totalMs"} {
+		t.Run(budget, func(t *testing.T) {
+			m := &tstoModel{}
+			model := m.model(func(_ int, ctx context.Context) (provider.TextStream, error) {
+				return &tstoStream{ctx: ctx, steps: tstoChunks(tstoToolCall("slow"), tstoFinish(types.FinishReasonToolCalls))}, nil
+			})
+			slow := tstoSlowTool("slow", func(ctx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+				select {
+				case <-time.After(200 * time.Millisecond):
+					return "done", nil
+				case <-ctx.Done():
+					return nil, context.Cause(ctx)
+				}
+			})
+			tc := &TimeoutConfig{FirstChunk: tstoMs(50), PerChunk: tstoMs(50)}
+			if budget == "stepMs" {
+				tc.PerStep = tstoMs(100)
+			} else {
+				tc.Total = tstoMs(100)
+			}
+			_, parts := tstoRun(t, StreamTextOptions{Model: model, Prompt: "test", Tools: []types.Tool{slow}, Timeout: tc, OnError: tstoNoop})
+			var te *TimeoutError
+			if !errors.As(context.Cause(m.ctx(0)), &te) {
+				t.Fatalf("cause = %v", context.Cause(m.ctx(0)))
+			}
+			if budget == "stepMs" && te.Error() != "Step timeout of 100ms exceeded" {
+				t.Fatalf("message = %q", te.Error())
+			}
+			if budget == "totalMs" && strings.Contains(te.Error(), "Chunk") {
+				t.Fatalf("message = %q", te.Error())
+			}
+			if parts[len(parts)-1] != "abort" {
+				t.Fatalf("last part = %q (%v)", parts[len(parts)-1], parts)
+			}
+		})
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-timeout.test.ts :: streamText model output timeout boundaries > should keep toolMs active after the model finishes
+func TestTSPortCore9_ToolMsActiveAfterModelFinishes(t *testing.T) {
+	m := &tstoModel{}
+	model := m.model(func(_ int, ctx context.Context) (provider.TextStream, error) {
+		return &tstoStream{ctx: ctx, steps: tstoChunks(tstoToolCall("slow"), tstoFinish(types.FinishReasonToolCalls))}, nil
+	})
+	slow := tstoSlowTool("slow", func(ctx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+		select {
+		case <-time.After(200 * time.Millisecond):
+			return "done", nil
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		}
+	})
+	res, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "test", Tools: []types.Tool{slow},
+		Timeout: &TimeoutConfig{ToolMs: tstoMs(100), FirstChunk: tstoMs(50), PerChunk: tstoMs(50)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, chunks := r58FullStreamParts(t, res)
+	if msg := tstoCauseMessage(m.ctx(0)); msg != "" {
+		t.Fatalf("model call aborted: %q", msg)
+	}
+	// Go carries a tool error as a tool-result part with ToolResult.Error set
+	// (TS tool-error part).
+	toolErrors := 0
+	for _, c := range chunks {
+		if c.Type == provider.ChunkTypeToolResult && c.ToolResult != nil && c.ToolResult.Error != nil {
+			toolErrors++
+		}
+	}
+	if toolErrors == 0 || chunks[len(chunks)-1].Type != provider.ChunkTypeFinish {
+		t.Fatalf("tool errors = %d, last part = %v", toolErrors, chunks[len(chunks)-1].Type)
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-timeout.test.ts :: streamText model output timeout boundaries > should clear output timers on ${terminal} before slow stream processing
+func TestTSPortCore9_OutputTimersClearedOnTerminalBeforeSlowProcessing(t *testing.T) {
+	for _, terminal := range []string{"finish", "error", "close"} {
+		t.Run(terminal, func(t *testing.T) {
+			m := &tstoModel{}
+			model := m.model(func(_ int, ctx context.Context) (provider.TextStream, error) {
+				var steps []tstoStep
+				switch terminal {
+				case "finish":
+					steps = tstoChunks(tstoFinish(types.FinishReasonStop))
+				case "error":
+					steps = tstoChunks(provider.StreamChunk{Type: provider.ChunkTypeError, Err: errors.New("provider error"), Text: "provider error"})
+				default:
+					steps = tstoChunks(tstoText("1", "Hello")...)
+				}
+				return &tstoStream{ctx: ctx, steps: steps}, nil
+			})
+			slow := func() { time.Sleep(100 * time.Millisecond) }
+			res, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "test",
+				Timeout:   &TimeoutConfig{FirstChunk: tstoMs(50), PerChunk: tstoMs(50)},
+				OnError:   func(context.Context, error) { slow() },
+				OnStepEnd: func(context.Context, types.StepResult, interface{}) { slow() }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = res.ConsumeStream()
+			if msg := tstoCauseMessage(m.ctx(0)); msg != "" {
+				t.Fatalf("model call aborted by a timer: %q", msg)
 			}
 		})
 	}
