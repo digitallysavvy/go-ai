@@ -1455,3 +1455,188 @@ func TestTSHarnessAgentAutoDeniesInactiveBuiltinApprovalsWithoutApprovalStreamPa
 		t.Fatalf("toolApprovals = %+v, want [%+v]", mock.toolApprovals, want)
 	}
 }
+
+// tsHALifecycleSession counts the lifecycle calls reaching the adapter session.
+type tsHALifecycleSession struct {
+	*mockSession
+	mu                        sync.Mutex
+	detaches, stops, destroys int
+	compacts                  []string
+	detachState, stopState    *ResumeSessionState
+	detachErr                 error
+}
+
+func (s *tsHALifecycleSession) DoDetach(context.Context) (*ResumeSessionState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.detaches++
+	return s.detachState, s.detachErr
+}
+func (s *tsHALifecycleSession) DoStop(context.Context) (*ResumeSessionState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stops++
+	return s.stopState, nil
+}
+func (s *tsHALifecycleSession) DoDestroy(context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.destroys++
+	return nil
+}
+func (s *tsHALifecycleSession) DoCompact(_ context.Context, instructions string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.compacts = append(s.compacts, instructions)
+	return nil
+}
+
+func tsHALifecycle(t *testing.T) (*Agent, *AgentSession, *tsHALifecycleSession, *ResumeSessionState) {
+	t.Helper()
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart { return nil }})
+	state, err := NewResumeSessionState("mock", map[string]any{"value": "saved"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := &tsHALifecycleSession{mockSession: mock.session.(*mockSession), detachState: state, stopState: state}
+	adapter := mock.harness.(*mockHarnessAdapter)
+	adapter.session = ls
+	a, err := NewAgent(AgentSettings{Harness: adapter})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := a.CreateSession(context.Background(), CreateSessionOptions{SandboxSession: testSandbox()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, session, ls, state
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.detach() parks without stopping or destroying the sandbox
+func TestTSHarnessAgentSessionDetachParksWithoutStopOrDestroy(t *testing.T) {
+	_, session, ls, state := tsHALifecycle(t)
+	got, err := session.Detach(context.Background())
+	if err != nil || !reflect.DeepEqual(got, state) {
+		t.Fatalf("Detach = %+v, %v; want %+v", got, err, state)
+	}
+	// The sandbox here is caller-owned (testSandbox); the mock sandbox has no
+	// stop/destroy to count, so only the adapter session calls are asserted.
+	if ls.detaches != 1 || ls.stops != 0 || ls.destroys != 0 {
+		t.Fatalf("detaches=%d stops=%d destroys=%d, want 1/0/0", ls.detaches, ls.stops, ls.destroys)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.detach() keeps the local handle active when detaching fails
+func TestTSHarnessAgentSessionDetachFailureKeepsLocalHandleActive(t *testing.T) {
+	_, session, ls, _ := tsHALifecycle(t)
+	ls.detachErr = errors.New("could not persist resume state")
+	if _, err := session.Detach(context.Background()); err == nil || err.Error() != "could not persist resume state" {
+		t.Fatalf("Detach err = %v", err)
+	}
+	got, err := session.Stop(context.Background())
+	if err != nil || got == nil || got.Type != "resume-session" {
+		t.Fatalf("Stop = %+v, %v", got, err)
+	}
+	if ls.detaches != 1 || ls.stops != 1 {
+		t.Fatalf("detaches=%d stops=%d, want 1/1", ls.detaches, ls.stops)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.stop() saves state and stops the sandbox
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.stop() does not stop a caller-owned sandbox
+// Go: only the caller-owned branch is observable with testSandbox (it has no
+// stop/destroy); the adapter-session counts are asserted for both.
+func TestTSHarnessAgentSessionStopSavesStateWithoutStoppingCallerOwnedSandbox(t *testing.T) {
+	_, session, ls, state := tsHALifecycle(t)
+	got, err := session.Stop(context.Background())
+	if err != nil || !reflect.DeepEqual(got, state) {
+		t.Fatalf("Stop = %+v, %v; want %+v", got, err, state)
+	}
+	if ls.detaches != 0 || ls.stops != 1 || ls.destroys != 0 {
+		t.Fatalf("detaches=%d stops=%d destroys=%d, want 0/1/0", ls.detaches, ls.stops, ls.destroys)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.destroy() is idempotent and rejects further turns
+func TestTSHarnessAgentSessionDestroyIsIdempotentAndRejectsFurtherTurns(t *testing.T) {
+	a, session, ls, _ := tsHALifecycle(t)
+	ctx := context.Background()
+	_ = session.Destroy(ctx)
+	_ = session.Destroy(ctx)
+	if ls.destroys != 1 {
+		t.Fatalf("destroys = %d, want 1", ls.destroys)
+	}
+	if _, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "after destroy", HarnessSession: session}); err == nil || !strings.Contains(err.Error(), "has ended") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.destroy() destroys the sandbox without saving state
+func TestTSHarnessAgentSessionDestroyDoesNotSaveState(t *testing.T) {
+	_, session, ls, _ := tsHALifecycle(t)
+	_ = session.Destroy(context.Background())
+	if ls.detaches != 0 || ls.stops != 0 || ls.destroys != 1 {
+		t.Fatalf("detaches=%d stops=%d destroys=%d, want 0/0/1", ls.detaches, ls.stops, ls.destroys)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.compact() forwards to the harness session doCompact, then throws once ended
+func TestTSHarnessAgentSessionCompactForwardsThenThrowsOnceEnded(t *testing.T) {
+	_, session, ls, _ := tsHALifecycle(t)
+	ctx := context.Background()
+	if err := session.Compact(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Compact(ctx, "keep the error trace"); err != nil {
+		t.Fatal(err)
+	}
+	// Go idiom: TS `undefined` custom instructions is the empty string.
+	if !reflect.DeepEqual(ls.compacts, []string{"", "keep the error trace"}) {
+		t.Fatalf("compacts = %q", ls.compacts)
+	}
+	_ = session.Destroy(ctx)
+	if err := session.Compact(ctx, ""); err == nil || !strings.Contains(strings.ToLower(err.Error()), "ended") {
+		t.Fatalf("Compact after destroy err = %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.stop() returns validated state and ends the local handle
+func TestTSHarnessAgentSessionStopReturnsStateAndEndsLocalHandle(t *testing.T) {
+	a, session, ls, state := tsHALifecycle(t)
+	ctx := context.Background()
+	got, err := session.Stop(ctx)
+	if err != nil || !reflect.DeepEqual(got, state) || ls.stops != 1 || ls.destroys != 0 {
+		t.Fatalf("Stop = %+v, %v stops=%d destroys=%d", got, err, ls.stops, ls.destroys)
+	}
+	if _, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "after stop", HarnessSession: session}); err == nil || !strings.Contains(err.Error(), "has ended") {
+		t.Fatalf("generate after stop err = %v", err)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > session.detach() returns validated coords, surfaces resume status, and ends the local handle
+func TestTSHarnessAgentSessionDetachReturnsCoordsAndEndsLocalHandle(t *testing.T) {
+	a, session, ls, _ := tsHALifecycle(t)
+	ctx := context.Background()
+	coords, err := NewResumeSessionState("mock", map[string]any{"bridge": map[string]any{"port": float64(5001), "token": "t", "lastSeenEventId": float64(3)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls.detachState = coords
+	got, err := session.Detach(ctx)
+	if err != nil || got.Type != "resume-session" || got.HarnessID != "mock" || got.SpecificationVersion != "harness-v1" {
+		t.Fatalf("Detach = %+v, %v", got, err)
+	}
+	var data map[string]any
+	_ = json.Unmarshal(got.Data, &data)
+	if !reflect.DeepEqual(data, map[string]any{"bridge": map[string]any{"port": float64(5001), "token": "t", "lastSeenEventId": float64(3)}}) {
+		t.Fatalf("data = %v", data)
+	}
+	if ls.stops != 0 || ls.destroys != 0 {
+		t.Fatalf("stops=%d destroys=%d, want 0/0", ls.stops, ls.destroys)
+	}
+	if _, err := a.Generate(ctx, agent.AgentGenerateOptions{Prompt: "after detach", HarnessSession: session}); err == nil || !strings.Contains(err.Error(), "has ended") {
+		t.Fatalf("generate after detach err = %v", err)
+	}
+	// `surfaces resume status` (TS session.isResume) has no Go accessor on
+	// AgentSession; the adapter session's IsResume is the only form.
+}
