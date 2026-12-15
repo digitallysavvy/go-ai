@@ -523,6 +523,7 @@ func r72streamAssertSSE(t *testing.T, got []string, want ...string) {
 
 // TS 5277 and 5301: result.pipeUIMessageStreamToResponse > should mask error
 // messages by default / should support custom error messages (snapshots).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should support custom error messages
 func TestR72StreamPipeErrorMessages(t *testing.T) {
 	for _, custom := range []bool{false, true} {
 		var uiOpts []UIMessageStreamResultOptions
@@ -544,6 +545,7 @@ func TestR72StreamPipeErrorMessages(t *testing.T) {
 }
 
 // TS 5327: should omit message finish event (d:) when sendFinish is false.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should omit message finish event (d:) when sendFinish is false
 func TestR72StreamPipeSendFinishFalse(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"},
@@ -567,6 +569,7 @@ func r72streamRawMD(s string) json.RawMessage { return json.RawMessage(s) }
 
 // TS 5377: should write reasoning content to a Node.js response-like object
 // (modelWithReasoning, sendReasoning true).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should write reasoning content to a Node.js response-like object
 func TestR72StreamPipeReasoning(t *testing.T) {
 	sig1 := r72streamRawMD(`{"testProvider":{"signature":"1234567890"}}`)
 	sig2 := r72streamRawMD(`{"testProvider":{"signature":"0987654321"}}`)
@@ -633,6 +636,7 @@ func TestR72StreamPipeReasoning(t *testing.T) {
 }
 
 // TS 5494: should write source content (modelWithSources, sendSources true).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should write source content to a Node.js response-like object
 func TestR72StreamPipeSources(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeSource, SourceContent: &types.SourceContent{SourceType: "url", ID: "123", URL: "https://example.com", Title: "Example", ProviderMetadata: r72streamRawMD(`{"provider":{"custom":"value"}}`)}},
@@ -659,6 +663,7 @@ func TestR72StreamPipeSources(t *testing.T) {
 
 // TS 5554: should write file content (modelWithFiles; the base64 data is
 // written as given).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should write file content to a Node.js response-like object
 func TestR72StreamPipeFiles(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeFile, GeneratedFileContent: &types.GeneratedFileContent{MediaType: "text/plain", FileData: types.FileData{Type: types.FileDataTypeData, DataString: "Hello World"}}},

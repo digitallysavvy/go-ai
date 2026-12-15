@@ -661,6 +661,7 @@ func r87cstreamHelloResult(t *testing.T) *StreamTextResult {
 
 // stream-text.test.ts 5143: result.pipeUIMessageStreamToResponse > should
 // write data stream parts to a Node.js response-like object.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should write data stream parts to a Node.js response-like object
 func TestR87cstreamPipeUIMessageStreamToResponse(t *testing.T) {
 	w := &r87cstreamWriteRecorder{}
 	if err := r87cstreamHelloResult(t).PipeUIMessageStreamToResponse(context.Background(), w); err != nil {
@@ -677,6 +678,7 @@ func TestR87cstreamPipeUIMessageStreamToResponse(t *testing.T) {
 // create a Response with a data stream and custom headers. net/http cannot
 // send a custom reason phrase, so statusText ('foo') is not observable on a
 // ResponseWriter (known difference); status and headers are.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.pipeUIMessageStreamToResponse > should create a Response with a data stream and custom headers
 func TestR87cstreamPipeUIMessageStreamToResponseCustomHeaders(t *testing.T) {
 	w := &r87cstreamWriteRecorder{}
 	if err := PipeUIMessageStreamToResponseWithInit(context.Background(), r87cstreamHelloResult(t), w, &UIMessageStreamResponseInit{Status: 201, StatusText: "foo", Headers: map[string]string{"custom-header": "custom-value"}}); err != nil {
@@ -871,6 +873,7 @@ func (s *r87cstreamGateStream) Close() error { return nil }
 
 // stream-text.test.ts 7218: result.toUIMessageStreamResponse > should
 // create a Response with a data stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should create a Response with a data stream
 func TestR87cstreamToUIMessageStreamResponse(t *testing.T) {
 	resp, err := r87cstreamHelloResult(t).ToUIMessageStreamResponse(context.Background(), nil)
 	if err != nil {
@@ -889,6 +892,7 @@ func TestR87cstreamToUIMessageStreamResponse(t *testing.T) {
 
 // stream-text.test.ts 7279: result.toUIMessageStreamResponse > should
 // create a Response with a data stream and custom headers.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStreamResponse > should create a Response with a data stream and custom headers
 func TestR87cstreamToUIMessageStreamResponseCustomHeaders(t *testing.T) {
 	resp, err := r87cstreamHelloResult(t).ToUIMessageStreamResponse(context.Background(), &UIMessageStreamResponseInit{Status: 201, StatusText: "foo", Headers: map[string]string{"custom-header": "custom-value"}})
 	if err != nil {

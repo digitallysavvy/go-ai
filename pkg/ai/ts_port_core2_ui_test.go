@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -219,5 +223,193 @@ func TestTSPortCore2_ToUIMessageStream(t *testing.T) {
 				t.Fatalf("ui chunks\n got %s\nwant %s", g, w)
 			}
 		})
+	}
+}
+
+// tsPortCore2TextPart returns the first text part of a UI response message.
+func tsPortCore2TextPart(t *testing.T, e map[string]interface{}) map[string]interface{} {
+	t.Helper()
+	msg, _ := e["responseMessage"].(UIMessageChunk)
+	if msg == nil {
+		t.Fatalf("no responseMessage in %v", e)
+	}
+	if msg["role"] != "assistant" {
+		t.Fatalf("role = %v", msg["role"])
+	}
+	parts, _ := msg["parts"].([]interface{})
+	for _, p := range parts {
+		if m, ok := p.(UIMessageChunk); ok && m["type"] == "text" {
+			return m
+		}
+	}
+	t.Fatalf("no text part in %v", parts)
+	return nil
+}
+
+// TestTSPortCore2_UIStreamConsumerStops ports the TS cases where the consumer
+// stops reading the UI stream (reader.cancel(), leaving a for-await loop).
+// Go analog: cancelling the context the UI stream was started with. TS
+// "stream was cancelled, not aborted": isAborted false.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStream > should call onFinish when reader.cancel() is called
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStream > should call onFinish when async iteration stops mid-stream
+func TestTSPortCore2_UIStreamConsumerStops(t *testing.T) {
+	partial := func(id string, deltas ...string) []provider.StreamChunk {
+		out := []provider.StreamChunk{
+			{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: id, ModelID: "test-model"}},
+			{Type: provider.ChunkTypeTextStart, ID: "1"},
+		}
+		for _, d := range deltas {
+			out = append(out, provider.StreamChunk{Type: provider.ChunkTypeText, ID: "1", Text: d})
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name      string
+		stopAfter int
+		chunks    []provider.StreamChunk
+		wantText  string
+		id        string
+	}{
+		{"reader cancel", 4, partial("msg-2", "Streaming", " content", " that", " will", " be", " cancelled"), "Streaming", ""},
+		{"async iteration stops", 5, append(partial("msg-4", "First", " chunk", " of", " text", " that", " will", " be", " interrupted"),
+			provider.StreamChunk{Type: provider.ChunkTypeTextEnd, ID: "1"}), "First chunk", "msg-async-iter"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, tc.chunks), Prompt: "Generate content", OnError: func(context.Context, error) {}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var mu sync.Mutex
+			var finishes []map[string]interface{}
+			opts := UIMessageStreamResultOptions{OnFinish: func(e map[string]interface{}) { mu.Lock(); finishes = append(finishes, e); mu.Unlock() }}
+			if tc.id != "" {
+				opts.GenerateMessageID = func() string { return tc.id }
+			}
+			ch, errs := r.ToUIMessageStream(ctx, opts)
+			n := 0
+			for range ch {
+				n++
+				if n == tc.stopAfter {
+					cancel()
+					break
+				}
+			}
+			for range ch {
+			}
+			for range errs {
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(finishes) != 1 {
+				t.Fatalf("onFinish calls = %d, want 1", len(finishes))
+			}
+			e := finishes[0]
+			text := tsPortCore2TextPart(t, e)
+			if got, _ := text["text"].(string); !strings.Contains(got, tc.wantText) {
+				t.Fatalf("text part text = %q, want it to contain %q", got, tc.wantText)
+			}
+			if text["state"] != "streaming" {
+				t.Fatalf("text part state = %v, want streaming", text["state"])
+			}
+			if e["isAborted"] != false {
+				t.Fatalf("isAborted = %v, want false", e["isAborted"])
+			}
+			if tc.id != "" {
+				if msg, _ := e["responseMessage"].(UIMessageChunk); msg["id"] != tc.id {
+					t.Fatalf("responseMessage.id = %v, want %s", msg["id"], tc.id)
+				}
+			}
+		})
+	}
+}
+
+// TestTSPortCore2_UIStreamStopDoesNotFinishCall ports the two TS cases where
+// the consumer stops reading the UI stream and streamText's own onFinish must
+// not run. Go analog of reader.cancel() / breaking out of the for-await loop:
+// cancelling the context the UI stream was started with.
+func TestTSPortCore2_UIStreamStopDoesNotFinishCall(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		readN  int
+		cancel string
+	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStream > should NOT call onFinish when for-await loop breaks early
+		{"for-await break after 3", 3, "break"},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toUIMessageStream > should NOT call onFinish when reader.cancel() is called
+		{"reader cancel after 4", 4, "cancel"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var finishes atomic.Int32
+			r, err := StreamText(context.Background(), StreamTextOptions{
+				Model: r71streamModel(nil, []provider.StreamChunk{
+					{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "id-0", ModelID: "mock-model-id"}},
+					{Type: provider.ChunkTypeTextStart, ID: "1"},
+					{Type: provider.ChunkTypeText, ID: "1", Text: "Hello"},
+					{Type: provider.ChunkTypeText, ID: "1", Text: " World"},
+					{Type: provider.ChunkTypeText, ID: "1", Text: "!"},
+					tsPortCore2UIFinish(),
+				}),
+				Prompt:   "test-input",
+				OnFinish: func(*StreamTextResult) { finishes.Add(1) },
+				OnError:  func(context.Context, error) {},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ch, errs := r.ToUIMessageStream(ctx)
+			n := 0
+			for range ch {
+				n++
+				if n == tc.readN {
+					cancel()
+					break
+				}
+			}
+			for range ch {
+			}
+			for range errs {
+			}
+			if got := finishes.Load(); got != 0 {
+				t.Fatalf("onFinish calls = %d, want 0", got)
+			}
+		})
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.toTextStreamResponse > should create a Response with a text stream
+func TestTSPortCore2_ToTextStreamResponse(t *testing.T) {
+	r, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, []provider.StreamChunk{
+		{Type: provider.ChunkTypeTextStart, ID: "1"},
+		{Type: provider.ChunkTypeText, ID: "1", Text: "Hello"},
+		{Type: provider.ChunkTypeText, ID: "1", Text: ", "},
+		{Type: provider.ChunkTypeText, ID: "1", Text: "world!"},
+		{Type: provider.ChunkTypeTextEnd, ID: "1"},
+		r87cstreamFinish(types.FinishReasonStop, "stop"),
+	}), Prompt: "test-input"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := r.ToTextStreamResponse(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if len(resp.Header) != 1 || resp.Header.Get("Content-Type") != "text/plain; charset=utf-8" {
+		t.Fatalf("headers = %v, want only content-type text/plain; charset=utf-8", resp.Header)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Go has no chunk boundaries on an http.Response body: the concatenated
+	// text is what the TS chunk array ['Hello', ', ', 'world!'] joins to.
+	if string(body) != "Hello, world!" {
+		t.Fatalf("body = %q, want %q", body, "Hello, world!")
 	}
 }
