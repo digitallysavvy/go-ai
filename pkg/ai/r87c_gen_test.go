@@ -1010,6 +1010,7 @@ func r87cgenSprintf(format string, args ...interface{}) string {
 // 6469 result.totalUsage, 6488 result.usage, 6507 result.finalStep.usage,
 // 6527 onFinishResult.usage / finalStep, 6547 result.steps (snapshot) and
 // 6556 callbacks > onStepFinish (snapshot).
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > result.toolResults should contain tool results from all steps
 func TestR87cgenStopWhenTwoSteps(t *testing.T) {
 	model := r87cgenModel(func(n int, o *provider.GenerateOptions) (*types.GenerateResult, error) {
 		if n == 0 {
@@ -1110,6 +1111,7 @@ func r87cgenStr(s string) *string { return &s }
 // it records the SDK's live steps array (the callback itself asserts [] and
 // length 1); Go hands each call a copy, so the port checks the steps each
 // call saw.
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result with prepareStep > result.toolResults should contain tool results from all steps
 func TestR87cgenStopWhenTwoStepsWithPrepareStep(t *testing.T) {
 	trueModel := r87cgenModel(func(n int, _ *provider.GenerateOptions) (*types.GenerateResult, error) {
 		return r87cgenTwoStepResponse(n)

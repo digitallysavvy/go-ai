@@ -114,3 +114,97 @@ func TestTSPortCore5_GenRefineToolInputBeforeExecutionOutputsAndCallbacks(t *tes
 		t.Errorf("tool execution start events = %+v", starts)
 	}
 }
+
+func tsp5TwoStepRun(t *testing.T) (*GenerateTextResult, OnFinishEvent) {
+	t.Helper()
+	tool := r87cgenTool("tool1", func(map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "result1", nil }, "value")
+	tool.Title = "Tool One"
+	var onFinish OnFinishEvent
+	res, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: r87cgenModel(func(n int, _ *provider.GenerateOptions) (*types.GenerateResult, error) {
+			return r87cgenTwoStepResponse(n)
+		}),
+		Tools: []types.Tool{tool}, Prompt: "test-input",
+		Internal:      &InternalOptions{GenerateID: func() string { return "test-call-id" }, GenerateCallID: func() string { return "test-telemetry-call-id" }},
+		OnFinishEvent: func(_ context.Context, e OnFinishEvent) { onFinish = e },
+		StopWhen:      []StopCondition{IsStepCount(3)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res, onFinish
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > callbacks > onFinish should send correct information
+func TestTSPortCore5_GenStopWhenOnFinishEvent(t *testing.T) {
+	_, e := tsp5TwoStepRun(t)
+	if e.CallID != "test-telemetry-call-id" || e.FinishReason != types.FinishReasonStop || e.RawFinishReason != "stop" || e.StepNumber != 1 || e.StoppedBy != StoppedBy("model") || e.Text != "Hello, world!" ||
+		e.Model.Provider != "mock-provider" || e.Model.ModelID != "mock-model-id" {
+		t.Errorf("onFinish scalars = %+v", e)
+	}
+	r87cgenCheck(t, "content", r87cgenContentView(t, e.Content), `[{"input":{"value":"value"},"title":"Tool One","toolCallId":"call-1","toolName":"tool1","type":"tool-call"},{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"},{"text":"Hello, world!","type":"text"}]`)
+	if len(e.DynamicToolCalls) != 0 || len(e.DynamicToolResults) != 0 || len(e.Files) != 0 || len(e.Sources) != 0 || len(e.Reasoning) != 0 || e.ReasoningText != "" || e.ProviderMetadata != nil {
+		t.Errorf("onFinish empty collections = %+v", e)
+	}
+	r87cgenCheck(t, "staticToolCalls", r87cgenToolCallsView(t, e.StaticToolCalls), `[{"input":{"value":"value"},"title":"Tool One","toolCallId":"call-1","toolName":"tool1","type":"tool-call"}]`)
+	r87cgenCheck(t, "staticToolResults", r87cgenToolResultsView(t, e.StaticToolResults), `[{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"}]`)
+	r87cgenCheck(t, "toolCalls", r87cgenToolCallsView(t, e.ToolCalls), `[{"input":{"value":"value"},"title":"Tool One","toolCallId":"call-1","toolName":"tool1","type":"tool-call"}]`)
+	r87cgenCheck(t, "toolResults", r87cgenToolResultsView(t, e.ToolResults), `[{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"}]`)
+	r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, e.ResponseMessages), r87cgenTwoStepMessages)
+	r87cgenCheck(t, "steps", r87cgenStepsView(t, e.Steps), "["+r87cgenSprintf(r87cgenTwoStepStep0, `"title":"Tool One",`, "{}")+","+r87cgenSprintf(r87cgenTwoStepStep1, "{}")+"]")
+	r87cgenCheck(t, "finalStep", r87cgenStepView(t, e.FinalStep), r87cgenSprintf(r87cgenTwoStepStep1, "{}"))
+	if e.Response.ID != "test-id-2-from-model" || e.Response.ModelID != "test-response-model-id" || e.Response.Timestamp.UnixMilli() != 10000 ||
+		!reflect.DeepEqual(e.Response.Headers, map[string]string{"custom-response-header": "response-header-value"}) {
+		t.Errorf("onFinish response = %+v", e.Response)
+	}
+	if e.Request.Body != nil || e.Request.Messages != nil {
+		t.Errorf("onFinish request = %+v", e.Request)
+	}
+	if rc, ok := e.RuntimeContext.(map[string]interface{}); e.RuntimeContext != nil && (!ok || len(rc) != 0) {
+		t.Errorf("onFinish runtimeContext = %v, want {}", e.RuntimeContext)
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 steps: initial, tool-result > onFinishResult should expose deprecated AI SDK 6 final-step properties
+func TestTSPortCore5_GenStopWhenOnFinishDeprecatedFinalStepProperties(t *testing.T) {
+	res, e := tsp5TwoStepRun(t)
+	f := res.FinalStep
+	if !reflect.DeepEqual(e.Reasoning, f.Reasoning) || e.ReasoningText != f.ReasoningText || !reflect.DeepEqual(e.ProviderMetadata, f.ProviderMetadata) {
+		t.Errorf("reasoning / providerMetadata differ from the final step: %+v", e)
+	}
+	if e.Request.Body != f.Request.Body || !reflect.DeepEqual(e.Request.Messages, f.Request.Messages) || e.Request.URL != f.Request.URL {
+		t.Errorf("request %+v != final step request %+v", e.Request, f.Request)
+	}
+	if e.Response.ID != f.Response.ID || e.Response.ModelID != f.Response.ModelID || !e.Response.Timestamp.Equal(f.Response.Timestamp) || !reflect.DeepEqual(e.Response.Headers, f.Response.Headers) {
+		t.Errorf("response %+v != final step response %+v", e.Response, f.Response)
+	}
+}
+
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.stopWhen > 2 stop conditions > stopConditionCalls should be called for each stop condition
+func TestTSPortCore5_GenStopConditionCallsSnapshot(t *testing.T) {
+	type call struct {
+		number int
+		steps  []types.StepResult
+	}
+	var calls []call
+	tool := r87cgenTool("tool1", func(map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "result1", nil }, "value")
+	_, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: r87cgenModel(func(n int, _ *provider.GenerateOptions) (*types.GenerateResult, error) { return r87cgenTwoStepResponse(n) }),
+		Tools: []types.Tool{tool}, Prompt: "test-input",
+		Internal: &InternalOptions{GenerateID: func() string { return "test-call-id" }, GenerateCallID: func() string { return "test-telemetry-call-id" }},
+		StopWhen: []StopCondition{
+			func(s StopConditionState) string { calls = append(calls, call{0, s.Steps}); return "" },
+			func(s StopConditionState) string { calls = append(calls, call{1, s.Steps}); return "stop" },
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 2 || calls[0].number != 0 || calls[1].number != 1 {
+		t.Fatalf("stop condition calls = %+v", calls)
+	}
+	want := "[" + r87cgenSprintf(r87cgenTwoStepStep0, "", "{}") + "]"
+	for _, c := range calls {
+		r87cgenCheck(t, "steps seen by stop condition", r87cgenStepsView(t, c.steps), want)
+	}
+}
