@@ -102,30 +102,34 @@ func goMessagesToTS(in []types.Message) []interface{} {
 	return out
 }
 
+var injectJSONSpec = PureSpec{Raw: map[string]PureFnRaw{
+	"injectJsonInstruction": func(_ []interface{}, raw json.RawMessage) (interface{}, error) {
+		a, err := parseInjectArgs(raw)
+		if err != nil {
+			return nil, err
+		}
+		schema, o := a.opts()
+		if schema == nil {
+			return providerutils.InjectJSONInstructionSchema(string(a.Prompt), nil, o), nil
+		}
+		return providerutils.InjectJSONInstructionSchema(string(a.Prompt), schema, o), nil
+	},
+	"injectJsonInstructionIntoMessages": func(_ []interface{}, raw json.RawMessage) (interface{}, error) {
+		a, err := parseInjectArgs(raw)
+		if err != nil {
+			return nil, err
+		}
+		schema, o := a.opts()
+		msgs := tsMessagesToGo(a.Messages)
+		if schema == nil {
+			return goMessagesToTS(providerutils.InjectJSONInstructionIntoMessagesSchema(msgs, nil, o)), nil
+		}
+		return goMessagesToTS(providerutils.InjectJSONInstructionIntoMessagesSchema(msgs, schema, o)), nil
+	},
+}}
+
 func init() {
-	pureFiles = append(pureFiles, pureFile{Pkg: "provider-utils", TestFile: "src/inject-json-instruction.test.ts", Spec: PureSpec{Raw: map[string]PureFnRaw{
-		"injectJsonInstruction": func(_ []interface{}, raw json.RawMessage) (interface{}, error) {
-			a, err := parseInjectArgs(raw)
-			if err != nil {
-				return nil, err
-			}
-			schema, o := a.opts()
-			if schema == nil {
-				return providerutils.InjectJSONInstructionSchema(string(a.Prompt), nil, o), nil
-			}
-			return providerutils.InjectJSONInstructionSchema(string(a.Prompt), schema, o), nil
-		},
-		"injectJsonInstructionIntoMessages": func(_ []interface{}, raw json.RawMessage) (interface{}, error) {
-			a, err := parseInjectArgs(raw)
-			if err != nil {
-				return nil, err
-			}
-			schema, o := a.opts()
-			msgs := tsMessagesToGo(a.Messages)
-			if schema == nil {
-				return goMessagesToTS(providerutils.InjectJSONInstructionIntoMessagesSchema(msgs, nil, o)), nil
-			}
-			return goMessagesToTS(providerutils.InjectJSONInstructionIntoMessagesSchema(msgs, schema, o)), nil
-		},
-	}}})
+	pureFiles = append(pureFiles,
+		pureFile{Pkg: "provider-utils", TestFile: "src/inject-json-instruction.test.ts", Spec: injectJSONSpec},
+		pureFile{Pkg: "ai", TestFile: "src/generate-object/inject-json-instruction.test.ts", Spec: injectJSONSpec})
 }
