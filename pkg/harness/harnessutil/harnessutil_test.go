@@ -838,6 +838,12 @@ func TestCreateCredentialRequestTransformation(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/oauth-access-token.test.ts :: isAccessTokenExpiringSoon > uses an inclusive five minute refresh window
+// TS: packages/harness/src/utils/oauth-access-token.test.ts :: isAccessTokenExpiringSoon > supports a custom refresh window
+// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > sends a form refresh grant and preserves an omitted refresh token
+// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > sends JSON and returns a rotated refresh token
+// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > derives expiry from a JWT exp claim
+// TS: packages/harness/src/utils/oauth-access-token.test.ts :: refreshOAuthAccessToken > rejects unsuccessful and malformed responses without exposing tokens
 func TestOAuth(t *testing.T) {
 	if !IsAccessTokenExpiringSoon(400_000, 100_000, 0) || IsAccessTokenExpiringSoon(400_001, 100_000, 0) || !IsAccessTokenExpiringSoon(102_000, 100_000, 2_000) {
 		t.Fatal("IsAccessTokenExpiringSoon")
