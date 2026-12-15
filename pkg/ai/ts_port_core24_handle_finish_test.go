@@ -343,3 +343,181 @@ func TestTSPortCore24HandleFinishUserMessageIsNotContinuation(t *testing.T) {
 		t.Fatalf("event = %v", cs[0])
 	}
 }
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > abort scenarios > should set isAborted to true when abort chunk is encountered
+func TestTSPortCore24HandleFinishAbortChunkSetsIsAborted(t *testing.T) {
+	in := []UIMessageChunk{{"type": "start", "messageId": "msg-abort-1"}, {"type": "text-start", "id": "text-1"}, {"type": "text-delta", "id": "text-1", "delta": "Starting text"}, {"type": "abort"}, {"type": "finish"}}
+	capFn, calls := core24Capture()
+	got, err := core24Run(t, core24HandleIn{chunks: in, messageID: "msg-abort-1", original: []UIMessageChunk{core24User("user-msg-1", "Test request")}, onFinish: capFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core24Equal(t, got, in)
+	cs := calls()
+	if len(cs) != 1 {
+		t.Fatalf("onFinish calls = %d, want 1", len(cs))
+	}
+	if cs[0]["isAborted"] != true || cs[0]["isContinuation"] != false || core24ResponseMessage(t, cs[0])["id"] != "msg-abort-1" || len(core24Messages(t, cs[0])) != 2 {
+		t.Fatalf("event = %v", cs[0])
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > abort scenarios > should pass through abort reason when provided
+func TestTSPortCore24HandleFinishAbortReasonPassesThrough(t *testing.T) {
+	in := []UIMessageChunk{{"type": "start", "messageId": "msg-abort-reason"}, {"type": "text-start", "id": "text-1"}, {"type": "text-delta", "id": "text-1", "delta": "Starting text"}, {"type": "abort", "reason": "manual abort"}, {"type": "finish"}}
+	capFn, calls := core24Capture()
+	got, err := core24Run(t, core24HandleIn{chunks: in, messageID: "msg-abort-reason", original: []UIMessageChunk{}, onFinish: capFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core24Equal(t, got, in)
+	if n := len(calls()); n != 1 {
+		t.Fatalf("onFinish calls = %d, want 1", n)
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > abort scenarios > should set isAborted to false when no abort chunk is encountered
+func TestTSPortCore24HandleFinishNoAbortChunk(t *testing.T) {
+	capFn, calls := core24Capture()
+	_, err := core24Run(t, core24HandleIn{chunks: core24TextChunks("msg-normal", UIMessageChunk{"type": "finish"}), messageID: "msg-normal", original: []UIMessageChunk{core24User("user-msg-1", "Test request")}, onFinish: capFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := calls()
+	if len(cs) != 1 {
+		t.Fatalf("onFinish calls = %d, want 1", len(cs))
+	}
+	if cs[0]["isAborted"] != false || cs[0]["isContinuation"] != false || core24ResponseMessage(t, cs[0])["id"] != "msg-normal" {
+		t.Fatalf("event = %v", cs[0])
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > abort scenarios > should handle abort chunk in pass-through mode without onFinish
+func TestTSPortCore24HandleFinishAbortPassThroughWithoutOnFinish(t *testing.T) {
+	in := []UIMessageChunk{{"type": "start", "messageId": "msg-abort-passthrough"}, {"type": "text-start", "id": "text-1"}, {"type": "text-delta", "id": "text-1", "delta": "Text before abort"}, {"type": "abort"}, {"type": "finish"}}
+	var errs int
+	got, err := core24Run(t, core24HandleIn{chunks: in, messageID: "msg-abort-passthrough", original: []UIMessageChunk{}, onError: func(error) string { errs++; return "" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core24Equal(t, got, in)
+	core24NoErrorCalls(t, errs)
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > abort scenarios > should handle multiple abort chunks correctly
+func TestTSPortCore24HandleFinishMultipleAbortChunks(t *testing.T) {
+	in := []UIMessageChunk{{"type": "start", "messageId": "msg-multiple-abort"}, {"type": "text-start", "id": "text-1"}, {"type": "abort"}, {"type": "text-delta", "id": "text-1", "delta": "Some text"}, {"type": "abort"}, {"type": "finish"}}
+	capFn, calls := core24Capture()
+	got, err := core24Run(t, core24HandleIn{chunks: in, messageID: "msg-multiple-abort", original: []UIMessageChunk{}, onFinish: capFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core24Equal(t, got, in)
+	cs := calls()
+	if len(cs) != 1 || cs[0]["isAborted"] != true {
+		t.Fatalf("onFinish calls = %v, want one with isAborted true", cs)
+	}
+}
+
+// core24Cancelled runs an Execute that writes the chunks and then blocks until
+// release; it reads `reads` chunks, cancels the ctx, and returns what onEnd saw.
+func core24Cancelled(t *testing.T, chunks []UIMessageChunk, outcome *UIMessageStreamOutcome, reads int, useOnFinish bool) map[string]interface{} {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	release := make(chan struct{})
+	capFn, calls := core24Capture()
+	opts := UIMessageStreamOptions{
+		Execute: func(w UIMessageStreamWriter) {
+			for _, c := range chunks {
+				w.Write(c)
+			}
+			if outcome != nil {
+				w.SetOutcome(*outcome)
+			}
+			select {
+			case <-release:
+			case <-time.After(20 * time.Second):
+			}
+		},
+		OriginalMessages:  []UIMessageChunk{},
+		GenerateMessageID: func() string { return "msg-1" },
+	}
+	if useOnFinish {
+		opts.OnFinish = capFn
+	} else {
+		opts.OnEnd = capFn
+	}
+	ch, errs := CreateUIMessageStreamWithOptions(ctx, opts)
+	for range reads {
+		select {
+		case <-ch:
+		case <-time.After(20 * time.Second):
+			t.Fatal("watchdog: chunk never arrived")
+		}
+	}
+	cancel()
+	close(release)
+	drained := make(chan struct{})
+	go func() {
+		for range ch {
+		}
+		<-errs
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(20 * time.Second):
+		t.Fatal("watchdog: stream never ended after cancel")
+	}
+	cs := calls()
+	if len(cs) != 1 {
+		t.Fatalf("callback calls = %d, want 1", len(cs))
+	}
+	return cs[0]
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > abort scenarios > should report consumer cancellation when the reader is cancelled before an outcome is declared
+// Go idiom: ctx cancel replaces reader.cancel(); the unhandled-rejection wrapper has no Go counterpart.
+func TestTSPortCore24HandleFinishConsumerCancellation(t *testing.T) {
+	e := core24Cancelled(t, []UIMessageChunk{{"type": "start", "messageId": "msg-1"}, {"type": "text-start", "id": "text-1"}, {"type": "text-delta", "id": "text-1", "delta": "Hello"}}, nil, 1, true)
+	outcome, _ := e["outcome"].(map[string]interface{})
+	if e["isAborted"] != false || e["isCancelled"] != true || !reflect.DeepEqual(outcome, map[string]interface{}{"status": "unknown"}) || core24ResponseMessage(t, e)["id"] != "msg-1" {
+		t.Fatalf("event = %v", e)
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > abort scenarios > should preserve a declared $status outcome when the reader is cancelled
+func TestTSPortCore24HandleFinishDeclaredOutcomeSurvivesCancellation(t *testing.T) {
+	for _, declared := range []UIMessageStreamOutcome{
+		{Status: UIMessageStreamOutcomeCompleted},
+		{Status: UIMessageStreamOutcomeFailed, Error: errors.New("stream failed")},
+		{Status: UIMessageStreamOutcomeAborted},
+	} {
+		t.Run(string(declared.Status), func(t *testing.T) {
+			e := core24Cancelled(t, []UIMessageChunk{{"type": "start", "messageId": "msg-1"}}, &declared, 1, false)
+			outcome, _ := e["outcome"].(map[string]interface{})
+			if outcome["status"] != string(declared.Status) && outcome["status"] != declared.Status {
+				t.Fatalf("outcome = %v, want status %s", outcome, declared.Status)
+			}
+			if declared.Error != nil && outcome["error"] != error(declared.Error) {
+				t.Fatalf("outcome error = %v, want the declared error", outcome["error"])
+			}
+			if v, has := e["isCancelled"]; has && v != nil {
+				t.Fatalf("isCancelled = %v, want unset", v)
+			}
+		})
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > abort scenarios > should prefer an observed abort over cancellation
+func TestTSPortCore24HandleFinishObservedAbortBeatsCancellation(t *testing.T) {
+	e := core24Cancelled(t, []UIMessageChunk{{"type": "start", "messageId": "msg-1"}, {"type": "abort"}}, nil, 2, false)
+	outcome, _ := e["outcome"].(map[string]interface{})
+	if e["isAborted"] != true || outcome["status"] != "aborted" {
+		t.Fatalf("event = %v, want isAborted true and outcome aborted", e)
+	}
+	if v, has := e["isCancelled"]; has && v != nil {
+		t.Fatalf("isCancelled = %v, want unset", v)
+	}
+}
