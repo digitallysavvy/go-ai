@@ -34,21 +34,6 @@ func checkResponsesRecordingSHA(t *testing.T, path, want string) {
 	}
 }
 
-func loadResponsesCasePin(t *testing.T) []tsfixture.Case {
-	t.Helper()
-	checkResponsesRecordingSHA(t, responsesCasePath, responsesCaseSHA)
-	return tsfixture.LoadCases(t, responsesCasePath)
-}
-
-func loadResponsesCaseDelta(t *testing.T) []tsfixture.Case {
-	t.Helper()
-	cases, err := responsesCaseDelta(loadResponsesCasePin(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cases
-}
-
 func responsesCaseDeltaModel(title string) string {
 	switch title {
 	case responsesExplicitReasoningTitle:
@@ -158,7 +143,8 @@ func TestOpenAIResponsesCaseDelta(t *testing.T) {
 		"should keep logprob settings for GPT-5 reasoning models": "gpt-5.5",
 		"should send logprobs provider option":                    "gpt-5",
 	}
-	pin := loadResponsesCasePin(t)
+	checkResponsesRecordingSHA(t, responsesCasePath, responsesCaseSHA)
+	pin := tsfixture.LoadCases(t, responsesCasePath)
 	corrected, err := responsesCaseDelta(pin)
 	if err != nil {
 		t.Fatal(err)

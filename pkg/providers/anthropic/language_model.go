@@ -2047,7 +2047,7 @@ func (s *anthropicStream) serverToolResultChunks(index int, blockType string, ra
 			anthropicServerToolResultBlock
 			IsError *bool `json:"is_error"`
 		}
-		if err := jsonexact.UnmarshalPlain(raw, &block); err != nil {
+		if err := jsonexact.Unmarshal(raw, &block); err != nil {
 			return nil, err
 		}
 		// Emit a dynamic ToolResult so the SDK clears the pending deferred call.
@@ -2060,7 +2060,7 @@ func (s *anthropicStream) serverToolResultChunks(index int, blockType string, ra
 			ProviderMetadata: call.providerMetadata,
 		}
 		var mcpResultContent interface{}
-		if err := jsonexact.UnmarshalPlain(block.Content, &mcpResultContent); err != nil {
+		if err := jsonexact.Unmarshal(block.Content, &mcpResultContent); err != nil {
 			return nil, err
 		}
 		// TS: isError: part.is_error, result: part.content (both kept).
@@ -2081,7 +2081,7 @@ func (s *anthropicStream) serverToolResultChunks(index int, blockType string, ra
 	case "code_execution_tool_result", "bash_code_execution_tool_result",
 		"text_editor_code_execution_tool_result", "tool_search_tool_result", "advisor_tool_result":
 		var block anthropicServerToolResultBlock
-		if err := jsonexact.UnmarshalPlain(raw, &block); err != nil {
+		if err := jsonexact.Unmarshal(raw, &block); err != nil {
 			return nil, err
 		}
 		// Provider-executed results arrive fully formed in
@@ -2111,7 +2111,7 @@ func (s *anthropicStream) serverToolResultChunks(index int, blockType string, ra
 			anthropicServerToolResultBlock
 			Caller map[string]interface{} `json:"caller"`
 		}
-		if err := jsonexact.UnmarshalPlain(raw, &block); err != nil {
+		if err := jsonexact.Unmarshal(raw, &block); err != nil {
 			return nil, err
 		}
 		// TS toCustomToolName('web_fetch' / 'web_search'), regardless of
@@ -2309,7 +2309,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					ToolsetName string                 `json:"toolset_name"`
 					Caller      map[string]interface{} `json:"caller"`
 				}
-				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+				if err := jsonexact.Unmarshal(start.ContentBlock, &part); err != nil {
 					return anthropicContentBlockStartDecodeError(err), nil
 				}
 				// When jsonTool mode is active and the block is the synthetic json
@@ -2381,7 +2381,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				var part struct {
 					Data string `json:"data"`
 				}
-				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+				if err := jsonexact.Unmarshal(start.ContentBlock, &part); err != nil {
 					return anthropicContentBlockStartDecodeError(err), nil
 				}
 				// TS: reasoning-start carrying providerMetadata.anthropic.redactedData,
@@ -2405,7 +2405,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					Input  json.RawMessage        `json:"input"`
 					Caller map[string]interface{} `json:"caller"`
 				}
-				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+				if err := jsonexact.Unmarshal(start.ContentBlock, &part); err != nil {
 					return anthropicContentBlockStartDecodeError(err), nil
 				}
 				// Provider-executed tools: web_fetch, web_search, code_execution,
@@ -2481,7 +2481,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					Input      json.RawMessage `json:"input"`
 					ServerName string          `json:"server_name"`
 				}
-				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+				if err := jsonexact.Unmarshal(start.ContentBlock, &part); err != nil {
 					return anthropicContentBlockStartDecodeError(err), nil
 				}
 				// MCP tool calls have their full input pre-populated in content_block_start.
@@ -2548,7 +2548,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					Content   json.RawMessage `json:"content"`
 					Signature *string         `json:"signature"`
 				}
-				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+				if err := jsonexact.Unmarshal(start.ContentBlock, &part); err != nil {
 					return anthropicContentBlockStartDecodeError(err), nil
 				}
 				// Compaction blocks are surfaced as text chunks whose text-start
@@ -2585,7 +2585,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					From map[string]interface{} `json:"from"`
 					To   map[string]interface{} `json:"to"`
 				}
-				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+				if err := jsonexact.Unmarshal(start.ContentBlock, &part); err != nil {
 					return anthropicContentBlockStartDecodeError(err), nil
 				}
 				// Server-side model-hop marker, streamed as a single

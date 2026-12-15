@@ -130,7 +130,11 @@ const tsProviderHeaders = "the TS test builds a provider with organization, proj
 
 func TestTSCasesResponses(t *testing.T) {
 	tsfixture.ProviderToolHook = tsProviderTool
-	cases := loadResponsesCaseDelta(t)
+	checkResponsesRecordingSHA(t, responsesCasePath, responsesCaseSHA)
+	cases, err := responsesCaseDelta(tsfixture.LoadCases(t, "testdata/tscases/responses.json.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	tsfixture.EvalPathSnapshots(t)
 	runResponsesCaseDelta(t, cases, func(base, id string, client *http.Client) provider.LanguageModel {
 		if id == "" {
