@@ -59,3 +59,5 @@ pkg/middleware.copyAnyMap	-	pkg/middleware:TestR117coredefaultsPrecedenceAndAlia
 pkg/ai.CloneModelMessages	-	pkg/ai:TestCloneNoAliasing,pkg/ai:TestCloneModelMessageRequestMessagesAreIndependent
 pkg/ai.cloneModelStruct	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneModelValue	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneStepResultMessages	-	pkg/ai:TestMessagesHandedToCallerCodeAreIndependent,pkg/ai:TestStreamTextMessagesHandedToCallerCodeAreIndependent
+pkg/ai.newCloneCtx	-	pkg/ai:TestCloneNoAliasing,pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller
