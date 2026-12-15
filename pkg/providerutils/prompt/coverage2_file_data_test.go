@@ -592,7 +592,7 @@ func TestCoverage2NormalizeFileData(t *testing.T) {
 		{name: "zero value passes", in: types.FileData{}, want: types.FileData{}},
 		{name: "reference map", in: types.FileData{Type: types.FileDataTypeReference, Reference: types.ProviderReference{"openai": "file-1"}},
 			want: types.FileData{Type: types.FileDataTypeReference, Reference: types.ProviderReference{"openai": "file-1"}}},
-		{name: "empty reference", in: types.FileData{Type: types.FileDataTypeReference}, wantErr: "file reference is required"},
+		{name: "empty reference passes through as in TS", in: types.FileData{Type: types.FileDataTypeReference}, want: types.FileData{Type: types.FileDataTypeReference}},
 		{name: "unknown type", in: types.FileData{Type: "bogus"}, wantErr: `unsupported file data type "bogus"`},
 		{name: "data with data URL in URL field", in: types.FileData{Type: types.FileDataTypeData, URL: "data:text/plain;base64,aGk="},
 			wantErr: `invalid inline data URL "data:text/plain;base64,aGk=": data URLs must use the "url" variant, not "data"`},
@@ -687,5 +687,20 @@ func TestCoverage2ParseDataURLStopsAtSecondComma(t *testing.T) {
 	got, err := ParseDataURL("data:text/plain;base64,aGk=,ignored")
 	if err != nil || string(got.Data) != "hi" || got.MediaType != "text/plain" || got.Type != types.FileDataTypeData {
 		t.Fatalf("got %#v, %v", got, err)
+	}
+}
+
+// An empty reference passes core conversion (TS convertToLanguageModelV4FilePart)
+// and fails in the provider with the typed error naming the missing key.
+func TestCoverage2EmptyReferenceFailsInTheProvider(t *testing.T) {
+	part := types.FileContent{FileData: types.FileData{Type: types.FileDataTypeReference, Reference: types.ProviderReference{}}, MediaType: "application/pdf"}
+	normalized, err := NormalizeFileContent(part)
+	if err != nil || normalized.FileData.Type != types.FileDataTypeReference || len(normalized.FileData.Reference) != 0 {
+		t.Fatalf("normalized = %#v, %v", normalized, err)
+	}
+	_, err = ConvertToAnthropicPrompt([]types.Message{coverage2User(normalized)}, AnthropicPromptOptions{})
+	var missing *providererrors.NoSuchProviderReferenceError
+	if !errors.As(err, &missing) || missing.Provider != "anthropic" || len(missing.Reference) != 0 {
+		t.Fatalf("error = %T %v, want *NoSuchProviderReferenceError for anthropic", err, err)
 	}
 }

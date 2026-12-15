@@ -890,9 +890,9 @@ func NormalizeFileData(data types.FileData) (types.FileData, error) {
 		}
 		return data, nil
 	case types.FileDataTypeReference:
-		if len(data.Reference) == 0 {
-			return types.FileData{}, fmt.Errorf("file reference is required")
-		}
+		// TS convertToLanguageModelV4FilePart passes a reference through as
+		// given, an empty one included; the provider then fails with
+		// NoSuchProviderReferenceError when it resolves its own key.
 		return data, nil
 	case types.FileDataTypeText:
 		return data, nil
