@@ -25,6 +25,7 @@ func TestPortprovgAccessPolicyDenied(t *testing.T) {
 		return target
 	}
 
+	// TS: packages/gateway/src/errors/create-gateway-error.test.ts :: Valid error responses > access_policy_denied > creates GatewayAccessPolicyDeniedError with the policy ids and removed values
 	t.Run("creates the error with the policy ids and removed values", func(t *testing.T) {
 		err := create(`{"error":{"message":"` + message + `","type":"access_policy_denied","param":{"policyIds":["ap_1","ap_2"],"removedModels":["openai/gpt-5"],"removedProviders":["openai"]}},"generationId":"gen_123"}`)
 		got := denied(t, err)
@@ -49,6 +50,7 @@ func TestPortprovgAccessPolicyDenied(t *testing.T) {
 		}
 	})
 
+	// TS: packages/gateway/src/errors/create-gateway-error.test.ts :: Valid error responses > access_policy_denied > leaves the arrays undefined when the response has no param
 	t.Run("leaves the arrays nil when the response has no param", func(t *testing.T) {
 		got := denied(t, create(`{"error":{"message":"`+message+`","type":"access_policy_denied"}}`))
 		if got.GetStatusCode() != 403 || got.Error() != message || got.PolicyIDs != nil || got.RemovedModels != nil || got.RemovedProviders != nil {
@@ -69,6 +71,7 @@ func TestPortprovgAccessPolicyDenied(t *testing.T) {
 		"an array field with non-string entries": `{"policyIds":[1,2]}`,
 		"a mix of valid and invalid fields":      `{"policyIds":["ap_1"],"removedModels":[1]}`,
 	} {
+		// TS: packages/gateway/src/errors/create-gateway-error.test.ts :: Valid error responses > access_policy_denied > leaves the arrays undefined when param is %s
 		t.Run("leaves the arrays nil when param is "+name, func(t *testing.T) {
 			got := denied(t, create(`{"error":{"message":"m","type":"access_policy_denied","param":`+param+`}}`))
 			if got.GetStatusCode() != 403 || got.PolicyIDs != nil || got.RemovedModels != nil || got.RemovedProviders != nil {
