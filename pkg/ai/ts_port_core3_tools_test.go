@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
-	"strings"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -182,7 +182,9 @@ func TestTSPortCore3_ProviderExecutedResultReplayPreservesMetadata(t *testing.T)
 		Tools: []types.Tool{
 			{Name: "toolSearch", Type: types.ToolTypeProviderDefined, ProviderID: "openai.tool_search", ProviderExecuted: true, Parameters: map[string]interface{}{"type": "object"}},
 			{Name: "get_weather", Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"location": map[string]interface{}{"type": "string"}}, "required": []interface{}{"location"}},
-				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "sunny", nil }},
+				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					return "sunny", nil
+				}},
 		},
 		Prompt: "test-input", StopWhen: []StopCondition{StepCountIs(3)}, Internal: r87cstreambIDs(),
 	})
@@ -277,4 +279,22 @@ func TestTSPortCore3_RedactToolErrorsPipeUIMessageStreamToResponse(t *testing.T)
 	if !strings.Contains(body, `"errorText":"An error occurred."`) || strings.Contains(body, "test error") {
 		t.Fatalf("body = %s", body)
 	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > provider-executed tools > provider-executed tool with preliminary result > should include the preliminary flag in the full stream
+//
+// TS enriches a preliminary provider-executed result with the call's
+// input and providerExecuted: true; Go used to forward the preliminary result as
+// the model sent it, so both were missing on the first part (fixed in stream.go).
+func TestTSPortCore3_ProviderExecutedPreliminaryFullStream(t *testing.T) {
+	_, parts := tsp3PreliminaryRun(t)
+	var results []map[string]interface{}
+	for _, p := range tsp3Parts(parts) {
+		if p["type"] == "tool-result" {
+			results = append(results, p)
+		}
+	}
+	r87cstreambAssert(t, "tool-result parts", results, `[
+		{"input":{},"output":{"result":"partial-image"},"preliminary":true,"providerExecuted":true,"toolCallId":"call-1","toolName":"image_generation","type":"tool-result"},
+		{"input":{},"output":{"result":"final-image"},"providerExecuted":true,"toolCallId":"call-1","toolName":"image_generation","type":"tool-result"}]`)
 }

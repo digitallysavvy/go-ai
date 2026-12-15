@@ -3713,6 +3713,16 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			// Track provider-inline tool results for the deferred hasResult check.
 			// TS records only final tool results in the step content: a
 			// preliminary one (image generation previews) is streamed only.
+			// A preliminary result the model streams still carries its call's
+			// input and providerExecuted (TS stream-language-model-call).
+			if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil && chunk.ToolResult.Preliminary && !r.adapterToolResults[chunk.ToolResult] {
+				prelim := *chunk.ToolResult
+				if call, ok := findToolCallByID(stepToolCalls, prelim.ToolCallID); ok && prelim.Input == nil {
+					prelim.Input = call.Arguments
+				}
+				prelim.ProviderExecuted = true
+				chunk.ToolResult = &prelim
+			}
 			if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil && !chunk.ToolResult.Preliminary {
 				enrichedResult, convertErr := enrichStreamedToolResultForModelOutput(stepCtx, *chunk.ToolResult, !r.adapterToolResults[chunk.ToolResult], stepToolCalls, toolsByName, &stepUsage)
 				if convertErr != nil && stepModelOutputErr == nil {

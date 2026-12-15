@@ -43,7 +43,9 @@ func TestTSPortCore3_ApprovalMessagesArrayIdentity(t *testing.T) {
 	}{
 		{name: "same for all tool calls of a step and new for every step"},
 		{name: "new for every step when prepareStep returns the same messages array", prepared: true,
-			prepare: func(context.Context, PrepareStepOptions) PrepareStepOptions { return PrepareStepOptions{Messages: prepared} }},
+			prepare: func(context.Context, PrepareStepOptions) PrepareStepOptions {
+				return PrepareStepOptions{Messages: prepared}
+			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var mu sync.Mutex
@@ -57,8 +59,10 @@ func TestTSPortCore3_ApprovalMessagesArrayIdentity(t *testing.T) {
 			done := append(append([]provider.StreamChunk{{Type: provider.ChunkTypeStreamStart, Warnings: []types.Warning{}}}, r87cstreambText("1", "done")...),
 				r87cstreambFinish(types.FinishReasonStop, "stop"))
 			r71streamRun(t, StreamTextOptions{
-				Model:  r71streamModel(nil, toolStep("0"), toolStep("1"), done),
-				Tools:  []types.Tool{tsp3ValueTool(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "result1", nil })},
+				Model: r71streamModel(nil, toolStep("0"), toolStep("1"), done),
+				Tools: []types.Tool{tsp3ValueTool(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					return "result1", nil
+				})},
 				Prompt: "test-input",
 				ToolApproval: types.GenericToolApprovalFunc(func(o types.ToolApprovalOptions) types.ToolApprovalResult {
 					mu.Lock()
@@ -391,7 +395,9 @@ func tsp3ResumeRun(t *testing.T, tool types.Tool, approved bool) (*StreamTextRes
 }
 
 func tsp3Result1Tool() types.Tool {
-	return tsp3ValueTool(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "result1", nil })
+	return tsp3ValueTool(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return "result1", nil
+	})
 }
 
 func tsp3PrelimTool() types.Tool {

@@ -89,6 +89,7 @@ func r72streamProviderExecutedSteps() []provider.StreamChunk {
 
 var r72streamWebSearch = types.Tool{Name: "web_search", Type: "provider", ProviderID: "test.web_search", ProviderExecuted: true, Parameters: r71streamValueSchema}
 
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > provider-executed tools > single provider-executed tool call and result > should include provider-executed tool call and result in the ui message stream
 func TestR72StreamUIProviderExecutedToolCallAndResult(t *testing.T) {
 	r72streamAssertUI(t, StreamTextOptions{Model: r71streamModel(nil, r72streamProviderExecutedSteps()), Prompt: "test-input", Tools: []types.Tool{r72streamWebSearch}}, `[
 		{"type":"start"},
@@ -131,6 +132,7 @@ func TestR72StreamUIDynamicToolCallAndResult(t *testing.T) {
 // TS 18672 / 18645: the same stream's content and steps. A provider result
 // flagged isError (no Go Error set) is a tool-error part whose error is the
 // result value, and it is not one of the step's tool results.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > provider-executed tools > single provider-executed tool call and result > should only execute a single step
 func TestR72StreamProviderExecutedIsErrorResultIsToolError(t *testing.T) {
 	r := r71streamRun(t, StreamTextOptions{Model: r71streamModel(nil, r72streamProviderExecutedSteps()), Prompt: "test-input", Tools: []types.Tool{r72streamWebSearch}, StopWhen: []StopCondition{StepCountIs(4)}})
 	steps := r.Steps()
@@ -289,6 +291,7 @@ func TestR72StreamUIInvalidToolCall(t *testing.T) {
 // TS 27558: provider-executed dynamic tools > single provider-executed dynamic
 // tool with input streaming > should set dynamic and providerExecuted in ui
 // message stream (no tools are declared).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > provider-executed dynamic tools > single provider-executed dynamic tool with input streaming > should set dynamic and providerExecuted in ui message stream
 func TestR72StreamUIProviderExecutedDynamicTool(t *testing.T) {
 	md := map[string]interface{}{"anthropic": map[string]interface{}{"serverName": "echo"}}
 	steps := []provider.StreamChunk{

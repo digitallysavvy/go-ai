@@ -88,3 +88,18 @@ func TestTSPortCore3_IncludeRawChunksFlag(t *testing.T) {
 		})
 	}
 }
+
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > raw chunks forwarding > should not forward raw chunks when includeRawChunks is disabled
+func TestTSPortCore3_RawChunksNotForwardedWhenDisabled(t *testing.T) {
+	f := false
+	var flags []bool
+	_, parts := r73streamParts(t, StreamTextOptions{
+		Model:  r82streamRawModel(&flags, map[string]interface{}{"type": "raw-data", "content": "should not appear"}),
+		Prompt: "test prompt", Include: &IncludeOptions{RawChunks: &f},
+	})
+	for _, p := range parts {
+		if p.Type == provider.ChunkTypeRaw {
+			t.Fatalf("raw part forwarded with include.rawChunks false: %+v", p)
+		}
+	}
+}

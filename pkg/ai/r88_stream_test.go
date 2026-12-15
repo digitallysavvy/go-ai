@@ -83,6 +83,7 @@ var r88streamFinishStop = provider.StreamChunk{Type: provider.ChunkTypeFinish, F
 // stream-text.test.ts 'ping forwarding' > should forward ping chunks without
 // enabling raw chunks.
 // Appendix A: stream-text.test.ts 24638 (TS 0f3a85f92d).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > ping forwarding > should forward ping chunks without enabling raw chunks
 func TestR88streamPingForwardedWithoutRawChunks(t *testing.T) {
 	r := r88streamStart(t, StreamTextOptions{
 		Model:  r88streamModel([]provider.StreamChunk{{Type: provider.ChunkTypeStreamStart}, {Type: provider.ChunkTypePing}, r88streamFinishStop}),
@@ -159,6 +160,7 @@ func TestR88streamPingNotHeldBehindBufferedToolInput(t *testing.T) {
 // stream-text.test.ts 'ping forwarding' > delivers a heartbeat once while
 // discarding failed-attempt tool input and content.
 // Appendix A: stream-text.test.ts 24707 (TS 0f3a85f92d).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > ping forwarding > delivers a heartbeat once while discarding failed-attempt tool input and content
 func TestR88streamPingDeliveredOnceAcrossStreamRetry(t *testing.T) {
 	retries := 0
 	streamRetries := 1
@@ -213,6 +215,7 @@ func TestR88streamPingDeliveredOnceAcrossStreamRetry(t *testing.T) {
 // stream-text.test.ts 'ping forwarding' > does not treat a ping-only
 // incomplete stream as generated output.
 // Appendix A: stream-text.test.ts 24757 (TS 0f3a85f92d).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > ping forwarding > does not treat a ping-only incomplete stream as generated output
 func TestR88streamPingOnlyStreamIsNoOutput(t *testing.T) {
 	r := r88streamStart(t, StreamTextOptions{
 		Model:   r88streamModel([]provider.StreamChunk{{Type: provider.ChunkTypePing}}),

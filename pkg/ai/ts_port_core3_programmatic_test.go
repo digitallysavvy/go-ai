@@ -358,4 +358,3 @@ func TestTSPortCore3_StopsForApprovalWhileProviderResultDeferred(t *testing.T) {
 		t.Fatalf("approval requests = %+v", requests)
 	}
 }
-
