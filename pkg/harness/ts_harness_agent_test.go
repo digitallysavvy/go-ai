@@ -510,3 +510,92 @@ func TestTSHarnessAgentStopWhenLetsTerminalTextStepFinishNaturally(t *testing.T)
 		t.Fatalf("text=%q steps=%d reason=%v unfinished=%v suspends=%d", res.Text, len(res.Steps), res.FinishReason, session.HasUnfinishedTurn(), suspends)
 	}
 }
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > generate() returns text + steps for a simple text-only turn
+func TestTSHarnessAgentGenerateReturnsTextAndSteps(t *testing.T) {
+	five, two := 5, 2
+	usage := Usage{InputTokens: InputTokenUsage{Total: &five, NoCache: &five}, OutputTokens: OutputTokenUsage{Total: &two, Text: &two}}
+	mock := newMockHarness(mockHarnessOptions{
+		script: func(func(string, interface{})) []StreamPart {
+			return []StreamPart{
+				&StreamStartPart{},
+				&TextStartPart{ID: "t1"},
+				&TextDeltaPart{ID: "t1", Delta: "Hello, "},
+				&TextDeltaPart{ID: "t1", Delta: "world."},
+				&TextEndPart{ID: "t1"},
+				&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, Usage: usage},
+				&FinishPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "end_turn"}, TotalUsage: usage},
+			}
+		},
+	})
+	a, err := NewAgent(AgentSettings{Harness: mock.harness})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, res := tsHAGenerate(t, a, CreateSessionOptions{}, "hi")
+	defer func() { _ = session.Destroy(context.Background()) }()
+	if res.Text != "Hello, world." || res.FinishReason != types.FinishReasonStop || res.RawFinishReason != "end_turn" {
+		t.Fatalf("text=%q reason=%v raw=%q", res.Text, res.FinishReason, res.RawFinishReason)
+	}
+	if res.Usage.InputTokens == nil || *res.Usage.InputTokens != 5 || res.Usage.OutputTokens == nil || *res.Usage.OutputTokens != 2 ||
+		res.Usage.TotalTokens == nil || *res.Usage.TotalTokens != 7 {
+		t.Fatalf("usage = %+v", res.Usage)
+	}
+	if len(res.Steps) != 1 || res.FinalStep.Text != "Hello, world." || len(res.ToolCalls) != 0 || len(res.ToolResults) != 0 {
+		t.Fatalf("steps=%d finalText=%q toolCalls=%d toolResults=%d", len(res.Steps), res.FinalStep.Text, len(res.ToolCalls), len(res.ToolResults))
+	}
+	if len(res.ResponseMessages) != 1 || res.ResponseMessages[0].Role != types.RoleAssistant {
+		t.Fatalf("ResponseMessages = %+v", res.ResponseMessages)
+	}
+}
+
+// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > preserves response message order across tool and text steps
+func TestTSHarnessAgentPreservesResponseMessageOrderAcrossToolAndTextSteps(t *testing.T) {
+	lookup := types.Tool{Name: "lookup", Parameters: map[string]any{"type": "object"},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return 42, nil }}
+	mock := newScriptedHarness(
+		func(emit func(StreamPart)) {
+			emit(&ToolCallPart{ToolCallID: "lookup-call", ToolName: "lookup", Input: "{}"})
+		},
+		func(sub ToolResultSubmission, emit func(StreamPart)) {
+			emit(&ToolResultPart{ToolCallID: sub.ToolCallID, ToolName: "lookup", Result: 42})
+			emit(&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonToolCalls, Raw: "tool_calls"}, Usage: stringUsage(0, 0)})
+			emit(&TextDeltaPart{ID: "answer", Delta: "The answer is 42."})
+			emit(&FinishStepPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "stop"}, Usage: stringUsage(0, 0)})
+			emit(&FinishPart{FinishReason: FinishReason{Unified: FinishReasonStop, Raw: "stop"}, TotalUsage: stringUsage(0, 0)})
+		},
+	)
+	a, err := NewAgent(AgentSettings{Harness: mock.harness, UserTools: map[string]types.Tool{"lookup": lookup}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, res := tsHAGenerate(t, a, CreateSessionOptions{}, "Look it up")
+	defer func() { _ = session.Destroy(context.Background()) }()
+	if len(res.Steps) != 2 || len(res.ResponseMessages) != 3 {
+		t.Fatalf("steps=%d messages=%d", len(res.Steps), len(res.ResponseMessages))
+	}
+	m := res.ResponseMessages
+	if m[0].Role != types.RoleAssistant || len(m[0].Content) != 1 {
+		t.Fatalf("message 0 = %+v", m[0])
+	}
+	call, ok := m[0].Content[0].(types.ToolCallContent)
+	if !ok || call.ToolCallID != "lookup-call" || call.ToolName != "lookup" || len(call.Arguments) != 0 || call.ProviderExecuted || call.ProviderOptions != nil {
+		t.Fatalf("message 0 content = %#v", m[0].Content[0])
+	}
+	if m[1].Role != types.RoleTool || len(m[1].Content) != 1 {
+		t.Fatalf("message 1 = %+v", m[1])
+	}
+	// Go idiom: a JSON number is float64 (JS number).
+	tr, ok := m[1].Content[0].(types.ToolResultContent)
+	if !ok || tr.ToolCallID != "lookup-call" || tr.ToolName != "lookup" || tr.Output == nil ||
+		tr.Output.Type != types.ToolResultOutputJSON || !reflect.DeepEqual(tr.Output.Value, float64(42)) {
+		t.Fatalf("message 1 content = %#v", m[1].Content[0])
+	}
+	if m[2].Role != types.RoleAssistant || len(m[2].Content) != 1 {
+		t.Fatalf("message 2 = %+v", m[2])
+	}
+	txt, ok := m[2].Content[0].(types.TextContent)
+	if !ok || txt.Text != "The answer is 42." || txt.ProviderOptions != nil {
+		t.Fatalf("message 2 content = %#v", m[2].Content[0])
+	}
+}
