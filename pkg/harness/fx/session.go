@@ -1669,7 +1669,7 @@ func (a *activeTurn) runBody() error {
 	}
 	opts := runtimeOptions{
 		APIKey:       s.broker.placeholder,
-		Model:        a.settings.Model,
+		Model:        resolveFxModel(s.auth.Provider, a.settings.Model, s.h.homeDir),
 		Effort:       s.h.settings.Effort,
 		Fast:         a.fast,
 		Ultrafast:    a.ultrafast,
