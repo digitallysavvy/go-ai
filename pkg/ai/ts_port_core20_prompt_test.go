@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -206,6 +207,17 @@ func core20Part(p types.ContentPart) string {
 		return core20File(x)
 	case types.ImageContent:
 		return fmt.Sprintf("IMAGE{%v}", x)
+	case types.ToolApprovalResponseContent:
+		s := fmt.Sprintf("approval-response{%s,approved=%v", x.ApprovalID, x.Approved)
+		if x.Reason != "" {
+			s += ",reason=" + x.Reason
+		}
+		if x.ProviderExecuted {
+			s += ",pe"
+		}
+		return s + "}"
+	case types.ToolApprovalRequestContent:
+		return "approval-request{" + x.ApprovalID + "," + x.ToolCallID + "}"
 	case types.ReasoningFileContent:
 		fd := x.FileData
 		if fd.Type == "" {
@@ -995,4 +1007,66 @@ func TestTSPortCore20ConcreteMediaTypeOfDownloadedLegacyContent(t *testing.T) {
 			}
 		})
 	}
+}
+
+// core20ConvertValidated is the step conversion of generate.go: approval parts
+// out, NormalizePromptWithDownloadSupport, then validateStepToolResults.
+func core20ConvertValidated(t *testing.T, messages []types.Message) (types.Prompt, error) {
+	t.Helper()
+	p, err := core20ConvertDirect(t, context.Background(), messages, nil, nil)
+	if err != nil {
+		return p, err
+	}
+	return p, validateStepToolResults(p.Messages, nil)
+}
+
+func TestTSPortCore20ToolValidation(t *testing.T) {
+	user := func(text string) types.Message {
+		return types.Message{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: text}}}
+	}
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts :: tool validation > should reject an unresolved local approval (follow-up: %s)
+	t.Run("reject an unresolved local approval", func(t *testing.T) {
+		for _, followUp := range []bool{false, true} {
+			t.Run(fmt.Sprintf("follow-up_%v", followUp), func(t *testing.T) {
+				msgs := []types.Message{
+					core20Assistant(
+						types.ToolCallContent{ToolCallID: "call_to_approve", ToolName: "dangerous_action", Input: `{"action":"delete_db"}`},
+						types.ToolApprovalRequestContent{ToolCallID: "call_to_approve", ApprovalID: "approval_123"}),
+					core20ToolMsg(nil, types.ToolApprovalResponseContent{ApprovalID: "approval_123", Approved: true}),
+				}
+				if followUp {
+					msgs = append(msgs, user("Continue."))
+				}
+				_, err := core20ConvertValidated(t, msgs)
+				var missing *types.MissingToolResultsError
+				if !errors.As(err, &missing) {
+					t.Fatalf("err = %v, want MissingToolResultsError", err)
+				}
+			})
+		}
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts :: tool validation > should preserve provider-executed tool-approval-response
+	t.Run("preserve provider-executed tool-approval-response", func(t *testing.T) {
+		got, err := core20ConvertValidated(t, []types.Message{
+			core20Assistant(
+				types.ToolCallContent{ToolCallID: "call_provider_executed", ToolName: "mcp_tool", Input: `{"action":"execute"}`, ProviderExecuted: true},
+				types.ToolApprovalRequestContent{ToolCallID: "call_provider_executed", ApprovalID: "approval_provider"}),
+			core20ToolMsg(nil, types.ToolApprovalResponseContent{ApprovalID: "approval_provider", Approved: true, ProviderExecuted: true}),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{`assistant[call{call_provider_executed,mcp_tool,in={"action":"execute"},pe}]`, "tool[approval-response{approval_provider,approved=true}]"}
+		if r := core20Render(got); !reflect.DeepEqual(r, want) {
+			t.Fatalf("prompt = %q, want %q", r, want)
+		}
+	})
+	// TS: packages/ai/src/prompt/convert-to-language-model-prompt.validation.test.ts :: tool validation > should throw error for actual missing results
+	t.Run("throw for actual missing results", func(t *testing.T) {
+		_, err := core20ConvertValidated(t, []types.Message{core20Assistant(types.ToolCallContent{ToolCallID: "call_missing_result", ToolName: "regular_tool", Input: "{}"})})
+		var missing *types.MissingToolResultsError
+		if !errors.As(err, &missing) {
+			t.Fatalf("err = %v, want MissingToolResultsError", err)
+		}
+	})
 }
