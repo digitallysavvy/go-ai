@@ -713,16 +713,14 @@ func TestR87cgenResultToolResults(t *testing.T) {
 	r87cgenCheck(t, "toolResults", r87cgenToolResultsView(t, res.ToolResults), `[{"dynamic":false,"input":{"value":"value"},"output":"result1","toolCallId":"call-1","toolName":"tool1","type":"tool-result"}]`)
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain assistant response message when there are no tool calls
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain assistant response message and tool message when there are tool calls with results
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain reasoning
 // generate-text.test.ts 2685 / 2699 / 2734 'result.responseMessages' >
 // (assistant response message, no tool calls),
 // '... and tool message when there are tool calls with results' (the tool
 // gets the parsed input and the user prompt as messages) and 'should contain
 // reasoning' (snapshots).
 func TestR87cgenResultResponseMessages(t *testing.T) {
-	t.Run("no tool calls", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain assistant response message when there are no tool calls
+	t.Run("should contain assistant response message when there are no tool calls", func(t *testing.T) {
 		res, err := GenerateText(context.Background(), GenerateTextOptions{
 			Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) {
 				return r87cgenResult(r87cgenText("Hello, world!")), nil
@@ -734,7 +732,8 @@ func TestR87cgenResultResponseMessages(t *testing.T) {
 		}
 		r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
 	})
-	t.Run("tool calls with results", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain assistant response message and tool message when there are tool calls with results
+	t.Run("should contain assistant response message and tool message when there are tool calls with results", func(t *testing.T) {
 		res, err := GenerateText(context.Background(), GenerateTextOptions{
 			Model: r87cgenModel(func(int, *provider.GenerateOptions) (*types.GenerateResult, error) {
 				return r87cgenResult(r87cgenText("Hello, world!"), r87cgenCall("call-1", "tool1", `{ "value": "value" }`)), nil
@@ -753,7 +752,8 @@ func TestR87cgenResultResponseMessages(t *testing.T) {
 		}
 		r87cgenCheck(t, "responseMessages", r87cgenMessagesView(t, res.ResponseMessages), `[{"content":[{"text":"Hello, world!","type":"text"},{"input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1","type":"tool-call"}],"role":"assistant"},{"content":[{"output":{"type":"text","value":"result1"},"toolCallId":"call-1","toolName":"tool1","type":"tool-result"}],"role":"tool"}]`)
 	})
-	t.Run("reasoning", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.responseMessages > should contain reasoning
+	t.Run("should contain reasoning", func(t *testing.T) {
 		res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithReasoning(), Prompt: "test-input"})
 		if err != nil {
 			t.Fatal(err)
@@ -1698,9 +1698,6 @@ func (i r87cgenContextIntegration) OnEnd(_ context.Context, e telemetry.Telemetr
 	i.pick(e.RuntimeContext, e.ToolsContext)
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should include configured toolsContext properties in telemetry
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should exclude toolsContext properties from telemetry by default
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should exclude runtimeContext from telemetry by default
 // Rows: generate-text.test.ts 11463 / 11527 / 11581.
 // generate-text.test.ts 11463 'context' > 'should include configured
 // toolsContext properties in telemetry', 11527 'should exclude toolsContext
@@ -1720,16 +1717,19 @@ func TestR87cgenTelemetryContextFiltering(t *testing.T) {
 		}
 		return r87cgenRaw(t, got).([]interface{})
 	}
-	t.Run("11463 included toolsContext", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should include configured toolsContext properties in telemetry
+	t.Run("should include configured toolsContext properties in telemetry", func(t *testing.T) {
 		got := run(t, GenerateTextOptions{Tools: []types.Tool{weather}, ToolsContext: toolsContext}, true,
 			TelemetrySettings{IncludeToolsContext: map[string]map[string]bool{"weather": {"region": true}}})
 		r87cgenCheck(t, "toolsContext", got, `[{"weather":{"region":"eu"}},{"weather":{"region":"eu"}},{"weather":{"region":"eu"}},{"weather":{"region":"eu"}}]`)
 	})
-	t.Run("11527 toolsContext excluded by default", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should exclude toolsContext properties from telemetry by default
+	t.Run("should exclude toolsContext properties from telemetry by default", func(t *testing.T) {
 		got := run(t, GenerateTextOptions{Tools: []types.Tool{weather}, ToolsContext: toolsContext}, true, TelemetrySettings{})
 		r87cgenCheck(t, "toolsContext", got, `[{},{},{},{}]`)
 	})
-	t.Run("11581 runtimeContext excluded by default", func(t *testing.T) {
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > context > should exclude runtimeContext from telemetry by default
+	t.Run("should exclude runtimeContext from telemetry by default", func(t *testing.T) {
 		got := run(t, GenerateTextOptions{RuntimeContext: map[string]interface{}{"userId": "user-123", "requestId": "request-123"}}, false, TelemetrySettings{})
 		r87cgenCheck(t, "runtimeContext", got, `[{},{},{},{}]`)
 	})
