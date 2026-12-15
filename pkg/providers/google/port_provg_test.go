@@ -948,7 +948,7 @@ func TestPortprovgInteractionsToolResultsAreTopLevel(t *testing.T) {
 	}
 }
 
-// TS "keeps mixed file content inside its tool result (compact: %s)".
+// TS: packages/google/src/interactions/convert-to-google-interactions-input.test.ts :: convertToGoogleInteractionsInput > keeps mixed file content inside its tool result (compact: %s)
 func TestPortprovgInteractionsMixedToolResultFiles(t *testing.T) {
 	fileURI := portprovgInspectionURI
 	firstCall := types.ToolCallContent{ToolCallID: "first-call", ToolName: "viewFile", Input: `{}`, ProviderOptions: map[string]interface{}{"google": map[string]interface{}{"interactionId": "stored-interaction"}}}
