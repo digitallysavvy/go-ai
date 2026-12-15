@@ -8,6 +8,12 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 )
 
+// DefaultTurnDrainGrace is how long a prompt waits for an owed terminal frame
+// before giving the debt up (TS waits without a bound; a bridge that is alive
+// but never answers the abort would wedge the session). Sessions keep it in a
+// variable so their tests can shorten it.
+const DefaultTurnDrainGrace = 10 * time.Second
+
 // TurnDrain is the turn boundary for a session whose frames carry no turn id
 // (codex, deepagents). A turn the caller cancelled is released at once, but the
 // bridge still owes that turn's terminal frame (finish or error): every frame

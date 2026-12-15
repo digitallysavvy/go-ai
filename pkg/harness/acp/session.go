@@ -108,7 +108,7 @@ func (s *session) clearInFlight() {
 // turn that was cancelled (TS waits without a bound: a bridge that is alive
 // but never answers the abort would wedge the session). A variable so tests
 // can shorten it.
-var abortedTurnGrace = 10 * time.Second
+var abortedTurnGrace = bridge.DefaultTurnDrainGrace
 
 // waitForAbortedTurn holds a new prompt back while a cancelled turn's finish
 // is owed, so that finish cannot end the new turn. It returns when the finish

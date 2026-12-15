@@ -219,3 +219,11 @@ func TestTurnDrain(t *testing.T) {
 		}
 	})
 }
+
+// The production grace of every owed-terminal wait (codex, deepagents, acp) is
+// ten seconds: tests that shorten it restore it, and this pins the value.
+func TestTurnDrainProductionGraceIsTenSeconds(t *testing.T) {
+	if bridge.DefaultTurnDrainGrace != 10*time.Second {
+		t.Fatalf("DefaultTurnDrainGrace = %v, want 10s", bridge.DefaultTurnDrainGrace)
+	}
+}

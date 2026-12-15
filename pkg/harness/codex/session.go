@@ -86,7 +86,7 @@ type session struct {
 
 // abortedTurnGrace bounds how long a prompt waits for the bridge to finish a
 // turn the caller cancelled. A variable so tests can shorten it.
-var abortedTurnGrace = 10 * time.Second
+var abortedTurnGrace = bridge.DefaultTurnDrainGrace
 
 func newSession(opts sessionOptions) *session {
 	s := &session{
