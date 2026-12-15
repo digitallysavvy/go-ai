@@ -2051,3 +2051,103 @@ type tsRPFailingSubmit struct {
 func (f tsRPFailingSubmit) SubmitToolResult(_ context.Context, s ToolResultSubmission) error {
 	return f.onSubmit(s)
 }
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > pauses custom tool execution when approval is required
+func TestTSRunPromptPausesCustomToolExecutionWhenApprovalIsRequired(t *testing.T) {
+	weather := tsRPWeatherTool(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return map[string]interface{}{"temperature": 72}, nil
+	})
+	var pending []PendingToolApproval
+	stopCalls, boundaries := 0, 0
+	out, chunks, mock := tsRPHost(t, map[string]types.Tool{"weather": weather}, func(in *runPromptInput) {
+		in.ToolApproval = ToolApprovalConfiguration{"weather": ai.ToolApprovalStatusUserApproval}
+		in.StopConditions = []ai.StopCondition{func(ai.StopConditionState) string { stopCalls++; return "stop" }}
+		in.OnStopConditionMet = func(context.Context) (*ContinueTurnState, error) { boundaries++; return &ContinueTurnState{}, nil }
+		in.OnPendingToolApproval = func(a PendingToolApproval) { pending = append(pending, a) }
+	}, &ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`})
+	if len(mock.toolResults) != 0 {
+		t.Fatalf("submissions = %#v, want none", mock.toolResults)
+	}
+	if out.Result.FinishReason() != types.FinishReasonToolCalls {
+		t.Fatalf("finishReason = %q, want tool-calls", out.Result.FinishReason())
+	}
+	if len(pending) != 1 || pending[0].ApprovalID == "" || pending[0].ToolCallID != "c1" || pending[0].ToolName != "weather" ||
+		pending[0].Input != `{"city":"SF"}` || pending[0].Kind != PendingToolApprovalCustom || pending[0].ProviderExecuted == nil || *pending[0].ProviderExecuted {
+		t.Fatalf("pending approvals = %+v", pending)
+	}
+	reqs := chunksOfType(chunks, provider.ChunkTypeToolApprovalRequest)
+	if len(reqs) != 1 || reqs[0].ToolApprovalRequest.ToolCall.ToolName != "weather" || !reflect.DeepEqual(reqs[0].ToolApprovalRequest.ToolCall.Arguments, map[string]interface{}{"city": "SF"}) {
+		t.Fatalf("approval requests = %+v", reqs)
+	}
+	steps := out.Result.Steps()
+	if len(steps) != 1 || steps[0].FinishReason != types.FinishReasonToolCalls || !reflect.DeepEqual(tsRPContentTypes(steps[0]), []string{"tool-call", "tool-approval-request"}) {
+		t.Fatalf("steps = %+v", steps)
+	}
+	if stopCalls != 0 || boundaries != 0 {
+		t.Fatalf("stopConditionCalls=%d stopBoundaryCalls=%d, want 0/0", stopCalls, boundaries)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > surfaces every approval request of a step before pausing
+func TestTSRunPromptSurfacesEveryApprovalRequestOfStepBeforePausing(t *testing.T) {
+	weather := tsRPWeatherTool(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return map[string]interface{}{"temperature": 72}, nil
+	})
+	var pending []PendingToolApproval
+	out, chunks, _ := tsRPHost(t, map[string]types.Tool{"weather": weather}, func(in *runPromptInput) {
+		in.ToolApproval = ToolApprovalConfiguration{"weather": ai.ToolApprovalStatusUserApproval}
+		in.OnPendingToolApproval = func(a PendingToolApproval) { pending = append(pending, a) }
+	},
+		&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`},
+		&ToolCallPart{ToolCallID: "c2", ToolName: "weather", Input: `{"city":"NYC"}`})
+	if len(pending) != 2 || pending[0].ToolCallID != "c1" || pending[1].ToolCallID != "c2" {
+		t.Fatalf("pending approvals = %+v, want c1 then c2", pending)
+	}
+	var ids []string
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolApprovalRequest) {
+		ids = append(ids, c.ToolApprovalRequest.ToolCall.ID)
+	}
+	if !reflect.DeepEqual(ids, []string{"c1", "c2"}) {
+		t.Fatalf("approval request tool call ids = %v", ids)
+	}
+	steps := out.Result.Steps()
+	if len(steps) == 0 || !reflect.DeepEqual(tsRPContentTypes(steps[0]), []string{"tool-call", "tool-approval-request", "tool-call", "tool-approval-request"}) {
+		t.Fatalf("steps = %+v", steps)
+	}
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool generator results > denies custom tools configured with denied approval status
+func TestTSRunPromptDeniesCustomToolsConfiguredWithDeniedApprovalStatus(t *testing.T) {
+	weather := tsRPWeatherTool(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return map[string]interface{}{"temperature": 72}, nil
+	})
+	out, chunks, mock := tsRPHost(t, map[string]types.Tool{"weather": weather}, func(in *runPromptInput) {
+		// TS: { type: 'denied', reason: 'weather disabled' }
+		in.ToolApproval = ToolApprovalConfiguration{"weather": ai.ToolApprovalStatusDenied}
+		in.ToolApprovalReasons = map[string]string{"weather": "weather disabled"}
+	}, append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "weather", Input: `{"city":"SF"}`}}, tsRPFinishEvents()...)...)
+	if len(mock.toolResults) != 1 {
+		t.Fatalf("submissions = %#v, want exactly one", mock.toolResults)
+	}
+	sub := mock.toolResults[0]
+	denied := `{"type":"execution-denied","reason":"weather disabled"}`
+	if sub.ToolCallID != "c1" || sub.IsError || !tsRPJSONEqual(t, sub.Output, denied) ||
+		!tsRPJSONEqual(t, sub.ToolResult, `{"type":"tool-result","toolCallId":"c1","toolName":"weather","output":`+denied+`}`) {
+		ob, _ := json.Marshal(sub.Output)
+		tb, _ := json.Marshal(sub.ToolResult)
+		t.Fatalf("submission = id %s isError %v output %s toolResult %s", sub.ToolCallID, sub.IsError, ob, tb)
+	}
+	reqs := chunksOfType(chunks, provider.ChunkTypeToolApprovalRequest)
+	if len(reqs) != 1 || !reqs[0].ToolApprovalRequest.IsAutomatic {
+		t.Fatalf("approval requests = %+v, want one automatic", reqs)
+	}
+	resps := chunksOfType(chunks, provider.ChunkTypeToolApprovalResponse)
+	if len(resps) != 1 || resps[0].ToolApprovalResponse.Approved || resps[0].ToolApprovalResponse.Reason != "weather disabled" ||
+		resps[0].ToolApprovalResponse.ProviderExecuted || !resps[0].ToolApprovalResponse.ProviderExecutedSet {
+		t.Fatalf("approval responses = %+v, want one denied 'weather disabled' providerExecuted=false", resps)
+	}
+	steps := out.Result.Steps()
+	if len(steps) != 1 || !reflect.DeepEqual(tsRPContentTypes(steps[0]), []string{"tool-call", "tool-approval-request", "tool-approval-response"}) {
+		t.Fatalf("steps = %+v", steps)
+	}
+}
