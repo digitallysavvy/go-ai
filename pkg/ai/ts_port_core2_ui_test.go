@@ -11,9 +11,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
 // tsPortCore2UIModel is TS createTestModel(): response metadata, "Hello",
@@ -342,15 +344,24 @@ func TestTSPortCore2_UIStreamStopDoesNotFinishCall(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var finishes atomic.Int32
-			r, err := StreamText(context.Background(), StreamTextOptions{
-				Model: r71streamModel(nil, []provider.StreamChunk{
+			// The model has produced everything except its finish chunk and holds
+			// it back until the call is cancelled (its context ends): StreamText
+			// produces on its own goroutine without backpressure from the UI
+			// reader, so with a model that could finish at once the reader's
+			// cancel would race with the end of the call (TS is pull based and
+			// has no such race). The finish chunk is never delivered, so the end
+			// of the call, where onFinish runs, can only come after the cancel.
+			model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id", DoStreamFunc: func(callCtx context.Context, _ *provider.GenerateOptions) (provider.TextStream, error) {
+				return &heldFinishStream{ctx: callCtx, chunks: []provider.StreamChunk{
 					{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{ID: "id-0", ModelID: "mock-model-id"}},
 					{Type: provider.ChunkTypeTextStart, ID: "1"},
 					{Type: provider.ChunkTypeText, ID: "1", Text: "Hello"},
 					{Type: provider.ChunkTypeText, ID: "1", Text: " World"},
 					{Type: provider.ChunkTypeText, ID: "1", Text: "!"},
-					tsPortCore2UIFinish(),
-				}),
+				}}, nil
+			}}
+			r, err := StreamText(context.Background(), StreamTextOptions{
+				Model:    model,
 				Prompt:   "test-input",
 				OnFinish: func(*StreamTextResult) { finishes.Add(1) },
 				OnError:  func(context.Context, error) {},
@@ -413,3 +424,31 @@ func TestTSPortCore2_ToTextStreamResponse(t *testing.T) {
 		t.Fatalf("body = %q, want %q", body, "Hello, world!")
 	}
 }
+
+// heldFinishStream serves its chunks and then waits for the call to be
+// cancelled (its context) instead of finishing. A cancel that never reaches the
+// call ends the wait after a bound with an error, so that the test fails
+// instead of hanging.
+type heldFinishStream struct {
+	ctx    context.Context
+	chunks []provider.StreamChunk
+	next   int
+	err    error
+}
+
+func (s *heldFinishStream) Next() (*provider.StreamChunk, error) {
+	if s.next < len(s.chunks) {
+		c := s.chunks[s.next]
+		s.next++
+		return &c, nil
+	}
+	select {
+	case <-s.ctx.Done():
+		s.err = s.ctx.Err()
+	case <-time.After(10 * time.Second):
+		s.err = errors.New("the reader's cancel never reached the model call")
+	}
+	return nil, s.err
+}
+func (s *heldFinishStream) Err() error   { return s.err }
+func (s *heldFinishStream) Close() error { return nil }
