@@ -12,8 +12,10 @@ import (
 	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"reflect"
+	"regexp"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 )
@@ -92,6 +94,7 @@ func requirePolicyEqual(t *testing.T, got NetworkPolicy, want NetworkPolicy) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > replaces request transformations with setRequestTransformations
 func TestPolicyManagerReplacesRequestTransformations(t *testing.T) {
 	sbx := &fakeSandbox{}
 	m := NewPolicyManager(sbx)
@@ -117,6 +120,7 @@ func TestPolicyManagerReplacesRequestTransformations(t *testing.T) {
 	requirePolicyEqual(t, last, want)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > adds to transformations previously set or added
 func TestPolicyManagerAddsToTransformationsPreviouslySetOrAdded(t *testing.T) {
 	sbx := &fakeSandbox{}
 	m := NewPolicyManager(sbx)
@@ -136,6 +140,7 @@ func TestPolicyManagerAddsToTransformationsPreviouslySetOrAdded(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > replaces an already managed transformation with the same match and headers
 func TestPolicyManagerReplacesManagedTransformationWithSameMatchAndHeaders(t *testing.T) {
 	sbx := &fakeSandbox{}
 	m := NewPolicyManager(sbx)
@@ -159,6 +164,7 @@ func TestPolicyManagerReplacesManagedTransformationWithSameMatchAndHeaders(t *te
 	requirePolicyEqual(t, last, want)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > does not update the policy when adding the same transformation twice
 func TestPolicyManagerNoUpdateWhenAddingSameTransformationTwice(t *testing.T) {
 	sbx := &fakeSandbox{}
 	m := NewPolicyManager(sbx)
@@ -172,6 +178,7 @@ func TestPolicyManagerNoUpdateWhenAddingSameTransformationTwice(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > preserves forwarding rules across every policy operation and merges same-host values
 func TestPolicyManagerPreservesForwardingRulesAndMergesSameHost(t *testing.T) {
 	sbx := &fakeSandbox{policy: NetworkPolicy{AllowMap: map[string][]PolicyRule{
 		"api.example.com": {{Match: &PolicyRuleMatch{Path: &PolicyRuleMatcher{StartsWith: "/proxy/"}}, ForwardURL: "https://proxy.example.com"}},
@@ -203,6 +210,7 @@ func TestPolicyManagerPreservesForwardingRulesAndMergesSameHost(t *testing.T) {
 	requirePolicyEqual(t, last, want)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > keeps transformations pending while access denies their hosts and activates them later
 func TestPolicyManagerKeepsTransformationsPendingUntilAccessAllows(t *testing.T) {
 	sbx := &fakeSandbox{policy: DenyAllNetworkPolicy()}
 	m := NewPolicyManager(sbx)
@@ -232,14 +240,17 @@ func TestPolicyManagerKeepsTransformationsPendingUntilAccessAllows(t *testing.T)
 	if last.Mode != "" || last.AllowMap == nil {
 		t.Fatalf("expected an allow-map policy, got %#v", last)
 	}
-	if _, ok := last.AllowMap["*"]; !ok {
-		t.Fatalf("expected '*' key, got %#v", last.AllowMap)
+	// TS: { '*': [], 'api.example.com': any Array, 'registry.npmjs.org': any Array }.
+	if star, ok := last.AllowMap["*"]; !ok || star == nil || len(star) != 0 {
+		t.Fatalf("expected '*' key with an empty rule list, got %#v", last.AllowMap)
 	}
-	if _, ok := last.AllowMap["api.example.com"]; !ok {
-		t.Fatalf("expected api.example.com key, got %#v", last.AllowMap)
+	for _, host := range []string{"api.example.com", "registry.npmjs.org"} {
+		if rules, ok := last.AllowMap[host]; !ok || rules == nil {
+			t.Fatalf("expected %s key with a rule list, got %#v", host, last.AllowMap)
+		}
 	}
-	if _, ok := last.AllowMap["registry.npmjs.org"]; !ok {
-		t.Fatalf("expected registry.npmjs.org key, got %#v", last.AllowMap)
+	if len(last.AllowMap) != 3 {
+		t.Fatalf("expected exactly three hosts, got %#v", last.AllowMap)
 	}
 
 	must(t, m.SetNetworkPolicy(ctx, harness.NetworkPolicy{Mode: harness.NetworkPolicyDenyAll}))
@@ -256,6 +267,7 @@ func TestPolicyManagerKeepsTransformationsPendingUntilAccessAllows(t *testing.T)
 	requirePolicyEqual(t, last, want)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > intersects exact and wildcard host rules without widening access
 func TestPolicyManagerIntersectsExactAndWildcardHosts(t *testing.T) {
 	sbx := &fakeSandbox{}
 	m := NewPolicyManager(sbx)
@@ -282,6 +294,7 @@ func TestPolicyManagerIntersectsExactAndWildcardHosts(t *testing.T) {
 	requirePolicyEqual(t, last, want)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > does not activate hostname rules for CIDR-only access
 func TestPolicyManagerCIDROnlyAccessDoesNotActivateHostnameRules(t *testing.T) {
 	sbx := &fakeSandbox{policy: DenyAllNetworkPolicy()}
 	m := NewPolicyManager(sbx)
@@ -295,6 +308,7 @@ func TestPolicyManagerCIDROnlyAccessDoesNotActivateHostnameRules(t *testing.T) {
 	requirePolicyEqual(t, last, want)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > reconstructs and preserves the initial hostname and subnet access policy
 func TestPolicyManagerReconstructsInitialHostnameAndSubnetPolicy(t *testing.T) {
 	sbx := &fakeSandbox{policy: NetworkPolicy{
 		AllowList: []string{"api.example.com"},
@@ -331,6 +345,7 @@ func makeRedactedPolicy(count int, forwardURL string) NetworkPolicy {
 	return NetworkPolicy{AllowMap: map[string][]PolicyRule{"api.example.com": rules}}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > rehydrates matching redacted transformations and allows additional pending rules
 func TestPolicyManagerRehydratesMatchingRedactedTransformations(t *testing.T) {
 	sbx := &fakeSandbox{policy: makeRedactedPolicy(1, "")}
 	m := NewPolicyManager(sbx)
@@ -351,6 +366,7 @@ func TestPolicyManagerRehydratesMatchingRedactedTransformations(t *testing.T) {
 	requirePolicyEqual(t, last, want)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > rehydrates a wildcard transformation materialized under a narrower allowed host
 func TestPolicyManagerRehydratesWildcardUnderNarrowerHost(t *testing.T) {
 	sbx := &fakeSandbox{policy: makeRedactedPolicy(1, "")}
 	m := NewPolicyManager(sbx)
@@ -369,6 +385,7 @@ func TestPolicyManagerRehydratesWildcardUnderNarrowerHost(t *testing.T) {
 	requirePolicyEqual(t, last, want)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > rehydrates same-host redacted transformations despite unmatched $name
 func TestPolicyManagerRehydratesSameHostDespiteUnmatchedDetails(t *testing.T) {
 	cases := []struct {
 		name            string
@@ -411,6 +428,7 @@ func TestPolicyManagerRehydratesSameHostDespiteUnmatchedDetails(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > rejects redacted transformations for a host absent from the incoming transformations
 func TestPolicyManagerRejectsUnattributedRedactedTransformations(t *testing.T) {
 	sbx := &fakeSandbox{policy: makeRedactedPolicy(1, "")}
 	m := NewPolicyManager(sbx)
@@ -424,11 +442,15 @@ func TestPolicyManagerRejectsUnattributedRedactedTransformations(t *testing.T) {
 	if !harness.IsCapabilityUnsupportedError(err) {
 		t.Fatalf("expected a CapabilityUnsupportedError, got %T: %v", err, err)
 	}
+	if !regexp.MustCompile(`cannot be attributed`).MatchString(err.Error()) {
+		t.Fatalf("error %q does not say the rules cannot be attributed", err)
+	}
 	if got := sbx.callCount(); got != 0 {
 		t.Fatalf("expected no update, got %d calls", got)
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > blocks an initial network policy change when redacted transformations exist
 func TestPolicyManagerBlocksInitialPolicyChangeWithRedactedTransformations(t *testing.T) {
 	sbx := &fakeSandbox{policy: makeRedactedPolicy(1, "")}
 	m := NewPolicyManager(sbx)
@@ -437,11 +459,15 @@ func TestPolicyManagerBlocksInitialPolicyChangeWithRedactedTransformations(t *te
 	if err == nil {
 		t.Fatal("expected an error")
 	}
+	if !regexp.MustCompile(`redacted values cannot be preserved`).MatchString(err.Error()) {
+		t.Fatalf("error %q does not say redacted values cannot be preserved", err)
+	}
 	if got := sbx.callCount(); got != 0 {
 		t.Fatalf("expected no update, got %d calls", got)
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > allows setRequestTransformations to replace redacted transformations explicitly
 func TestPolicyManagerSetRequestTransformationsReplacesRedacted(t *testing.T) {
 	sbx := &fakeSandbox{policy: makeRedactedPolicy(1, "https://proxy.example.com")}
 	m := NewPolicyManager(sbx)
@@ -458,6 +484,7 @@ func TestPolicyManagerSetRequestTransformationsReplacesRedacted(t *testing.T) {
 	requirePolicyEqual(t, last, want)
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > keeps queued operations in FIFO order
 func TestPolicyManagerKeepsQueuedOperationsInFIFOOrder(t *testing.T) {
 	sbx := &fakeSandbox{}
 	started := make(chan struct{})
@@ -483,6 +510,11 @@ func TestPolicyManagerKeepsQueuedOperationsInFIFOOrder(t *testing.T) {
 	go func() {
 		secondErr <- m.SetNetworkPolicy(ctx, harness.NetworkPolicy{Mode: harness.NetworkPolicyCustom, AllowedHosts: []string{"second.example.com"}})
 	}()
+	// The second operation is queued behind the first: still one update.
+	time.Sleep(100 * time.Millisecond)
+	if got := sbx.callCount(); got != 1 {
+		t.Fatalf("updates while the first is pending = %d, want 1", got)
+	}
 	close(release)
 
 	if err := <-firstErr; err != nil {
@@ -502,6 +534,7 @@ func TestPolicyManagerKeepsQueuedOperationsInFIFOOrder(t *testing.T) {
 	requirePolicyEqual(t, calls[1], NetworkPolicy{AllowList: []string{"second.example.com"}})
 }
 
+// TS: packages/sandbox-vercel/src/vercel-network-policy-manager.test.ts :: VercelNetworkPolicyManager > does not commit failed updates and continues processing later operations
 func TestPolicyManagerDoesNotCommitFailedUpdates(t *testing.T) {
 	sbx := &fakeSandbox{}
 	calls := 0
@@ -516,8 +549,8 @@ func TestPolicyManagerDoesNotCommitFailedUpdates(t *testing.T) {
 	ctx := context.Background()
 
 	err1 := m.SetNetworkPolicy(ctx, harness.NetworkPolicy{Mode: harness.NetworkPolicyCustom, AllowedHosts: []string{"first.example.com"}})
-	if err1 == nil {
-		t.Fatal("expected first call to fail")
+	if err1 == nil || err1.Error() != "update failed" {
+		t.Fatalf("first call = %v, want update failed", err1)
 	}
 	err2 := m.SetNetworkPolicy(ctx, harness.NetworkPolicy{Mode: harness.NetworkPolicyCustom, AllowedHosts: []string{"second.example.com"}})
 	if err2 != nil {
