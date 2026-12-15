@@ -358,6 +358,8 @@ func TestR78StreamToUIMessageStreamResponseErrorText(t *testing.T) {
 // (MCP) approval > when a provider-executed tool emits tool-approval-request:
 // the UI message stream, the content, the response messages and the finish
 // reason.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should add provider-executed tool approval request to UI message stream
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool emits tool-approval-request > should have tool-calls finish reason
 func TestR78StreamProviderExecutedApprovalRequest(t *testing.T) {
 	mcp := types.Tool{Name: "mcp_tool", Type: types.ToolTypeProviderDefined, ProviderID: "test.mcp_tool", ProviderExecuted: true,
 		Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"query": map[string]interface{}{"type": "string"}}, "required": []interface{}{"query"}}}

@@ -349,6 +349,8 @@ const r72streamHelloUI = `
 // TS 30594 and 30872: tool execution approval > when a single tool is
 // automatically rejected / approved > the automatic approval (with its
 // reason) in the ui message stream, then the second step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically rejected > should include automatic approval denial in the ui message stream
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should include automatic approval in the ui message stream
 func TestR72StreamUIAutomaticApproval(t *testing.T) {
 	for _, tc := range []struct {
 		status  types.ToolApprovalStatus
@@ -393,6 +395,7 @@ func TestR72StreamUIAutomaticApproval(t *testing.T) {
 // TS 31124: tool execution approval > when a single tool has a user-defined
 // approval function > should add tool approval requests to the UI message
 // stream (the request follows its own call; the other call runs).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should add tool approval requests to the UI message stream
 func TestR72StreamUIUserDefinedApprovalFunction(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeStreamStart},
@@ -427,6 +430,8 @@ func TestR72StreamUIUserDefinedApprovalFunction(t *testing.T) {
 // TS 31717 and 32172: tool execution approval > when a call from a single
 // tool (with preliminary results) that needs approval is approved > the tool
 // result (preliminary outputs first) comes before the first step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the ui message stream
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool with preliminary results that needs approval is approved > should include the tool result in the ui message stream
 func TestR72StreamUIApprovedResumeToolResult(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

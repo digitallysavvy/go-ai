@@ -1891,6 +1891,7 @@ const r87cstreambApprovalRequest = `{"approvalId":"id-1","toolCall":` + r87cstre
 // stream-text.test.ts 30190: tool execution approval > when a single tool
 // needs approval (user-defined) > should add tool approval requests to the
 // full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool needs approval (user-defined) > should add tool approval requests to the full stream
 func TestR87cstreambUserApprovalFullStream(t *testing.T) {
 	_, parts := r87cstreambUserApprovalRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},
@@ -1917,6 +1918,7 @@ func r87cstreambUI(t *testing.T, opts StreamTextOptions) []map[string]interface{
 // stream-text.test.ts 30292: tool execution approval > when a single tool
 // needs approval (user-defined) > should add tool approval requests to the
 // UI message stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool needs approval (user-defined) > should add tool approval requests to the UI message stream
 func TestR87cstreambUserApprovalUIStream(t *testing.T) {
 	model := r71streamModel(nil, []provider.StreamChunk{{Type: provider.ChunkTypeStreamStart, Warnings: []types.Warning{}},
 		r87cstreambCall("call-1", "tool1", `{ "value": "value" }`),
@@ -1937,6 +1939,7 @@ func TestR87cstreambUserApprovalUIStream(t *testing.T) {
 // stream-text.test.ts 30326: tool execution approval > when a single tool
 // needs approval (user-defined) > should add tool approval requests to the
 // content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool needs approval (user-defined) > should add tool approval requests to the content
 func TestR87cstreambUserApprovalContent(t *testing.T) {
 	r, _ := r87cstreambUserApprovalRun(t)
 	r87cstreambAssert(t, "content", r87cstreambContent(t, r.Content()), `[`+r87cstreambApprovalCall+`,`+r87cstreambApprovalRequest+`]`)
@@ -1945,6 +1948,7 @@ func TestR87cstreambUserApprovalContent(t *testing.T) {
 // stream-text.test.ts 30359: tool execution approval > when a single tool
 // needs approval (user-defined) > should add tool approval requests to the
 // response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool needs approval (user-defined) > should add tool approval requests to the response messages
 func TestR87cstreambUserApprovalResponseMessages(t *testing.T) {
 	r, _ := r87cstreambUserApprovalRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), `[{"content":[`+r87cstreambApprovalCall+`,
@@ -2021,6 +2025,7 @@ func r87cstreambAutoApprovedRun(t *testing.T) (*StreamTextResult, *r87cstreambEx
 // stream-text.test.ts 30737: tool execution approval > when a single tool is
 // automatically approved > should continue to a second step and execute the
 // tool.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should continue to a second step and execute the tool
 func TestR87cstreambAutoApprovedExecutes(t *testing.T) {
 	r, exec, _ := r87cstreambAutoApprovedRun(t)
 	exec.mu.Lock()
@@ -2038,6 +2043,7 @@ const r87cstreambToolResult1 = `{"output":{"type":"text","value":"result1"},"too
 // stream-text.test.ts 30750: tool execution approval > when a single tool is
 // automatically approved > should call the model again for the
 // second step with the tool result.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should call the model again for the second step with the tool result
 func TestR87cstreambAutoApprovedPrompts(t *testing.T) {
 	_, _, prompts := r87cstreambAutoApprovedRun(t)
 	r87cstreambAssert(t, "prompts", prompts, `[[`+r87cstreambUserPrompt+`],
@@ -2047,6 +2053,7 @@ func TestR87cstreambAutoApprovedPrompts(t *testing.T) {
 // stream-text.test.ts 30813: tool execution approval > when a single tool is
 // automatically approved > should produce response
 // messages with automatic approval metadata.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool is automatically approved > should produce response messages with automatic approval metadata
 func TestR87cstreambAutoApprovedResponseMessages(t *testing.T) {
 	r, _, _ := r87cstreambAutoApprovedRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), `[
@@ -2086,6 +2093,7 @@ const r87cstreambFuncRequest = `{"approvalId":"id-1","toolCall":` + r87cstreambF
 // stream-text.test.ts 30992: tool execution approval > when a single tool has
 // a user-defined approval function > should add tool approval requests to
 // the full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should add tool approval requests to the full stream
 func TestR87cstreambApprovalFuncFullStream(t *testing.T) {
 	_, parts := r87cstreambApprovalFuncRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},
@@ -2104,6 +2112,7 @@ func TestR87cstreambApprovalFuncFullStream(t *testing.T) {
 // stream-text.test.ts 31171: tool execution approval > when a single tool has
 // a user-defined approval function > should only execute 1 step when the
 // tool needs approval.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should only execute 1 step when the tool needs approval
 func TestR87cstreambApprovalFuncOneStep(t *testing.T) {
 	r, _ := r87cstreambApprovalFuncRun(t)
 	if n := len(r.Steps()); n != 1 {
@@ -2113,6 +2122,7 @@ func TestR87cstreambApprovalFuncOneStep(t *testing.T) {
 
 // stream-text.test.ts 31175: tool execution approval > when a single tool has
 // a user-defined approval function > should have tool-calls finish reason.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should have tool-calls finish reason
 func TestR87cstreambApprovalFuncFinishReason(t *testing.T) {
 	r, _ := r87cstreambApprovalFuncRun(t)
 	if fr := r.FinishReason(); fr != types.FinishReasonToolCalls {
@@ -2123,6 +2133,7 @@ func TestR87cstreambApprovalFuncFinishReason(t *testing.T) {
 // stream-text.test.ts 31179: tool execution approval > when a single tool has
 // a user-defined approval function > should add a tool approval request to
 // the content.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should add a tool approval request to the content
 func TestR87cstreambApprovalFuncContent(t *testing.T) {
 	r, _ := r87cstreambApprovalFuncRun(t)
 	r87cstreambAssert(t, "content", r87cstreambContent(t, r.Content()), `[`+r87cstreambFuncCall1+`,`+r87cstreambFuncRequest+`,`+r87cstreambFuncCall2+`,`+r87cstreambFuncResult2+`]`)
@@ -2131,6 +2142,7 @@ func TestR87cstreambApprovalFuncContent(t *testing.T) {
 // stream-text.test.ts 31233: tool execution approval > when a single tool has
 // a user-defined approval function > should add tool approval requests to
 // the response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should add tool approval requests to the response messages
 func TestR87cstreambApprovalFuncResponseMessages(t *testing.T) {
 	r, _ := r87cstreambApprovalFuncRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), `[
@@ -2166,6 +2178,7 @@ func r87cstreambApprovedRun(t *testing.T) (*StreamTextResult, *r87cstreambExecRe
 
 // stream-text.test.ts 31421: tool execution approval > when a call from a
 // single tool that needs approval is approved > should execute the tool.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should pass sandbox to approved tool execution
 func TestR87cstreambApprovedExecutes(t *testing.T) {
 	_, exec, _, _, sandbox := r87cstreambApprovedRun(t)
 	exec.mu.Lock()
@@ -2179,6 +2192,7 @@ func TestR87cstreambApprovedExecutes(t *testing.T) {
 // stream-text.test.ts 31441: tool execution approval > when a call from a
 // single tool that needs approval is approved > should call the model with a
 // prompt that includes the tool result.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should call the model with a prompt that includes the tool result
 func TestR87cstreambApprovedPrompt(t *testing.T) {
 	_, _, prompts, _, _ := r87cstreambApprovedRun(t)
 	r87cstreambAssert(t, "prompts", prompts, `[[`+r87cstreambUserPrompt+`,{"content":[`+r87cstreambApprovalCall+`],"role":"assistant"},{"content":[`+r87cstreambToolResult1+`],"role":"tool"}]]`)
@@ -2187,6 +2201,7 @@ func TestR87cstreambApprovedPrompt(t *testing.T) {
 // stream-text.test.ts 31492: tool execution approval > when a call from a
 // single tool that needs approval is approved > should include the tool
 // result in the response messages.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the response messages
 func TestR87cstreambApprovedResponseMessages(t *testing.T) {
 	r, _, _, _, _ := r87cstreambApprovedRun(t)
 	r87cstreambAssert(t, "responseMessages", r87cstreambMessages(t, r.ResponseMessages()), `[{"content":[`+r87cstreambToolResult1+`],"role":"tool"},{"content":[{"text":"Hello, world!","type":"text"}],"role":"assistant"}]`)
@@ -2195,6 +2210,7 @@ func TestR87cstreambApprovedResponseMessages(t *testing.T) {
 // stream-text.test.ts 31617: tool execution approval > when a call from a
 // single tool that needs approval is approved > should include the tool
 // result in the full stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a call from a single tool that needs approval is approved > should include the tool result in the full stream
 func TestR87cstreambApprovedFullStream(t *testing.T) {
 	_, _, _, parts, _ := r87cstreambApprovedRun(t)
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[{"type":"start"},

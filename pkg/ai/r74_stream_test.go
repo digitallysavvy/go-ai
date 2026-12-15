@@ -925,6 +925,7 @@ func TestR74StreamUIEmptyTextDeltaWithProviderMetadata(t *testing.T) {
 // calls in the UI message stream: the request (isAutomatic), response and
 // output-denied chunks, and readUIMessageStream's last message holds the
 // tool part in output-denied with the automatic denial.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > should settle automatically denied tool calls in the UI message stream
 func TestR74StreamUIAutomaticDenialSettlesToolPart(t *testing.T) {
 	var mu sync.Mutex
 	executed := 0
@@ -1000,6 +1001,7 @@ func TestR74StreamUIAutomaticDenialSettlesToolPart(t *testing.T) {
 // TS "should surface the reason for streamed user approval requests": a
 // user-approval with a reason carries it on the content's approval request,
 // the UI tool-approval-request chunk and the response message's request.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > should surface the reason for streamed user approval requests
 func TestR74StreamUserApprovalReasonSurfaced(t *testing.T) {
 	reason := "requires operator review"
 	tool := types.Tool{Name: "tool1", Parameters: r71streamValueSchema}
@@ -1049,6 +1051,7 @@ func TestR74StreamUserApprovalReasonSurfaced(t *testing.T) {
 // ExperimentalRefineToolInput, TS: a schema transform) survives readUIMessages,
 // a JSON round trip, ValidateUIMessages and ConvertToModelMessages, and the
 // resumed run executes the tool once with the transformed input.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > should execute transformed approved input after a persisted UI message round trip
 func TestR74StreamTransformedApprovedInputPersistedRoundTrip(t *testing.T) {
 	var mu sync.Mutex
 	var executed []map[string]interface{}

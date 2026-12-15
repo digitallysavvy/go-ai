@@ -1106,6 +1106,7 @@ func r73streamToolMessageOutput(t *testing.T, msgs []types.Message) *types.ToolR
 // TS 31285: tool execution approval > when a single tool has a user-defined
 // approval function > should call the approval function with the correct
 // input and options (Go RuntimeContext stays nil, known difference).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > when a single tool has a user-defined approval function > should call the approval function with the correct input and options
 func TestR73StreamApprovalFunctionInputAndOptions(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeStreamStart},
@@ -1236,6 +1237,7 @@ func TestR73StreamApprovedResume(t *testing.T) {
 
 // TS 32527: tool execution approval > should emit denied output without
 // duplicating an existing execution-denied result.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > should emit denied output without duplicating an existing execution-denied result
 func TestR73StreamDeniedWithExistingExecutionDeniedResult(t *testing.T) {
 	executed := false
 	tool := r71streamTool1(true, nil, nil)
@@ -1282,6 +1284,11 @@ func TestR73StreamDeniedWithExistingExecutionDeniedResult(t *testing.T) {
 // approval resumed from messages: the approval response reaches the model
 // exactly once (the request is not sent), and the content holds the provider
 // result (approved) or only the model's text (denied).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should send tool-approval-response to the model exactly once
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is approved > should include provider-executed tool result in content
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should send denied tool-approval-response to the model exactly once
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should include text response from model in content
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > tool execution approval > provider-executed tool (MCP) approval > when a provider-executed tool approval is denied > should have stop finish reason
 func TestR73StreamProviderExecutedApprovalResume(t *testing.T) {
 	mcp := types.Tool{Name: "mcp_tool", Type: types.ToolTypeProviderDefined, ProviderID: "test.mcp_tool", ProviderExecuted: true,
 		Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"query": map[string]interface{}{"type": "string"}}, "required": []interface{}{"query"}}}
