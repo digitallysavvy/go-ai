@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package middleware_test
 
 import (
