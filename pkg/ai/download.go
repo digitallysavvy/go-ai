@@ -7,6 +7,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	promptutils "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
 
@@ -101,7 +102,7 @@ func CreateURLDownloadWithMetadata(options *DownloadOptions) URLDownloadWithMeta
 
 		result, err := fileutil.DownloadWithMetadata(ctx, url, opts)
 		if err != nil {
-			return nil, err
+			return nil, firstHopDownloadError(url, err)
 		}
 		return &DownloadResult{Data: result.Data, MediaType: result.ContentType}, nil
 	}
@@ -170,3 +171,24 @@ func CreateDownload(options *DownloadOptions) DownloadFunction {
 
 // DefaultDownload is the default download function with 2 GiB limit.
 var DefaultDownload = CreateDownload(nil)
+
+// firstHopDownloadError turns the SSRF rejection of the URL itself (no request
+// was made) into a DownloadError, as TS validateDownloadUrl throws and as a
+// rejected redirect hop already is. The *SSRFError stays the cause, so
+// errors.As finds both types and nothing the check reported is lost. The
+// message is the TS text where TS has one (an IP literal or a local host name,
+// read from fileutil.ValidateDownloadURL), else the SSRF reason (Go resolves
+// host names up front, which TS does not). err is the validator's own error,
+// returned by fileutil unwrapped, so a type assertion is enough: no error
+// that came from the caller's transport is walked here.
+func firstHopDownloadError(url string, err error) error {
+	ssrf, ok := err.(*providererrors.SSRFError) //nolint:errorlint // only the validator's own, unwrapped error is converted
+	if !ok {
+		return err
+	}
+	message := ssrf.Error()
+	if tsErr, isDownload := fileutil.ValidateDownloadURL(url).(*providererrors.DownloadError); isDownload && tsErr.Message != "" { //nolint:errorlint // fileutil returns the DownloadError itself
+		message = tsErr.Message
+	}
+	return providererrors.NewDownloadError(url, 0, "", message, ssrf)
+}

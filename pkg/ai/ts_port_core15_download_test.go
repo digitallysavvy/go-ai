@@ -317,3 +317,32 @@ func TestTSPortCore15_CreateDownload(t *testing.T) {
 		}
 	})
 }
+
+// First-hop SSRF rejection is a DownloadError (core-16, L3): TS validateDownloadUrl
+// throws DownloadError; the SSRFError stays the cause.
+func TestTSPortCore16_DownloadSSRF(t *testing.T) {
+	// TS: packages/ai/src/util/download/download.test.ts :: download SSRF protection > should reject private IPv4 addresses
+	t.Run("should reject private IPv4 addresses", func(t *testing.T) {
+		f := &tsPC15Fetch{steps: []func(*http.Request) (*http.Response, error){tsPC15Once(tsPC15Resp(200, "", nil, tsPC15Bytes('x')))}}
+		for _, u := range []string{"http://127.0.0.1/file", "http://10.0.0.1/file", "http://169.254.169.254/latest/meta-data/"} {
+			_, err := tsPC15Download(f, 0)(context.Background(), u)
+			if _, ok := tsPC15IsDownloadError(err); !ok || !providererrors.IsSSRFError(err) {
+				t.Errorf("%s: err = %v, want a DownloadError that still carries the SSRFError", u, err)
+			}
+		}
+		if n := len(f.calls()); n != 0 {
+			t.Errorf("transport called %d times for rejected URLs", n)
+		}
+	})
+	// TS: packages/ai/src/util/download/download.test.ts :: download SSRF protection > should reject localhost
+	t.Run("should reject localhost", func(t *testing.T) {
+		f := &tsPC15Fetch{steps: []func(*http.Request) (*http.Response, error){tsPC15Once(tsPC15Resp(200, "", nil, tsPC15Bytes('x')))}}
+		_, err := tsPC15Download(f, 0)(context.Background(), "http://localhost/file")
+		if _, ok := tsPC15IsDownloadError(err); !ok || !providererrors.IsSSRFError(err) {
+			t.Errorf("err = %v, want a DownloadError that still carries the SSRFError", err)
+		}
+		if n := len(f.calls()); n != 0 {
+			t.Errorf("transport called %d times", n)
+		}
+	})
+}
