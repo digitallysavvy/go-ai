@@ -206,7 +206,8 @@ var wireSuites = map[string]tsfixture.WireSuite{
 	}, AbortAfter: map[string]int{"TopazImageModel > doGenerate > cancels the job when the caller aborts while polling": 2}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return topaz.New(topaz.Config{APIKey: k, BaseURL: b, Headers: h, VideoPollIntervalMillis: 1, VideoPollTimeoutMillis: 5000})
 	})},
-	"xai": {LanguageResults: true, ProviderTool: xaiProviderTool, BatchPrefix: "/v1", Skip: map[string]string{
+	"xai": {LanguageResults: true, ReplayNoHTTPErrors: true, ProviderTool: xaiProviderTool, BatchPrefix: "/v1", Skip: map[string]string{
+		"XaiImageModel > doGenerate > should respect the abort signal":                "the TS test aborts its signal right after starting the call, before any request is served; the recording cannot carry the signal (ported with a cancelled context: pkg/providers/xai TestTSPortXAIImageRespectsAbortSignal)",
 		"xAI batch > uploads prepared JSONL requests and creates a file-backed batch": "provider headers are not captured in the batch recording config; JSONL line key order is semantically irrelevant (covered by xai batch unit tests)",
 	}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return xai.New(xai.Config{APIKey: k, BaseURL: b, Headers: h})

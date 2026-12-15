@@ -53,3 +53,22 @@ func TestTSPortXAIVideoRejectsInvalidUploadConfiguration(t *testing.T) {
 		})
 	}
 }
+
+// TS: packages/xai/src/xai-image-model.test.ts :: XaiImageModel > doGenerate > should respect the abort signal
+func TestTSPortXAIImageRespectsAbortSignal(t *testing.T) {
+	// Go idiom: the AbortSignal is the call's context. TS aborts right after
+	// starting the call (before any response); here the context is cancelled
+	// before the call, the nearest deterministic form, and the call must fail
+	// because of it rather than complete.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	client := &http.Client{Transport: tsRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, r.Context().Err()
+	})}
+	m := NewImageModel(New(Config{APIKey: "test-api-key", BaseURL: "https://api.x.ai/v1", HTTPClient: client}), "grok-imagine-image")
+	n := 1
+	_, err := m.DoGenerate(ctx, &provider.ImageGenerateOptions{Prompt: "A cute baby sea otter", N: &n})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want it to wrap context.Canceled", err)
+	}
+}
