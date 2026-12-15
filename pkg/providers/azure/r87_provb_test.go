@@ -16,6 +16,7 @@ import (
 // forward strict tools with companion strict=%s when endpoint support is
 // unspecified"): Azure DeepSeek sends each tool's own strict flag, generate
 // and stream, and the stream has no error part.
+// TS: packages/azure/src/azure-openai-provider.test.ts :: deepseek > %s strict tools > should forward strict tools with companion strict=%s when endpoint support is unspecified
 func TestR87provbAzureDeepSeekCompanionStrict(t *testing.T) {
 	yes, no := true, false
 	for _, method := range []string{"doGenerate", "doStream"} {

@@ -161,7 +161,7 @@ func New(cfg Config) (*Provider, error) {
 			return nil, err
 		}
 		// Standard Azure OpenAI endpoint format
-		baseURL = fmt.Sprintf("https://%s.openai.azure.com/openai", cfg.ResourceName)
+		baseURL = fmt.Sprintf("https://%s.openai.azure.com/openai", strings.ToLower(cfg.ResourceName))
 	}
 
 	headers := map[string]string{}
@@ -441,7 +441,7 @@ func (p *Provider) openaiDelegate(deploymentID string) *openai.Provider {
 func (p *Provider) responsesBaseURL(modelID string) string {
 	baseURL := p.config.BaseURL
 	if baseURL == "" {
-		baseURL = fmt.Sprintf("https://%s.openai.azure.com/openai", p.config.ResourceName)
+		baseURL = fmt.Sprintf("https://%s.openai.azure.com/openai", strings.ToLower(p.config.ResourceName))
 	}
 	baseURL = providerutils.WithoutTrailingSlash(baseURL) // TS withoutTrailingSlash: one "/"
 	if p.config.UseDeploymentBasedURLs {
@@ -570,7 +570,7 @@ func (p *Provider) speechBaseURL() (string, error) {
 	if err := validateAzureResourceName(p.config.ResourceName); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("https://%s.cognitiveservices.azure.com", p.config.ResourceName), nil
+	return fmt.Sprintf("https://%s.cognitiveservices.azure.com", strings.ToLower(p.config.ResourceName)), nil
 }
 
 // maiBaseURL resolves the MAI API endpoint prefix for MAI-Image and
@@ -590,7 +590,7 @@ func (p *Provider) maiBaseURL() (string, error) {
 	if err := validateAzureResourceName(p.config.ResourceName); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("https://%s.services.ai.azure.com/mai/v1", p.config.ResourceName), nil
+	return fmt.Sprintf("https://%s.services.ai.azure.com/mai/v1", strings.ToLower(p.config.ResourceName)), nil
 }
 
 // speechAPIHeaders builds headers for the Azure Speech REST APIs
