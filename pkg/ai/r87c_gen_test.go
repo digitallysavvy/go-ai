@@ -381,7 +381,7 @@ var (
 // reason and observes it; GenerateText rejects with that reason after one
 // model call, the model call end event carries the gateway metadata, and the
 // end callback never runs.
-// TS: ai/src/generate-text/generate-text.test.ts :: abort signal handling > should reject when the abort signal fires during tool execution
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: abort signal handling > should reject when the abort signal fires during tool execution
 func TestR87cgenAbortDuringToolExecution(t *testing.T) {
 	abortErr := errors.New("tool execution aborted")
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -425,7 +425,7 @@ func TestR87cgenAbortDuringToolExecution(t *testing.T) {
 	}
 }
 
-// TS: ai/src/generate-text/generate-text.test.ts :: abort signal handling > should reject before another model call when a tool completes after cancellation
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: abort signal handling > should reject before another model call when a tool completes after cancellation
 func TestR87cgenCompletedToolAfterCancellation(t *testing.T) {
 	abortErr := errors.New("tool execution aborted")
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -458,7 +458,7 @@ func TestR87cgenCompletedToolAfterCancellation(t *testing.T) {
 
 // generate-text.test.ts 1357 'result.reasoningText' > 'should contain
 // reasoning string from model response'.
-// TS: ai/src/generate-text/generate-text.test.ts :: generateText > result.reasoningText > should contain reasoning string from model response
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > result.reasoningText > should contain reasoning string from model response
 func TestR87cgenResultReasoningText(t *testing.T) {
 	res, err := GenerateText(context.Background(), GenerateTextOptions{Model: r87cgenModelWithReasoning(), Prompt: "prompt"})
 	if err != nil {

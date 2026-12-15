@@ -705,7 +705,7 @@ func TestR73StreamFilesFromAllStepsToOnFinish(t *testing.T) {
 
 // TS 9571: toolCallConcurrency > should reject invalid concurrency
 // synchronously.
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > toolCallConcurrency > should reject invalid concurrency synchronously
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > toolCallConcurrency > should reject invalid concurrency synchronously
 func TestR73StreamInvalidToolCallConcurrency(t *testing.T) {
 	zero := 0
 	_, err := StreamText(context.Background(), StreamTextOptions{Model: r71streamModel(nil, r71streamHelloWorld), Prompt: "test-input", ToolCallConcurrency: &zero})
@@ -939,7 +939,7 @@ func TestR73StreamJSONOutputNullAndEmptyString(t *testing.T) {
 // TS 26308 (abort signal > abort during tool execution): the full stream ends
 // with start, start-step, the tool call and the abort part (no tool result,
 // no finish-step), onError is not called and onAbort has no steps.
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should end full stream with abort part
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should end full stream with abort part
 func TestR73StreamAbortDuringToolExecutionFullStream(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

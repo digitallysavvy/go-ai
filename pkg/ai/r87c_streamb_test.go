@@ -1556,7 +1556,7 @@ func r87cstreambAbortDuringTool(t *testing.T) (*StreamTextResult, *r87cstreambAb
 
 // stream-text.test.ts 26290: abort signal > abort during tool execution >
 // should not call onError for abort errors.
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should not call onError for abort errors
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should not call onError for abort errors
 func TestR87cstreambAbortDuringToolNoOnError(t *testing.T) {
 	_, rec := r87cstreambAbortDuringTool(t)
 	rec.mu.Lock()
@@ -1568,7 +1568,7 @@ func TestR87cstreambAbortDuringToolNoOnError(t *testing.T) {
 
 // stream-text.test.ts 26295: abort signal > abort during tool execution >
 // should call onAbort when the abort signal is triggered during tool call.
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should call onAbort when the abort signal is triggered during tool call
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort during tool execution > should call onAbort when the abort signal is triggered during tool call
 func TestR87cstreambAbortDuringToolOnAbort(t *testing.T) {
 	_, rec := r87cstreambAbortDuringTool(t)
 	rec.mu.Lock()

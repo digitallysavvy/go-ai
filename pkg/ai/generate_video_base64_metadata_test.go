@@ -15,8 +15,8 @@ const parityVideoWebM = "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2Vib"
 
 // Pinned generate-video.test.ts, base64 video data cases at lines 307–343.
 // Both cases inspect media types without decoding the WebM fixture.
-// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > base64 video data > should return generated videos with correct mime types
-// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > base64 video data > should return the first video
+// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > base64 video data > should return generated videos with correct mime types
+// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > base64 video data > should return the first video
 func TestGenerateVideo_TSBase64MetadataBeforeDecode(t *testing.T) {
 	model := &mockVideoModel{generateFn: func(context.Context, *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
 		return &provider.VideoModelV3Response{Videos: []provider.VideoModelV3VideoData{

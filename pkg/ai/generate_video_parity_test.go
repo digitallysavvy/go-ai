@@ -58,50 +58,50 @@ func TestGenerateVideo_TSInputNormalization(t *testing.T) {
 		wantReferences []provider.VideoModelV3File
 		wantWarnings   []types.Warning
 	}{
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle string prompt
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle string prompt
 		{
 			name:     "text prompt",
 			prompt:   VideoPrompt{Text: "a simple text prompt"},
 			wantText: "a simple text prompt",
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle object prompt with text and image
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle object prompt with text and image
 		{
 			name:      "text and image prompt",
 			prompt:    VideoPrompt{Text: "image to video prompt", Image: &VideoPromptImage{DataString: pngBase64}},
 			wantText:  "image to video prompt",
 			wantImage: pngFile,
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle URL image in prompt
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle URL image in prompt
 		{
 			name:      "URL prompt image",
 			prompt:    VideoPrompt{Image: &VideoPromptImage{DataString: "https://example.com/image.png"}},
 			wantImage: &provider.VideoModelV3File{Type: "url", URL: "https://example.com/image.png"},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle data URL image in prompt
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle data URL image in prompt
 		{
 			name:      "data URL prompt image",
 			prompt:    VideoPrompt{Image: &VideoPromptImage{DataString: "data:image/png;base64," + pngBase64}},
 			wantImage: pngFile,
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle Uint8Array image in prompt
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should handle Uint8Array image in prompt
 		{
 			name:      "binary PNG prompt image",
 			prompt:    VideoPrompt{Image: &VideoPromptImage{Data: bytes.Clone(png)}},
 			wantImage: pngFile,
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should detect image mediaType from raw base64 string via signature detection
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should detect image mediaType from raw base64 string via signature detection
 		{
 			name:      "raw base64 prompt image",
 			prompt:    VideoPrompt{Image: &VideoPromptImage{DataString: pngBase64}},
 			wantImage: pngFile,
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should detect image mediaType from Uint8Array via signature detection
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > prompt normalization > should detect image mediaType from Uint8Array via signature detection
 		{
 			name:      "binary JPEG prompt image",
 			prompt:    VideoPrompt{Image: &VideoPromptImage{Data: bytes.Clone(jpeg)}},
 			wantImage: &provider.VideoModelV3File{Type: "file", Data: jpeg, MediaType: "image/jpeg"},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should normalize and pass frameImages through to the model
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should normalize and pass frameImages through to the model
 		{
 			name:   "both frame roles",
 			prompt: clip, wantText: "a clip",
@@ -109,7 +109,7 @@ func TestGenerateVideo_TSInputNormalization(t *testing.T) {
 			wantImage:  &first.Image,
 			wantFrames: []provider.VideoFrameImage{first, last},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should copy a first_frame entry into the image field when no image is provided
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should copy a first_frame entry into the image field when no image is provided
 		{
 			name:   "first frame only",
 			prompt: clip, wantText: "a clip",
@@ -117,7 +117,7 @@ func TestGenerateVideo_TSInputNormalization(t *testing.T) {
 			wantImage:  &first.Image,
 			wantFrames: []provider.VideoFrameImage{first},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should prefer the first_frame over prompt.image and warn when both are provided
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should prefer the first_frame over prompt.image and warn when both are provided
 		{
 			name:   "first frame overrides prompt image",
 			prompt: clipWithImage, wantText: "a clip",
@@ -127,14 +127,14 @@ func TestGenerateVideo_TSInputNormalization(t *testing.T) {
 			wantWarnings: []types.Warning{{Type: "other", Message: "prompt.image was ignored because a first_frame frameImage was provided; " +
 				"the first_frame frameImage takes precedence as the start image."}},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should pass only last_frame in frameImages without setting image
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should pass only last_frame in frameImages without setting image
 		{
 			name:   "last frame only",
 			prompt: clip, wantText: "a clip",
 			frames:     []VideoFrameImageInput{lastInput},
 			wantFrames: []provider.VideoFrameImage{last},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should keep the prompt image when frameImages only has a last_frame and prompt image is provided
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > frameImages > should keep the prompt image when frameImages only has a last_frame and prompt image is provided
 		{
 			name:   "last frame retains prompt image",
 			prompt: clipWithImage, wantText: "a clip",
@@ -142,21 +142,21 @@ func TestGenerateVideo_TSInputNormalization(t *testing.T) {
 			wantImage:  &provider.VideoModelV3File{Type: "url", URL: promptURL},
 			wantFrames: []provider.VideoFrameImage{last},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should normalize and pass inputReferences through to the model
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should normalize and pass inputReferences through to the model
 		{
 			name:   "URL references",
 			prompt: clip, wantText: "a clip",
 			references:     refInputs,
 			wantReferences: []provider.VideoModelV3File{{Type: "url", URL: refOne}, {Type: "url", URL: refTwo}},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should detect video media type from binary inputReferences without object form
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should detect video media type from binary inputReferences without object form
 		{
 			name:   "binary reference",
 			prompt: clip, wantText: "a clip",
 			references:     []VideoReferenceInput{{Data: VideoPromptImage{Data: bytes.Clone(mp4)}}},
 			wantReferences: []provider.VideoModelV3File{{Type: "file", Data: mp4, MediaType: "video/mp4"}},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should carry mediaType from the object form for URL references
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should carry mediaType from the object form for URL references
 		{
 			name:   "URL reference with media type",
 			prompt: clip, wantText: "a clip",
@@ -169,12 +169,12 @@ func TestGenerateVideo_TSInputNormalization(t *testing.T) {
 				{Type: "url", URL: "https://example.com/plain.png"},
 			},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should pass inputReferences as undefined when not provided
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should pass inputReferences as undefined when not provided
 		{
 			name:   "omitted references",
 			prompt: clip, wantText: "a clip",
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should ignore inputReferences when frameImages is provided
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > inputReferences > should ignore inputReferences when frameImages is provided
 		{
 			name:   "frames override references",
 			prompt: clip, wantText: "a clip",
@@ -239,14 +239,14 @@ func TestGenerateVideo_TSOutputFormats(t *testing.T) {
 		wantMediaTypes []string
 		wantDownloads  int
 	}{
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > binary video data > should return generated videos
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > binary video data > should return generated videos
 		{
 			name:           "binary MP4",
 			videos:         []provider.VideoModelV3VideoData{{Type: "binary", Binary: bytes.Clone(mp4), MediaType: "video/mp4"}},
 			wantBase64:     []string{parityVideoMP4},
 			wantMediaTypes: []string{"video/mp4"},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > URL video data > should fetch and return videos from URLs
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > URL video data > should fetch and return videos from URLs
 		{
 			name:           "downloaded MP4",
 			videos:         []provider.VideoModelV3VideoData{{Type: "url", URL: videoURL, MediaType: "video/mp4"}},
@@ -308,9 +308,9 @@ func TestGenerateVideo_TSNoVideos(t *testing.T) {
 		name    string
 		headers map[string]string
 	}{
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > error handling > should throw NoVideoGeneratedError when no videos are returned
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > error handling > should throw NoVideoGeneratedError when no videos are returned
 		{name: "without response headers"},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > error handling > should include response headers in error when no videos generated
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > error handling > should include response headers in error when no videos generated
 		{name: "with response headers", headers: map[string]string{"custom-response-header": "response-header-value"}},
 	}
 	for _, tc := range tests {
@@ -343,7 +343,7 @@ func TestGenerateVideo_TSSingleCallMetadata(t *testing.T) {
 		wantResponses []VideoModelResponseMetadata
 		wantMetadata  map[string]any
 	}{
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should return response metadata
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should return response metadata
 		{
 			name:     "response metadata",
 			response: provider.VideoModelV3ResponseInfo{Timestamp: timestamp, ModelID: "test-model", Headers: map[string]string{"x-test": "value"}},
@@ -354,14 +354,14 @@ func TestGenerateVideo_TSSingleCallMetadata(t *testing.T) {
 			}},
 			wantMetadata: map[string]any{"testProvider": map[string]any{"videos": []any{nil}}},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should return provider metadata
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should return provider metadata
 		{
 			name:         "provider video metadata",
 			response:     provider.VideoModelV3ResponseInfo{Timestamp: timestamp, ModelID: "test-model", Headers: map[string]string{}},
 			metadata:     map[string]any{"testProvider": map[string]any{"videos": []any{map[string]any{"seed": 12345, "duration": 5}}}},
 			wantMetadata: map[string]any{"testProvider": map[string]any{"videos": []any{map[string]any{"seed": 12345, "duration": 5}}}},
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > provider metadata merging > should handle undefined providerMetadata
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > provider metadata merging > should handle undefined providerMetadata
 		{
 			name:         "absent provider metadata becomes empty",
 			response:     provider.VideoModelV3ResponseInfo{Timestamp: timestamp, ModelID: "test-model-id", Headers: map[string]string{}},
@@ -390,7 +390,7 @@ func TestGenerateVideo_TSSingleCallMetadata(t *testing.T) {
 	}
 }
 
-// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should send args to doGenerate
+// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should send args to doGenerate
 func TestGenerateVideo_TSSendArgs(t *testing.T) {
 	duration, fps, seed := 5.0, 30, 12345
 	ctx, cancel := context.WithCancel(context.Background())
@@ -435,14 +435,14 @@ func TestGenerateVideo_TSWarnings(t *testing.T) {
 		want     []types.Warning
 		wantLogs int
 	}{
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should return warnings
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should return warnings
 		{
 			name:     "returned provider warning",
 			input:    []types.Warning{{Type: "other", Message: "Setting is not supported"}},
 			want:     []types.Warning{{Type: "other", Message: "Setting is not supported"}},
 			wantLogs: 1,
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should call logWarnings with the correct warnings
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should call logWarnings with the correct warnings
 		{
 			name: "logged warning batch",
 			input: []types.Warning{
@@ -455,7 +455,7 @@ func TestGenerateVideo_TSWarnings(t *testing.T) {
 			},
 			wantLogs: 1,
 		},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should not call logWarnings when no warnings are present
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > should not call logWarnings when no warnings are present
 		{
 			name:  "empty warning batch",
 			input: []types.Warning{},
@@ -501,13 +501,13 @@ func TestGenerateVideo_TSStartIdempotency(t *testing.T) {
 		runs          int
 		retry         bool
 	}{
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should send one stable idempotency key across doStart retries
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should send one stable idempotency key across doStart retries
 		{name: "stable across retries", runs: 1, retry: true},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should mint a distinct idempotency key per generateVideo call
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should mint a distinct idempotency key per generateVideo call
 		{name: "distinct across calls", runs: 2},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should preserve a caller-supplied idempotency key instead of minting one
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should preserve a caller-supplied idempotency key instead of minting one
 		{name: "caller key", runs: 1, headers: map[string]string{"idempotency-key": "caller-key-1"}, wantCallerKey: "caller-key-1"},
-		// TS: ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should honor a caller-supplied idempotency key regardless of header casing
+		// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should honor a caller-supplied idempotency key regardless of header casing
 		{name: "caller key with mixed casing", runs: 1, headers: map[string]string{"Idempotency-Key": "caller-key-cased"}, wantCallerKey: "caller-key-cased"},
 	}
 	for _, tc := range tests {

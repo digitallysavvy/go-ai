@@ -94,7 +94,7 @@ func TestGenerateText_ToolOrderAfterFilteringAndPrepareStep(t *testing.T) {
 	}
 }
 
-// TS: ai/src/generate-text/generate-text.test.ts :: generateText > options.toolOrder > should order available tools before sending them to the model
+// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.toolOrder > should order available tools before sending them to the model
 func TestGenerateText_ToolOrderAppendsUnlistedAlphabetically(t *testing.T) {
 	var got []string
 	model := &testutil.MockLanguageModel{

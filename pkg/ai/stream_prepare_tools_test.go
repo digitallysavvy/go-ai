@@ -59,7 +59,7 @@ func TestStreamText_DescriptionFuncResolvedAfterPrepareStep(t *testing.T) {
 	}
 }
 
-// TS: ai/src/generate-text/stream-text.test.ts :: streamText > options.toolOrder > should order available tools before sending them to the model
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.toolOrder > should order available tools before sending them to the model
 func TestStreamText_ToolOrderAppendsUnlistedAlphabetically(t *testing.T) {
 	t.Parallel()
 

@@ -797,7 +797,7 @@ func TestValidateUIMessages_TextCitationsAreValidatedStructurally(t *testing.T) 
 	}
 }
 
-// TS: ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > invalid messages and parts > should stop at the first invalid steering message part
+// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > invalid messages and parts > should stop at the first invalid steering message part
 func TestValidateUIMessages_FirstInvalidSteeringPartPath(t *testing.T) {
 	const messages = `[{"id":"1","role":"assistant","parts":[
 		{"type":"steering-message","id":"steer-1","parts":[{"type":"text","text":"valid"},{},{}]}
