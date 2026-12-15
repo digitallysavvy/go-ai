@@ -200,6 +200,20 @@ func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []strin
 			continue
 		}
 		fc := w.FnCalls[ci]
+		if why, ok := spec.NoGo[fc.Fn]; ok {
+			if v.state == StateProved {
+				v.state = StateNoGoUnit
+			}
+			v.notes = append(v.notes, fc.Fn+": "+why)
+			continue
+		}
+		if why, ok := spec.NeedsHook[fc.Fn]; ok {
+			if v.state == StateProved {
+				v.state = StateNeedsHook
+			}
+			v.notes = append(v.notes, fc.Fn+": "+why)
+			continue
+		}
 		isThrow := strings.HasPrefix(a.Matcher, "toThrow") || hasMod(a.Mods, "rejects")
 		var path []pathSeg
 		// The received value must be what the unit call returned (or threw).
@@ -226,20 +240,6 @@ func replayPureRecord(w tsfixture.WireTest, spec PureSpec) (*recVerdict, []strin
 		}
 		if hasMod(fc.ArgsFlags, "circular") {
 			v.partial("assertion %d (%s): %s: the arguments hold a circular structure the recording could not keep", a.I, a.Matcher, fc.Fn)
-			continue
-		}
-		if why, ok := spec.NoGo[fc.Fn]; ok {
-			if v.state == StateProved {
-				v.state = StateNoGoUnit
-			}
-			v.notes = append(v.notes, fc.Fn+": "+why)
-			continue
-		}
-		if why, ok := spec.NeedsHook[fc.Fn]; ok {
-			if v.state == StateProved {
-				v.state = StateNeedsHook
-			}
-			v.notes = append(v.notes, fc.Fn+": "+why)
 			continue
 		}
 		fn := spec.Adapters[fc.Fn]
