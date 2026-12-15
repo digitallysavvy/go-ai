@@ -11,7 +11,7 @@ import (
 )
 
 // Ports the "options.experimental_toolCallers" describe block from
-// ai/src/generate-text/stream-text.test.ts (three cases: late-binds local
+// packages/ai/src/generate-text/stream-text.test.ts (three cases: late-binds local
 // caller and hides local-only callees; announces local caller tools in a
 // message while preserving the caller definition; adds provider caller
 // options while preserving direct access). See tool_caller_test.go for the
@@ -107,12 +107,23 @@ func TestStreamText_ToolCallers_AnnouncesLocalCallerInMessage(t *testing.T) {
 		},
 	}
 
+	// The TS case gives the caller a stable description and a different one on
+	// the bound tool; the model must see the stable (unbound) definition.
+	caller := localCallerTool("code_mode", func([]types.Tool) *string { return &msg })
+	caller.Description = "Stable caller description."
+	bind := caller.ExperimentalToolCaller.Bind
+	caller.ExperimentalToolCaller.Bind = func(tools []types.Tool) types.Tool {
+		bound := bind(tools)
+		bound.Description = "Bound caller description."
+		return bound
+	}
+
 	done := make(chan struct{})
 	_, err := StreamText(context.Background(), StreamTextOptions{
 		Model:  model,
 		Prompt: "Check inventory.",
 		Tools: []types.Tool{
-			localCallerTool("code_mode", func([]types.Tool) *string { return &msg }),
+			caller,
 			{
 				Name:       "getInventory",
 				Parameters: map[string]interface{}{"type": "object"},
@@ -135,6 +146,9 @@ func TestStreamText_ToolCallers_AnnouncesLocalCallerInMessage(t *testing.T) {
 	defer mu.Unlock()
 	if len(modelTools) != 1 || modelTools[0].Name != "code_mode" {
 		t.Fatalf("modelTools = %v, want only [code_mode]", toolNames(modelTools))
+	}
+	if modelTools[0].Description != "Stable caller description." {
+		t.Fatalf("model saw caller description %q, want the stable definition", modelTools[0].Description)
 	}
 	foundOriginal, foundCaller := false, false
 	for _, m := range modelMessages {

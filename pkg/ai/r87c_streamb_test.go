@@ -255,6 +255,9 @@ func r87cstreambPart(c provider.StreamChunk) map[string]interface{} {
 		if c.RawFinishReason == "" {
 			delete(m, "rawFinishReason")
 		}
+		if c.StoppedBy != "" {
+			m["stoppedBy"] = c.StoppedBy
+		}
 		return m
 	case provider.ChunkTypeError:
 		return map[string]interface{}{"type": "error", "error": r87cstreambErrText(c.Err)}
@@ -521,7 +524,7 @@ func TestR87cstreambToolErrorFullStream(t *testing.T) {
 		{"type":"tool-call","input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1"},
 		{"type":"tool-error","dynamic":false,"error":"test error","input":{"value":"value"},"toolCallId":"call-1","toolName":"tool1"},
 		{"type":"finish-step","finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"1970-01-01T00:00:00.000Z"},"usage":`+r87cstreambUsageJSON+`},
-		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","totalUsage":`+r87cstreambUsageJSON+`}]`)
+		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","stoppedBy":"stop-condition","totalUsage":`+r87cstreambUsageJSON+`}]`)
 	for _, p := range parts {
 		if p.Type == provider.ChunkTypeFinishStep {
 			if p.Performance == nil || len(p.Performance.ToolExecutionMs) != 1 {
@@ -1335,7 +1338,7 @@ func TestR87cstreambInterleavedFullStream(t *testing.T) {
 		{"id":"0","type":"reasoning-end"},{"id":"2","text":" test.","type":"text-delta"},
 		{"id":"2","type":"text-end"},{"id":"3","type":"reasoning-end"},{"id":"1","type":"text-end"},
 		{"finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"stop","rawFinishReason":"stop","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 }
 
 // stream-text.test.ts 25373: mixed multi content streaming with interleaving
@@ -1639,7 +1642,7 @@ func TestR87cstreambInvalidToolCallFullStream(t *testing.T) {
 		{"id":"call-1","type":"tool-input-end"},
 		`+r87cstreambInvalidCallParts+`,
 		{"finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"stop","rawFinishReason":"stop","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"stop-condition","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 }
 
 // r87cstreambPreliminaryRun is the TS 'single tool with preliminary results'
@@ -1893,7 +1896,7 @@ func TestR87cstreambUserApprovalFullStream(t *testing.T) {
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},
 		`+r87cstreambApprovalCall+`,`+r87cstreambApprovalRequest+`,
 		{"finishReason":"tool-calls","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"tool-calls","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"tool-calls","stoppedBy":"approval","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 	for _, p := range parts {
 		if p.Type == provider.ChunkTypeFinishStep && (p.Performance == nil || len(p.Performance.ToolExecutionMs) != 0) {
 			t.Fatalf("finish-step toolExecutionMs = %+v, want {}", p.Performance)
@@ -2088,7 +2091,7 @@ func TestR87cstreambApprovalFuncFullStream(t *testing.T) {
 	r87cstreambAssert(t, "full stream", r87cstreambParts(parts), `[{"type":"start"},{"request":{},"type":"start-step","warnings":[]},
 		`+r87cstreambFuncCall1+`,`+r87cstreambFuncRequest+`,`+r87cstreambFuncCall2+`,`+r87cstreambFuncResult2+`,
 		{"finishReason":"tool-calls","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"tool-calls","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"tool-calls","stoppedBy":"approval","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 	for _, p := range parts {
 		if p.Type == provider.ChunkTypeFinishStep {
 			if _, ok := p.Performance.ToolExecutionMs["call-2"]; !ok || len(p.Performance.ToolExecutionMs) != 1 {
@@ -2199,7 +2202,7 @@ func TestR87cstreambApprovedFullStream(t *testing.T) {
 		{"request":{},"type":"start-step","warnings":[]},
 		{"id":"1","type":"text-start"},{"id":"1","text":"Hello, world!","type":"text-delta"},{"id":"1","type":"text-end"},
 		{"finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id","timestamp":"<now>"},"type":"finish-step","usage":`+r87cstreambUsageJSON+`},
-		{"finishReason":"stop","rawFinishReason":"stop","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
+		{"finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":`+r87cstreambUsageJSON+`,"type":"finish"}]`)
 }
 
 // stream-text.test.ts 33225: prepareStep with model switch and image URLs >

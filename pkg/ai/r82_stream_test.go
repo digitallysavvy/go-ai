@@ -76,7 +76,7 @@ func TestR82streamFallbackResponseMetadata(t *testing.T) {
 		{"type":"text-delta","id":"1","text":"world!"},
 		{"type":"text-end","id":"1"},
 		{"type":"finish-step","finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-2000","modelId":"mock-model-id"},"usage":{"inputTokens":3,"outputTokens":10,"totalTokens":13},"hasTimeBetweenOutputChunks":true},
-		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}]`)
+		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}]`)
 	ts := parts[7].Response.Timestamp
 	if ts.Before(before.Add(-time.Second)) || ts.After(time.Now().Add(time.Second)) {
 		t.Fatalf("fallback timestamp %v is not the current time", ts)

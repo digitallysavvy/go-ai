@@ -90,6 +90,8 @@ func r80streamTextStream(t *testing.T, steps []provider.StreamChunk) []string {
 
 // stream-text.test.ts 555 / 591 / 619: result.textStream sends the text
 // deltas, drops empty ones, and leaves reasoning out.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.textStream > should send text deltas
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.textStream > should not include reasoning content in textStream
 func TestR80StreamTextStream(t *testing.T) {
 	if got := r80streamTextStream(t, r71streamHelloWorld); !reflect.DeepEqual(got, []string{"Hello", ", ", "world!"}) {
 		t.Fatalf("555 textStream = %q", got)
@@ -142,12 +144,13 @@ func r80streamPartsJSON(parts []provider.StreamChunk) []map[string]interface{} {
 }
 
 const r80streamFinishParts = `{"type":"finish-step","finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id"},"usage":{"inputTokens":3,"outputTokens":10,"totalTokens":13},"hasTimeBetweenOutputChunks":%s},
-	{"type":"finish","finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}`
+	{"type":"finish","finishReason":"stop","rawFinishReason":"stop","stoppedBy":"%STOP%","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}`
 
 // stream-text.test.ts 814: result.stream > should send reasoning deltas
 // (modelWithReasoning inline snapshot: every reasoning block in order, the
 // empty delta that carries a signature kept, interleaved blocks 4/5 ended
 // with their own metadata, timeBetweenOutputChunksMs set).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should send reasoning deltas
 func TestR80StreamFullStreamReasoningDeltas(t *testing.T) {
 	_, parts := r73streamParts(t, StreamTextOptions{Model: r71streamModel(nil, r74streamReasoningSteps()), Prompt: "prompt"})
 	sig1 := `{"testProvider":{"signature":"1234567890"}}`
@@ -177,12 +180,13 @@ func TestR80StreamFullStreamReasoningDeltas(t *testing.T) {
 		{"type":"text-delta","id":"1","text":"Hi"},
 		{"type":"text-delta","id":"1","text":" there!"},
 		{"type":"text-end","id":"1","providerMetadata":`+sig2+`},
-		`+strings.Replace(r80streamFinishParts, "%s", "true", 1)+`]`)
+		`+strings.Replace(strings.Replace(r80streamFinishParts, "%s", "true", 1), "%STOP%", "model", 1)+`]`)
 }
 
 // stream-text.test.ts 1734: result.stream > should send tool calls (the
 // wire tools and tool choice, the parsed input, the call's provider
 // metadata and the tool title; a tool without execute ends the run).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should send tool calls
 func TestR80StreamFullStreamToolCalls(t *testing.T) {
 	var got *provider.GenerateOptions
 	model := r71streamModel(nil, []provider.StreamChunk{
@@ -208,13 +212,14 @@ func TestR80StreamFullStreamToolCalls(t *testing.T) {
 	}
 	r75streamAssertJSON(t, "parts", r80streamPartsJSON(parts), `[{"type":"start"},{"type":"start-step"},
 		{"type":"tool-call","toolCallId":"call-1","toolName":"tool1","input":{"value":"value"},"title":"Tool 1","providerMetadata":{"testProvider":{"signature":"sig"}}},
-		`+strings.Replace(r80streamFinishParts, "%s", "false", 1)+`]`)
+		`+strings.Replace(strings.Replace(r80streamFinishParts, "%s", "false", 1), "%STOP%", "tool-without-execute", 1)+`]`)
 }
 
 // stream-text.test.ts 2281: result.stream > should refine tool input before
 // tool execution, stream parts, and callbacks (the refined input reaches
 // Execute, the tool-call and tool-result parts, the model-call-end content
 // and the tool execution start event).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should refine tool input before tool execution, stream parts, and callbacks
 func TestR80StreamRefineToolInputEverywhere(t *testing.T) {
 	var (
 		mu        sync.Mutex
@@ -296,6 +301,7 @@ func TestR80StreamRefineToolInputEverywhere(t *testing.T) {
 // execute options carry the prompt messages; tool-result has the input and
 // output and dynamic false; finish-step reports the call's tool
 // execution time; finish reason stop ends the run after one step).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should send tool results
 func TestR80StreamFullStreamToolResults(t *testing.T) {
 	var (
 		mu       sync.Mutex
@@ -336,7 +342,7 @@ func TestR80StreamFullStreamToolResults(t *testing.T) {
 	r75streamAssertJSON(t, "parts", out, `[{"type":"start"},{"type":"start-step"},
 		{"type":"tool-call","toolCallId":"call-1","toolName":"tool1","input":{"value":"value"},"title":"Tool 1"},
 		{"type":"tool-result","toolCallId":"call-1","toolName":"tool1","input":{"value":"value"},"output":"value-result","dynamic":false},
-		`+strings.Replace(r80streamFinishParts, "%s", "false", 1)+`]`)
+		`+strings.Replace(strings.Replace(r80streamFinishParts, "%s", "false", 1), "%STOP%", "stop-condition", 1)+`]`)
 	if perf == nil {
 		t.Fatal("finish-step has no performance")
 	}

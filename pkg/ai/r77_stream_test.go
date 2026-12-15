@@ -386,6 +386,9 @@ func r77streamPartsJSON(parts []provider.StreamChunk, withTimestamp bool) []map[
 		case provider.ChunkTypeFinish:
 			m["finishReason"], m["rawFinishReason"] = string(p.FinishReason), p.RawFinishReason
 			m["totalUsage"] = map[string]interface{}{"inputTokens": p.Usage.GetInputTokens(), "outputTokens": p.Usage.GetOutputTokens(), "totalTokens": p.Usage.GetTotalTokens()}
+			if p.StoppedBy != "" {
+				m["stoppedBy"] = p.StoppedBy
+			}
 		}
 		out = append(out, m)
 	}
@@ -429,7 +432,7 @@ func TestR77StreamFullStreamTextDeltas(t *testing.T) {
 		{"type":"text-delta","id":"1","text":"world!"},
 		{"type":"text-end","id":"1"},
 		{"type":"finish-step","finishReason":"stop","rawFinishReason":"stop","response":{"id":"response-id","modelId":"response-model-id","timestamp":"1970-01-01T00:00:05Z"},"usage":{"inputTokens":3,"outputTokens":10,"totalTokens":13},"hasTimeBetweenOutputChunks":true},
-		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}]`)
+		{"type":"finish","finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}]`)
 }
 
 // stream-text.test.ts 1061 / 1180: result.stream > should send sources /
@@ -446,7 +449,7 @@ func TestR77StreamFullStreamSourcesAndCustomParts(t *testing.T) {
 		{Type: provider.ChunkTypeTextEnd, ID: "1"},
 	}
 	finishStep := `{"type":"finish-step","finishReason":"stop","rawFinishReason":"stop","response":{"id":"id-0","modelId":"mock-model-id"},"usage":{"inputTokens":3,"outputTokens":10,"totalTokens":13},"hasTimeBetweenOutputChunks":false}`
-	finish := `{"type":"finish","finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}`
+	finish := `{"type":"finish","finishReason":"stop","rawFinishReason":"stop","stoppedBy":"model","totalUsage":{"inputTokens":3,"outputTokens":10,"totalTokens":13}}`
 	textJSON := `{"type":"text-start","id":"1"},{"type":"text-delta","id":"1","text":"Hello!"},{"type":"text-end","id":"1"}`
 	opts := func(step []provider.StreamChunk) StreamTextOptions {
 		return StreamTextOptions{Model: r71streamModel(nil, step), Prompt: "prompt", Internal: &InternalOptions{

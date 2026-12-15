@@ -172,9 +172,10 @@ func TestR74StreamStepSourcesContent(t *testing.T) {
 	}
 }
 
-// TS 2354: result.stream > should send tool call deltas (snapshot): the
-// tool-input-start (dynamic false), every delta as given, tool-input-end,
-// the parsed tool-call, and the finish-step/finish parts with tool-calls.
+// Snapshot case: the tool-input-start (dynamic false), every delta as given,
+// tool-input-end, the parsed tool-call, and the finish-step/finish parts with
+// tool-calls.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > result.stream > should send tool call deltas
 func TestR74StreamToolCallDeltas(t *testing.T) {
 	const id = "call_O17Uplv4lJvD6DVdIvFFeRMw"
 	deltas := []string{`{"`, "value", `":"`, "Spark", "le", " Day", `"}`}
@@ -188,7 +189,7 @@ func TestR74StreamToolCallDeltas(t *testing.T) {
 	step = append(step,
 		provider.StreamChunk{Type: provider.ChunkTypeToolInputEnd, ToolCall: &types.ToolCall{ID: id}},
 		provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: id, ToolName: "test-tool", RawArguments: `{"value":"Sparkle Day"}`}},
-		provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, Usage: r72streamTestUsage},
+		provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, Usage: r87cstreamTestUsage2()},
 	)
 	tool := types.Tool{Name: "test-tool", Parameters: r71streamValueSchema}
 	_, parts := r73streamParts(t, StreamTextOptions{Model: r71streamModel(nil, step), Prompt: "test-input", Tools: []types.Tool{tool}, ToolChoice: types.RequiredToolChoice()})
@@ -219,9 +220,15 @@ func TestR74StreamToolCallDeltas(t *testing.T) {
 			if p.FinishReason != types.FinishReasonToolCalls || p.RawFinishReason != "" || p.Response == nil || p.Response.ID != "id-0" || p.Response.ModelID != "mock-model-id" || p.ProviderMetadata != nil {
 				t.Errorf("finish-step = %+v", p)
 			}
+			if p.Usage == nil || !reflect.DeepEqual(p.Usage, r87cstreamTestUsage2()) {
+				t.Errorf("finish-step usage = %+v, want testUsage2 details", p.Usage)
+			}
 		case provider.ChunkTypeFinish:
 			if p.FinishReason != types.FinishReasonToolCalls || p.RawFinishReason != "" || p.Usage == nil || p.Usage.GetTotalTokens() != 13 {
 				t.Errorf("finish = %+v", p)
+			}
+			if !reflect.DeepEqual(p.Usage, r87cstreamTestUsage2()) || p.StoppedBy != "tool-without-execute" {
+				t.Errorf("finish totalUsage = %+v, stoppedBy = %q, want testUsage2 details and tool-without-execute", p.Usage, p.StoppedBy)
 			}
 		}
 	}
