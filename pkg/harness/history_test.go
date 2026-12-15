@@ -99,6 +99,9 @@ func TestAgentSession_ReadHistory_RejectsOnceInactive(t *testing.T) {
 
 // TestHistoryUnavailableError ports
 // harness-history-unavailable-error.test.ts.
+// TS: packages/harness/src/errors/harness-history-unavailable-error.test.ts :: HarnessHistoryUnavailableError > is a HarnessError
+// TS: packages/harness/src/errors/harness-history-unavailable-error.test.ts :: HarnessHistoryUnavailableError > preserves the supplied message, harnessId, and cause
+// TS: packages/harness/src/errors/harness-history-unavailable-error.test.ts :: HarnessHistoryUnavailableError > isInstance returns false for unrelated errors
 func TestHistoryUnavailableError(t *testing.T) {
 	err := NewHistoryUnavailableError("The transcript store is inside a remote sandbox", "", nil)
 	if !IsHarnessError(err) {
