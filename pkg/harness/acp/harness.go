@@ -758,13 +758,17 @@ func (h *acpHarness) DoStart(ctx context.Context, opts harness.StartOptions) (ha
 	if sandboxProviderEnvironment != nil {
 		providerEnvironment = &map[string]string{}
 	}
-	for k, v := range createBridgeEnvironment(bridgeConfiguration{
+	bridgeEnvironment, err := createBridgeEnvironment(bridgeConfiguration{
 		Agent: agent, Authentication: settings.Authentication, ProviderAuthentication: bridgeProviderAuthentication,
 		ProviderEnvironment: providerEnvironment, SessionMeta: settings.SessionMeta,
 		ClientCapabilities: settings.ClientCapabilities, AskUserQuestionsRequestMethod: askUserQuestionsRequestMethod(settings.AskUserQuestions),
 		HostToolMCPTransport: settings.HostToolMCPTransport, NonTextContentTypes: settings.NonTextContentTypes,
 		WriteProtectedPaths: settings.WriteProtectedPaths, CustomExtensionMethods: settings.CustomExtensionMethods,
-	}) {
+	})
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range bridgeEnvironment {
 		env[k] = v
 	}
 	for k, v := range sandboxProviderAuthEnvironment {

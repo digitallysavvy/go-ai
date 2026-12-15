@@ -79,7 +79,7 @@ func TestTSReplay_LaunchEnvironment(t *testing.T) {
 // Replays TS acp-v1-bridge-environment.test.ts "round-trips ..." through JSON.
 func TestTSReplay_BridgeEnvironmentWireShape(t *testing.T) {
 	providerEnv := map[string]string{"AI_GATEWAY_API_KEY": "AI_GATEWAY_API_KEY", "AI_GATEWAY_BASE_URL": "https://gateway.example/v1"}
-	env := createBridgeEnvironment(bridgeConfiguration{
+	env := mustCreateBridgeEnvironment(bridgeConfiguration{
 		Agent:          agentLaunch{Command: "/bridge/node_modules/.bin/agent", Args: []string{"stdio"}},
 		Authentication: &Authentication{MethodID: "api-key", Meta: map[string]any{"apiKey": "direct-secret"}},
 		ProviderAuthentication: &bridgeProviderAuth{Type: "ai-gateway", Env: map[string]any{
@@ -106,7 +106,7 @@ func TestTSReplay_BridgeEnvironmentWireShape(t *testing.T) {
 	}
 	// nonTextContentTypes: [] and ['image'] round-trip (a declared empty list stays present only when declared).
 	for _, types := range [][]NonTextContentType{{NonTextContentImage}} {
-		env := createBridgeEnvironment(bridgeConfiguration{NonTextContentTypes: types})
+		env := mustCreateBridgeEnvironment(bridgeConfiguration{NonTextContentTypes: types})
 		var m map[string]any
 		_ = json.Unmarshal([]byte(env[BridgeConfigurationEnv]), &m)
 		if !reflect.DeepEqual(m["nonTextContentTypes"], []any{"image"}) {

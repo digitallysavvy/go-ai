@@ -90,3 +90,22 @@ func TestStableStringifyEncodableValueUnchanged(t *testing.T) {
 		t.Errorf("got %q, %v", got, err)
 	}
 }
+
+// A caller's sessionMeta / clientCapabilities value that JSON cannot encode
+// (a channel, a func) must come back as an error from the bridge environment,
+// not a panic that takes the process down.
+func TestBridgeEnvironmentUnencodableValuesReturnErrors(t *testing.T) {
+	for name, v := range unencodableSchemas() {
+		t.Run(name, func(t *testing.T) {
+			for field, cfg := range map[string]bridgeConfiguration{
+				"sessionMeta":        {SessionMeta: map[string]any{"k": v}},
+				"clientCapabilities": {ClientCapabilities: map[string]any{"k": v}},
+			} {
+				err := noPanic(t, field, func() (e error) { _, e = createBridgeEnvironment(cfg); return })
+				if err == nil {
+					t.Errorf("%s: no error", field)
+				}
+			}
+		})
+	}
+}

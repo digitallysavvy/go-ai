@@ -46,17 +46,17 @@ func TestPortToolsWriteProtectedPathsReachBridgeConfiguration(t *testing.T) {
 // the key follows nonTextContentTypes, an empty list still travels, nil is
 // omitted.
 func TestPortToolsBridgeEnvironmentWriteProtectedPaths(t *testing.T) {
-	env := createBridgeEnvironment(bridgeConfiguration{WriteProtectedPaths: []string{".github/hooks", ".mcp.json"}})
+	env := mustCreateBridgeEnvironment(bridgeConfiguration{WriteProtectedPaths: []string{".github/hooks", ".mcp.json"}})
 	want := `{"agent":{"command":"","args":[]},"writeProtectedPaths":[".github/hooks",".mcp.json"]}`
 	if got := env[BridgeConfigurationEnv]; got != want {
 		t.Fatalf("got %s\nwant %s", got, want)
 	}
-	env = createBridgeEnvironment(bridgeConfiguration{NonTextContentTypes: []NonTextContentType{}, WriteProtectedPaths: []string{}})
+	env = mustCreateBridgeEnvironment(bridgeConfiguration{NonTextContentTypes: []NonTextContentType{}, WriteProtectedPaths: []string{}})
 	want = `{"agent":{"command":"","args":[]},"nonTextContentTypes":[],"writeProtectedPaths":[]}`
 	if got := env[BridgeConfigurationEnv]; got != want {
 		t.Fatalf("got %s\nwant %s", got, want)
 	}
-	if got := createBridgeEnvironment(bridgeConfiguration{})[BridgeConfigurationEnv]; strings.Contains(got, "writeProtectedPaths") {
+	if got := mustCreateBridgeEnvironment(bridgeConfiguration{})[BridgeConfigurationEnv]; strings.Contains(got, "writeProtectedPaths") {
 		t.Fatalf("nil paths serialized: %s", got)
 	}
 }

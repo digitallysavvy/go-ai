@@ -27,14 +27,14 @@ func TestR112harnportBridgeEnvironmentCustomExtensionMethods(t *testing.T) {
 		{"two names keep order", []string{"cursor/task", "x/y"}, `{"agent":{"command":"fake-acp-agent","args":[]},"customExtensionMethods":["cursor/task","x/y"]}`},
 	}
 	for _, c := range cases {
-		got := createBridgeEnvironment(bridgeConfiguration{Agent: agent, CustomExtensionMethods: c.methods})[BridgeConfigurationEnv]
+		got := mustCreateBridgeEnvironment(bridgeConfiguration{Agent: agent, CustomExtensionMethods: c.methods})[BridgeConfigurationEnv]
 		if got != c.want {
 			t.Errorf("%s: got  %s\nwant %s", c.name, got, c.want)
 		}
 	}
 	// Key order follows TS createACPBridgeEnvironment: after
 	// askUserQuestionsRequestMethod, before hostToolMcpTransport.
-	got := createBridgeEnvironment(bridgeConfiguration{
+	got := mustCreateBridgeEnvironment(bridgeConfiguration{
 		Agent: agent, SessionMeta: map[string]any{}, ClientCapabilities: map[string]any{"subagents": true},
 		AskUserQuestionsRequestMethod: "q/ask", CustomExtensionMethods: []string{"cursor/task"},
 		HostToolMCPTransport: HostToolMCPHTTP, NonTextContentTypes: []NonTextContentType{NonTextContentImage}, WriteProtectedPaths: []string{".cursor"},
@@ -119,7 +119,7 @@ var r112harnportLiterals = []string{
 func TestR112harnportBridgeEnvironmentValuesAreLiteral(t *testing.T) {
 	t.Setenv("HARNESS_R112_SECRET", "expanded-secret")
 	for _, v := range r112harnportLiterals {
-		env := createBridgeEnvironment(bridgeConfiguration{
+		env := mustCreateBridgeEnvironment(bridgeConfiguration{
 			Agent:                  agentLaunch{Command: "agent", Args: []string{v}},
 			Authentication:         &Authentication{MethodID: "api-key", Meta: map[string]any{"apiKey": v}},
 			SessionMeta:            map[string]any{"opaqueCredential": v},

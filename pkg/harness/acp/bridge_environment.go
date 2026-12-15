@@ -1,6 +1,10 @@
 package acp
 
-import "github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
+import (
+	"fmt"
+
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
+)
 
 // BridgeConfigurationEnv is the environment variable the host serializes
 // ACPBridgeConfiguration into for the embedded bridge to read. Mirrors TS
@@ -74,15 +78,17 @@ type bridgeProviderAuth struct {
 }
 
 // createBridgeEnvironment mirrors TS `createACPBridgeEnvironment`.
-func createBridgeEnvironment(cfg bridgeConfiguration) map[string]string {
+// A caller value JSON cannot encode (a channel, a func, a cycle) comes back
+// as an error.
+func createBridgeEnvironment(cfg bridgeConfiguration) (map[string]string, error) {
 	// TS JSON.stringify: a non-finite number in sessionMeta,
 	// clientCapabilities or the provider env is null (encoding/json failed
-	// it and the panic below took the process down).
+	// it).
 	data, err := jsstr.Marshal(cfg)
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("acp: bridge configuration is not JSON-serializable: %w", err)
 	}
-	return map[string]string{BridgeConfigurationEnv: string(data)}
+	return map[string]string{BridgeConfigurationEnv: string(data)}, nil
 }
 
 // withArgs returns the launch with a non-nil Args, so the wire carries `[]`

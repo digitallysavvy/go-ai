@@ -121,7 +121,7 @@ func TestR112infraBridgeControllerBlocksProtectedWrites(t *testing.T) {
 	}
 
 	// The adapter's own serialization of the setting.
-	env := createBridgeEnvironment(bridgeConfiguration{WriteProtectedPaths: []string{"config.json", ".cursor"}})
+	env := mustCreateBridgeEnvironment(bridgeConfiguration{WriteProtectedPaths: []string{"config.json", ".cursor"}})
 	configJSON := env["AI_SDK_ACP_BRIDGE_CONFIGURATION"]
 	if !strings.Contains(configJSON, `"writeProtectedPaths":["config.json",".cursor"]`) {
 		t.Fatalf("the adapter did not put the protected paths into the bridge configuration: %s", configJSON)

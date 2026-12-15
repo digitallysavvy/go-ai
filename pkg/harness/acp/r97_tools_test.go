@@ -10,7 +10,7 @@ import (
 // or the provider env) is null. encoding/json failed the value and
 // createBridgeEnvironment panicked (ruling 4, review round 97).
 func TestR97toolsBridgeEnvironmentNonFinite(t *testing.T) {
-	env := createBridgeEnvironment(bridgeConfiguration{
+	env := mustCreateBridgeEnvironment(bridgeConfiguration{
 		Agent:       agentLaunch{Command: "agent"},
 		SessionMeta: map[string]any{"n": math.Inf(1), "s": "a&b"},
 	})

@@ -81,7 +81,7 @@ func TestWireJSON_EmptyListsEncodeAsArrays(t *testing.T) {
 }
 
 func TestWireJSON_BridgeConfigurationAuthentication(t *testing.T) {
-	env := createBridgeEnvironment(bridgeConfiguration{Authentication: &Authentication{MethodID: "api-key", ClientCapabilities: map[string]any{"fs": true}}})
+	env := mustCreateBridgeEnvironment(bridgeConfiguration{Authentication: &Authentication{MethodID: "api-key", ClientCapabilities: map[string]any{"fs": true}}})
 	var cfg struct {
 		Authentication map[string]any `json:"authentication"`
 	}
