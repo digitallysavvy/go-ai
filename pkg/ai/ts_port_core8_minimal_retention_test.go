@@ -511,3 +511,289 @@ func TestTSPortCore8_MRStreamRetries(t *testing.T) {
 }
 
 var _ = time.Second
+
+// tsp8Upstream is a model stream that counts pulls and closes, optionally
+// blocking after its chunks until it is closed (a ReadableStream that never
+// ends on its own).
+type tsp8Upstream struct {
+	mu       sync.Mutex
+	chunks   []provider.StreamChunk // played first
+	infinite *provider.StreamChunk  // then repeated up to limit pulls (0 = block)
+	limit    int
+	pulls    int
+	closes   int
+	done     chan struct{}
+	once     sync.Once
+}
+
+func newTSP8Upstream(chunks []provider.StreamChunk, repeat *provider.StreamChunk, limit int) *tsp8Upstream {
+	return &tsp8Upstream{chunks: chunks, infinite: repeat, limit: limit, done: make(chan struct{})}
+}
+
+func (u *tsp8Upstream) Next() (*provider.StreamChunk, error) {
+	u.mu.Lock()
+	u.pulls++
+	if len(u.chunks) > 0 {
+		c := u.chunks[0]
+		u.chunks = u.chunks[1:]
+		u.mu.Unlock()
+		return &c, nil
+	}
+	if u.infinite != nil && (u.limit == 0 || u.pulls <= u.limit) {
+		c := *u.infinite
+		u.mu.Unlock()
+		return &c, nil
+	}
+	u.mu.Unlock()
+	if u.infinite == nil || u.limit == 0 {
+		<-u.done
+		return nil, context.Canceled
+	}
+	return nil, nil
+}
+func (u *tsp8Upstream) Err() error { return nil }
+func (u *tsp8Upstream) Close() error {
+	u.mu.Lock()
+	u.closes++
+	u.mu.Unlock()
+	u.once.Do(func() { close(u.done) })
+	return nil
+}
+func (u *tsp8Upstream) stats() (pulls, closes int) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.pulls, u.closes
+}
+
+func tsp8LowMem(t *testing.T, model provider.LanguageModel, mod func(*StreamTextOptions)) *StreamTextSingleConsumerResult {
+	t.Helper()
+	opts := StreamTextOptions{Model: model, Prompt: "test", OnError: func(context.Context, error) {}}
+	if mod != nil {
+		mod(&opts)
+	}
+	s, err := StreamTextLowMemory(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func tsp8StreamOf(t *testing.T, s *StreamTextSingleConsumerResult) provider.TextStream {
+	t.Helper()
+	st, err := s.Stream()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func tsp8Helloish() *testutil.MockLanguageModel {
+	return tsp8MRSteps(nil, tsp8Cat(tsp8MRText("hello"), []provider.StreamChunk{tsp8MRFinish(types.FinishReasonStop)}))
+}
+
+// TS: packages/ai/src/generate-text/stream-text-with-minimal-retention.test.ts :: streaming-only contract > rejects a duplicate consumeStream without corrupting metadata
+func TestTSPortCore8_MROnlyDuplicateConsumeStream(t *testing.T) {
+	s := tsp8LowMem(t, tsp8Helloish(), nil)
+	st := tsp8StreamOf(t, s)
+	if err := s.ConsumeStream(); !errors.Is(err, ErrStreamAlreadyConsumed) || !strings.Contains(err.Error(), "one stream consumer") {
+		t.Fatalf("ConsumeStream err = %v", err)
+	}
+	if got := tsp8TextOnly(tsp8Drain(st)); !reflect.DeepEqual(got, []string{"hello"}) {
+		t.Fatalf("text = %q", got)
+	}
+	if s.r.ReadAll(); s.FinishReason() != types.FinishReasonStop {
+		t.Fatalf("finish = %q", s.FinishReason())
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-with-minimal-retention.test.ts :: streaming-only contract > cancels the upstream stream and rejects metadata when iteration stops early
+func TestTSPortCore8_MROnlyEarlyStopCancelsUpstream(t *testing.T) {
+	up := newTSP8Upstream([]provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "text"}}, &provider.StreamChunk{Type: provider.ChunkTypeText, ID: "text", Text: "hello"}, 0)
+	model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) { return up, nil }}
+	s := tsp8LowMem(t, model, nil)
+	st := tsp8StreamOf(t, s)
+	for {
+		c, err := st.Next()
+		if err != nil {
+			t.Fatalf("stream ended before a text delta: %v", err)
+		}
+		if c.Type == provider.ChunkTypeText {
+			if c.Text != "hello" {
+				t.Fatalf("delta = %q", c.Text)
+			}
+			break
+		}
+	}
+	_ = st.Close()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if _, closes := up.stats(); closes >= 1 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, closes := up.stats(); closes != 1 {
+		t.Fatalf("upstream closed %d times, want 1", closes)
+	}
+	// TS: totalUsage rejects with an AbortError. Go reports the cancelled
+	// generation through Err().
+	if err := s.Err(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Err() = %v, want a cancellation", err)
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-with-minimal-retention.test.ts :: streaming-only contract > honors abort signals and preserves onAbort lifecycle delivery
+func TestTSPortCore8_MROnlyAbortSignal(t *testing.T) {
+	up := newTSP8Upstream([]provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "text"}, {Type: provider.ChunkTypeText, ID: "text", Text: "hello"}}, nil, 0)
+	model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) { return up, nil }}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	var mu sync.Mutex
+	var aborts []GenerateTextAbortEvent
+	s, err := StreamTextLowMemory(ctx, StreamTextOptions{Model: model, Prompt: "test", OnError: func(context.Context, error) {},
+		OnAbortEvent: func(_ context.Context, e GenerateTextAbortEvent) { mu.Lock(); aborts = append(aborts, e); mu.Unlock() }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := tsp8StreamOf(t, s)
+	var parts []provider.StreamChunk
+	for {
+		c, err := st.Next()
+		if err != nil {
+			break
+		}
+		parts = append(parts, *c)
+		if c.Type == provider.ChunkTypeText {
+			cancel(errors.New("stop"))
+		}
+	}
+	var abortPart *provider.StreamChunk
+	for i := range parts {
+		if parts[i].Type == provider.ChunkTypeAbort {
+			abortPart = &parts[i]
+		}
+	}
+	if abortPart == nil || abortPart.AbortReason != "stop" {
+		t.Fatalf("abort part = %+v; parts = %v", abortPart, tsp8Names(parts))
+	}
+	s.r.ReadAll()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(aborts) != 1 || aborts[0].Reason == nil || aborts[0].Reason.Error() != "stop" {
+		t.Fatalf("onAbort events = %+v", aborts)
+	}
+	if _, closes := up.stats(); closes != 1 {
+		t.Fatalf("upstream closed %d times, want 1", closes)
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-with-minimal-retention.test.ts :: streaming-only contract > applies backpressure to a slow consumer
+func TestTSPortCore8_MROnlyBackpressure(t *testing.T) {
+	up := newTSP8Upstream([]provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "text"}}, &provider.StreamChunk{Type: provider.ChunkTypeText, ID: "text", Text: "hello"}, 1000)
+	model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) { return up, nil }}
+	s := tsp8LowMem(t, model, nil)
+	st := tsp8StreamOf(t, s)
+	for {
+		c, err := st.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Type == provider.ChunkTypeText {
+			break
+		}
+	}
+	time.Sleep(10 * time.Millisecond)
+	// TS bound: fewer than 30 upstream pulls for a slow consumer.
+	if pulls, _ := up.stats(); pulls >= 30 {
+		t.Fatalf("upstream pulls = %d, want < 30", pulls)
+	}
+	_ = st.Close()
+}
+
+// TS: packages/ai/src/generate-text/stream-text-with-minimal-retention.test.ts :: streaming-only contract > allows metadata to be requested before, during, and after consumption without claiming a stream
+func TestTSPortCore8_MROnlyMetadataBeforeDuringAfter(t *testing.T) {
+	s := tsp8LowMem(t, tsp8Helloish(), nil)
+	// Go reads metadata as values: asking early must not claim the stream.
+	_ = s.TotalUsage()
+	_ = s.FinishReason()
+	st := tsp8StreamOf(t, s)
+	for {
+		c, err := st.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Type == provider.ChunkTypeText && c.Text == "hello" {
+			break
+		}
+	}
+	_ = s.Usage()
+	rest := tsp8Drain(st)
+	_ = rest
+	s.r.ReadAll()
+	u := s.TotalUsage()
+	if u.InputTokens == nil || *u.InputTokens != 3 || u.OutputTokens == nil || *u.OutputTokens != 2 || s.FinishReason() != types.FinishReasonStop {
+		t.Fatalf("total usage = %+v, finish = %q", u, s.FinishReason())
+	}
+	// TS: 'text' and 'steps' are not on the result.
+	for _, name := range []string{"Text", "Steps"} {
+		if _, ok := reflect.TypeOf(s).MethodByName(name); ok {
+			t.Fatalf("StreamTextSingleConsumerResult has a %s method", name)
+		}
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-with-minimal-retention.test.ts :: streaming-only contract > rejects a second projection without affecting the first
+func TestTSPortCore8_MROnlySecondProjectionRejected(t *testing.T) {
+	s := tsp8LowMem(t, tsp8Helloish(), nil)
+	st := tsp8StreamOf(t, s)
+	if _, err := s.Stream(); !errors.Is(err, ErrStreamAlreadyConsumed) || !strings.Contains(err.Error(), "one stream consumer") {
+		t.Fatalf("second Stream err = %v", err)
+	}
+	if got := tsp8TextOnly(tsp8Drain(st)); !reflect.DeepEqual(got, []string{"hello"}) {
+		t.Fatalf("text = %q", got)
+	}
+	if _, err := s.Stream(); !errors.Is(err, ErrStreamAlreadyConsumed) {
+		t.Fatalf("Stream after drain err = %v", err)
+	}
+	s.r.ReadAll()
+	if s.FinishReason() != types.FinishReasonStop {
+		t.Fatalf("finish = %q", s.FinishReason())
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-with-minimal-retention.test.ts :: streaming-only contract > supports cumulative text partials when explicitly requested
+func TestTSPortCore8_MROnlyCumulativeTextPartials(t *testing.T) {
+	var res *StreamTextResult
+	step := []provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "text"}, {Type: provider.ChunkTypeText, ID: "text", Text: "a"}, {Type: provider.ChunkTypeText, ID: "text", Text: "b"}, {Type: provider.ChunkTypeTextEnd, ID: "text"}, tsp8MRFinish(types.FinishReasonStop)}
+	rec := &r85streamPartialRecorder{chunks: step, ready: make(chan struct{}), res: &res}
+	model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) { return rec, nil }}
+	s := tsp8LowMem(t, model, func(o *StreamTextOptions) { o.Output = TextOutput() })
+	res = s.r
+	close(rec.ready)
+	if err := s.ConsumeStream(); err != nil {
+		t.Fatal(err)
+	}
+	rec.observe()
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if !reflect.DeepEqual(rec.partials, []interface{}{"a", "ab"}) {
+		t.Fatalf("partial outputs = %#v, want [a ab]", rec.partials)
+	}
+}
+
+// TS: packages/ai/src/generate-text/stream-text-with-minimal-retention.test.ts :: streaming-only contract > retains content required by global telemetry
+func TestTSPortCore8_MROnlyGlobalTelemetryRetainsContent(t *testing.T) {
+	integ := &tsp8MRIntegration{}
+	telemetry.RegisterTelemetryIntegration(integ)
+	defer telemetry.RegisterTelemetryIntegration(telemetry.NoopTelemetryIntegration{})
+	s := tsp8LowMem(t, tsp8Helloish(), nil)
+	if err := s.ConsumeStream(); err != nil {
+		t.Fatal(err)
+	}
+	s.r.ReadAll()
+	integ.mu.Lock()
+	defer integ.mu.Unlock()
+	if len(integ.endText) != 1 || integ.endText[0] != "hello" {
+		t.Fatalf("onEnd texts = %q", integ.endText)
+	}
+}
