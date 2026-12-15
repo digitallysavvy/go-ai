@@ -188,6 +188,8 @@ func TestPortprovbReplayedAdditionalToolsRespectAllowedTools(t *testing.T) {
 
 // TS 'returns schema warnings of the resolved tool' and 'does not repeat
 // schema warnings of tools in the request tools'.
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > returns schema warnings of the resolved tool
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > does not repeat schema warnings of tools in the request tools
 func TestPortprovbAdditionalToolSchemaWarnings(t *testing.T) {
 	schema := map[string]interface{}{"type": "object", "properties": map[string]interface{}{
 		"values": map[string]interface{}{"type": "object", "propertyNames": map[string]interface{}{"type": "string", "format": "uuid"}},

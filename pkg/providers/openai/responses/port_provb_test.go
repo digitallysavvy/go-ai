@@ -526,6 +526,7 @@ func portprovbFind(t *testing.T, tools []types.Tool, ref AdditionalToolRef, name
 	return resolved
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > derives the function definition from the registered tool
 func TestPortprovbFindDerivesFunctionDefinition(t *testing.T) {
 	resolved := portprovbFind(t, []types.Tool{portprovbListIssues()}, AdditionalToolRef{Type: "function", Name: "list_issues"}, "", nil)
 	if resolved == nil || len(resolved.Warnings) != 0 {
@@ -537,6 +538,7 @@ func TestPortprovbFindDerivesFunctionDefinition(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > reads provider options of another provider name
 func TestPortprovbFindReadsOtherProviderName(t *testing.T) {
 	tool := portprovbListIssues()
 	tool.ProviderOptions = map[string]interface{}{"azure": map[string]interface{}{"omitFromRequestTools": true, "deferLoading": true}}
@@ -555,6 +557,7 @@ func portprovbNamespaced(name, description string, extra map[string]interface{})
 	return types.Tool{Name: name, Description: description, Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{}}, ProviderOptions: map[string]interface{}{"openai": options}}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > derives a namespace definition from the registered namespace tools
 func TestPortprovbFindDerivesNamespaceDefinition(t *testing.T) {
 	tools := []types.Tool{portprovbNamespaced("get_issue", "", nil), portprovbNamespaced("list_issues", "List issues.", nil)}
 	resolved := portprovbFind(t, tools, AdditionalToolRef{Type: "namespace", Name: "linear"}, "", nil)
@@ -566,12 +569,14 @@ func TestPortprovbFindDerivesNamespaceDefinition(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > does not resolve a namespaced function as a function
 func TestPortprovbFindNamespacedFunctionNotResolvedAsFunction(t *testing.T) {
 	if resolved := portprovbFind(t, []types.Tool{portprovbNamespaced("get_issue", "", nil)}, AdditionalToolRef{Type: "function", Name: "get_issue"}, "", nil); resolved != nil {
 		t.Fatalf("resolved = %#v", resolved)
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > derives a custom definition from the registered custom tool
 func TestPortprovbFindDerivesCustomDefinition(t *testing.T) {
 	tool := openaitool.NewCustomTool(openaitool.WithDescription("Apply a patch"), openaitool.WithFormat(openaitool.CustomToolFormat{Type: "text"})).ToTool("apply_patch")
 	resolved := portprovbFind(t, []types.Tool{tool}, AdditionalToolRef{Type: "custom", Name: "apply_patch"}, "", nil)
@@ -581,6 +586,7 @@ func TestPortprovbFindDerivesCustomDefinition(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > does not resolve an unregistered entry: $type $name
 func TestPortprovbFindUnregisteredEntries(t *testing.T) {
 	tools := []types.Tool{portprovbListIssues()}
 	for _, ref := range []AdditionalToolRef{{"function", "unregistered"}, {"custom", "apply_patch"}, {"namespace", "unregistered"}} {
@@ -590,6 +596,7 @@ func TestPortprovbFindUnregisteredEntries(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > does not load a tool that restricts allowed callers
 func TestPortprovbFindAllowedCallersRestricted(t *testing.T) {
 	tool := portprovbListIssues()
 	tool.ProviderOptions = map[string]interface{}{"openai": map[string]interface{}{"omitFromRequestTools": true, "allowedCallers": []interface{}{"programmatic"}}}
@@ -601,6 +608,7 @@ func TestPortprovbFindAllowedCallersRestricted(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > leaves restricted tools out of a loaded namespace
 func TestPortprovbFindRestrictedToolsLeftOutOfNamespace(t *testing.T) {
 	tools := []types.Tool{portprovbNamespaced("get_issue", "", nil), portprovbNamespaced("delete_issue", "", map[string]interface{}{"allowedCallers": []interface{}{"programmatic"}})}
 	resolved := portprovbFind(t, tools, AdditionalToolRef{Type: "namespace", Name: "linear"}, "", nil)
@@ -615,6 +623,7 @@ func TestPortprovbFindRestrictedToolsLeftOutOfNamespace(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > warns about conflicting namespace descriptions
 func TestPortprovbFindConflictingNamespaceDescriptions(t *testing.T) {
 	first := portprovbNamespaced("get_issue", "", map[string]interface{}{"namespace": map[string]interface{}{"name": "linear", "description": "First"}})
 	second := portprovbNamespaced("list_issues", "", map[string]interface{}{"namespace": map[string]interface{}{"name": "linear", "description": "Second"}})
@@ -629,6 +638,8 @@ func TestPortprovbFindConflictingNamespaceDescriptions(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > does not load a tool outside allowedTools
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > does not load a namespace while allowedTools restricts callable tools
 func TestPortprovbFindAllowedTools(t *testing.T) {
 	allowed := map[string]bool{"search": true}
 	resolved := portprovbFind(t, []types.Tool{portprovbListIssues()}, AdditionalToolRef{Type: "function", Name: "list_issues"}, "", allowed)
@@ -656,6 +667,7 @@ func TestPortprovbFindAllowedTools(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > explains a namespace whose members all restrict allowed callers
 func TestPortprovbFindNamespaceAllMembersRestricted(t *testing.T) {
 	tool := portprovbNamespaced("get_issue", "", map[string]interface{}{"allowedCallers": []interface{}{"programmatic"}})
 	resolved := portprovbFind(t, []types.Tool{tool}, AdditionalToolRef{Type: "namespace", Name: "linear"}, "", nil)
@@ -666,6 +678,7 @@ func TestPortprovbFindNamespaceAllMembersRestricted(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/responses/openai-responses-prepare-tools.test.ts :: findAdditionalToolDefinition > does not prepare tools the entry does not reference
 func TestPortprovbFindPreparesOnlyReferencedTools(t *testing.T) {
 	// A normalizer that rejects the other tool's schema proves it is not
 	// prepared when the entry names list_issues.
