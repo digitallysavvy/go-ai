@@ -2031,24 +2031,6 @@ func (s *anthropicStream) Next() (*provider.StreamChunk, error) {
 	return chunk, err
 }
 
-type anthropicStreamContentBlock struct {
-	ID          string                 `json:"id"`
-	Name        string                 `json:"name"`
-	Input       json.RawMessage        `json:"input"` // non-empty for programmatic deferred tool calls
-	ToolsetName string                 `json:"toolset_name"`
-	Caller      map[string]interface{} `json:"caller"`
-	// mcp_tool_use fields
-	ServerName string `json:"server_name"`
-	// compaction fields (nil when absent or null: TS != null)
-	Content   json.RawMessage `json:"content"`
-	Signature *string         `json:"signature"`
-	// redacted_thinking field
-	Data string `json:"data"`
-	// fallback fields
-	From map[string]interface{} `json:"from"`
-	To   map[string]interface{} `json:"to"`
-}
-
 type anthropicServerToolResultBlock struct {
 	ToolUseID string          `json:"tool_use_id"`
 	Content   json.RawMessage `json:"content"`
@@ -2168,6 +2150,11 @@ func (s *anthropicStream) serverToolResultChunks(index int, blockType string, ra
 		return chunks, nil
 	}
 	return nil, nil
+}
+
+func anthropicContentBlockStartDecodeError(err error) *provider.StreamChunk {
+	err = fmt.Errorf("failed to parse content block start: %w", err)
+	return &provider.StreamChunk{Type: provider.ChunkTypeError, Text: err.Error(), Err: err}
 }
 
 func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
@@ -2292,14 +2279,6 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				continue
 			}
 			blockType := anthropicChunkType(string(start.ContentBlock))
-			isResult := isServerToolResultBlock(blockType)
-			var part anthropicStreamContentBlock
-			if !isResult {
-				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
-					err := fmt.Errorf("failed to parse content block start: %w", err)
-					return &provider.StreamChunk{Type: provider.ChunkTypeError, Text: err.Error(), Err: err}, nil
-				}
-			}
 			if blockType != "fallback" {
 				s.lastBlockType = blockType
 				// Text before a tool call or result is preamble, not the
@@ -2308,7 +2287,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 					s.heldBackText = nil
 				}
 			}
-			if isResult {
+			if isServerToolResultBlock(blockType) {
 				chunks, err := s.serverToolResultChunks(start.Index, blockType, start.ContentBlock)
 				if err != nil {
 					return nil, fmt.Errorf("failed to parse server tool result: %w", err)
@@ -2319,8 +2298,20 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				}
 				continue
 			}
+			// The schema has validated the block. Each case reads only the
+			// fields it uses from its variant, as Zod strips undeclared keys.
 			switch blockType {
 			case "tool_use":
+				var part struct {
+					ID          string                 `json:"id"`
+					Name        string                 `json:"name"`
+					Input       json.RawMessage        `json:"input"`
+					ToolsetName string                 `json:"toolset_name"`
+					Caller      map[string]interface{} `json:"caller"`
+				}
+				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+					return anthropicContentBlockStartDecodeError(err), nil
+				}
 				// When jsonTool mode is active and the block is the synthetic json
 				// tool, treat it as a text block: input_json_delta events will be
 				// emitted as ChunkTypeText rather than accumulated for a tool call.
@@ -2387,6 +2378,12 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				}, nil
 
 			case "redacted_thinking":
+				var part struct {
+					Data string `json:"data"`
+				}
+				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+					return anthropicContentBlockStartDecodeError(err), nil
+				}
 				// TS: reasoning-start carrying providerMetadata.anthropic.redactedData,
 				// which must be replayed verbatim in the next turn's history.
 				s.contentBlocks[start.Index] = &streamContentBlock{
@@ -2402,6 +2399,15 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				}, nil
 
 			case "server_tool_use":
+				var part struct {
+					ID     string                 `json:"id"`
+					Name   string                 `json:"name"`
+					Input  json.RawMessage        `json:"input"`
+					Caller map[string]interface{} `json:"caller"`
+				}
+				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+					return anthropicContentBlockStartDecodeError(err), nil
+				}
 				// Provider-executed tools: web_fetch, web_search, code_execution,
 				// bash_code_execution, text_editor_code_execution.
 				// bash/text_editor variants are normalized to "code_execution" for
@@ -2469,6 +2475,15 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				}, nil
 
 			case "mcp_tool_use":
+				var part struct {
+					ID         string          `json:"id"`
+					Name       string          `json:"name"`
+					Input      json.RawMessage `json:"input"`
+					ServerName string          `json:"server_name"`
+				}
+				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+					return anthropicContentBlockStartDecodeError(err), nil
+				}
 				// MCP tool calls have their full input pre-populated in content_block_start.
 				// Emit immediately as a tool call chunk (no input_json_delta accumulation needed).
 				input := map[string]interface{}{}
@@ -2529,6 +2544,13 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				}, nil
 
 			case "compaction":
+				var part struct {
+					Content   json.RawMessage `json:"content"`
+					Signature *string         `json:"signature"`
+				}
+				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+					return anthropicContentBlockStartDecodeError(err), nil
+				}
 				// Compaction blocks are surfaced as text chunks whose text-start
 				// carries providerMetadata.anthropic = {type: 'compaction', signature?}
 				// (TS content_block_start "compaction" case).
@@ -2559,6 +2581,13 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				return textStart, nil
 
 			case "fallback":
+				var part struct {
+					From map[string]interface{} `json:"from"`
+					To   map[string]interface{} `json:"to"`
+				}
+				if err := jsonexact.UnmarshalPlain(start.ContentBlock, &part); err != nil {
+					return anthropicContentBlockStartDecodeError(err), nil
+				}
 				// Server-side model-hop marker, streamed as a single
 				// content_block_start with no following deltas before its
 				// content_block_stop. Preserved as an anthropic.fallback

@@ -188,3 +188,61 @@ func TestServerToolResultStreamVariantFields(t *testing.T) {
 		}
 	}
 }
+
+func TestContentBlockStartStreamVariantFields(t *testing.T) {
+	read := func(t *testing.T, block string, deltas ...sseEntry) []*provider.StreamChunk {
+		t.Helper()
+		events := []sseEntry{{event: "content_block_start", data: `{"type":"content_block_start","index":0,"content_block":` + block + `}`}}
+		events = append(events, deltas...)
+		events = append(events,
+			sseEntry{event: "content_block_stop", data: `{"type":"content_block_stop","index":0}`},
+			sseEntry{event: "message_stop", data: `{"type":"message_stop"}`},
+		)
+		return drainStream(t, newAnthropicStream(sseBody(events), false))
+	}
+	for _, tt := range []struct {
+		block string
+		extra string
+		start provider.ChunkType
+	}{
+		{`{"type":"text","text":""}`, `,"caller":42`, provider.ChunkTypeTextStart},
+		{`{"type":"thinking","thinking":""}`, `,"name":false`, provider.ChunkTypeReasoningStart},
+		{`{"type":"redacted_thinking","data":"encrypted"}`, `,"from":[]`, provider.ChunkTypeReasoningStart},
+		{`{"type":"tool_use","id":"tool_1","name":"lookup","input":{"city":"Paris"}}`, `,"server_name":[]`, provider.ChunkTypeToolInputStart},
+		{`{"type":"server_tool_use","id":"tool_1","name":"web_search","input":{"query":"Paris"}}`, `,"toolset_name":[]`, provider.ChunkTypeToolInputStart},
+		{`{"type":"mcp_tool_use","id":"tool_1","name":"lookup","server_name":"weather","input":{}}`, `,"caller":42`, provider.ChunkTypeToolCall},
+		{`{"type":"compaction","signature":"signed","content":"summary"}`, `,"id":{}`, provider.ChunkTypeTextStart},
+		{`{"type":"fallback","from":{"model":"claude-fable-5"},"to":{"model":"claude-opus-4-8"}}`, `,"caller":42`, provider.ChunkTypeCustom},
+	} {
+		t.Run(anthropicChunkType(tt.block), func(t *testing.T) {
+			var deltas []sseEntry
+			if anthropicChunkType(tt.block) == "text" {
+				deltas = []sseEntry{{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello"}}`}}
+			}
+			want := read(t, tt.block, deltas...)
+			if len(want) == 0 || want[0].Type != tt.start {
+				t.Fatalf("expected first chunk %s, got %v", tt.start, want)
+			}
+			got := read(t, strings.TrimSuffix(tt.block, "}")+tt.extra+"}", deltas...)
+			if len(got) != len(want) {
+				t.Fatalf("got %d chunks with %s, want %d", len(got), tt.extra, len(want))
+			}
+			for i := range want {
+				if !reflect.DeepEqual(got[i], want[i]) {
+					t.Fatalf("chunk %d with %s = %+v, want %+v", i, tt.extra, got[i], want[i])
+				}
+			}
+		})
+	}
+
+	t.Run("invalid_declared_caller", func(t *testing.T) {
+		got := read(t, `{"type":"tool_use","id":"tool_1","name":"lookup","caller":42}`)
+		if len(got) != 2 || got[0].Type != provider.ChunkTypeError || got[1].Type != provider.ChunkTypeFinish {
+			t.Fatalf("expected validation error followed by finish, got %v", got)
+		}
+		var validationErr *providererrors.TypeValidationError
+		if !errors.As(got[0].Err, &validationErr) || !strings.Contains(validationErr.Message, `"caller"`) {
+			t.Fatalf("expected validation error for caller, got %v", got[0].Err)
+		}
+	})
+}
