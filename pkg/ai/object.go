@@ -2139,7 +2139,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 	for {
 		chunk, chunkErr := stream.Next()
 		if chunkErr != nil {
-			if chunkErr == io.EOF || errors.Is(chunkErr, io.ErrClosedPipe) {
+			if chunkErr == io.EOF || causeChainIs(chunkErr, io.ErrClosedPipe) {
 				break
 			}
 			chunkErr = wrapGatewayError(chunkErr)

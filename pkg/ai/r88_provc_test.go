@@ -258,7 +258,7 @@ func TestR88provcTranscribeNativeURL(t *testing.T) {
 		model := &r88provcURLTranscriber{fromURL: func(int) (*types.TranscriptionResult, error) { return nil, nil }}
 		zero := 0
 		_, err := Transcribe(context.Background(), TranscribeOptions{Model: model, AudioURL: "http://127.0.0.1/audio", MaxRetries: &zero})
-		if err == nil || !strings.Contains(err.Error(), "loopback") || len(model.fileOpts) != 0 {
+		if err == nil || !strings.Contains(err.Error(), "URL with IP address 127.0.0.1 is not allowed") || len(model.fileOpts) != 0 {
 			t.Fatalf("err = %v", err)
 		}
 	})

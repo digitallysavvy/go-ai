@@ -445,7 +445,7 @@ func (a *ToolLoopAgent) Generate(ctx context.Context, opts AgentGenerateOptions)
 	// GenerateText has no error callback, so report the error before it is
 	// returned. Aborts and timeouts are not reported, like in Stream.
 	if genErr != nil && config.ErrorHandler != nil && ctx.Err() == nil &&
-		!errors.Is(genErr, context.Canceled) && !errors.Is(genErr, context.DeadlineExceeded) {
+		!ai.IsCausedByAbort(genErr) {
 		// TS notify swallows a throwing onError and rethrows the generate
 		// error.
 		_ = guard.Call("ErrorHandler", func() { config.ErrorHandler(ctx, genErr) })
@@ -2344,7 +2344,7 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 		// Parsing fails only when the call is aborted (a repair is
 		// abandoned): TS throwIfAborted() rethrows the abort reason, as
 		// GenerateText and the between-step abort report it.
-		if cause := context.Cause(stepCtx); cause != nil && errors.Is(err, context.Canceled) {
+		if cause := context.Cause(stepCtx); cause != nil && ai.IsCausedByAbort(err) {
 			err = cause
 		}
 		return nil, false, callConfig.CustomData, nil, err

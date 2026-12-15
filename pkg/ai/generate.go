@@ -101,7 +101,7 @@ func validateStreamRetries(streamRetries *int) error {
 }
 
 func isGatewayCallRetryable(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if err == nil || IsCausedByAbort(err) {
 		return false
 	}
 	var gatewayErr gatewayerrors.GatewayError
@@ -1274,8 +1274,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// step callbacks are not called for it.
 		if stepNum > 1 && ctx.Err() != nil {
 			abortErr := context.Cause(ctx)
-			var timeoutErr *TimeoutError
-			if opts.Timeout.HasTotal() && deadlineFired(ctx, totalParent) && !errors.As(abortErr, &timeoutErr) {
+			if opts.Timeout.HasTotal() && deadlineFired(ctx, totalParent) && !hasTimeoutError(abortErr) {
 				abortErr = opts.Timeout.timeoutError(TimeoutReasonTotal, abortErr)
 			}
 			return nil, abortErr
@@ -1763,7 +1762,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				parseErr = opts.Timeout.timeoutError(TimeoutReasonStep, parseErr)
 			} else if opts.Timeout.HasTotal() && deadlineFired(ctx, totalParent) {
 				parseErr = opts.Timeout.timeoutError(TimeoutReasonTotal, parseErr)
-			} else if cause := context.Cause(stepCtx); cause != nil && errors.Is(parseErr, context.Canceled) {
+			} else if cause := context.Cause(stepCtx); cause != nil && abortCauseIs(parseErr, context.Canceled) {
 				parseErr = cause
 			}
 			return nil, parseErr

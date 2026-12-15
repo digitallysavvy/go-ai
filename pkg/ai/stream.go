@@ -2182,8 +2182,7 @@ func (r *StreamTextResult) setNoOutputErr(ctx context.Context, err error) {
 	if r.outputErr != nil || r.endOnError || err == nil {
 		return
 	}
-	var noFinish *NoOutputGeneratedError
-	if isAbortErr(ctx, err) || errors.As(err, &noFinish) {
+	if _, isNoOutput := causeChainAs[*NoOutputGeneratedError](err); isAbortErr(ctx, err) || isNoOutput {
 		r.outputErr = err
 		return
 	}
@@ -4466,8 +4465,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				// TS rejectResultPromises(abortSignal.reason): the caller's
 				// cancel cause (context.Cause), once, not wrapped twice.
 				abortErr = abortReason(ctx, abortErr)
-				var timeoutErr *TimeoutError
-				if r.timeout.HasTotal() && deadlineFired(ctx, r.totalParentCtx) && !errors.As(abortErr, &timeoutErr) {
+				if r.timeout.HasTotal() && deadlineFired(ctx, r.totalParentCtx) && !hasTimeoutError(abortErr) {
 					abortErr = r.timeout.timeoutError(TimeoutReasonTotal, abortErr)
 				}
 				r.err = abortErr
@@ -4960,8 +4958,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		// the next step.
 		if ctx.Err() != nil {
 			abortErr := abortReason(ctx, ctx.Err()) // TS abortSignal.reason
-			var timeoutErr *TimeoutError
-			if r.timeout.HasTotal() && deadlineFired(ctx, r.totalParentCtx) && !errors.As(abortErr, &timeoutErr) {
+			if r.timeout.HasTotal() && deadlineFired(ctx, r.totalParentCtx) && !hasTimeoutError(abortErr) {
 				abortErr = r.timeout.timeoutError(TimeoutReasonTotal, abortErr)
 			}
 			r.err = abortErr
@@ -6799,11 +6796,11 @@ func streamRequestBody(s provider.TextStream) interface{} {
 // and a caller's own context deadline). Any other cause (for example from
 // context.WithCancelCause) is its Error() text, like a TS string reason.
 func abortReasonMessage(reason error) string {
-	var timeoutErr *TimeoutError
+	timeoutErr, isTimeout := causeChainAs[*TimeoutError](reason)
 	switch {
 	case reason == nil:
 		return ""
-	case errors.As(reason, &timeoutErr):
+	case isTimeout:
 		return "TimeoutError: " + timeoutErr.Error()
 	case reason == context.Canceled: //nolint:errorlint // only the bare sentinel is AbortController.abort()'s reason
 		return "AbortError: This operation was aborted"
@@ -6825,8 +6822,7 @@ func runAbortReason(ctx context.Context, err error) error {
 	if err == nil || ctx == nil || ctx.Err() == nil {
 		return nil
 	}
-	var timeoutErr *TimeoutError
-	if errors.As(err, &timeoutErr) {
+	if hasTimeoutError(err) {
 		return nil
 	}
 	return abortReason(ctx, err)
@@ -6839,8 +6835,7 @@ func (r *StreamTextResult) classifyStepTimeout(stepCtx, ctx context.Context, err
 	if err == nil {
 		return nil
 	}
-	var timeoutErr *TimeoutError
-	if errors.As(err, &timeoutErr) {
+	if hasTimeoutError(err) {
 		return err
 	}
 	if r.timeout.HasPerStep() && deadlineFired(stepCtx, ctx) {
@@ -6856,7 +6851,7 @@ func isAbortErr(ctx context.Context, err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if IsCausedByAbort(err) {
 		return true
 	}
 	return ctx != nil && ctx.Err() != nil

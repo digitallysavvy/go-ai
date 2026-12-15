@@ -2,7 +2,6 @@ package ai
 
 import (
 	"context"
-	"errors"
 	"iter"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -82,7 +81,7 @@ func (r *StreamTextResult) allPartialOutputs(ctx context.Context, drain bool) it
 					// Take chunks (they carry nothing this loop needs) until
 					// an entry is ready, the buffer ends or the result closes;
 					// then next below returns or waits for the end of the log.
-					if _, err := chunks.nextUnless(func() bool { return log.ready(i) }); err != nil && !errors.Is(err, errReadAborted) {
+					if _, err := chunks.nextUnless(func() bool { return log.ready(i) }); err != nil && !causeChainIs(err, errReadAborted) {
 						break
 					}
 				}

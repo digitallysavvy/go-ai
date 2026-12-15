@@ -43,7 +43,7 @@ func StreamChunks(stream provider.TextStream) iter.Seq2[*provider.StreamChunk, e
 		for {
 			chunk, err := stream.Next()
 			if err != nil {
-				if !errors.Is(err, io.EOF) {
+				if !causeChainIs(err, io.EOF) {
 					yield(nil, err)
 				}
 				return
@@ -164,9 +164,9 @@ func (r *StreamTextResult) rangeSharedCursor(ctx context.Context, stream provide
 		}
 		if err != nil {
 			switch {
-			case ctx.Err() != nil && (errors.Is(err, errReadAborted) || errors.Is(err, io.EOF)):
+			case ctx.Err() != nil && (causeChainIs(err, errReadAborted) || causeChainIs(err, io.EOF)):
 				yield(nil, ctx.Err())
-			case errors.Is(err, io.EOF):
+			case causeChainIs(err, io.EOF):
 			default:
 				yield(nil, err)
 			}
@@ -387,7 +387,7 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 		if abandoned {
 			return
 		}
-		if err != nil && errors.Is(err, context.Canceled) && result.closedNow() {
+		if err != nil && abortCauseIs(err, context.Canceled) && result.closedNow() {
 			// The caller closed the result: the cancellation Close caused
 			// ends the loop, it is not a failure to report.
 			err = nil

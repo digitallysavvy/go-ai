@@ -523,7 +523,7 @@ func translationPartFromProvider(part *provider.SpeechTranslationStreamPart) Spe
 // the part).
 func sendTranslationPart(ctx context.Context, ch chan<- SpeechTranslationStreamPart, part SpeechTranslationStreamPart) bool {
 	if ctx.Err() != nil {
-		if errors.Is(context.Cause(ctx), errTranslationStreamCancelled) {
+		if causeChainIs(context.Cause(ctx), errTranslationStreamCancelled) {
 			return false
 		}
 		select {
