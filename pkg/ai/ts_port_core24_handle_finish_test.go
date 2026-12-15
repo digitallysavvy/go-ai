@@ -521,3 +521,172 @@ func TestTSPortCore24HandleFinishObservedAbortBeatsCancellation(t *testing.T) {
 		t.Fatalf("isCancelled = %v, want unset", v)
 	}
 }
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > onStepFinish callback > should call onStepEnd when finish-step chunk is encountered
+// Go input difference: no messageId option; the start chunk carries msg-step-end as in TS.
+func TestTSPortCore24HandleFinishOnStepEnd(t *testing.T) {
+	capFn, calls := core24Capture()
+	_, err := core24Run(t, core24HandleIn{chunks: core24TextChunks("msg-step-end", UIMessageChunk{"type": "finish-step"}, UIMessageChunk{"type": "finish"}), original: []UIMessageChunk{}, onStepEnd: capFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := calls()
+	if len(cs) != 1 || core24ResponseMessage(t, cs[0])["id"] != "msg-step-end" {
+		t.Fatalf("onStepEnd calls = %v", cs)
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > onStepFinish callback > should prefer onStepEnd over deprecated onStepFinish
+func TestTSPortCore24HandleFinishPrefersOnStepEnd(t *testing.T) {
+	endFn, endCalls := core24Capture()
+	finFn, finCalls := core24Capture()
+	_, err := core24Run(t, core24HandleIn{chunks: []UIMessageChunk{{"type": "start", "messageId": "msg-step-end"}, {"type": "finish-step"}, {"type": "finish"}}, original: []UIMessageChunk{}, onStepEnd: endFn, onStepFin: finFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(endCalls()) != 1 || len(finCalls()) != 0 {
+		t.Fatalf("onStepEnd calls = %d, onStepFinish calls = %d, want 1 and 0", len(endCalls()), len(finCalls()))
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > onStepFinish callback > should call onStepFinish when finish-step chunk is encountered
+func TestTSPortCore24HandleFinishOnStepFinish(t *testing.T) {
+	in := core24TextChunks("msg-step-1", UIMessageChunk{"type": "finish-step"}, UIMessageChunk{"type": "finish"})
+	orig := []UIMessageChunk{core24User("user-msg-1", "Hello")}
+	capFn, calls := core24Capture()
+	got, err := core24Run(t, core24HandleIn{chunks: in, messageID: "msg-step-1", original: orig, onStepFin: capFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core24Equal(t, got, in)
+	cs := calls()
+	if len(cs) != 1 {
+		t.Fatalf("onStepFinish calls = %d, want 1", len(cs))
+	}
+	rm, msgs := core24ResponseMessage(t, cs[0]), core24Messages(t, cs[0])
+	if cs[0]["isContinuation"] != false || rm["id"] != "msg-step-1" || rm["role"] != "assistant" || len(msgs) != 2 || !reflect.DeepEqual(msgs[0], orig[0]) || msgs[1]["id"] != "msg-step-1" {
+		t.Fatalf("event = %v", cs[0])
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > onStepFinish callback > should call onStepFinish multiple times for multiple steps
+func TestTSPortCore24HandleFinishOnStepFinishMultipleSteps(t *testing.T) {
+	var in []UIMessageChunk
+	in = append(in, UIMessageChunk{"type": "start", "messageId": "msg-multi-step"})
+	for i, txt := range []string{"Step 1", "Step 2", "Step 3"} {
+		id := "text-" + string(rune('1'+i))
+		if i > 0 {
+			in = append(in, UIMessageChunk{"type": "start-step"})
+		}
+		in = append(in, UIMessageChunk{"type": "text-start", "id": id}, UIMessageChunk{"type": "text-delta", "id": id, "delta": txt}, UIMessageChunk{"type": "text-end", "id": id}, UIMessageChunk{"type": "finish-step"})
+	}
+	in = append(in, UIMessageChunk{"type": "finish"})
+	capFn, calls := core24Capture()
+	if _, err := core24Run(t, core24HandleIn{chunks: in, messageID: "msg-multi-step", original: []UIMessageChunk{}, onStepFin: capFn}); err != nil {
+		t.Fatal(err)
+	}
+	cs := calls()
+	if len(cs) != 3 {
+		t.Fatalf("onStepFinish calls = %d, want 3", len(cs))
+	}
+	// TS: 1 part, then step-start + 2 text parts (3), then 2 step-starts + 3 text parts (5).
+	for i, want := range []int{1, 3, 5} {
+		parts, _ := core24ResponseMessage(t, cs[i])["parts"].([]interface{})
+		if len(parts) != want {
+			t.Fatalf("step %d: responseMessage.parts = %d, want %d", i+1, len(parts), want)
+		}
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > onStepFinish callback > should call both onStepFinish and onFinish when both are provided
+func TestTSPortCore24HandleFinishBothCallbacks(t *testing.T) {
+	stepFn, stepCalls := core24Capture()
+	finFn, finCalls := core24Capture()
+	_, err := core24Run(t, core24HandleIn{chunks: core24TextChunks("msg-both", UIMessageChunk{"type": "finish-step"}, UIMessageChunk{"type": "finish"}), messageID: "msg-both", original: []UIMessageChunk{}, onStepFin: stepFn, onFinish: finFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stepCalls()) != 1 || len(finCalls()) != 1 {
+		t.Fatalf("onStepFinish calls = %d, onFinish calls = %d, want 1 and 1", len(stepCalls()), len(finCalls()))
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > onStepFinish callback > should handle onStepFinish errors by logging and continuing
+// Go idiom: a rejected promise is a panic in the callback.
+func TestTSPortCore24HandleFinishOnStepFinishErrorsAreReported(t *testing.T) {
+	in := []UIMessageChunk{
+		{"type": "start", "messageId": "msg-error"},
+		{"type": "text-start", "id": "text-1"}, {"type": "text-delta", "id": "text-1", "delta": "Step 1"}, {"type": "text-end", "id": "text-1"},
+		{"type": "finish-step"}, {"type": "start-step"},
+		{"type": "text-start", "id": "text-2"}, {"type": "text-delta", "id": "text-2", "delta": "Step 2"}, {"type": "text-end", "id": "text-2"},
+		{"type": "finish-step"}, {"type": "finish"},
+	}
+	var mu sync.Mutex
+	var stepCalls int
+	var reported []error
+	got, err := core24Run(t, core24HandleIn{chunks: in, messageID: "msg-error", original: []UIMessageChunk{},
+		onStepFin: func(map[string]interface{}) { mu.Lock(); stepCalls++; mu.Unlock(); panic(errors.New("DB error")) },
+		onError:   func(e error) string { mu.Lock(); reported = append(reported, e); mu.Unlock(); return "x" }})
+	if err != nil {
+		t.Fatalf("stream error = %v, want the stream to complete", err)
+	}
+	core24Equal(t, got, in)
+	mu.Lock()
+	defer mu.Unlock()
+	if stepCalls != 2 || len(reported) != 2 {
+		t.Fatalf("onStepFinish calls = %d, onError calls = %d, want 2 and 2", stepCalls, len(reported))
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > onStepFinish callback > should handle continuation scenario with onStepFinish
+func TestTSPortCore24HandleFinishContinuationWithOnStepFinish(t *testing.T) {
+	capFn, calls := core24Capture()
+	_, err := core24Run(t, core24HandleIn{chunks: append(core24ContinuationChunks(), UIMessageChunk{"type": "finish-step"}, UIMessageChunk{"type": "finish"}), messageID: "msg-999", original: core24ContinuationFixture(), onStepFin: capFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := calls()
+	if len(cs) != 1 {
+		t.Fatalf("onStepFinish calls = %d, want 1", len(cs))
+	}
+	if cs[0]["isContinuation"] != true || core24ResponseMessage(t, cs[0])["id"] != "assistant-msg-1" || len(core24Messages(t, cs[0])) != 2 {
+		t.Fatalf("event = %v", cs[0])
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > onStepFinish callback > should provide deep-cloned messages in onStepFinish to prevent mutation
+func TestTSPortCore24HandleFinishStepMessagesAreDeepCloned(t *testing.T) {
+	var stepParts int
+	finFn, finCalls := core24Capture()
+	_, err := core24Run(t, core24HandleIn{chunks: core24TextChunks("msg-clone", UIMessageChunk{"type": "finish-step"}, UIMessageChunk{"type": "finish"}), messageID: "msg-clone", original: []UIMessageChunk{},
+		onStepFin: func(e map[string]interface{}) {
+			rm := core24ResponseMessage(t, e)
+			parts, _ := rm["parts"].([]interface{})
+			rm["parts"] = append(parts, map[string]interface{}{"type": "text", "text": "MUTATION!"})
+			stepParts = len(rm["parts"].([]interface{}))
+		},
+		onFinish: finFn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := finCalls()
+	if len(cs) != 1 {
+		t.Fatalf("onFinish calls = %d, want 1", len(cs))
+	}
+	finParts, _ := core24ResponseMessage(t, cs[0])["parts"].([]interface{})
+	if stepParts != 2 || len(finParts) != 1 {
+		t.Fatalf("step parts = %d (want 2), finish parts = %d (want 1)", stepParts, len(finParts))
+	}
+}
+
+// TS: packages/ai/src/ui-message-stream/handle-ui-message-stream-finish.test.ts :: handleUIMessageStreamFinish > onStepFinish callback > should not process stream when neither onFinish nor onStepFinish is provided
+func TestTSPortCore24HandleFinishNoCallbacksPassThrough(t *testing.T) {
+	in := core24TextChunks("msg-passthrough", UIMessageChunk{"type": "finish-step"}, UIMessageChunk{"type": "finish"})
+	var errs int
+	got, err := core24Run(t, core24HandleIn{chunks: in, messageID: "msg-passthrough", original: []UIMessageChunk{}, onError: func(error) string { errs++; return "" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core24Equal(t, got, in)
+	core24NoErrorCalls(t, errs)
+}
