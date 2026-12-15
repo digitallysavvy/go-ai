@@ -183,102 +183,151 @@ func TestR70Gen_OnStart_SystemAndMessages(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should be called with correct data for a single step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should provide empty steps array on first step
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should pass runtimeContext
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should be called before doGenerate on each step
 // options.onStepStart > should be called with correct data for a single step;
 // should provide empty steps array on first step; should pass runtimeContext;
-// should be called before doGenerate on each step.
+// should be called before doGenerate on each step. Each TS case runs its own
+// single-step generateText; only the runtimeContext case sets a runtime
+// context.
 func TestR70Gen_OnStepStart_SingleStep(t *testing.T) {
-	var order []string
-	var mu sync.Mutex
-	model := r70Model(func() *types.GenerateResult {
-		mu.Lock()
-		order = append(order, "doGenerate")
-		mu.Unlock()
-		return r70Text("Hello!")()
-	})
-	var events []OnStepStartEvent
-	_, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model:          model,
-		Prompt:         "test-input",
-		RuntimeContext: map[string]interface{}{"userId": "test-user", "requestId": "req-123"},
-		OnStepStart: func(_ context.Context, e OnStepStartEvent) {
+	run := func(t *testing.T, rc map[string]interface{}) (OnStepStartEvent, []string) {
+		t.Helper()
+		var order []string
+		var mu sync.Mutex
+		model := r70Model(func() *types.GenerateResult {
 			mu.Lock()
-			order = append(order, "onStepStart")
+			order = append(order, "doGenerate")
 			mu.Unlock()
-			events = append(events, e)
-		},
+			return r70Text("Hello!")()
+		})
+		var events []OnStepStartEvent
+		opts := GenerateTextOptions{
+			Model:  model,
+			Prompt: "test-input",
+			OnStepStart: func(_ context.Context, e OnStepStartEvent) {
+				mu.Lock()
+				order = append(order, "onStepStart")
+				mu.Unlock()
+				events = append(events, e)
+			},
+		}
+		if rc != nil {
+			opts.RuntimeContext = rc
+		}
+		if _, err := GenerateText(context.Background(), opts); err != nil {
+			t.Fatal(err)
+		}
+		if len(events) != 1 {
+			t.Fatalf("%d step start events, want 1", len(events))
+		}
+		return events[0], order
+	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should be called with correct data for a single step
+	t.Run("should be called with correct data for a single step", func(t *testing.T) {
+		e, _ := run(t, nil)
+		if e.StepNumber != 0 || len(e.Steps) != 0 {
+			t.Errorf("StepNumber=%d len(Steps)=%d, want 0/0", e.StepNumber, len(e.Steps))
+		}
+		if e.Provider != "mock-provider" || e.ModelID != "mock-model-id" {
+			t.Errorf("provider/modelId = %q/%q", e.Provider, e.ModelID)
+		}
+		r70MessageTexts(t, "Messages", e.Messages, []types.Message{r70UserMessage("test-input")})
+		if len(e.Steps) != 0 {
+			t.Errorf("Steps = %v, want empty", e.Steps)
+		}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(events) != 1 {
-		t.Fatalf("%d step start events, want 1", len(events))
-	}
-	e := events[0]
-	if e.StepNumber != 0 || len(e.Steps) != 0 {
-		t.Errorf("StepNumber=%d len(Steps)=%d, want 0/0", e.StepNumber, len(e.Steps))
-	}
-	if e.Provider != "mock-provider" || e.ModelID != "mock-model-id" {
-		t.Errorf("provider/modelId = %q/%q", e.Provider, e.ModelID)
-	}
-	r70MessageTexts(t, "Messages", e.Messages, []types.Message{r70UserMessage("test-input")})
-	if !reflect.DeepEqual(e.RuntimeContext, map[string]interface{}{"userId": "test-user", "requestId": "req-123"}) {
-		t.Errorf("RuntimeContext = %#v", e.RuntimeContext)
-	}
-	if !reflect.DeepEqual(order, []string{"onStepStart", "doGenerate"}) {
-		t.Errorf("order = %v", order)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should provide empty steps array on first step
+	t.Run("should provide empty steps array on first step", func(t *testing.T) {
+		e, _ := run(t, nil)
+		if e.StepNumber != 0 || len(e.Steps) != 0 {
+			t.Errorf("StepNumber=%d Steps=%v, want 0/empty", e.StepNumber, e.Steps)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should pass runtimeContext
+	t.Run("should pass runtimeContext", func(t *testing.T) {
+		e, _ := run(t, map[string]interface{}{"userId": "test-user", "requestId": "req-123"})
+		if !reflect.DeepEqual(e.RuntimeContext, map[string]interface{}{"userId": "test-user", "requestId": "req-123"}) {
+			t.Errorf("RuntimeContext = %#v", e.RuntimeContext)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should be called before doGenerate on each step
+	t.Run("should be called before doGenerate on each step", func(t *testing.T) {
+		_, order := run(t, nil)
+		if !reflect.DeepEqual(order, []string{"onStepStart", "doGenerate"}) {
+			t.Errorf("order = %v", order)
+		}
+	})
 }
 
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should provide previous step results in steps array for subsequent steps
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should be called once per step in a multi-step tool loop
-// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should provide steps with correct text content from prior steps
 // options.onStepStart > should provide previous step results in steps array
 // for subsequent steps; should be called once per step in a multi-step tool
 // loop; should provide steps with correct text content from prior steps.
+// Each TS case builds its own model and stop condition.
 func TestR70Gen_OnStepStart_PreviousSteps(t *testing.T) {
-	step0 := func() *types.GenerateResult {
-		r := r70ToolCalls(r70Call("call-1", "step0"))()
-		r.Content = append([]types.ContentPart{types.TextContent{Text: "Thinking..."}}, r.Content...)
-		return r
+	run := func(t *testing.T, stop int, responses ...func() *types.GenerateResult) []OnStepStartEvent {
+		t.Helper()
+		var events []OnStepStartEvent
+		_, err := GenerateText(context.Background(), GenerateTextOptions{
+			Model: r70Model(responses...), Prompt: "test-input", Tools: []types.Tool{r70Tool1()},
+			StopWhen:    []StopCondition{IsStepCount(stop)},
+			OnStepStart: func(_ context.Context, e OnStepStartEvent) { events = append(events, e) },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return events
 	}
-	model := r70Model(step0, r70ToolCalls(r70Call("call-2", "step1")), r70Text("Final answer."))
-	var events []OnStepStartEvent
-	_, err := GenerateText(context.Background(), GenerateTextOptions{
-		Model: model, Prompt: "test-input", Tools: []types.Tool{r70Tool1()},
-		StopWhen:    []StopCondition{IsStepCount(4)},
-		OnStepStart: func(_ context.Context, e OnStepStartEvent) { events = append(events, e) },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(events) != 3 {
-		t.Fatalf("%d step start events, want 3", len(events))
-	}
-	for i, e := range events {
-		if e.StepNumber != i || len(e.Steps) != i {
-			t.Errorf("event %d: StepNumber=%d len(Steps)=%d", i, e.StepNumber, len(e.Steps))
+	thinking := func(callID, value string) func() *types.GenerateResult {
+		return func() *types.GenerateResult {
+			r := r70ToolCalls(r70Call(callID, value))()
+			r.Content = append([]types.ContentPart{types.TextContent{Text: "Thinking..."}}, r.Content...)
+			return r
 		}
 	}
-	s := events[1].Steps[0]
-	if s.FinishReason != types.FinishReasonToolCalls || len(s.ToolCalls) != 1 || s.ToolCalls[0].ToolName != "tool1" {
-		t.Errorf("step 0 = %+v", s)
-	}
-	if len(s.ToolResults) != 1 || s.ToolResults[0].Result != "step0-result" {
-		t.Errorf("step 0 tool results = %+v", s.ToolResults)
-	}
-	if s.Text != "Thinking..." {
-		t.Errorf("step 0 text = %q, want Thinking...", s.Text)
-	}
-	if events[2].Steps[0].FinishReason != types.FinishReasonToolCalls || events[2].Steps[1].FinishReason != types.FinishReasonToolCalls {
-		t.Errorf("step 2 previous finish reasons = %q/%q", events[2].Steps[0].FinishReason, events[2].Steps[1].FinishReason)
-	}
-	if r := events[2].Steps[1].ToolResults; len(r) != 1 || r[0].Result != "step1-result" {
-		t.Errorf("step 1 tool results = %+v", r)
-	}
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should provide previous step results in steps array for subsequent steps
+	t.Run("should provide previous step results in steps array for subsequent steps", func(t *testing.T) {
+		events := run(t, 4, thinking("call-1", "step0"), r70ToolCalls(r70Call("call-2", "step1")), r70Text("Final answer."))
+		if len(events) != 3 {
+			t.Fatalf("%d step start events, want 3", len(events))
+		}
+		if len(events[0].Steps) != 0 || len(events[1].Steps) != 1 || len(events[2].Steps) != 2 {
+			t.Fatalf("steps lengths = %d/%d/%d, want 0/1/2", len(events[0].Steps), len(events[1].Steps), len(events[2].Steps))
+		}
+		s := events[1].Steps[0]
+		if s.FinishReason != types.FinishReasonToolCalls || len(s.ToolCalls) != 1 || s.ToolCalls[0].ToolName != "tool1" {
+			t.Errorf("step 0 = %+v", s)
+		}
+		if len(s.ToolResults) != 1 || s.ToolResults[0].Result != "step0-result" {
+			t.Errorf("step 0 tool results = %+v", s.ToolResults)
+		}
+		if events[2].Steps[0].FinishReason != types.FinishReasonToolCalls || events[2].Steps[1].FinishReason != types.FinishReasonToolCalls {
+			t.Errorf("step 2 previous finish reasons = %q/%q", events[2].Steps[0].FinishReason, events[2].Steps[1].FinishReason)
+		}
+		if r := events[2].Steps[1].ToolResults; len(r) != 1 || r[0].Result != "step1-result" {
+			t.Errorf("step 1 tool results = %+v", r)
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should be called once per step in a multi-step tool loop
+	t.Run("should be called once per step in a multi-step tool loop", func(t *testing.T) {
+		events := run(t, 3, thinking("call-1", "check"), r70Text("Final answer."))
+		if len(events) != 2 {
+			t.Fatalf("%d step start events, want 2", len(events))
+		}
+		for i, e := range events {
+			if e.StepNumber != i || len(e.Steps) != i {
+				t.Errorf("event %d: StepNumber=%d len(Steps)=%d", i, e.StepNumber, len(e.Steps))
+			}
+		}
+	})
+	// TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should provide steps with correct text content from prior steps
+	t.Run("should provide steps with correct text content from prior steps", func(t *testing.T) {
+		events := run(t, 3, thinking("call-1", "check"), r70Text("Done."))
+		if len(events) != 2 {
+			t.Fatalf("%d step start events, want 2", len(events))
+		}
+		if len(events[1].Steps) != 1 || events[1].Steps[0].Text != "Thinking..." {
+			t.Errorf("step 0 text = %+v, want Thinking...", events[1].Steps)
+		}
+	})
 }
 
 // TS: packages/ai/src/generate-text/generate-text.test.ts :: generateText > options.onStepStart > should pass updated runtimeContext from prepareStep
