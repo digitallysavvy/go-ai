@@ -210,4 +210,3 @@ func TestTSPortAzureAcceptsDNSLabelBoundaryCases(t *testing.T) {
 		})
 	}
 }
-
