@@ -257,6 +257,7 @@ func TestDecisionModel_WarnsAboutUnsupportedOptionsWithoutSendingThem(t *testing
 	}
 }
 
+// TS: packages/openai/src/openai-decision.test.ts :: rejects invalid safety identifiers before HTTP
 func TestDecisionModel_SafetyIdentifierBoundaries(t *testing.T) {
 	for _, id := range []string{"", "user-123", strings.Repeat("x", 128)} {
 		p, rec := newDecisionProvider(t, decisionFixture, 200)
@@ -500,6 +501,7 @@ func TestDecisionModel_DetectsImageMediaTypeForShorthand(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/openai-decision.test.ts :: rejects unsupported decision files before the API call: %j
 func TestDecisionModel_RejectsUnsupportedFilesBeforeTheAPICall(t *testing.T) {
 	for name, file := range map[string]types.FileContent{
 		"audio":     {MediaType: "audio/wav", FileData: types.FileData{Type: types.FileDataTypeData, DataString: "AAAA"}},
@@ -520,6 +522,7 @@ func TestDecisionModel_RejectsUnsupportedFilesBeforeTheAPICall(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/openai-decision.test.ts :: keeps the deprecated evaluation factory and method backed by Decisions
 func TestDecisionModel_DeprecatedEvaluationFactoryIsBackedByDecisions(t *testing.T) {
 	p, rec := newDecisionProvider(t, decisionFixture, 200)
 	m, err := p.EvaluationModel("gpt-6-luna")
@@ -558,6 +561,7 @@ func TestDecisionModel_HTTPErrorKeepsStatusAndIsRetryable(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/openai-decision.test.ts :: forwards cancellation to custom fetch
 func TestDecisionModel_ForwardsCancellation(t *testing.T) {
 	p, rec := newDecisionProvider(t, decisionFixture, 200)
 	m, err := p.DecisionModel("gpt-6-luna")
