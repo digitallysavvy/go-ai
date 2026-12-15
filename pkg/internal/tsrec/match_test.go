@@ -105,12 +105,17 @@ func TestReplayPureNegativeFixture(t *testing.T) {
 	partial.Partial = []string{"timer-use"}
 
 	got, errs := PureResults("f", []tsfixture.WireTest{good, bad, unknown, partial}, add)
-	if len(errs) != 2 {
-		t.Fatalf("want 2 failure messages (wrong expected value, unknown operation), got %v", errs)
+	if len(errs) != 1 {
+		t.Fatalf("want 1 engine error (unknown operation; assertion failures are judged by CheckKnown), got %v", errs)
 	}
 	state := map[string]string{}
 	for _, r := range got {
 		state[r.Key] = r.State
+	}
+	for _, r := range got {
+		if r.Key == "k2" && len(r.Failures) != 1 {
+			t.Errorf("k2 must carry its failure for the known-failures check: %+v", r)
+		}
 	}
 	want := map[string]string{"k1": StateProved, "k2": StateFailed, "k3": StateFailed, "k4": StatePartial}
 	for k, w := range want {
