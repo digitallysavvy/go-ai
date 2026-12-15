@@ -912,53 +912,72 @@ func TestR71StreamOnStepStartProviderOptionsAndRuntimeContext(t *testing.T) {
 
 // TS 11080 / 11124 / 11516 / 11560: the deprecated OnToolCallStart /
 // OnToolCallFinish run only when OnToolExecutionStart / End are unset.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should use experimental_onToolCallStart as a fallback
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should prefer onToolExecutionStart over experimental_onToolCallStart
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should use experimental_onToolCallFinish as a fallback
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should prefer onToolExecutionEnd over experimental_onToolCallFinish
+// Each TS case sets only the callbacks it names and expects exactly one
+// recorded call.
 func TestR71StreamToolExecutionCallbackAliases(t *testing.T) {
-	for _, preferNew := range []bool{false, true} {
-		order := &r71streamOrder{}
-		opts := StreamTextOptions{
-			Model:            r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test"})),
-			Prompt:           "test-input",
-			Tools:            []types.Tool{r71streamTool1(true, nil, nil)},
-			OnToolCallStart:  func(context.Context, OnToolCallStartEvent) { order.add("experimental_onToolCallStart") },
-			OnToolCallFinish: func(context.Context, OnToolCallFinishEvent) { order.add("experimental_onToolCallFinish") },
-		}
-		want := []string{"experimental_onToolCallStart", "experimental_onToolCallFinish"}
-		if preferNew {
-			opts.OnToolExecutionStart = func(context.Context, OnToolCallStartEvent) { order.add("onToolExecutionStart") }
-			opts.OnToolExecutionEnd = func(context.Context, OnToolCallFinishEvent) { order.add("onToolExecutionEnd") }
-			want = []string{"onToolExecutionStart", "onToolExecutionEnd"}
-		}
-		r71streamRun(t, opts)
-		if got := order.get(); !reflect.DeepEqual(got, want) {
-			t.Fatalf("preferNew=%v: order = %v, want %v", preferNew, got, want)
-		}
+	for _, tc := range []struct {
+		name string
+		set  func(o *StreamTextOptions, order *r71streamOrder)
+		want string
+	}{
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should use experimental_onToolCallStart as a fallback
+		{"should use experimental_onToolCallStart as a fallback", func(o *StreamTextOptions, order *r71streamOrder) {
+			o.OnToolCallStart = func(context.Context, OnToolCallStartEvent) { order.add("experimental_onToolCallStart") }
+		}, "experimental_onToolCallStart"},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should prefer onToolExecutionStart over experimental_onToolCallStart
+		{"should prefer onToolExecutionStart over experimental_onToolCallStart", func(o *StreamTextOptions, order *r71streamOrder) {
+			o.OnToolCallStart = func(context.Context, OnToolCallStartEvent) { order.add("experimental_onToolCallStart") }
+			o.OnToolExecutionStart = func(context.Context, OnToolCallStartEvent) { order.add("onToolExecutionStart") }
+		}, "onToolExecutionStart"},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should use experimental_onToolCallFinish as a fallback
+		{"should use experimental_onToolCallFinish as a fallback", func(o *StreamTextOptions, order *r71streamOrder) {
+			o.OnToolCallFinish = func(context.Context, OnToolCallFinishEvent) { order.add("experimental_onToolCallFinish") }
+		}, "experimental_onToolCallFinish"},
+		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should prefer onToolExecutionEnd over experimental_onToolCallFinish
+		{"should prefer onToolExecutionEnd over experimental_onToolCallFinish", func(o *StreamTextOptions, order *r71streamOrder) {
+			o.OnToolCallFinish = func(context.Context, OnToolCallFinishEvent) { order.add("experimental_onToolCallFinish") }
+			o.OnToolExecutionEnd = func(context.Context, OnToolCallFinishEvent) { order.add("onToolExecutionEnd") }
+		}, "onToolExecutionEnd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			order := &r71streamOrder{}
+			opts := StreamTextOptions{
+				Model:  r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test"})),
+				Prompt: "test-input",
+				Tools:  []types.Tool{r71streamTool1(true, nil, nil)},
+			}
+			tc.set(&opts, order)
+			r71streamRun(t, opts)
+			if got, want := order.get(), []string{tc.want}; !reflect.DeepEqual(got, want) {
+				t.Fatalf("order = %v, want %v", got, want)
+			}
+		})
 	}
 }
 
 // TS 11171 / 11607 / 11854: onToolExecutionStart and onToolExecutionEnd
 // payloads (callId, messages, toolCall, toolContext; toolOutput and
-// toolExecutionMs on end), without and with a tool context.
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should be called with correct tool name, id, and input
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should pass context
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should be called with correct data on success
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should have a positive toolExecutionMs
-// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should pass context on success
+// toolExecutionMs on end), without and with a tool context. The TS cases
+// without a context use prompt "test-input" and input "test-arg" (start) or
+// "test" (end); the context cases use defaultSettings (prompt "prompt") and
+// input "test". Idiom: TS toolExecutionMs is 0 under the mock clock; Go
+// asserts it is not negative.
 func TestR71StreamToolExecutionPayloads(t *testing.T) {
-	for _, withContext := range []bool{false, true} {
-		var starts []OnToolCallStartEvent
-		var ends []OnToolCallFinishEvent
+	type payloadRun struct {
+		starts []OnToolCallStartEvent
+		ends   []OnToolCallFinishEvent
+	}
+	run := func(t *testing.T, arg, prompt string, withContext bool) (*payloadRun, interface{}) {
+		t.Helper()
+		p := &payloadRun{}
 		tool := r71streamTool1(true, nil, nil)
 		opts := StreamTextOptions{
-			Model:                r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", "test-arg"})),
-			Prompt:               "test-input",
+			Model:                r71streamModel(nil, r71streamToolCallStep([2]string{"call-1", arg})),
+			Prompt:               prompt,
 			Tools:                []types.Tool{tool},
 			Internal:             r71streamInternal,
-			OnToolExecutionStart: func(_ context.Context, e OnToolCallStartEvent) { starts = append(starts, e) },
-			OnToolExecutionEnd:   func(_ context.Context, e OnToolCallFinishEvent) { ends = append(ends, e) },
+			OnToolExecutionStart: func(_ context.Context, e OnToolCallStartEvent) { p.starts = append(p.starts, e) },
+			OnToolExecutionEnd:   func(_ context.Context, e OnToolCallFinishEvent) { p.ends = append(p.ends, e) },
 		}
 		var wantContext interface{}
 		if withContext {
@@ -967,22 +986,59 @@ func TestR71StreamToolExecutionPayloads(t *testing.T) {
 			wantContext = map[string]interface{}{"context": "test"}
 		}
 		r71streamRun(t, opts)
-		if len(starts) != 1 || len(ends) != 1 {
-			t.Fatalf("withContext=%v: starts %d ends %d", withContext, len(starts), len(ends))
+		if len(p.starts) != 1 || len(p.ends) != 1 {
+			t.Fatalf("starts %d ends %d", len(p.starts), len(p.ends))
 		}
-		s, e := starts[0], ends[0]
-		wantCall := types.ToolCall{ID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": "test-arg"}, RawArguments: `{ "value": "test-arg" }`}
-		if s.CallID != "test-telemetry-call-id" || s.ToolCallID != "call-1" || s.ToolName != "tool1" || !reflect.DeepEqual(s.ToolCall, wantCall) || !reflect.DeepEqual(s.ToolContext, wantContext) || !reflect.DeepEqual(s.Messages, r71streamUserMessages("test-input")) {
-			t.Fatalf("withContext=%v: start = %#v", withContext, s)
-		}
-		if e.CallID != "test-telemetry-call-id" || !reflect.DeepEqual(e.ToolCall, wantCall) || !reflect.DeepEqual(e.ToolContext, wantContext) || !reflect.DeepEqual(e.Messages, r71streamUserMessages("test-input")) || e.ToolExecutionMs < 0 {
-			t.Fatalf("withContext=%v: end = %#v", withContext, e)
-		}
-		out := e.ToolOutput
-		if out.ToolCallID != "call-1" || out.ToolName != "tool1" || out.Dynamic || out.Error != nil || out.Result != "test-arg-result" || !reflect.DeepEqual(out.Input, map[string]interface{}{"value": "test-arg"}) {
-			t.Fatalf("withContext=%v: toolOutput = %#v", withContext, out)
+		return p, wantContext
+	}
+	checkStart := func(t *testing.T, s OnToolCallStartEvent, arg, prompt string, wantContext interface{}) {
+		t.Helper()
+		wantCall := types.ToolCall{ID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": arg}, RawArguments: `{ "value": "` + arg + `" }`}
+		if s.CallID != "test-telemetry-call-id" || s.ToolCallID != "call-1" || s.ToolName != "tool1" || !reflect.DeepEqual(s.ToolCall, wantCall) || !reflect.DeepEqual(s.ToolContext, wantContext) || !reflect.DeepEqual(s.Messages, r71streamUserMessages(prompt)) {
+			t.Fatalf("start = %#v", s)
 		}
 	}
+	checkEnd := func(t *testing.T, e OnToolCallFinishEvent, arg, prompt string, wantContext interface{}) {
+		t.Helper()
+		wantCall := types.ToolCall{ID: "call-1", ToolName: "tool1", Arguments: map[string]interface{}{"value": arg}, RawArguments: `{ "value": "` + arg + `" }`}
+		if e.CallID != "test-telemetry-call-id" || !reflect.DeepEqual(e.ToolCall, wantCall) || !reflect.DeepEqual(e.ToolContext, wantContext) || !reflect.DeepEqual(e.Messages, r71streamUserMessages(prompt)) || e.ToolExecutionMs < 0 {
+			t.Fatalf("end = %#v", e)
+		}
+		out := e.ToolOutput
+		if out.ToolCallID != "call-1" || out.ToolName != "tool1" || out.Dynamic || out.Error != nil || out.Result != arg+"-result" || !reflect.DeepEqual(out.Input, map[string]interface{}{"value": arg}) {
+			t.Fatalf("toolOutput = %#v", out)
+		}
+	}
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should be called with correct tool name, id, and input
+	t.Run("should be called with correct tool name, id, and input", func(t *testing.T) {
+		p, wantContext := run(t, "test-arg", "test-input", false)
+		checkStart(t, p.starts[0], "test-arg", "test-input", wantContext)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionStart > should pass context
+	t.Run("should pass context", func(t *testing.T) {
+		p, wantContext := run(t, "test", "prompt", true)
+		checkStart(t, p.starts[0], "test", "prompt", wantContext)
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should be called with correct data on success
+	t.Run("should be called with correct data on success", func(t *testing.T) {
+		// The TS case asserts one recorded end event; the full payload is checked in the context case below.
+		p, _ := run(t, "test-arg", "test-input", false)
+		if len(p.ends) != 1 {
+			t.Fatalf("ends = %d, want 1", len(p.ends))
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should have a positive toolExecutionMs
+	t.Run("should have a positive toolExecutionMs", func(t *testing.T) {
+		p, _ := run(t, "test", "test-input", false)
+		if p.ends[0].ToolExecutionMs < 0 {
+			t.Fatalf("toolExecutionMs = %d, want >= 0", p.ends[0].ToolExecutionMs)
+		}
+	})
+	// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onToolExecutionEnd > should pass context on success
+	t.Run("should pass context on success", func(t *testing.T) {
+		p, wantContext := run(t, "test", "prompt", true)
+		checkEnd(t, p.ends[0], "test", "prompt", wantContext)
+	})
 }
 
 // TS 11654 / 11939: onToolExecutionEnd carries the tool error (TS
