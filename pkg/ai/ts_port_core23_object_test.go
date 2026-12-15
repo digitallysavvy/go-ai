@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"sync"
@@ -537,6 +538,232 @@ func TestTSPortCore23ObjectReasoning(t *testing.T) {
 	}
 	if want := "This is a test reasoning.\nThis is another test reasoning."; res.Reasoning != want {
 		t.Fatalf("reasoning = %q, want %q", res.Reasoning, want)
+	}
+	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
+}
+
+// core23ObjNamed is core23ObjModel with provider test-provider / model test-model.
+func core23ObjNamed(text string, edit func(*types.GenerateResult), seen func(*provider.GenerateOptions)) *testutil.MockLanguageModel {
+	m := core23ObjModel(text, edit, seen)
+	m.ProviderName, m.ModelName = "test-provider", "test-model"
+	return m
+}
+
+func core23ObjOrder(t *testing.T, set func(o *GenerateObjectOptions, ev func(string)), want []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var events []string
+	ev := func(s string) { mu.Lock(); events = append(events, s); mu.Unlock() }
+	model := core23ObjModel(`{ "content": "Hello, world!" }`, nil, func(*provider.GenerateOptions) { ev("doGenerate") })
+	if _, err := core23GenObj(t, model, func(o *GenerateObjectOptions) { set(o, ev) }); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !reflect.DeepEqual(events, want) {
+		t.Fatalf("events = %v, want %v", events, want)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onStart > should call onStart before the model call
+func TestTSPortCore23ObjectOnStartBeforeModel(t *testing.T) {
+	core23ObjOrder(t, func(o *GenerateObjectOptions, ev func(string)) {
+		o.OnStart = func(context.Context, ObjectOnStartEvent) { ev("onStart") }
+	}, []string{"onStart", "doGenerate"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onStart > should send correct information with text prompt
+func TestTSPortCore23ObjectOnStartEventInfo(t *testing.T) {
+	var ev ObjectOnStartEvent
+	temp, maxTok := 0.5, 100
+	model := core23ObjNamed(`{ "content": "Hello, world!" }`, nil, nil)
+	_, err := core23GenObj(t, model, func(o *GenerateObjectOptions) {
+		o.SchemaName, o.SchemaDescription, o.Prompt, o.Temperature, o.MaxTokens = "test-schema", "A test schema", "test-prompt", &temp, &maxTok
+		o.Telemetry = &TelemetrySettings{FunctionID: "test-function"}
+		o.OnStart = func(_ context.Context, e ObjectOnStartEvent) { ev = e }
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// TS also sets _internal.generateId => callId "test-call-id"; GenerateObjectOptions has no call-id
+	// generator, so callId is only checked to be set.
+	if ev.CallID == "" {
+		t.Fatal("callId empty")
+	}
+	if ev.OperationID != "ai.generateObject" || ev.Provider != "test-provider" || ev.ModelID != "test-model" || ev.Output != ObjectModeObject ||
+		ev.Prompt != "test-prompt" || ev.SchemaName != "test-schema" || ev.SchemaDescription != "A test schema" || ev.MaxRetries != 2 || len(ev.Messages) != 0 || ev.System != "" {
+		t.Fatalf("start event = %+v", ev)
+	}
+	if ev.Temperature == nil || *ev.Temperature != 0.5 || ev.MaxOutputTokens == nil || *ev.MaxOutputTokens != 100 ||
+		ev.TopP != nil || ev.TopK != nil || ev.PresencePenalty != nil || ev.FrequencyPenalty != nil || ev.Seed != nil || ev.ProviderOptions != nil {
+		t.Fatalf("start event settings = %+v", ev)
+	}
+	if len(ev.Headers) != 1 || len(ev.Headers["user-agent"]) < 4 || ev.Headers["user-agent"][:3] != "ai/" {
+		t.Fatalf("headers = %v, want only user-agent ai/<version>", ev.Headers)
+	}
+	if !reflect.DeepEqual(core23NormAny(t, ev.Schema), core23NormAny(t, core23WantSchema())) {
+		t.Fatalf("schema = %v", ev.Schema)
+	}
+}
+
+func core23NormAny(t *testing.T, v interface{}) interface{} {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out interface{}
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onStepStart > should call onStepStart before the model call
+func TestTSPortCore23ObjectOnStepStartBeforeModel(t *testing.T) {
+	core23ObjOrder(t, func(o *GenerateObjectOptions, ev func(string)) {
+		o.OnStepStart = func(context.Context, ObjectOnStepStartEvent) { ev("onStepStart") }
+	}, []string{"onStepStart", "doGenerate"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onStepStart > should provide stepNumber 0 and model info
+func TestTSPortCore23ObjectOnStepStartInfo(t *testing.T) {
+	var ev ObjectOnStepStartEvent
+	_, err := core23GenObj(t, core23ObjNamed(`{ "content": "Hello, world!" }`, nil, nil), func(o *GenerateObjectOptions) {
+		o.OnStepStart = func(_ context.Context, e ObjectOnStepStartEvent) { ev = e }
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.StepNumber != 0 || ev.Provider != "test-provider" || ev.ModelID != "test-model" || ev.CallID == "" || ev.PromptMessages == nil {
+		t.Fatalf("step start event = %+v", ev)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onStepFinish > should call onStepFinish after the model call with raw result
+func TestTSPortCore23ObjectOnStepFinishAfterModel(t *testing.T) {
+	core23ObjOrder(t, func(o *GenerateObjectOptions, ev func(string)) {
+		o.OnStepFinish = func(context.Context, ObjectOnStepFinishEvent) { ev("onStepFinish") }
+	}, []string{"doGenerate", "onStepFinish"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onStepFinish > should provide the raw objectText and usage
+func TestTSPortCore23ObjectOnStepFinishRawText(t *testing.T) {
+	var ev ObjectOnStepFinishEvent
+	_, err := core23GenObj(t, core23ObjNamed(`{ "content": "Hello, world!" }`, nil, nil), func(o *GenerateObjectOptions) {
+		o.OnStepFinish = func(_ context.Context, e ObjectOnStepFinishEvent) { ev = e }
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.StepNumber != 0 || ev.Provider != "test-provider" || ev.ModelID != "test-model" || ev.ObjectText != `{ "content": "Hello, world!" }` ||
+		ev.FinishReason != types.FinishReasonStop || !reflect.DeepEqual(ev.Usage, *usage(10, 20)) || ev.CallID == "" {
+		t.Fatalf("step finish event = %+v", ev)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onStepFinish > should include reasoning in step finish event
+func TestTSPortCore23ObjectOnStepFinishReasoning(t *testing.T) {
+	var ev ObjectOnStepFinishEvent
+	model := core23ObjModel(`{ "content": "Hello" }`, func(r *types.GenerateResult) {
+		r.Content = []types.ContentPart{types.ReasoningContent{Text: "thinking..."}, types.TextContent{Text: `{ "content": "Hello" }`}}
+	}, nil)
+	if _, err := core23GenObj(t, model, func(o *GenerateObjectOptions) {
+		o.OnStepFinish = func(_ context.Context, e ObjectOnStepFinishEvent) { ev = e }
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Reasoning != "thinking..." {
+		t.Fatalf("reasoning = %q", ev.Reasoning)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onFinish > should call onFinish after parsing with the typed object
+func TestTSPortCore23ObjectOnFinishAfterModel(t *testing.T) {
+	core23ObjOrder(t, func(o *GenerateObjectOptions, ev func(string)) {
+		o.OnFinishEvent = func(context.Context, ObjectOnFinishEvent) { ev("onFinish") }
+	}, []string{"doGenerate", "onFinish"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onFinish > should provide the parsed object and metadata
+func TestTSPortCore23ObjectOnFinishObjectAndMetadata(t *testing.T) {
+	var ev ObjectOnFinishEvent
+	model := core23ObjNamed(`{ "content": "Hello, world!" }`, func(r *types.GenerateResult) {
+		r.ProviderMetadata = map[string]interface{}{"test": map[string]interface{}{"key": "value"}}
+	}, nil)
+	if _, err := core23GenObj(t, model, func(o *GenerateObjectOptions) {
+		o.OnFinishEvent = func(_ context.Context, e ObjectOnFinishEvent) { ev = e }
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(ev.Object, map[string]interface{}{"content": "Hello, world!"}) || ev.FinishReason != types.FinishReasonStop ||
+		!reflect.DeepEqual(ev.Usage, *usage(10, 20)) || ev.CallID == "" ||
+		!reflect.DeepEqual(ev.ProviderMetadata, map[string]interface{}{"test": map[string]interface{}{"key": "value"}}) {
+		t.Fatalf("finish event = %+v", ev)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > onFinish > should include reasoning in finish event
+func TestTSPortCore23ObjectOnFinishReasoning(t *testing.T) {
+	var ev ObjectOnFinishEvent
+	model := core23ObjModel(`{ "content": "Hello" }`, func(r *types.GenerateResult) {
+		r.Content = []types.ContentPart{types.ReasoningContent{Text: "thinking..."}, types.TextContent{Text: `{ "content": "Hello" }`}}
+	}, nil)
+	if _, err := core23GenObj(t, model, func(o *GenerateObjectOptions) {
+		o.OnFinishEvent = func(_ context.Context, e ObjectOnFinishEvent) { ev = e }
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Reasoning != "thinking..." {
+		t.Fatalf("reasoning = %q", ev.Reasoning)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > callback ordering > should fire callbacks in order: onStart -> onStepStart -> onStepFinish -> onFinish
+func TestTSPortCore23ObjectCallbackOrdering(t *testing.T) {
+	core23ObjOrder(t, func(o *GenerateObjectOptions, ev func(string)) {
+		o.OnStart = func(context.Context, ObjectOnStartEvent) { ev("onStart") }
+		o.OnStepStart = func(context.Context, ObjectOnStepStartEvent) { ev("onStepStart") }
+		o.OnStepFinish = func(context.Context, ObjectOnStepFinishEvent) { ev("onStepFinish") }
+		o.OnFinishEvent = func(context.Context, ObjectOnFinishEvent) { ev("onFinish") }
+	}, []string{"onStart", "onStepStart", "doGenerate", "onStepFinish", "onFinish"})
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > callback ordering > should correlate all events with the same callId
+func TestTSPortCore23ObjectCallbackCallID(t *testing.T) {
+	var mu sync.Mutex
+	var ids []string
+	add := func(id string) { mu.Lock(); ids = append(ids, id); mu.Unlock() }
+	if _, err := core23GenObj(t, core23ObjModel(`{ "content": "Hello, world!" }`, nil, nil), func(o *GenerateObjectOptions) {
+		o.OnStart = func(_ context.Context, e ObjectOnStartEvent) { add(e.CallID) }
+		o.OnStepStart = func(_ context.Context, e ObjectOnStepStartEvent) { add(e.CallID) }
+		o.OnStepFinish = func(_ context.Context, e ObjectOnStepFinishEvent) { add(e.CallID) }
+		o.OnFinishEvent = func(_ context.Context, e ObjectOnFinishEvent) { add(e.CallID) }
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	set := map[string]bool{}
+	for _, id := range ids {
+		set[id] = true
+	}
+	if len(ids) != 4 || len(set) != 1 {
+		t.Fatalf("callIds = %v, want 4 events with one distinct id", ids)
+	}
+}
+
+// TS: packages/ai/src/generate-object/generate-object.test.ts :: generateObject > callbacks > error handling in callbacks > should not break the generation when a callback throws
+func TestTSPortCore23ObjectCallbackThrows(t *testing.T) {
+	// A TS throw is a Go panic; the SDK recovers it and generation continues.
+	res, err := core23GenObj(t, core23ObjModel(`{ "content": "Hello, world!" }`, nil, nil), func(o *GenerateObjectOptions) {
+		o.OnStart = func(context.Context, ObjectOnStartEvent) { panic("onStart error") }
+		o.OnStepStart = func(context.Context, ObjectOnStepStartEvent) { panic("onStepStart error") }
+		o.OnStepFinish = func(context.Context, ObjectOnStepFinishEvent) { panic("onStepFinish error") }
+		o.OnFinishEvent = func(context.Context, ObjectOnFinishEvent) { panic("onFinish error") }
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	core23Obj(t, res.Object, map[string]interface{}{"content": "Hello, world!"})
 }
