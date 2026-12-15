@@ -92,7 +92,7 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	if client == nil {
 		client = &http.Client{}
 	}
-	resp, err := client.Do(req)
+	resp, err := internalhttp.WithFetchRedirects(client).Do(req)
 	if err != nil {
 		// Like every raw-client site: the caller's abort stays as is, a
 		// network failure is the retryable "Cannot connect to API" error.

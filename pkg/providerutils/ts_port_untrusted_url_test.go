@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package providerutils_test
 
 import (
@@ -48,7 +46,7 @@ func (r *tsPortRedirectRecorder) RoundTrip(req *http.Request) (*http.Response, e
 	}, nil
 }
 
-// Red under tag tsportred (reported, not fixed). TS fetchUntrustedUrl /
+// Was red; fixed. TS fetchUntrustedUrl /
 // fetchWithValidatedRedirects send only allowlisted metadata to a hop on another
 // origin. The Vertex xai provider's providerHeadersTransport
 // (pkg/providers/googlevertex/xai/provider.go) sets Config.Headers on every
@@ -87,7 +85,7 @@ func TestTSPortRedirectHopDoesNotGetConfiguredHeadersVertexXAI(t *testing.T) {
 	}
 }
 
-// Red under tag tsportred: pkg/providers/lmnt/speech_model.go sends X-API-Key
+// Was red; fixed. pkg/providers/lmnt/speech_model.go sends X-API-Key
 // with a plain net/http client and no redirect policy. net/http drops only
 // Authorization, Cookie and WWW-Authenticate on a cross-origin redirect, so
 // the X-API-Key header (the credential) goes to the redirect target.
@@ -114,7 +112,7 @@ func TestTSPortRedirectHopDoesNotGetAPIKeyLMNT(t *testing.T) {
 	}
 }
 
-// Red under tag tsportred: pkg/providers/youcom/tools.go, same site class as
+// Was red; fixed. pkg/providers/youcom/tools.go, same site class as
 // the LMNT test above (X-API-Key, plain client, default redirect policy).
 func TestTSPortRedirectHopDoesNotGetAPIKeyYouCom(t *testing.T) {
 	key := tsPortFakeSecret("ydc_", "FAKEkey0123456789")

@@ -277,7 +277,10 @@ type providerHeadersTransport struct {
 }
 
 func (t *providerHeadersTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if len(t.headers) == 0 {
+	// A hop that left the origin of the first request must not get the
+	// configured headers back after the redirect policy dropped them (they can
+	// carry a credential).
+	if len(t.headers) == 0 || providerutils.IsCrossOriginRedirectHop(req) {
 		return t.base.RoundTrip(req)
 	}
 	clone := req.Clone(req.Context())
