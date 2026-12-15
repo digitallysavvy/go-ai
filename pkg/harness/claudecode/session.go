@@ -466,7 +466,12 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID s
 	s.mu.Unlock()
 	// belongsToTurn drops late events of another (aborted) turn and every
 	// event after this turn settled. An event without a startId (an older
-	// bridge) belongs. Mirrors TS `belongsToTurn` (5a05735ed0).
+	// bridge) belongs; so does a frame that failed to decode without a readable
+	// startId (nothing ties it to another turn: it surfaces as the turn's
+	// protocol error). A frame that failed to decode but names another turn's
+	// startId is dropped like any frame of that turn (stricter than TS, whose
+	// schema check runs before the startId check). Mirrors TS `belongsToTurn`
+	// (5a05735ed0).
 	belongsToTurn := func(f bridge.StreamPartFrame) bool {
 		pc.mu.Lock()
 		defer pc.mu.Unlock()
@@ -482,7 +487,13 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID s
 			s.activeStartID = f.StartID
 			s.mu.Unlock()
 		}
-		return f.StartID == pc.expectedStartID
+		if f.StartID != pc.expectedStartID {
+			// another turn's frame, whether or not its body decoded (a frame
+			// that failed to decode still carries its startId)
+			s.opts.channel.NoteStaleFrame()
+			return false
+		}
+		return true
 	}
 	pc.checkpoint = bridge.NewCheckpointRecorder(s.opts.channel)
 	forward := func(part harness.StreamPart) {
