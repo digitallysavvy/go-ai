@@ -3185,17 +3185,26 @@ func executeTools(ctx context.Context, toolCalls []types.ToolCall, availableTool
 				execCtx, execCancel = context.WithTimeoutCause(toolCtx, *toolTimeout, NewToolTimeoutError(*toolTimeout, context.DeadlineExceeded))
 			}
 
-			toolStarted := callbacks.nowOrDefault()
+			// TS executeToolCall takes the start and end times inside the
+			// execute closure it hands to executeToolInTelemetryContext, so
+			// the duration is the tool's own and leaves out the wrappers'
+			// overhead before and after it.
+			var toolStarted, toolEnded time.Time
 			toolResult, toolErr := telemetry.FireExecuteToolWithSettings(
 				execCtx,
 				callbacks.telemetrySettings,
 				call.ToolName,
 				call.Arguments,
 				func(execCtx context.Context, args map[string]interface{}) (interface{}, error) {
+					toolStarted = callbacks.nowOrDefault()
+					defer func() { toolEnded = callbacks.nowOrDefault() }()
 					return tool.Execute(execCtx, args, execOptions)
 				},
 			)
-			durationMs := callbacks.nowOrDefault().Sub(toolStarted).Milliseconds()
+			var durationMs int64
+			if !toolStarted.IsZero() {
+				durationMs = toolEnded.Sub(toolStarted).Milliseconds()
+			}
 			if callbacks.toolExecutionMs != nil {
 				callbacks.toolExecutionMs[call.ID] = durationMs
 			}
