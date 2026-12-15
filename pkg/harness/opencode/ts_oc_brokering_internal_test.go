@@ -18,6 +18,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/bridgeauthkeys"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -477,4 +478,131 @@ func TestTSOCBrokersNativeGitHubCopilotSubscription(t *testing.T) {
 			t.Errorf("spawn env leaks %s", secret)
 		}
 	}
+}
+
+// TS: packages/harness-opencode/src/opencode-harness.test.ts :: createOpenCode adapter > passes native config through prompts, compaction, and resumed sessions
+func TestTSOCPassesNativeConfigThroughPromptsCompactionAndResume(t *testing.T) {
+	// TS emits `bridge-thread` on the mocked channel BEFORE the compaction, so
+	// the compact start already carries resumeSessionId. Here a scripted bridge
+	// leg sends the thread frame right after its hello and answers every start
+	// with a finish.
+	var mu sync.Mutex
+	var starts []map[string]any
+	var seq float64
+	next := func() float64 { seq++; return seq }
+	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey, OnConnection: func(leg *bridgetest.Leg) {
+		leg.Send(map[string]any{"type": "bridge-hello", "state": "idle"})
+		if leg.N == 1 {
+			leg.Send(map[string]any{"type": "bridge-thread", "threadId": "opencode-session", "seq": next()})
+		}
+		leg.OnMessage(func(frame map[string]any) {
+			if frame["type"] != "start" {
+				return
+			}
+			mu.Lock()
+			starts = append(starts, frame)
+			mu.Unlock()
+			f := ocHIFinish()
+			f["seq"] = next()
+			leg.Send(f)
+		})
+	}})
+	t.Cleanup(srv.Close)
+	sb := newFakeSandbox(srv)
+
+	mcpServers := map[string]any{"context7": map[string]any{"type": "remote", "url": "https://mcp.context7.com/mcp"}}
+	openCodeConfig := map[string]any{"agent": map[string]any{"general": map[string]any{"model": "openai/gpt-5.4-mini"}}}
+	h := ocCreate(t, Settings{
+		Auth:           harness.AuthEnvironment(map[string]string{"AI_GATEWAY_API_KEY": "gateway-key"}),
+		OpenCodeConfig: openCodeConfig, ReasoningVariant: "high", MCPServers: mcpServers, StartupTimeout: 2 * time.Second,
+	})
+	filtering := &harness.BuiltinToolFiltering{Mode: harness.BuiltinToolFilteringDeny, ToolNames: []string{"read"}}
+	startOpts := harness.StartOptions{
+		SessionID: "s1", Headers: map[string]string{"x-tenant": "acme"}, SandboxSession: sb,
+		SessionWorkDir: "/workspace/project", BuiltinToolFiltering: filtering,
+	}
+	sess, err := h.DoStart(context.Background(), startOpts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sess.DoDestroy(context.Background()) })
+	// Wait until the session has the thread id (TS emits it synchronously).
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		s := sess.(*session)
+		s.mu.Lock()
+		id := s.latestOpenCodeSessionID
+		s.mu.Unlock()
+		if id == "opencode-session" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the session never saw the bridge-thread frame")
+		}
+	}
+
+	checkStart := func(label string, start map[string]any, operation string, extra map[string]any) {
+		t.Helper()
+		want := map[string]any{
+			"type": "start", "operation": operation, "openCodeConfig": openCodeConfig,
+			"inactiveBuiltinToolNames": []any{"read"}, "mcpServers": mcpServers,
+			"headers": map[string]any{"x-tenant": "acme"}, "resumeSessionId": "opencode-session",
+		}
+		for k, v := range extra {
+			want[k] = v
+		}
+		for k, v := range want {
+			gb, _ := json.Marshal(start[k])
+			wb, _ := json.Marshal(v)
+			if string(gb) != string(wb) {
+				t.Errorf("%s: %s = %s, want %s", label, k, gb, wb)
+			}
+		}
+		if _, has := start["builtinToolFiltering"]; has {
+			t.Errorf("%s: the start frame carries builtinToolFiltering", label)
+		}
+	}
+	lastStart := func(n int) map[string]any {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		if len(starts) != n {
+			t.Fatalf("start frames = %d, want %d", len(starts), n)
+		}
+		return starts[n-1]
+	}
+
+	if err := sess.DoCompact(context.Background(), ""); err != nil {
+		t.Fatalf("DoCompact: %v", err)
+	}
+	checkStart("compact", lastStart(1), "compact", nil)
+
+	first, err := sess.DoPromptTurn(context.Background(), harness.PromptTurnOptions{
+		TurnSettings: harness.TurnSettings{Model: "anthropic/agent-model", Instructions: "be concise"},
+		Prompt:       harness.TextPrompt("think"), Emit: func(harness.StreamPart) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	testwait.Recv(t, first.Done())
+	checkStart("first prompt", lastStart(2), "prompt", map[string]any{"prompt": "think", "instructions": "be concise", "model": "anthropic/agent-model", "variant": "high"})
+
+	resumeFrom, err := sess.DoDetach(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	startOpts.ResumeFrom = resumeFrom
+	resumed, err := h.DoStart(context.Background(), startOpts)
+	if err != nil {
+		t.Fatalf("DoStart (resumed): %v", err)
+	}
+	t.Cleanup(func() { _ = resumed.DoDestroy(context.Background()) })
+	resumedTurn, err := resumed.DoPromptTurn(context.Background(), harness.PromptTurnOptions{
+		TurnSettings: harness.TurnSettings{Instructions: "be concise"},
+		Prompt:       harness.TextPrompt("resume thinking"), Emit: func(harness.StreamPart) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	testwait.Recv(t, resumedTurn.Done())
+	checkStart("resumed prompt", lastStart(3), "prompt", map[string]any{"prompt": "resume thinking", "instructions": "be concise", "variant": "high"})
 }
