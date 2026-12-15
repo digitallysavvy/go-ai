@@ -28,7 +28,7 @@ import (
 //     real pipeline's (it adds start-step / finish-step and synthesizes
 //     text-start), not a canned list.
 //   - A TS fake timer (vi.useFakeTimers, a 0.05 s real timer) becomes the
-//     harnessAfterFunc seam: the test fires the slice deadline by hand, so no
+//     harnessTimerHook seam: the test fires the slice deadline by hand, so no
 //     wall time is waited.
 //   - `await expect(...).rejects.toThrow(m)` is an error return containing m.
 
@@ -196,12 +196,8 @@ type core19Clock struct{ armed chan func() }
 func core19InstallClock(t *testing.T) *core19Clock {
 	t.Helper()
 	c := &core19Clock{armed: make(chan func(), 1)}
-	orig := harnessAfterFunc
-	harnessAfterFunc = func(_ time.Duration, f func()) *time.Timer {
-		c.armed <- f
-		return time.AfterFunc(time.Hour, func() {})
-	}
-	t.Cleanup(func() { harnessAfterFunc = orig })
+	harnessTimerHook = func(f func()) { c.armed <- f }
+	t.Cleanup(func() { harnessTimerHook = nil })
 	return c
 }
 
