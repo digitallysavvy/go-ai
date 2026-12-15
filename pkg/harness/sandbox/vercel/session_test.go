@@ -25,6 +25,7 @@ func newTestSandbox(t *testing.T, f *fakeServer, name string) *Sandbox {
 	return sbx
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > description > mentions the sandbox name
 func TestSessionDescriptionMentionsSandboxName(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -35,6 +36,7 @@ func TestSessionDescriptionMentionsSandboxName(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > run > wraps the command in bash -c and maps stdout/stderr/exitCode
 func TestSessionRunWrapsInBashC(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -58,6 +60,7 @@ func TestSessionRunWrapsInBashC(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > run > forwards workingDirectory as cwd
 func TestSessionRunForwardsWorkingDirectory(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -77,6 +80,7 @@ func TestSessionRunForwardsWorkingDirectory(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > file I/O > writeBinaryFile creates parent dirs and writes Uint8Array
 func TestSessionWriteBinaryFileCreatesParentDirsAndWrites(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -109,6 +113,7 @@ func TestSessionWriteBinaryFileCreatesParentDirsAndWrites(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > file I/O > writeTextFile encodes utf-8 and delegates
 func TestSessionWriteTextFileEncodesUTF8(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -126,6 +131,7 @@ func TestSessionWriteTextFileEncodesUTF8(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > file I/O > readBinaryFile returns the buffer bytes
 func TestSessionReadBinaryFileReturnsBytes(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -144,6 +150,7 @@ func TestSessionReadBinaryFileReturnsBytes(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > file I/O > readBinaryFile returns null when SDK returns null
 func TestSessionReadBinaryFileReturnsNilWhenMissing(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -157,6 +164,7 @@ func TestSessionReadBinaryFileReturnsNilWhenMissing(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > file I/O > readTextFile honours startLine/endLine
 func TestSessionReadTextFileHonoursStartEndLine(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -176,6 +184,7 @@ func TestSessionReadTextFileHonoursStartEndLine(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > file I/O > readFile/writeFile round-trip through Web streams
 func TestSessionReadWriteFileRoundTripThroughStreams(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -203,6 +212,7 @@ func TestSessionReadWriteFileRoundTripThroughStreams(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > spawn > streams stdout and stderr from logs() and resolves wait()
 func TestSessionSpawnStreamsStdoutStderrAndResolvesWait(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -241,6 +251,7 @@ func TestSessionSpawnStreamsStdoutStderrAndResolvesWait(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > spawn > surfaces non-zero exit codes via wait()
 func TestSessionSpawnSurfacesNonZeroExitCode(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -261,6 +272,7 @@ func TestSessionSpawnSurfacesNonZeroExitCode(t *testing.T) {
 	}
 }
 
+// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > spawn > kill() delegates to the underlying command
 func TestSessionSpawnKillDelegatesToCommand(t *testing.T) {
 	f := newFakeServer()
 	defer f.Close()
@@ -271,6 +283,12 @@ func TestSessionSpawnKillDelegatesToCommand(t *testing.T) {
 	}
 	if err := proc.Kill(); err != nil {
 		t.Fatalf("expected kill to succeed, got %v", err)
+	}
+	// TS: expect(kill).toHaveBeenCalled(); the fake server counts the kill POSTs.
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.kills != 1 {
+		t.Fatalf("kills = %d, want 1", f.kills)
 	}
 }
 
