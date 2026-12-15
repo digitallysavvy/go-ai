@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: frame type constants > should use the speech-stream namespace
 func TestFrameTypeConstants(t *testing.T) {
 	if StartFrameType != "speech-stream.start" || TextDeltaFrameType != "speech-stream.text-delta" || TextDoneFrameType != "speech-stream.text-done" {
 		t.Fatal("frame types must use the speech-stream namespace")
@@ -26,6 +27,9 @@ func mustJSON(t *testing.T, v interface{}) string {
 	return string(b)
 }
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should parse a minimal start frame
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should parse a full start frame
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should drop unknown start frame keys
 func TestParseClientFrame_Start(t *testing.T) {
 	min := ParseClientFrame(`{"type":"speech-stream.start"}`)
 	if min.Kind != ClientFrameStart || min.Start.Type != StartFrameType || min.Start.Voice != "" {
@@ -50,6 +54,7 @@ func TestParseClientFrame_Start(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should reject invalid start frame %j
 func TestParseClientFrame_InvalidStart(t *testing.T) {
 	const providerOptsMsg = "providerOptions must be an object of provider objects when present"
 	const formatMsg = "outputFormat must be an audio format object ({ type, rate? }) when present"
@@ -75,6 +80,10 @@ func TestParseClientFrame_InvalidStart(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should parse text-delta and text-done frames
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should parse a text-delta frame with a voice and provider options
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should reject invalid text-delta frame %j
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should reject a text-delta frame without a string delta
 func TestParseClientFrame_TextFrames(t *testing.T) {
 	d := ParseClientFrame(`{"type":"speech-stream.text-delta","delta":"Hi 👋"}`)
 	if d.Kind != ClientFrameTextDelta || d.Delta != "Hi 👋" || d.Voice != "" || d.ProviderOptions != nil {
@@ -104,6 +113,8 @@ func TestParseClientFrame_TextFrames(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should classify malformed, non-object, and unknown frames
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: parseSpeechStreamClientFrame > should reject prototype-pollution payloads
 func TestParseClientFrame_Classification(t *testing.T) {
 	for in, want := range map[string]ClientFrame{
 		`{`:                          {Kind: ClientFrameInvalid, Message: "malformed JSON"},
@@ -120,6 +131,8 @@ func TestParseClientFrame_Classification(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: serializeSpeechStreamPart / parseSpeechStreamPart > should round-trip binary audio as base64
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: serializeSpeechStreamPart / parseSpeechStreamPart > should round-trip finish usage
 func TestSerializeAndParsePart(t *testing.T) {
 	rate := 24000
 	text, ok := SerializePart(&provider.SpeechStreamPart{
@@ -142,6 +155,8 @@ func TestSerializeAndParsePart(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: serializeSpeechStreamPart / parseSpeechStreamPart > should serialize Error payloads with their message
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: serializeSpeechStreamPart / parseSpeechStreamPart > should drop non-serializable payloads
 func TestSerializeErrorPayloads(t *testing.T) {
 	text, ok := SerializePart(&provider.SpeechStreamPart{Type: "error", Err: errors.New("boom")})
 	if !ok || text != `{"type":"error","error":{"name":"Error","message":"boom"}}` {
@@ -153,6 +168,7 @@ func TestSerializeErrorPayloads(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: serializeSpeechStreamPart / parseSpeechStreamPart > should revive response-metadata timestamps
 func TestParsePart_ReviveTimestamp(t *testing.T) {
 	part, ok := ParsePart(`{"type":"response-metadata","timestamp":"2024-01-01T00:00:00.000Z","modelId":"m"}`)
 	if !ok || !part.Timestamp.Equal(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)) || part.ModelID != "m" {
@@ -160,6 +176,7 @@ func TestParsePart_ReviveTimestamp(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: serializeSpeechStreamPart / parseSpeechStreamPart > should drop invalid part %j
 func TestParsePart_DropsInvalid(t *testing.T) {
 	for _, in := range []string{
 		`{"type":"audio","audio":"AQ=="}`,
@@ -179,6 +196,7 @@ func TestParsePart_DropsInvalid(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/speech-stream-envelope.test.ts :: serializeSpeechStreamPart / parseSpeechStreamPart > should keep known warnings and drop unknown warning types
 func TestParsePart_Warnings(t *testing.T) {
 	part, ok := ParsePart(`{"type":"stream-start","warnings":[
 		{"type":"unsupported","feature":"speed","details":"ignored"},
