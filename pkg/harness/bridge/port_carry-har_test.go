@@ -181,6 +181,7 @@ func portcarryharChannel(t *testing.T, keepAlive time.Duration, onDebug func(Cha
 }
 
 // TS: "terminates after two unanswered pings and starts a fresh heartbeat on reconnect"
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > terminates after two unanswered pings and starts a fresh heartbeat on reconnect
 func TestPortcarryharKeepAliveTerminatesSilentPeer(t *testing.T) {
 	var mu sync.Mutex
 	var events []string
@@ -222,8 +223,11 @@ func TestPortcarryharKeepAliveTerminatesSilentPeer(t *testing.T) {
 }
 
 // TS: "keeps a responsive socket connected at the configured interval"
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > keeps a responsive socket connected at the configured interval
 func TestPortcarryharKeepAliveKeepsRespondingPeer(t *testing.T) {
-	ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
+	var dmu sync.Mutex
+	var debug []string
+	ch, c, k := portcarryharChannel(t, portcarryharTick, func(e ChannelDebugEvent) { dmu.Lock(); debug = append(debug, e.Event); dmu.Unlock() })
 	mustOpen(t, ch)
 	s := c.at(0)
 	for i := 1; i <= 6; i++ {
@@ -236,11 +240,19 @@ func TestPortcarryharKeepAliveKeepsRespondingPeer(t *testing.T) {
 	if s.isClosed() || c.count() != 1 {
 		t.Fatal("a responsive socket was terminated")
 	}
+	dmu.Lock()
+	defer dmu.Unlock()
+	if len(debug) != 0 {
+		t.Fatalf("debug events = %v, want none", debug)
+	}
 }
 
 // TS (3334b4d34b): "does not terminate a socket that is still receiving bytes"
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > does not terminate a socket that is still receiving bytes
 func TestPortcarryharKeepAliveCountsInboundBytes(t *testing.T) {
-	ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
+	var dmu sync.Mutex
+	var debug []string
+	ch, c, k := portcarryharChannel(t, portcarryharTick, func(e ChannelDebugEvent) { dmu.Lock(); debug = append(debug, e.Event); dmu.Unlock() })
 	mustOpen(t, ch)
 	s := c.at(0)
 	// A large frame still transferring: no pongs, bytes keep arriving.
@@ -251,6 +263,11 @@ func TestPortcarryharKeepAliveCountsInboundBytes(t *testing.T) {
 	if s.isClosed() || c.count() != 1 {
 		t.Fatal("a socket that still receives bytes was terminated")
 	}
+	dmu.Lock()
+	if len(debug) != 0 {
+		t.Fatalf("debug events = %v, want none", debug)
+	}
+	dmu.Unlock()
 	// The transfer stalls: the usual two-unanswered-pings deadline applies.
 	k.fire(t, 0)
 	if s.isClosed() {
@@ -264,6 +281,7 @@ func TestPortcarryharKeepAliveCountsInboundBytes(t *testing.T) {
 }
 
 // TS: "disables keepalive when keepAliveMs is zero"
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > disables keepalive when keepAliveMs is zero
 func TestPortcarryharKeepAliveDisabled(t *testing.T) {
 	ch, c, k := portcarryharChannel(t, -1, nil)
 	mustOpen(t, ch)
@@ -276,6 +294,7 @@ func TestPortcarryharKeepAliveDisabled(t *testing.T) {
 }
 
 // TS: "leaves sockets without ping support unchanged"
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > leaves sockets without ping support unchanged
 func TestPortcarryharKeepAliveSkipsConnWithoutPing(t *testing.T) {
 	cn := newConnector()
 	ch := newTestChannel(t, cn, nil)
@@ -302,6 +321,7 @@ func (c *fakeConn) isClosedForTest() bool {
 
 // TS: "cleans up keepalive on close / suspend / beginClose": the heartbeat
 // goroutine is over (its ticker stopped) and the socket was not pinged.
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > cleans up keepalive on %s
 func TestPortcarryharKeepAliveStopsOnClose(t *testing.T) {
 	for _, method := range []string{"close", "suspend", "beginClose"} {
 		t.Run(method, func(t *testing.T) {
@@ -330,23 +350,33 @@ func TestPortcarryharKeepAliveStopsOnClose(t *testing.T) {
 }
 
 // TS: "cleans up a dropped socket on close / error"
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > cleans up a dropped socket on %s
 func TestPortcarryharKeepAliveStopsOnDrop(t *testing.T) {
-	ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
-	mustOpen(t, ch)
-	first := c.at(0)
-	first.drop()
-	waitFor(t, portcarryharHang, func() bool { return c.count() == 2 && k.count() == 2 })
-	k.waitStopped(t, 0)
-	k.fire(t, 1)
-	if got := c.at(1).pings.Load(); got != 1 {
-		t.Fatalf("pings on the new socket = %d, want 1", got)
-	}
-	if first.pings.Load() != 0 {
-		t.Fatalf("the dropped socket was pinged %d times", first.pings.Load())
+	for _, event := range []string{"close", "error"} {
+		t.Run(event, func(t *testing.T) {
+			ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
+			mustOpen(t, ch)
+			first := c.at(0)
+			if event == "close" {
+				first.drop()
+			} else {
+				first.dropWithError(errors.New("socket error"))
+			}
+			waitFor(t, portcarryharHang, func() bool { return c.count() == 2 && k.count() == 2 })
+			k.waitStopped(t, 0)
+			k.fire(t, 1)
+			if got := c.at(1).pings.Load(); got != 1 {
+				t.Fatalf("pings on the new socket = %d, want 1", got)
+			}
+			if first.pings.Load() != 0 {
+				t.Fatalf("the dropped socket was pinged %d times", first.pings.Load())
+			}
+		})
 	}
 }
 
 // TS: "reconnects if sending a ping throws"
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > reconnects if sending a ping throws
 func TestPortcarryharKeepAlivePingErrorReconnects(t *testing.T) {
 	ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
 	mustOpen(t, ch)
@@ -369,6 +399,7 @@ type portcarryharClosedHB struct {
 func (c *portcarryharClosedHB) isOpen() bool { return false }
 func (c *portcarryharClosedHB) markClosed()  {}
 
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > does not ping sockets that are no longer open
 func TestPortcarryharKeepAliveSkipsClosedConn(t *testing.T) {
 	hc := &portcarryharClosedHB{&portcarryharHBConn{fakeConn: newFakeConn()}}
 	ch := NewChannel(ChannelOptions{
@@ -389,6 +420,7 @@ func TestPortcarryharKeepAliveSkipsClosedConn(t *testing.T) {
 }
 
 // The default interval is TS's 20 seconds.
+// TS: packages/harness/src/utils/sandbox-channel-keepalive.test.ts :: SandboxChannel keepalive > pings every 20 seconds by default
 func TestPortcarryharKeepAliveDefault(t *testing.T) {
 	if DefaultKeepAlive != 20*time.Second {
 		t.Fatalf("DefaultKeepAlive = %v", DefaultKeepAlive)

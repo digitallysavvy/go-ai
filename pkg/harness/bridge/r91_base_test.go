@@ -225,6 +225,7 @@ func TestR91baseConnectAuthenticatesWithPublicKey(t *testing.T) {
 }
 
 // TS "does not retry when the bridge rejects the proof".
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > does not retry when the bridge rejects the proof
 func TestR91baseConnectRejectedProofIsNotRetried(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridge.CreateBridgeAuthKeyPair().PublicKey})
 	t.Cleanup(srv.Close)
@@ -244,6 +245,7 @@ func TestR91baseConnectRejectedProofIsNotRetried(t *testing.T) {
 }
 
 // TS "does not retry when the bridge sends no valid challenge".
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > does not retry when the bridge sends no valid challenge
 func TestR91baseConnectWithoutChallengeIsNotRetried(t *testing.T) {
 	kp := bridge.CreateBridgeAuthKeyPair()
 	srv := bridgetest.NewServer(bridgetest.Options{AnyToken: true}) // sends bridge-hello first
@@ -266,6 +268,7 @@ func TestR91baseConnectWithoutChallengeIsNotRetried(t *testing.T) {
 }
 
 // TS "rejects an invalid private key before connecting".
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > rejects an invalid private key before connecting
 func TestR91baseConnectInvalidPrivateKey(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{AnyToken: true})
 	t.Cleanup(srv.Close)
@@ -283,6 +286,7 @@ func TestR91baseConnectInvalidPrivateKey(t *testing.T) {
 
 // TS "answers the challenge with a proof before accepting bridge-hello": the
 // proof is the only frame the host sends, and it verifies.
+// TS: packages/harness/src/utils/bridge-web-socket.test.ts :: createBridgeWebSocketConnect > answers the challenge with a proof before accepting bridge-hello
 func TestR91baseDialSendsOnlyTheProofBeforeHello(t *testing.T) {
 	kp := bridge.CreateBridgeAuthKeyPair()
 	pub := r91publicKey(t, kp)
