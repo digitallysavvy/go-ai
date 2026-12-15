@@ -194,6 +194,9 @@ func (d *turnDriver) telStepStart() {
 		ModelID:        d.modelID,
 		RuntimeContext: telemetryRuntimeContext(d.in.Telemetry, d.in.RuntimeContext),
 		ToolsContext:   telemetryToolsContext(d.in.Telemetry, d.in.ToolsContext),
+		// TS step start event: the previous steps (FilterEvent restricts their
+		// contexts). A copy, so a later step does not grow the event's slice.
+		Steps: append([]types.StepResult(nil), d.completedSteps...),
 	})
 	d.telModelCallStartedAt = nowMs()
 	// The returned ctx (which would nest further under the new "chat" span)
