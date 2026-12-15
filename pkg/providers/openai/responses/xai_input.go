@@ -173,13 +173,9 @@ func convertXAIFilePart(p types.FileContent) (interface{}, error) {
 	}
 	switch fileDataType {
 	case types.FileDataTypeReference:
-		reference, err := resolveProviderReferenceStrict(p.FileData.Reference, "xai")
+		reference, err := providerutils.ResolveFileReference(p.FileData.Reference, p.Reference, "xai")
 		if err != nil {
 			return nil, err
-		}
-		reference = firstNonEmpty(reference, p.Reference)
-		if reference == "" {
-			return nil, nil
 		}
 		return map[string]interface{}{"type": "input_file", "file_id": reference}, nil
 	case types.FileDataTypeText:
@@ -373,6 +369,14 @@ func xaiToolResultOutput(tr types.ToolResultContent) (interface{}, error) {
 					"image_url": fmt.Sprintf("data:%s;base64,%s", b.MediaType, base64.StdEncoding.EncodeToString(b.Data)),
 				})
 			case types.FileContentBlock:
+				// A reference with no file ID for xai is an error, not an
+				// empty output (a usable reference is skipped like any other
+				// file the xAI tool output cannot carry, as in TS).
+				if toolResultBlockDataType(b) == types.FileDataTypeReference {
+					if _, err := providerutils.ResolveFileReference(b.FileData.Reference, b.Reference, "xai"); err != nil {
+						return nil, err
+					}
+				}
 				mediaType := firstNonEmpty(b.MediaType, b.FileData.MediaType)
 				if !isImageMediaType(mediaType) {
 					continue

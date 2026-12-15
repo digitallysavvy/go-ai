@@ -512,13 +512,9 @@ func convertUserMessage(msg types.Message, opts ConvertOptions) (UserMessage, er
 					parts = append(parts, UserFilePart{Type: "input_file", FileURL: fileURL})
 				}
 			case types.FileDataTypeReference:
-				reference, refErr := resolveProviderReferenceStrict(p.FileData.Reference, providerName)
+				reference, refErr := providerutils.ResolveFileReference(p.FileData.Reference, p.Reference, providerName)
 				if refErr != nil {
 					return UserMessage{}, refErr
-				}
-				reference = firstNonEmpty(reference, p.Reference)
-				if reference == "" {
-					continue
 				}
 				if isImageMediaType(mediaType) {
 					part := map[string]interface{}{
@@ -1602,34 +1598,6 @@ func openAIProviderOptionsName(opts ConvertOptions) string {
 	return "openai"
 }
 
-// resolveProviderReferenceStrict mirrors TS resolveProviderReference: a
-// reference that names other providers but not providerName is an error
-// (NoSuchProviderReferenceError) instead of silently borrowing another
-// provider's file ID. An empty reference, or the legacy single-ID form keyed
-// by "", resolves without error.
-func resolveProviderReferenceStrict(reference types.ProviderReference, providerName string) (string, error) {
-	if len(reference) == 0 {
-		return "", nil
-	}
-	if ref := reference[providerName]; ref != "" {
-		return ref, nil
-	}
-	if ref := reference[""]; ref != "" && len(reference) == 1 {
-		return ref, nil
-	}
-	return "", &providererrors.NoSuchProviderReferenceError{Provider: providerName, Reference: reference}
-}
-
-func providerReferenceString(reference types.ProviderReference, providerName string) string {
-	if len(reference) == 0 {
-		return ""
-	}
-	if ref := reference[providerName]; ref != "" {
-		return ref
-	}
-	return types.ProviderReferenceString(reference)
-}
-
 func toolCallContentProviderMetadata(part types.ToolCallContent) map[string]interface{} {
 	metadata := map[string]interface{}{}
 	for key, value := range part.ProviderOptions {
@@ -2435,8 +2403,8 @@ func validateToolOutputFileReferences(prompt types.Prompt, opts ConvertOptions) 
 				if !ok {
 					continue
 				}
-				if !isCustom && len(b.FileData.Reference) > 0 && (b.FileData.Type == types.FileDataTypeReference || b.FileData.Type == "") {
-					if _, err := resolveProviderReferenceStrict(b.FileData.Reference, providerName); err != nil {
+				if !isCustom && toolResultBlockDataType(b) == types.FileDataTypeReference {
+					if _, err := providerutils.ResolveFileReference(b.FileData.Reference, b.Reference, providerName); err != nil {
 						return err
 					}
 				}
@@ -2545,10 +2513,9 @@ func toolResultOutputBP(tr types.ToolResultContent, opts ConvertOptions, scalarB
 							opts.warnToolOutput("unsupported tool content part type: file with data type: reference")
 							continue
 						}
-						reference := firstNonEmpty(providerReferenceString(b.FileData.Reference, providerName), b.Reference)
-						if reference == "" {
-							continue
-						}
+						// validateToolOutputFileReferences already failed the
+						// call for a reference with no ID for this provider.
+						reference, _ := providerutils.ResolveFileReference(b.FileData.Reference, b.Reference, providerName)
 						if isImageMediaType(mediaType) {
 							parts = append(parts, CustomToolCallOutputPart{
 								Type:   "input_image",

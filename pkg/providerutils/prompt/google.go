@@ -373,8 +373,11 @@ type googleFile struct {
 	originalURL string
 	reference   string
 	// referenceMap is the provider reference map (TS data.reference); the
-	// legacy single-id reference stays in reference.
+	// legacy single-id reference stays in reference. isReference is set for
+	// every part whose data is a provider reference, also when the map is nil
+	// or empty: resolving it then fails instead of sending an empty file.
 	referenceMap types.ProviderReference
+	isReference  bool
 	text         string
 	hasText      bool
 	// data is the inline bytes (empty for a base64 string payload).
@@ -412,8 +415,9 @@ func (c *googleConverter) resolveFile(file types.FileContent) googleFile {
 	f.url = firstNonEmpty(file.URL, file.FileData.URL)
 	f.originalURL = file.FileData.OriginalURL
 	f.reference = file.Reference
-	if f.reference == "" && len(file.FileData.Reference) > 0 {
+	if f.reference == "" && (len(file.FileData.Reference) > 0 || file.FileData.Type == types.FileDataTypeReference) {
 		f.referenceMap = file.FileData.Reference
+		f.isReference = true
 	}
 	if file.Text != "" || file.FileData.Type == types.FileDataTypeText {
 		f.text = firstNonEmpty(file.Text, file.FileData.Text)
@@ -583,7 +587,7 @@ func (c *googleConverter) fileContentPartData(file types.FileContent, assistant 
 		return map[string]interface{}{
 			"fileData": map[string]interface{}{"mimeType": mimeType, "fileUri": f.fileURI()},
 		}, nil
-	case f.reference != "" || len(f.referenceMap) > 0:
+	case f.reference != "" || f.isReference:
 		if c.isVertexLike {
 			return nil, googleUnsupported("file parts with provider references")
 		}
@@ -597,7 +601,7 @@ func (c *googleConverter) fileContentPartData(file types.FileContent, assistant 
 			}
 		}
 		fileURI := f.reference
-		if len(f.referenceMap) > 0 {
+		if f.isReference {
 			id, err := providerutils.ResolveProviderReference(f.referenceMap, "google")
 			if err != nil {
 				return nil, err
@@ -1235,7 +1239,7 @@ func (c *googleConverter) appendToolResultParts(parts *[]map[string]interface{},
 				} else {
 					textParts = append(textParts, googleJSONText(b))
 				}
-			case (f.reference != "" || len(f.referenceMap) > 0) && !c.isVertexLike:
+			case (f.reference != "" || f.isReference) && !c.isVertexLike:
 				// TS: a provider reference becomes fileData with the Google
 				// file URI (not on Vertex, where it stays text).
 				mediaType, err := googleResolveFullMediaType(f.mediaType, nil, false)
@@ -1243,7 +1247,7 @@ func (c *googleConverter) appendToolResultParts(parts *[]map[string]interface{},
 					return err
 				}
 				fileURI := f.reference
-				if len(f.referenceMap) > 0 {
+				if f.isReference {
 					id, err := providerutils.ResolveProviderReference(f.referenceMap, "google")
 					if err != nil {
 						return err
