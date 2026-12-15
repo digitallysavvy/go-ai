@@ -10,6 +10,7 @@ import (
 
 // TS 1d2c2ff2e4: Run with MaxOutputLength returns capped prefixes and the full
 // lengths, after the command completed.
+// TS: packages/sandbox-just-bash/src/just-bash-sandbox-session.test.ts :: JustBashSandboxSession > run > returns capped prefixes and full lengths after completing the command
 func TestPortToolsRunBoundedReturnsPrefixAndLengths(t *testing.T) {
 	ctx := context.Background()
 	s, err := newTestProvider(t).CreateSession(ctx, harness.CreateSandboxSessionOptions{SessionID: "bounded"})

@@ -348,6 +348,12 @@ func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 // closes it after it drained the output, so a stop that comes while a child the
 // shell left behind holds the pipes still ends the whole group.
 func (s *Session) spawn(ctx context.Context, opts providerutils.SandboxProcessOptions, gate <-chan struct{}, cleanGuard bool) (providerutils.SandboxProcess, error) {
+	// A context that is already done starts nothing and reports its cause
+	// (TS: a pre-aborted signal rejects with its reason before the command
+	// starts).
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
 	s.mu.Lock()
 	stopped := s.stopped
 	s.mu.Unlock()
@@ -555,6 +561,9 @@ func (s *Session) ReadTextFile(ctx context.Context, opts providerutils.SandboxRe
 // WriteFile writes a file, creating parent directories.
 func (s *Session) WriteFile(_ context.Context, path string, content io.Reader) error {
 	target := s.resolve(path)
+	if info, err := os.Stat(target); err == nil && info.IsDir() {
+		return fmt.Errorf("Cannot write %s: it is a directory.", path) //nolint:staticcheck // TS error text
+	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
 	}
@@ -654,6 +663,14 @@ func (s *Session) DeleteFile(ctx context.Context, path string) (bool, error) {
 		return false, err
 	}
 	resolved := s.resolve(path)
+	// resolve cleans the path, which drops a trailing slash. A trailing slash
+	// names a directory: a symbolic link to one is followed, so it is a
+	// directory and is not deleted (the link is not removed either).
+	if strings.HasSuffix(path, "/") {
+		if info, err := os.Stat(resolved); err == nil && info.IsDir() {
+			return false, fmt.Errorf("Cannot delete %s: it is a directory.", path) //nolint:staticcheck // TS error text
+		}
+	}
 	info, err := os.Lstat(resolved)
 	if isMissing(err) {
 		return false, nil
