@@ -3,11 +3,18 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testwait"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
 // Ports of TS packages/harness/src/agent/internal/run-prompt.test.ts, driving
@@ -273,5 +280,219 @@ func TestTSRunPromptStripsWorkDirForConsumersButExecutesWithAbsolutePath(t *test
 	}
 	if bash == nil || bash.Result != "src/foo.ts\nsrc/bar.ts\n" {
 		t.Fatalf("bash tool-result = %+v", bash)
+	}
+}
+
+// tsRPWaitFor polls cond (the analogue of vi.waitFor) until it holds or a
+// bounded deadline passes.
+func tsRPWaitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// tsRPEventLog is a goroutine-safe ordered event log.
+type tsRPEventLog struct {
+	mu sync.Mutex
+	ev []string
+}
+
+func (l *tsRPEventLog) add(e string) { l.mu.Lock(); l.ev = append(l.ev, e); l.mu.Unlock() }
+func (l *tsRPEventLog) snapshot() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.ev...)
+}
+func (l *tsRPEventLog) index(e string) int {
+	for i, v := range l.snapshot() {
+		if v == e {
+			return i
+		}
+	}
+	return -1
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt telemetry lifecycle > publishes concurrent host tool lifecycle events and results as each tool runs
+func TestTSRunPromptPublishesConcurrentHostToolLifecycleEventsAndResultsAsEachToolRuns(t *testing.T) {
+	log := &tsRPEventLog{}
+	releaseSlow := make(chan struct{})
+	var releaseOnce sync.Once
+	var completedMu sync.Mutex
+	completed := map[string]bool{}
+	label := func(id string) string {
+		if id == "fast-call" {
+			return "fast"
+		}
+		return "slow"
+	}
+	work := types.Tool{
+		Name: "work", Parameters: map[string]interface{}{"type": "object", "required": []interface{}{"label"}, "properties": map[string]interface{}{"label": map[string]interface{}{"type": "string", "enum": []interface{}{"fast", "slow"}}}},
+		Execute: func(ctx context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			l := in["label"].(string)
+			log.add("execute-start:" + l)
+			if l == "slow" {
+				select {
+				case <-releaseSlow:
+				case <-ctx.Done():
+				}
+			}
+			log.add("execute-end:" + l)
+			return map[string]interface{}{"label": l}, nil
+		},
+	}
+	mock := newScriptedHarness(
+		func(emit func(StreamPart)) {
+			emit(&StreamStartPart{ModelID: "fake-model"})
+			emit(&ToolCallPart{ToolCallID: "fast-call", ToolName: "work", Input: `{"label":"fast"}`})
+			emit(&ToolCallPart{ToolCallID: "slow-call", ToolName: "work", Input: `{"label":"slow"}`})
+		},
+		func(sub ToolResultSubmission, emit func(StreamPart)) {
+			emit(&ToolResultPart{ToolCallID: sub.ToolCallID, ToolName: "work", Result: sub.Output})
+			completedMu.Lock()
+			completed[sub.ToolCallID] = true
+			all := len(completed) == 2
+			completedMu.Unlock()
+			if all {
+				for _, e := range tsRPFinishEvents() {
+					emit(e)
+				}
+			}
+			log.add("runtime-result:" + label(sub.ToolCallID))
+		},
+	)
+	tools := map[string]types.Tool{"work": work}
+	cbLabel := func(tc types.ToolCall) string { return tc.Arguments["label"].(string) }
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools,
+		Callbacks: Callbacks{
+			OnToolExecutionStart: func(_ context.Context, e ai.OnToolCallStartEvent) { log.add("callback-start:" + cbLabel(e.ToolCall)) },
+			OnToolExecutionEnd:   func(_ context.Context, e ai.OnToolCallFinishEvent) { log.add("callback-end:" + cbLabel(e.ToolCall)) },
+		},
+	})
+	stream := out.Result.Stream()
+	for {
+		c, err := stream.Next()
+		if err != nil {
+			break
+		}
+		if c.Type != provider.ChunkTypeToolResult {
+			continue
+		}
+		l := c.ToolResult.Result.(map[string]interface{})["label"].(string)
+		log.add("stream-result:" + l)
+		if l == "fast" {
+			releaseOnce.Do(func() { close(releaseSlow) })
+		}
+	}
+	testwait.Recv(t, out.Done)
+
+	idx := func(e string) int {
+		i := log.index(e)
+		if i < 0 {
+			t.Fatalf("missing event: %s in %v", e, log.snapshot())
+		}
+		return i
+	}
+	for _, l := range []string{"fast", "slow"} {
+		if !(idx("callback-start:"+l) < idx("execute-start:"+l)) {
+			t.Errorf("%s: callback-start must precede execute-start: %v", l, log.snapshot())
+		}
+		if !(idx("execute-end:"+l) < idx("callback-end:"+l)) {
+			t.Errorf("%s: execute-end must precede callback-end: %v", l, log.snapshot())
+		}
+		if !(idx("callback-end:"+l) < idx("stream-result:"+l)) {
+			t.Errorf("%s: callback-end must precede stream-result: %v", l, log.snapshot())
+		}
+	}
+	if !(idx("stream-result:fast") < idx("execute-end:slow")) {
+		t.Errorf("stream-result:fast must precede execute-end:slow: %v", log.snapshot())
+	}
+}
+
+// tsRPGatedIntegration blocks each end callback on its gate and logs
+// start/done around it.
+type tsRPGatedIntegration struct {
+	telemetry.NoopTelemetryIntegration
+	log                          *tsRPEventLog
+	modelEnd, stepEnd, end, done chan struct{}
+}
+
+func (g *tsRPGatedIntegration) OnLanguageModelCallEnd(context.Context, telemetry.LanguageModelCallEndEvent) {
+	g.log.add("language-model-end:start")
+	<-g.modelEnd
+	g.log.add("language-model-end:done")
+}
+func (g *tsRPGatedIntegration) OnStepEnd(context.Context, telemetry.TelemetryStepEndEvent) {
+	g.log.add("step-end:start")
+	<-g.stepEnd
+	g.log.add("step-end:done")
+}
+func (g *tsRPGatedIntegration) OnEnd(context.Context, telemetry.TelemetryFinishEvent) {
+	g.log.add("end:start")
+	<-g.end
+	g.log.add("end:done")
+}
+
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt telemetry lifecycle > does not settle until async end callbacks complete in order
+func TestTSRunPromptDoesNotSettleUntilAsyncEndCallbacksCompleteInOrder(t *testing.T) {
+	log := &tsRPEventLog{}
+	g := &tsRPGatedIntegration{log: log, modelEnd: make(chan struct{}), stepEnd: make(chan struct{}), end: make(chan struct{})}
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return []StreamPart{
+			&StreamStartPart{},
+			&TextDeltaPart{ID: "text-1", Delta: "done"},
+			tsRPFinishEvents()[0],
+			&TextDeltaPart{ID: "text-2", Delta: "ignored"},
+		}
+	}})
+	out := runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		StopConditions: []ai.StopCondition{func(s ai.StopConditionState) string {
+			if len(s.Steps) == 1 {
+				return "one-step"
+			}
+			return ""
+		}},
+		Telemetry: &telemetry.Options{IsEnabled: telemetry.Bool(true), Integrations: []telemetry.TelemetryIntegration{g}},
+	})
+	var settled atomic.Bool
+	go func() { <-out.Done; settled.Store(true) }()
+	consumed := make(chan struct{})
+	go func() {
+		defer close(consumed)
+		stream := out.Result.Stream()
+		for {
+			if _, err := stream.Next(); err != nil {
+				return
+			}
+		}
+	}()
+	wantLog := func(want ...string) {
+		t.Helper()
+		tsRPWaitFor(t, fmt.Sprintf("events %v", want), func() bool { return reflect.DeepEqual(log.snapshot(), want) })
+		if settled.Load() {
+			t.Fatalf("settled early at events %v", want)
+		}
+	}
+	wantLog("language-model-end:start")
+	close(g.modelEnd)
+	wantLog("language-model-end:start", "language-model-end:done", "step-end:start")
+	close(g.stepEnd)
+	wantLog("language-model-end:start", "language-model-end:done", "step-end:start", "step-end:done", "end:start")
+	close(g.end)
+	testwait.Recv(t, out.Done)
+	testwait.Recv(t, consumed)
+	if !settled.Load() {
+		tsRPWaitFor(t, "settled", settled.Load)
+	}
+	want := []string{"language-model-end:start", "language-model-end:done", "step-end:start", "step-end:done", "end:start", "end:done"}
+	if got := log.snapshot(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
 	}
 }
