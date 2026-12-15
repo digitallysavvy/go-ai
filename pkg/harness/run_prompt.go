@@ -1895,6 +1895,12 @@ func (d *turnDriver) ensureToolExecutionStarted(telCtx context.Context, call typ
 		})
 	}
 
+	// A tool run by an approved continuation executes before any step has
+	// opened, so there is no step context yet: its span nests under the turn
+	// (d.telCtx, set by ensureStarted) instead of being dropped.
+	if telCtx == nil {
+		telCtx = d.telCtx
+	}
 	if telCtx != nil {
 		toolCtx := telemetry.FireOnToolCallStart(telCtx, telemetry.TelemetryToolCallStartEvent{
 			Settings:   d.in.Telemetry,
