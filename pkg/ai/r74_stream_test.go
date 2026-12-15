@@ -472,6 +472,7 @@ func TestR74StreamTransformOnEndReceivesTransformedData(t *testing.T) {
 
 // TS 22007: options.transform > with base transformation >
 // options.onStepFinish should receive transformed data (snapshot).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > options.onStepFinish should receive transformed data
 func TestR74StreamTransformOnStepFinishReceivesTransformedData(t *testing.T) {
 	_, events, _ := r74streamUpperRun(t)
 	if len(events) != 1 {
@@ -494,6 +495,7 @@ func TestR74StreamTransformOnStepFinishReceivesTransformedData(t *testing.T) {
 // transform's own finish-step part (its response, null usage, performance
 // without the per-second and first-output figures), with the text produced
 // before the stop.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with transformation that aborts stream > options.onStepFinish should be called
 func TestR74StreamTransformStopOnStepFinish(t *testing.T) {
 	stopWord := func(ctx context.Context, c provider.StreamChunk) []provider.StreamChunk {
 		if c.Type != provider.ChunkTypeText || !strings.Contains(c.Text, "STOP") {

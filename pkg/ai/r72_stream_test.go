@@ -1090,6 +1090,7 @@ func TestR72StreamTwoStopConditions(t *testing.T) {
 
 // TS 22669: options.onStepEnd should be preferred over deprecated
 // onStepFinish (both the event and the StepResult callback forms).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with transformation that aborts stream > options.onStepEnd should be preferred over deprecated onStepFinish
 func TestR72StreamOnStepEndPreferredOverOnStepFinish(t *testing.T) {
 	steps := []provider.StreamChunk{
 		{Type: provider.ChunkTypeTextStart, ID: "1"},

@@ -146,6 +146,9 @@ func (r *r76streamRootTelemetry) OnError(context.Context, telemetry.TelemetryErr
 // onAbort with no steps and neither onEnd nor onError. (The full-stream and
 // UI snapshots of that block depend on JS stream timing: TS skips them on
 // newer Node versions.)
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > basic abort > should not call onError for abort errors
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > basic abort > should call onAbort when the abort signal is triggered
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > basic abort > should call telemetry onAbort but not onEnd or onError when the abort signal is triggered
 func TestR76StreamBasicAbort(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -204,6 +207,7 @@ func TestR76StreamBasicAbort(t *testing.T) {
 // abort reason when provided): the signal fires with a reason right after
 // stream-start. The full stream is start then abort with the reason (no
 // start-step: stream-start opens none), and so is the UI message stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > basic abort > should include abort reason when provided
 func TestR76StreamAbortReasonAfterStreamStart(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)

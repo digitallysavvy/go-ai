@@ -579,6 +579,7 @@ func r87cstreambTextStream(t *testing.T, r *StreamTextResult) []string {
 
 // stream-text.test.ts 21034: options.transform > with base transformation >
 // should transform the stream.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > should transform the stream
 func TestR87cstreambBaseTransformTextStream(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{
 		Model:                 r71streamModel(nil, r87cstreambDefaultStream()),
@@ -596,6 +597,7 @@ func TestR87cstreambBaseTransformTextStream(t *testing.T) {
 // stream-text.test.ts 21056: options.transform > with base transformation >
 // result.responseMessages should be transformed (result.response: any id,
 // timestamp and model id, no headers, the transformed assistant text).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.responseMessages should be transformed
 func TestR87cstreambBaseTransformResponse(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{
 		Model:                 r71streamModel(nil, r87cstreambDefaultStream()),
@@ -617,6 +619,7 @@ func TestR87cstreambBaseTransformResponse(t *testing.T) {
 
 // stream-text.test.ts 21264: options.transform > with base transformation >
 // result.steps should be transformed.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with base transformation > result.steps should be transformed
 func TestR87cstreambBaseTransformSteps(t *testing.T) {
 	r, err := StreamText(context.Background(), StreamTextOptions{
 		Model: r71streamModel(nil, r87cstreambJoin(
@@ -662,6 +665,7 @@ func TestR87cstreambBaseTransformSteps(t *testing.T) {
 
 // stream-text.test.ts 22636: options.transform > with transformation that
 // aborts stream > options.onStepEnd should be called (step number 0).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.transform > with transformation that aborts stream > options.onStepEnd should be called
 func TestR87cstreambOnStepEndCalled(t *testing.T) {
 	var mu sync.Mutex
 	var got []int
@@ -1434,6 +1438,7 @@ const r87cstreambAbortStepJSON = `{"callId":"test-telemetry-call-id",
 
 // stream-text.test.ts 25915: abort signal > abort in 2nd step > should not
 // call onError for abort errors.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort in 2nd step > should not call onError for abort errors
 func TestR87cstreambAbortSecondStepNoOnError(t *testing.T) {
 	_, rec, _ := r87cstreambAbortSecondStep(t)
 	rec.mu.Lock()
@@ -1445,6 +1450,7 @@ func TestR87cstreambAbortSecondStepNoOnError(t *testing.T) {
 
 // stream-text.test.ts 25920: abort signal > abort in 2nd step > should call
 // onAbort when the abort signal is triggered.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort in 2nd step > should call onAbort when the abort signal is triggered
 func TestR87cstreambAbortSecondStepOnAbort(t *testing.T) {
 	_, rec, _ := r87cstreambAbortSecondStep(t)
 	rec.mu.Lock()
@@ -1461,6 +1467,7 @@ func TestR87cstreambAbortSecondStepOnAbort(t *testing.T) {
 
 // stream-text.test.ts 26040: abort signal > abort in 2nd step > should not
 // call onEnd when aborting after a completed step.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort in 2nd step > should not call onEnd when aborting after a completed step
 func TestR87cstreambAbortSecondStepNoOnEnd(t *testing.T) {
 	_, rec, _ := r87cstreambAbortSecondStep(t)
 	rec.mu.Lock()
@@ -1473,6 +1480,7 @@ func TestR87cstreambAbortSecondStepNoOnEnd(t *testing.T) {
 // stream-text.test.ts 26045: abort signal > abort in 2nd step > should
 // reject result promises when aborting after a completed step (Go: the
 // result's Err and ConsumeStream report the abort).
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > abort signal > abort in 2nd step > should reject result promises when aborting after a completed step
 func TestR87cstreambAbortSecondStepRejects(t *testing.T) {
 	r, _, _ := r87cstreambAbortSecondStep(t)
 	if err := r.Err(); !errors.Is(err, context.Canceled) {
