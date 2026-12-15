@@ -8751,4 +8751,159 @@ func TestTSPortCore12_ProcessUIMessageStream(t *testing.T) {
 ]`, Throws: "", Checks: []tsPC12Check{{Path: "parts", Want: `[{"type":"custom","kind":"test-provider.compaction","providerMetadata":{"openai":{"itemId":"cmp_123"}}}]`, Subset: false}}})
 	})
 
+	// TS: packages/ai/src/ui/process-ui-message-stream.test.ts :: processUIMessageStream > tool input error > should call the update function with the correct arguments
+	t.Run("processUIMessageStream > tool input error > should call the update function with the correct arguments", func(t *testing.T) {
+		tsPC12ProcessUI(t, tsPC12UICase{Kind: "writes", MessageID: "msg-123", LastMessage: "", Chunks: `[
+ {
+  "type": "start"
+ },
+ {
+  "type": "start-step"
+ },
+ {
+  "toolCallId": "call-1",
+  "toolName": "cityAttractions",
+  "type": "tool-input-start"
+ },
+ {
+  "inputTextDelta": "{ \"cities\": \"San Francisco\" }",
+  "toolCallId": "call-1",
+  "type": "tool-input-delta"
+ },
+ {
+  "errorText": "Invalid input for tool cityAttractions",
+  "input": "{ \"cities\": \"San Francisco\" }",
+  "toolCallId": "call-1",
+  "toolName": "cityAttractions",
+  "type": "tool-input-error"
+ },
+ {
+  "errorText": "Invalid input for tool cityAttractions",
+  "toolCallId": "call-1",
+  "type": "tool-output-error"
+ },
+ {
+  "type": "finish-step"
+ },
+ {
+  "type": "finish"
+ }
+]`, Want: `[
+ {
+  "id": "msg-123",
+  "parts": [
+   {
+    "type": "step-start"
+   },
+   {
+    "state": "input-streaming",
+    "toolCallId": "call-1",
+    "type": "tool-cityAttractions"
+   }
+  ],
+  "role": "assistant"
+ },
+ {
+  "id": "msg-123",
+  "parts": [
+   {
+    "type": "step-start"
+   },
+   {
+    "input": {
+     "cities": "San Francisco"
+    },
+    "rawInput": "{ \"cities\": \"San Francisco\" }",
+    "state": "input-streaming",
+    "toolCallId": "call-1",
+    "type": "tool-cityAttractions"
+   }
+  ],
+  "role": "assistant"
+ },
+ {
+  "id": "msg-123",
+  "parts": [
+   {
+    "type": "step-start"
+   },
+   {
+    "errorText": "Invalid input for tool cityAttractions",
+    "input": "{ \"cities\": \"San Francisco\" }",
+    "state": "output-error",
+    "toolCallId": "call-1",
+    "type": "tool-cityAttractions"
+   }
+  ],
+  "role": "assistant"
+ },
+ {
+  "id": "msg-123",
+  "parts": [
+   {
+    "type": "step-start"
+   },
+   {
+    "errorText": "Invalid input for tool cityAttractions",
+    "input": "{ \"cities\": \"San Francisco\" }",
+    "state": "output-error",
+    "toolCallId": "call-1",
+    "type": "tool-cityAttractions"
+   }
+  ],
+  "role": "assistant"
+ }
+]`})
+	})
+
+	// TS: packages/ai/src/ui/process-ui-message-stream.test.ts :: processUIMessageStream > tool input error > should have the correct final message state
+	t.Run("processUIMessageStream > tool input error > should have the correct final message state", func(t *testing.T) {
+		tsPC12ProcessUI(t, tsPC12UICase{Kind: "parts", MessageID: "msg-123", LastMessage: "", Chunks: `[
+ {
+  "type": "start"
+ },
+ {
+  "type": "start-step"
+ },
+ {
+  "toolCallId": "call-1",
+  "toolName": "cityAttractions",
+  "type": "tool-input-start"
+ },
+ {
+  "inputTextDelta": "{ \"cities\": \"San Francisco\" }",
+  "toolCallId": "call-1",
+  "type": "tool-input-delta"
+ },
+ {
+  "errorText": "Invalid input for tool cityAttractions",
+  "input": "{ \"cities\": \"San Francisco\" }",
+  "toolCallId": "call-1",
+  "toolName": "cityAttractions",
+  "type": "tool-input-error"
+ },
+ {
+  "errorText": "Invalid input for tool cityAttractions",
+  "toolCallId": "call-1",
+  "type": "tool-output-error"
+ },
+ {
+  "type": "finish-step"
+ },
+ {
+  "type": "finish"
+ }
+]`, Want: `[
+ {
+  "type": "step-start"
+ },
+ {
+  "errorText": "Invalid input for tool cityAttractions",
+  "input": "{ \"cities\": \"San Francisco\" }",
+  "state": "output-error",
+  "toolCallId": "call-1",
+  "type": "tool-cityAttractions"
+ }
+]`})
+	})
 }

@@ -283,6 +283,7 @@ func TestReadUIMessages_FinishStepPreservesActiveTextAndReasoning(t *testing.T) 
 // ConvertToModelMessages' warnIfUIMessagesHaveDeprecatedRawInput), unchanged
 // and covered by TestValidateUIMessages_WarnsOnDeprecatedRawInput.
 func TestReadUIMessages_ToolInputErrorStoresInputWithoutDeprecationWarning(t *testing.T) {
+	// TS: packages/ai/src/ui/process-ui-message-stream.test.ts :: processUIMessageStream > tool input error > should not warn when creating a static output-error part
 	t.Run("static tool part stores input and does not warn", func(t *testing.T) {
 		buf := setupLogWarnings(t)
 		snapshots, err := sendChunks(t, nil, []UIMessageChunk{
