@@ -45,9 +45,7 @@ func effectiveRepairText(stable, experimental RepairTextFunc) RepairTextFunc {
 // objectCallCtx carries call-scoped metadata through the internal mode functions
 // so structured callback events can be correlated across OnStepStart/OnStepFinish/OnFinish.
 type objectCallCtx struct {
-	callID   string
-	funcID   string
-	metadata map[string]interface{}
+	callID string
 }
 
 // extractObjectReasoning pulls the first ReasoningContent text from a
@@ -981,16 +979,8 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 	callID := newObjectID()
 
 	// Extract telemetry info for callback events.
-	cbFuncID, cbMeta := telemetryCallbackInfo(opts.ExperimentalTelemetry)
 
 	// Build telemetry bool helpers
-	var isEnabled, recordInputs, recordOutputs *bool
-	if opts.ExperimentalTelemetry != nil {
-		isEnabled = opts.ExperimentalTelemetry.IsEnabled
-		// TS telemetry?.recordInputs / recordOutputs: nil when unset.
-		recordInputs = opts.ExperimentalTelemetry.RecordInputs
-		recordOutputs = opts.ExperimentalTelemetry.RecordOutputs
-	}
 
 	// Fire ExperimentalOnStart before any LLM call.
 	Notify(ctx, ObjectOnStartEvent{
@@ -1015,11 +1005,6 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 		Schema:            objectOutputJSONSchema(opts.OutputMode, opts.Schema, opts.EnumValues),
 		SchemaName:        opts.SchemaName,
 		SchemaDescription: opts.SchemaDescription,
-		IsEnabled:         isEnabled,
-		RecordInputs:      recordInputs,
-		RecordOutputs:     recordOutputs,
-		FunctionID:        cbFuncID,
-		Metadata:          cbMeta,
 	}, resolveObjectOnStart(opts.OnStart, opts.ExperimentalOnStart))
 
 	// Route telemetry through the shared Fire* dispatch instead of creating
@@ -1058,9 +1043,7 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 	ctx = telemetry.FireOnStart(ctx, startEvent)
 
 	callCtx := objectCallCtx{
-		callID:   callID,
-		funcID:   cbFuncID,
-		metadata: cbMeta,
+		callID: callID,
 	}
 
 	// Handle different modes
@@ -1157,8 +1140,6 @@ func generateObjectMode(ctx context.Context, opts GenerateObjectOptions, cc obje
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cc.funcID,
-		Metadata:        cc.metadata,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	// Fire step-start/language-model-call-start telemetry (H3 item 1):
@@ -1331,8 +1312,6 @@ func generateArrayMode(ctx context.Context, opts GenerateObjectOptions, cc objec
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cc.funcID,
-		Metadata:        cc.metadata,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
@@ -1489,8 +1468,6 @@ func generateEnumMode(ctx context.Context, opts GenerateObjectOptions, cc object
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cc.funcID,
-		Metadata:        cc.metadata,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
@@ -1641,8 +1618,6 @@ func generateNoSchemaMode(ctx context.Context, opts GenerateObjectOptions, cc ob
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cc.funcID,
-		Metadata:        cc.metadata,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
@@ -1958,15 +1933,6 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 	// TS streamObject's callId comes from its generateId,
 	// createIdGenerator({prefix: 'aiobj', size: 24}) (stream-object.ts:70,570).
 	callID := newObjectID()
-	cbFuncID, cbMeta := telemetryCallbackInfo(opts.ExperimentalTelemetry)
-
-	var isEnabled, recordInputs, recordOutputs *bool
-	if opts.ExperimentalTelemetry != nil {
-		isEnabled = opts.ExperimentalTelemetry.IsEnabled
-		// TS telemetry?.recordInputs / recordOutputs: nil when unset.
-		recordInputs = opts.ExperimentalTelemetry.RecordInputs
-		recordOutputs = opts.ExperimentalTelemetry.RecordOutputs
-	}
 
 	// Fire ExperimentalOnStart before any LLM call.
 	Notify(ctx, ObjectOnStartEvent{
@@ -1991,11 +1957,6 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 		Schema:            objectOutputJSONSchema(opts.OutputMode, opts.Schema, opts.EnumValues),
 		SchemaName:        opts.SchemaName,
 		SchemaDescription: opts.SchemaDescription,
-		IsEnabled:         isEnabled,
-		RecordInputs:      recordInputs,
-		RecordOutputs:     recordOutputs,
-		FunctionID:        cbFuncID,
-		Metadata:          cbMeta,
 	}, resolveObjectOnStart(opts.OnStart, opts.ExperimentalOnStart))
 
 	// Route telemetry through the shared Fire* dispatch (H3 item 1):
@@ -2075,8 +2036,6 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 		ProviderOptions: opts.ProviderOptions,
 		Headers:         opts.Headers,
 		PromptMessages:  &genOpts.Prompt,
-		FunctionID:      cbFuncID,
-		Metadata:        cbMeta,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
 	telStep := fireObjectStepStart(ctx, "ai.streamObject", callID, opts.Model, genOpts, opts.ExperimentalTelemetry)

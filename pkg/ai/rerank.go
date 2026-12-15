@@ -39,14 +39,6 @@ type RerankOnStartEvent struct {
 	// ProviderOptions holds provider-specific options keyed by provider name.
 	// Example: map[string]interface{}{"cohere": map[string]interface{}{"returnDocuments": true}}
 	ProviderOptions map[string]interface{}
-	// IsEnabled indicates whether telemetry is active for this call.
-	IsEnabled bool
-	// RecordInputs indicates whether inputs are recorded in telemetry.
-	RecordInputs bool
-	// RecordOutputs indicates whether outputs are recorded in telemetry.
-	RecordOutputs bool
-	// FunctionID is the telemetry function identifier.
-	FunctionID string
 }
 
 // RerankOnFinishEvent is emitted after the reranking model returns.
@@ -75,14 +67,6 @@ type RerankOnFinishEvent struct {
 	ProviderMetadata json.RawMessage
 	// Result is the full reranking result (for backward compatibility).
 	Result *RerankResult
-	// IsEnabled indicates whether telemetry was active for this call.
-	IsEnabled bool
-	// RecordInputs indicates whether inputs are recorded in telemetry.
-	RecordInputs bool
-	// RecordOutputs indicates whether outputs are recorded in telemetry.
-	RecordOutputs bool
-	// FunctionID is the telemetry function identifier.
-	FunctionID string
 }
 
 // RerankStartEvent is the canonical name for RerankOnStartEvent (TS parity,
@@ -227,18 +211,6 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 	// Generate a unique call ID for correlating start/finish events.
 	callID := newCallID()
 
-	// Extract telemetry fields for callback population.
-	telEnabled := false
-	var telFuncID string
-	var telRecordInputs, telRecordOutputs bool
-	if opts.ExperimentalTelemetry != nil {
-		telEnabled = telemetry.Enabled(opts.ExperimentalTelemetry)
-		telFuncID = opts.ExperimentalTelemetry.FunctionID
-		// The event carries TS telemetry?.recordInputs: unset reads as false.
-		telRecordInputs = opts.ExperimentalTelemetry.RecordInputs != nil && *opts.ExperimentalTelemetry.RecordInputs
-		telRecordOutputs = opts.ExperimentalTelemetry.RecordOutputs != nil && *opts.ExperimentalTelemetry.RecordOutputs
-	}
-
 	if len(documentsSlice) == 0 {
 		// TS rerank(): documents.length === 0 short-circuits before
 		// prepareRetries, but still fires onStart/onEnd (rerank.test.ts
@@ -255,10 +227,6 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 			RuntimeContext:  opts.RuntimeContext,
 			Headers:         opts.Headers,
 			ProviderOptions: opts.ProviderOptions,
-			IsEnabled:       telEnabled,
-			RecordInputs:    telRecordInputs,
-			RecordOutputs:   telRecordOutputs,
-			FunctionID:      telFuncID,
 		}
 		if telemetry.Enabled(opts.ExperimentalTelemetry) {
 			telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankStart, telemetry.FilterEvent(emptyStartEvent, opts.ExperimentalTelemetry))
@@ -309,10 +277,6 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 			Warnings:       []types.Warning{},
 			Response:       emptyResponse,
 			Result:         emptyResult,
-			IsEnabled:      telEnabled,
-			RecordInputs:   telRecordInputs,
-			RecordOutputs:  telRecordOutputs,
-			FunctionID:     telFuncID,
 		}
 		if telemetry.Enabled(opts.ExperimentalTelemetry) {
 			telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankEnd, telemetry.FilterEvent(emptyFinishEvent, opts.ExperimentalTelemetry))
@@ -357,10 +321,6 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 		RuntimeContext:  opts.RuntimeContext,
 		Headers:         opts.Headers,
 		ProviderOptions: opts.ProviderOptions,
-		IsEnabled:       telEnabled,
-		RecordInputs:    telRecordInputs,
-		RecordOutputs:   telRecordOutputs,
-		FunctionID:      telFuncID,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankStart, telemetry.FilterEvent(startEvent, opts.ExperimentalTelemetry))
@@ -530,10 +490,6 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 		Response:         result.Response,
 		ProviderMetadata: providerMeta,
 		Result:           result,
-		IsEnabled:        telEnabled,
-		RecordInputs:     telRecordInputs,
-		RecordOutputs:    telRecordOutputs,
-		FunctionID:       telFuncID,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankEnd, telemetry.FilterEvent(finishEvent, opts.ExperimentalTelemetry))
