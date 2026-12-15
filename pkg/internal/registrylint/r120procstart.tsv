@@ -22,3 +22,4 @@ pkg/internal/tsmap/cmd/tsmapgen/dbg.go	replayCensus	2	na	developer tool (tsmapge
 pkg/internal/tsmap/source.go	NewGitSource	1	na	developer tool: git ls-tree of a local checkout (SDK constant arguments), short-lived, run to completion with Output(), no ctx and no stop path
 pkg/internal/tsmap/source.go	GitSource.Read	1	na	developer tool: git cat-file blob of a local checkout (SDK constant arguments), short-lived, run to completion with Output(), no ctx and no stop path
 pkg/internal/tsmap/source.go	GitSource.ReadMany	1	na	developer tool: one git cat-file --batch of a local checkout (SDK constant arguments), short-lived, run to completion with Output(), no ctx and no stop path
+pkg/internal/analyzers/load.go	goList	1	na	lint tool: go list of the module source (SDK constant program and flags, the patterns and build tags of the analyzer run), short-lived, run to completion with Output(), no ctx and no stop path; the go tool's children end with it
