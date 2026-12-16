@@ -4,11 +4,12 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
 	"io"
 	"net"
 	"strings"
 	"syscall"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 )
 
 // IsConnectionFailure reports whether err, the error of an http.Client Do, is a
@@ -29,7 +30,7 @@ func IsConnectionFailure(err error) bool {
 		return false
 	}
 	var rejection *FetchRejection
-	if errors.As(err, &rejection) || errors.Is(err, context.Canceled) || isClientTimeout(err) {
+	if errwalk.AsTarget(err, &rejection) || errwalk.Is(err, context.Canceled) || isClientTimeout(err) {
 		return false
 	}
 	// A deadline that passes during the connect phase is a connection failure
@@ -37,7 +38,7 @@ func IsConnectionFailure(err error) bool {
 	// the dialer's error matches context.DeadlineExceeded; a deadline after
 	// the connection exists is the caller's (below).
 	var dialErr *net.OpError
-	if errors.As(err, &dialErr) && dialErr.Op == "dial" {
+	if errwalk.AsTarget(err, &dialErr) && dialErr.Op == "dial" {
 		return true
 	}
 	if isCallerAbort(err, nil) {
@@ -52,22 +53,22 @@ func IsConnectionFailure(err error) bool {
 	var verifyErr *tls.CertificateVerificationError
 	var alertErr tls.AlertError
 	switch {
-	case errors.As(err, &dnsErr), errors.As(err, &opErr),
-		errors.As(err, &hostErr), errors.As(err, &invalidErr), errors.As(err, &authorityErr),
-		errors.As(err, &recordErr), errors.As(err, &verifyErr), errors.As(err, &alertErr):
+	case errwalk.AsTarget(err, &dnsErr), errwalk.AsTarget(err, &opErr),
+		errwalk.AsTarget(err, &hostErr), errwalk.AsTarget(err, &invalidErr), errwalk.AsTarget(err, &authorityErr),
+		errwalk.AsTarget(err, &recordErr), errwalk.AsTarget(err, &verifyErr), errwalk.AsTarget(err, &alertErr):
 		return true
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+	case errwalk.Is(err, io.EOF), errwalk.Is(err, io.ErrUnexpectedEOF):
 		return true
 	}
 	for _, errno := range []syscall.Errno{syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.ECONNABORTED, syscall.EPIPE,
 		syscall.EHOSTUNREACH, syscall.ENETUNREACH, syscall.ETIMEDOUT} {
-		if errors.Is(err, errno) {
+		if errwalk.Is(err, errno) {
 			return true
 		}
 	}
 	// net/http's own handshake and protocol-mismatch failures have no type.
 	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() && strings.Contains(err.Error(), "TLS handshake timeout") {
+	if errwalk.AsTarget(err, &netErr) && netErr.Timeout() && strings.Contains(err.Error(), "TLS handshake timeout") {
 		return true
 	}
 	return strings.Contains(err.Error(), "server gave HTTP response to HTTPS client")

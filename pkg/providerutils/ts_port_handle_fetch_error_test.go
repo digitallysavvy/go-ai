@@ -6,6 +6,7 @@ import (
 	"net"
 	"syscall"
 	"testing"
+	"time"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 )
@@ -54,5 +55,27 @@ func TestTSPortHandleFetchErrorECONNRESETIsRetryable(t *testing.T) {
 	tsPortHFEWantRetryable(t, got)
 	if !errors.Is(got, syscall.ECONNRESET) {
 		t.Fatalf("the cause is lost: %v", got)
+	}
+}
+
+// tsPortCyclicError is an error whose cause is itself (TS error.cause = error).
+type tsPortCyclicError struct{}
+
+func (e *tsPortCyclicError) Error() string { return "cyclic" }
+func (e *tsPortCyclicError) Unwrap() error { return e }
+
+// TS: packages/provider-utils/src/handle-fetch-error.test.ts :: handleFetchError > node.js fetch errors > should stop traversing cyclic error causes
+func TestTSPortHandleFetchErrorStopsTraversingCyclicCauses(t *testing.T) {
+	// TS asserts the cyclic error is returned as is.
+	done := make(chan error, 1)
+	cyc := &tsPortCyclicError{}
+	go func() { done <- internalhttp.TransportError(cyc) }()
+	select {
+	case got := <-done:
+		if got != error(cyc) {
+			t.Fatalf("got %#v, want the cyclic error as is", got)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("TransportError did not finish on a cyclic error chain")
 	}
 }
