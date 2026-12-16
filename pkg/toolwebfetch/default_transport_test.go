@@ -124,13 +124,15 @@ func TestWebFetchRedirectToPrivateAddressIsRefused(t *testing.T) {
 			t.Run(strconv.Itoa(status)+" "+target, func(t *testing.T) {
 				f := newWebFetchRebindFixture(t)
 				var first atomic.Int32
-				rt := webFetchRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				// A pointer type: a func-typed caller transport of the same type
+				// as the swapped http.DefaultTransport would count as the default.
+				rt := &fakeTransport{handler: func(req *http.Request) (*http.Response, error) {
 					if req.URL.Host == "start.example" {
 						first.Add(1)
 						return response(status, "", "Location", target), nil
 					}
 					return f.pinned.RoundTrip(req)
-				})
+				}}
 				out := run(t, newTool(t, Options{Transport: rt}), "https://start.example/", 0)
 				e := errOut(t, out, "url_not_allowed")
 				if e.Message != webFetchPrivateResolveMessage && e.Message != "The URL redirected to a local, private, or reserved address, which is not allowed." {
