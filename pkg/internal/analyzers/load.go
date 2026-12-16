@@ -22,17 +22,28 @@ import (
 	"sync"
 )
 
-// Variant is one GOOS / GOARCH the module is type-checked for.
-type Variant struct{ GOOS, GOARCH, Tags string }
+// Variant is one GOOS / GOARCH the module is type-checked for, with optional
+// build tags and a GOEXPERIMENT setting.
+type Variant struct{ GOOS, GOARCH, Tags, Experiment string }
 
 func (v Variant) String() string {
+	s := v.GOOS + "/" + v.GOARCH
 	if v.Tags != "" {
-		return v.GOOS + "/" + v.GOARCH + "+" + v.Tags
+		s += "+" + v.Tags
 	}
-	return v.GOOS + "/" + v.GOARCH
+	if v.Experiment != "" {
+		s += "+GOEXPERIMENT=" + v.Experiment
+	}
+	return s
 }
 
-func (v Variant) env() []string { return []string{"GOOS=" + v.GOOS, "GOARCH=" + v.GOARCH} }
+func (v Variant) env() []string {
+	env := []string{"GOOS=" + v.GOOS, "GOARCH=" + v.GOARCH}
+	if v.Experiment != "" {
+		env = append(env, "GOEXPERIMENT="+v.Experiment)
+	}
+	return env
+}
 
 func (v Variant) tagArgs() []string {
 	if v.Tags == "" {
@@ -45,10 +56,18 @@ func (v Variant) tagArgs() []string {
 // then unix (linux, darwin, freebsd), windows and the 32-bit targets of the
 // vet gate (linux/386, linux/arm).
 var DefaultVariants = []Variant{
-	{"linux", "amd64", ""}, {"darwin", "arm64", ""}, {"windows", "amd64", ""},
-	{"linux", "386", ""}, {"linux", "arm", ""}, {"freebsd", "amd64", ""},
+	{"linux", "amd64", "", ""}, {"darwin", "arm64", "", ""}, {"windows", "amd64", "", ""},
+	{"linux", "386", "", ""}, {"linux", "arm", "", ""}, {"freebsd", "amd64", "", ""},
 	// files of the test-support packages built only under the race detector
-	{"linux", "amd64", "race"},
+	{"linux", "amd64", "race", ""},
+	// both encoding/json implementations: the files selected by
+	// goexperiment.jsonv2 (the default from Go 1.27) and by its negation
+	// (the default up to Go 1.26), whichever release runs the scan
+	{"linux", "amd64", "", "jsonv2"}, {"linux", "amd64", "", "nojsonv2"},
+	// the procgroup fallbacks for the other unix systems (solaris, illumos,
+	// aix) and for the systems that are neither unix nor windows (wasip1,
+	// js, plan9)
+	{"solaris", "amd64", "", ""}, {"wasip1", "wasm", "", ""},
 }
 
 // Package is one module package type-checked for one variant (a unit).
@@ -538,16 +557,40 @@ func ignoredFile(p string, ov map[string]string) bool {
 			if err != nil {
 				return false
 			}
-			return !x.Eval(func(tag string) bool { return tag != "ignore" && knownTag(tag) })
+			return !satisfiable(x)
 		}
 	}
 	return false
 }
 
-func knownTag(tag string) bool {
-	// any real GOOS / GOARCH / feature tag might be satisfied somewhere; only
-	// "ignore" (and tags nobody sets) make a file unbuildable
-	return true
+// satisfiable reports whether some setting of the constraint's tags, with
+// "ignore" never set, satisfies it. Any real GOOS / GOARCH / feature /
+// experiment tag might be set somewhere, and so might its absence: a file
+// for `!goexperiment.jsonv2` or `unix && !linux` is buildable, only
+// "ignore" (and a contradiction) make a file unbuildable.
+func satisfiable(x constraint.Expr) bool {
+	seen := map[string]bool{}
+	var tags []string
+	x.Eval(func(tag string) bool { // Eval visits every tag (no short cut)
+		if tag != "ignore" && !seen[tag] {
+			seen[tag] = true
+			tags = append(tags, tag)
+		}
+		return false
+	})
+	if len(tags) > 16 {
+		return true
+	}
+	for mask := 0; mask < 1<<len(tags); mask++ {
+		set := map[string]bool{}
+		for i, t := range tags {
+			set[t] = mask&(1<<i) != 0
+		}
+		if x.Eval(func(tag string) bool { return set[tag] }) {
+			return true
+		}
+	}
+	return false
 }
 
 // InScope reports whether the unit's sites are checked.
