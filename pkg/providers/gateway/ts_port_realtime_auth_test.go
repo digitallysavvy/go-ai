@@ -9,8 +9,8 @@ import (
 // Ported from packages/gateway/src/gateway-realtime-auth.test.ts. TS undefined
 // and null header values are the empty string in Go (a header is a string).
 
+// TS: packages/gateway/src/gateway-realtime-auth.test.ts :: getGatewayRealtimeProtocols > offers encoded team scoping when provided
 func TestTSPortRealtimeAuthTeamScoping(t *testing.T) {
-	// TS: packages/gateway/src/gateway-realtime-auth.test.ts :: getGatewayRealtimeProtocols > offers encoded team scoping when provided
 	protocols := GetGatewayRealtimeProtocols("vck_test-token", "team/with/slashes")
 	if len(protocols) != 3 {
 		t.Fatalf("protocols = %v", protocols)
@@ -34,8 +34,8 @@ func TestTSPortRealtimeAuthMissingHeaderValues(t *testing.T) {
 	}
 }
 
+// TS: packages/gateway/src/gateway-realtime-auth.test.ts :: getGatewayRealtimeTeamIdOrSlug > tolerates arbitrary whitespace and subprotocol ordering
 func TestTSPortRealtimeAuthWhitespaceTeam(t *testing.T) {
-	// TS: packages/gateway/src/gateway-realtime-auth.test.ts :: getGatewayRealtimeTeamIdOrSlug > tolerates arbitrary whitespace and subprotocol ordering
 	team := GetGatewayRealtimeProtocols("token", "my-team")[2]
 	header := "  " + team + "  ,  " + GatewayRealtimeSubprotocol + "  "
 	if got := GetGatewayRealtimeTeamIDOrSlug(header); got != "my-team" {

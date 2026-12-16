@@ -85,8 +85,8 @@ func tsgwAbortCtx() (context.Context, context.CancelFunc) {
 	return ctx, cancel
 }
 
+// TS: packages/gateway/src/gateway-batch.test.ts :: GatewayBatch > doStartBatch > should preserve an AbortError instead of converting it to a retryable gateway error
 func TestTSPortBatchAbortStart(t *testing.T) {
-	// TS: packages/gateway/src/gateway-batch.test.ts :: GatewayBatch > doStartBatch > should preserve an AbortError instead of converting it to a retryable gateway error
 	ctx, cancel := tsgwAbortCtx()
 	defer cancel()
 	rt := &tsgwTransport{err: context.Canceled}
@@ -96,8 +96,8 @@ func TestTSPortBatchAbortStart(t *testing.T) {
 	}
 }
 
+// TS: packages/gateway/src/gateway-batch.test.ts :: GatewayBatch > doGetBatchStatus > should preserve an AbortError instead of converting it to a retryable gateway error
 func TestTSPortBatchAbortStatus(t *testing.T) {
-	// TS: packages/gateway/src/gateway-batch.test.ts :: GatewayBatch > doGetBatchStatus > should preserve an AbortError instead of converting it to a retryable gateway error
 	ctx, cancel := tsgwAbortCtx()
 	defer cancel()
 	_, err := tsgwBatch(t, &tsgwTransport{err: context.Canceled}).DoGetBatchStatus(ctx, provider.BatchV4OperationOptions{BatchID: "job_123"})
@@ -106,8 +106,8 @@ func TestTSPortBatchAbortStatus(t *testing.T) {
 	}
 }
 
+// TS: packages/gateway/src/gateway-batch.test.ts :: GatewayBatch > doGetBatchResults > should preserve an AbortError instead of converting it to a retryable gateway error
 func TestTSPortBatchAbortResults(t *testing.T) {
-	// TS: packages/gateway/src/gateway-batch.test.ts :: GatewayBatch > doGetBatchResults > should preserve an AbortError instead of converting it to a retryable gateway error
 	ctx, cancel := tsgwAbortCtx()
 	defer cancel()
 	_, err := tsgwBatch(t, &tsgwTransport{err: context.Canceled}).DoGetBatchResults(ctx, provider.BatchV4OperationOptions{BatchID: "job_123"})

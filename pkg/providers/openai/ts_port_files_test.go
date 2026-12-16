@@ -124,9 +124,9 @@ func TestTSPortFilesUpload(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - getFileMetadata > should reject a reference without an openai file id
 func TestTSPortFilesGetFileMetadataOtherKey(t *testing.T) {
 	getter := New(Config{APIKey: "test-api-key"}).Files().(provider.FileMetadataGetter)
-	// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - getFileMetadata > should reject a reference without an openai file id
 	_, err := getter.GetFileMetadata(t.Context(), provider.FileMetadataOptions{File: types.ProviderReference{"other": "file-abc123"}})
 	if err == nil || !strings.Contains(err.Error(), "file reference is missing an 'openai' file id.") {
 		t.Fatalf("err = %v", err)

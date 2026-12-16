@@ -230,3 +230,40 @@ func TestTSPortSchemaArrayBoundBeforeElements(t *testing.T) {
 		})
 	}
 }
+
+// Was red under tsportred until the core merge taught SchemaFor "const"
+// (validate:"eq=") and "propertyNames" for maps. The directives for these two
+// TS cases sit on pkg/ai TestTSPortCore24SchemaLiteralAndEnum and
+// TestTSPortCore24SchemaRecordValueSchemas; these tests read the same schema
+// through providerutils.
+type tsPortLiteralEnum struct {
+	Text   string `json:"text" validate:"eq=hello"`
+	Number string `json:"number" validate:"oneof=one two three"`
+}
+
+// TS case: zodSchema > zod/v4 > json schema conversion > .literal and .enum.
+func TestTSPortSchemaLiteralAndEnum(t *testing.T) {
+	tsPortWantJSON(t, tsPortSchemaOf[tsPortLiteralEnum](t), `{
+	  "additionalProperties": false,
+	  "properties": {
+	    "number": {"enum": ["one", "two", "three"], "type": "string"},
+	    "text": {"const": "hello", "type": "string"}},
+	  "required": ["text", "number"],
+	  "type": "object"}`)
+}
+
+type tsPortRecord struct {
+	Values map[string]string `json:"values"`
+}
+
+// TS case: zodSchema > zod/v4 > json schema conversion > should preserve record value schemas.
+func TestTSPortSchemaRecordValueSchemas(t *testing.T) {
+	tsPortWantJSON(t, tsPortSchemaOf[tsPortRecord](t), `{
+	  "type": "object",
+	  "additionalProperties": false,
+	  "properties": {"values": {
+	    "type": "object",
+	    "propertyNames": {"type": "string"},
+	    "additionalProperties": {"type": "string"}}},
+	  "required": ["values"]}`)
+}
