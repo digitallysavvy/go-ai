@@ -219,8 +219,11 @@ func replayCensus() error {
 
 	// tscases loaders, grouped by Go directory
 	byDir := map[string]map[string]bool{}
-	loaderOf := map[string]*tsmap.GoTest{} // data file -> loader
-	for pkg := range tsmap.Scope {
+	// package + data file -> loader: TS packages can share a Go directory,
+	// and each resolves the loader of a case file from its own index (one
+	// map per file made the result depend on the order of tsmap.Scope)
+	loaderOf := map[string]*tsmap.GoTest{}
+	for _, pkg := range scopePkgs() {
 		ix, err := tsmap.LoadGoIndex(".", tsmap.Scope[pkg])
 		if err != nil {
 			return err
@@ -232,7 +235,7 @@ func replayCensus() error {
 			}
 			for _, e := range ents {
 				if l := tsmap.CaseLoader(ix, e.File); l != nil {
-					loaderOf[e.File] = l
+					loaderOf[pkg+"\x00"+e.File] = l
 					if byDir[path.Dir(l.File)] == nil {
 						byDir[path.Dir(l.File)] = map[string]bool{}
 					}
@@ -258,22 +261,14 @@ func replayCensus() error {
 		out, _ := cmd.CombinedOutput()
 		skipped[d] = tsmap.SkippedSubTests(tsmap.ParseVerbose(string(out)))
 	}
-	seen := map[string]bool{}
-	for pkg := range tsmap.Scope {
+	census = append(census, tscasesRunSkips(rows, scopePkgs(), func(pkg string) []tsmap.CaseEntry {
+		var all []tsmap.CaseEntry
 		for _, d := range tsmap.Scope[pkg] {
 			ents, _ := tsmap.ReadCaseFiles(".", d)
-			for _, e := range ents {
-				l := loaderOf[e.File]
-				if l == nil || !skipped[path.Dir(l.File)][l.Name][tsmap.Norm(e.Test)] {
-					continue
-				}
-				if ks := tsmap.CaseKeys(rows, pkg, e); len(ks) == 1 && !seen[ks[0]] {
-					seen[ks[0]] = true
-					census = append(census, [3]string{ks[0], tsmap.CensusRunSkipped, "tscases sub-test skipped: " + l.Name})
-				}
-			}
+			all = append(all, ents...)
 		}
-	}
+		return all
+	}, func(pkg, file string) *tsmap.GoTest { return loaderOf[pkg+"\x00"+file] }, skipped)...)
 	// keep the hand-written not-compared rows
 	if old, err := os.ReadFile(tsmap.CensusPath); err == nil {
 		for _, ln := range strings.Split(string(old), "\n") {
@@ -302,6 +297,41 @@ func replayCensus() error {
 		}
 	}
 	return tsmap.WriteCensus(tsmap.CensusPath, final, counts)
+}
+
+// tscasesRunSkips lists the TS cases whose tscases sub-test skipped: for each
+// TS package (in the given order) and each of its case entries, the loader
+// the package's own index resolves for the entry's file (as Build credits
+// it) must have skipped the entry's sub-test (skipped: Go dir -> test ->
+// normalised sub-test names), and the entry must name exactly one case of
+// the package. A case is listed once.
+func tscasesRunSkips(rows []tsmap.Row, pkgs []string, entries func(pkg string) []tsmap.CaseEntry,
+	loader func(pkg, file string) *tsmap.GoTest, skipped map[string]map[string]map[string]bool) [][3]string {
+	var out [][3]string
+	seen := map[string]bool{}
+	for _, pkg := range pkgs {
+		for _, e := range entries(pkg) {
+			l := loader(pkg, e.File)
+			if l == nil || !skipped[path.Dir(l.File)][l.Name][tsmap.Norm(e.Test)] {
+				continue
+			}
+			if ks := tsmap.CaseKeys(rows, pkg, e); len(ks) == 1 && !seen[ks[0]] {
+				seen[ks[0]] = true
+				out = append(out, [3]string{ks[0], tsmap.CensusRunSkipped, "tscases sub-test skipped: " + l.Name})
+			}
+		}
+	}
+	return out
+}
+
+// scopePkgs returns the TS packages of tsmap.Scope in sorted order.
+func scopePkgs() []string {
+	var out []string
+	for p := range tsmap.Scope {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func mapValues(m map[string]string) []string {
