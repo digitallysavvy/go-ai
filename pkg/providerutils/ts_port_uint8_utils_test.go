@@ -94,3 +94,15 @@ func TestTSPortUint8UtilsDecodeRejectsCharactersOutsideAlphabet(t *testing.T) {
 		t.Fatalf("got %v, nil error; want an error", got)
 	}
 }
+
+// TS: packages/provider-utils/src/uint8-utils.test.ts :: convertUint8ArrayToBase64 > round-trips all byte values
+func TestTSPortUint8UtilsEncodeRoundTripsAllByteValues(t *testing.T) {
+	in := tsPortCreateBytes(256)
+	out, err := fileutil.ConvertBase64ToBytes(imageutil.EncodeToBase64(in))
+	if err != nil {
+		t.Fatalf("decode error = %v", err)
+	}
+	if !bytes.Equal(out, in) {
+		t.Fatalf("round trip differs: %v", out)
+	}
+}
