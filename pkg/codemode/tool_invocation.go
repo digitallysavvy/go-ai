@@ -305,10 +305,10 @@ func (b *toolBridge) start(toolName, inputJSON string, serializeErr error) int {
 			if f.Kind == guard.Goexit {
 				err = goexitError(toolName)
 			} else {
-				// A panic of a caller function that invoke itself runs (a tool's
-				// ValidateInput, its Parameters validator, a schema default) is a
-				// call error, like one in Execute (raceAgainstAbort reports that
-				// one): round 117 harness; the typed error is kept for the run.
+				// A panic of a caller function that invoke itself runs is a call
+				// error, like one in Execute (raceAgainstAbort reports that one)
+				// or in input validation (validateAgainstAbort gives the same
+				// error): round 117 harness; the typed error is kept for the run.
 				cmErr := newHostToolFailedError(toolName, errors.New("host tool panicked: "+f.Text))
 				err = cmErr
 				b.mu.Lock()
@@ -582,71 +582,13 @@ func (b *toolBridge) invoke(n int, toolName, inputJSON string) (outputJSON strin
 	if ferr != nil {
 		return "", ferr
 	}
-	input, isObject := inputVal.(map[string]interface{})
-	if tool.ValidateInput != nil {
-		// TS validateToolInput uses asSchema(inputSchema).validate: for
-		// jsonSchema(schema, {validate}) the tool's own validator replaces
-		// the schema check, and its value (validation.value) is the input
-		// approval and execute see (as pkg/ai's tool call pipeline).
-		raw := inputVal
-		if !isObject && inputJSON == "" {
-			raw = map[string]interface{}{}
-		}
-		validated, verr := tool.ValidateInput(raw)
-		if verr != nil {
-			return "", NewToolError(
-				"Invalid input for tool \""+toolName+"\": "+verr.Error(),
-				map[string]interface{}{"toolName": toolName, "input": inputVal, "cause": verr.Error()},
-			)
-		}
-		if m, ok := validated.(map[string]interface{}); ok {
-			input, isObject = m, true
-		}
-		if !isObject && inputJSON != "" {
-			// A Go tool's Execute takes an object, so a non-object argument
-			// the validator accepted is still an input error.
-			cause := fmt.Sprintf("expected an object, received %s", jsonKindName(inputVal))
-			return "", NewToolError(
-				"Invalid input for tool \""+toolName+"\": "+cause,
-				map[string]interface{}{"toolName": toolName, "input": inputVal, "cause": cause},
-			)
-		}
-	} else if !isObject && inputJSON != "" {
-		// TS passes the sandbox value through unchanged, so a non-object
-		// argument (tools.x("text"), tools.x([1]), tools.x(null)) fails input
-		// validation instead of being replaced by an empty object. A Go tool's
-		// Execute takes an object, so such a value is always an input error.
-		cause := fmt.Sprintf("expected an object, received %s", jsonKindName(inputVal))
-		if validator := toolInputValidator(tool); validator != nil {
-			if verr := validator.Validate(inputVal); verr != nil {
-				cause = verr.Error()
-			}
-		}
-		return "", NewToolError(
-			"Invalid input for tool \""+toolName+"\": "+cause,
-			map[string]interface{}{"toolName": toolName, "input": inputVal, "cause": cause},
-		)
-	}
-	if input == nil {
-		input = map[string]interface{}{}
-	}
-
-	if validator := toolInputValidator(tool); validator != nil && tool.ValidateInput == nil {
-		// TS's validateToolInput uses asSchema(...).validate, which for a
-		// zod schema fills .default() values as part of validation and
-		// passes validation.value (not the raw input) on to execute. Apply
-		// defaults before validating for the same effect (schema.Validate
-		// alone does not fill defaults).
-		// The error details carry the input as the sandbox passed it (TS
-		// reports `input`, not validation.value).
-		rawInput := inputVal
-		input = applyToolInputDefaults(input, validator)
-		if verr := validator.Validate(input); verr != nil {
-			return "", NewToolError(
-				"Invalid input for tool \""+toolName+"\": "+verr.Error(),
-				map[string]interface{}{"toolName": toolName, "input": rawInput, "cause": verr.Error()},
-			)
-		}
+	// TS races validateToolInput against the abort signal, like the approval
+	// and execute steps below: a cancel while the caller's validator runs ends
+	// the call with the abort at once, and the validator's late result is
+	// discarded.
+	input, verr := b.validateAgainstAbort(tool, toolName, inputJSON, inputVal)
+	if verr != nil {
+		return "", verr
 	}
 
 	toolCallID := fmt.Sprintf("%s:tool-%d", b.outerToolCall, n)
@@ -730,6 +672,102 @@ func (b *toolBridge) invoke(n int, toolName, inputJSON string) (outputJSON strin
 		return "", jerr
 	}
 	return outJSON, nil
+}
+
+// validateAgainstAbort runs the input validation of one call (the tool's
+// ValidateInput, or its Parameters validator with schema defaults) raced
+// against the call's context, as TS invokeHostTool races validateToolInput: a
+// done context answers with the abort and leaves the validator to finish on its
+// helper goroutine. A panic or runtime.Goexit of the validator is the call's
+// failure with the same error a fault on the call's goroutine gives.
+func (b *toolBridge) validateAgainstAbort(tool types.Tool, toolName, inputJSON string, inputVal interface{}) (map[string]interface{}, error) {
+	var input map[string]interface{}
+	var err error
+	f := guard.CallIsolated(b.toolCtx, "input validation", func() {
+		input, err = validateToolCallInput(tool, toolName, inputJSON, inputVal)
+	}, nil)
+	if f == nil {
+		return input, err
+	}
+	switch f.Kind {
+	case guard.Canceled:
+		return nil, NewAbortedError()
+	case guard.Goexit:
+		return nil, goexitError(toolName)
+	}
+	return nil, newHostToolFailedError(toolName, errors.New("host tool panicked: "+f.Text))
+}
+
+// validateToolCallInput is a call's input validation (see validateAgainstAbort):
+// it returns the input approval and execute see.
+func validateToolCallInput(tool types.Tool, toolName, inputJSON string, inputVal interface{}) (map[string]interface{}, error) {
+	input, isObject := inputVal.(map[string]interface{})
+	if tool.ValidateInput != nil {
+		// TS validateToolInput uses asSchema(inputSchema).validate: for
+		// jsonSchema(schema, {validate}) the tool's own validator replaces
+		// the schema check, and its value (validation.value) is the input
+		// approval and execute see (as pkg/ai's tool call pipeline).
+		raw := inputVal
+		if !isObject && inputJSON == "" {
+			raw = map[string]interface{}{}
+		}
+		validated, verr := tool.ValidateInput(raw)
+		if verr != nil {
+			return nil, NewToolError(
+				"Invalid input for tool \""+toolName+"\": "+verr.Error(),
+				map[string]interface{}{"toolName": toolName, "input": inputVal, "cause": verr.Error()},
+			)
+		}
+		if m, ok := validated.(map[string]interface{}); ok {
+			input, isObject = m, true
+		}
+		if !isObject && inputJSON != "" {
+			// A Go tool's Execute takes an object, so a non-object argument
+			// the validator accepted is still an input error.
+			cause := fmt.Sprintf("expected an object, received %s", jsonKindName(inputVal))
+			return nil, NewToolError(
+				"Invalid input for tool \""+toolName+"\": "+cause,
+				map[string]interface{}{"toolName": toolName, "input": inputVal, "cause": cause},
+			)
+		}
+	} else if !isObject && inputJSON != "" {
+		// TS passes the sandbox value through unchanged, so a non-object
+		// argument (tools.x("text"), tools.x([1]), tools.x(null)) fails input
+		// validation instead of being replaced by an empty object. A Go tool's
+		// Execute takes an object, so such a value is always an input error.
+		cause := fmt.Sprintf("expected an object, received %s", jsonKindName(inputVal))
+		if validator := toolInputValidator(tool); validator != nil {
+			if verr := validator.Validate(inputVal); verr != nil {
+				cause = verr.Error()
+			}
+		}
+		return nil, NewToolError(
+			"Invalid input for tool \""+toolName+"\": "+cause,
+			map[string]interface{}{"toolName": toolName, "input": inputVal, "cause": cause},
+		)
+	}
+	if input == nil {
+		input = map[string]interface{}{}
+	}
+
+	if validator := toolInputValidator(tool); validator != nil && tool.ValidateInput == nil {
+		// TS's validateToolInput uses asSchema(...).validate, which for a
+		// zod schema fills .default() values as part of validation and
+		// passes validation.value (not the raw input) on to execute. Apply
+		// defaults before validating for the same effect (schema.Validate
+		// alone does not fill defaults).
+		// The error details carry the input as the sandbox passed it (TS
+		// reports `input`, not validation.value).
+		rawInput := inputVal
+		input = applyToolInputDefaults(input, validator)
+		if verr := validator.Validate(input); verr != nil {
+			return nil, NewToolError(
+				"Invalid input for tool \""+toolName+"\": "+verr.Error(),
+				map[string]interface{}{"toolName": toolName, "input": rawInput, "cause": verr.Error()},
+			)
+		}
+	}
+	return input, nil
 }
 
 // raiseInterrupt builds the pending interruption for the call numbered n
