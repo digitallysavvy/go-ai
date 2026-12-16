@@ -83,7 +83,7 @@ func CheckKnown(t *testing.T, rs []Result) {
 	}
 	if out := os.Getenv("TSREC_KNOWN_OUT"); out != "" {
 		if f, err := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-			fmt.Fprint(f, KnownRows(rs, "<since>"))
+			_, _ = fmt.Fprint(f, KnownRows(rs, "<since>"))
 			f.Close() //nolint:errcheck
 		}
 	}

@@ -27,7 +27,7 @@ func TestParseAndMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	m.Write(&buf)
+	_ = m.Write(&buf)
 	want := "mode: atomic\nexample.com/m/pkg/a/a.go:3.10,5.2 2 5\nexample.com/m/pkg/a/a.go:6.2,7.3 1 0\n"
 	if buf.String() != want {
 		t.Fatalf("got %q want %q", buf.String(), want)
@@ -141,8 +141,8 @@ func K() int {
 func fixtureSetup(t *testing.T) (*Sources, *Lines, []Annotation) {
 	t.Helper()
 	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "pkg/a"), 0o755)
-	os.WriteFile(filepath.Join(dir, "pkg/a/a.go"), []byte(fixture), 0o644)
+	_ = os.MkdirAll(filepath.Join(dir, "pkg/a"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "pkg/a/a.go"), []byte(fixture), 0o644)
 	src := NewSources(dir)
 	p := prof(t, "mode: atomic\n"+
 		"example.com/m/pkg/a/a.go:3.20,4.11 1 1\n"+ // line 4 covered
@@ -182,8 +182,8 @@ func TestAnnotations(t *testing.T) {
 
 func TestAnnotationOnBlockExcludesTheBlock(t *testing.T) {
 	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "pkg/b"), 0o755)
-	os.WriteFile(filepath.Join(dir, "pkg/b/b.go"), []byte("package b\n\nfunc F(x int) {\n\t//cover:ignore the whole branch is for an impossible state\n\tif x > 0 {\n\t\tx++\n\t\tx++\n\t}\n}\n"), 0o644)
+	_ = os.MkdirAll(filepath.Join(dir, "pkg/b"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "pkg/b/b.go"), []byte("package b\n\nfunc F(x int) {\n\t//cover:ignore the whole branch is for an impossible state\n\tif x > 0 {\n\t\tx++\n\t\tx++\n\t}\n}\n"), 0o644)
 	anns := FindAnnotations(NewSources(dir), []string{"pkg/b/b.go"})
 	if len(anns) != 1 || anns[0].From != 5 || anns[0].To != 8 {
 		t.Fatalf("%+v", anns)
@@ -217,7 +217,7 @@ func TestBuilt(t *testing.T) {
 		t.Fatal("arch suffix")
 	}
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "r.go"), []byte("//go:build !race\n\npackage r\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "r.go"), []byte("//go:build !race\n\npackage r\n"), 0o644)
 	pf := NewSources(dir).Parse("r.go")
 	if Built("r.go", pf, win) || !Built("r.go", pf, buildEnv{"linux", "amd64", false}) {
 		t.Fatal("race tag")
@@ -256,17 +256,17 @@ func TestFuncStatsAndReport(t *testing.T) {
 
 func TestCheckCommandFailsOnRegression(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n"), 0o644)
-	os.MkdirAll(filepath.Join(dir, "pkg/a"), 0o755)
-	os.WriteFile(filepath.Join(dir, "pkg/a/a.go"), []byte("package a\n\nfunc F() int {\n\treturn 1\n}\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "p.cov"), []byte("mode: atomic\nexample.com/m/pkg/a/a.go:3.14,5.2 1 0\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "b.tsv"), []byte("package\tstatements\tcovered\tpercent\npkg/a\t1\t1\t100.0000\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n"), 0o644)
+	_ = os.MkdirAll(filepath.Join(dir, "pkg/a"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "pkg/a/a.go"), []byte("package a\n\nfunc F() int {\n\treturn 1\n}\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "p.cov"), []byte("mode: atomic\nexample.com/m/pkg/a/a.go:3.14,5.2 1 0\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "b.tsv"), []byte("package\tstatements\tcovered\tpercent\npkg/a\t1\t1\t100.0000\n"), 0o644)
 	var out bytes.Buffer
 	code, err := cmdCheck([]string{"-root", dir, "-profile", filepath.Join(dir, "p.cov"), "-baseline", filepath.Join(dir, "b.tsv"), "-summary", ""}, &out)
 	if err != nil || code != 1 || !strings.Contains(out.String(), "fell from 100.0000%") {
 		t.Fatalf("code %d err %v\n%s", code, err, out.String())
 	}
-	os.WriteFile(filepath.Join(dir, "p.cov"), []byte("mode: atomic\nexample.com/m/pkg/a/a.go:3.14,5.2 1 3\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "p.cov"), []byte("mode: atomic\nexample.com/m/pkg/a/a.go:3.14,5.2 1 3\n"), 0o644)
 	out.Reset()
 	code, err = cmdCheck([]string{"-root", dir, "-profile", filepath.Join(dir, "p.cov"), "-baseline", filepath.Join(dir, "b.tsv"), "-summary", ""}, &out)
 	if err != nil || code != 0 || !strings.Contains(out.String(), "Coverage gate: OK") {

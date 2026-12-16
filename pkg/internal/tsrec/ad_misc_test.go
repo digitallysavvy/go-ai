@@ -2,7 +2,6 @@ package tsrec
 
 import (
 	"errors"
-	"math"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -122,9 +121,6 @@ func init() {
 					return nil, untranslatable("reasoning is not a string")
 				}
 				n := providerutils.MapReasoningToProviderBudget(*lv, opts, &warnings)
-				if math.IsNaN(float64(n)) {
-					return nil, errors.New("NaN")
-				}
 				return float64(n), nil
 			},
 		}}},

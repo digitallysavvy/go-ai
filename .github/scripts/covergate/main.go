@@ -55,7 +55,7 @@ func readProfile(path string) (*Profile, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	p, err := ParseProfile(f)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", path, err)
@@ -70,7 +70,7 @@ func cmdMerge(args []string) (int, error) {
 		return 2, err
 	}
 	if *out == "" || fs.NArg() == 0 {
-		return 2, fmt.Errorf("usage: merge -o out.cov in.cov...")
+		return 2, fmt.Errorf("usage: merge -o out.cov in.cov... (at least one input)")
 	}
 	var ps []*Profile
 	for _, a := range fs.Args() {
@@ -88,7 +88,7 @@ func cmdMerge(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return 0, m.Write(f)
 }
 
@@ -98,7 +98,7 @@ func ModulePath(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		if m, ok := strings.CutPrefix(strings.TrimSpace(sc.Text()), "module "); ok {
@@ -134,7 +134,7 @@ func cmdBaseline(args []string) (int, error) {
 		if err != nil {
 			return 2, err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if err := WriteTSV(f, s.Pkgs); err != nil {
 			return 2, err
 		}
@@ -156,7 +156,7 @@ func cmdBaseline(args []string) (int, error) {
 		if err != nil {
 			return 2, err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		WriteBaselineReport(f, s, unm, ex, *info)
 	}
 	return 0, nil
@@ -186,7 +186,7 @@ func cmdCheck(args []string, stdout io.Writer) (int, error) {
 		return 2, err
 	}
 	baseline, err := ReadTSV(bf)
-	bf.Close()
+	_ = bf.Close()
 	if err != nil {
 		return 2, err
 	}
@@ -203,20 +203,20 @@ func cmdCheck(args []string, stdout io.Writer) (int, error) {
 		return 2, err
 	}
 	anns := FindAnnotations(src, files)
-	fmt.Fprintf(out, "## Coverage gate\n\n### //cover:ignore annotations (%d)\n\n", len(anns))
+	_, _ = fmt.Fprintf(out, "## Coverage gate\n\n### //cover:ignore annotations (%d)\n\n", len(anns))
 	for _, a := range anns {
-		fmt.Fprintf(out, "- %s:%d (excludes lines %d-%d): %s\n", a.File, a.Line, a.From, a.To, a.Reason)
+		_, _ = fmt.Fprintf(out, "- %s:%d (excludes lines %d-%d): %s\n", a.File, a.Line, a.From, a.To, a.Reason)
 	}
 	fails = append(fails, CheckAnnotations(anns, lines)...)
 
 	// Ratchet.
 	rf, newPkgs := Ratchet(baseline, pkgs)
 	fails = append(fails, rf...)
-	fmt.Fprintf(out, "\n### Ratchet\n\n%d packages in the baseline, %d regressions, %d packages not in the baseline", len(baseline), len(rf), len(newPkgs))
+	_, _ = fmt.Fprintf(out, "\n### Ratchet\n\n%d packages in the baseline, %d regressions, %d packages not in the baseline", len(baseline), len(rf), len(newPkgs))
 	if len(newPkgs) > 0 {
-		fmt.Fprintf(out, " (add them to the baseline: %s)", strings.Join(newPkgs, ", "))
+		_, _ = fmt.Fprintf(out, " (add them to the baseline: %s)", strings.Join(newPkgs, ", "))
 	}
-	fmt.Fprintln(out)
+	_, _ = fmt.Fprintln(out)
 
 	// Changed lines.
 	if *base != "" {
@@ -225,18 +225,18 @@ func cmdCheck(args []string, stdout io.Writer) (int, error) {
 			return 2, err
 		}
 		unc, total := CheckChanged(changed, lines, anns)
-		fmt.Fprintf(out, "\n### Changed lines against %s\n\n%d changed statement lines, %d not covered\n", short(*base), total, len(unc))
+		_, _ = fmt.Fprintf(out, "\n### Changed lines against %s\n\n%d changed statement lines, %d not covered\n", short(*base), total, len(unc))
 		for _, u := range unc {
-			fmt.Fprintf(out, "- not covered: %s\n", u)
+			_, _ = fmt.Fprintf(out, "- not covered: %s\n", u)
 			fails = append(fails, Finding{"changed line not covered: " + u + " (cover it, or mark it with //cover:ignore <reason>)"})
 		}
 	} else {
-		fmt.Fprintf(out, "\n### Changed lines\n\nSkipped: no base.\n")
+		_, _ = fmt.Fprintf(out, "\n### Changed lines\n\nSkipped: no base.\n")
 	}
 
 	// Total and the largest functions.
 	stmts, cov := Total(pkgs)
-	fmt.Fprintf(out, "\n### Total\n\nModule total: %.2f%% (%d of %d statements); gap to 100%%: %d statements.\n\n20 largest uncovered functions:\n\n", Percent(cov, stmts), cov, stmts, stmts-cov)
+	_, _ = fmt.Fprintf(out, "\n### Total\n\nModule total: %.2f%% (%d of %d statements); gap to 100%%: %d statements.\n\n20 largest uncovered functions:\n\n", Percent(cov, stmts), cov, stmts, stmts-cov)
 	var fns []FuncStat
 	for _, f := range FuncStats(module, p, src) {
 		if !strings.HasPrefix(f.File, "pkg/internal/third_party/") {
@@ -244,20 +244,20 @@ func cmdCheck(args []string, stdout io.Writer) (int, error) {
 		}
 	}
 	for _, f := range LargestUncovered(fns, 20) {
-		fmt.Fprintf(out, "- %s:%d %s: %d of %d statements uncovered\n", f.File, f.Line, f.Name, f.Uncovered(), f.Stmts)
+		_, _ = fmt.Fprintf(out, "- %s:%d %s: %d of %d statements uncovered\n", f.File, f.Line, f.Name, f.Uncovered(), f.Stmts)
 	}
 	if len(fails) > 0 {
-		fmt.Fprintf(out, "\n### Failures (%d)\n\n", len(fails))
+		_, _ = fmt.Fprintf(out, "\n### Failures (%d)\n\n", len(fails))
 		for _, f := range fails {
-			fmt.Fprintf(out, "- %s\n", f.Msg)
+			_, _ = fmt.Fprintf(out, "- %s\n", f.Msg)
 		}
 	} else {
-		fmt.Fprintf(out, "\nCoverage gate: OK\n")
+		_, _ = fmt.Fprintf(out, "\nCoverage gate: OK\n")
 	}
 	if *summary != "" {
 		if f, err := os.OpenFile(*summary, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644); err == nil {
-			io.WriteString(f, md.String())
-			f.Close()
+			_, _ = io.WriteString(f, md.String())
+			_ = f.Close()
 		}
 	}
 	if len(fails) > 0 {

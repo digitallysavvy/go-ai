@@ -43,7 +43,7 @@ func main() {
 	workers := fs.Int("workers", 4, "mutants run at once")
 	out := fs.String("out", "", "Markdown report file (default: only stdout and $GITHUB_STEP_SUMMARY)")
 	surv := fs.String("survivors", "", "survivors table (tsv) to write")
-	fs.Parse(os.Args[1:])
+	_ = fs.Parse(os.Args[1:])
 	if *base == "" {
 		fmt.Fprintln(os.Stderr, "mutchanged: -base is required")
 		os.Exit(2)
@@ -60,14 +60,17 @@ func main() {
 	}
 	var md bytes.Buffer
 	rep.WriteMarkdown(&md)
-	os.Stdout.Write(md.Bytes())
+	_, _ = os.Stdout.Write(md.Bytes())
 	if *out != "" {
-		os.WriteFile(*out, md.Bytes(), 0o644)
+		if err := os.WriteFile(*out, md.Bytes(), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
 	}
 	if p := os.Getenv("GITHUB_STEP_SUMMARY"); p != "" {
 		if f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644); err == nil {
-			f.Write(md.Bytes())
-			f.Close()
+			_, _ = f.Write(md.Bytes())
+			_ = f.Close()
 		}
 	}
 	if *surv != "" {
@@ -76,7 +79,10 @@ func main() {
 		for _, s := range rep.Survivors {
 			fmt.Fprintf(&b, "%s\t%d\t%s\t%s\t%s\n", s.File, s.Line, s.Kind, oneLine(s.Old), oneLine(s.New))
 		}
-		os.WriteFile(*surv, b.Bytes(), 0o644)
+		if err := os.WriteFile(*surv, b.Bytes(), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
 	}
 }
 
@@ -190,7 +196,7 @@ func Run(c Config) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	for _, m := range sel {
 		dir := path.Dir(m.File)
 		if checked[dir] {
@@ -224,12 +230,12 @@ func Run(c Config) (*Report, error) {
 			defer wg.Done()
 			defer func() { <-sem }()
 			mdir := filepath.Join(tmp, strconv.Itoa(i))
-			os.MkdirAll(mdir, 0o755)
+			_ = os.MkdirAll(mdir, 0o755)
 			mf := filepath.Join(mdir, "mut.go")
-			os.WriteFile(mf, Apply(srcs[m.File], m), 0o644)
+			_ = os.WriteFile(mf, Apply(srcs[m.File], m), 0o644)
 			ov := filepath.Join(mdir, "overlay.json")
 			j, _ := json.Marshal(map[string]map[string]string{"Replace": {filepath.Join(c.Root, filepath.FromSlash(m.File)): mf}})
-			os.WriteFile(ov, j, 0o644)
+			_ = os.WriteFile(ov, j, 0o644)
 			outp, code := goTest(c, path.Dir(m.File), ov, c.Timeout)
 			r := result{m: m}
 			switch {
@@ -286,19 +292,19 @@ func goTest(c Config, dir, ov string, limit time.Duration) (string, int) {
 
 // WriteMarkdown writes the job summary.
 func (r *Report) WriteMarkdown(w io.Writer) {
-	fmt.Fprintf(w, "## Mutation test of the changed lines\n\n")
-	fmt.Fprintf(w, "Base `%s`. %d changed files, %d mutants found on the changed statements; ran %d (a cap, chosen by hash, so a rerun picks the same ones), %d did not compile.\n\n", short(r.Base), r.Files, r.Candidates, r.Run+r.Invalid, r.Invalid)
-	fmt.Fprintf(w, "- killed (a test of the package failed): %d\n- survived (every test of the package still passed): %d\n", r.Killed, len(r.Survivors))
+	_, _ = fmt.Fprintf(w, "## Mutation test of the changed lines\n\n")
+	_, _ = fmt.Fprintf(w, "Base `%s`. %d changed files, %d mutants found on the changed statements; ran %d (a cap, chosen by hash, so a rerun picks the same ones), %d did not compile.\n\n", short(r.Base), r.Files, r.Candidates, r.Run+r.Invalid, r.Invalid)
+	_, _ = fmt.Fprintf(w, "- killed (a test of the package failed): %d\n- survived (every test of the package still passed): %d\n", r.Killed, len(r.Survivors))
 	if len(r.BaselineRed) > 0 {
-		fmt.Fprintf(w, "- packages skipped because their tests fail without a mutation: %s\n", strings.Join(r.BaselineRed, ", "))
+		_, _ = fmt.Fprintf(w, "- packages skipped because their tests fail without a mutation: %s\n", strings.Join(r.BaselineRed, ", "))
 	}
 	if len(r.Survivors) > 0 {
-		fmt.Fprintf(w, "\n### Surviving mutants\n\nOnly the package's own tests were run. A survivor means the changed line can change without a test of its package noticing.\n\n")
+		_, _ = fmt.Fprintf(w, "\n### Surviving mutants\n\nOnly the package's own tests were run. A survivor means the changed line can change without a test of its package noticing.\n\n")
 		for _, s := range r.Survivors {
-			fmt.Fprintf(w, "- %s\n", s.Describe())
+			_, _ = fmt.Fprintf(w, "- %s\n", s.Describe())
 		}
 	}
-	fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w)
 }
 
 func short(s string) string {

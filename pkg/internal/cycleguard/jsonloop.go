@@ -62,7 +62,7 @@ func (w *cycleWalk) jsonError(rv reflect.Value) error {
 // such a value (a build with goexperiment.jsonv2: Go 1.27), and nil elsewhere,
 // where the encoder reports the cycle itself: the check then costs nothing.
 func CheckEncode(v any) error {
-	if !jsontag.StdV2 && !(reentrantReach(reflect.TypeOf(v)) && holdsListed(v)) {
+	if !jsontag.StdV2 && (!reentrantReach(reflect.TypeOf(v)) || !holdsListed(v)) {
 		return nil
 	}
 	return FindJSONLoop(v)

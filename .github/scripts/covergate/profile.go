@@ -152,9 +152,9 @@ func (p *Profile) Write(w io.Writer) error {
 	if mode == "" {
 		mode = "atomic"
 	}
-	fmt.Fprintf(bw, "mode: %s\n", mode)
+	_, _ = fmt.Fprintf(bw, "mode: %s\n", mode)
 	for _, b := range p.Blocks {
-		fmt.Fprintf(bw, "%s:%d.%d,%d.%d %d %d\n", b.File, b.SL, b.SC, b.EL, b.EC, b.NumStmt, b.Count)
+		_, _ = fmt.Fprintf(bw, "%s:%d.%d,%d.%d %d %d\n", b.File, b.SL, b.SC, b.EL, b.EC, b.NumStmt, b.Count)
 	}
 	return bw.Flush()
 }

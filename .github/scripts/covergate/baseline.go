@@ -56,9 +56,9 @@ func isGenerated(pf *parsedFile) bool {
 // WriteTSV writes the baseline table: package, statements, covered, percent.
 func WriteTSV(w io.Writer, ps []PkgStat) error {
 	bw := bufio.NewWriter(w)
-	fmt.Fprintln(bw, "package\tstatements\tcovered\tpercent")
+	_, _ = fmt.Fprintln(bw, "package\tstatements\tcovered\tpercent")
 	for _, s := range ps {
-		fmt.Fprintf(bw, "%s\t%d\t%d\t%s\n", s.Pkg, s.Stmts, s.Covered, strconv.FormatFloat(s.Percent(), 'f', 4, 64))
+		_, _ = fmt.Fprintf(bw, "%s\t%d\t%d\t%s\n", s.Pkg, s.Stmts, s.Covered, strconv.FormatFloat(s.Percent(), 'f', 4, 64))
 	}
 	return bw.Flush()
 }
@@ -103,10 +103,7 @@ func (e buildEnv) tag(t string) bool {
 	case "race":
 		return e.race
 	}
-	if strings.HasPrefix(t, "go1.") {
-		return true
-	}
-	return false
+	return strings.HasPrefix(t, "go1.")
 }
 
 // Built reports whether a file is part of a build in env, from its name

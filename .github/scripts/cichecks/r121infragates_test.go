@@ -76,14 +76,14 @@ func TestHeartbeatRunsTimesOutAndLists(t *testing.T) {
 	if !strings.Contains(out, "t-list\t") || !strings.Contains(out, "\trunning") {
 		t.Fatalf("list while running: %q", out)
 	}
-	cmd.Wait()
+	_ = cmd.Wait()
 	out, _ = runIn(t, root, env, "/bin/bash", hb, "--list")
 	if strings.Contains(out, "t-list") {
 		t.Fatalf("list after the end: %q", out)
 	}
 
 	// A beat file whose process is gone is dead.
-	os.WriteFile(filepath.Join(dir, "t-dead"), []byte("999999\n0\nx\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "t-dead"), []byte("999999\n0\nx\n"), 0o644)
 	out, _ = runIn(t, root, env, "/bin/bash", hb, "--list")
 	if !strings.Contains(out, "t-dead\t") || !strings.Contains(out, "\tdead") {
 		t.Fatalf("dead beat: %q", out)
@@ -100,17 +100,17 @@ func ownershipRepo(t *testing.T) (dir string, env []string) {
 	t.Helper()
 	root := repoRoot(t)
 	dir = t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "scripts"), 0o755)
+	_ = os.MkdirAll(filepath.Join(dir, "scripts"), 0o755)
 	for _, f := range []string{"gate.sh", "heartbeat.sh", "areas.tsv"} {
 		b, err := os.ReadFile(filepath.Join(root, "scripts", f))
 		if err != nil {
 			t.Fatal(err)
 		}
-		os.WriteFile(filepath.Join(dir, "scripts", f), b, 0o755)
+		_ = os.WriteFile(filepath.Join(dir, "scripts", f), b, 0o755)
 	}
 	write := func(p, s string) {
-		os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
-		os.WriteFile(filepath.Join(dir, p), []byte(s), 0o644)
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
+		_ = os.WriteFile(filepath.Join(dir, p), []byte(s), 0o644)
 	}
 	write("pkg/ai/a.go", "package ai\n")
 	write("pkg/internal/registrylint/t.tsv", "a\t1\nb\t2\n")
@@ -134,7 +134,7 @@ func gateOwnership(t *testing.T, dir string, env []string, area string) (string,
 func TestGateOwnership(t *testing.T) {
 	dir, env := ownershipRepo(t)
 	write := func(p, s string) {
-		os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
 		if err := os.WriteFile(filepath.Join(dir, p), []byte(s), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -155,7 +155,7 @@ func TestGateOwnership(t *testing.T) {
 		t.Fatalf("in-area: code %d\n%s", code, out)
 	}
 
-	os.Remove(filepath.Join(dir, "pkg/ai/b.go"))
+	_ = os.Remove(filepath.Join(dir, "pkg/ai/b.go"))
 
 	// A change outside the area fails and is listed, in the text and the JSON.
 	write("pkg/providers/p.go", "package p\n")
@@ -163,7 +163,7 @@ func TestGateOwnership(t *testing.T) {
 	if code == 0 || !strings.Contains(out, "  pkg/providers/p.go") || !strings.Contains(out, `"out_of_area":["pkg/providers/p.go"]`) || !strings.Contains(out, `"result":"FAIL"`) {
 		t.Fatalf("out-of-area: code %d\n%s", code, out)
 	}
-	os.Remove(filepath.Join(dir, "pkg/providers/p.go"))
+	_ = os.Remove(filepath.Join(dir, "pkg/providers/p.go"))
 
 	// Appended rows of the two tables are allowed.
 	write("pkg/internal/registrylint/t.tsv", "a\t1\nb\t2\nc\t3\n")
@@ -187,8 +187,8 @@ func TestGateOwnership(t *testing.T) {
 	if out, code = gateOwnership(t, dir, env, "platform"); code != 0 {
 		t.Fatalf("platform: %d\n%s", code, out)
 	}
-	os.Remove(filepath.Join(dir, "pkg/internal/registrylint/t.tsv"))
-	os.Remove(filepath.Join(dir, "pkg/internal/guard/isolated_sites.tsv"))
+	_ = os.Remove(filepath.Join(dir, "pkg/internal/registrylint/t.tsv"))
+	_ = os.Remove(filepath.Join(dir, "pkg/internal/guard/isolated_sites.tsv"))
 	if out, code = runIn(t, dir, env, "git", "checkout", "--", "."); code != 0 {
 		t.Fatal(out)
 	}
@@ -199,7 +199,7 @@ func TestGateOwnership(t *testing.T) {
 	if code == 0 || !strings.Contains(out, "brandnewdir/x.go") {
 		t.Fatalf("areas-check: code %d\n%s", code, out)
 	}
-	if out, code = gateOwnership(t, dir, env, "integrator"); !strings.Contains(out, `"name":"areas","exit":1`) {
+	if out, _ = gateOwnership(t, dir, env, "integrator"); !strings.Contains(out, `"name":"areas","exit":1`) {
 		t.Fatalf("areas step in the gate: %s", out)
 	}
 	if _, code = gateOwnership(t, dir, env, "nonsense"); code != 2 {
@@ -517,10 +517,10 @@ close($ready) or die $!;
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		stdin.Close()
+		_ = stdin.Close()
 		if holder.ProcessState == nil {
-			holder.Process.Kill()
-			holder.Wait()
+			_ = holder.Process.Kill()
+			_ = holder.Wait()
 		}
 	})
 	for end := time.Now().Add(5 * time.Second); ; {
@@ -538,7 +538,7 @@ close($ready) or die $!;
 	if err := holder.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	holder.Wait()
+	_ = holder.Wait()
 	out, code = runIn(t, dir, env, "/bin/bash", "scripts/gate.sh", "quick")
 	if code != 2 || !strings.Contains(out, "GATE_BASE=does-not-exist is not a commit") {
 		t.Fatalf("released lock: exit %d: %s", code, out)

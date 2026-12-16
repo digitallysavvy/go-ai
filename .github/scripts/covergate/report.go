@@ -70,9 +70,9 @@ func pct(c, s int) string { return fmt.Sprintf("%.2f%%", Percent(c, s)) }
 // WriteBaselineReport writes coverage-baseline.md.
 func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []Unmeasured, runInfo string) {
 	stmts, cov := Total(s.Pkgs)
-	fmt.Fprintf(w, "# Coverage baseline\n\n%s\n\n", runInfo)
-	fmt.Fprintf(w, "Profile: merged from the CI coverage runs (Linux and macOS, Go from go.mod, without -race, -covermode=set, per-block run counts summed), built with -coverpkg=./pkg/... so a test in one package counts for the code it runs in another.\n\n")
-	fmt.Fprintf(w, "## Module total\n\n- all instrumented code: %d of %d statements covered, %s\n", cov, stmts, pct(cov, stmts))
+	_, _ = fmt.Fprintf(w, "# Coverage baseline\n\n%s\n\n", runInfo)
+	_, _ = fmt.Fprintf(w, "Profile: merged from the CI coverage runs (Linux and macOS, Go from go.mod, without -race, -covermode=set, per-block run counts summed), built with -coverpkg=./pkg/... so a test in one package counts for the code it runs in another.\n\n")
+	_, _ = fmt.Fprintf(w, "## Module total\n\n- all instrumented code: %d of %d statements covered, %s\n", cov, stmts, pct(cov, stmts))
 	tot, zero := s.ClassTotals()
 	var oStmts, oUnc int
 	for c, t := range tot {
@@ -81,8 +81,8 @@ func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []U
 			oUnc += t[1]
 		}
 	}
-	fmt.Fprintf(w, "- without vendored, generated and test-support code: %d of %d covered, %s\n", oStmts-oUnc, oStmts, pct(oStmts-oUnc, oStmts))
-	fmt.Fprintf(w, "- gap to 100%%: %d statements (%d unclassified)\n", stmts-cov, oUnc)
+	_, _ = fmt.Fprintf(w, "- without vendored, generated and test-support code: %d of %d covered, %s\n", oStmts-oUnc, oStmts, pct(oStmts-oUnc, oStmts))
+	_, _ = fmt.Fprintf(w, "- gap to 100%%: %d statements (%d unclassified)\n", stmts-cov, oUnc)
 	zf, allf := 0, 0
 	for _, f := range s.Funcs {
 		if f.Stmts > 0 {
@@ -92,14 +92,14 @@ func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []U
 			}
 		}
 	}
-	fmt.Fprintf(w, "- functions at 0%%: %d of %d functions with statements\n\n", zf, allf)
+	_, _ = fmt.Fprintf(w, "- functions at 0%%: %d of %d functions with statements\n\n", zf, allf)
 
-	fmt.Fprintf(w, "## The 30 lowest packages\n\n| Package | Statements | Covered | Percent |\n|---|---|---|---|\n")
+	_, _ = fmt.Fprintf(w, "## The 30 lowest packages\n\n| Package | Statements | Covered | Percent |\n|---|---|---|---|\n")
 	for _, p := range LowestPackages(s.Pkgs, 30) {
-		fmt.Fprintf(w, "| %s | %d | %d | %s |\n", p.Pkg, p.Stmts, p.Covered, pct(p.Covered, p.Stmts))
+		_, _ = fmt.Fprintf(w, "| %s | %d | %d | %s |\n", p.Pkg, p.Stmts, p.Covered, pct(p.Covered, p.Stmts))
 	}
 
-	fmt.Fprintf(w, "\n## Where the uncovered statements are\n\nClassified by path or file header only. Nothing is guessed: what none of the rules names stays unclassified.\n\n| Class | Statements | Uncovered | Functions at 0%% |\n|---|---|---|---|\n")
+	_, _ = fmt.Fprintf(w, "\n## Where the uncovered statements are\n\nClassified by path or file header only. Nothing is guessed: what none of the rules names stays unclassified.\n\n| Class | Statements | Uncovered | Functions at 0%% |\n|---|---|---|---|\n")
 	classes := []string{ClassVendored, ClassGenerated, ClassTestSupport, ClassOther}
 	for _, c := range classes {
 		t := tot[c]
@@ -107,9 +107,9 @@ func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []U
 		if c != ClassOther {
 			label = "(a) " + c
 		}
-		fmt.Fprintf(w, "| %s | %d | %d | %d |\n", label, t[0], t[1], zero[c])
+		_, _ = fmt.Fprintf(w, "| %s | %d | %d | %d |\n", label, t[0], t[1], zero[c])
 	}
-	fmt.Fprintf(w, "\n### (b) Platform-specific and tag-excluded files\n\n")
+	_, _ = fmt.Fprintf(w, "\n### (b) Platform-specific and tag-excluded files\n\n")
 	var plat, tag, nop []Unmeasured
 	for _, u := range unm {
 		switch {
@@ -127,7 +127,7 @@ func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []U
 		}
 		return
 	}
-	fmt.Fprintf(w, "Files in no profile, from the syntax tree (the statement counts are approximate, not go cover's):\n\n- not built on Linux or macOS (for example Windows): %d files, about %d statements. Unmeasurable on these runners.\n- built only with -race (the coverage runs do not use it): %d files, about %d statements.\n- built on the runners but in no profile: %d files, about %d statements.\n\n", len(plat), sum(plat), len(tag), sum(tag), len(nop), sum(nop))
+	_, _ = fmt.Fprintf(w, "Files in no profile, from the syntax tree (the statement counts are approximate, not go cover's):\n\n- not built on Linux or macOS (for example Windows): %d files, about %d statements. Unmeasurable on these runners.\n- built only with -race (the coverage runs do not use it): %d files, about %d statements.\n- built on the runners but in no profile: %d files, about %d statements.\n\n", len(plat), sum(plat), len(tag), sum(tag), len(nop), sum(nop))
 	for _, g := range []struct {
 		t  string
 		us []Unmeasured
@@ -135,16 +135,16 @@ func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []U
 		if len(g.us) == 0 {
 			continue
 		}
-		fmt.Fprintf(w, "<details><summary>%s (%d files)</summary>\n\n", g.t, len(g.us))
+		_, _ = fmt.Fprintf(w, "<details><summary>%s (%d files)</summary>\n\n", g.t, len(g.us))
 		for _, u := range g.us {
-			fmt.Fprintf(w, "- %s (about %d)\n", u.Rel, u.Stmts)
+			_, _ = fmt.Fprintf(w, "- %s (about %d)\n", u.Rel, u.Stmts)
 		}
-		fmt.Fprintf(w, "\n</details>\n\n")
+		_, _ = fmt.Fprintf(w, "\n</details>\n\n")
 	}
-	fmt.Fprintf(w, "### (c) examples/**\n\nNot instrumented (the examples are separate modules outside ./pkg/...): %d non-test files, about %d statements, all uncovered.\n\n", len(examples), sum(examples))
-	fmt.Fprintf(w, "### (d) Unreachable-by-design branches\n\nNot classified: no rule here can tell an impossible branch from an untested one. They are inside the unclassified row above: %d uncovered statements.\n\n", tot[ClassOther][1])
+	_, _ = fmt.Fprintf(w, "### (c) examples/**\n\nNot instrumented (the examples are separate modules outside ./pkg/...): %d non-test files, about %d statements, all uncovered.\n\n", len(examples), sum(examples))
+	_, _ = fmt.Fprintf(w, "### (d) Unreachable-by-design branches\n\nNot classified: no rule here can tell an impossible branch from an untested one. They are inside the unclassified row above: %d uncovered statements.\n\n", tot[ClassOther][1])
 
-	fmt.Fprintf(w, "## The 20 largest uncovered functions (unclassified code)\n\n| Function | Uncovered | Statements |\n|---|---|---|\n")
+	_, _ = fmt.Fprintf(w, "## The 20 largest uncovered functions (unclassified code)\n\n| Function | Uncovered | Statements |\n|---|---|---|\n")
 	var un []FuncStat
 	for _, f := range s.Funcs {
 		if Classify(f.File, s.Src.Parse(f.File)) == ClassOther {
@@ -152,7 +152,7 @@ func WriteBaselineReport(w io.Writer, s *Summary, unm []Unmeasured, examples []U
 		}
 	}
 	for _, f := range LargestUncovered(un, 20) {
-		fmt.Fprintf(w, "| %s:%d %s | %d | %d |\n", f.File, f.Line, f.Name, f.Uncovered(), f.Stmts)
+		_, _ = fmt.Fprintf(w, "| %s:%d %s | %d | %d |\n", f.File, f.Line, f.Name, f.Uncovered(), f.Stmts)
 	}
-	fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w)
 }

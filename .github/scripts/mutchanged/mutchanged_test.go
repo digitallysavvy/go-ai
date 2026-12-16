@@ -101,8 +101,8 @@ func git(t *testing.T, dir string, args ...string) {
 func TestKnownSurvivorAndKilled(t *testing.T) {
 	dir := t.TempDir()
 	write := func(p, s string) {
-		os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
-		os.WriteFile(filepath.Join(dir, p), []byte(s), 0o644)
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
+		_ = os.WriteFile(filepath.Join(dir, p), []byte(s), 0o644)
 	}
 	write("go.mod", "module fix\n\ngo 1.21\n")
 	write("pkg/f/f.go", fixtureV1)

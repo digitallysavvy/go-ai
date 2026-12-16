@@ -18,7 +18,7 @@ func manual(pkg, file string, m map[string]PureFn) { manualAdapters[pkg+"|"+file
 func normalizeOPA() map[string]PureFn {
 	return map[string]PureFn{
 		"normalizeOpaDecision": func(args []interface{}) (interface{}, error) {
-			var in interface{} = arg(args, 0)
+			in := arg(args, 0)
 			if _, u := in.(Undefined); u {
 				in = nil
 			}

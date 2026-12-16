@@ -401,7 +401,7 @@ func WriteEvidence(rs []Result) {
 	defer f.Close() //nolint:errcheck
 	sort.SliceStable(rs, func(i, j int) bool { return rs[i].Key < rs[j].Key })
 	for _, r := range rs {
-		fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%s\n", r.Key, r.State, r.Fixture, r.Test, strings.NewReplacer("\t", " ", "\n", " ").Replace(r.Note))
+		_, _ = fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%s\n", r.Key, r.State, r.Fixture, r.Test, strings.NewReplacer("\t", " ", "\n", " ").Replace(r.Note))
 	}
 }
 
