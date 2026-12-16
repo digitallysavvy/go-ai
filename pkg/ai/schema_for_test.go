@@ -144,9 +144,15 @@ func TestSchemaForRequiredRule(t *testing.T) {
 	}
 	_ = rec{}.hidden
 	m := sfSchemaMap[rec](t)
-	want := []string{"NoTag", "forced", "forced2", "plain"}
+	// A pointer without omitempty is required on the wire (json.Marshal
+	// always writes its key; TS zod .nullable() is required).
+	want := []string{"NoTag", "forced", "forced2", "plain", "ptr"}
 	if got := sfRequired(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("required = %v, want %v", got, want)
+	}
+	// The reply is validated as before: a missing nullable key is accepted.
+	if err := sfValid[rec](t, `{"plain":"p","forced":"f","forced2":"g","NoTag":1}`); err != nil {
+		t.Errorf("reply without the nullable ptr key rejected: %v", err)
 	}
 	props := sfProps(t, m)
 	for _, k := range []string{"Skipped", "hidden"} {
@@ -812,6 +818,15 @@ func sfGenDoc(r *rand.Rand, root, s map[string]interface{}, depth int) interface
 	}
 	if enum, ok := s["enum"].([]interface{}); ok {
 		return enum[r.Intn(len(enum))]
+	}
+	if types, ok := s["type"].([]interface{}); ok {
+		// A nullable scalar: {"type": [T, "null"]}.
+		one := make(map[string]interface{}, len(s))
+		for k, v := range s {
+			one[k] = v
+		}
+		one["type"] = types[r.Intn(len(types))]
+		return sfGenDoc(r, root, one, depth)
 	}
 	switch s["type"] {
 	case "object":

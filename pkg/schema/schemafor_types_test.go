@@ -631,14 +631,14 @@ func TestSchemaForFieldRules(t *testing.T) {
 			"m":     `{"type":"object","additionalProperties":{"type":"string"},"propertyNames":{"type":"string"}}`,
 			"mi":    `{"type":"object","additionalProperties":{"type":"boolean"},"propertyNames":{"type":"string","pattern":"^-?[0-9]+$"}}`,
 			"ma":    `{"type":"object","additionalProperties":true,"propertyNames":{"type":"string"}}`,
-			"ps":    `{"anyOf":[{"type":"string"},{"type":"null"}]}`,
+			"ps":    `{"type":["string","null"]}`,
 			"pp":    `{"anyOf":[{"type":"integer"},{"type":"null"}]}`,
-			"psl":   `{"type":"array","items":{"anyOf":[{"type":"string"},{"type":"null"}]}}`,
+			"psl":   `{"type":"array","items":{"type":["string","null"]}}`,
 			"pm":    `{"type":"object","additionalProperties":{"anyOf":[{"type":"integer"},{"type":"null"}]},"propertyNames":{"type":"string"}}`,
 			"named": `{"type":"string"}`,
 			"sub":   `{"type":"object","additionalProperties":false,"properties":{"a":{"type":"integer"}},"required":["a"]}`,
 		}, []string{"b", "s", "i", "i8", "i16", "i32", "i64", "u", "u8", "u16", "u32", "u64", "f32", "f64", "num", "t", "d",
-			"bytes", "raw", "any", "flex", "txt", "addr", "strs", "arr", "m", "mi", "ma", "psl", "pm", "named", "sub"})
+			"bytes", "raw", "any", "flex", "txt", "addr", "strs", "arr", "m", "mi", "ma", "ps", "pp", "psl", "pm", "named", "sub"})
 	})
 
 	t.Run("validate and json tags", func(t *testing.T) {
@@ -647,7 +647,7 @@ func TestSchemaForFieldRules(t *testing.T) {
 			"count":     `{"type":"integer","minimum":1,"maximum":9}`,
 			"name":      `{"type":"string","minLength":2,"maxLength":5}`,
 			"items":     `{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":3}`,
-			"must":      `{"anyOf":[{"type":"string"},{"type":"null"}]}`,
+			"must":      `{"type":["string","null"]}`,
 			"quote":     `{"type":"string"}`,
 			"flag":      `{"type":"string"}`,
 			"when":      `{"type":"string","format":"date-time"}`,

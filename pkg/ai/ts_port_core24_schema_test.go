@@ -68,3 +68,18 @@ func TestTSPortCore24SchemaLiteralValidates(t *testing.T) {
 		t.Fatal("document with a value other than the literal accepted")
 	}
 }
+
+// core24Nullable is TS z.object({ location: z.string().nullable() }).
+type core24Nullable struct {
+	Location *string `json:"location"`
+}
+
+// TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should support nullable
+// Go difference: the schema carries no $schema member (see TestTSPortCore24SchemaDraft07Marker).
+func TestTSPortCore24SchemaNullable(t *testing.T) {
+	core24WantSchema[core24Nullable](t, `{
+	  "additionalProperties": false,
+	  "properties": {"location": {"type": ["string", "null"]}},
+	  "required": ["location"],
+	  "type": "object"}`)
+}

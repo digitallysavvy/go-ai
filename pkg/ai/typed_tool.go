@@ -38,8 +38,9 @@ func WithToolSchema(s schema.Schema) ToolOption {
 // In must be a struct, a pointer to a struct, or a map with string keys; any
 // other type is an error, because a tool input is a JSON object. The model is
 // sent SchemaFor[In](), the schema rule of the whole package: json tags name
-// the fields, a field is required unless it has omitempty or omitzero or is a
-// pointer, validate:"oneof=..." becomes an enum, and embedded structs,
+// the fields, a field is required unless it has omitempty or omitzero (a
+// pointer is nullable and still required), validate:"oneof=..." becomes an
+// enum, and embedded structs,
 // time.Time, json.RawMessage and every array (with items) are described as
 // encoding/json handles them. Use WithToolSchema to send a different schema.
 //
