@@ -433,3 +433,34 @@ func TestReadResponseWithSizeLimitClosesBodyWhenStreamExceedsLimit(t *testing.T)
 		t.Fatal("the body was not closed")
 	}
 }
+
+type tsCtxKey struct{}
+
+// TS: packages/provider-utils/src/fetch-untrusted-url.test.ts :: fetchUntrustedUrl > passes abort signals and redirect limits through without adding headers to a bare request
+func TestTSPortFetchUntrustedURLPassesContextAndRedirectLimit(t *testing.T) {
+	// Go idiom: the abort signal is the context (the request carries it);
+	// redirect: 'manual' is the SDK's CheckRedirect.
+	f := &untrustedFetchFake{responses: []func() *http.Response{tsRedirectTo("https://example.com/next")}}
+	var reqCtx atomic.Value
+	rt := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		reqCtx.Store(req.Context())
+		return f.RoundTrip(req)
+	})
+	opts := tsFetchUntrustedOptions(rt, "")
+	zero := 0
+	opts.MaxRedirects = &zero
+	ctx := context.WithValue(context.Background(), tsCtxKey{}, "signal")
+	_, err := FetchUntrustedURL(ctx, "https://example.com/file", opts, UntrustedURLOptions{})
+	if err == nil || !strings.Contains(err.Error(), "Too many redirects (max 0)") {
+		t.Fatalf("err = %v, want Too many redirects (max 0)", err)
+	}
+	if f.calls() != 1 || f.urls[0] != "https://example.com/file" {
+		t.Fatalf("requests = %v, want exactly the first URL", f.urls)
+	}
+	if got := f.sent(0); len(got) != 0 {
+		t.Fatalf("headers = %v, want none", got)
+	}
+	if c, _ := reqCtx.Load().(context.Context); c == nil || c.Value(tsCtxKey{}) != "signal" {
+		t.Fatal("the request does not carry the caller's context")
+	}
+}

@@ -80,6 +80,11 @@ type DownloadOptions struct {
 	// UserAgent selects the SDK user-agent tag the request carries (ignored
 	// with RawFetch, which sends none). The zero value is TS download().
 	UserAgent UserAgentMode
+
+	// MaxRedirects bounds the redirects followed (TS
+	// fetchWithValidatedRedirects maxRedirects). Nil means 10; zero follows
+	// none.
+	MaxRedirects *int
 }
 
 // UserAgentMode is the SDK user-agent tag a download appends to the
