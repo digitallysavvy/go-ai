@@ -26,6 +26,7 @@ pkg/version/	core
 pkg/providers/	providers
 pkg/providerutils/	providers
 pkg/provider/	providers
+pkg/provider/types/	core
 pkg/registry/	providers
 pkg/modelcatalog/	providers
 pkg/mcp/	transport
