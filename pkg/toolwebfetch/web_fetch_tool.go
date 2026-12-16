@@ -117,6 +117,11 @@ type ErrorOutput struct {
 	StatusCode *int   `json:"statusCode,omitempty"`
 }
 
+// webFetchUntrustedTransport returns the DNS-pinning transport model-requested
+// URLs are dialed through by default. Package tests swap it for a pinned
+// transport with a fake resolver; nothing outside the package can set it.
+var webFetchUntrustedTransport = fileutil.SafeTransport
+
 // CreateWebFetchTool creates a provider-independent web fetch tool. See the
 // package documentation for the security properties. Invalid options return
 // *errors.InvalidArgumentError (pkg/provider/errors).
@@ -157,7 +162,7 @@ func CreateWebFetchTool(opts Options) (types.Tool, error) {
 
 	transport := opts.Transport
 	if transport == nil {
-		transport = fileutil.SafeTransport()
+		transport = webFetchUntrustedTransport()
 	}
 	headers := providerutils.WithUserAgentSuffix(
 		map[string]string{"accept": acceptHeader},
