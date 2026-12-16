@@ -126,6 +126,8 @@ func TestGetEnvironment(t *testing.T) {
 // create-child-process.test.ts ("should spawn a child process with custom
 // env"): a caller-supplied Env must reach the child process, and the
 // process must still see the safe-allowlisted inherited vars (e.g. PATH).
+//
+// TS: packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts :: createChildProcess > should spawn a child process with custom env
 func TestStdioTransportAppliesEnv(t *testing.T) {
 	transport := NewStdioTransport(StdioTransportConfig{
 		Command: "sh",
@@ -138,6 +140,9 @@ func TestStdioTransportAppliesEnv(t *testing.T) {
 	}
 	defer func() { _ = transport.Close() }()
 
+	if transport.cmd.Process == nil || transport.cmd.Process.Pid == 0 {
+		t.Fatal("no process was spawned")
+	}
 	if transport.cmd.Env == nil {
 		t.Fatal("expected cmd.Env to be set, got nil")
 	}
@@ -153,6 +158,8 @@ func TestStdioTransportAppliesEnv(t *testing.T) {
 // spawn a child process with cwd' coverage (mcp-stdio/create-child-process.ts
 // passes `cwd: config.cwd` straight through to spawn): a caller-supplied
 // WorkingDir must reach the child process as its working directory.
+//
+// TS: packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts :: createChildProcess > should spawn a child process with cwd
 func TestStdioTransportAppliesWorkingDir(t *testing.T) {
 	dir := t.TempDir()
 	// Use the OS temp dir's real path (not a symlinked alias like macOS's
@@ -173,6 +180,9 @@ func TestStdioTransportAppliesWorkingDir(t *testing.T) {
 	}
 	defer func() { _ = transport.Close() }()
 
+	if transport.cmd.Process == nil || transport.cmd.Process.Pid == 0 {
+		t.Fatal("no process was spawned")
+	}
 	if transport.cmd.Dir != resolved {
 		t.Fatalf("cmd.Dir = %q, want %q", transport.cmd.Dir, resolved)
 	}

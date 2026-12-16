@@ -77,8 +77,9 @@ func FetchWithValidatedEndpoint(ctx context.Context, r ValidatedEndpointRequest)
 		if err := ValidateDownloadURL(r.URL); err != nil {
 			return nil, err
 		}
-		custom := r.TransportValidatesDNS && callerTransport != nil && callerTransport != http.DefaultTransport
-		if r.RequireDNSValidation && r.TransportValidatesDNS && (callerTransport == nil || callerTransport == http.DefaultTransport) {
+		runtimeDefault := IsRuntimeDefaultTransport(callerTransport)
+		custom := r.TransportValidatesDNS && !runtimeDefault
+		if r.RequireDNSValidation && r.TransportValidatesDNS && runtimeDefault {
 			return nil, providererrors.NewDownloadError(r.URL, 0, "",
 				"This server runtime requires a custom fetch with connect-time DNS validation for untrusted URLs", nil)
 		}

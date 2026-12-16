@@ -81,9 +81,11 @@ func assertSafeOAuthEndpoint(endpoint string, allowLoopback bool) error {
 //     with fileutil.ValidateDownloadURL before it is requested.
 //   - The MCP-Protocol-Version header is dropped once a redirect crosses
 //     origin.
-//   - When no HTTP client is configured, untrusted hops are dialed through the
-//     DNS-pinning fileutil.SafeTransport. A caller-supplied client is
-//     responsible for equivalent connect-time validation (TS: injected fetch).
+//   - Untrusted hops are dialed through the DNS-pinning
+//     fileutil.SafeTransport unless the caller's client has its own
+//     Transport, which is then responsible for equivalent connect-time
+//     validation (TS: injected fetch). A nil Transport or
+//     http.DefaultTransport never counts as that (see noRedirectClient).
 //
 // A transport failure (a fetch TypeError in TS) is retried once without the
 // MCP-Protocol-Version header (the CORS-preflight workaround of TS
@@ -201,12 +203,31 @@ func isFetchRedirectStatus(status int) bool {
 	return false
 }
 
+// oauthUntrustedTransport returns the DNS-pinning transport untrusted OAuth
+// metadata hops are dialed through. Package tests swap it for a pinned
+// transport with a fake resolver; nothing outside the package can set it.
+var oauthUntrustedTransport = fileutil.SafeTransport
+
+// noRedirectClient builds the client for one hop, with the rule of
+// fileutil.FetchWithValidatedEndpoint:
+//   - A trusted hop (same origin as the developer-configured trustedOrigin)
+//     uses the caller's client as it is (nil means http.DefaultTransport).
+//   - An untrusted hop uses the caller's Transport only when it is the
+//     caller's own transport (TS: an injected fetch, which is declared to do
+//     its own connect-time validation). A nil Transport and
+//     http.DefaultTransport do no connect-time DNS validation, so the hop is
+//     dialed through the DNS-pinning transport. The caller's Timeout is kept;
+//     its cookie Jar is not sent to an untrusted host.
 func noRedirectClient(client *http.Client, trusted bool) *http.Client {
 	var c http.Client
 	if client != nil {
 		c = *client
-	} else if !trusted {
-		c.Transport = fileutil.SafeTransport()
+	}
+	if !trusted {
+		if fileutil.IsRuntimeDefaultTransport(c.Transport) {
+			c.Transport = oauthUntrustedTransport()
+		}
+		c.Jar = nil
 	}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &c

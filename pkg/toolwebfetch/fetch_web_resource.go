@@ -130,8 +130,8 @@ func fetchWebResource(ctx context.Context, rawURL string, headers map[string]str
 	// Location header itself and fail on hosts net/url cannot parse (for
 	// example a percent-encoded host) before the guards below see them.
 	// Redirects are handled below, one validated hop at a time.
-	if transport == nil {
-		transport = http.DefaultTransport
+	if fileutil.IsRuntimeDefaultTransport(transport) {
+		transport = webFetchUntrustedTransport()
 	}
 
 	current := rawURL

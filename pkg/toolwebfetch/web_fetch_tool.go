@@ -81,7 +81,8 @@ type Options struct {
 
 	// Transport performs the HTTP requests. The default validates and pins
 	// DNS results at connect time. A custom transport MUST validate resolved
-	// addresses at connect time as well (TS: a custom fetch).
+	// addresses at connect time as well (TS: a custom fetch). Nil and
+	// http.DefaultTransport do not, so both get the default.
 	Transport http.RoundTripper
 
 	// ContentSelector selects the main content element of HTML pages. It
@@ -116,6 +117,11 @@ type ErrorOutput struct {
 	Message    string `json:"message"`
 	StatusCode *int   `json:"statusCode,omitempty"`
 }
+
+// webFetchUntrustedTransport returns the DNS-pinning transport model-requested
+// URLs are dialed through by default. Package tests swap it for a pinned
+// transport with a fake resolver; nothing outside the package can set it.
+var webFetchUntrustedTransport = fileutil.SafeTransport
 
 // CreateWebFetchTool creates a provider-independent web fetch tool. See the
 // package documentation for the security properties. Invalid options return
@@ -155,9 +161,12 @@ func CreateWebFetchTool(opts Options) (types.Tool, error) {
 		}
 	}
 
+	// Every URL the tool fetches comes from the model or a redirect: the
+	// runtime default transport (nil or http.DefaultTransport) does no
+	// connect-time DNS validation and is never used for it.
 	transport := opts.Transport
-	if transport == nil {
-		transport = fileutil.SafeTransport()
+	if fileutil.IsRuntimeDefaultTransport(transport) {
+		transport = webFetchUntrustedTransport()
 	}
 	headers := providerutils.WithUserAgentSuffix(
 		map[string]string{"accept": acceptHeader},
