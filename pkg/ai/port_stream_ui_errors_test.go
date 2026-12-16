@@ -241,9 +241,12 @@ func TestPortStreamToolErrorTextMismatchWarning(t *testing.T) {
 		warns int
 	}{
 		{"warns when a masked tool error is followed by reasoning from a later step", toolErrorThenReasoning, UIMessageStreamResultOptions{RedactToolErrors: portstreamBool(true)}, 1},
+		// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > tool error text mismatch warning > warns once per stream
 		{"warns once per stream", join(toolErrorThenReasoning, startStep, toolCall("call-2"), toolError("call-2"), finishStep, startStep, reasoning, finishStep), UIMessageStreamResultOptions{RedactToolErrors: portstreamBool(true)}, 1},
+		// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > tool error text mismatch warning > does not warn by default because the UI receives the text the model received
 		{"does not warn by default", toolErrorThenReasoning, UIMessageStreamResultOptions{}, 0},
 		{"does not warn when a provided onError does not redact tool errors", toolErrorThenReasoning, UIMessageStreamResultOptions{OnError: func(err error) string { return err.Error() }, RedactToolErrors: portstreamBool(false)}, 0},
+		// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > tool error text mismatch warning > warns when onError returns a text that differs from the text the model received
 		{"warns when onError returns a text that differs", toolErrorThenReasoning, UIMessageStreamResultOptions{OnError: func(err error) string { return err.Error() }}, 1},
 		{"does not warn when onError returns the model text", toolErrorThenReasoning, UIMessageStreamResultOptions{OnError: func(err error) string { return "Error: " + err.Error() }}, 0},
 		{"does not warn when reasoning is not sent", toolErrorThenReasoning, UIMessageStreamResultOptions{SendReasoning: portstreamBool(false), RedactToolErrors: portstreamBool(true)}, 0},
@@ -288,6 +291,7 @@ func TestPortStreamToolErrorTextMismatchWarning(t *testing.T) {
 // invalid tool call that converts back to the tool result the model received":
 // the UI message of the default stream converts back to the error text the
 // model got.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > sends a $name that converts back to the tool result the model received
 func TestPortStreamToolErrorConvertsBackToModelToolResult(t *testing.T) {
 	t.Parallel()
 	for name, parts := range map[string][]provider.StreamChunk{
