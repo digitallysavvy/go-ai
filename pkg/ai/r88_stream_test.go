@@ -644,13 +644,16 @@ func TestR88streamSteeringUIMessageChunk(t *testing.T) {
 		message types.Message
 		want    string
 	}{
+		// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > maps steering messages with text content
 		{"text content", types.Message{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "I meant Paris, Texas."}}},
 			`{"type":"steering-message","id":"steer-1","parts":[{"type":"text","text":"I meant Paris, Texas."}]}`},
+		// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > keeps provider options of steering message parts as provider metadata
 		{"provider options", types.Message{Role: types.RoleUser, Content: []types.ContentPart{
 			types.TextContent{Text: "I meant Paris, Texas.", ProviderOptions: map[string]interface{}{"anthropic": map[string]interface{}{"cacheControl": map[string]interface{}{"type": "ephemeral"}}}},
 			types.FileContent{FileData: types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/map.png"}, MediaType: "image/png", ProviderOptions: map[string]interface{}{"openai": map[string]interface{}{"imageDetail": "low"}}},
 		}}, `{"type":"steering-message","id":"steer-1","parts":[{"type":"text","text":"I meant Paris, Texas.","providerMetadata":{"anthropic":{"cacheControl":{"type":"ephemeral"}}}},` +
 			`{"type":"file","mediaType":"image/png","providerMetadata":{"openai":{"imageDetail":"low"}},"url":"https://example.com/map.png"}]}`},
+		// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > maps files in steering messages to ui file parts
 		{"files", types.Message{Role: types.RoleUser, Content: []types.ContentPart{
 			types.TextContent{Text: "Look at these."},
 			types.ImageContent{Image: []byte{1, 2, 3}, MimeType: "image/png"},

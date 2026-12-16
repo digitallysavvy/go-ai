@@ -46,6 +46,7 @@ func r75streamAssertJSON(t *testing.T, label string, got interface{}, want strin
 const r75streamProviderMetadata = `{"testProvider":{"signature":"sig-1"}}`
 
 // to-ui-message-chunk.test.ts 212: maps custom and lifecycle parts.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > maps custom and lifecycle parts
 func TestR75StreamToUIMessageChunkCustomAndLifecycle(t *testing.T) {
 	meta := json.RawMessage(r75streamProviderMetadata)
 	chunk, ok := ToUIMessageChunk(provider.StreamChunk{
@@ -152,6 +153,7 @@ func TestR75StreamToUIMessageChunkApprovalSchemaInput(t *testing.T) {
 }
 
 // to-ui-message-chunk.test.ts 679: parts that do not produce UI chunks.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > returns undefined for parts that do not produce UI message chunks
 func TestR75StreamToUIMessageChunkNoChunkParts(t *testing.T) {
 	for _, part := range []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolInputEnd, ID: "call-1"},
@@ -165,6 +167,7 @@ func TestR75StreamToUIMessageChunkNoChunkParts(t *testing.T) {
 
 // to-ui-message-chunk.test.ts 500: tool result, tool error, tool denial and
 // approval parts (exact chunks).
+// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > maps tool result, tool error, tool denial, and approval parts
 func TestR75StreamToUIMessageChunkToolResultErrorDenialApproval(t *testing.T) {
 	meta := map[string]interface{}{"testProvider": map[string]interface{}{"signature": "sig-1"}}
 	toolMetadata := map[string]interface{}{"clientName": "test-client"}

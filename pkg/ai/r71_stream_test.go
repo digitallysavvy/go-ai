@@ -1719,6 +1719,7 @@ func TestR71StreamToUIChunkUndefinedParts(t *testing.T) {
 
 // TS to-ui-message-chunk.test.ts 475: a transformed approval request keeps
 // its schema input; TS leaves it out when it equals the tool call input.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > preserves schema input for transformed tool approval requests
 func TestR71StreamToUIChunkApprovalSchemaInput(t *testing.T) {
 	request := func(schemaInput interface{}) provider.StreamChunk {
 		return provider.StreamChunk{Type: provider.ChunkTypeToolApprovalRequest, ToolApprovalRequest: &types.ToolApprovalRequestContent{

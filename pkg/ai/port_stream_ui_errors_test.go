@@ -46,6 +46,7 @@ func TestPortStreamUIChunkMasksStreamErrors(t *testing.T) {
 }
 
 // TS 1a94af38c7 toUIMessageChunk "error text of failed tool calls".
+// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > error text of failed tool calls > $name
 func TestPortStreamUIChunkToolErrorText(t *testing.T) {
 	t.Parallel()
 	formatError := func(err error) string { return "handled: " + err.Error() }
@@ -84,6 +85,7 @@ func TestPortStreamUIChunkToolErrorText(t *testing.T) {
 
 // TS 1a94af38c7 "uses onError for invalid tool calls of provider-executed
 // tools": the model gets no tool result for them.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > error text of failed tool calls > uses onError for invalid tool calls of provider-executed tools
 func TestPortStreamUIChunkInvalidProviderExecutedCallUsesOnError(t *testing.T) {
 	t.Parallel()
 	chunk := portstreamUIChunk(t, provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{
