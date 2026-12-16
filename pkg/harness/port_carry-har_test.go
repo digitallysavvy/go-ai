@@ -389,7 +389,14 @@ func portcarryharAssertRedactedHostToolError(t *testing.T, out *runPromptOutput,
 	}
 }
 
-func TestPortcarryharRedactToolErrorsHostToolErrorToUIMessageStream(t *testing.T) {
+// One TS it.each case over the two UI entry points: one unit, one subtest each.
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt host tool input validation > redacts a host tool error in %s when redactToolErrors is true
+func TestPortcarryharRedactToolErrorsHostToolError(t *testing.T) {
+	t.Run("toUIMessageStream", func(t *testing.T) { portcarryharRedactHostToolErrorToUIMessageStream(t) })
+	t.Run("toUIMessageStreamResponse", func(t *testing.T) { portcarryharRedactHostToolErrorToUIMessageStreamResponse(t) })
+}
+
+func portcarryharRedactHostToolErrorToUIMessageStream(t *testing.T) {
 	out := portcarryharPauseFailingTurn()
 	redact := true
 	chunks, errs := out.Result.ToUIMessageStream(context.Background(), ai.UIMessageStreamResultOptions{RedactToolErrors: &redact}) //nolint:staticcheck // the harness result's UI entry point
@@ -408,7 +415,7 @@ func TestPortcarryharRedactToolErrorsHostToolErrorToUIMessageStream(t *testing.T
 	portcarryharAssertRedactedHostToolError(t, out, func() string { <-done; return body.String() })
 }
 
-func TestPortcarryharRedactToolErrorsHostToolErrorToUIMessageStreamResponse(t *testing.T) {
+func portcarryharRedactHostToolErrorToUIMessageStreamResponse(t *testing.T) {
 	out := portcarryharPauseFailingTurn()
 	redact := true
 	resp, err := out.Result.ToUIMessageStreamResponse(context.Background(), nil, ai.UIMessageStreamResultOptions{RedactToolErrors: &redact}) //nolint:staticcheck // the harness result's UI entry point

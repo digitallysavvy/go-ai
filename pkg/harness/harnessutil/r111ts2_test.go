@@ -150,6 +150,7 @@ func TestR111ts2MatchesEquivalentAncestors(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/write-protected-path-matching.test.ts :: filesystem-aware write protection matching > requires approval when identity inspection is incomplete
 func TestR111ts2IncompleteIdentitiesFailClosed(t *testing.T) {
 	got := matchesWriteProtectedPath([]writeProtectionTarget{{path: "/work/MCP.JSON"}}, []string{"/work/mcp.json"},
 		writeProtectionIdentities{"/work/mcp.json": {exists: true, id: "1:2"}}, true)
@@ -220,7 +221,8 @@ func TestR111ts2SandboxMissingCaseVariants(t *testing.T) {
 	}
 }
 
-// shadowed by a function that always fails), and malformed I records.
+// Stat shadowed by a function that always fails, then malformed I records.
+// TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > requires approval when sandbox identity inspection fails
 func TestR111ts2SandboxIdentityFailureAndMalformedRecords(t *testing.T) {
 	workDir := r111ts2Dir(t)
 	sb := &r111ts2Sandbox{prefix: r111ts2StatShim(t, "exit 1")}
@@ -241,6 +243,7 @@ func TestR111ts2SandboxIdentityFailureAndMalformedRecords(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > uses conservative matching when sandbox stat cannot report identities
 func TestR111ts2SandboxStatWithoutIdentities(t *testing.T) {
 	workDir := r111ts2Dir(t)
 	r111ts2Write(t, workDir+"/.agents/skills/test/SKILL.md", "---\nname: test\n---\n")
@@ -312,6 +315,7 @@ func TestR111ts2SandboxCaseSensitiveDistinct(t *testing.T) {
 	}
 }
 
+// TS: packages/harness/src/utils/is-sandbox-write-protected-path.test.ts :: isSandboxWriteProtectedPath > fails closed for ambiguous missing Unicode names
 func TestR111ts2SandboxAmbiguousMissingUnicode(t *testing.T) {
 	workDir := r111ts2Dir(t)
 	if !r111ts2Check(t, &r111ts2Sandbox{}, workDir, []string{"cafe\u0301/settings.json"}, []string{"caf\u00e9"}) {
