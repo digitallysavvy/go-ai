@@ -98,12 +98,6 @@ func newCCScenario(t *testing.T, c ccCase) *ccScenario {
 	return sc
 }
 
-func runCCCases(t *testing.T, cases []ccCase) {
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { c.run(t, newCCScenario(t, c)) })
-	}
-}
-
 // start is TS startSession: doStart against the fake network sandbox.
 func (sc *ccScenario) start(opts harness.StartOptions) harness.Session {
 	sc.t.Helper()

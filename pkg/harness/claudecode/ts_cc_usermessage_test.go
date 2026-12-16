@@ -28,7 +28,7 @@ func ccPNGBytes(t *testing.T) []byte {
 
 // "user message content" cases of claude-code-harness.test.ts.
 func TestTSCCUserMessageContent(t *testing.T) {
-	runCCCases(t, []ccCase{
+	cases := []ccCase{
 		// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > user message content > sends a text-only user message as a string prompt
 		{name: "sends a text-only user message as a string prompt", run: func(t *testing.T, sc *ccScenario) {
 			sess := sc.start(harness.StartOptions{})
@@ -64,7 +64,10 @@ func TestTSCCUserMessageContent(t *testing.T) {
 				t.Fatalf("prompt = %#v\nwant %#v", got, want)
 			}
 		}},
-	})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newCCScenario(t, c)) })
+	}
 }
 
 // TS it.each of five unsupported parts.

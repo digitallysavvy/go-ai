@@ -57,7 +57,7 @@ func TestTSCCBridgeWebSocketStartup(t *testing.T) {
 		}
 		return c
 	}
-	runCCCases(t, []ccCase{
+	cases := []ccCase{
 		// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > bridge WebSocket startup > clears the startup deadline when the caller aborts
 		{name: "clears the startup deadline when the caller aborts", settings: timeout, script: ccSilent, run: func(t *testing.T, sc *ccScenario) {
 			ctx, cancel := context.WithCancelCause(t.Context())
@@ -168,5 +168,8 @@ func TestTSCCBridgeWebSocketStartup(t *testing.T) {
 				t.Fatalf("turn error = %v", err)
 			}
 		}},
-	})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newCCScenario(t, c)) })
+	}
 }

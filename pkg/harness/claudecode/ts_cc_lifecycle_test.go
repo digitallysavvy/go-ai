@@ -34,7 +34,7 @@ func ccResumeData(t *testing.T, rs *harness.ResumeSessionState) map[string]any {
 
 // Lifecycle (detach / attach / suspend) cases of claude-code-harness.test.ts.
 func TestTSCCLifecycle(t *testing.T) {
-	runCCCases(t, []ccCase{
+	cases := []ccCase{
 		// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > keeps the bridge private key on the host and reuses it when attaching
 		{name: "keeps the bridge private key on the host and reuses it when attaching",
 			settings: claudecode.Settings{Reconnect: bridge.ReconnectOptions{MaxElapsed: 120 * time.Second, InitialDelay: 100 * time.Millisecond, MaxDelay: 5 * time.Second}, KeepAlive: 100 * time.Millisecond},
@@ -158,7 +158,10 @@ func TestTSCCLifecycle(t *testing.T) {
 					t.Fatalf("continue.data = %s", cont.Data)
 				}
 			}},
-	})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newCCScenario(t, c)) })
+	}
 }
 
 // TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > customizes real credentials when request transformations are unavailable

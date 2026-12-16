@@ -59,7 +59,7 @@ func TestTSCCRerunAndAttach(t *testing.T) {
 	cont := func(t *testing.T) harness.StartOptions {
 		return harness.StartOptions{ContinueFrom: ccContinueState(t, map[string]any{})}
 	}
-	runCCCases(t, []ccCase{
+	cases := []ccCase{
 		// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > sends environment configuration and tool hints when rerunning a continued turn
 		{name: "sends environment configuration and tool hints when rerunning a continued turn", settings: claudecode.Settings{
 			Env: map[string]string{"DEPLOYMENT_ENV": "staging"}, ToolHints: map[string]claudecode.ToolHint{"search": {ReadOnly: ccBool(true)}},
@@ -104,7 +104,10 @@ func TestTSCCRerunAndAttach(t *testing.T) {
 				t.Fatalf("%d start frames were sent", n)
 			}
 		}},
-	})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newCCScenario(t, c)) })
+	}
 }
 
 func ccInt(i int) *int { return &i }

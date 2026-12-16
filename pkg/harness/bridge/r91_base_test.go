@@ -208,24 +208,24 @@ func TestR91baseVerifyBridgeAuthProof(t *testing.T) {
 		}
 	})
 	proof := proofFor(kp, first)
-	for _, tc := range []struct {
-		name   string
-		frame  []byte
-		binary bool
-	}{
-		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
-		{"binary frames", proof, true},
-		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
-		{"oversized frames", []byte(strings.Repeat("a", 1025)), false},
-		// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
-		{"commands", []byte(`{"type":"start"}`), false},
-	} {
-		t.Run("rejects "+tc.name, func(t *testing.T) {
-			if bridge.VerifyBridgeAuthProof(pub, first, tc.frame, tc.binary) {
-				t.Fatal("accepted")
-			}
-		})
-	}
+	// TS: packages/harness/src/bridge/bridge-auth.test.ts :: authenticateBridgeConnection > rejects $name
+	t.Run("rejects binary frames, oversized frames and commands", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			frame  []byte
+			binary bool
+		}{
+			{"binary frames", proof, true},
+			{"oversized frames", []byte(strings.Repeat("a", 1025)), false},
+			{"commands", []byte(`{"type":"start"}`), false},
+		} {
+			t.Run("rejects "+tc.name, func(t *testing.T) {
+				if bridge.VerifyBridgeAuthProof(pub, first, tc.frame, tc.binary) {
+					t.Fatal("accepted")
+				}
+			})
+		}
+	})
 	t.Run("short and padded signatures are rejected (Go-only)", func(t *testing.T) {
 		sig85 := `{"type":"bridge-auth-proof","signature":"` + strings.Repeat("A", 85) + `"}`
 		for name, frame := range map[string][]byte{

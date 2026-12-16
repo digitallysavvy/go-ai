@@ -56,8 +56,6 @@ func TestTSCodeModeCallbackApprovalWithoutInterrupting(t *testing.T) {
 	}
 }
 
-// TS: packages/code-mode/src/exceptions.test.ts :: exceptions and serialization > omits undefined object properties from host tool outputs
-//
 // Go idiom: a nil map value is JSON null, so the TS `undefined` property is
 // an unset (nil pointer, omitempty) struct field, which encoding/json omits
 // the way JSON.stringify omits undefined.
@@ -122,8 +120,6 @@ func TestTSCodeModeCallsToolWithValidatedInput(t *testing.T) {
 	}
 }
 
-// TS: packages/code-mode/src/tool-invocation.test.ts :: AI SDK tool bridge > uses the final output from async iterable tools
-//
 // Go idiom: an async generator tool is types.StreamingExecutor (an iter.Seq2).
 // TS: packages/code-mode/src/tool-invocation.test.ts :: AI SDK tool bridge > uses the final output from async iterable tools
 func TestTSCodeModeUsesFinalOutputFromStreamingTools(t *testing.T) {
@@ -264,8 +260,6 @@ func TestTSCodeModeAnnouncesChangedToolsInConversation(t *testing.T) {
 	}
 }
 
-// TS: packages/code-mode/src/tool-prompt.test.ts :: code mode prompt > includes TypeScript signatures and examples for provided tools
-//
 // The tools are an ordered slice and the schemas ordered, so the catalog
 // follows TS declaration order (a Go map has none).
 // TS: packages/code-mode/src/tool-prompt.test.ts :: code mode prompt > includes TypeScript signatures and examples for provided tools

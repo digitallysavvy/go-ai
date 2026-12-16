@@ -58,7 +58,7 @@ func tsPathExec(t *testing.T, dir string, env map[string]string) func(_, command
 func newTSPathFixture(t *testing.T, env map[string]string) *tsPathFixture {
 	t.Helper()
 	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash not available")
+		t.Fatalf("the adapter's path scripts need bash, as in TS: %v", err)
 	}
 	dir := t.TempDir()
 	must := func(err error) {
@@ -124,10 +124,12 @@ func wantEntries(t *testing.T, got []providerutils.SandboxDirectoryEntry, err er
 }
 
 // Root can search any directory, so the permission checks cannot fail as root.
-func skipIfRoot(t *testing.T) {
+// A case cited from here must run, not skip, so a root run fails loudly
+// instead of passing without checking anything.
+func requireNonRoot(t *testing.T) {
 	t.Helper()
 	if os.Getuid() == 0 {
-		t.Skip("root can search any directory")
+		t.Fatal("run as a non-root user: root bypasses the directory permission checks this case asserts")
 	}
 }
 
@@ -166,7 +168,7 @@ func TestTSVercelSessionPathMethods(t *testing.T) {
 	})
 	// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession path methods > stat > rejects instead of returning null when a parent directory is not searchable
 	t.Run("stat rejects when a parent directory is not searchable", func(t *testing.T) {
-		skipIfRoot(t)
+		requireNonRoot(t)
 		x := newTSPathFixture(t, nil)
 		locked := filepath.Join(x.dir, "locked")
 		if err := os.Mkdir(locked, 0o755); err != nil {
@@ -188,7 +190,7 @@ func TestTSVercelSessionPathMethods(t *testing.T) {
 	})
 	// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession path methods > stat > rejects instead of returning null when a symbolic link target is not searchable
 	t.Run("stat rejects when a symbolic link target is not searchable", func(t *testing.T) {
-		skipIfRoot(t)
+		requireNonRoot(t)
 		x := newTSPathFixture(t, nil)
 		locked := filepath.Join(x.dir, "locked")
 		if err := os.MkdirAll(filepath.Join(locked, "target"), 0o755); err != nil {
@@ -286,7 +288,7 @@ func TestTSVercelSessionPathMethods(t *testing.T) {
 	})
 	// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession path methods > listDirectory > rejects for a directory that can be entered but not read
 	t.Run("listDirectory rejects for a directory that can be entered but not read", func(t *testing.T) {
-		skipIfRoot(t)
+		requireNonRoot(t)
 		x := newTSPathFixture(t, nil)
 		d := filepath.Join(x.dir, "dir")
 		if err := os.Chmod(d, 0o311); err != nil {

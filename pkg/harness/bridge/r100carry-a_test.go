@@ -293,7 +293,7 @@ func TestR100carryaParseProcessesCapAndOrder(t *testing.T) {
 func TestR100carryaListProcessesDoesNotGlobExpand(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {
-		t.Skip("bash not available")
+		t.Fatalf("the process listing script needs bash, as in TS: %v", err)
 	}
 	work := t.TempDir()
 	proc := filepath.Join(work, "proc")
