@@ -1,6 +1,6 @@
 package errors
 
-import "errors"
+import "github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 
 // SerializationError signals that a value (typically a provider model's
 // configuration, for workflow step boundaries) could not be serialized.
@@ -35,5 +35,5 @@ func (e *SerializationError) Unwrap() error {
 // IsSerializationError checks if an error is a SerializationError.
 func IsSerializationError(err error) bool {
 	var target *SerializationError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }

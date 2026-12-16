@@ -30,6 +30,13 @@ type r87genURLStream struct {
 func (s *r87genURLStream) RequestBody() interface{} { return s.body }
 func (s *r87genURLStream) RequestURL() string       { return s.url }
 
+// TS: packages/ai/src/telemetry/get-request-origin.test.ts :: preserves metadata and its input while removing sensitive URL components
+//
+// Go reads the request metadata through GenerateText: the body is kept as
+// given and the url becomes its origin. The TS assertion that the frozen
+// input still holds the password is not made (Go passes the URL as a string
+// and has no shared object to mutate).
+//
 // TestR87genGenerateTextSanitizesRequestURL ports generate-text.test.ts
 // (934100cad4) "sanitizes provider request URLs": the step results and the
 // result request carry only the origin, whatever Include says.
@@ -56,6 +63,9 @@ func TestR87genGenerateTextSanitizesRequestURL(t *testing.T) {
 		if len(result.Steps) != 1 || result.Steps[0].Request.URL != "https://model.example.test:8443" {
 			t.Errorf("include %v: step request = %+v", include, result.Steps)
 		}
+		if include != nil && !reflect.DeepEqual(result.Steps[0].Request.Body, map[string]interface{}{"model": "m"}) {
+			t.Errorf("include %v: request body = %v, want it preserved", include, result.Steps[0].Request.Body)
+		}
 		raw, _ := json.Marshal(result)
 		if r87genSecretPattern.Match(raw) {
 			t.Errorf("include %v: result JSON leaks the URL: %s", include, raw)
@@ -63,22 +73,46 @@ func TestR87genGenerateTextSanitizesRequestURL(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/telemetry/get-request-origin.test.ts :: omits unavailable HTTP origins (%s)
+//
 // TestR87genGenerateTextOmitsNonHTTPRequestURL: TS sanitizeRequestMetadata
 // drops a url that has no http(s) origin.
 func TestR87genGenerateTextOmitsNonHTTPRequestURL(t *testing.T) {
 	for _, u := range []string{"", "not a URL", "/relative", "file:///etc/passwd", "data:text/plain,secret"} {
 		model := &testutil.MockLanguageModel{
 			DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
-				return &types.GenerateResult{Text: "x", FinishReason: types.FinishReasonStop, RequestURL: u}, nil
+				return &types.GenerateResult{Text: "x", FinishReason: types.FinishReasonStop, RequestURL: u, RawRequest: "keep"}, nil
 			},
 		}
-		result, err := GenerateText(context.Background(), GenerateTextOptions{Model: model, Prompt: "hello"})
+		result, err := GenerateText(context.Background(), GenerateTextOptions{Model: model, Prompt: "hello", Include: &IncludeOptions{RequestBody: true}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if result.Request.URL != "" || result.Steps[0].Request.URL != "" {
 			t.Errorf("%q: request URL %q / %q, want none", u, result.Request.URL, result.Steps[0].Request.URL)
 		}
+		if result.Steps[0].Request.Body != "keep" {
+			t.Errorf("%q: request body = %v, want it kept", u, result.Steps[0].Request.Body)
+		}
+	}
+}
+
+// TS: packages/ai/src/telemetry/get-request-origin.test.ts :: preserves requests without endpoint metadata
+//
+// Go has no undefined request: the case is a provider result without a request
+// url, whose body is kept and whose url stays unset.
+func TestV060Core4GenerateTextKeepsRequestWithoutURL(t *testing.T) {
+	model := &testutil.MockLanguageModel{
+		DoGenerateFunc: func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+			return &types.GenerateResult{Text: "x", FinishReason: types.FinishReasonStop, RawRequest: "keep"}, nil
+		},
+	}
+	result, err := GenerateText(context.Background(), GenerateTextOptions{Model: model, Prompt: "hello", Include: &IncludeOptions{RequestBody: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Request.URL != "" || result.Request.Body != "keep" || result.Steps[0].Request.Body != "keep" {
+		t.Fatalf("request = %+v, step request = %+v", result.Request, result.Steps[0].Request)
 	}
 }
 

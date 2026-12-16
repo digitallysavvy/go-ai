@@ -1,7 +1,7 @@
 package errors
 
 import (
-	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 )
@@ -25,5 +25,5 @@ func NewJSONParseError(text string, cause error) *JSONParseError {
 // IsJSONParseError checks if an error is (or wraps) a JSONParseError.
 func IsJSONParseError(err error) bool {
 	var target *JSONParseError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }

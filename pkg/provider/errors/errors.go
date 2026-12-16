@@ -3,6 +3,7 @@ package errors
 import (
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"net/http"
 	"reflect"
 	"strings"
@@ -104,7 +105,7 @@ func (e *RetryError) Unwrap() error {
 // IsRetryError checks if an error is a RetryError.
 func IsRetryError(err error) bool {
 	var retryErr *RetryError
-	return errors.As(err, &retryErr)
+	return errwalk.AsTarget(err, &retryErr)
 }
 
 // Error implements the error interface
@@ -162,7 +163,7 @@ func (e *ProviderError) IsRetryable() bool {
 	if e.StatusCode == 0 {
 		if e.Cause != nil {
 			var retryable interface{ IsRetryable() bool }
-			if errors.As(e.Cause, &retryable) {
+			if errwalk.AsTarget(e.Cause, &retryable) {
 				return retryable.IsRetryable()
 			}
 		}
@@ -174,7 +175,7 @@ func (e *ProviderError) IsRetryable() bool {
 // IsProviderError checks if an error is a ProviderError
 func IsProviderError(err error) bool {
 	var providerErr *ProviderError
-	return errors.As(err, &providerErr)
+	return errwalk.AsTarget(err, &providerErr)
 }
 
 // InvalidJSONResponseMessage is the TS createJsonResponseHandler failure
@@ -216,7 +217,7 @@ func ResponseStatusText(cause error) (text string, ok bool) {
 
 func responseStatusText(cause error) (string, bool) {
 	var st HTTPStatusTextDetails
-	if cause == nil || !errors.As(cause, &st) {
+	if cause == nil || !errwalk.AsTarget(cause, &st) {
 		return "", false
 	}
 	return st.HTTPStatusText()
@@ -256,7 +257,7 @@ func newProviderError(provider string, statusCode int, errorCode, message string
 	// re-wrapped. The latter is built without a provider name, so it takes
 	// the handler's.
 	var inner *ProviderError
-	if errors.As(cause, &inner) && isFinalResponseError(inner) {
+	if errwalk.AsTarget(cause, &inner) && isFinalResponseError(inner) {
 		if inner.Provider == "" && provider != "" {
 			named := *inner
 			named.Provider = provider
@@ -275,7 +276,7 @@ func newProviderError(provider string, statusCode int, errorCode, message string
 		return e
 	}
 	var hs HTTPStatusDetails
-	if !errors.As(cause, &hs) {
+	if !errwalk.AsTarget(cause, &hs) {
 		return e
 	}
 	code, headers, body := hs.HTTPStatusDetails()
@@ -328,7 +329,7 @@ func newProviderError(provider string, statusCode int, errorCode, message string
 // when the cause keeps one, else canonicalizes headers.
 func canonicalResponseHeaders(cause error, headers map[string]string) map[string]string {
 	var raw interface{ HTTPResponseHeader() http.Header }
-	if errors.As(cause, &raw) {
+	if errwalk.AsTarget(cause, &raw) {
 		if h := raw.HTTPResponseHeader(); len(h) > 0 {
 			out := make(map[string]string, len(h))
 			for k, vs := range h {
@@ -364,7 +365,7 @@ type ErrorSchema func(body interface{}) (message string, data interface{}, ok bo
 func NewSchemaProviderError(provider string, cause error, schema ErrorSchema) *ProviderError {
 	e := newProviderError(provider, 0, "", cause.Error(), cause, false, false)
 	var hs HTTPStatusDetails
-	if e.StatusCode == 0 || !errors.As(cause, &hs) || isFinalResponseError(e) {
+	if e.StatusCode == 0 || !errwalk.AsTarget(cause, &hs) || isFinalResponseError(e) {
 		return e
 	}
 	e.Message, e.Data = StatusText(cause, e.StatusCode), nil
@@ -509,7 +510,7 @@ func (e *InvalidArgumentError) Unwrap() error { return e.Cause }
 // IsInvalidArgumentError checks if an error is an InvalidArgumentError.
 func IsInvalidArgumentError(err error) bool {
 	var target *InvalidArgumentError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // InvalidPromptError signals an invalid prompt (TS AI_InvalidPromptError):
@@ -529,7 +530,7 @@ func (e *InvalidPromptError) Unwrap() error { return e.Cause }
 // IsInvalidPromptError checks if an error is an InvalidPromptError.
 func IsInvalidPromptError(err error) bool {
 	var target *InvalidPromptError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // LoadAPIKeyError signals that a required API key was neither passed
@@ -550,7 +551,7 @@ func NewLoadAPIKeyError(description, envVar string) *LoadAPIKeyError {
 // IsLoadAPIKeyError checks if an error is a LoadAPIKeyError.
 func IsLoadAPIKeyError(err error) bool {
 	var target *LoadAPIKeyError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // LoadSettingError signals that a required provider setting was neither
@@ -572,7 +573,7 @@ func NewLoadSettingError(description, settingName, envVar string) *LoadSettingEr
 // IsLoadSettingError checks if an error is a LoadSettingError.
 func IsLoadSettingError(err error) bool {
 	var target *LoadSettingError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // TooManyEmbeddingValuesForCallError signals that a provider embedding model
@@ -591,7 +592,7 @@ func (e *TooManyEmbeddingValuesForCallError) Error() string {
 // IsTooManyEmbeddingValuesForCallError checks if an error is a TooManyEmbeddingValuesForCallError.
 func IsTooManyEmbeddingValuesForCallError(err error) bool {
 	var target *TooManyEmbeddingValuesForCallError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // UnsupportedFunctionalityError signals that the requested SDK/provider
@@ -617,7 +618,7 @@ func (e *UnsupportedFunctionalityError) Error() string {
 // IsUnsupportedFunctionalityError checks if an error is an UnsupportedFunctionalityError.
 func IsUnsupportedFunctionalityError(err error) bool {
 	var target *UnsupportedFunctionalityError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // Error implements the error interface
@@ -697,7 +698,7 @@ func (e *ValidationError) Unwrap() error {
 // IsValidationError checks if an error is a ValidationError
 func IsValidationError(err error) bool {
 	var validationErr *ValidationError
-	return errors.As(err, &validationErr)
+	return errwalk.AsTarget(err, &validationErr)
 }
 
 // NewValidationError creates a new validation error (backward compatible)
@@ -728,7 +729,7 @@ func WrapValidationError(value interface{}, cause error, context *ValidationCont
 	// && ... (type-validation-error.ts 109-115). A nil context reads as
 	// all-undefined fields, and the value comparison must never panic on
 	// uncomparable dynamic types (maps, slices, funcs).
-	if errors.As(cause, &existingErr) &&
+	if errwalk.AsTarget(cause, &existingErr) &&
 		sameJSValue(existingErr.Value, value) &&
 		sameValidationContext(existingErr.Context, context) {
 		return existingErr
@@ -823,7 +824,7 @@ func (e *ToolExecutionError) Unwrap() error {
 // IsToolExecutionError checks if an error is a ToolExecutionError
 func IsToolExecutionError(err error) bool {
 	var toolErr *ToolExecutionError
-	return errors.As(err, &toolErr)
+	return errwalk.AsTarget(err, &toolErr)
 }
 
 // NewToolExecutionError creates a new tool execution error
@@ -861,7 +862,7 @@ func (e *StreamError) Unwrap() error {
 // IsStreamError checks if an error is a StreamError
 func IsStreamError(err error) bool {
 	var streamErr *StreamError
-	return errors.As(err, &streamErr)
+	return errwalk.AsTarget(err, &streamErr)
 }
 
 // NewStreamError creates a new stream error
@@ -914,15 +915,15 @@ func (e *RateLimitError) Unwrap() error {
 // suggested wait with ProviderError.ResponseHeader("retry-after").
 func IsRateLimitError(err error) bool {
 	var rateLimitErr *RateLimitError
-	if errors.As(err, &rateLimitErr) {
+	if errwalk.AsTarget(err, &rateLimitErr) {
 		return true
 	}
 	var providerErr *ProviderError
-	if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusTooManyRequests {
+	if errwalk.AsTarget(err, &providerErr) && providerErr.StatusCode == http.StatusTooManyRequests {
 		return true
 	}
 	var details HTTPStatusDetails
-	if errors.As(err, &details) {
+	if errwalk.AsTarget(err, &details) {
 		code, _, _ := details.HTTPStatusDetails()
 		return code == http.StatusTooManyRequests
 	}
@@ -1003,7 +1004,7 @@ func (e *SSRFError) Unwrap() error {
 // IsSSRFError checks if an error is an SSRFError.
 func IsSSRFError(err error) bool {
 	var ssrfErr *SSRFError
-	return errors.As(err, &ssrfErr)
+	return errwalk.AsTarget(err, &ssrfErr)
 }
 
 // NewSSRFError creates a new SSRF error.
@@ -1042,7 +1043,7 @@ func (e *DownloadError) Unwrap() error {
 // IsDownloadError checks if an error is a DownloadError
 func IsDownloadError(err error) bool {
 	var downloadErr *DownloadError
-	return errors.As(err, &downloadErr)
+	return errwalk.AsTarget(err, &downloadErr)
 }
 
 // NewDownloadError creates a new download error

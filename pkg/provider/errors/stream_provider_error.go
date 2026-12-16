@@ -2,7 +2,7 @@ package errors
 
 import (
 	"encoding/json"
-	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"strconv"
 	"strings"
 
@@ -51,7 +51,7 @@ func (e *StreamProviderError) Error() string {
 // IsStreamProviderError reports whether err is a *StreamProviderError.
 func IsStreamProviderError(err error) bool {
 	var target *StreamProviderError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // isRetryableStatusCode mirrors TS stream-provider-error.ts's

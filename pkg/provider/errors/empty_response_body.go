@@ -1,6 +1,6 @@
 package errors
 
-import "errors"
+import "github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 
 // FailedToProcessSuccessfulResponseMessage is the message of the TS
 // APICallError postToApi / getFromApi throw when the successful-response
@@ -27,7 +27,7 @@ func (e *EmptyResponseBodyError) Error() string {
 // EmptyResponseBodyError.
 func IsEmptyResponseBodyError(err error) bool {
 	var target *EmptyResponseBodyError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // isFinalResponseError reports whether inner is a ProviderError a
