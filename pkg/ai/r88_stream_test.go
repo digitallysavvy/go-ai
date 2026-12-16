@@ -688,6 +688,7 @@ func TestR88streamSteeringUIMessageChunk(t *testing.T) {
 }
 
 // ui-message-chunks.test.ts 'accepts steering message chunks over SSE'.
+// TS: packages/ai/src/ui-message-stream/ui-message-chunks.test.ts :: uiMessageChunkSchema > accepts steering message chunks over SSE
 func TestR88streamSteeringChunkOverSSE(t *testing.T) {
 	raw := `{"type":"steering-message","id":"steer-1","parts":[{"type":"text","text":"I meant Paris, Texas."},{"type":"file","mediaType":"image/png","url":"https://example.com/map.png"}]}`
 	chunks, err := ReadUIMessageStream(strings.NewReader("data: " + raw + "\n\n"))

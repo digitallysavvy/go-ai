@@ -181,15 +181,15 @@ func TestR84streamReadUIMessageStreamTSFraming(t *testing.T) {
 	cases := []struct {
 		name, in, want string
 	}{
-		{"one BOM", "\xEF\xBB\xBFdata: {\"type\":\"a\"}\n\n", `[{"type":"a"}]`},
-		{"two BOMs: the first line is no data field", "\xEF\xBB\xBF\xEF\xBB\xBFdata: {\"type\":\"a\"}\n\n", `[]`},
-		{"bare CR and CRLF", "data: {\"type\":\"a\"}\r\rdata: {\"type\":\"b\"}\r\n\r\n", `[{"type":"a"},{"type":"b"}]`},
-		{"multi-line data", "data: {\"type\":\ndata: \"a\"}\n\n", `[{"type":"a"}]`},
-		{"unterminated last event", "data: {\"type\":\"a\"}\n\ndata: {\"type\":\"b\"}\n", `[{"type":"a"}]`},
-		{"no space after colon", "data:{\"type\":\"a\"}\n\n", `[{"type":"a"}]`},
-		{"truncated sequence is one U+FFFD", cat("data: {\"type\":\"a\",\"v\":\"x", "\xF0\x9F\x98", "y\"}\n\n"), `[{"type":"a","v":"x\ufffdy"}]`},
-		{"BOM inside data kept", cat("data: {\"type\":\"a\"}\n\ndata: {\"type\":\"\xEF\xBB\xBFb\",\"v\":\"", "\xFF", "\"}\n\n"), `[{"type":"a"},{"type":"\ufeffb","v":"\ufffd"}]`},
-		{"event and id fields, comment, DONE", "event: x\nid: 1\ndata: {\"type\":\"a\"}\n\n: comment\ndata: [DONE]\n\n", `[{"type":"a"}]`},
+		{"one BOM", "\xEF\xBB\xBFdata: {\"type\":\"data-a\"}\n\n", `[{"type":"data-a"}]`},
+		{"two BOMs: the first line is no data field", "\xEF\xBB\xBF\xEF\xBB\xBFdata: {\"type\":\"data-a\"}\n\n", `[]`},
+		{"bare CR and CRLF", "data: {\"type\":\"data-a\"}\r\rdata: {\"type\":\"data-b\"}\r\n\r\n", `[{"type":"data-a"},{"type":"data-b"}]`},
+		{"multi-line data", "data: {\"type\":\ndata: \"data-a\"}\n\n", `[{"type":"data-a"}]`},
+		{"unterminated last event", "data: {\"type\":\"data-a\"}\n\ndata: {\"type\":\"data-b\"}\n", `[{"type":"data-a"}]`},
+		{"no space after colon", "data:{\"type\":\"data-a\"}\n\n", `[{"type":"data-a"}]`},
+		{"truncated sequence is one U+FFFD", cat("data: {\"type\":\"data-a\",\"v\":\"x", "\xF0\x9F\x98", "y\"}\n\n"), `[{"type":"data-a","v":"x\ufffdy"}]`},
+		{"BOM inside data kept", cat("data: {\"type\":\"data-a\"}\n\ndata: {\"type\":\"data-\xEF\xBB\xBFb\",\"v\":\"", "\xFF", "\"}\n\n"), `[{"type":"data-a"},{"type":"data-\ufeffb","v":"\ufffd"}]`},
+		{"event and id fields, comment, DONE", "event: x\nid: 1\ndata: {\"type\":\"data-a\"}\n\n: comment\ndata: [DONE]\n\n", `[{"type":"data-a"}]`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

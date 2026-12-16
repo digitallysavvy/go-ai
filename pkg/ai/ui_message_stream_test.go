@@ -21,12 +21,12 @@ import (
 )
 
 func TestReadUIMessageStream_RoundTrip(t *testing.T) {
-	input := []byte("data: {\"type\":\"text\",\"value\":\"hi\"}\n\ndata: {\"type\":\"finish\"}\n\ndata: [DONE]\n\n")
+	input := []byte("data: {\"type\":\"data-text\",\"value\":\"hi\"}\n\ndata: {\"type\":\"finish\"}\n\ndata: [DONE]\n\n")
 	chunks, err := ReadUIMessageStream(bytes.NewReader(input))
 	if err != nil {
 		t.Fatalf("ReadUIMessageStream() error = %v", err)
 	}
-	if len(chunks) != 2 || chunks[0]["type"] != "text" || chunks[1]["type"] != "finish" {
+	if len(chunks) != 2 || chunks[0]["type"] != "data-text" || chunks[1]["type"] != "finish" {
 		t.Fatalf("chunks = %#v", chunks)
 	}
 }

@@ -3931,8 +3931,26 @@ func ReadUIMessageStream(r io.Reader) ([]UIMessageChunk, error) {
 		if !ok {
 			return nil, providererrors.NewValidationErrorWithContext(value, "Invalid UI message chunk: expected an object", nil, &providererrors.ValidationContext{})
 		}
+		if typ, _ := chunk["type"].(string); !isKnownUIMessageChunkType(typ) {
+			return nil, providererrors.NewValidationErrorWithContext(value, "Invalid UI message chunk: unknown type", nil, &providererrors.ValidationContext{})
+		}
 		chunks = append(chunks, UIMessageChunk(chunk))
 	}
+}
+
+// isKnownUIMessageChunkType reports a chunk type of TS uiMessageChunkSchema:
+// the types of uiChunkTSKeyOrders, the step markers and any data-* type. The
+// schema is a union of strict types, so a type the client does not know is a
+// TypeValidationError, not a chunk to pass on.
+func isKnownUIMessageChunkType(typ string) bool {
+	if _, ok := uiChunkTSKeyOrders[typ]; ok {
+		return true
+	}
+	switch typ {
+	case "start-step", "finish-step", "reset-step":
+		return true
+	}
+	return strings.HasPrefix(typ, "data-")
 }
 
 // decodeSSEDataUTF8 replaces invalid UTF-8 in one event's data as WHATWG
