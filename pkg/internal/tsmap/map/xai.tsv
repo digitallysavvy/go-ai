@@ -1,5 +1,5 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-2f6065f81ad1	packages/xai/src/files/xai-files.test.ts	XaiFiles > uploadFile > should send a multipart POST to /v1/files	missing			
+2f6065f81ad1	packages/xai/src/files/xai-files.test.ts	XaiFiles > uploadFile > should send a multipart POST to /v1/files	covered	pkg/providers/xai/ts_port_files_test.go:TestTSPortXAIFilesUploadSendsMultipartPOST	cite	
 de06f4419998	packages/xai/src/files/xai-files.test.ts	XaiFiles > uploadFile > should return providerReference with xai key set to id	missing			
 efe10ea95709	packages/xai/src/files/xai-files.test.ts	XaiFiles > uploadFile > should include providerMetadata with response data	missing			
 919d2846e333	packages/xai/src/files/xai-files.test.ts	XaiFiles > uploadFile > should pass custom filename when provided	missing			
@@ -25,18 +25,18 @@ dfeb4eaacfbe	packages/xai/src/files/xai-files.test.ts	XaiFiles > getFileMetadata
 26734f282cef	packages/xai/src/files/xai-files.test.ts	XaiFiles > downloadFile > should omit mediaType when the response has no content type	missing			
 ee7250e5ac9f	packages/xai/src/files/xai-files.test.ts	XaiFiles > deleteFile > should delete a file via DELETE	missing			
 14cefb53feda	packages/xai/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing			
-e631772205e7	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > reads top-level response.done usage even when nested usage is empty	missing			
-14f83febf95e	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > retains duration usage on transcription completions	missing			
-a6e12721f980	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > retains gross totals without inventing modality splits	missing			
-8ccc23d28786	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > extracts gross input/output and separate cached tokens from response.done	missing			
-d0653ae48bd3	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > omits usage when response.done carries none	missing			
-c3334e78a059	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > resolves $name credentials for server connections	missing			
-462b88ad74fd	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > rejects unsupported intents during serialization as well as connection setup	missing			
-ecbf19908626	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > doCreateClientSecret > includes the model as a query param on the WebSocket URL	missing			
-0f05f8c2c04e	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > getServerWebSocketConfig > builds the voice URL with the model query param and forwards headers	missing			
-08420828d1ce	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > getServerWebSocketConfig > uses ws:// for an http base URL (local/proxy)	missing			
-64c539a1a5da	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > getServerWebSocketConfig > rejects unsupported endpoint intents	missing			
-1404cb586deb	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > serializeClientEvent > drops conversation-item-truncate (unsupported over WebSocket)	missing			
+e631772205e7	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > reads top-level response.done usage even when nested usage is empty	covered	pkg/providers/xai/ts_port_realtime_mapper_test.go:TestTSPortXAIRealtimeMapperReadsTopLevelUsage	cite	
+14f83febf95e	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > retains duration usage on transcription completions	covered	pkg/providers/xai/ts_port_realtime_mapper_test.go:TestTSPortXAIRealtimeMapperRetainsDurationUsage	cite	
+a6e12721f980	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > retains gross totals without inventing modality splits	covered	pkg/providers/xai/ts_port_realtime_mapper_test.go:TestTSPortXAIRealtimeMapperRetainsGrossTotals	cite	
+8ccc23d28786	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > extracts gross input/output and separate cached tokens from response.done	covered	pkg/providers/xai/ts_port_realtime_mapper_test.go:TestTSPortXAIRealtimeMapperExtractsGrossAndCachedTokens	cite	
+d0653ae48bd3	packages/xai/src/realtime/xai-realtime-event-mapper.test.ts	parseXaiRealtimeServerEvent usage > omits usage when response.done carries none	covered	pkg/providers/xai/ts_port_realtime_mapper_test.go:TestTSPortXAIRealtimeMapperOmitsUsageWhenNone	cite	
+c3334e78a059	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > resolves $name credentials for server connections	covered	pkg/providers/xai/ts_port_realtime_model_test.go:TestTSPortXAIRealtimeResolvesCredentialsForServerConnections	cite	
+462b88ad74fd	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > rejects unsupported intents during serialization as well as connection setup	covered	pkg/providers/xai/ts_port_realtime_model_test.go:TestTSPortXAIRealtimeRejectsUnsupportedIntentsDuringSerialization	cite	
+ecbf19908626	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > doCreateClientSecret > includes the model as a query param on the WebSocket URL	covered	pkg/providers/xai/ts_port_realtime_model_test.go:TestTSPortXAIRealtimeClientSecretURLHasModelQuery	cite	
+0f05f8c2c04e	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > getServerWebSocketConfig > builds the voice URL with the model query param and forwards headers	covered	pkg/providers/xai/ts_port_realtime_model_test.go:TestTSPortXAIRealtimeServerConfigBuildsVoiceURL	cite	
+08420828d1ce	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > getServerWebSocketConfig > uses ws:// for an http base URL (local/proxy)	covered	pkg/providers/xai/ts_port_realtime_model_test.go:TestTSPortXAIRealtimeServerConfigUsesWSForHTTPBaseURL	cite	
+64c539a1a5da	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > getServerWebSocketConfig > rejects unsupported endpoint intents	covered	pkg/providers/xai/ts_port_realtime_model_test.go:TestTSPortXAIRealtimeServerConfigRejectsUnsupportedIntent	cite	
+1404cb586deb	packages/xai/src/realtime/xai-realtime-model.test.ts	XaiRealtimeModel > serializeClientEvent > drops conversation-item-truncate (unsupported over WebSocket)	covered	pkg/providers/xai/ts_port_realtime_model_test.go:TestTSPortXAIRealtimeSerializeDropsConversationItemTruncate	cite	
 3bf4cba6883c	packages/xai/src/responses/convert-to-xai-responses-input.test.ts	convertToXaiResponsesInput > system messages > should convert system messages	missing			
 e647edf0c745	packages/xai/src/responses/convert-to-xai-responses-input.test.ts	convertToXaiResponsesInput > user messages > should convert single text part	missing			
 f19e2fff567e	packages/xai/src/responses/convert-to-xai-responses-input.test.ts	convertToXaiResponsesInput > user messages > should concatenate multiple text parts	missing			
@@ -198,7 +198,7 @@ fc7b835f0913	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prep
 ea70cfc6b28e	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prepareResponsesTools > function tools > should prepare function tools	covered-by-fixture	tscases:pkg/providers/xai/testdata/tscases/prepare_tools.json.gz@pkg/providers/xai/r74_provb_test.go:TestR74ProvbTSCasesPrepareTools	tscases	
 4310afb1d646	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prepareResponsesTools > function tools strict mode > should pass through strict mode when strict is true	covered-by-fixture	tscases:pkg/providers/xai/testdata/tscases/prepare_tools.json.gz@pkg/providers/xai/r74_provb_test.go:TestR74ProvbTSCasesPrepareTools	tscases	
 d3baaa2ccef8	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prepareResponsesTools > function tools strict mode > should pass through strict mode when strict is false	covered-by-fixture	tscases:pkg/providers/xai/testdata/tscases/prepare_tools.json.gz@pkg/providers/xai/r74_provb_test.go:TestR74ProvbTSCasesPrepareTools	tscases	
-5f658c0ff014	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prepareResponsesTools > function tools strict mode > should not include strict when strict is undefined	missing			
+5f658c0ff014	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prepareResponsesTools > function tools strict mode > should not include strict when strict is undefined	covered	pkg/providers/xai/ts_port_tools_test.go:TestTSPortXAIPrepareToolsOmitsUnsetStrict	cite	
 68a395dd42e8	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prepareResponsesTools > function tools strict mode > should pass through strict mode for multiple tools with different strict settings	covered-by-fixture	tscases:pkg/providers/xai/testdata/tscases/prepare_tools.json.gz@pkg/providers/xai/r74_provb_test.go:TestR74ProvbTSCasesPrepareTools	tscases	
 2020c8c79f93	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prepareResponsesTools > tool choice > should handle tool choice auto	covered-by-fixture	tscases:pkg/providers/xai/testdata/tscases/prepare_tools.json.gz@pkg/providers/xai/r74_provb_test.go:TestR74ProvbTSCasesPrepareTools	tscases	
 b60a746bb254	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prepareResponsesTools > tool choice > should handle tool choice required	covered-by-fixture	tscases:pkg/providers/xai/testdata/tscases/prepare_tools.json.gz@pkg/providers/xai/r74_provb_test.go:TestR74ProvbTSCasesPrepareTools	tscases	
@@ -216,22 +216,22 @@ f1fd50a5474a	packages/xai/src/responses/xai-responses-prepare-tools.test.ts	prep
 ad69eb4347af	packages/xai/src/responses/xai-responses-raw-usage.test.ts	XaiResponsesLanguageModel raw usage > preserves complete raw usage through doGenerate parsing	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 488bebe1d0dd	packages/xai/src/responses/xai-responses-raw-usage.test.ts	XaiResponsesLanguageModel raw usage > preserves complete raw usage from the final doStream usage event	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 8fa12e5983f3	packages/xai/src/responses/xai-responses-raw-usage.test.ts	XaiResponsesLanguageModel raw usage > continues validating known usage field types	error-not-compared		error-not-compared	
-e46fdb330fd3	packages/xai/src/supports-reasoning-effort.test.ts	supportsReasoningEffort > should return true for %s	missing			
-352e462694d2	packages/xai/src/supports-reasoning-effort.test.ts	supportsReasoningEffort > should return false for %s	missing			
-5f835aefade8	packages/xai/src/supports-reasoning-effort.test.ts	supportsNoneReasoningEffort > should return true for %s	missing			
-7bb619ec5d8c	packages/xai/src/supports-reasoning-effort.test.ts	supportsNoneReasoningEffort > should return false for %s	missing			
-7cb62cc0abfe	packages/xai/src/tool/x-search.test.ts	xSearchArgsSchema > accepts 20 %s	missing			
-d3a344292ff4	packages/xai/src/tool/x-search.test.ts	xSearchArgsSchema > rejects 21 %s	missing			
-4ec2a5aff9fa	packages/xai/src/xai-batch.test.ts	xAI batch > rejects unsupported request types before uploading a batch input file	missing			
+e46fdb330fd3	packages/xai/src/supports-reasoning-effort.test.ts	supportsReasoningEffort > should return true for %s	covered	pkg/providers/xai/ts_port_misc_test.go:TestTSPortXAISupportsReasoningEffortTrue	cite	
+352e462694d2	packages/xai/src/supports-reasoning-effort.test.ts	supportsReasoningEffort > should return false for %s	covered	pkg/providers/xai/ts_port_misc_test.go:TestTSPortXAISupportsReasoningEffortFalse	cite	
+5f835aefade8	packages/xai/src/supports-reasoning-effort.test.ts	supportsNoneReasoningEffort > should return true for %s	covered	pkg/providers/xai/ts_port_misc_test.go:TestTSPortXAISupportsNoneReasoningEffortTrue	cite	
+7bb619ec5d8c	packages/xai/src/supports-reasoning-effort.test.ts	supportsNoneReasoningEffort > should return false for %s	covered	pkg/providers/xai/ts_port_misc_test.go:TestTSPortXAISupportsNoneReasoningEffortFalse	cite	
+7cb62cc0abfe	packages/xai/src/tool/x-search.test.ts	xSearchArgsSchema > accepts 20 %s	covered	pkg/providers/xai/ts_port_tools_test.go:TestTSPortXAIXSearchAccepts20Handles	cite	
+d3a344292ff4	packages/xai/src/tool/x-search.test.ts	xSearchArgsSchema > rejects 21 %s	covered	pkg/providers/xai/ts_port_tools_test.go:TestTSPortXAIXSearchRejects21Handles	cite	
+4ec2a5aff9fa	packages/xai/src/xai-batch.test.ts	xAI batch > rejects unsupported request types before uploading a batch input file	covered	pkg/providers/xai/ts_port_batch_test.go:TestTSPortXAIBatchRejectsUnsupportedRequestType	cite	
 a0c2ea5d2592	packages/xai/src/xai-batch.test.ts	xAI batch > uploads image generation requests to the image batch endpoint	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-4d599b86624d	packages/xai/src/xai-batch.test.ts	xAI batch > uploads prepared JSONL requests and creates a file-backed batch	missing			
+4d599b86624d	packages/xai/src/xai-batch.test.ts	xAI batch > uploads prepared JSONL requests and creates a file-backed batch	covered	pkg/providers/xai/ts_port_batch_test.go:TestTSPortXAIBatchUploadsPreparedJSONL	cite	
 d39dddf752a7	packages/xai/src/xai-batch.test.ts	xAI batch > keeps b64_json and warns when an image request sets responseFormat url	covered	pkg/providers/xai/r112provport_test.go:TestR112provportBatchResponseFormatUrlWarned	oldmap:named	
 2fa760b3dd88	packages/xai/src/xai-batch.test.ts	xAI batch > warns about and does not send storageOptions for image requests	covered	pkg/providers/xai/r112provport_test.go:TestR112provportBatchStorageOptionsWarnedNotSent	oldmap:named	
 a280a314e431	packages/xai/src/xai-batch.test.ts	xAI batch > appends inputFileExpiresAfter as expires_after before the file part	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 4d80a018c92a	packages/xai/src/xai-batch.test.ts	xAI batch > maps xAI state counters and cancellation metadata	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-66847a34e2a7	packages/xai/src/xai-batch.test.ts	xAI batch > cancels a batch	missing			
-4d70cb205502	packages/xai/src/xai-batch.test.ts	xAI batch > lists and normalizes a page of batches	missing			
-f4ec9f7addb8	packages/xai/src/xai-batch.test.ts	xAI batch > omits the next cursor when there are no more batches	missing			
+66847a34e2a7	packages/xai/src/xai-batch.test.ts	xAI batch > cancels a batch	covered	pkg/providers/xai/ts_port_batch_test.go:TestTSPortXAIBatchCancels	cite	
+4d70cb205502	packages/xai/src/xai-batch.test.ts	xAI batch > lists and normalizes a page of batches	covered	pkg/providers/xai/ts_port_batch_test.go:TestTSPortXAIBatchListsAndNormalizes	cite	
+f4ec9f7addb8	packages/xai/src/xai-batch.test.ts	xAI batch > omits the next cursor when there are no more batches	covered	pkg/providers/xai/ts_port_batch_test.go:TestTSPortXAIBatchOmitsNextCursor	cite	
 8b780bb5f3db	packages/xai/src/xai-batch.test.ts	xAI batch > omits inconsistent request counts	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 586db135ba5a	packages/xai/src/xai-batch.test.ts	xAI batch > rejects result retrieval while the batch is pending	error-not-compared		error-not-compared	
 67b3d58b7882	packages/xai/src/xai-batch.test.ts	xAI batch > paginates and converts successful and failed results	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -239,12 +239,12 @@ ac4bf3bfb505	packages/xai/src/xai-batch.test.ts	xAI batch > converts image gener
 142a89dacda6	packages/xai/src/xai-batch.test.ts	xAI batch > returns moderated image generation results as failed items	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 745110f12ad9	packages/xai/src/xai-batch.test.ts	xAI batch > preserves tool calls and fails invalid items without stopping later results	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 051f802b3493	packages/xai/src/xai-batch.test.ts	xAI batch > preserves provider-executed tool calls and final text from batch transcripts	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-f7ebbe1f7177	packages/xai/src/xai-batch.test.ts	xAI batch > exposes batch support on the provider	missing			
-26a0b36e9650	packages/xai/src/xai-error.test.ts	xaiFailedResponseHandler > extracts message from the nested API error shape	missing			
-fd20d3e22bd7	packages/xai/src/xai-error.test.ts	xaiFailedResponseHandler > extracts message and code from responses api error shape	missing			
-49f663a75e85	packages/xai/src/xai-error.test.ts	xaiFailedResponseHandler > extracts message from text to speech error shape	missing			
-28d20de13664	packages/xai/src/xai-image-model.test.ts	XaiImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId	missing			
-27b13f7c83b9	packages/xai/src/xai-image-model.test.ts	XaiImageModel > constructor > should expose correct provider and model information	missing			
+f7ebbe1f7177	packages/xai/src/xai-batch.test.ts	xAI batch > exposes batch support on the provider	covered	pkg/providers/xai/ts_port_batch_test.go:TestTSPortXAIBatchExposesSupportOnProvider	cite	
+26a0b36e9650	packages/xai/src/xai-error.test.ts	xaiFailedResponseHandler > extracts message from the nested API error shape	covered	pkg/providers/xai/ts_port_misc_test.go:TestTSPortXAIErrorNestedShape	cite	
+fd20d3e22bd7	packages/xai/src/xai-error.test.ts	xaiFailedResponseHandler > extracts message and code from responses api error shape	covered	pkg/providers/xai/ts_port_misc_test.go:TestTSPortXAIErrorResponsesShape	cite	
+49f663a75e85	packages/xai/src/xai-error.test.ts	xaiFailedResponseHandler > extracts message from text to speech error shape	covered	pkg/providers/xai/ts_port_misc_test.go:TestTSPortXAIErrorTTSShape	cite	
+28d20de13664	packages/xai/src/xai-image-model.test.ts	XaiImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId	covered	pkg/providers/xai/ts_port_models_test.go:TestTSPortXAIImageCapabilities	cite	
+27b13f7c83b9	packages/xai/src/xai-image-model.test.ts	XaiImageModel > constructor > should expose correct provider and model information	covered	pkg/providers/xai/ts_port_models_test.go:TestTSPortXAIImageConstructorExposesProviderAndModel	cite	
 aa2f87168bee	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should send correct parameters for generation	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 d7b402333b5f	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should send correct parameters for editing	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 6de6b2e1f540	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should send URL-based file as image_url	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -266,7 +266,7 @@ ccda5f10ce82	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate
 8f0aceb2b89c	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > storageOptions > should send storage_options for editing and return one fileOutput per image	covered	pkg/providers/xai/r112provport_test.go:TestR112provportStorageOptionsForEditing	oldmap:named	
 ad2d40fa6d5c	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > storageOptions > should send publicUrl %j as public_url %j	covered	pkg/providers/xai/r112provport_test.go:TestR112provportPublicURLForms	oldmap:named	
 380482c22abd	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > storageOptions > should return storageError when xAI could not store the image	covered	pkg/providers/xai/r112provport_test.go:TestR112provportStorageErrorReturned	oldmap:named	
-dbc1894739fb	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > storageOptions > should reject storageOptions with %s before HTTP	missing			
+dbc1894739fb	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > storageOptions > should reject storageOptions with %s before HTTP	covered	pkg/providers/xai/ts_port_models_test.go:TestTSPortXAIImageRejectsInvalidStorageOptions	cite	
 e7810f6cb4e1	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should include revised_prompt in providerMetadata	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9c6c1ff0d354	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > response metadata > should include timestamp, headers and modelId in response	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 03c3b1d0243e	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > warnings > should warn when size is provided	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -274,25 +274,25 @@ d0b623bc886e	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate
 20fcde42dd7f	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > warnings > should warn when mask is provided	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 4e020f2c8000	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > warnings > should not warn when multiple files are provided	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 14354186e233	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should handle API errors	error-not-compared		error-not-compared	
-451a377bcd4c	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should respect the abort signal	missing			
-c317b79bdeab	packages/xai/src/xai-provider.test.ts	xAIProvider > createXAI > should create an XAIProvider instance with default options	missing			
-39012ee4ac18	packages/xai/src/xai-provider.test.ts	xAIProvider > createXAI > should create an XAIProvider instance with custom options	missing			
-5aa8bfc9222e	packages/xai/src/xai-provider.test.ts	xAIProvider > createXAI > should return a responses model when called as a function	missing			
-59dae3cb3967	packages/xai/src/xai-provider.test.ts	xAIProvider > imageModel > should construct an image model with correct configuration	missing			
-5048c58f6349	packages/xai/src/xai-provider.test.ts	xAIProvider > imageModel > should use custom baseURL for image model	missing			
-0b903ad90565	packages/xai/src/xai-provider.test.ts	xAIProvider > imageModel > should pass custom headers to image model	missing			
-45c7da1963a1	packages/xai/src/xai-provider.test.ts	xAIProvider > videoModel > should construct a video model with correct configuration	missing			
-fc4e252dbc88	packages/xai/src/xai-provider.test.ts	xAIProvider > videoModel > should use custom baseURL for video model	missing			
-d0a4dffdbb0f	packages/xai/src/xai-provider.test.ts	xAIProvider > videoModel > should pass custom headers to video model	missing			
+451a377bcd4c	packages/xai/src/xai-image-model.test.ts	XaiImageModel > doGenerate > should respect the abort signal	covered	pkg/providers/xai/ts_port_video_test.go:TestTSPortXAIImageRespectsAbortSignal	cite	
+c317b79bdeab	packages/xai/src/xai-provider.test.ts	xAIProvider > createXAI > should create an XAIProvider instance with default options	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderDefaultOptions	cite	
+39012ee4ac18	packages/xai/src/xai-provider.test.ts	xAIProvider > createXAI > should create an XAIProvider instance with custom options	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderCustomOptions	cite	
+5aa8bfc9222e	packages/xai/src/xai-provider.test.ts	xAIProvider > createXAI > should return a responses model when called as a function	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderReturnsResponsesModel	cite	
+59dae3cb3967	packages/xai/src/xai-provider.test.ts	xAIProvider > imageModel > should construct an image model with correct configuration	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderImageModelConfiguration	cite	
+5048c58f6349	packages/xai/src/xai-provider.test.ts	xAIProvider > imageModel > should use custom baseURL for image model	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderImageModelCustomBaseURL	cite	
+0b903ad90565	packages/xai/src/xai-provider.test.ts	xAIProvider > imageModel > should pass custom headers to image model	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderImageModelCustomHeaders	cite	
+45c7da1963a1	packages/xai/src/xai-provider.test.ts	xAIProvider > videoModel > should construct a video model with correct configuration	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderVideoModelConfiguration	cite	
+fc4e252dbc88	packages/xai/src/xai-provider.test.ts	xAIProvider > videoModel > should use custom baseURL for video model	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderVideoModelCustomBaseURL	cite	
+d0a4dffdbb0f	packages/xai/src/xai-provider.test.ts	xAIProvider > videoModel > should pass custom headers to video model	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderVideoModelCustomHeaders	cite	
 9a3126f3fe93	packages/xai/src/xai-provider.test.ts	xAIProvider > videoModel > should create a video model via .video() alias	missing			
-d89f0bb34c70	packages/xai/src/xai-provider.test.ts	xAIProvider > speechModel > should construct a speech model with correct configuration	missing			
-aa62306c960e	packages/xai/src/xai-provider.test.ts	xAIProvider > speechModel > should use custom baseURL and headers for speech models	missing			
+d89f0bb34c70	packages/xai/src/xai-provider.test.ts	xAIProvider > speechModel > should construct a speech model with correct configuration	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderSpeechModelConfiguration	cite	
+aa62306c960e	packages/xai/src/xai-provider.test.ts	xAIProvider > speechModel > should use custom baseURL and headers for speech models	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderSpeechModelCustomBaseURLAndHeaders	cite	
 1f6c98ee36c8	packages/xai/src/xai-provider.test.ts	xAIProvider > speechModel > should create a speech model via .speech() alias	missing			
-9c945069082e	packages/xai/src/xai-provider.test.ts	xAIProvider > transcriptionModel > should construct a transcription model with correct configuration	missing			
-fd4cd2c2fa91	packages/xai/src/xai-provider.test.ts	xAIProvider > transcriptionModel > should use custom baseURL and headers for transcription models	missing			
+9c945069082e	packages/xai/src/xai-provider.test.ts	xAIProvider > transcriptionModel > should construct a transcription model with correct configuration	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderTranscriptionModelConfiguration	cite	
+fd4cd2c2fa91	packages/xai/src/xai-provider.test.ts	xAIProvider > transcriptionModel > should use custom baseURL and headers for transcription models	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderTranscriptionModelCustomBaseURLAndHeaders	cite	
 f7baa14f651a	packages/xai/src/xai-provider.test.ts	xAIProvider > transcriptionModel > should create a transcription model via .transcription() alias	missing			
-99d4336ca6c4	packages/xai/src/xai-provider.test.ts	xAIProvider > transcriptionModel > should pass the transcription model id to the constructor	missing			
-65c03ff86b92	packages/xai/src/xai-speech-model.test.ts	XaiSpeechModel > should expose correct provider and model information	missing			
+99d4336ca6c4	packages/xai/src/xai-provider.test.ts	xAIProvider > transcriptionModel > should pass the transcription model id to the constructor	covered	pkg/providers/xai/ts_port_provider_test.go:TestTSPortXAIProviderTranscriptionModelID	cite	
+65c03ff86b92	packages/xai/src/xai-speech-model.test.ts	XaiSpeechModel > should expose correct provider and model information	covered	pkg/providers/xai/ts_port_models_test.go:TestTSPortXAISpeechExposesProviderAndModel	cite	
 3dd68d9e4074	packages/xai/src/xai-speech-model.test.ts	doGenerate > should send text with xAI defaults	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 c0a4dcac1ab8	packages/xai/src/xai-speech-model.test.ts	doGenerate > should pass standard speech options	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 ed8ae2a3e7fd	packages/xai/src/xai-speech-model.test.ts	doGenerate > should accept the %s output format	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -309,12 +309,12 @@ e568fbc71677	packages/xai/src/xai-speech-model.test.ts	doGenerate > should pass 
 7ec9f1cdcbae	packages/xai/src/xai-speech-model.test.ts	doGenerate > should include response timestamp, model id, and headers	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 7635a9ed1467	packages/xai/src/xai-speech-model.test.ts	doGenerate > should handle API errors	error-not-compared		error-not-compared	
 ab76a395f0f1	packages/xai/src/xai-speech-model.test.ts	doGenerate > should use the real date when no custom date provider is specified	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-cc64d5d6ad32	packages/xai/src/xai-transcription-model.test.ts	XaiTranscriptionModel > should expose correct provider and model information	missing			
+cc64d5d6ad32	packages/xai/src/xai-transcription-model.test.ts	XaiTranscriptionModel > should expose correct provider and model information	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAITranscriptionExposesProviderAndModel	cite	
 a552798fdf5f	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should expose word timings separately from segments	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 4441a24a0991	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should send a multipart request with the audio file	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 503c14605dc4	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should map provider options onto xAI request fields	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 a31ae9868bb8	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should preserve diarized words in provider metadata	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-eb1df34cb581	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should pass the opus audio format through for batch requests	missing			
+eb1df34cb581	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should pass the opus audio format through for batch requests	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAITranscriptionBatchOpusAudioFormat	cite	
 732968000248	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should append file after all other multipart fields	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 ff53cf9a19fb	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should send the model id and vad_threshold before the file field	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 80dbdc65eb28	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should send the model id selected via the provider	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -326,24 +326,24 @@ a8d7b5f0adb3	packages/xai/src/xai-transcription-model.test.ts	doGenerate > shoul
 47eba3e5b42c	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should handle missing words, duration, and empty language	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 e0ee620ab96f	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should warn when a nonempty response omits requested word timings ($words)	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 f692c312e951	packages/xai/src/xai-transcription-model.test.ts	doGenerate > should not warn about omitted word timings for an empty transcript	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-bc3c4aef3da3	packages/xai/src/xai-transcription-model.test.ts	doStream > should require channels when streaming multichannel audio	missing			
-f929ff3bc259	packages/xai/src/xai-transcription-model.test.ts	doStream > should stream xAI STT over WebSocket	missing			
-a31ab75a6c0c	packages/xai/src/xai-transcription-model.test.ts	doStream > should send the model id and vad_threshold as query params	missing			
-bca6e8de9e5c	packages/xai/src/xai-transcription-model.test.ts	doStream > should not send a model query param when no model id is set	missing			
-e96eaacb81ab	packages/xai/src/xai-transcription-model.test.ts	doStream > should map audio/opus input to opus encoding without a warning	missing			
-18ef058eb835	packages/xai/src/xai-transcription-model.test.ts	doStream > should accept opus as an explicit audioFormat for streaming	missing			
-6f4721e3a2e3	packages/xai/src/xai-transcription-model.test.ts	doStream > should forward multichannel opus options to xAI	missing			
-c96465297967	packages/xai/src/xai-transcription-model.test.ts	doStream > should strip undefined header values before the WebSocket constructor	missing			
+bc3c4aef3da3	packages/xai/src/xai-transcription-model.test.ts	doStream > should require channels when streaming multichannel audio	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamRequiresChannelsForMultichannel	cite	
+f929ff3bc259	packages/xai/src/xai-transcription-model.test.ts	doStream > should stream xAI STT over WebSocket	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamOverWebSocket	cite	
+a31ab75a6c0c	packages/xai/src/xai-transcription-model.test.ts	doStream > should send the model id and vad_threshold as query params	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamSendsModelIDAndVadThreshold	cite	
+bca6e8de9e5c	packages/xai/src/xai-transcription-model.test.ts	doStream > should not send a model query param when no model id is set	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamOmitsModelQueryParamWithoutModelID	cite	
+e96eaacb81ab	packages/xai/src/xai-transcription-model.test.ts	doStream > should map audio/opus input to opus encoding without a warning	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamMapsOpusInputToOpusEncoding	cite	
+18ef058eb835	packages/xai/src/xai-transcription-model.test.ts	doStream > should accept opus as an explicit audioFormat for streaming	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamAcceptsExplicitOpusAudioFormat	cite	
+6f4721e3a2e3	packages/xai/src/xai-transcription-model.test.ts	doStream > should forward multichannel opus options to xAI	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamForwardsMultichannelOpusOptions	cite	
+c96465297967	packages/xai/src/xai-transcription-model.test.ts	doStream > should strip undefined header values before the WebSocket constructor	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamHandshakeHeaders	cite	
 ecfb02f1e7e4	packages/xai/src/xai-transcription-model.test.ts	doStream > should cancel the audio stream when the WebSocket constructor throws	missing			
-a94e97a27211	packages/xai/src/xai-transcription-model.test.ts	doStream > should cancel the audio stream when an audio send throws mid-stream	missing			
-bb645a5c464d	packages/xai/src/xai-transcription-model.test.ts	doStream > should emit one transcript-final per utterance and reconstruct the finish text when transcript.done is empty	missing			
-834da7b4c2db	packages/xai/src/xai-transcription-model.test.ts	doStream > should treat is_final fragments as partials and use the speech_final text for finish	missing			
-de2c2a26fd81	packages/xai/src/xai-transcription-model.test.ts	doStream > should fall back to the latest pending text when no speech_final arrived before transcript.done	missing			
-93b6249f3724	packages/xai/src/xai-transcription-model.test.ts	doStream > should join finalized utterances per channel when transcript.done is empty	missing			
-bb61c39e8dfd	packages/xai/src/xai-transcription-model.test.ts	doStream > should error the stream with the server message on error events	missing			
-85eb25e63773	packages/xai/src/xai-transcription-model.test.ts	doStream > should close the WebSocket and stop reading audio when the stream is cancelled	missing			
-822ba843b4c9	packages/xai/src/xai-transcription-model.test.ts	doStream > should warn on unrecognized inputAudioFormat types	missing			
-36f5ee164363	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > constructor > should expose correct provider and model information	missing			
+a94e97a27211	packages/xai/src/xai-transcription-model.test.ts	doStream > should cancel the audio stream when an audio send throws mid-stream	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamCancelsAudioWhenAudioSendFailsMidStream	cite	
+bb645a5c464d	packages/xai/src/xai-transcription-model.test.ts	doStream > should emit one transcript-final per utterance and reconstruct the finish text when transcript.done is empty	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamOneFinalPerUtteranceAndReconstructedFinishText	cite	
+834da7b4c2db	packages/xai/src/xai-transcription-model.test.ts	doStream > should treat is_final fragments as partials and use the speech_final text for finish	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamIsFinalFragmentsArePartials	cite	
+de2c2a26fd81	packages/xai/src/xai-transcription-model.test.ts	doStream > should fall back to the latest pending text when no speech_final arrived before transcript.done	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamFallsBackToLatestPendingText	cite	
+93b6249f3724	packages/xai/src/xai-transcription-model.test.ts	doStream > should join finalized utterances per channel when transcript.done is empty	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamJoinsFinalizedUtterances	cite	
+bb61c39e8dfd	packages/xai/src/xai-transcription-model.test.ts	doStream > should error the stream with the server message on error events	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamErrorsWithServerMessage	cite	
+85eb25e63773	packages/xai/src/xai-transcription-model.test.ts	doStream > should close the WebSocket and stop reading audio when the stream is cancelled	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamCancelClosesWebSocketAndAudio	cite	
+822ba843b4c9	packages/xai/src/xai-transcription-model.test.ts	doStream > should warn on unrecognized inputAudioFormat types	covered	pkg/providers/xai/ts_port_transcription_test.go:TestTSPortXAIStreamWarnsOnUnrecognizedInputAudioFormat	cite	
+36f5ee164363	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > constructor > should expose correct provider and model information	covered	pkg/providers/xai/video_model_test.go:TestVideoModel_Metadata	cite	
 046ba3e93601	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > constructor > should send the grok-imagine-video-1.5 model id in the request body	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 11ee04277e3d	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > sends output.upload_url	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 dff5f21a901b	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > completes without a video URL when upload was requested	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -352,8 +352,8 @@ dff5f21a901b	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload del
 82e4eb7a2a12	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > preserves %s failures in upload mode	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9038afa43104	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > keeps a pending upload pending	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 35f895b08c56	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > keeps Files storage options independent of upload delivery	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-c76eb38c2621	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > rejects invalid upload configuration before HTTP: %j	missing			
-9c998a1bc8c9	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > omits signed URLs from validation error causes	missing			
+c76eb38c2621	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > rejects invalid upload configuration before HTTP: %j	covered	pkg/providers/xai/ts_port_video_test.go:TestTSPortXAIVideoRejectsInvalidUploadConfiguration	cite	
+9c998a1bc8c9	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > omits signed URLs from validation error causes	covered	pkg/providers/xai/ts_port_models_test.go:TestTSPortXAIVideoOmitsSignedURLsFromValidationErrors	cite	
 bec0a154b4f0	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > redacts signed URLs from start API errors while preserving retryability	error-not-compared		error-not-compared	
 3dbe107e6778	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > omits provider error bodies from upload status request failures	error-not-compared		error-not-compared	
 bc2bec28152a	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > upload delivery > does not echo signed destinations from terminal upload failures	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -414,13 +414,13 @@ de741b1c4096	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > 
 5d9916a07d90	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should allow duration and aspectRatio with reference images	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 466c83e47b14	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should send reference_audios for preset reference voices	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 c9ba45feb3c0	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should send up to 3 preset reference voices in order	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-8324f213da73	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should reject more than 3 preset reference voices	missing			
-acea5c9b0729	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should reject empty-string preset reference voice ids	missing			
+8324f213da73	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should reject more than 3 preset reference voices	covered	pkg/providers/xai/ts_port_models_test.go:TestTSPortXAIVideoRejectsMoreThanThreeVoices	cite	
+acea5c9b0729	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should reject empty-string preset reference voice ids	covered	pkg/providers/xai/ts_port_models_test.go:TestTSPortXAIVideoRejectsEmptyVoiceIDs	cite	
 b1f890ace7fd	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should omit reference_audios for an empty referenceVoiceIds array	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 e47f80cd2f06	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should warn and omit referenceVoiceIds outside reference-to-video	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 51c44c37a429	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStart > should never forward referenceVoiceIds as a raw body key	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 6b66c96dc9f9	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStatus > should encode the request ID as a single URL path segment	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-3f8e94a524b7	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStatus > should preserve the $requestId request ID as a URL path segment	missing			
+3f8e94a524b7	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStatus > should preserve the $requestId request ID as a URL path segment	covered	pkg/providers/xai/ts_port_models_test.go:TestTSPortXAIVideoStatusPreservesDotRequestIDs	cite	
 95ef9a9b7136	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStatus > should return completed with video data when done	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 1bbdf6f7d260	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStatus > should return pending when status is pending	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 ac4c7b057e76	packages/xai/src/xai-video-model.test.ts	XaiVideoModel > doStatus > should return error status on expired	covered-by-fixture	tswire:xai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	

@@ -1,44 +1,44 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-9fa1968a9c77	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > drives a ToolLoopAgent with mock terminal input and screen snapshots	missing			
-ad0af192cc68	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > keeps streaming until reasoning after tool execution finishes with text	missing			
-2d0682b164d9	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > trims assistant text and does not render whitespace-only reasoning	missing			
-e4d5850a251f	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > tool approval > shows the input of the tool call that each approval decision applies to	missing			
-51f35533510a	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > tool approval > marks the tool call awaiting the decision for $name	missing			
-f0b0bcd3bf45	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > tool approval > shows the input of the tool call awaiting the decision when tools are %s	missing			
-109893141914	packages/tui/src/agent-tui.test.ts	runAgentTUI > creates the default terminal renderer when none is provided	missing			
-4081cb4e4a02	packages/tui/src/agent-tui.test.ts	runAgentTUI > passes display modes to the default terminal renderer	missing			
-fcc581c66c25	packages/tui/src/agent-tui.test.ts	runAgentTUI > passes response statistics mode to the default terminal renderer	missing			
-442e66f2e919	packages/tui/src/agent-tui.test.ts	runAgentTUI > passes context size to the default terminal renderer	missing			
-075d84464ea1	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > prompts before the first turn	missing			
-841cfa6a1ad8	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > continues prompting and passes message history	missing			
-7373047c55a5	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > sends UI message history through a chat transport	missing			
-ded20e429cf8	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > collects assistant text after tool calls in a multi-step stream	missing			
-f54779330d93	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > continues the turn with a tool approval response	missing			
-b393746c91a8	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > exits when prompt input is interrupted	missing			
-5fb0d0cba172	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > uses the provided title as the session title	missing			
-a1045b770d3c	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > omits the session title by default	missing			
-df09ef306535	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > defaults response statistics mode to output tokens per second	missing			
-cebe42ba500d	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > passes response statistics mode to stream rendering	missing			
-f86457cbccc2	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > passes context size to stream rendering	missing			
-dadc853504ec	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > passes the sandbox to every agent stream call	missing			
-79f8e5469ba4	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > streams total token usage in response metadata	missing			
-7e320238e64b	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > accepts an injected renderer	missing			
-c3400cb03b0f	packages/tui/src/tui/layout.test.ts	wrapText > wraps text at word boundaries	missing			
-af1e2572729b	packages/tui/src/tui/layout.test.ts	wrapText > wraps wide unicode by terminal cell width	missing			
-d9034ebbb44a	packages/tui/src/tui/layout.test.ts	wrapText > does not count combining marks as extra terminal cells	missing			
-9a7b60ab7ece	packages/tui/src/tui/layout.test.ts	wrapText > preserves blank markdown lines	missing			
-9816d5265a55	packages/tui/src/tui/layout.test.ts	wrapText > wraps ANSI colored text by visible width	missing			
-a908a41cd9c5	packages/tui/src/tui/layout.test.ts	renderScreen > renders boxed body and pinned input	missing			
-26bbb858e459	packages/tui/src/tui/layout.test.ts	renderScreen > renders a right-aligned outer frame title	missing			
-31aee2739d29	packages/tui/src/tui/layout.test.ts	renderScreen > renders no outer frame title when title is empty	missing			
-5a1aca870db7	packages/tui/src/tui/layout.test.ts	renderScreen > renders a blank cursor during the hidden blink phase	missing			
-1a5561fb31ba	packages/tui/src/tui/layout.test.ts	renderScreen > scrolls up through older body lines	missing			
-a2f602f3b4ce	packages/tui/src/tui/layout.test.ts	renderScreen > renders precomputed body lines without reprocessing markdown	missing			
-393c3288f492	packages/tui/src/tui/layout.test.ts	renderScreen > pads ANSI colored body lines by visible width	missing			
-a2a94121453f	packages/tui/src/tui/layout.test.ts	renderScreen > preserves trailing ANSI resets when colored content exactly fills a line	missing			
-2fd128ceb85c	packages/tui/src/tui/layout.test.ts	renderScreen > keeps wide unicode body lines within the screen width	missing			
-cfdbb15bcdf8	packages/tui/src/tui/layout.test.ts	renderScreen > renders markdown tables without raw pipe borders inside the body box	missing			
-6b9726eda8c8	packages/tui/src/tui/layout.test.ts	clampScrollOffset > keeps scroll offset in range	missing			
+9fa1968a9c77	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > drives a ToolLoopAgent with mock terminal input and screen snapshots	covered	pkg/tui/ts_tui_agent_integration_test.go:TestTSAgentTUIIntegrationDrivesToolLoopAgent	cite	
+ad0af192cc68	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > keeps streaming until reasoning after tool execution finishes with text	covered	pkg/tui/ts_tui_agent_integration_test.go:TestTSAgentTUIIntegrationKeepsStreamingUntilReasoningAfterToolExecution	cite	
+2d0682b164d9	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > trims assistant text and does not render whitespace-only reasoning	covered	pkg/tui/ts_tui_agent_integration_test.go:TestTSAgentTUIIntegrationTrimsAssistantTextAndSkipsWhitespaceReasoning	cite	
+e4d5850a251f	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > tool approval > shows the input of the tool call that each approval decision applies to	covered	pkg/tui/ts_tui_agent_integration_test.go:TestTSAgentTUIIntegrationApprovalShowsInputOfEachDecision	cite	
+51f35533510a	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > tool approval > marks the tool call awaiting the decision for $name	covered	pkg/tui/ts_tui_agent_integration_test.go:TestTSAgentTUIIntegrationApprovalMarksCallAwaitingDecision	cite	
+f0b0bcd3bf45	packages/tui/src/agent-tui.integration.test.ts	AgentTUIRunner integration > tool approval > shows the input of the tool call awaiting the decision when tools are %s	covered	pkg/tui/ts_tui_agent_integration_test.go:TestTSAgentTUIIntegrationApprovalShowsInputWhenToolsCollapsedOrHidden	cite	
+109893141914	packages/tui/src/agent-tui.test.ts	runAgentTUI > creates the default terminal renderer when none is provided	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSRunAgentTUI/creates the default terminal renderer when none is provided	cite	
+4081cb4e4a02	packages/tui/src/agent-tui.test.ts	runAgentTUI > passes display modes to the default terminal renderer	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSRunAgentTUI/passes display modes to the default terminal renderer	cite	
+fcc581c66c25	packages/tui/src/agent-tui.test.ts	runAgentTUI > passes response statistics mode to the default terminal renderer	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSRunAgentTUI/passes response statistics mode to the default terminal renderer	cite	
+442e66f2e919	packages/tui/src/agent-tui.test.ts	runAgentTUI > passes context size to the default terminal renderer	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSRunAgentTUI/passes context size to the default terminal renderer	cite	
+075d84464ea1	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > prompts before the first turn	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/prompts before the first turn	cite	
+841cfa6a1ad8	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > continues prompting and passes message history	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/continues prompting and passes message history	cite	
+7373047c55a5	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > sends UI message history through a chat transport	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunnerSendsHistoryThroughChatTransport	cite	
+ded20e429cf8	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > collects assistant text after tool calls in a multi-step stream	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunnerCollectsAssistantTextAfterToolCalls	cite	
+f54779330d93	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > continues the turn with a tool approval response	covered	pkg/tui/ts_tui_agent_approval_test.go:TestTSAgentTUIRunnerContinuesTurnWithToolApprovalResponse#row	cite	
+b393746c91a8	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > exits when prompt input is interrupted	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/exits when prompt input is interrupted	cite	
+5fb0d0cba172	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > uses the provided title as the session title	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/uses the provided title as the session title	cite	
+a1045b770d3c	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > omits the session title by default	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/omits the session title by default	cite	
+df09ef306535	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > defaults response statistics mode to output tokens per second	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/defaults response statistics mode to output tokens per second	cite	
+cebe42ba500d	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > passes response statistics mode to stream rendering	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/passes response statistics mode to stream rendering	cite	
+f86457cbccc2	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > passes context size to stream rendering	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/passes context size to stream rendering	cite	
+dadc853504ec	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > passes the sandbox to every agent stream call	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/passes the sandbox to every agent stream call	cite	
+79f8e5469ba4	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > streams total token usage in response metadata	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/streams total token usage in response metadata	cite	
+7e320238e64b	packages/tui/src/agent-tui.test.ts	AgentTUIRunner > accepts an injected renderer	covered	pkg/tui/ts_tui_agent_ports_test.go:TestTSAgentTUIRunner/accepts an injected renderer	cite	
+c3400cb03b0f	packages/tui/src/tui/layout.test.ts	wrapText > wraps text at word boundaries	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutWrapText/wraps text at word boundaries	cite	
+af1e2572729b	packages/tui/src/tui/layout.test.ts	wrapText > wraps wide unicode by terminal cell width	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutWrapText/wraps wide unicode by terminal cell width	cite	
+d9034ebbb44a	packages/tui/src/tui/layout.test.ts	wrapText > does not count combining marks as extra terminal cells	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutWrapText/does not count combining marks as extra terminal cells	cite	
+9a7b60ab7ece	packages/tui/src/tui/layout.test.ts	wrapText > preserves blank markdown lines	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutWrapText/preserves blank markdown lines	cite	
+9816d5265a55	packages/tui/src/tui/layout.test.ts	wrapText > wraps ANSI colored text by visible width	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutWrapText/wraps ANSI colored text by visible width	cite	
+a908a41cd9c5	packages/tui/src/tui/layout.test.ts	renderScreen > renders boxed body and pinned input	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/renders boxed body and pinned input	cite	
+26bbb858e459	packages/tui/src/tui/layout.test.ts	renderScreen > renders a right-aligned outer frame title	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/renders a right-aligned outer frame title	cite	
+31aee2739d29	packages/tui/src/tui/layout.test.ts	renderScreen > renders no outer frame title when title is empty	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/renders no outer frame title when title is empty	cite	
+5a1aca870db7	packages/tui/src/tui/layout.test.ts	renderScreen > renders a blank cursor during the hidden blink phase	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/renders a blank cursor during the hidden blink phase	cite	
+1a5561fb31ba	packages/tui/src/tui/layout.test.ts	renderScreen > scrolls up through older body lines	covered	pkg/tui/ts_tui_layout_scroll_test.go:TestTSLayoutScrollsUpThroughOlderBodyLines	cite	
+a2f602f3b4ce	packages/tui/src/tui/layout.test.ts	renderScreen > renders precomputed body lines without reprocessing markdown	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/renders precomputed body lines without reprocessing markdown	cite	
+393c3288f492	packages/tui/src/tui/layout.test.ts	renderScreen > pads ANSI colored body lines by visible width	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/pads ANSI colored body lines by visible width	cite	
+a2a94121453f	packages/tui/src/tui/layout.test.ts	renderScreen > preserves trailing ANSI resets when colored content exactly fills a line	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/preserves trailing ANSI resets when colored content exactly fills a line	cite	
+2fd128ceb85c	packages/tui/src/tui/layout.test.ts	renderScreen > keeps wide unicode body lines within the screen width	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/keeps wide unicode body lines within the screen width	cite	
+cfdbb15bcdf8	packages/tui/src/tui/layout.test.ts	renderScreen > renders markdown tables without raw pipe borders inside the body box	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/renders markdown tables without raw pipe borders inside the body box	cite	
+6b9726eda8c8	packages/tui/src/tui/layout.test.ts	clampScrollOffset > keeps scroll offset in range	covered	pkg/tui/ts_tui_layout_scroll_test.go:TestTSLayoutClampScrollOffsetKeepsOffsetInRange	cite	
 64874cde02fa	packages/tui/src/tui/markdown.test.ts	renderMarkdown > escapes untrusted controls before adding Markdown styles	missing			
 bdd83d214575	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders common markdown blocks as terminal text	missing			
 2f5682bc135f	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders inline markdown styles as ANSI text	missing			
@@ -48,62 +48,62 @@ d9ad6e820b87	packages/tui/src/tui/markdown.test.ts	renderMarkdown > does not tre
 253f6656ff7e	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders markdown tables as aligned terminal text	missing			
 8cbfc756a55e	packages/tui/src/tui/markdown.test.ts	renderMarkdown > supports right and center aligned markdown table columns	missing			
 a4136a1d6939	packages/tui/src/tui/markdown.test.ts	renderMarkdown > supports escaped pipes in markdown table cells	missing			
-deabdc2604e2	packages/tui/src/tui/sanitize-terminal-text.test.ts	escapeFormatCharacters > escapes bidirectional controls, zero-width characters, and tag characters	missing			
-aa6ba14fc307	packages/tui/src/tui/sanitize-terminal-text.test.ts	escapeFormatCharacters > preserves visible characters	missing			
-00f472b0e5fc	packages/tui/src/tui/sanitize-terminal-text.test.ts	sanitizeTerminalText > preserves printable Unicode and expands tabs to spaces	missing			
-5578bc8e0a21	packages/tui/src/tui/sanitize-terminal-text.test.ts	sanitizeTerminalText > preserves newlines only in multiline content	missing			
-344e0324f4e0	packages/tui/src/tui/sanitize-terminal-text.test.ts	sanitizeTerminalText > neutralizes %s regardless of chunk boundaries	missing			
-b274d2cddff6	packages/tui/src/tui/sanitize-terminal-text.test.ts	sanitizeTerminalText > escapes all C0, DEL, and C1 controls except tabs	missing			
-a26165cae31d	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > paints the first frame as a full refresh	missing			
-69b233222d23	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > updates only changed lines after the first frame	missing			
-9484d83e2a17	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > does not write when the frame has not changed	missing			
-c996000b9392	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > clears lines left behind by a shorter frame	missing			
-8b5951c1e7c8	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > fully repaints after external writes move the cursor	missing			
-ffba1f4a3d7f	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > wraps writes in synchronized update markers by default	missing			
+deabdc2604e2	packages/tui/src/tui/sanitize-terminal-text.test.ts	escapeFormatCharacters > escapes bidirectional controls, zero-width characters, and tag characters	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIEscapeFormatCharactersEscapesFormatControls	cite	
+aa6ba14fc307	packages/tui/src/tui/sanitize-terminal-text.test.ts	escapeFormatCharacters > preserves visible characters	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIEscapeFormatCharactersPreservesVisibleCharacters	cite	
+00f472b0e5fc	packages/tui/src/tui/sanitize-terminal-text.test.ts	sanitizeTerminalText > preserves printable Unicode and expands tabs to spaces	covered	pkg/tui/sanitize_terminal_text_test.go:TestSanitizeTerminalTextPreservesUnicodeAndExpandsTabs	cite	
+5578bc8e0a21	packages/tui/src/tui/sanitize-terminal-text.test.ts	sanitizeTerminalText > preserves newlines only in multiline content	covered	pkg/tui/sanitize_terminal_text_test.go:TestSanitizeTerminalTextNewlineHandling	cite	
+344e0324f4e0	packages/tui/src/tui/sanitize-terminal-text.test.ts	sanitizeTerminalText > neutralizes %s regardless of chunk boundaries	covered	pkg/tui/sanitize_terminal_text_test.go:TestSanitizeTerminalTextNeutralizesControlSequencesAcrossChunkBoundaries	cite	
+b274d2cddff6	packages/tui/src/tui/sanitize-terminal-text.test.ts	sanitizeTerminalText > escapes all C0, DEL, and C1 controls except tabs	covered	pkg/tui/sanitize_terminal_text_test.go:TestSanitizeTerminalTextEscapesAllC0DelAndC1ControlsExceptTabs	cite	
+a26165cae31d	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > paints the first frame as a full refresh	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIFrameBufferPaintsFirstFrameAsFullRefresh	cite	
+69b233222d23	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > updates only changed lines after the first frame	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIFrameBufferUpdatesOnlyChangedLines	cite	
+9484d83e2a17	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > does not write when the frame has not changed	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIFrameBufferDoesNotWriteUnchangedFrame	cite	
+c996000b9392	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > clears lines left behind by a shorter frame	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIFrameBufferClearsLinesLeftByShorterFrame	cite	
+8b5951c1e7c8	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > fully repaints after external writes move the cursor	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIFrameBufferFullyRepaintsAfterExternalWrite	cite	
+ffba1f4a3d7f	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > wraps writes in synchronized update markers by default	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIFrameBufferWrapsWritesInSynchronizedUpdateMarkers	cite	
 bb376e76256f	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > preserves callbacks on external writes	missing			
-b59919968931	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > resets the previous frame	missing			
-97d0903bb76d	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes every streamed prefix of %s without changing the response	missing			
-fe89b6ae18b3	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes $name	missing			
-d92882bdc536	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > shows invisible format characters in tool cards and approval prompts	missing			
-31524403fae5	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > keeps format characters in assistant text	missing			
-64e4db65b75f	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes stream errors	missing			
-e9c1d3ab8d47	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes the title and prompt display while preserving submitted input	missing			
+b59919968931	packages/tui/src/tui/terminal-frame-buffer.test.ts	TerminalFrameBuffer > resets the previous frame	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIFrameBufferResetsPreviousFrame	cite	
+97d0903bb76d	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes every streamed prefix of %s without changing the response	covered	pkg/tui/ts_tui_security_ports_test.go:TestTSSecurityEscapesEveryStreamedPrefix	cite	
+fe89b6ae18b3	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes $name	covered	pkg/tui/ts_tui_security_ports_test.go:TestTSSecurityEscapesToolParts	cite	
+d92882bdc536	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > shows invisible format characters in tool cards and approval prompts	covered	pkg/tui/ts_tui_security_ports_test.go:TestTSSecurityShowsInvisibleFormatCharacters	cite	
+31524403fae5	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > keeps format characters in assistant text	covered	pkg/tui/ts_tui_security_ports_test.go:TestTSSecurityKeepsFormatCharactersInAssistantText	cite	
+64e4db65b75f	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes stream errors	covered	pkg/tui/ts_tui_security_ports_test.go:TestTSSecurityEscapesStreamErrors	cite	
+e9c1d3ab8d47	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes the title and prompt display while preserving submitted input	covered	pkg/tui/ts_tui_security_ports_test.go:TestTSSecurityEscapesTitleAndPromptPreservingInput	cite	
 8fc601452b88	packages/tui/src/tui/terminal-renderer-security.test.ts	terminal output sanitization > escapes approval %s	covered	pkg/tui/terminal_renderer_security_test.go:TestTerminalRendererEscapesApprovalFields	oldmap:named	
-2a0b10153f25	packages/tui/src/tui/terminal-renderer.test.ts	parseKey > decodes terminal control keys	missing			
-325ab5442f8f	packages/tui/src/tui/terminal-renderer.test.ts	parseKey > keeps printable input as character data	missing			
-4dbb5c1d7dc1	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > reads a prompt from the pinned input box	missing			
-f374e069fe04	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > removes the complete final grapheme for $name	missing			
-daecd38989ac	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > streams assistant text with output tokens per second by default	missing			
-e6c9494ebb6f	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows most recent call total tokens in the outer frame	missing			
-8808abaa7a51	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows context window percentage with total tokens in the outer frame	missing			
-72824c2cfcdf	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > streams assistant text with token count when configured	missing			
-0ff7ef719e8b	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > renders submitted prompts as user cards before assistant output	missing			
-61d95c8e730c	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps processing status until the first visible assistant chunk arrives	missing			
-2f39d4322bd3	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > only follows new output while already scrolled to the bottom	missing			
-c1b9e8d8635f	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows tool execution and tool-result processing statuses before streaming	missing			
-8030e8783979	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > renders reasoning and tool parts as distinct colored cards	missing			
-28bbc8aa5cee	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > does not render empty reasoning parts	missing			
-8345f32abc80	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > renders tool approval statuses in the tool header	missing			
-e64d98089780	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > collapses tool parts to an empty box with name and status	missing			
-ea4ff6ce8a91	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > auto-collapses tool parts by default after a later visible part is shown	missing			
-1658961ca2a1	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps auto-collapsed tool parts expanded when later parts are hidden	missing			
-92e0eac1ae8e	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > hides tool parts	missing			
-21fec1a668c4	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > collapses reasoning parts to an empty box	missing			
-d8a1902cd27b	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > auto-collapses reasoning parts by default after a later visible part is shown	missing			
-6dd4fbbdefc9	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > hides reasoning parts	missing			
-0e8f77addbb1	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > renders stream errors into the body box	missing			
-5e05b462f17e	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > interrupts streaming immediately while waiting for the next chunk	missing			
-20fdad7afb99	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > reads tool approval decisions from the status prompt	missing			
-9f68120f87f5	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > denies tool approval decisions from the status prompt	missing			
-a20480d83030	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows tool input, output, and errors without markdown formatting	missing			
-2212df19224b	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows the tool input awaiting approval without markdown formatting	missing			
-199b558fda19	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps the approval marker visible when the tool title is long	missing			
-8daf4b715ad5	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps the approval marker visible when the tool title has wide characters	covered	pkg/tui/port_carry-tui_test.go:TestPortcarrytuiApprovalMarkerSurvivesLongTitle	oldmap:named	
-ca1e61f4684e	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > scrolls the tool call awaiting approval into view	covered	pkg/tui/port_carry-tui_test.go:TestPortcarrytuiApprovalShowsTheCallItAppliesTo	oldmap:named	
-a937029b289b	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps the tool call awaiting approval in view when the terminal is resized	covered	pkg/tui/port_carry-tui_test.go:TestPortcarrytuiApprovalStaysInViewOnResize	oldmap:named	
-5d99b1544bc6	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > approves a tool input that is taller than the viewport only after its end was shown	covered	pkg/tui/port_carry-tui_test.go:TestPortcarrytuiTallInputApprovedOnlyAfterEndShown	oldmap:named	
-48f20dd88397	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > denies a tool input that is taller than the viewport without scrolling	missing			
-dfeb7f19adc1	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps the terminal session open between turns	missing			
-38836b81fd21	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > fully repaints unchanged lines on resize	missing			
-035944e1627c	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > fully repaints unchanged lines when Ctrl+L is pressed	missing			
+2a0b10153f25	packages/tui/src/tui/terminal-renderer.test.ts	parseKey > decodes terminal control keys	covered	pkg/tui/terminal_key_test.go:TestParseTerminalKeyDecodesControlKeys	cite	
+325ab5442f8f	packages/tui/src/tui/terminal-renderer.test.ts	parseKey > keeps printable input as character data	covered	pkg/tui/terminal_key_test.go:TestParseTerminalKeyKeepsPrintableInput	cite	
+4dbb5c1d7dc1	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > reads a prompt from the pinned input box	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPrompt/reads a prompt from the pinned input box	cite	
+f374e069fe04	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > removes the complete final grapheme for $name	covered	pkg/tui/renderer_test.go:TestTerminalRendererBackspaceRemovesFullGraphemeCluster	cite	
+daecd38989ac	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > streams assistant text with output tokens per second by default	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererStats/streams assistant text with output tokens per second by default	cite	
+e6c9494ebb6f	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows most recent call total tokens in the outer frame	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererStats/shows most recent call total tokens in the outer frame	cite	
+8808abaa7a51	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows context window percentage with total tokens in the outer frame	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererStats/shows context window percentage with total tokens in the outer frame	cite	
+72824c2cfcdf	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > streams assistant text with token count when configured	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererStats/streams assistant text with token count when configured	cite	
+0ff7ef719e8b	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > renders submitted prompts as user cards before assistant output	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererStats/renders submitted prompts as user cards before assistant output	cite	
+61d95c8e730c	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps processing status until the first visible assistant chunk arrives	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererKeepsProcessingStatusUntilFirstVisibleChunk	cite	
+2f39d4322bd3	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > only follows new output while already scrolled to the bottom	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererOnlyFollowsNewOutputAtBottom	cite	
+c1b9e8d8635f	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows tool execution and tool-result processing statuses before streaming	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererToolStatusesBeforeStreaming	cite	
+8030e8783979	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > renders reasoning and tool parts as distinct colored cards	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPartCards/renders reasoning and tool parts as distinct colored cards	cite	
+28bbc8aa5cee	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > does not render empty reasoning parts	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPartCards/does not render empty reasoning parts	cite	
+8345f32abc80	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > renders tool approval statuses in the tool header	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPartCards/renders tool approval statuses in the tool header	cite	
+e64d98089780	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > collapses tool parts to an empty box with name and status	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPartCards/collapses tool parts to an empty box with name and status	cite	
+ea4ff6ce8a91	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > auto-collapses tool parts by default after a later visible part is shown	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererAutoCollapse/auto-collapses tool parts by default after a later visible part is shown	cite	
+1658961ca2a1	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps auto-collapsed tool parts expanded when later parts are hidden	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPartCards/keeps auto-collapsed tool parts expanded when later parts are hidden	cite	
+92e0eac1ae8e	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > hides tool parts	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPartCards/hides tool parts	cite	
+21fec1a668c4	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > collapses reasoning parts to an empty box	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPartCards/collapses reasoning parts to an empty box	cite	
+d8a1902cd27b	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > auto-collapses reasoning parts by default after a later visible part is shown	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererAutoCollapse/auto-collapses reasoning parts by default after a later visible part is shown	cite	
+6dd4fbbdefc9	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > hides reasoning parts	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPartCards/hides reasoning parts	cite	
+0e8f77addbb1	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > renders stream errors into the body box	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererPartCards/renders stream errors into the body box	cite	
+5e05b462f17e	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > interrupts streaming immediately while waiting for the next chunk	covered	pkg/tui/renderer_test.go:TestTerminalRendererInterruptsStreamingWhileWaitingForNextChunk	cite	
+20fdad7afb99	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > reads tool approval decisions from the status prompt	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererApprovalPrompt/reads tool approval decisions from the status prompt	cite	
+9f68120f87f5	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > denies tool approval decisions from the status prompt	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererApprovalPrompt/denies tool approval decisions from the status prompt	cite	
+a20480d83030	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows tool input, output, and errors without markdown formatting	covered	pkg/tui/r100carry-a_test.go:TestR100carryaToolSectionsSnapshot	cite	
+2212df19224b	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > shows the tool input awaiting approval without markdown formatting	covered	pkg/tui/r100carry-a_test.go:TestR100carryaApprovalInputSnapshot	cite	
+199b558fda19	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps the approval marker visible when the tool title is long	covered	pkg/tui/r100carry-a_test.go:TestR100carryaApprovalLongTitleSnapshot	cite	
+8daf4b715ad5	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps the approval marker visible when the tool title has wide characters	covered	pkg/tui/port_carry-tui_test.go:TestPortcarrytuiApprovalMarkerSurvivesLongTitle#row	cite	
+ca1e61f4684e	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > scrolls the tool call awaiting approval into view	covered	pkg/tui/r100carry-a_test.go:TestR100carryaApprovalScrollIntoViewSnapshots	cite	
+a937029b289b	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps the tool call awaiting approval in view when the terminal is resized	covered	pkg/tui/r100carry-a_test.go:TestR100carryaApprovalResizeSnapshot	cite	
+5d99b1544bc6	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > approves a tool input that is taller than the viewport only after its end was shown	covered	pkg/tui/port_carry-tui_test.go:TestPortcarrytuiTallInputApprovedOnlyAfterEndShown	cite	
+48f20dd88397	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > denies a tool input that is taller than the viewport without scrolling	covered	pkg/tui/port_carry-tui_test.go:TestPortcarrytuiTallInputDeniedWithoutScrolling	cite	
+dfeb7f19adc1	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > keeps the terminal session open between turns	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererKeepsSessionOpenBetweenTurns	cite	
+38836b81fd21	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > fully repaints unchanged lines on resize	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererFullRepaint/fully repaints unchanged lines on resize	cite	
+035944e1627c	packages/tui/src/tui/terminal-renderer.test.ts	TerminalRenderer > fully repaints unchanged lines when Ctrl+L is pressed	covered	pkg/tui/ts_tui_renderer_ports_test.go:TestTSTerminalRendererFullRepaint/fully repaints unchanged lines when Ctrl+L is pressed	cite	
 06e84cd023e3	packages/tui/src/util/print-stream.test.ts	escapes controls in streamed text, reasoning, and serialized tool data	missing			

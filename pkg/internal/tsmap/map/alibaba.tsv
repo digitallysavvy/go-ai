@@ -61,7 +61,7 @@ d1aec05a276f	packages/alibaba/src/alibaba-provider.test.ts	AlibabaProvider > cha
 52c787be7819	packages/alibaba/src/alibaba-provider.test.ts	AlibabaProvider > embedding > should construct an embedding model with correct provider	missing			
 843c8e30ecca	packages/alibaba/src/alibaba-provider.test.ts	AlibabaProvider > embedding > should use default embeddingBaseURL	missing			
 2343cc923997	packages/alibaba/src/alibaba-provider.test.ts	AlibabaProvider > embedding > should use custom embeddingBaseURL	missing			
-2fd6bb0b1928	packages/alibaba/src/alibaba-provider.test.ts	AlibabaProvider > embedding > should pass custom fetch to embedding model	covered	pkg/providers/ts_fetch_option_test.go:TestTSHTTPClientOptionReachesEveryModelKind	cite	directive in pkg/providers
+2fd6bb0b1928	packages/alibaba/src/alibaba-provider.test.ts	AlibabaProvider > embedding > should pass custom fetch to embedding model	covered	pkg/providers/ts_fetch_option_test.go:TestTSHTTPClientOptionReachesEveryModelKind	cite	cross-package directive in pkg/providers
 94d9a775cebf	packages/alibaba/src/alibaba-provider.test.ts	AlibabaProvider > embedding > should pass headers function to embedding model	missing			
 b42987e1ddb0	packages/alibaba/src/alibaba-provider.test.ts	AlibabaProvider > embeddingModel > should construct an embedding model with correct configuration	missing			
 9154d16c6f1a	packages/alibaba/src/alibaba-provider.test.ts	AlibabaProvider > video > should construct a video model with correct provider	missing			
