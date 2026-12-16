@@ -324,26 +324,39 @@ func DownloadToWriter(ctx context.Context, url string, writer io.Writer, opts Do
 		)
 	}
 
-	// Copy to writer with size limit
-	reader := io.LimitReader(resp.Body, opts.MaxSize+1)
-
-	written, err := io.Copy(writer, reader)
-	if err != nil {
-		return providererrors.NewDownloadError(url, 0, "", "", err)
+	// Copy to writer with size limit. TS readResponseWithSizeLimit rejects
+	// before it passes on the chunk that would cross the limit, so the writer
+	// never receives more than MaxSize bytes.
+	buf := make([]byte, 32*1024)
+	var written int64
+	for {
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if written+int64(n) > opts.MaxSize {
+				return providererrors.NewDownloadError(
+					url,
+					0,
+					"",
+					fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", url, opts.MaxSize),
+					nil,
+				)
+			}
+			w, writeErr := writer.Write(buf[:n])
+			written += int64(w)
+			if writeErr == nil && w < n {
+				writeErr = io.ErrShortWrite
+			}
+			if writeErr != nil {
+				return providererrors.NewDownloadError(url, 0, "", "", writeErr)
+			}
+		}
+		if readErr == io.EOF {
+			return nil
+		}
+		if readErr != nil {
+			return providererrors.NewDownloadError(url, 0, "", "", readErr)
+		}
 	}
-
-	// Check if we exceeded the size limit during download
-	if written > opts.MaxSize {
-		return providererrors.NewDownloadError(
-			url,
-			0,
-			"",
-			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", url, opts.MaxSize),
-			nil,
-		)
-	}
-
-	return nil
 }
 
 const maxDownloadRedirects = 10

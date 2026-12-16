@@ -9,12 +9,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -397,7 +399,7 @@ func (c *Client) requestDefaults(ctx context.Context) (string, map[string]string
 		// provider's error handler returns it unchanged. A LoadAPIKeyError
 		// stays unmarked: every handler already returns it as is.
 		var loadKeyErr *providererrors.LoadAPIKeyError
-		if errors.As(err, &loadKeyErr) {
+		if errwalk.AsTarget(err, &loadKeyErr) {
 			return "", nil, err
 		}
 		return "", nil, RejectFetch(err)
@@ -718,7 +720,7 @@ func decodeJSONBody(body []byte, result interface{}) error {
 	body = jsonexact.Filter(body, result)
 	err := jsonexact.Decode(body, result)
 	var typeErr *json.UnmarshalTypeError
-	if err == nil || !errors.As(err, &typeErr) || !strings.HasPrefix(typeErr.Value, "number") {
+	if err == nil || !errwalk.AsTarget(err, &typeErr) || !strings.HasPrefix(typeErr.Value, "number") {
 		return err
 	}
 	retryErr := providerutils.UnmarshalChunk(body, result)
@@ -726,7 +728,7 @@ func decodeJSONBody(body []byte, result interface{}) error {
 		return nil
 	}
 	var retryTypeErr *json.UnmarshalTypeError
-	if errors.As(retryErr, &retryTypeErr) && !strings.HasPrefix(retryTypeErr.Value, "number") {
+	if errwalk.AsTarget(retryErr, &retryTypeErr) && !strings.HasPrefix(retryTypeErr.Value, "number") {
 		return retryErr
 	}
 	return err
@@ -1073,6 +1075,7 @@ type transportClass struct {
 	deadlineNoHdr bool // a deadline that is not net/http's response-header timeout
 	deadline      bool // errors.Is context.DeadlineExceeded
 	upload        *multipartReadError
+	unreadable    bool // the chain is cyclic or deeper than errwalk reads
 }
 
 // transportFallbackText is the text of an error whose Error method faulted.
@@ -1099,17 +1102,19 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error) erro
 	cls, fault := guard.Inspect(rctx, "transport error", err, func(e error) transportClass {
 		// our own type: the chain stops at it, no caller method runs
 		var upload *multipartReadError
-		_ = errors.As(e, &upload)
+		_ = errwalk.AsTarget(e, &upload)
 		var rejection *FetchRejection
-		if errors.As(e, &rejection) {
+		if errwalk.AsTarget(e, &rejection) {
 			return transportClass{rejection: rejection, upload: upload}
 		}
+		_, complete := errwalk.Walk(e, errwalk.TypedDepth, func(error) bool { return false })
 		return transportClass{
 			upload:        upload,
-			canceled:      errors.Is(e, context.Canceled),
+			unreadable:    !complete,
+			canceled:      errwalk.Is(e, context.Canceled),
 			clientTimeout: isClientTimeout(e),
-			deadlineNoHdr: errors.Is(e, context.DeadlineExceeded) && !strings.Contains(e.Error(), "timeout awaiting response headers"),
-			deadline:      errors.Is(e, context.DeadlineExceeded),
+			deadlineNoHdr: errwalk.Is(e, context.DeadlineExceeded) && !strings.Contains(e.Error(), "timeout awaiting response headers"),
+			deadline:      errwalk.Is(e, context.DeadlineExceeded),
 		}
 	})
 	if fault != nil {
@@ -1127,6 +1132,12 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error) erro
 	}
 	if cls.canceled || (ctxErr != nil && ctxErr() != nil) || cls.clientTimeout || (ctxErr == nil && cls.deadlineNoHdr) {
 		return withAlso(err, also)
+	}
+	if cls.unreadable {
+		// TS handleFetchError stops at a cyclic cause chain and returns the
+		// error as is: a chain that cannot be read cannot be told from a
+		// connection failure, so it is not wrapped as one (and not retried).
+		return err
 	}
 	return &connectError{err: err, text: transportErrorText(rctx, err), deadline: cls.deadline, also: also}
 }
@@ -1181,7 +1192,7 @@ func (e *alsoError) Unwrap() []error { return []error{e.err, e.also} }
 // the caller's unless it is net/http's response-header timeout; an OS
 // connect timeout (ETIMEDOUT) is no deadline.
 func isCallerAbort(err error, ctxErr func() error) bool {
-	if errors.Is(err, context.Canceled) {
+	if errwalk.Is(err, context.Canceled) {
 		return true
 	}
 	if ctxErr != nil && ctxErr() != nil {
@@ -1193,14 +1204,14 @@ func isCallerAbort(err error, ctxErr func() error) bool {
 	if ctxErr != nil {
 		return false
 	}
-	return errors.Is(err, context.DeadlineExceeded) && !strings.Contains(err.Error(), "timeout awaiting response headers")
+	return errwalk.Is(err, context.DeadlineExceeded) && !strings.Contains(err.Error(), "timeout awaiting response headers")
 }
 
 // isClientTimeout reports an http.Client Timeout (net/http marks it
 // "(Client.Timeout exceeded ...)" in the *url.Error text).
 func isClientTimeout(err error) bool {
 	var netErr net.Error
-	return errors.As(err, &netErr) && netErr.Timeout() && strings.Contains(err.Error(), "Client.Timeout exceeded")
+	return errwalk.AsTarget(err, &netErr) && netErr.Timeout() && strings.Contains(err.Error(), "Client.Timeout exceeded")
 }
 
 // connectError is a failure to reach the API (TS: an APICallError with
@@ -1217,8 +1228,8 @@ type connectError struct {
 }
 
 // Is and As reach the caller's upload read error as well as the unwrap chain.
-func (e *connectError) Is(target error) bool { return e.also != nil && errors.Is(e.also, target) }
-func (e *connectError) As(target any) bool   { return e.also != nil && errors.As(e.also, target) }
+func (e *connectError) Is(target error) bool { return e.also != nil && errwalk.Is(e.also, target) }
+func (e *connectError) As(target any) bool   { return e.also != nil && asTarget(e.also, target) }
 
 func (e *connectError) Error() string { return "Cannot connect to API: " + e.text }
 func (e *connectError) Unwrap() error {
@@ -1240,10 +1251,30 @@ type transportTimeoutCause struct{ err error }
 func (c transportTimeoutCause) Error() string { return c.err.Error() }
 
 func (c transportTimeoutCause) Is(target error) bool {
-	return target != context.DeadlineExceeded && errors.Is(c.err, target)
+	return target != context.DeadlineExceeded && errwalk.Is(c.err, target)
 }
 
-func (c transportTimeoutCause) As(target interface{}) bool { return errors.As(c.err, target) }
+func (c transportTimeoutCause) As(target interface{}) bool { return asTarget(c.err, target) }
+
+// asTarget is errors.As for a target only known at run time (the As methods
+// above receive one), on the bounded, cycle-safe walk: an error chain from a
+// caller's RoundTripper or body reader may be cyclic.
+func asTarget(err error, target any) bool {
+	val := reflect.ValueOf(target)
+	if val.Kind() != reflect.Ptr || val.IsNil() {
+		return false
+	}
+	typ := val.Type().Elem()
+	found, _ := errwalk.Walk(err, errwalk.TypedDepth, func(e error) bool {
+		if reflect.TypeOf(e).AssignableTo(typ) {
+			val.Elem().Set(reflect.ValueOf(e))
+			return true
+		}
+		as, ok := e.(interface{ As(any) bool })
+		return ok && as.As(target)
+	})
+	return found
+}
 
 // Timeout reports true (net.Error).
 func (c transportTimeoutCause) Timeout() bool { return true }
@@ -1280,7 +1311,7 @@ func RejectFetch(err error) error {
 		return nil
 	}
 	var existing *FetchRejection
-	if errors.As(err, &existing) {
+	if errwalk.AsTarget(err, &existing) {
 		return err
 	}
 	return &FetchRejection{Err: err}
@@ -1302,7 +1333,7 @@ func UnwrapFetchRejection(err error) error {
 // error handlers return it unwrapped, like TS.
 func FetchRejectionCause(err error) (error, bool) {
 	var rejection *FetchRejection
-	if errors.As(err, &rejection) {
+	if errwalk.AsTarget(err, &rejection) {
 		return rejection.Err, true
 	}
 	return nil, false

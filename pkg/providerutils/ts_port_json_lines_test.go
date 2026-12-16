@@ -59,7 +59,12 @@ func TestTSPortJSONLinesRejectsInvalidMaxLineBytes(t *testing.T) {
 	// is an int: -1 and 2^53 are expressible and rejected; 1.5, NaN and
 	// Infinity are not; 0 means "unset" in Go (default limit), a documented
 	// difference, so that TS case is not asserted.
-	for _, v := range []int{-1, 1<<53 - 1 + 1} {
+	values := []int{-1}
+	if big := int64(1) << 53; int64(int(big)) == big {
+		// 2^53 is only expressible where int is 64 bits.
+		values = append(values, int(big))
+	}
+	for _, v := range values {
 		_, err := providerutils.BatchResultDownloads{MaxLineBytes: v}.ResolveMaxLineBytes()
 		if err == nil || !strings.Contains(err.Error(), "maxLineBytes must be a positive safe integer.") {
 			t.Errorf("MaxLineBytes %d: error = %v, want maxLineBytes must be a positive safe integer.", v, err)

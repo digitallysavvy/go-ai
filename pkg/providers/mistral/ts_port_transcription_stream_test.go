@@ -556,6 +556,12 @@ func TestTSPortMistralStreamCancelsUpstreamBeforeSessionStarts(t *testing.T) {
 
 // bigAudioChunk is larger than any socket buffer along the loopback path, so
 // a peer that does not read blocks the write of it.
+// tsMSBacklogChunk is a chunk that still outgrows the socket buffers (Linux
+// autotunes at most 4 MiB of send and 6 MiB of receive buffer) but is cheap to
+// drain once the peer reads again: the resume case must move the whole
+// backlog, which under the race detector costs time per byte.
+func tsMSBacklogChunk() []byte { return make([]byte, 16<<20) }
+
 func tsMSBigChunk() []byte { return make([]byte, wstest.BigWrite+(8<<20)) }
 
 // TS: packages/mistral/src/mistral-transcription-stream.test.ts :: realtime transcription > pauses audio reads when the socket buffer is full and aborts the wait
@@ -605,8 +611,9 @@ func TestTSPortMistralStreamResumesSendingWhenBackpressureClears(t *testing.T) {
 	// ([3,4], AwQ=) followed by input_audio.end.
 	srv := newTSMSServer(t, true)
 	srv.keepAudio = false
+	srv.keepRecvBuf = true // the backlog must drain after release, see keepRecvBuf
 	watch := wstest.Watch(t)
-	audio := newTSMSAudio(false, tsMSBigChunk(), []byte{3, 4})
+	audio := newTSMSAudio(false, tsMSBacklogChunk(), []byte{3, 4})
 	run := tsMSStart(t, srv, &provider.TranscriptionStreamOptions{Audio: audio, InputAudioFormat: tsMSPCM(24000)})
 	srv.waitHandshakes(t, 1)
 	srv.send(map[string]interface{}{"type": "session.created"})

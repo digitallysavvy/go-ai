@@ -1,8 +1,6 @@
 package http
 
-import (
-	"errors"
-)
+import "github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 
 // NoResponseError reports whether err is an aborted request that never got
 // an HTTP response: a cancellation, the caller's deadline or the
@@ -19,11 +17,11 @@ func NoResponseError(err error) (error, bool) {
 		return nil, false
 	}
 	var statusErr *HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		return nil, false
 	}
 	var connErr *connectError
-	if errors.As(err, &connErr) {
+	if errwalk.AsTarget(err, &connErr) {
 		return nil, false
 	}
 	if isCallerAbort(err, nil) {

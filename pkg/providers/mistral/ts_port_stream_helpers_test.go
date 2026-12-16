@@ -26,7 +26,7 @@ import (
 // frame the stream sends next, or, for "nothing more is sent" checks, by a
 // short bounded sleep.
 
-const tsMSWatchdog = 8 * time.Second
+const tsMSWatchdog = 30 * time.Second
 
 // tsMSFlush stands in for the TS `flush()` where the test asserts that
 // nothing further happens.
@@ -57,6 +57,14 @@ type tsMSServer struct {
 	// gate, when set before the connection, stops the server reading until it
 	// is closed (a peer whose receive buffer is full).
 	gate chan struct{}
+
+	// keepRecvBuf leaves the gated socket's receive buffer at the kernel
+	// default. By default a gated server shrinks it to 4 KiB so the socket
+	// fills fast; a test that must drain the backlog after release (the
+	// resume case) cannot: on Linux a receive buffer smaller than one
+	// loopback segment makes the drain crawl on zero-window probes and
+	// delayed ACKs, far slower than any watchdog.
+	keepRecvBuf bool
 }
 
 type tsMSHijackRec struct {
@@ -69,7 +77,7 @@ func (r *tsMSHijackRec) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if err == nil {
 		r.s.mu.Lock()
 		r.s.raw = c
-		if tc, ok := c.(*net.TCPConn); ok && r.s.gate != nil {
+		if tc, ok := c.(*net.TCPConn); ok && r.s.gate != nil && !r.s.keepRecvBuf {
 			_ = tc.SetReadBuffer(4 << 10)
 		}
 		r.s.mu.Unlock()
@@ -256,7 +264,8 @@ func (s *tsMSServer) waitFrameType(t *testing.T, typ string) []map[string]interf
 		s.mu.Unlock()
 		time.Sleep(2 * time.Millisecond)
 	}
-	t.Fatalf("watchdog: no %q frame arrived", typ)
+	s.mu.Lock()
+	t.Fatalf("watchdog: no %q frame arrived (frames %d, appends %d, handler exits %d)", typ, len(s.frames), len(s.appendLens), s.closeCount)
 	return nil
 }
 

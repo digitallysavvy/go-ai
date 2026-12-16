@@ -1,6 +1,7 @@
 package fileutil
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -947,5 +948,31 @@ func TestValidateDownloadURLEndsInANumberHosts(t *testing.T) {
 	}
 	if got, ok, invalid := CanonicalIPHost("0x8.0x8.010.8"); !ok || invalid || got != "8.8.8.8" {
 		t.Errorf("CanonicalIPHost = %q, %v, %v", got, ok, invalid)
+	}
+}
+
+// The writer of DownloadToWriter never receives a chunk that would cross
+// MaxSize (TS readResponseWithSizeLimit rejects before passing it on).
+func TestDownloadToWriterDoesNotPassTheChunkThatCrossesTheLimit(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fl := w.(http.Flusher)
+		for _, n := range []int{4, 4, 15} {
+			_, _ = w.Write(make([]byte, n))
+			fl.Flush()
+		}
+	}))
+	defer server.Close()
+
+	opts := DefaultDownloadOptions()
+	opts.Transport = nil // loopback fixture
+	opts.URLValidator = func(string) error { return nil }
+	opts.MaxSize = 10
+	var buf bytes.Buffer
+	err := DownloadToWriter(context.Background(), server.URL, &buf, opts)
+	if !providererrors.IsDownloadError(err) {
+		t.Fatalf("error = %v, want a DownloadError", err)
+	}
+	if buf.Len() > 10 {
+		t.Fatalf("writer received %d bytes, limit is 10", buf.Len())
 	}
 }
