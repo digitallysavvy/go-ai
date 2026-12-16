@@ -251,13 +251,13 @@ func tsCustomNoFallback(t *testing.T, kind string) {
 	}
 }
 
-type tsFilesAPI struct{ name string }
+type tsFilesAPI struct{ _ byte }
 
 func (*tsFilesAPI) UploadFile(context.Context, types.UploadFileOptions) (*types.UploadFileResult, error) {
 	return &types.UploadFileResult{}, nil
 }
 
-type tsSkillsAPI struct{ name string }
+type tsSkillsAPI struct{ _ byte }
 
 func (*tsSkillsAPI) UploadSkill(context.Context, types.UploadSkillOptions) (*types.UploadSkillResult, error) {
 	return &types.UploadSkillResult{}, nil

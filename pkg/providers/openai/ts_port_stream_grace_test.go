@@ -85,7 +85,7 @@ func tsseRun(t *testing.T, feed func(pw *io.PipeWriter)) (*tsseSource, tsseResul
 	}
 }
 
-func pw0(s *tsseSource) error { return s.PipeReader.CloseWithError(errors.New("watchdog")) }
+func pw0(s *tsseSource) error { return s.CloseWithError(errors.New("watchdog")) }
 
 func tsseWrite(pw *io.PipeWriter, frames ...string) {
 	for _, f := range frames {
