@@ -228,6 +228,45 @@ func (sc *tsScenario) startFrames() []map[string]any {
 	return append([]map[string]any(nil), sc.starts...)
 }
 
+// bridgeFrames returns the frame types bridge connection i (0-based, in the
+// order the fake bridge accepted them) received, once the fake bridge has read
+// that connection to its end: the analogue of TS channels[i].sent. A host
+// frame is written to its own bridge's connection, but the fake bridge reads
+// each connection on its own goroutine, possibly well after the host call
+// that wrote it returned, so only a finished connection's record is complete.
+func (sc *tsScenario) bridgeFrames(i int) []string {
+	sc.t.Helper()
+	sc.waitFor(fmt.Sprintf("bridge connection %d to end", i), func() bool {
+		c := sc.srv.Conns()
+		return len(c) > i && c[i].Closed
+	})
+	return sc.srv.Conns()[i].Frames
+}
+
+// waitBridgeConnsEnded waits (bounded, like TS vi.waitFor) until the fake
+// bridge has read every authenticated connection to its end. The fake bridge
+// records a host frame on that connection's own read loop, after the host call
+// that wrote it may have returned; once a connection ended, every frame the
+// host wrote on it is recorded, in order. Call it after the session's
+// DoStop/DoDestroy (the bridge closes the connection on stop and destroy).
+func waitBridgeConnsEnded(t *testing.T, srv *bridgetest.Server) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		ended := true
+		for _, c := range srv.Conns() {
+			if c.Authenticated && !c.Closed {
+				ended = false
+			}
+		}
+		if ended {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the fake bridge did not read every connection to its end: %+v", srv.Conns())
+		}
+	}
+}
+
 func (sc *tsScenario) frameTypes() []string {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
@@ -415,21 +454,19 @@ func tsScenarioUnsupportedColdRestoreLag(t *testing.T, lag *tsBridgeLag) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	framesBefore := len(sc.frameTypes())
 
 	_, err = h.DoStart(ctx, harness.StartOptions{SessionID: "session-1", SandboxSession: sc.sb, SessionWorkDir: "/workspace/user-project", ResumeFrom: resumeFrom})
 	var unsupported *harness.CapabilityUnsupportedError
 	if !errors.As(err, &unsupported) {
 		t.Fatalf("DoStart error = %v, want *CapabilityUnsupportedError", err)
 	}
-	// The replacement bridge received the cold-restore start, then destroy.
-	sc.waitFor("destroy frame", func() bool {
-		f := sc.frameTypes()
-		return len(f) >= framesBefore+2 && f[len(f)-1] == "destroy"
-	})
-	f := sc.frameTypes()[framesBefore:]
-	if len(f) != 2 || f[0] != "start" || f[1] != "destroy" {
+	// The replacement bridge received the cold-restore start, then destroy
+	// (TS replacementChannel.sent), on its own connection: the second one.
+	if f := sc.bridgeFrames(1); !reflect.DeepEqual(f, []string{"start", "destroy"}) {
 		t.Fatalf("replacement bridge frames = %v, want [start destroy]", f)
+	}
+	if n := len(sc.srv.Conns()); n != 2 {
+		t.Fatalf("bridge connections = %d, want 2 (one per bridge, no reconnect)", n)
 	}
 	starts := sc.startFrames()
 	if !reflect.DeepEqual(starts[1]["recoveryMode"], map[string]any{"type": "cold-restore", "acpSessionId": "acp-session-1"}) {
@@ -604,9 +641,9 @@ func tsScenarioColdStateFreshGatewayCredentialsLag(t *testing.T, lag *tsBridgeLa
 			t.Fatalf("stopped state contains %q: %s", secret, serializedStopped)
 		}
 	}
-	if f := sc.frameTypes(); f[len(f)-1] != "stop" {
-		t.Fatalf("last frame sent = %q, want stop", f[len(f)-1])
-	}
+	// TS expects firstChannel.sent.at(-1) to be stop here. The first bridge's
+	// connection is checked below, once the fake bridge has read it to its end
+	// (it may read stop only after the replacement was spawned).
 	writeCount := sc.sb.writes()
 
 	t.Setenv("AI_GATEWAY_API_KEY", "gateway-key-after-stop")
@@ -629,6 +666,9 @@ func tsScenarioColdStateFreshGatewayCredentialsLag(t *testing.T, lag *tsBridgeLa
 		t.Fatal(resumed.err)
 	}
 	defer func() { _ = resumed.sess.DoDestroy(ctx) }()
+	if f := sc.bridgeFrames(0); len(f) == 0 || f[len(f)-1] != "stop" {
+		t.Fatalf("first bridge frames = %v, want the last to be stop", f)
+	}
 	pmu.Lock()
 	if prepared != 2 {
 		t.Fatalf("PrepareSandbox calls = %d, want 2", prepared)
