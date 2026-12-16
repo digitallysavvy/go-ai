@@ -51,6 +51,14 @@ type recordingSandbox struct {
 	runs        []providerutils.SandboxProcessOptions
 	spawns      []providerutils.SandboxProcessOptions
 	runFn       func(providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error)
+	writes      int
+}
+
+func (r *recordingSandbox) WriteTextFile(ctx context.Context, opts providerutils.SandboxWriteTextFileOptions) error {
+	r.mu.Lock()
+	r.writes++
+	r.mu.Unlock()
+	return r.SandboxSession.WriteTextFile(ctx, opts)
 }
 
 func (r *recordingSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
@@ -176,6 +184,13 @@ func TestBashToolWorkingDirectory(t *testing.T) {
 		if suffix != "" {
 			name = suffix
 		}
+		// TS: packages/tool-bash/src/bash-tool.test.ts :: createBashTool > initializes and executes in a custom working directory: %s
+		//
+		// Go idiom: the sandbox is a real directory tree rooted in a temp dir,
+		// so the two non-root parameters run under it (base + "/" + the TS
+		// value). The "/" parameter checks the description only: writing
+		// "/input.txt" would write to the host root, so its write and cat
+		// assertions are not made.
 		t.Run(name, func(t *testing.T) {
 			sb, base := newSandbox(t)
 			dir := "/"
@@ -206,10 +221,14 @@ func TestBashToolWorkingDirectory(t *testing.T) {
 	}
 }
 
+// Go idiom for the three cases below: CreateBashTool takes no sandbox, so it
+// cannot change a session; the recording sandbox only proves nothing ran.
+// Option values that Go's int cannot hold (1.5, NaN, Infinity) are not
+// constructible, so those TS parameters are not made.
 func TestBashToolRejectsInvalidOptionsBeforeChangingTheSession(t *testing.T) {
 	sb, _ := newSandbox(t)
 	rec := &recordingSandbox{SandboxSession: sb}
-	check := func(name string, opts Options, field string) {
+	check := func(t *testing.T, name string, opts Options, field string) {
 		t.Helper()
 		_, err := CreateBashTool(context.Background(), opts)
 		var invalid *providerrors.InvalidArgumentError
@@ -220,7 +239,10 @@ func TestBashToolRejectsInvalidOptionsBeforeChangingTheSession(t *testing.T) {
 			t.Fatalf("%s: the session was changed", name)
 		}
 	}
-	check("relative working directory", Options{WorkingDirectory: "relative"}, "workingDirectory")
+	// TS: packages/tool-bash/src/bash-tool.test.ts :: createBashTool > rejects relative working directories before changing the session
+	t.Run("relative working directory", func(t *testing.T) {
+		check(t, "relative working directory", Options{WorkingDirectory: "relative"}, "workingDirectory")
+	})
 	timeouts, lengths := []int{0, -1}, []int{0, -1}
 	// Values past the TS bounds exist only where int is 64 bits; this test
 	// also builds for linux/386 and linux/arm.
@@ -233,17 +255,27 @@ func TestBashToolRejectsInvalidOptionsBeforeChangingTheSession(t *testing.T) {
 			t.Fatalf("MAX_SAFE_INTEGER maxOutputLength rejected: %v", err)
 		}
 	}
-	for _, v := range timeouts {
-		check("timeout "+strconv.Itoa(v), Options{WorkingDirectory: "/app", TimeoutMs: intPtr(v)}, "timeout")
-	}
-	for _, v := range lengths {
-		check("maxOutputLength "+strconv.Itoa(v), Options{MaxOutputLength: intPtr(v)}, "maxOutputLength")
-	}
+	// TS: packages/tool-bash/src/bash-tool.test.ts :: createBashTool > rejects an invalid timeout before changing the session: %s
+	t.Run("invalid timeouts", func(t *testing.T) {
+		for _, v := range timeouts {
+			check(t, "timeout "+strconv.Itoa(v), Options{WorkingDirectory: "/app", TimeoutMs: intPtr(v)}, "timeout")
+		}
+	})
+	// TS: packages/tool-bash/src/bash-tool.test.ts :: createBashTool > rejects an invalid output limit: %s
+	t.Run("invalid output limits", func(t *testing.T) {
+		for _, v := range lengths {
+			check(t, "maxOutputLength "+strconv.Itoa(v), Options{MaxOutputLength: intPtr(v)}, "maxOutputLength")
+		}
+	})
 	if _, err := CreateBashTool(context.Background(), Options{TimeoutMs: intPtr(2_147_483_647)}); err != nil {
 		t.Fatalf("max timeout rejected: %v", err)
 	}
 }
 
+// TS: packages/tool-bash/src/bash-tool.test.ts :: createBashTool > fails initialization when the working directory cannot be created
+//
+// Go idiom: the directory is created at execution (CreateBashTool takes no
+// sandbox), so the failure is Execute's error, not the constructor's.
 func TestBashToolFailsWhenWorkingDirectoryCannotBeCreated(t *testing.T) {
 	sb, _ := newSandbox(t)
 	rec := &recordingSandbox{SandboxSession: sb, runFn: func(providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
@@ -254,8 +286,8 @@ func TestBashToolFailsWhenWorkingDirectoryCannotBeCreated(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = tool.Execute(context.Background(), map[string]interface{}{"command": "true"}, types.ToolExecutionOptions{ExperimentalSandbox: rec})
-	if len(rec.runs) != 1 || len(rec.spawns) != 0 {
-		t.Fatalf("setup/command calls = %v / %v", rec.runs, rec.spawns)
+	if len(rec.runs) != 1 || len(rec.spawns) != 0 || rec.writes != 0 {
+		t.Fatalf("setup/command/write calls = %v / %v / %d", rec.runs, rec.spawns, rec.writes)
 	}
 	if err == nil || !strings.Contains(err.Error(), "Failed to create working directory: Permission denied") {
 		t.Fatalf("err = %v", err)
@@ -284,6 +316,7 @@ func TestBashToolSharesFilesAndResetsShellState(t *testing.T) {
 	}
 }
 
+// TS: packages/tool-bash/src/bash-tool.test.ts :: createBashTool > preserves stderr and nonzero exit codes for model recovery
 func TestBashToolPreservesStderrAndExitCode(t *testing.T) {
 	sb, _ := newSandbox(t)
 	tool, _ := CreateBashTool(context.Background(), Options{})
@@ -296,24 +329,38 @@ func TestBashToolPreservesStderrAndExitCode(t *testing.T) {
 func TestBashToolOutputLimit(t *testing.T) {
 	sb, _ := newSandbox(t)
 	small, _ := CreateBashTool(context.Background(), Options{MaxOutputLength: intPtr(4)})
-	if got := execBash(t, small, sb, "printf 123456789; printf abcdefghi >&2"); got != (Output{
-		Stdout: "1234\n[Output truncated: 5 characters omitted.]",
-		Stderr: "abcd\n[Output truncated: 5 characters omitted.]",
-	}) {
-		t.Fatalf("got %+v", got)
-	}
-	if got := execBash(t, small, sb, "printf 1234"); got != (Output{Stdout: "1234"}) {
-		t.Fatalf("at the limit: %+v", got)
-	}
-	if got := execBash(t, small, sb, "printf 'héllo wörld'"); got.Stdout != "héll\n[Output truncated: 7 characters omitted.]" {
-		t.Fatalf("multibyte: %+v", got)
-	}
+	// TS: packages/tool-bash/src/bash-tool.test.ts :: createBashTool > applies the configured output limit to both streams
+	t.Run("configured limit applies to both streams", func(t *testing.T) {
+		if got := execBash(t, small, sb, "printf 123456789; printf abcdefghi >&2"); got != (Output{
+			Stdout: "1234\n[Output truncated: 5 characters omitted.]",
+			Stderr: "abcd\n[Output truncated: 5 characters omitted.]",
+		}) {
+			t.Fatalf("got %+v", got)
+		}
+	})
+	// TS: packages/tool-bash/src/bash-tool.test.ts :: createBashTool > leaves output at the limit unchanged
+	t.Run("output at the limit is unchanged", func(t *testing.T) {
+		if got := execBash(t, small, sb, "printf 1234"); got != (Output{Stdout: "1234"}) {
+			t.Fatalf("at the limit: %+v", got)
+		}
+	})
+	t.Run("multibyte output is cut on characters (Go-only)", func(t *testing.T) {
+		if got := execBash(t, small, sb, "printf 'héllo wörld'"); got.Stdout != "héll\n[Output truncated: 7 characters omitted.]" {
+			t.Fatalf("multibyte: %+v", got)
+		}
+	})
 
-	def, _ := CreateBashTool(context.Background(), Options{})
-	want := strings.Repeat("x", 30_000) + "\n[Output truncated: 1 characters omitted.]"
-	if got := execBash(t, def, sb, "head -c 30001 /dev/zero | tr '\\0' x"); got.Stdout != want {
-		t.Fatalf("default limit: len=%d", len(got.Stdout))
-	}
+	// TS: packages/tool-bash/src/bash-tool.test.ts :: createBashTool > uses the default output limit
+	t.Run("default output limit", func(t *testing.T) {
+		def, _ := CreateBashTool(context.Background(), Options{})
+		if err := sb.WriteTextFile(context.Background(), providerutils.SandboxWriteTextFileOptions{Path: "large.txt", Content: strings.Repeat("x", 30_001)}); err != nil {
+			t.Fatal(err)
+		}
+		want := Output{Stdout: strings.Repeat("x", 30_000) + "\n[Output truncated: 1 characters omitted.]"}
+		if got := execBash(t, def, sb, "cat large.txt"); got != want {
+			t.Fatalf("default limit: stdout len=%d stderr=%q exit=%d", len(got.Stdout), got.Stderr, got.ExitCode)
+		}
+	})
 }
 
 // Output is bounded while it streams, not after it has been buffered.
