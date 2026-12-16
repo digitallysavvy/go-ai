@@ -13,7 +13,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Undefined is the JS undefined (a missing property, an absent value).
@@ -66,8 +68,8 @@ func IsUnsupported(err error) bool {
 	return errors.As(err, &u)
 }
 
-func unsupported(f string, a ...interface{}) error { return &Unsupported{fmt.Sprintf(f, a...)} }
-func mismatch(f string, a ...interface{}) error    { return &Mismatch{fmt.Sprintf(f, a...)} }
+func unsupported(f string, a ...interface{}) error { return &Unsupported{cycleguard.Sprintf(f, a...)} }
+func mismatch(f string, a ...interface{}) error    { return &Mismatch{cycleguard.Sprintf(f, a...)} }
 
 // Got is what the Go side produced for the value an assertion received.
 type Got struct {
@@ -179,8 +181,23 @@ func decodeMarker(m map[string]interface{}) (interface{}, bool) {
 }
 
 // FromGo converts a Go value to the model: JSON round trip for structs and
-// maps, []byte kept, errors turned into ErrVal.
+// maps, []byte kept, errors turned into ErrVal. The result is a fresh tree
+// (or a decoded one), so the matchers that walk it cannot meet a loop. A map
+// or slice that holds itself (or nests past cycleguard.MaxDepth) becomes
+// Opaque "cyclic"; the JSON round trip goes through the checked door.
 func FromGo(v interface{}) interface{} {
+	return fromGo(v, cycleguard.New())
+}
+
+func fromGo(v interface{}, p *cycleguard.Path) interface{} {
+	switch v.(type) {
+	case []interface{}, map[string]interface{}:
+		ref, err := p.Enter(v)
+		if err != nil {
+			return &Opaque{"cyclic"}
+		}
+		defer p.Leave(ref)
+	}
 	switch x := v.(type) {
 	case nil:
 		return nil
@@ -202,17 +219,17 @@ func FromGo(v interface{}) interface{} {
 	case []interface{}:
 		out := make([]interface{}, len(x))
 		for i, e := range x {
-			out[i] = FromGo(e)
+			out[i] = fromGo(e, p)
 		}
 		return out
 	case map[string]interface{}:
 		out := make(map[string]interface{}, len(x))
 		for k, e := range x {
-			out[k] = FromGo(e)
+			out[k] = fromGo(e, p)
 		}
 		return out
 	}
-	b, err := json.Marshal(v)
+	b, err := jsonstr.StdMarshal(v)
 	if err != nil {
 		return &Opaque{"unmarshalable"}
 	}
@@ -723,9 +740,9 @@ func checkThrow(neg bool, got Got, exp []interface{}) error {
 }
 
 func show(v interface{}) string {
-	b, err := json.Marshal(v)
+	b, err := jsonstr.StdMarshal(v)
 	if err != nil {
-		return fmt.Sprintf("%v", v)
+		return cycleguard.Sprintf("%v", v)
 	}
 	s := string(b)
 	if len(s) > 300 {
@@ -994,5 +1011,5 @@ func debugTypes(v interface{}) string {
 	if os.Getenv("TSREC_DEBUG") == "" {
 		return ""
 	}
-	return fmt.Sprintf(" [%#v]", v)
+	return cycleguard.Sprintf(" [%#v]", v)
 }

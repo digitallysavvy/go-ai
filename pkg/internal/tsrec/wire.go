@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // obs is the observable surface of one replayed test, the same shape for the
@@ -98,7 +99,7 @@ func bodyValue(b []byte) interface{} {
 }
 
 func jsonRoundTrip(v interface{}) interface{} {
-	b, err := json.Marshal(v)
+	b, err := jsonstr.StdMarshal(v)
 	if err != nil {
 		return map[string]interface{}{}
 	}

@@ -16,6 +16,7 @@ pkg/harness/grokbuild	open: no child-process cell hands this package's API a poi
 pkg/harness/harnessutil	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
 pkg/harness/opencode	open: no child-process cell hands this package's API a pointer-loop value yet; its door calls are covered by the jsonstr door matrix (TestAdversarialKinds) and the r121 scan, the area owner adds the cell
 pkg/internal/jsonorder	pkg/internal/jsonorder:TestR121JSONOrderDeath/Hinted-MarshalJSON-pointer-loop
+pkg/internal/tsrec	pkg/internal/tsrec:TestR121TSRecDeath/FromGo-pointer-loop
 pkg/mcp	pkg/ai:TestR121JSONDoorDeathCore/mcp-RegisterOAuthClient-jwks-self
 pkg/policy	pkg/ai:TestR121JSONDoorDeathHarnessAndModels/policy-HTTPPolicyClient-Evaluate-self
 pkg/provider	pkg/provider:TestR121ProviderJSONDoor/decision-state-json-value

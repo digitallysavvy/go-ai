@@ -10,7 +10,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Result states of a key.
@@ -66,7 +68,7 @@ func (v *recVerdict) failAssert(a tsfixture.RecAssertion, loc string, err error)
 		mods += "."
 	}
 	expText := fmt.Sprint(exp)
-	if b, jerr := json.Marshal(jsonable(exp)); jerr == nil {
+	if b, jerr := jsonstr.StdMarshal(jsonable(exp)); jerr == nil {
 		expText = string(b)
 	}
 	v.fail("assertion %d (%s, line %d): %v", a.I, a.Matcher, a.Line, err)
@@ -86,14 +88,14 @@ func oneLine(s string) string {
 
 func (v *recVerdict) fail(f string, a ...interface{}) {
 	v.state = StateFailed
-	v.notes = append(v.notes, fmt.Sprintf(f, a...))
+	v.notes = append(v.notes, cycleguard.Sprintf(f, a...))
 }
 
 func (v *recVerdict) partial(f string, a ...interface{}) {
 	if v.state != StateFailed {
 		v.state = StatePartial
 	}
-	v.notes = append(v.notes, fmt.Sprintf(f, a...))
+	v.notes = append(v.notes, cycleguard.Sprintf(f, a...))
 }
 
 // ReplayPure replays the complete records of a pure-function recording: each
@@ -435,12 +437,12 @@ func dumpFailure(key string, a tsfixture.RecAssertion, got interface{}) {
 	if dir == "" {
 		return
 	}
-	g, _ := json.MarshalIndent(jsonable(FromGo(got)), "", " ")
+	g, _ := jsonstr.StdMarshalIndent(jsonable(FromGo(got)), "", " ")
 	exp := make([]interface{}, len(a.Expected))
 	for i, e := range a.Expected {
 		exp[i] = Decode(e)
 	}
-	e, _ := json.MarshalIndent(jsonable(exp), "", " ")
+	e, _ := jsonstr.StdMarshalIndent(jsonable(exp), "", " ")
 	_ = os.WriteFile(dir+"/"+key+".got.json", g, 0o644)
 	_ = os.WriteFile(dir+"/"+key+".want.json", e, 0o644)
 }

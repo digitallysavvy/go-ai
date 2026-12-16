@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // RecorderFiles are the files whose hash a fixture carries: the recorder and
@@ -75,7 +76,7 @@ func Line(in EmitInput, n Normalizer) ([]byte, error) {
 		m[k] = v
 	}
 	set := func(k string, v interface{}) error {
-		b, err := json.Marshal(v)
+		b, err := jsonstr.StdMarshal(v)
 		if err != nil {
 			return err
 		}
@@ -138,7 +139,7 @@ func WriteShards(dir string, h tsfixture.RecHeader, lines [][]byte) ([]string, e
 		}
 		hh := h
 		hh.Records = len(cur)
-		hb, _ := json.Marshal(map[string]interface{}{"$header": hh})
+		hb, _ := jsonstr.StdMarshal(map[string]interface{}{"$header": hh})
 		body := append(append([]byte{}, hb...), '\n')
 		for _, l := range cur {
 			body = append(body, l...)
