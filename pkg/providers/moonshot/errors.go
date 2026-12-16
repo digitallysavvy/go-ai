@@ -2,8 +2,8 @@ package moonshot
 
 import (
 	"encoding/json"
-	"errors"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
@@ -52,7 +52,7 @@ func (p *moonshotErrorPayload) UnmarshalJSON(b []byte) error {
 // error is still produced upstream.
 func parseMoonshotProviderError(err error) error {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return err
 	}
 

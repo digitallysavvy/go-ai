@@ -3,13 +3,13 @@ package streaming
 import (
 	"bufio"
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"math"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -352,7 +352,7 @@ func (p *SSEParser) Next() (*SSEEvent, error) {
 
 	// Check for scanner error
 	if err := p.scanner.Err(); err != nil {
-		if errors.Is(err, bufio.ErrTooLong) {
+		if errwalk.Is(err, bufio.ErrTooLong) {
 			err = p.exceeded()
 		}
 		p.err = err

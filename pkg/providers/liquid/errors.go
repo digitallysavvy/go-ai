@@ -3,8 +3,8 @@ package liquid
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -26,7 +26,7 @@ func liquidHTTPError(err error) error {
 		return err
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return err
 	}
 	message := statusErr.Text()

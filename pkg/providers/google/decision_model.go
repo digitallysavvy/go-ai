@@ -3,7 +3,6 @@ package google
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -11,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -437,7 +437,7 @@ func (m *DecisionModel) handleError(err error) error {
 		return noResp // TS handleFetchError: an abort or timeout is returned unchanged
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		// TS googleFailedResponseHandler.
 		return gemini.GoogleHTTPError(m.Provider(), statusErr.StatusCode, statusErr.Headers, statusErr.Body, err)
 	}

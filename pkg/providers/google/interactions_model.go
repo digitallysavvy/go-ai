@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"net/http"
 	"reflect"
@@ -640,7 +640,7 @@ func (m *InteractionsLanguageModel) handleError(err error) error {
 		return err // TS createJsonResponseHandler failure is an APICallError as is
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		return gemini.GoogleHTTPError(m.Provider(), statusErr.StatusCode, statusErr.Headers, statusErr.Body, err)
 	}
 	if cause, ok := internalhttp.FetchRejectionCause(err); ok {
@@ -650,7 +650,7 @@ func (m *InteractionsLanguageModel) handleError(err error) error {
 		return noResp // TS handleFetchError: an abort or timeout is returned unchanged
 	}
 	var loadKeyErr *providererrors.LoadAPIKeyError
-	if errors.As(err, &loadKeyErr) {
+	if errwalk.AsTarget(err, &loadKeyErr) {
 		return err // TS getHeaders/loadApiKey throws LoadAPIKeyError unwrapped
 	}
 	return providererrors.NewProviderError(m.Provider(), 0, "", err.Error(), err)

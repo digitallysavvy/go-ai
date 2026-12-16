@@ -1,8 +1,7 @@
 package cerebras
 
 import (
-	"errors"
-
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -20,7 +19,7 @@ type cerebrasErrorPayload struct {
 
 func parseCerebrasProviderError(err error) error {
 	var providerErr *providererrors.ProviderError
-	if errors.As(err, &providerErr) {
+	if errwalk.AsTarget(err, &providerErr) {
 		if parsed := parseCerebrasHTTPStatusError(providerErr.Cause, err); parsed != nil {
 			return parsed
 		}
@@ -33,7 +32,7 @@ func parseCerebrasProviderError(err error) error {
 
 func parseCerebrasHTTPStatusError(candidate error, cause error) error {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(candidate, &statusErr) {
+	if !errwalk.AsTarget(candidate, &statusErr) {
 		return nil
 	}
 	var payload cerebrasErrorPayload

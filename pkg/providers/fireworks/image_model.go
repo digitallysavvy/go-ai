@@ -2,13 +2,13 @@ package fireworks
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -247,7 +247,7 @@ func (m *ImageModel) checkAsyncStatus(ctx context.Context, requestID string, cal
 // both in a plain "Fireworks async ... failed" error.
 func fireworksAsyncCallError(err error) error {
 	var status *internalhttp.HTTPStatusError
-	if errors.As(err, &status) {
+	if errwalk.AsTarget(err, &status) {
 		return providererrors.NewSchemaProviderError("fireworks", err, nil)
 	}
 	return err

@@ -2,10 +2,11 @@ package jsonstr
 
 import (
 	"encoding/json"
-	"errors"
 	"math"
 	"reflect"
 	"unsafe"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 )
 
 // nonFiniteDepth bounds the copy's recursion (a pointer cycle, which
@@ -29,7 +30,7 @@ func marshalNullNonFinite(v interface{}) ([]byte, bool, error) {
 		b, err := marshal(cp.Interface())
 		if err != nil {
 			var pe *MarshalPanicError
-			if errors.As(err, &pe) {
+			if errwalk.AsTarget(err, &pe) {
 				return nil, false, pe // a marshaler of the caller's value panicked
 			}
 			return nil, false, nil

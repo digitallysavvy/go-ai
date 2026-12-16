@@ -2,10 +2,10 @@ package fireworks
 
 import (
 	"encoding/json"
-	"errors"
 	"math"
 	"strconv"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
@@ -36,7 +36,7 @@ type fireworksErrorObject struct {
 // code, when present) instead of the raw response body text.
 func parseFireworksProviderError(err error) error {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return nil
 	}
 	var payload fireworksErrorPayload
@@ -109,7 +109,7 @@ func fireworksErrorCode(raw json.RawMessage) string {
 // for a matching body, else the status text with no data.
 func fireworksCompatAPIError(provider string, err error) (*providererrors.ProviderError, bool) {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return nil, false
 	}
 	if parsed := parseFireworksProviderError(err); parsed != nil {

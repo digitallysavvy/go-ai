@@ -2,7 +2,6 @@ package providerutils
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -13,6 +12,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -596,11 +596,11 @@ func marshalRecovering(v interface{}) ([]byte, error) {
 // isCycleMarshalError reports the json.Marshal error of a value that
 // contains itself.
 func isCycleMarshalError(err error) bool {
-	if errors.Is(err, cycleguard.ErrCycle) {
+	if errwalk.Is(err, cycleguard.ErrCycle) {
 		return true
 	}
 	var unsupported *json.UnsupportedValueError
-	return errors.As(err, &unsupported) && strings.Contains(unsupported.Str, "cycle")
+	return errwalk.AsTarget(err, &unsupported) && strings.Contains(unsupported.Str, "cycle")
 }
 
 // CheckOptionCycle returns an ArgumentError naming the option path and "reference

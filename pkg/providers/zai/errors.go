@@ -1,9 +1,9 @@
 package zai
 
 import (
-	"errors"
 	"math"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -42,7 +42,7 @@ func zaiErrorDetails(v interface{}) (code interface{}, message string, ok bool) 
 // (letting the caller fall back to the status text) when it does not.
 func parseZaiProviderError(err error) error {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return nil
 	}
 

@@ -2,8 +2,8 @@ package deepgram
 
 import (
 	"encoding/json"
-	"errors"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -31,7 +31,7 @@ func handleError(providerName string, err error) error {
 		return err // TS throws these unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		var payload deepgramErrorPayload
 		// TS deepgramErrorDataSchema: err_code and err_msg are required
 		// strings; anything else gives the HTTP status text.

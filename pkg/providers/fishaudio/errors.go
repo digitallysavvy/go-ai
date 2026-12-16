@@ -2,9 +2,9 @@ package fishaudio
 
 import (
 	"bytes"
-	"errors"
 	"math"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -38,7 +38,7 @@ func handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		var payload fishAudioErrorPayload
 		// TS fishAudioErrorDataSchema: every field is nullish, so any JSON
 		// object matches and the message is `message ?? 'Unknown Fish Audio

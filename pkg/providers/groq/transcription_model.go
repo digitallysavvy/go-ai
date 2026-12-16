@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -126,7 +127,7 @@ func (m *TranscriptionModel) DoTranscribeFromURL(ctx context.Context, opts *prov
 	})
 	if err != nil {
 		var perr *providererrors.ProviderError
-		if errors.As(err, &perr) && perr.StatusCode == 400 && groqRedirectDeclineRe.MatchString(perr.Message) {
+		if errwalk.AsTarget(err, &perr) && perr.StatusCode == 400 && groqRedirectDeclineRe.MatchString(perr.Message) {
 			return nil, nil
 		}
 		return nil, err

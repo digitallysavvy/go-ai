@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -150,7 +150,7 @@ func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCall
 	}, &response)
 	if err != nil {
 		var status *internalhttp.HTTPStatusError
-		if errors.As(err, &status) {
+		if errwalk.AsTarget(err, &status) {
 			return nil, newHeyGenAPIErrorFrom(status)
 		}
 		return nil, err

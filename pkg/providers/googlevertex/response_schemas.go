@@ -2,9 +2,9 @@ package googlevertex
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -171,11 +171,11 @@ func vertexHandleError(providerName string, err error) error {
 		return err // TS createJsonResponseHandler failure is an APICallError as is
 	}
 	var loadKeyErr *providererrors.LoadAPIKeyError
-	if errors.As(err, &loadKeyErr) {
+	if errwalk.AsTarget(err, &loadKeyErr) {
 		return err
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		return vertexHTTPError(providerName, statusErr.StatusCode, statusErr.Headers, statusErr.Body, err)
 	}
 	return providererrors.NewProviderError(providerName, 0, "", err.Error(), err)

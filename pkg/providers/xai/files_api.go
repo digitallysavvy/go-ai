@@ -3,8 +3,8 @@ package xai
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"math"
@@ -255,7 +255,7 @@ func (f *FilesAPI) DownloadFile(ctx context.Context, opts provider.DownloadFileO
 	})
 	if err != nil {
 		var statusErr *internalhttp.HTTPStatusError
-		if errors.As(err, &statusErr) {
+		if errwalk.AsTarget(err, &statusErr) {
 			return nil, newXAIProviderErrorFrom(f.Provider(), statusErr)
 		}
 		return nil, internalhttp.UnwrapFetchRejection(err)

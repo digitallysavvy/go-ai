@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
@@ -1000,7 +1000,7 @@ func (s *cohereV2Stream) Next() (*provider.StreamChunk, error) {
 					// One JSONParseError whose cause is the SyntaxError (securejson
 					// already returns a JSONParseError for a prototype key).
 					var parseErr *providererrors.JSONParseError
-					if errors.As(err, &parseErr) {
+					if errwalk.AsTarget(err, &parseErr) {
 						err = parseErr.Cause
 					}
 					s.err = providererrors.NewJSONParseError(text, err)

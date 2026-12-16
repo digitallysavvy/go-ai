@@ -1,9 +1,9 @@
 package baseten
 
 import (
-	"errors"
 	"math"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -53,7 +53,7 @@ func basetenErrorSchema(body interface{}) (string, interface{}, bool) {
 // Baseten models (TS basetenErrorStructure).
 func basetenErrorStructure(provider string, err error) (*providererrors.ProviderError, bool) {
 	var hs providererrors.HTTPStatusDetails
-	if !errors.As(err, &hs) {
+	if !errwalk.AsTarget(err, &hs) {
 		return nil, false
 	}
 	return providererrors.NewSchemaProviderError(provider, err, basetenErrorSchema), true
@@ -75,7 +75,7 @@ func basetenDecisionError(err error) error {
 		return err
 	}
 	var hs providererrors.HTTPStatusDetails
-	if !errors.As(err, &hs) {
+	if !errwalk.AsTarget(err, &hs) {
 		return err // includes the schema failure (Invalid JSON response)
 	}
 	return providererrors.NewSchemaProviderError(decisionProviderName, err, basetenErrorSchema)

@@ -3,7 +3,7 @@ package providerutils
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"strconv"
@@ -434,11 +434,11 @@ func ChunkParseFailure(data string, cause error) (string, error) {
 	// A secureJsonParse rejection reported by the caller's own decode is
 	// TS's JSONParseError too (safeParseJSON), not a validation error.
 	var parseErr *providererrors.JSONParseError
-	if errors.As(cause, &parseErr) {
+	if errwalk.AsTarget(cause, &parseErr) {
 		err := providererrors.NewJSONParseError(data, parseErr.Cause)
 		return err.Error(), err
 	}
-	if errors.Is(cause, jsonexact.ErrForbiddenPrototype) {
+	if errwalk.Is(cause, jsonexact.ErrForbiddenPrototype) {
 		err := providererrors.NewJSONParseError(data, jsonexact.ErrForbiddenPrototype)
 		return err.Error(), err
 	}
@@ -602,7 +602,7 @@ func unmarshalChunkNumbers(data []byte, v interface{}) error {
 	data = jsonexact.Filter(data, v)
 	err := jsonexact.UnmarshalPlain(data, v)
 	var typeErr *json.UnmarshalTypeError
-	if err == nil || !errors.As(err, &typeErr) || !strings.HasPrefix(typeErr.Value, "number") {
+	if err == nil || !errwalk.AsTarget(err, &typeErr) || !strings.HasPrefix(typeErr.Value, "number") {
 		return err
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -628,7 +628,7 @@ func unmarshalChunkNumbers(data []byte, v interface{}) error {
 			return err
 		}
 		err = jsonexact.UnmarshalPlain(normalized, v)
-		if err == nil || !errors.As(err, &typeErr) || !strings.HasPrefix(typeErr.Value, "number") {
+		if err == nil || !errwalk.AsTarget(err, &typeErr) || !strings.HasPrefix(typeErr.Value, "number") {
 			return err
 		}
 	}

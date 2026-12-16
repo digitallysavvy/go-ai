@@ -14,6 +14,9 @@ import (
 	"context"
 	"net/http"
 	"reflect"
+	"runtime"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,9 +24,57 @@ import (
 
 const cycUnwrapCutoff = 1_000_000
 
-type cycShared struct{ unwraps atomic.Int64 }
+// cycCoreOffenders are the functions outside pkg/providers and
+// pkg/providerutils (pkg/provider/errors, owned by core) that still read an
+// error chain without a bound. A call that reaches one is not a failure of
+// this area; the entry goes when core moves the function to errwalk (change
+// request in the v060-providers-2 report), and a stale entry fails the test.
+var cycCoreOffenders = map[string]bool{
+	"github.com/digitallysavvy/go-ai/pkg/provider/errors.IsLoadAPIKeyError": true,
+	"github.com/digitallysavvy/go-ai/pkg/provider/errors.newProviderError":  true,
+	"github.com/digitallysavvy/go-ai/pkg/provider/errors.IsProviderError":   true,
+}
 
-func (s *cycShared) step() bool { return s.unwraps.Add(1) <= cycUnwrapCutoff }
+// cycShared counts the Unwrap calls of one planted error. When a walk passes
+// cycUnwrapCutoff the walker is recorded (its first SDK frame) and the count
+// starts again, so the next unbounded walker is found too; the cycle is cut
+// only for the walk that reached the cutoff.
+type cycShared struct {
+	unwraps atomic.Int64
+	mu      sync.Mutex
+	sites   map[string]bool
+}
+
+func (s *cycShared) step() bool {
+	n := s.unwraps.Add(1)
+	if n < cycUnwrapCutoff {
+		return true
+	}
+	if n == cycUnwrapCutoff {
+		pcs := make([]uintptr, 32)
+		frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+		site := "unknown"
+		for {
+			f, more := frames.Next()
+			fn := f.Function
+			if strings.HasPrefix(fn, "github.com/digitallysavvy/go-ai/") && !strings.Contains(fn, "providers_test.") {
+				site = fn
+				break
+			}
+			if !more {
+				break
+			}
+		}
+		s.mu.Lock()
+		if s.sites == nil {
+			s.sites = map[string]bool{}
+		}
+		s.sites[site] = true
+		s.mu.Unlock()
+		s.unwraps.Store(0)
+	}
+	return false
+}
 
 // cycSelf is an error whose Unwrap returns itself.
 type cycSelf struct{ s *cycShared }
@@ -68,6 +119,14 @@ func TestEveryProviderReturnsOnCyclicTransportErrors(t *testing.T) {
 		}},
 	}
 	hdr := map[string]string{"X-Conf-Proxy-Token": confSecret() + "-header"}
+	coreSeen := map[string]bool{}
+	defer func() {
+		for site := range cycCoreOffenders {
+			if !coreSeen[site] && !t.Failed() {
+				t.Errorf("stale core offender %q: no provider call reaches it any more; remove the entry", site)
+			}
+		}
+	}()
 	for _, dir := range confRegistryDirs(t) {
 		fn := confProviderCtors[dir]
 		if fn == nil || !configHasHTTPClient(fn) {
@@ -121,9 +180,15 @@ func TestEveryProviderReturnsOnCyclicTransportErrors(t *testing.T) {
 				if calls == 0 {
 					continue
 				}
-				if n := shared.unwraps.Load(); n > cycUnwrapCutoff {
-					t.Errorf("%s: a %s transport error was walked more than %d times (an unbounded errors.Is/As/Unwrap walk)", dir, shape.name, cycUnwrapCutoff)
+				shared.mu.Lock()
+				for site := range shared.sites {
+					if cycCoreOffenders[site] {
+						coreSeen[site] = true
+						continue
+					}
+					t.Errorf("%s: %s reads a %s transport error without a bound (more than %d Unwrap calls in one walk)", dir, site, shape.name, cycUnwrapCutoff)
 				}
+				shared.mu.Unlock()
 			}
 		})
 	}

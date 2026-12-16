@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -230,7 +230,7 @@ func (m *ImageModel) doStreamingImageRequest(ctx context.Context, request intern
 		// Like internalhttp's decodeJSONBody: a z.number() count sent as
 		// 1.0 or 1e3 is truncated instead of failing the Go int field.
 		var typeErr *json.UnmarshalTypeError
-		if !errors.As(err, &typeErr) || !strings.HasPrefix(typeErr.Value, "number") || providerutils.UnmarshalChunk(skeleton, &response) != nil {
+		if !errwalk.AsTarget(err, &typeErr) || !strings.HasPrefix(typeErr.Value, "number") || providerutils.UnmarshalChunk(skeleton, &response) != nil {
 			return response, nil, nil, fmt.Errorf("failed to decode JSON response: %w", err)
 		}
 	}

@@ -2,11 +2,11 @@ package providerutils
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"io"
 	"math"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
@@ -98,7 +98,7 @@ func jsonLinesSplit() bufio.SplitFunc {
 // caller: an oversized row becomes a DownloadError (TS DownloadError) naming
 // the limit; any other error is returned unchanged.
 func JSONLinesScanError(err error, url string, maxLineBytes int) error {
-	if errors.Is(err, bufio.ErrTooLong) {
+	if errwalk.Is(err, bufio.ErrTooLong) {
 		return &providererrors.DownloadError{
 			URL:     url,
 			Message: fmt.Sprintf("JSON Lines response exceeded maximum line size of %d bytes.", maxLineBytes),

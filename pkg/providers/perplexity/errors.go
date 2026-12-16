@@ -1,8 +1,7 @@
 package perplexity
 
 import (
-	"errors"
-
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 
@@ -20,7 +19,7 @@ import (
 // cancellation) pass through unchanged.
 func perplexityHTTPError(err error, providerName string) error {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return err
 	}
 	// TS createJsonErrorResponseHandler reads response.text() (BOM dropped,
@@ -56,7 +55,7 @@ func perplexityHTTPError(err error, providerName string) error {
 // response" schema failure, which must not become its own cause).
 func perplexityStatusError(err error, providerName string) (*providererrors.ProviderError, bool) {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return nil, false
 	}
 	pe, ok := perplexityHTTPError(err, providerName).(*providererrors.ProviderError)

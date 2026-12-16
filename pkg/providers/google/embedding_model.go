@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"net/http"
@@ -750,11 +750,11 @@ func (m *EmbeddingModel) handleError(err error) error {
 		return noResp // TS handleFetchError: an abort or timeout is returned unchanged
 	}
 	var loadKeyErr *providererrors.LoadAPIKeyError
-	if errors.As(err, &loadKeyErr) {
+	if errwalk.AsTarget(err, &loadKeyErr) {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		// Preserve the HTTP status and headers so retries follow the TS
 		// APICallError semantics (429/5xx retryable, retry-after).
 		return gemini.GoogleHTTPError("google", statusErr.StatusCode, statusErr.Headers, statusErr.Body, err)

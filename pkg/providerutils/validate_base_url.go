@@ -2,10 +2,10 @@ package providerutils
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -100,7 +100,7 @@ func CheckBaseURLField(field, baseURL string) error {
 		return nil
 	}
 	var iae *providererrors.InvalidArgumentError
-	if errors.As(err, &iae) {
+	if errwalk.AsTarget(err, &iae) {
 		return providererrors.NewArgumentError(field, iae.Message, nil)
 	}
 	return providererrors.NewArgumentError(field, err.Error(), nil)

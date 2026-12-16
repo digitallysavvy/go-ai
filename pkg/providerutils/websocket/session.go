@@ -2,10 +2,10 @@ package websocket
 
 import (
 	"context"
-	"errors"
 	"io"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"golang.org/x/net/websocket"
@@ -171,7 +171,7 @@ func (s *Session[T]) SetErr(err error) {
 	// a fault of the read is the stream's error.
 	canceled, f := guard.Inspect(context.Background(), "stream error", err, func(e error) bool {
 		_ = e.Error()
-		return errors.Is(e, context.Canceled)
+		return errwalk.Is(e, context.Canceled)
 	})
 	if f != nil {
 		err = f

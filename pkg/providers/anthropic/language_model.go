@@ -3,7 +3,6 @@ package anthropic
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -304,7 +304,7 @@ func (m *LanguageModel) streamStartError(chunk *provider.StreamChunk, headers ht
 	retryable := false
 	var data interface{}
 	var streamErr *providererrors.StreamProviderError
-	if !errors.As(chunk.Err, &streamErr) {
+	if !errwalk.AsTarget(chunk.Err, &streamErr) {
 		// TS: a first error part that is not a normalized provider stream
 		// error (an unparsable or schema-invalid frame) throws a plain Error,
 		// not an APICallError. Go keeps the parse or validation error
@@ -1453,14 +1453,14 @@ func (m *LanguageModel) handleError(err error) error {
 		return nil
 	}
 	var loadKeyErr *providererrors.LoadAPIKeyError
-	if errors.As(err, &loadKeyErr) {
+	if errwalk.AsTarget(err, &loadKeyErr) {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	if providerutils.IsInvalidJSONResponse(err) {
 		return err // TS createJsonResponseHandler failure, as is
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		body := statusErr.Body
 		if m.provider.config.TransformErrorBody != nil {
 			body = m.provider.config.TransformErrorBody(body)

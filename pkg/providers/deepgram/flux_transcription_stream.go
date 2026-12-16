@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"net/url"
@@ -516,7 +517,7 @@ func (s *fluxTranscriptionStream) handleEvent(text string, cfg fluxStreamConfig,
 	var raw interface{}
 	if err := jsonexact.Unmarshal([]byte(text), &raw); err != nil {
 		var pe *providererrors.JSONParseError
-		if errors.As(err, &pe) {
+		if errwalk.AsTarget(err, &pe) {
 			err = pe.Cause
 		}
 		return &providererrors.JSONParseError{Text: text, Cause: err}

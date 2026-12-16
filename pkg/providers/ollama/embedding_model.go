@@ -2,9 +2,9 @@ package ollama
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -106,7 +106,7 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 			return nil, noResp // TS handleFetchError: an abort or timeout is returned unchanged
 		}
 		var statusErr *internalhttp.HTTPStatusError
-		if !errors.As(err, &statusErr) {
+		if !errwalk.AsTarget(err, &statusErr) {
 			// TS handleFetchError: a failure without an HTTP response (abort, deadline, the "Cannot connect to API" error) is returned unchanged
 			return nil, err
 		}

@@ -1,10 +1,10 @@
 package providerutils
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -32,7 +32,7 @@ func (c *downloadStatusCause) HTTPStatusDetails() (int, map[string]string, []byt
 // getFromApi.
 func StatusCodeDownloadError(provider string, err error) error {
 	var dl *providererrors.DownloadError
-	if !errors.As(err, &dl) || dl.StatusCode < 100 || (dl.StatusCode >= 200 && dl.StatusCode < 300) {
+	if !errwalk.AsTarget(err, &dl) || dl.StatusCode < 100 || (dl.StatusCode >= 200 && dl.StatusCode < 300) {
 		return err
 	}
 	headers := make(map[string]string, len(dl.Headers))

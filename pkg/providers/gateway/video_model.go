@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -602,7 +602,7 @@ func (m *VideoModel) handleErrorWithContext(ctx context.Context, err error) erro
 	}
 
 	var httpStatusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &httpStatusErr) {
+	if errwalk.AsTarget(err, &httpStatusErr) {
 		return m.provider.gatewayAPIErrorWithContext(ctx, httpStatusErr.Response())
 	}
 

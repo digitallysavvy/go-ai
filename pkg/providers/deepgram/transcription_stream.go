@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
@@ -428,7 +429,7 @@ func (s *deepgramTranscriptionStream) handleEvent(text string, cfg deepgramStrea
 		// A forbidden prototype key already comes back as a JSONParseError:
 		// TS safeParseJSON gives one, caused by the SyntaxError.
 		var pe *providererrors.JSONParseError
-		if errors.As(err, &pe) {
+		if errwalk.AsTarget(err, &pe) {
 			err = pe.Cause
 		}
 		return false, &providererrors.JSONParseError{Text: text, Cause: err}

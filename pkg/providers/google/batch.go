@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -1078,7 +1078,7 @@ func googleBatchLineError(line []byte) error {
 		// A forbidden prototype key is already a JSONParseError: TS has one,
 		// whose cause is the SyntaxError.
 		var parseErr *providererrors.JSONParseError
-		if errors.As(syntax, &parseErr) {
+		if errwalk.AsTarget(syntax, &parseErr) {
 			syntax = parseErr.Cause
 		}
 		return providererrors.NewJSONParseError(string(line), syntax)

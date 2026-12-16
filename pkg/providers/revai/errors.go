@@ -1,7 +1,7 @@
 package revai
 
 import (
-	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"math"
 	"net/http"
@@ -33,7 +33,7 @@ func handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		message, code := errorMessageAndCodeText(statusErr.Text(), statusErr.Body)
 		perr := providererrors.NewProviderErrorFromResponse("revai", 0, code, message, err)
 		perr.Data = revaiErrorData(statusErr.Body)
@@ -41,7 +41,7 @@ func handleError(err error) error {
 	}
 
 	var downloadErr *providererrors.DownloadError
-	if errors.As(err, &downloadErr) && downloadErr.StatusCode != 0 {
+	if errwalk.AsTarget(err, &downloadErr) && downloadErr.StatusCode != 0 {
 		// A handler message is final, an empty one included (TS APICallError
 		// keeps ""). A download failure with no status never reached an HTTP
 		// response and propagates unchanged below.

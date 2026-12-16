@@ -1,8 +1,7 @@
 package voyage
 
 import (
-	"errors"
-
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -24,7 +23,7 @@ func handleError(err error) error {
 		return err
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		perr := providererrors.NewProviderErrorFromResponse("voyage", 0, "", voyageErrorMessageText(statusErr.Text(), statusErr.Body), err)
 		perr.Data = voyageErrorData(statusErr.Body)
 		return perr

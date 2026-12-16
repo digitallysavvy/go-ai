@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"regexp"
 
@@ -187,7 +187,7 @@ func countDecisionImagesPath(value interface{}, path *cycleguard.Path) (int, err
 	}
 	ref, err := path.Enter(value)
 	if err != nil {
-		if errors.Is(err, cycleguard.ErrTooDeep) {
+		if errwalk.Is(err, cycleguard.ErrTooDeep) {
 			return 0, providererrors.NewArgumentError("state", "Perplexity Decisions state must not be nested more than 10000 levels deep.", err)
 		}
 		return 0, providererrors.NewArgumentError("state", "Perplexity Decisions state must not contain a reference cycle.", err)

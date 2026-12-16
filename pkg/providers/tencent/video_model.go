@@ -3,8 +3,8 @@ package tencent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"net/http"
 	"strings"
@@ -270,7 +270,7 @@ func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3
 		return &polling.JobResult{Status: polling.JobStatusProcessing}, nil
 	}
 	if _, err := polling.PollForCompletion(ctx, checker, polling.PollOptions{PollIntervalMs: defaultPollIntervalMs, PollTimeoutMs: defaultPollTimeoutMs}); err != nil {
-		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		if ctx.Err() != nil && errwalk.Is(err, ctx.Err()) {
 			return nil, ctx.Err()
 		}
 		if jobErr != nil {

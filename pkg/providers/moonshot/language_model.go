@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -676,7 +677,7 @@ func (m *LanguageModel) handleError(err error) error {
 	// no HTTP response (abort, deadline, the "Cannot connect to API" error)
 	// is returned unchanged like TS handleFetchError (PB-22).
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return err
 	}
 	pe := providererrors.NewProviderErrorFromResponse("moonshot", 0, "", statusErr.Text(), statusErr)

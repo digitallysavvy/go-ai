@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	stdhttp "net/http"
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/imageutil"
@@ -1010,7 +1010,7 @@ func minimaxVideoErrorSchemaOutput(v interface{}) (map[string]interface{}, bool)
 // rejected by validateUrl) propagate unchanged (tools-02).
 func (m *VideoModel) handlePollError(ctx context.Context, err error) error {
 	var dlErr *providererrors.DownloadError
-	if errors.As(err, &dlErr) && dlErr.Body != nil {
+	if errwalk.AsTarget(err, &dlErr) && dlErr.Body != nil {
 		return m.parseAPIErrorText([]byte(textdecode.UTF8(dlErr.Body)), dlErr.StatusCode, internalhttp.StatusErrorFromDownload(dlErr, nil).Text(), providerutils.ExtractHeaders(stdhttp.Header(dlErr.Headers)))
 	}
 	// TS getFromApi handleFetchError: a connection that failed before any

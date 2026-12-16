@@ -3,11 +3,11 @@ package gemini
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -373,15 +373,15 @@ func (m *LanguageModel) handleError(err error) error {
 		return noResp // TS handleFetchError: an abort or timeout is returned unchanged
 	}
 	var loadKeyErr *providererrors.LoadAPIKeyError
-	if errors.As(err, &loadKeyErr) {
+	if errwalk.AsTarget(err, &loadKeyErr) {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var httpErr *internalhttp.HTTPStatusError
 	var existing *providererrors.ProviderError
-	if errors.As(err, &existing) && existing.Message == "Invalid JSON response" {
+	if errwalk.AsTarget(err, &existing) && existing.Message == "Invalid JSON response" {
 		return err
 	}
-	if !errors.As(err, &httpErr) {
+	if !errwalk.AsTarget(err, &httpErr) {
 		return providererrors.NewProviderError(m.cfg.ProviderName, 0, "", err.Error(), err)
 	}
 

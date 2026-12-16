@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"math"
 	"strconv"
@@ -387,7 +388,7 @@ func (s *mistralRealtimeTranscriptionStream) run(cfg mistralRealtimeTranscriptio
 				// One JSONParseError whose cause is the SyntaxError (securejson
 				// already returns a JSONParseError for a prototype key).
 				var parseErr *providererrors.JSONParseError
-				if errors.As(err, &parseErr) {
+				if errwalk.AsTarget(err, &parseErr) {
 					err = parseErr.Cause
 				}
 				fail(providererrors.NewJSONParseError(res.Text, err)) // TS safeParseJSON JSONParseError

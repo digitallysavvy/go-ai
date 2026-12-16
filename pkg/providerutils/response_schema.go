@@ -3,6 +3,7 @@ package providerutils
 import (
 	"net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
@@ -375,17 +376,13 @@ const InvalidJSONResponseMessage = providererrors.InvalidJSONResponseMessage
 // IsInvalidJSONResponse reports whether err is the createJsonResponseHandler
 // failure (so provider error handlers can return it as is).
 func IsInvalidJSONResponse(err error) bool {
-	for err != nil {
-		if pe, ok := err.(*providererrors.ProviderError); ok && pe.Message == InvalidJSONResponseMessage {
-			return true
-		}
-		u, ok := err.(interface{ Unwrap() error })
-		if !ok {
-			return false
-		}
-		err = u.Unwrap()
-	}
-	return false
+	// The error can come from caller code (a RoundTripper, a body reader), so
+	// the chain is read through the bounded walk.
+	found, _ := errwalk.Walk(err, errwalk.TypedDepth, func(e error) bool {
+		pe, ok := e.(*providererrors.ProviderError)
+		return ok && pe.Message == InvalidJSONResponseMessage
+	})
+	return found
 }
 
 var (

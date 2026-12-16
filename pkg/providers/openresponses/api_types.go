@@ -2,12 +2,12 @@ package openresponses
 
 import (
 	"encoding/json"
-	"errors"
 	"math"
 	"strconv"
 	"strings"
 	"sync/atomic"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -833,7 +833,7 @@ func openResponsesLenientUnmarshal(data []byte, v interface{}) error {
 	filtered := jsonexact.Filter(data, v)
 	err := jsonstr.StdUnmarshal(filtered, v)
 	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &typeErr) {
+	if errwalk.AsTarget(err, &typeErr) {
 		// A fractional number in an integer field (TS z.number() keeps it)
 		// is truncated into the field instead of left at zero.
 		if strings.HasPrefix(typeErr.Value, "number") && providerutils.UnmarshalChunk(filtered, v) != nil {

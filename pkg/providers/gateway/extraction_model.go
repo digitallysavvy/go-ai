@@ -3,9 +3,9 @@ package gateway
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -345,9 +345,9 @@ func gatewayUnsupportedField(err error) *gatewayUnsupportedFieldInfo {
 	var statusErr *internalhttp.HTTPStatusError
 	var invalidErr *providererrors.ProviderError
 	switch {
-	case errors.As(err, &statusErr):
+	case errwalk.AsTarget(err, &statusErr):
 		body = statusErr.Body
-	case errors.As(err, &invalidErr) && providerutils.IsInvalidJSONResponse(invalidErr):
+	case errwalk.AsTarget(err, &invalidErr) && providerutils.IsInvalidJSONResponse(invalidErr):
 		body = []byte(invalidErr.ResponseBody)
 	default:
 		return nil

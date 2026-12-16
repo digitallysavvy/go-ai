@@ -3,8 +3,8 @@ package fal
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"math"
@@ -276,7 +276,7 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 		// headers instead of throwing.
 		if verr := validateVideoStatus(http.StatusOK, headersOf(result.Headers), result.Data); verr != nil {
 			var perr *providererrors.ProviderError
-			if errors.As(verr, &perr) {
+			if errwalk.AsTarget(verr, &perr) {
 				return &provider.VideoModelV3OperationStatusResult{
 					Status: provider.VideoOperationStatusError,
 					Error:  perr.Message,
@@ -295,7 +295,7 @@ func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3St
 	}
 	if err != nil {
 		var dlErr *providererrors.DownloadError
-		if errors.As(err, &dlErr) && dlErr.Body != nil {
+		if errwalk.AsTarget(err, &dlErr) && dlErr.Body != nil {
 			// response.clone().json() decodes the body as text (TextDecoder).
 			errBody := []byte(textdecode.UTF8(dlErr.Body))
 			// TS reads the failed body with `await response.clone().json()`
@@ -548,7 +548,7 @@ func (m *VideoModel) handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		return falAPIError(m.Provider(), statusErr, err)
 	}
 	// TS postJsonToApi / getFromApi let a transport failure (an abort, "Cannot
