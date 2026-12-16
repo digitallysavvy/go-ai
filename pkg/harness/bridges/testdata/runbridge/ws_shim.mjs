@@ -10,6 +10,12 @@ import { EventEmitter } from "node:events";
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
+// Test hooks for cases.mjs, not part of the `ws` surface: "connection"
+// (server socket) after the server's own connection handlers, "closed"
+// (server socket) after the socket's own close handlers ran, "held" (server
+// socket) when a held socket queued a message.
+export const shimEvents = new EventEmitter();
+
 class ShimSocket extends EventEmitter {
 	constructor(socket) {
 		super();
@@ -18,6 +24,7 @@ class ShimSocket extends EventEmitter {
 		this.buffer = Buffer.alloc(0);
 		this.fragments = [];
 		this.fragmentOpcode = 0;
+		this.held = null;
 		socket.on("data", (chunk) => {
 			this.buffer = Buffer.concat([this.buffer, chunk]);
 			this.parse();
@@ -67,11 +74,22 @@ class ShimSocket extends EventEmitter {
 	terminate() {
 		this.socket.destroy();
 	}
+	// hold queues the socket's incoming messages instead of emitting them;
+	// release emits the queue, in order, synchronously (test hooks).
+	hold() {
+		this.held ??= [];
+	}
+	release() {
+		const queued = this.held ?? [];
+		this.held = null;
+		for (const [data, binary] of queued) this.emit("message", data, binary);
+	}
 	finish(code, reason) {
 		if (this.readyState === 3) return;
 		this.readyState = 3;
 		clearTimeout(this.closeTimer);
 		this.emit("close", code, reason);
+		shimEvents.emit("closed", this);
 	}
 	parse() {
 		for (;;) {
@@ -124,7 +142,10 @@ class ShimSocket extends EventEmitter {
 			if (fin) {
 				const data = Buffer.concat(this.fragments);
 				this.fragments = [];
-				this.emit("message", data, this.fragmentOpcode === 2);
+				if (this.held) {
+					this.held.push([data, this.fragmentOpcode === 2]);
+					shimEvents.emit("held", this);
+				} else this.emit("message", data, this.fragmentOpcode === 2);
 			}
 		}
 	}
@@ -147,6 +168,7 @@ export class WebSocketServer extends EventEmitter {
 			this.clients.add(ws);
 			ws.on("close", () => this.clients.delete(ws));
 			this.emit("connection", ws, req);
+			shimEvents.emit("connection", ws);
 		});
 		this.http.on("error", (err) => this.emit("error", err));
 		this.http.listen(port, host, () => this.emit("listening"));

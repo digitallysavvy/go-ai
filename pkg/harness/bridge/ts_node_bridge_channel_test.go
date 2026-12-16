@@ -60,6 +60,20 @@ type nodeBridge struct {
 	stdin    io.WriteCloser
 	mu       sync.Mutex
 	aborts   int
+	// aborted and quiet are closed by the first {"aborted":true} and
+	// {"quiet":true} line of serve.mjs.
+	aborted, quiet chan struct{}
+}
+
+// waitLine waits for one of serve.mjs's lines (bounded like the other waits
+// on the node process: a failure net, not a timing assumption).
+func (b *nodeBridge) waitLine(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(20 * time.Second):
+		t.Fatalf("serve.mjs never reported %s", what)
+	}
 }
 
 func (b *nodeBridge) abortCount() int {
@@ -78,7 +92,7 @@ func startNodeBridge(t *testing.T, scenario string, hostDisconnectTimeoutMs int)
 		t.Fatalf("BridgeEntry: ok=%v err=%v", ok, err)
 	}
 	dir := runbridgetest.Dir(t, string(data))
-	b := &nodeBridge{key: CreateBridgeAuthKeyPair()}
+	b := &nodeBridge{key: CreateBridgeAuthKeyPair(), aborted: make(chan struct{}), quiet: make(chan struct{})}
 	args := []string{filepath.Join(dir, "serve.mjs"), scenario, b.key.PublicKey}
 	if hostDisconnectTimeoutMs > 0 {
 		args = append(args, strconv.Itoa(hostDisconnectTimeoutMs))
@@ -112,6 +126,7 @@ func startNodeBridge(t *testing.T, scenario string, hostDisconnectTimeoutMs int)
 			var line struct {
 				Port    int  `json:"port"`
 				Aborted bool `json:"aborted"`
+				Quiet   bool `json:"quiet"`
 			}
 			if json.Unmarshal(sc.Bytes(), &line) != nil {
 				continue
@@ -122,7 +137,17 @@ func startNodeBridge(t *testing.T, scenario string, hostDisconnectTimeoutMs int)
 			if line.Aborted {
 				b.mu.Lock()
 				b.aborts++
+				if b.aborts == 1 {
+					close(b.aborted)
+				}
 				b.mu.Unlock()
+			}
+			if line.Quiet {
+				select {
+				case <-b.quiet:
+				default:
+					close(b.quiet)
+				}
 			}
 		}
 	}()
@@ -196,7 +221,16 @@ func TestTSNodeBridgeHandlesASandboxChannelSuspendOrCloseWithAHostDisconnectTime
 			} else {
 				ch.Close()
 			}
-			time.Sleep(200 * time.Millisecond)
+			// A close is awaited as the abort itself. A suspend is checked once
+			// serve.mjs reported quiet: it prints that after the bridge's own
+			// close handler ran plus the timeout and 100 ms, after any abort
+			// the bridge's 50 ms timer could cause (the scanner reads the
+			// lines in order). A 200 ms sleep raced the node process's
+			// scheduling instead.
+			if c.aborted > 0 {
+				b.waitLine(t, b.aborted, "the abort")
+			}
+			b.waitLine(t, b.quiet, "quiet after the close")
 			if got := b.abortCount(); got != c.aborted {
 				t.Fatalf("aborts = %d, want %d", got, c.aborted)
 			}

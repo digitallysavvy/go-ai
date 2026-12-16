@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as bundle from "./bundle.mjs";
+import { shimEvents } from "./ws_shim.mjs";
 
 const { runBridge, HarnessBridgeCapabilityUnsupportedError } = bundle;
 
@@ -98,6 +99,29 @@ async function connect(port, key = pair.privateKey) {
 	return client;
 }
 
+// connectWithServer is connect that also returns the bridge's side of the
+// socket (ws_shim's ShimSocket), for the hooks below.
+async function connectWithServer(port) {
+	const server = new Promise((resolve) => shimEvents.once("connection", resolve));
+	const client = await connect(port);
+	return { client, server: await server };
+}
+
+// serverClosed resolves once the bridge's own close handlers for the server
+// socket ran (ws_shim reports "closed" right after emitting the socket's
+// close); then, if given, runs onClosed synchronously in that same tick.
+function serverClosed(server, onClosed) {
+	return new Promise((resolve) => {
+		const on = (socket) => {
+			if (socket !== server) return;
+			shimEvents.off("closed", on);
+			onClosed?.();
+			resolve();
+		};
+		shimEvents.on("closed", on);
+	});
+}
+
 function gate() {
 	let release;
 	const promise = new Promise((r) => (release = r));
@@ -124,13 +148,16 @@ function captureStderr() {
 
 const runUntilAborted = (aborts) => {
 	const g = gate();
+	const aborted = gate();
 	return {
 		release: g.release,
+		aborted: aborted.promise,
 		onStart: async (_start, turn) => {
 			turn.emit({ type: "turn-running" });
 			await new Promise((resolve) => {
 				turn.abortSignal.addEventListener("abort", () => {
 					aborts.push("aborted");
+					aborted.release();
 					resolve();
 				});
 				void g.promise.then(resolve);
@@ -146,19 +173,66 @@ function starve(ms) {
 	while (performance.now() < end) {}
 }
 
+// disconnectCase closes the host socket mid-turn. An expected abort is
+// awaited as the abort event itself (bounded by run.mjs's watchdog), not
+// after a sleep raced against the bridge's timer. An expected absence of an
+// abort is checked once a `wait` ms timer, started after the bridge's own
+// close handler ran, has fired: the bridge arms its disconnect timer
+// synchronously in that handler, every delay it could arm in these cases
+// (the configured or env 50 ms, 1 ms for a value Node would reject or
+// overflow) is shorter than `wait`, so its timer expires strictly earlier,
+// Node runs timers in expiry order, and the abort it would cause is
+// synchronous in its callback.
 async function disconnectCase({ opts, wait, close, expected, starved = false }) {
 	const aborts = [];
 	const turn = runUntilAborted(aborts);
 	const handle = await startBridge({ onStart: turn.onStart, ...opts });
-	const client = await connect(handle.port);
+	const { client, server } = await connectWithServer(handle.port);
 	await client.waitFor((f) => f.type === "bridge-hello");
 	client.send({ type: "start" });
 	await client.waitFor((f) => f.type === "turn-running");
+	const closed = serverClosed(server);
 	close(client, handle);
-	const slept = sleep(wait);
 	if (starved) starve(wait + 50);
-	await slept;
+	if (expected.length > 0) await turn.aborted;
+	else {
+		await closed;
+		const slept = sleep(wait);
+		if (starved) starve(wait + 50);
+		await slept;
+	}
 	assert.deepEqual(aborts, expected);
+	turn.release();
+}
+
+async function reconnectInTime(starved) {
+	const aborts = [];
+	const turn = runUntilAborted(aborts);
+	const handle = await startBridge({ onStart: turn.onStart, hostDisconnectTimeoutMs: 100 });
+	const { client, server } = await connectWithServer(handle.port);
+	await client.waitFor((f) => f.type === "bridge-hello");
+	client.send({ type: "start" });
+	await client.waitFor((f) => f.type === "turn-running");
+	const { client: reconnected, server: replacement } = await connectWithServer(handle.port);
+	await reconnected.waitFor((f) => f.type === "bridge-hello");
+	replacement.hold();
+	const held = new Promise((resolve) => {
+		const on = (socket) => {
+			if (socket !== replacement) return;
+			shimEvents.off("held", on);
+			resolve();
+		};
+		shimEvents.on("held", on);
+	});
+	reconnected.send({ type: "resume", lastSeenEventId: 0 });
+	await held;
+	const closed = serverClosed(server, () => replacement.release());
+	client.close();
+	await closed;
+	const slept = sleep(200);
+	if (starved) starve(250);
+	await slept;
+	assert.deepEqual(aborts, []);
 	turn.release();
 }
 
@@ -339,27 +413,29 @@ export const cases = {
 	"disconnect-timeout-aborts": () =>
 		disconnectCase({ opts: { hostDisconnectTimeoutMs: 50 }, wait: 150, close: (c) => c.close(), expected: ["aborted"] }),
 
-	// Go-only: disconnect-timeout-aborts in a process that is not scheduled for
-	// longer than the case waits, right after the host closed its socket.
+	// The replacement connection is opened before the close and its resume is
+	// held by the shim until the bridge's close handler armed the 100 ms
+	// timer; it is then delivered in that same tick, so the resume clears the
+	// timer before any timer can run (TS reconnects after the close over real
+	// sockets, which raced the timer under load). The absence of an abort is
+	// checked after a 200 ms timer started after the close: see disconnectCase.
+	"disconnect-timeout-reconnect-in-time": () => reconnectInTime(false),
+
+	// Go-only: the cases above in a process that is not scheduled for longer
+	// than the bridge's timer, after the host closed its socket (and, for the
+	// absence of an abort, after the bridge's close handler ran).
 	"disconnect-timeout-aborts-starved": () =>
 		disconnectCase({ opts: { hostDisconnectTimeoutMs: 50 }, wait: 150, close: (c) => c.close(), expected: ["aborted"], starved: true }),
+	"disconnect-timeout-reconnect-in-time-starved": () => reconnectInTime(true),
+	"disconnect-timeout-suspend-starved": () =>
+		disconnectCase({
+			opts: { hostDisconnectTimeoutMs: 50 },
+			wait: 150,
+			close: (c) => c.ws.close(1000, "suspended"),
+			expected: [],
+			starved: true,
+		}),
 
-	"disconnect-timeout-reconnect-in-time": async () => {
-		const aborts = [];
-		const turn = runUntilAborted(aborts);
-		const handle = await startBridge({ onStart: turn.onStart, hostDisconnectTimeoutMs: 100 });
-		const client = await connect(handle.port);
-		await client.waitFor((f) => f.type === "bridge-hello");
-		client.send({ type: "start" });
-		await client.waitFor((f) => f.type === "turn-running");
-		client.close();
-		const reconnected = await connect(handle.port);
-		await reconnected.waitFor((f) => f.type === "bridge-hello");
-		reconnected.send({ type: "resume", lastSeenEventId: 0 });
-		await sleep(200);
-		assert.deepEqual(aborts, []);
-		turn.release();
-	},
 
 	"disconnect-timeout-suspend": () =>
 		disconnectCase({
@@ -634,6 +710,7 @@ export const cases = {
 
 	"bridge-stop-resume-data": async () => {
 		let exited = false;
+		const exit = gate();
 		const handle = await runBridge({
 			bridgeType: "test",
 			bridgeStateDir: stateDir("stop"),
@@ -643,6 +720,7 @@ export const cases = {
 			onStop: () => ({ threadId: "th_42" }),
 			onExit: () => {
 				exited = true;
+				exit.release();
 			},
 		});
 		cleanups.push(() => handle.close());
@@ -651,7 +729,10 @@ export const cases = {
 		client.send({ type: "stop" });
 		const stop = await client.waitFor((f) => f.type === "bridge-stop");
 		assert.deepEqual(stop.data, { threadId: "th_42" });
-		await sleep(50);
+		// The bridge exits after it drained the socket and flushed its event
+		// log to disk (file I/O): wait for onExit itself, bounded by run.mjs's
+		// watchdog, not a 50 ms sleep.
+		await exit.promise;
 		assert.equal(exited, true);
 	},
 
