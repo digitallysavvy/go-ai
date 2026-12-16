@@ -71,8 +71,17 @@ func TestR118harnessBridgeCallerFunctions(t *testing.T) {
 						cancel()
 					}
 					b.start("t", "{}", nil)
-					if cancelAt == "after" {
+					switch cancelAt {
+					case "after":
 						cancel()
+					case "never":
+						// Never cancelled: the call runs into its fault before
+						// shutdown cancels the host calls. Without this wait
+						// shutdown's cancel could win the race and the call
+						// ended as an abort, the "before" cell again.
+						if err := b.waitCompletion(context.Background()); err != nil {
+							t.Fatal(err)
+						}
 					}
 					b.shutdown()
 					for b.takeCompletion() {
