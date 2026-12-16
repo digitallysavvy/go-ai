@@ -22,10 +22,11 @@ func CloneModelMessages(messages []types.Message) []types.Message {
 		return nil
 	}
 	c := newCloneCtx()
-	c.structs = cloneModelValue
+	c.messages = true
 	c.keepSharing = true
 	out := make([]types.Message, len(messages))
-	defer c.begin(messages, out)()
+	c.begin(messages, out)
+	defer c.pop()
 	for i := range messages {
 		out[i] = cloneModelStruct(reflect.ValueOf(messages[i]), c).Interface().(types.Message)
 	}
@@ -74,7 +75,8 @@ func cloneModelValue(v reflect.Value, c *cloneCtx) reflect.Value {
 		}
 		defer c.Leave(ref)
 		out := reflect.New(v.Elem().Type())
-		defer c.begin(v.Interface(), out.Interface())()
+		c.push(ref, out.Interface())
+		defer c.pop()
 		out.Elem().Set(cloneModelStruct(v.Elem(), c))
 		return out
 	case reflect.Slice:
@@ -105,7 +107,8 @@ func cloneModelValue(v reflect.Value, c *cloneCtx) reflect.Value {
 			}
 			out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
 			if v.CanInterface() {
-				defer c.begin(v.Interface(), out.Interface())()
+				c.begin(v.Interface(), out.Interface())
+				defer c.pop()
 			}
 			for i := 0; i < v.Len(); i++ {
 				out.Index(i).Set(cloneModelValue(v.Index(i), c))
