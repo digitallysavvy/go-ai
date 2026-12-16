@@ -389,7 +389,10 @@ func readGatewayFixture(t *testing.T) []byte {
 // gateway refused, and the core reported HostStreamFailed (CI run
 // 46335361378, attempt 1). TestLibfxRealCoreParsedOutputColdReplayTruncatedRecord
 // pins the other outcome on purpose.
-// TS: packages/harness-fx/src/fx-session-native.test.ts :: stable fx continuation > maps parsed %s output and usage without repeating text on cold replay
+// This is the "gateway" parameter of the TS it.each "maps parsed %s output and
+// usage without repeating text on cold replay"; the "codex" and "grok"
+// parameters run in TestLibfxRealCoreSubscriptionParsedOutputColdReplay, which
+// carries the one directive for the whole it.each.
 func TestLibfxRealCoreParsedOutputColdReplay(t *testing.T) {
 	data := readGatewayFixture(t)
 	gw := &gatewayServer{t: t}

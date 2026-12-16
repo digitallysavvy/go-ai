@@ -165,12 +165,16 @@ func TestR111ts2IncompleteIdentitiesFailClosed(t *testing.T) {
 	}
 }
 
-// segment boundaries for missing names'.
-func TestR111ts2KeepsSegmentBoundaries(t *testing.T) {
+// TS: packages/harness/src/utils/write-protected-path-matching.test.ts :: filesystem-aware write protection matching > keeps segment boundaries when identities are unavailable
+func TestR111ts2KeepsSegmentBoundariesWhenIdentitiesUnavailable(t *testing.T) {
 	if matchesWriteProtectedPath([]writeProtectionTarget{{path: "/work/notes.md"}}, []string{"/work/.agents/skills"},
 		writeProtectionIdentities{"/work/.agents": {}, "/work/notes.md": {}}, true) {
 		t.Error("notes.md matched .agents/skills")
 	}
+}
+
+// TS: packages/harness/src/utils/write-protected-path-matching.test.ts :: filesystem-aware write protection matching > keeps segment boundaries for missing names
+func TestR111ts2KeepsSegmentBoundariesForMissingNames(t *testing.T) {
 	if matchesWriteProtectedPath([]writeProtectionTarget{{path: "/work/.CLAUDE-other/file"}}, []string{"/work/.claude"},
 		writeProtectionIdentities{"/work/.claude": {}, "/work/.CLAUDE-other": {}}, false) {
 		t.Error(".CLAUDE-other matched .claude")

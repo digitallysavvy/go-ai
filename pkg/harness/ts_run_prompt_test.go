@@ -3068,3 +3068,35 @@ func TestTSRunPromptDoesNotSwallowFallbackSerializationErrors(t *testing.T) {
 		t.Fatalf("result error = %v, want a circular/cycle serialization error", err)
 	}
 }
+
+// Assertion of: runPrompt host tool input validation > executes cyclic schema
+// output while projecting a separate cyclic display input. The display
+// projection of a cyclic input is a cycle of copies, as in TS
+// (`displayed.self === displayed`).
+func TestTSRunPromptHostToolCyclicDisplayInputKeepsCycleIdentity(t *testing.T) {
+	const workDir = "/vercel/sandbox/claude-code-abc123"
+	inspect := tsRPValidatedTool("inspect", tsRPObjectSchema([]string{"path"}, map[string]string{"path": "string"}),
+		func(in any) (any, error) {
+			value := map[string]interface{}{"path": in.(map[string]interface{})["path"]}
+			value["self"] = value
+			return value, nil
+		},
+		func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return "done", nil
+		})
+	mock := newMockHarness(mockHarnessOptions{script: func(func(string, interface{})) []StreamPart {
+		return append([]StreamPart{&ToolCallPart{ToolCallID: "c1", ToolName: "inspect", Input: `{"path":"` + workDir + `/cyclic.ts"}`}}, tsRPFinishEvents()...)
+	}})
+	tools := map[string]types.Tool{"inspect": inspect}
+	chunks := tsRPDrainBounded(t, runPrompt(context.Background(), runPromptInput{
+		Harness: mock.harness, Session: mock.session, Prompt: TextPrompt("go"), SandboxSession: testSandbox(),
+		Tools: tools, ActiveTools: tools, SessionWorkDir: workDir,
+	}))
+	var displayed map[string]interface{}
+	for _, c := range chunksOfType(chunks, provider.ChunkTypeToolCall) {
+		displayed = c.ToolCall.Arguments
+	}
+	if displayed == nil || !tsRPSameMap(displayed["self"], displayed) {
+		t.Fatalf("displayed.self is not displayed itself (displayed nil: %v)", displayed == nil)
+	}
+}

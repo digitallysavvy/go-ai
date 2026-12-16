@@ -1,14 +1,10 @@
-//go:build tsportred
-
 package harness
 
 import "testing"
 
-// Ported from TS stripParsedToolInputWorkDir cases. They FAIL by a documented
-// design difference (see stripParsedToolInputWorkDir): Go keeps a cycle or a
-// value nested past cycleguard.MaxDepth as the caller's own value, where TS
-// copies cycles and handles any depth. Kept under the tsportred tag so the
-// package stays green.
+// Ported from TS stripParsedToolInputWorkDir cases. stripParsedToolInputWorkDir
+// copies cycles and shared references and handles any depth, as TS does; they
+// failed while it recursed under cycleguard.MaxDepth.
 
 // TS: packages/harness/src/agent/internal/strip-work-dir.test.ts :: stripParsedToolInputWorkDir > preserves cycles and shared references without modifying the validated input
 func TestTSPortRed_StripParsedPreservesCyclesAndSharedReferences(t *testing.T) {

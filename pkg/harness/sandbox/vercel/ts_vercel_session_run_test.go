@@ -111,41 +111,42 @@ func TestTSVercelSessionRunAndSpawn(t *testing.T) {
 			t.Fatalf("Wait err = %v, want it to carry %q", err, "user cancelled")
 		}
 	})
-	for _, tc := range []struct {
-		name  string
-		stdin bool
-	}{
-		// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > spawn > omits stdin when the option is %s
-		{"omits stdin when the option is unset", false},
-		// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > spawn > omits stdin when the option is %s
-		{"omits stdin when the option is false", false},
-	} {
-		t.Run("spawn "+tc.name, func(t *testing.T) {
-			// Go has no undefined/false distinction: both rows are Stdin == false.
-			sb, reqs, mu := r87toolsStdinServer(t, func(int, string) (int, string) { return 200, `{}` })
-			p, err := NewSession(sb).Spawn(context.Background(), providerutils.SandboxProcessOptions{Command: "echo hello", Stdin: tc.stdin})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, ok := p.(providerutils.WritableSandboxProcess); ok {
-				t.Fatalf("process %T has stdin", p)
-			}
-			res, err := p.Wait()
-			if err != nil || res.ExitCode != 0 {
-				t.Fatalf("Wait = %+v, %v; want exit 0", res, err)
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			for _, r := range *reqs {
-				if strings.HasSuffix(r.path, "/cmd") && strings.Contains(r.body, "attachStdin") {
-					t.Fatalf("cmd body %s carries attachStdin", r.body)
+	// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > spawn > omits stdin when the option is %s
+	t.Run("spawn omits stdin when the option is unset or false", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			stdin bool
+		}{
+			{"omits stdin when the option is unset", false},
+			{"omits stdin when the option is false", false},
+		} {
+			t.Run("spawn "+tc.name, func(t *testing.T) {
+				// Go has no undefined/false distinction: both rows are Stdin == false.
+				sb, reqs, mu := r87toolsStdinServer(t, func(int, string) (int, string) { return 200, `{}` })
+				p, err := NewSession(sb).Spawn(context.Background(), providerutils.SandboxProcessOptions{Command: "echo hello", Stdin: tc.stdin})
+				if err != nil {
+					t.Fatal(err)
 				}
-				if strings.HasSuffix(r.path, "/stdin") {
-					t.Fatalf("stdin request sent: %+v", r)
+				if _, ok := p.(providerutils.WritableSandboxProcess); ok {
+					t.Fatalf("process %T has stdin", p)
 				}
-			}
-		})
-	}
+				res, err := p.Wait()
+				if err != nil || res.ExitCode != 0 {
+					t.Fatalf("Wait = %+v, %v; want exit 0", res, err)
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				for _, r := range *reqs {
+					if strings.HasSuffix(r.path, "/cmd") && strings.Contains(r.body, "attachStdin") {
+						t.Fatalf("cmd body %s carries attachStdin", r.body)
+					}
+					if strings.HasSuffix(r.path, "/stdin") {
+						t.Fatalf("stdin request sent: %+v", r)
+					}
+				}
+			})
+		}
+	})
 	// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession > spawn > propagates write failures without retrying or sending queued writes
 	t.Run("spawn propagates write failures without retrying or sending queued writes", func(t *testing.T) {
 		sb, reqs, mu := r87toolsStdinServer(t, func(n int, _ string) (int, string) {

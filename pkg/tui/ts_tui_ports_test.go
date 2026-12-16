@@ -66,8 +66,6 @@ func TestTSTUIFrameBufferClearsLinesLeftByShorterFrame(t *testing.T) {
 	}
 }
 
-// TS: packages/tui/src/tui/terminal-frame-buffer.test.ts :: TerminalFrameBuffer > fully repaints after external writes move the cursor
-//
 // Go idiom: TS detects the write by wrapping output.write; an io.Writer cannot
 // be wrapped, so the external write is reported with MarkExternalWrite. The
 // TS assertion that the write itself is detected is not made.

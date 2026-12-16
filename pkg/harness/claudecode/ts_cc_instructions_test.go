@@ -33,7 +33,7 @@ func ccResumeState(t *testing.T, data map[string]any) *harness.ResumeSessionStat
 // server received over a real WebSocket.
 func TestTSCCInstructionsTransport(t *testing.T) {
 	ts := harness.TurnSettings{Instructions: ccInstructions}
-	runCCCases(t, []ccCase{
+	cases := []ccCase{
 		// TS: packages/harness-claude-code/src/claude-code-instructions.test.ts :: claude-code adapter — instructions transport > keeps instructions separate from every user message
 		{name: "keeps instructions separate from every user message", run: func(t *testing.T, sc *ccScenario) {
 			sess := sc.start(harness.StartOptions{})
@@ -107,5 +107,8 @@ func TestTSCCInstructionsTransport(t *testing.T) {
 			sc.start(harness.StartOptions{ContinueFrom: ccContinueState(t, bridgeState)})
 			sc.waitFor("the continuation to open with resume", func() bool { return sc.countFrames("resume") == 1 })
 		}},
-	})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newCCScenario(t, c)) })
+	}
 }

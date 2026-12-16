@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -236,9 +237,11 @@ func TestTSACPHarnessScenarios(t *testing.T) {
 		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > submits converted output once while preserving raw results and complete response content
 		{"converted output is submitted once", tsScenarioConvertedOutputSubmittedOnce},
 		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves a pending client tool result across cross-process continuation with conversion %s
-		{"pending client tool result across cross-process continuation, conversion false", func(t *testing.T) { tsScenarioPendingClientToolResult(t, false) }},
-		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves a pending client tool result across cross-process continuation with conversion %s
-		{"pending client tool result across cross-process continuation, conversion true", func(t *testing.T) { tsScenarioPendingClientToolResult(t, true) }},
+		{"pending client tool result across cross-process continuation, conversion false and true", func(t *testing.T) {
+			for _, conversion := range []bool{false, true} {
+				t.Run(fmt.Sprintf("conversion %t", conversion), func(t *testing.T) { tsScenarioPendingClientToolResult(t, conversion) })
+			}
+		}},
 		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > preserves a pending native approval across cross-process continuation
 		{"pending native approval across cross-process continuation", tsScenarioPendingNativeApproval},
 		// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > executes host tools in the framework and returns only the final generator value

@@ -114,7 +114,7 @@ func ccRefuseConn(n int) func(o *bridgetest.Options) {
 // server, and reads what each connection carried from Server.Conns.
 func TestTSCCAttachConnections(t *testing.T) {
 	headers := map[string]string{"E2B-Traffic-Access-Token": "traffic-token"}
-	runCCCases(t, []ccCase{
+	cases := []ccCase{
 		// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > passes port endpoint headers to fresh, retried, and attached WebSocket connections
 		{name: "passes port endpoint headers to fresh, retried, and attached WebSocket connections", server: ccRefuseConn(1),
 			settingsFn: func(srv *bridgetest.Server) claudecode.Settings {
@@ -181,7 +181,10 @@ func TestTSCCAttachConnections(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-	})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newCCScenario(t, c)) })
+	}
 }
 
 // TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > stops the recorded bridge before respawning when attaching from %s fails

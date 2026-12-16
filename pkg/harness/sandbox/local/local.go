@@ -227,8 +227,13 @@ func (s *Session) ID() string { return s.id }
 // HomeDir returns the HOME used for commands.
 func (s *Session) HomeDir() string { return s.homeDir }
 
-// Description is empty: the local sandbox adds no model instructions.
-func (s *Session) Description() string { return "" }
+// Description tells the model where it works (TS just-bash: the current working
+// directory is part of the description).
+func (s *Session) Description() string {
+	return "Local sandbox: commands run as processes of the host in this session's work directory.\n" +
+		"Filesystem changes and spawned processes share the same files.\n" +
+		"Current working directory: " + s.workDir
+}
 
 // DefaultWorkingDirectory returns the session work directory.
 func (s *Session) DefaultWorkingDirectory() string { return s.workDir }

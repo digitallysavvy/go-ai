@@ -67,7 +67,7 @@ func ccFloat(f float64) *float64 { return &f }
 // Start-frame configuration cases of claude-code-harness.test.ts: the settings
 // given to createClaudeCode reach the `start` frame the bridge receives.
 func TestTSCCStartFrameConfiguration(t *testing.T) {
-	runCCCases(t, []ccCase{
+	cases := []ccCase{
 		// TS: packages/harness-claude-code/src/claude-code-harness.test.ts :: createClaudeCode adapter > sends the per-turn model to the CLI
 		{name: "sends the per-turn model to the CLI", run: func(t *testing.T, sc *ccScenario) {
 			ccMatchObject(t, sc.startPrompt(harness.StartOptions{}, harness.TurnSettings{Model: "agent-model"}, "Hello"), map[string]any{"model": "agent-model"})
@@ -135,7 +135,10 @@ func TestTSCCStartFrameConfiguration(t *testing.T) {
 		{name: "sends environment configuration to the bridge", settings: claudecode.Settings{Env: map[string]string{"DEPLOYMENT_ENV": "staging"}}, run: func(t *testing.T, sc *ccScenario) {
 			ccMatchObject(t, sc.startPrompt(harness.StartOptions{}, harness.TurnSettings{}, "inspect the project"), map[string]any{"env": map[string]any{"DEPLOYMENT_ENV": "staging"}})
 		}},
-	})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newCCScenario(t, c)) })
+	}
 }
 
 // TS it.each([true, false, undefined]): the Go analogue of undefined is a nil

@@ -1940,47 +1940,48 @@ func TestTSHarnessAgentPreparedRuntimeContextAcrossContinuation(t *testing.T) {
 			t.Fatalf("continued ctx=%v err=%v prepareCalls=%d", continued.FinalStep.RuntimeContext, err, *calls)
 		}
 	})
-	for _, tc := range []struct {
-		name   string
-		rebind bool
-		want   string
-	}{
-		// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > uses $name after recreating a suspended turn without serializing runtime context
-		{"rebound context", true, "prepared"},
-		// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > uses $name after recreating a suspended turn without serializing runtime context
-		{"constructor fallback", false, "default"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			a, calls, _ := setup(t)
-			sandbox := testSandbox()
-			session, first := tsHAGenerate(t, a, CreateSessionOptions{SandboxSession: sandbox}, "go")
-			if !reflect.DeepEqual(first.FinalStep.RuntimeContext, prepared) {
-				t.Fatalf("first ctx = %v", first.FinalStep.RuntimeContext)
-			}
-			sessionID := session.SessionID()
-			continueFrom, err := session.SuspendTurn(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			raw, _ := json.Marshal(continueFrom)
-			if strings.Contains(string(raw), "runtimeContext") {
-				t.Fatalf("continuation state serializes the runtime context: %s", raw)
-			}
-			var cloned ContinueTurnState
-			_ = json.Unmarshal(raw, &cloned)
-			opts := CreateSessionOptions{SessionID: sessionID, ContinueFrom: &cloned, SandboxSession: sandbox}
-			if tc.rebind {
-				opts.RuntimeContext = prepared
-			}
-			resumed, err := a.CreateSession(ctx, opts)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = resumed.Destroy(ctx) }()
-			continued, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: resumed}, nil, nil)
-			if err != nil || !reflect.DeepEqual(continued.FinalStep.RuntimeContext, map[string]interface{}{"requestId": tc.want}) || *calls != 1 {
-				t.Fatalf("continued ctx=%v err=%v prepareCalls=%d", continued.FinalStep.RuntimeContext, err, *calls)
-			}
-		})
-	}
+	// TS: packages/harness/src/agent/harness-agent.test.ts :: HarnessAgent > uses $name after recreating a suspended turn without serializing runtime context
+	t.Run("uses the rebound context or the constructor fallback after recreating a suspended turn", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			rebind bool
+			want   string
+		}{
+			{"rebound context", true, "prepared"},
+			{"constructor fallback", false, "default"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				a, calls, _ := setup(t)
+				sandbox := testSandbox()
+				session, first := tsHAGenerate(t, a, CreateSessionOptions{SandboxSession: sandbox}, "go")
+				if !reflect.DeepEqual(first.FinalStep.RuntimeContext, prepared) {
+					t.Fatalf("first ctx = %v", first.FinalStep.RuntimeContext)
+				}
+				sessionID := session.SessionID()
+				continueFrom, err := session.SuspendTurn(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				raw, _ := json.Marshal(continueFrom)
+				if strings.Contains(string(raw), "runtimeContext") {
+					t.Fatalf("continuation state serializes the runtime context: %s", raw)
+				}
+				var cloned ContinueTurnState
+				_ = json.Unmarshal(raw, &cloned)
+				opts := CreateSessionOptions{SessionID: sessionID, ContinueFrom: &cloned, SandboxSession: sandbox}
+				if tc.rebind {
+					opts.RuntimeContext = prepared
+				}
+				resumed, err := a.CreateSession(ctx, opts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = resumed.Destroy(ctx) }()
+				continued, err := a.ContinueGenerate(ctx, agent.AgentGenerateOptions{HarnessSession: resumed}, nil, nil)
+				if err != nil || !reflect.DeepEqual(continued.FinalStep.RuntimeContext, map[string]interface{}{"requestId": tc.want}) || *calls != 1 {
+					t.Fatalf("continued ctx=%v err=%v prepareCalls=%d", continued.FinalStep.RuntimeContext, err, *calls)
+				}
+			})
+		}
+	})
 }
