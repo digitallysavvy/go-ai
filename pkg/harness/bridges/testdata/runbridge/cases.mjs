@@ -139,7 +139,14 @@ const runUntilAborted = (aborts) => {
 	};
 };
 
-async function disconnectCase({ opts, wait, close, expected }) {
+// starve blocks the event loop for ms, standing in for a process that is not
+// scheduled for that long under load (Go-only starved cases).
+function starve(ms) {
+	const end = performance.now() + ms;
+	while (performance.now() < end) {}
+}
+
+async function disconnectCase({ opts, wait, close, expected, starved = false }) {
 	const aborts = [];
 	const turn = runUntilAborted(aborts);
 	const handle = await startBridge({ onStart: turn.onStart, ...opts });
@@ -148,7 +155,9 @@ async function disconnectCase({ opts, wait, close, expected }) {
 	client.send({ type: "start" });
 	await client.waitFor((f) => f.type === "turn-running");
 	close(client, handle);
-	await sleep(wait);
+	const slept = sleep(wait);
+	if (starved) starve(wait + 50);
+	await slept;
 	assert.deepEqual(aborts, expected);
 	turn.release();
 }
@@ -329,6 +338,11 @@ export const cases = {
 
 	"disconnect-timeout-aborts": () =>
 		disconnectCase({ opts: { hostDisconnectTimeoutMs: 50 }, wait: 150, close: (c) => c.close(), expected: ["aborted"] }),
+
+	// Go-only: disconnect-timeout-aborts in a process that is not scheduled for
+	// longer than the case waits, right after the host closed its socket.
+	"disconnect-timeout-aborts-starved": () =>
+		disconnectCase({ opts: { hostDisconnectTimeoutMs: 50 }, wait: 150, close: (c) => c.close(), expected: ["aborted"], starved: true }),
 
 	"disconnect-timeout-reconnect-in-time": async () => {
 		const aborts = [];
