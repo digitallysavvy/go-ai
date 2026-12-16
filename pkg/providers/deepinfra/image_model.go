@@ -93,6 +93,9 @@ func boolPtr(b bool) *bool {
 // DoGenerate performs image generation or, when Files are supplied, image
 // editing via DeepInfra's OpenAI-compatible /images/edits endpoint.
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts == nil {
+		opts = &provider.ImageGenerateOptions{}
+	}
 	if err := providerutils.ValidateMapProviderOptions("deepinfra", opts.ProviderOptions, deepInfraImageOptionsSchema); err != nil {
 		return nil, err
 	}

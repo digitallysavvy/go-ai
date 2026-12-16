@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 
 // Ported from packages/openai/src/files/openai-files.test.ts.
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - uploadFile > should pass expires_after as bracketed multipart fields
 func TestFilesAPI_UploadFile_ExpiresAfterBracketedFields(t *testing.T) {
 	var form map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +47,7 @@ func TestFilesAPI_UploadFile_ExpiresAfterBracketedFields(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - uploadFile > should omit expires_after fields when no expiry is requested
 func TestFilesAPI_UploadFile_OmitsExpiresAfterWhenNotRequested(t *testing.T) {
 	var form map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,6 +73,7 @@ func TestFilesAPI_UploadFile_OmitsExpiresAfterWhenNotRequested(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - uploadFile (result fields) > should expose byteSize/createdAt/expiresAt from the upload response
 func TestFilesAPI_UploadFile_ResultFields(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -96,6 +100,7 @@ func TestFilesAPI_UploadFile_ResultFields(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - uploadFile (stream data) > should stream a multipart upload with fields preceding the file part
 func TestFilesAPI_UploadFile_Stream(t *testing.T) {
 	var gotContentType string
 	var form map[string]string
@@ -137,6 +142,7 @@ func TestFilesAPI_UploadFile_Stream(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - uploadFile (stream data) > should default the filename to "blob" on filename-less stream uploads
 func TestFilesAPI_UploadFile_StreamDefaultsFilenameToBlob(t *testing.T) {
 	var fileName string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -162,6 +168,7 @@ func TestFilesAPI_UploadFile_StreamDefaultsFilenameToBlob(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - uploadFile (pre-request rejection) > should cancel stream data when provider options are invalid
 func TestFilesAPI_UploadFile_RejectsInvalidProviderOptionsBeforeRequest(t *testing.T) {
 	called := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -191,6 +198,7 @@ func TestFilesAPI_UploadFile_RejectsInvalidProviderOptionsBeforeRequest(t *testi
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - getFileMetadata > should retrieve file metadata via GET
 func TestFilesAPI_GetFileMetadata(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -227,8 +235,13 @@ func TestFilesAPI_GetFileMetadata(t *testing.T) {
 	if result.ExpiresAt == nil || result.ExpiresAt.Unix() != 1700172800 {
 		t.Fatalf("ExpiresAt = %v", result.ExpiresAt)
 	}
+	wantMeta := map[string]interface{}{"openai": map[string]interface{}{"filename": "test.jsonl", "purpose": "batch", "bytes": 1024, "createdAt": 1700000000, "status": "processed", "expiresAt": 1700172800}}
+	if !reflect.DeepEqual(normalizeNumbers(result.ProviderMetadata), normalizeNumbers(wantMeta)) {
+		t.Fatalf("ProviderMetadata = %#v, want %#v", result.ProviderMetadata, wantMeta)
+	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - getFileMetadata > should omit expiresAt when the provider reports none
 func TestFilesAPI_GetFileMetadata_OmitsExpiresAtWhenNone(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -249,6 +262,7 @@ func TestFilesAPI_GetFileMetadata_OmitsExpiresAtWhenNone(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - getFileMetadata > should reject a blank openai file id (%j)
 func TestFilesAPI_GetFileMetadata_RejectsBlankFileID(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	getter := p.Files().(provider.FileMetadataGetter)
@@ -263,6 +277,7 @@ func TestFilesAPI_GetFileMetadata_RejectsBlankFileID(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - getFileMetadata > should preserve dot-segment file id $fileId as a URL path segment
 func TestFilesAPI_GetFileMetadata_PreservesDotSegmentFileID(t *testing.T) {
 	cases := []struct{ fileID, encoded string }{
 		{".", "%252E"},
@@ -290,6 +305,8 @@ func TestFilesAPI_GetFileMetadata_PreservesDotSegmentFileID(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - downloadFile > should download file content as a stream
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - downloadFile > should expose the response content type as mediaType (parameters stripped)
 func TestFilesAPI_DownloadFile(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -327,6 +344,7 @@ func TestFilesAPI_DownloadFile(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/files/openai-files.test.ts :: OpenAI Files - deleteFile > should delete a file via DELETE
 func TestFilesAPI_DeleteFile(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodDelete {

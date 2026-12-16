@@ -54,6 +54,9 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 
 // DoEmbed performs embedding for a single input
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
 		normalized := *opts
@@ -86,6 +89,9 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
 		normalized := *opts

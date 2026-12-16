@@ -243,6 +243,7 @@ func TestGeminiTranscriptionModel_ExtractsWordSegments(t *testing.T) {
 
 // TestGeminiTranscriptionModel_LiveModelRejected mirrors TS "rejects unary
 // transcription on live model ids".
+// TS: packages/google-vertex/src/gemini-transcription/google-vertex-gemini-transcription-model.test.ts :: doGenerate > rejects unary transcription on live model ids
 func TestGeminiTranscriptionModel_LiveModelRejected(t *testing.T) {
 	prov := newVertexTestProvider(t, "http://example.invalid")
 	model := NewGeminiTranscriptionModel(prov, ModelGemini35TranscribeLive)

@@ -13,6 +13,7 @@ func TestGetModelPath(t *testing.T) {
 		want    string
 	}{
 		{"passes through models/* path", "models/some-model", "models/some-model"},
+		// TS: packages/google/src/get-model-path.test.ts :: should pass through model path for tunedModels/*
 		{"passes through tunedModels/* path", "tunedModels/some-model", "tunedModels/some-model"},
 		{"adds models/ prefix when no slash", "some-model", "models/some-model"},
 	}

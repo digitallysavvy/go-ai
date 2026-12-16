@@ -4,6 +4,7 @@ import "testing"
 
 // Ports the "capabilities" matrix from amazon-bedrock-image-model.test.ts
 // (TS #19230): advertises file/mask input support for Nova Canvas only.
+// TS: packages/amazon-bedrock/src/amazon-bedrock-image-model.test.ts :: capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId
 func TestImageModelSupportsFileAndMaskInputs(t *testing.T) {
 	tests := []struct {
 		name           string

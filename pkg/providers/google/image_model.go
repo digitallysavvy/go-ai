@@ -50,8 +50,27 @@ const imagenRemovedError = "Google image models other than Gemini are no longer 
 // Only Gemini image models (model IDs starting with "gemini-") are supported;
 // Imagen (:predict API) was removed to match TS `ai@7.0.113`.
 type ImageModel struct {
-	prov    *Provider
-	modelID string
+	prov     *Provider
+	modelID  string
+	settings ImageModelSettings
+}
+
+// ImageModelSettings holds the per-model settings (TS GoogleImageSettings).
+type ImageModelSettings struct {
+	// MaxImagesPerCall overrides the maximum number of images per call
+	// (default 1). Nil keeps the default.
+	MaxImagesPerCall *int `json:"maxImagesPerCall,omitempty"`
+}
+
+// NewImageModelWithSettings creates an image model with settings
+// (TS `new GoogleImageModel(id, settings, config)`). A nil settings pointer
+// means defaults.
+func NewImageModelWithSettings(prov *Provider, modelID string, settings *ImageModelSettings) *ImageModel {
+	m := NewImageModel(prov, modelID)
+	if settings != nil {
+		m.settings = *settings
+	}
+	return m
 }
 
 // NewImageModel creates a new Google Generative AI image generation model
@@ -81,10 +100,14 @@ func (m *ImageModel) ModelID() string {
 }
 
 // MaxImagesPerCall returns the maximum number of images generated per
-// DoGenerate call. Gemini image models generate exactly one image per call
+// DoGenerate call: the ImageModelSettings override when set (TS
+// settings.maxImagesPerCall), else 1. Gemini image models generate exactly one image per call
 // (TS google-image-model.ts has no N/count concept at all); the core
 // GenerateImage helper splits a larger request into multiple calls.
 func (m *ImageModel) MaxImagesPerCall() int {
+	if m.settings.MaxImagesPerCall != nil {
+		return *m.settings.MaxImagesPerCall
+	}
 	return 1
 }
 
@@ -123,6 +146,9 @@ func boolPtr(b bool) *bool {
 // DoGenerate performs image generation using Gemini models via the
 // generateContent API. Non-Gemini model IDs are rejected, matching TS.
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts == nil {
+		opts = &provider.ImageGenerateOptions{}
+	}
 	if !isGeminiModel(m.modelID) {
 		return nil, providererrors.NewProviderError("google", 0, "", imagenRemovedError, nil)
 	}

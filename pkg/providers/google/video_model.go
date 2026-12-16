@@ -356,6 +356,9 @@ type googleVideoOperation struct {
 // predictLongRunning endpoint and returns an opaque operation reference (TS
 // GoogleVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	currentDate := time.Now()
 	callOpts := &opts.VideoModelV3CallOptions
 
@@ -397,6 +400,9 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 // with DoStart via the operation's status endpoint (TS
 // GoogleVideoModel#doStatus).
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	currentDate := time.Now()
 
 	var op googleVideoOperation
@@ -503,6 +509,9 @@ func (m *VideoModel) buildCompletedResult(ctx context.Context, operation *google
 // method is the Go equivalent of that default polling behavior, built
 // entirely on top of DoStart/DoStatus.
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	startResult, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: *opts})
 	if err != nil {
 		return nil, err

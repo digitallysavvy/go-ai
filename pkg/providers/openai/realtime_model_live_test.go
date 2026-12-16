@@ -16,6 +16,7 @@ import (
 // realtime/openai-realtime-factory.test.ts (WebSocket-only; WebRTC is
 // TS-only and not ported).
 
+// TS: packages/openai/src/realtime/openai-realtime-factory.test.ts :: OpenAI realtime factory > routes %s with %j
 func TestOpenAIRealtimeFactory_RoutesLiveAndRealtime(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 
@@ -107,6 +108,7 @@ func TestOpenAIRealtimeFactory_DistinguishesUnsetFromExplicitEmptyAPI(t *testing
 // GetRealtimeToken's UnsupportedFunctionalityError (see
 // TestOpenAIRealtimeFactory_GetRealtimeToken_RejectsLive), which mirrors TS
 // createOpenAIRealtimeFactory().getToken()'s explicit instanceof check.
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > omits unsupported ephemeral and browser WebSocket capabilities
 func TestOpenAIRealtimeModelLive_DoesNotImplementClientSecretOrWebSocketConfig(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -129,6 +131,7 @@ func TestOpenAIRealtimeFactory_GetRealtimeToken_RejectsLive(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > returns authenticated server WS settings without model query parameters
 func TestOpenAIRealtimeModelLive_GetServerWebSocketConfig(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -153,6 +156,7 @@ func TestOpenAIRealtimeModelLive_GetServerWebSocketConfig(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > preserves a custom base path, provider name, organization, project, and headers
 func TestOpenAIRealtimeModelLive_GetServerWebSocketConfig_CustomBaseAndHeaders(t *testing.T) {
 	p := New(Config{
 		APIKey:       "test-key",
@@ -181,6 +185,7 @@ func TestOpenAIRealtimeModelLive_GetServerWebSocketConfig_CustomBaseAndHeaders(t
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > maps an HTTP development base URL to ws
 func TestOpenAIRealtimeModelLive_GetServerWebSocketConfig_HTTPMapsToWS(t *testing.T) {
 	p := New(Config{APIKey: "test-key", BaseURL: "http://localhost:3000/v1"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -193,6 +198,7 @@ func TestOpenAIRealtimeModelLive_GetServerWebSocketConfig_HTTPMapsToWS(t *testin
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > builds the documented WS startup payload
 func TestOpenAIRealtimeModelLive_BuildsStartupPayload(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -234,6 +240,7 @@ func TestOpenAIRealtimeModelLive_BuildsStartupPayload(t *testing.T) {
 	assertJSONEqual(t, got, want)
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > supports startup history, client delegation, storage, and custom voices
 func TestOpenAIRealtimeModelLive_BuildSessionConfig_StartupHistoryDelegationVoice(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -280,6 +287,7 @@ func TestOpenAIRealtimeModelLive_BuildSessionConfig_StartupHistoryDelegationVoic
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > supports the shared audio format %j
 func TestOpenAIRealtimeModelLive_AudioFormats(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -302,9 +310,17 @@ func TestOpenAIRealtimeModelLive_AudioFormats(t *testing.T) {
 		if format["type"] != f.Type || format["rate"] != *f.Rate {
 			t.Fatalf("format = %#v, want %+v", format, f)
 		}
+		// TS also builds with only outputAudioFormat set: the format is the same.
+		outOnly, _ := model.BuildSessionConfig(provider.RealtimeSessionConfig{OutputAudioFormat: &f}).(map[string]interface{})
+		outAudio, _ := outOnly["audio"].(map[string]interface{})
+		outFormat, _ := outAudio["format"].(map[string]interface{})
+		if outFormat["type"] != f.Type || outFormat["rate"] != *f.Rate {
+			t.Fatalf("output-only format = %#v, want %+v", outFormat, f)
+		}
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > rejects different input and output formats and ambiguous voices
 func TestOpenAIRealtimeModelLive_RejectsMismatchedFormatsAndAmbiguousVoice(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -329,6 +345,7 @@ func TestOpenAIRealtimeModelLive_RejectsMismatchedFormatsAndAmbiguousVoice(t *te
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > validates startup config %j
 func TestOpenAIRealtimeModelLive_ValidatesStartupConfig(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -338,7 +355,7 @@ func TestOpenAIRealtimeModelLive_ValidatesStartupConfig(t *testing.T) {
 		{InputAudioFormat: &provider.RealtimeAudioFormat{Type: "audio/mp3"}},
 		{ProviderOptions: map[string]interface{}{
 			"openai": map[string]interface{}{"input": []interface{}{
-				map[string]interface{}{"type": "message", "role": "system", "content": []interface{}{}},
+				map[string]interface{}{"type": "message", "role": "system", "content": []interface{}{map[string]interface{}{"type": "input_text", "text": "Hello"}}},
 			}},
 		}},
 		{ProviderOptions: map[string]interface{}{"openai": map[string]interface{}{"store": "yes"}}},
@@ -379,6 +396,7 @@ func TestOpenAIRealtimeModelLive_ValidatesStartupConfig(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > rejects unsupported voice-turn settings
 func TestOpenAIRealtimeModelLive_RejectsUnsupportedVoiceTurnSettings(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -388,9 +406,14 @@ func TestOpenAIRealtimeModelLive_RejectsUnsupportedVoiceTurnSettings(t *testing.
 	if !providererrors.IsUnsupportedFunctionalityError(err) {
 		t.Fatalf("error = %v, want UnsupportedFunctionalityError", err)
 	}
-	// A non-empty Tools slice mirrors TS's `tools: [...]`; Go treats a nil
-	// (omitted) or empty Tools slice as absent, since Go has no way to
-	// distinguish an explicit `tools: []` from omission the way TS can.
+	// An explicit empty tools list (TS `tools: []`) is rejected as well; a nil
+	// slice is the omitted field.
+	_, err = buildOpenAILiveSessionConfig(provider.RealtimeSessionConfig{
+		Tools: []provider.RealtimeToolDefinition{},
+	}, model.modelID)
+	if !providererrors.IsUnsupportedFunctionalityError(err) {
+		t.Fatalf("empty tools: error = %v, want UnsupportedFunctionalityError", err)
+	}
 	_, err = buildOpenAILiveSessionConfig(provider.RealtimeSessionConfig{
 		Tools: []provider.RealtimeToolDefinition{{Name: "x", Parameters: map[string]interface{}{}}},
 	}, model.modelID)
@@ -399,6 +422,7 @@ func TestOpenAIRealtimeModelLive_RejectsUnsupportedVoiceTurnSettings(t *testing.
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > serializes %j
 func TestOpenAIRealtimeModelLive_SerializesSimpleClientEvents(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -422,6 +446,7 @@ func TestOpenAIRealtimeModelLive_SerializesSimpleClientEvents(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > serializes %s context with null or opaque delegation IDs
 func TestOpenAIRealtimeModelLive_SerializesContextAppend(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")
@@ -453,6 +478,7 @@ func TestOpenAIRealtimeModelLive_SerializesContextAppend(t *testing.T) {
 	}
 }
 
+// TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > rejects legacy command %j
 func TestOpenAIRealtimeModelLive_RejectsSessionUpdateAndLegacyCommands(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	model := NewRealtimeModelLive(p, "gpt-live-1")

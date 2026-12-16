@@ -146,6 +146,9 @@ func (m *VideoModel) buildRequestBody(opts *provider.VideoModelV3CallOptions) (m
 
 // DoGenerate generates videos based on the given options via SSE stream
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	// Build request body
 	body, err := m.buildRequestBody(opts)
 	if err != nil {
@@ -210,6 +213,9 @@ func (m *VideoModel) HandleWebhookOption(ctx context.Context, factory provider.V
 // DoStart starts an asynchronous video generation via the Gateway's
 // /video-model/start endpoint and returns an opaque operation reference.
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	body, err := m.buildRequestBody(&opts.VideoModelV3CallOptions)
 	if err != nil {
 		return nil, err
@@ -249,6 +255,9 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 // DoStatus checks the status of an asynchronous video generation started
 // with DoStart via the Gateway's /video-model/status endpoint.
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	headers := gatewayRequestHeaders(ctx, opts.Headers, m.getModelConfigHeaders())
 
 	var response gatewayVideoStatusResponse

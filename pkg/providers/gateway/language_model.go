@@ -21,7 +21,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
-	gatewayerrors "github.com/digitallysavvy/go-ai/pkg/providers/gateway/errors"
 	providerprompt "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
 )
@@ -82,6 +81,9 @@ func (m *LanguageModel) SupportedURLs() map[string][]string {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
@@ -145,6 +147,9 @@ func parseGatewayWarnings(raw json.RawMessage) []types.Warning {
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
@@ -1258,39 +1263,9 @@ func (m *LanguageModel) getModelConfigHeaders(streaming bool) map[string]string 
 	}
 }
 
+// handleErrorWithContext is Provider.handleErrorWithContext (one asGatewayError).
 func (m *LanguageModel) handleErrorWithContext(ctx context.Context, err error) error {
-	if err == nil {
-		return nil
-	}
-	// Caller cancellation is not a gateway failure (TS 9ca8bcf731).
-	if isGatewayCallerCancellation(ctx, err) {
-		return err
-	}
-
-	// Check if it's a timeout error and convert to GatewayTimeoutError
-	if gatewayerrors.IsTimeoutError(err) {
-		return gatewayerrors.ConvertToGatewayTimeoutError(err, "gateway")
-	}
-
-	if ge, ok := gatewayErrorIn(err); ok {
-		return ge
-	}
-
-	if converted, ok := m.provider.gatewayInvalidJSONError(ctx, err); ok {
-		return converted
-	}
-
-	// Check if it's already a provider error
-	if providererrors.IsProviderError(err) {
-		return err
-	}
-
-	var httpStatusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &httpStatusErr) {
-		return m.provider.gatewayAPIErrorWithContext(ctx, httpStatusErr.Response())
-	}
-
-	return m.provider.gatewayUnknownError(err)
+	return m.provider.handleErrorWithContext(ctx, err)
 }
 
 // gatewayInputSchema returns a tool's JSON schema, defaulting to an empty

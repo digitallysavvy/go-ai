@@ -54,7 +54,6 @@ func TestTSPortMapReasoningToProviderEffort(t *testing.T) {
 		{"provider options effort null maps reasoning (nil pointer)", tsReasoningPtr("high"), effortMap, nil, "high", true, nil},
 		// TS: packages/provider-utils/src/map-reasoning-to-provider.test.ts :: mapReasoningToProviderEffort > returns undefined with no warning for %s reasoning
 		{"undefined reasoning, no warning", nil, effortMap, nil, "", false, nil},
-		// TS: packages/provider-utils/src/map-reasoning-to-provider.test.ts :: mapReasoningToProviderEffort > returns undefined with no warning for %s reasoning
 		{"provider-default reasoning, no warning", tsReasoningPtr("provider-default"), effortMap, nil, "", false, nil},
 	}
 	for _, tc := range cases {

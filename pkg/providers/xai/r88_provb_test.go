@@ -18,7 +18,7 @@ import (
 const r88provbSignedURL = "https://storage.example.com/video.mp4?signature=secret"
 
 // TS 2e44144812 (xai-video-model.test.ts "upload delivery"): the signed URL
-// is sent as output.upload_url (typed or the raw v0.5.2 form), the result is
+// is sent as output.upload_url (uploadUrl; the raw v0.5.2 upload_url is rejected, see ts_port_video_test.go), the result is
 // an uploaded video without a URL, and neither the operation reference, the
 // metadata nor errors carry the signed URL.
 func TestR88provbXAIVideoUploadDelivery(t *testing.T) {
@@ -39,7 +39,7 @@ func TestR88provbXAIVideoUploadDelivery(t *testing.T) {
 	m := NewVideoModel(New(Config{APIKey: "k", BaseURL: srv.URL}), "grok-imagine-video")
 	ctx := context.Background()
 
-	for _, output := range []map[string]interface{}{{"uploadUrl": r88provbSignedURL}, {"upload_url": r88provbSignedURL}} {
+	for _, output := range []map[string]interface{}{{"uploadUrl": r88provbSignedURL}} {
 		bodies = nil
 		start, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: provider.VideoModelV3CallOptions{
 			Prompt: "p", ProviderOptions: map[string]interface{}{"xai": map[string]interface{}{"output": output}},

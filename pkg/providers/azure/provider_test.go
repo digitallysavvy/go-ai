@@ -132,6 +132,7 @@ func TestProviderEnvironmentFallbacks(t *testing.T) {
 	}
 }
 
+// TS: packages/azure/src/azure-openai-provider.test.ts :: responses (default language model) > doGenerate > should reject explicit apiKey with tokenProvider
 func TestProviderRejectsAPIKeyAndADTokenProviderTogether(t *testing.T) {
 	_, err := New(Config{
 		APIKey: "explicit-api-key",
@@ -208,10 +209,9 @@ func TestNew_AcceptsDNSLabelBoundaryResourceNames(t *testing.T) {
 			if err != nil {
 				t.Fatalf("New(%q) error = %v, want success", resourceName, err)
 			}
-			// Unlike TS's `new URL(...)`, Go does not lowercase the host when
-			// building the request string; DNS resolution is case-insensitive
-			// regardless, so this is cosmetic only.
-			wantHost := resourceName + ".openai.azure.com"
+			// TS reads the host back through `new URL(...)`, which lowercases
+			// it; the resource name is lowercased when the URL is built.
+			wantHost := strings.ToLower(resourceName) + ".openai.azure.com"
 			if got := p.responsesBaseURL("dep"); !strings.Contains(got, wantHost) {
 				t.Fatalf("responsesBaseURL(%q) = %q, want host %q", resourceName, got, wantHost)
 			}
@@ -223,6 +223,7 @@ func TestNew_AcceptsDNSLabelBoundaryResourceNames(t *testing.T) {
 // not validate an unused resource name with a custom endpoint": resourceName
 // is irrelevant when BaseURL is explicit, so an otherwise-invalid value must
 // not block provider construction.
+// TS: packages/azure/src/azure-openai-provider.test.ts :: does not validate an unused resource name with a custom endpoint
 func TestNew_DoesNotValidateUnusedResourceNameWithCustomEndpoint(t *testing.T) {
 	p, err := New(Config{
 		ResourceName: "user@internal:8080/#",
@@ -243,6 +244,7 @@ func TestNew_DoesNotValidateUnusedResourceNameWithCustomEndpoint(t *testing.T) {
 // embeddings, can be created), an invalid AZURE_RESOURCE_NAME env var fails
 // the same way regardless of which model type the caller would have asked
 // for.
+// TS: packages/azure/src/azure-openai-provider.test.ts :: resourceName validation > rejects an invalid AZURE_RESOURCE_NAME for non-language models
 func TestNew_RejectsInvalidResourceNameFromEnvironment(t *testing.T) {
 	origResource := os.Getenv("AZURE_RESOURCE_NAME")
 	t.Cleanup(func() {

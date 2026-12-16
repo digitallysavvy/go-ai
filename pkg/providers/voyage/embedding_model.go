@@ -29,6 +29,9 @@ func (m *EmbeddingModel) MaxEmbeddingsPerCall() int    { return 128 }
 func (m *EmbeddingModel) SupportsParallelCalls() bool  { return true }
 
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	out, err := m.DoEmbedMany(ctx, []string{input}, opts)
 	if err != nil {
 		return nil, err
@@ -47,6 +50,9 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 }
 
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	// TS VoyageEmbeddingModel parses provider options before the count check.
 	if opts != nil {
 		if err := validateEmbeddingProviderOptions(opts.ProviderOptions); err != nil {

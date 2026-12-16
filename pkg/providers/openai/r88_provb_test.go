@@ -269,6 +269,8 @@ func r88provbChatMessages(t *testing.T, msgs []types.Message, providerOptions ma
 
 // TS 243bf221a8 (convert-to-openai-chat-messages.test.ts "message names"):
 // the it.each cases the extractor cannot expand.
+// TS: packages/openai/src/chat/convert-to-openai-chat-messages.test.ts :: message names > preserves names and cache breakpoints in %s mode
+// TS: packages/openai/src/chat/convert-to-openai-chat-messages.test.ts :: message names > rejects invalid names: %j
 func TestR88provbChatMessageNames(t *testing.T) {
 	bp := map[string]interface{}{"mode": "explicit"}
 	for _, mode := range []string{"system", "developer"} {

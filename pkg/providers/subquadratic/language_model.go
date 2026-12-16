@@ -63,6 +63,9 @@ func (m *LanguageModel) SupportedURLs() map[string][]string {
 // trace is returned as empty text with the trace in
 // ProviderMetadata["subquadratic"]["encryptedContent"].
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	result, err := m.base.DoGenerate(ctx, withEncryptedReasoningAsText(opts))
 	if err != nil || result == nil {
 		return result, err
@@ -98,6 +101,9 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 // encrypted trace are held back, so a trace split across chunks is never
 // emitted as text.
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	stream, err := m.base.DoStream(ctx, withEncryptedReasoningAsText(opts))
 	if err != nil || stream == nil {
 		return stream, err

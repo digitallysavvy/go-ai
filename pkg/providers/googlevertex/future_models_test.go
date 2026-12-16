@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -14,11 +15,15 @@ import (
 
 // Ports TS #22486: unknown future Gemini model IDs get the current tool
 // surface and thinkingLevel config through Vertex.
+//
+// TS: packages/google-vertex/src/google-vertex-language-model.test.ts :: should send current tools and thinking config for %s through Vertex
 func TestFutureGeminiModelsUseCurrentToolsAndThinking(t *testing.T) {
 	for _, modelID := range []string{"gemini-4.0-flash", "gemini-future-latest", "models/gemini-4.0-flash"} {
 		t.Run(modelID, func(t *testing.T) {
 			var body map[string]interface{}
+			var gotPath string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
 				_ = json.NewDecoder(r.Body).Decode(&body)
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"Done"}],"role":"model"},"finishReason":"STOP"}]}`))
@@ -61,11 +66,31 @@ func TestFutureGeminiModelsUseCurrentToolsAndThinking(t *testing.T) {
 			if len(rawTools) != len(wantKeys) {
 				t.Fatalf("tools = %#v", rawTools)
 			}
+			wantPath := "/" + modelID + ":generateContent"
+			if !strings.HasPrefix(modelID, "models/") {
+				wantPath = "/models/" + modelID + ":generateContent"
+			}
+			if gotPath != wantPath {
+				t.Errorf("path = %q, want %q", gotPath, wantPath)
+			}
 			for i, k := range wantKeys {
 				entry, _ := rawTools[i].(map[string]interface{})
 				if _, ok := entry[k]; !ok {
 					t.Errorf("tools[%d] = %#v, want key %q", i, entry, k)
 				}
+			}
+			// TS toMatchObject values: {googleSearch: {}}, ..., {retrieval:
+			// {vertex_rag_store: {}}}, {functionDeclarations: [{name: lookup}]}.
+			for i, k := range wantKeys[:5] {
+				if v, _ := rawTools[i].(map[string]interface{})[k].(map[string]interface{}); len(v) != 0 {
+					t.Errorf("tools[%d].%s = %#v, want {}", i, k, v)
+				}
+			}
+			if r, _ := rawTools[5].(map[string]interface{})["retrieval"].(map[string]interface{}); r["vertex_rag_store"] == nil {
+				t.Errorf("retrieval = %#v, want vertex_rag_store", r)
+			}
+			if fd, _ := rawTools[6].(map[string]interface{})["functionDeclarations"].([]interface{}); len(fd) != 1 || fd[0].(map[string]interface{})["name"] != "lookup" {
+				t.Errorf("functionDeclarations = %#v", fd)
 			}
 			cfg, _ := body["toolConfig"].(map[string]interface{})
 			fc, _ := cfg["functionCallingConfig"].(map[string]interface{})
@@ -78,6 +103,12 @@ func TestFutureGeminiModelsUseCurrentToolsAndThinking(t *testing.T) {
 
 // Ports google-vertex-language-model.test.ts "should preserve local JSON
 // Schema references in tool requests" (express mode, API key).
+//
+// TS: packages/google-vertex/src/google-vertex-language-model.test.ts :: should preserve local JSON Schema references in tool requests
+//
+// Cited: same tool (format-date), schema with $ref and $defs and the expected
+// parametersJsonSchema deep-equal; Go sends it through an explicit BaseURL
+// where TS uses the express-mode URL.
 func TestVertexToolSchemaKeepsLocalRefs(t *testing.T) {
 	var body map[string]interface{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

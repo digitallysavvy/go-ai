@@ -19,11 +19,13 @@ import (
 // TestTSWire replays the recorded TS azure tests (testdata/tswire/azure.jsonl.gz).
 // It runs in-package so a provider built from a resource name (which selects
 // Azure's URL layout: /v1 segment and api-version query) can still be pointed
-// at the replay server. Language models are covered by TestTSCases.
+// at the replay server. Language models are replayed here too (chat, completion, DeepSeek and
+// Responses; their config url shows the base URL and api-version) and by TestTSCases.
 func TestTSWire(t *testing.T) {
 	r85provbSkipIfStaleRecording(t, "../testdata/tswire/azure.jsonl.gz", "keeps 502 responses retryable (upstream connect error or disconnect/reset before headers. reset reason: protocol error)")
 	tsfixture.RunWire(t, "../testdata/tswire/azure.jsonl.gz", tsfixture.WireSuite{
-		SkipLanguage: true,
+		LanguageResults: true,
+		LanguageFor:     wireLanguageModel,
 		Skip: map[string]string{
 			"speech > doGenerate > should use correct URL format":            "the TS test serves a Uint8Array-shaped JSON body as audio; the recording cannot carry it",
 			"~custom fetch > token authentication > keeps credentials off":   "TS sends image downloads through the caller fetch; Go keeps the validated, DNS-pinned download transport (known difference: DNS protection on by default, S2), so the files.example.com downloads do not reach the replay server; credential stripping is covered by the azure image unit tests",
@@ -50,6 +52,11 @@ func TestTSWire(t *testing.T) {
 			// be sent.
 			var tokens func(context.Context) (string, error)
 			apiKey := "test-api-key"
+			if h, ok := m.Config["headers"].(map[string]interface{}); ok {
+				if k, ok := h["api-key"].(string); ok && k != "" {
+					apiKey = k // the key the TS test configured
+				}
+			}
 			if len(m.RequestAuth) > 0 && m.RequestAuth[0] != "" {
 				apiKey = ""
 				var mu sync.Mutex
@@ -74,7 +81,25 @@ func TestTSWire(t *testing.T) {
 			// version" cases); before r93 these cases failed on the image
 			// decode before the query was compared.
 			apiVersion, _ := m.Config["apiVersion"].(string)
+			// Language models carry the TS url() template in their config:
+			// it shows the base URL and api-version the TS provider used.
+			langBase, langHost := "", ""
+			if u, ok := m.Config["url"].(string); ok && strings.HasSuffix(m.Cls, "LanguageModel") {
+				if pu, err := url.Parse(u); err == nil {
+					langHost = pu.Scheme + "://" + pu.Host
+					langBase = langHost + strings.TrimSuffix(pu.Path, "/PATH")
+					if i := strings.Index(langBase, "/deployments/"); i >= 0 {
+						langBase = langBase[:i] // useDeploymentBasedUrls: the model adds /deployments/<id>
+					}
+					if v := pu.Query().Get("api-version"); v != "" {
+						apiVersion = v
+						// unversioned base: TS appended /v1 and api-version
+						langBase = strings.TrimSuffix(langBase, "/v1")
+					}
+				}
+			}
 			p, err := New(Config{
+				BaseURL:                langBase,
 				APIVersion:             apiVersion,
 				APIKey:                 apiKey,
 				ADTokenProvider:        tokens,
@@ -88,8 +113,12 @@ func TestTSWire(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
-			p.client.SetBaseURL(srv + "/openai")
-			p.config.BaseURL = srv + "/openai" // openai-backed models derive their URL from it
+			replayBase := srv + "/openai"
+			if langBase != "" {
+				replayBase = srv + strings.TrimPrefix(langBase, langHost)
+			}
+			p.client.SetBaseURL(replayBase)
+			p.config.BaseURL = replayBase // openai-backed models derive their URL from it
 			return p, nil
 		},
 	})
@@ -127,4 +156,26 @@ func r85provbSkipIfStaleRecording(t *testing.T, path, marker string) {
 	if !bytes.Contains(data, []byte(marker)) {
 		t.Skipf("%s predates TS 30548ee7f9 (no %q); replace it with the r85 recording", path, marker)
 	}
+}
+
+// wireLanguageModel picks the Go language model for a recorded TS class and
+// applies the recorded requestModelId (the deployment) when it differs from
+// the model ID.
+func wireLanguageModel(p provider.Provider, m tsfixture.WireModel) (provider.LanguageModel, error) {
+	ap := p.(*Provider)
+	id := m.ModelID
+	var settings *LanguageModelSettings
+	if req, _ := m.Config["requestModelId"].(string); req != "" && req != id {
+		settings = &LanguageModelSettings{ModelID: id}
+		id = req
+	}
+	switch m.Cls {
+	case "OpenAIChatLanguageModel":
+		return ap.ChatModelWithSettings(id, settings)
+	case "OpenAICompletionLanguageModel":
+		return ap.CompletionModelWithSettings(id, settings)
+	case "DeepSeekChatLanguageModel":
+		return ap.DeepSeekModel(id)
+	}
+	return ap.ResponsesModelWithSettings(id, settings)
 }

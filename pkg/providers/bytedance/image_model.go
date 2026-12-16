@@ -87,6 +87,9 @@ func boolPtr(b bool) *bool {
 // DoGenerate generates an image via ByteDance's /images/generations endpoint
 // (TS ByteDanceImageModel#doGenerate).
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts == nil {
+		opts = &provider.ImageGenerateOptions{}
+	}
 	warnings := []types.Warning{}
 
 	if opts.AspectRatio != "" {

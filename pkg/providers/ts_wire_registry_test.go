@@ -133,13 +133,12 @@ var wireSuites = map[string]tsfixture.WireSuite{
 			// adds nothing to a response without test_field.
 			MetadataExtractor: wireTestMetadataExtractor{}}), nil
 	}},
-	"cohere": {RootBase: true, LanguageResults: true, SkipResults: map[string]string{
-		"doStream > tool call > rejects prototype keys in streamed tool call arguments": "known difference \"JSON payloads with __proto__\": Go JSON has no prototype keys to reject",
-	}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
+	"cohere": {RootBase: true, LanguageResults: true, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return cohere.New(cohere.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},
 	"mistral": {
-		LanguageResults: true,
+		LanguageResults:    true,
+		ReplayNoHTTPErrors: true,
 		Skip: map[string]string{
 			"doGenerate > should inject JSON schema when structured outputs are disabled": "the injected schema text keeps TS object key order, which a Go map cannot",
 			"~should use a custom base URL":                                               "Go mistral.Config.BaseURL is the host root and the provider adds /v1 (kept from v0.5.2); TS baseURL carries the version, so a TS /v2 base has no Go equivalent",
@@ -206,8 +205,9 @@ var wireSuites = map[string]tsfixture.WireSuite{
 	}, AbortAfter: map[string]int{"TopazImageModel > doGenerate > cancels the job when the caller aborts while polling": 2}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return topaz.New(topaz.Config{APIKey: k, BaseURL: b, Headers: h, VideoPollIntervalMillis: 1, VideoPollTimeoutMillis: 5000})
 	})},
-	"xai": {LanguageResults: true, ProviderTool: xaiProviderTool, BatchPrefix: "/v1", Skip: map[string]string{
-		"xAI batch > uploads prepared JSONL requests and creates a file-backed batch": "provider headers are not captured in the batch recording config; JSONL line key order is semantically irrelevant (covered by xai batch unit tests)",
+	"xai": {LanguageResults: true, ReplayNoHTTPErrors: true, ProviderTool: xaiProviderTool, BatchPrefix: "/v1", Skip: map[string]string{
+		"XaiImageModel > doGenerate > should respect the abort signal":                "the TS test aborts its signal right after starting the call, before any request is served; the recording cannot carry the signal (ported with a cancelled context: pkg/providers/xai TestTSPortXAIImageRespectsAbortSignal)",
+		"xAI batch > uploads prepared JSONL requests and creates a file-backed batch": "provider headers are not captured in the batch recording config; ported with an in-memory transport at the TS inputs (pkg/providers/xai TestTSPortXAIBatchUploadsPreparedJSONL)",
 	}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return xai.New(xai.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},
@@ -354,7 +354,45 @@ var wireSuites = map[string]tsfixture.WireSuite{
 		return quiverai.New(quiverai.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},
 	"gateway": {
-		// TS gateway language tests answer with non-V4 JSON; only the request is compared.
+		LanguageResults: true,
+		SkipResults: map[string]string{
+			"GatewayLanguageModel > doGenerate > should pass headers correctly":                                                                            gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > should extract text response":                                                                             gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > should extract usage information":                                                                         gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > should forward warnings returned by the gateway":                                                          gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > should default warnings to an empty array when absent":                                                    gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > should remove abortSignal from the request body":                                                          gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > should pass abortSignal to fetch when provided":                                                           gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > should not pass abortSignal to fetch when not provided":                                                   gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > Image part encoding > should not modify prompt without image parts":                                       gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > Image part encoding > should encode Uint8Array image part to inline base64 data with default mime type":   gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > Image part encoding > should encode Uint8Array image part to inline base64 data with specified mime type": gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > Image part encoding > should not modify image part with URL":                                              gatewayResultsWhy,
+			"GatewayLanguageModel > doGenerate > Image part encoding > should handle mixed content types correctly":                                        gatewayResultsWhy,
+			"GatewayLanguageModel > doStream > should stream text deltas":                                                                                  gatewayResultsWhy,
+			"GatewayLanguageModel > doStream > should forward server stream-start warnings exactly once":                                                   gatewayResultsWhy,
+			"GatewayLanguageModel > doStream > should preserve explicit mid-stream provider error metadata":                                                gatewayResultsWhy,
+			"GatewayLanguageModel > raw chunks filtering > should filter raw chunks based on includeRawChunks option":                                      gatewayResultsWhy,
+			"GatewayLanguageModel > raw chunks filtering > should include raw chunks when includeRawChunks is true":                                        gatewayResultsWhy,
+			"GatewayLanguageModel > timestamp conversion > should convert timestamp strings to Date objects in response-metadata chunks":                   gatewayResultsWhy,
+			"GatewayLanguageModel > timestamp conversion > should not modify timestamp if it is already a Date object":                                     gatewayResultsWhy,
+			"GatewayLanguageModel > timestamp conversion > should not modify response-metadata chunks without timestamp":                                   gatewayResultsWhy,
+			"GatewayLanguageModel > timestamp conversion > should handle null timestamp values gracefully":                                                 gatewayResultsWhy,
+			"GatewayLanguageModel > timestamp conversion > should only convert timestamps for response-metadata chunks, not other chunk types":             gatewayResultsWhy,
+			"GatewayLanguageModel > Provider Options > should pass provider routing order for doGenerate":                                                  gatewayResultsWhy,
+			"GatewayLanguageModel > Provider Options > should pass single provider in order array":                                                         gatewayResultsWhy,
+			"GatewayLanguageModel > Provider Options > should work without provider options":                                                               gatewayResultsWhy,
+			"GatewayLanguageModel > Provider Options > should validate provider options against schema":                                                    gatewayResultsWhy,
+			"GatewayLanguageModel > Provider Options > should pass providerTimeouts for doGenerate":                                                        gatewayResultsWhy,
+			"GatewayLanguageModel > Provider Options > should pass zeroDataRetention option":                                                               gatewayResultsWhy,
+			"GatewayLanguageModel > Provider Options > should pass disallowPromptTraining option":                                                          gatewayResultsWhy,
+			"GatewayLanguageModel > Provider Options > should pass quotaEntityId option":                                                                   gatewayResultsWhy,
+			"GatewayLanguageModel > Provider Options > should pass quotaEntityId with other options":                                                       gatewayResultsWhy,
+			"GatewayLanguageModel > file data encoding > should base64-encode Uint8Array data in a reasoning-file part":                                    gatewayResultsWhy,
+			"GatewayLanguageModel > file data encoding > should base64-encode Uint8Array data in tool-result file content":                                 gatewayResultsWhy,
+			"GatewayLanguageModel > file data encoding > should not modify reasoning-file data that is a URL":                                              gatewayResultsWhy,
+			"Gateway BYOK telemetry redaction > redacts the request body metadata of a generate call":                                                      gatewayResultsWhy,
+		},
 		Skip: map[string]string{
 			"~o11y": "observability headers come from the Vercel environment; covered by gateway unit tests",
 			"GatewayBatch > doStartBatch > should send the shared request model in the model header":    "ai-o11y-* headers come from the Vercel environment, which the replay does not set",
@@ -372,6 +410,13 @@ var wireSuites = map[string]tsfixture.WireSuite{
 		},
 	},
 }
+
+// gatewayResultsWhy is the reason of every gateway SkipResults entry: the TS
+// tests answer with a mocked gateway body that is not a V4 model result (raw
+// content object, usage and stream parts in the gateway's own JSON), so TS's
+// result is the mock passed through and Go's is the decoded model result.
+// Their requests are still compared.
+const gatewayResultsWhy = "the TS test answers with a mocked gateway body that is not a V4 result, so the results are not comparable; the request is compared"
 
 // wireTestMetadataExtractor is the TS openai-compatible "metadata
 // extraction" testMetadataExtractor.

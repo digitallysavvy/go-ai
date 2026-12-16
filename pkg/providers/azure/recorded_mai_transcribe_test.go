@@ -8,9 +8,11 @@ import (
 	stdhttp "net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // Ports of the "recorded MAI-Transcribe" tests in
@@ -57,6 +59,16 @@ func recordedMAITranscribe(t *testing.T, modelID, fixture string, providerOption
 		t.Fatal(err)
 	}
 	view := &transcribeResultView{Text: res.Text, Language: res.Language}
+	if res.Response != nil {
+		view.ResponseModelID = res.Response.ModelID
+		// TS asserts response.body equals the fixture: compare through JSON.
+		raw, _ := json.Marshal(res.Response.Body)
+		_ = json.Unmarshal(raw, &view.ResponseBody)
+	}
+	if len(res.Words) > 0 {
+		w := res.Words[0]
+		view.FirstWord = &w
+	}
 	if res.DurationInSeconds != nil {
 		view.Duration = *res.DurationInSeconds
 	}
@@ -76,8 +88,13 @@ type transcribeResultView struct {
 	Duration float64
 	Segments [][3]interface{}
 	Metadata map[string]interface{}
+
+	ResponseModelID string
+	ResponseBody    interface{}
+	FirstWord       *types.TranscriptionWord
 }
 
+// TS: packages/azure/src/azure-transcription-model.test.ts :: recorded MAI-Transcribe-2 responses > maps diarized word-level results into segments and metadata
 func TestRecordedMAITranscribe2WordDiarization(t *testing.T) {
 	view, body := recordedMAITranscribe(t, "mai-transcribe-2", "azure-speech-mai-transcribe-2-word-diarization.1",
 		map[string]interface{}{"azure": map[string]interface{}{"timestamps": "word", "diarization": map[string]interface{}{"enabled": true}}})
@@ -125,6 +142,10 @@ func TestRecordedMAITranscribe2WordDiarization(t *testing.T) {
 	if w0["text"] != "Um," || toFloat(w0["offsetMilliseconds"]) != 120 || toFloat(w0["durationMilliseconds"]) != 220 {
 		t.Errorf("first word = %v", w0)
 	}
+	// TS: result.words[0] is {text: 'Um,', startSecond: 0.12, endSecond: 0.34}
+	if view.FirstWord == nil || *view.FirstWord != (types.TranscriptionWord{Text: "Um,", StartSecond: 0.12, EndSecond: 0.34}) {
+		t.Errorf("words[0] = %+v", view.FirstWord)
+	}
 }
 
 func toFloat(v interface{}) float64 {
@@ -139,6 +160,7 @@ func toFloat(v interface{}) float64 {
 	return -1
 }
 
+// TS: packages/azure/src/azure-transcription-model.test.ts :: recorded MAI-Transcribe-2 responses > maps a timestamps=none result to one segment spanning the audio
 func TestRecordedMAITranscribe2NoTimestampsIsOneSegmentSpanningTheAudio(t *testing.T) {
 	view, _ := recordedMAITranscribe(t, "mai-transcribe-2", "azure-speech-mai-transcribe-2-no-timestamps.1",
 		map[string]interface{}{"azure": map[string]interface{}{"timestamps": "none"}})
@@ -147,6 +169,7 @@ func TestRecordedMAITranscribe2NoTimestampsIsOneSegmentSpanningTheAudio(t *testi
 	}
 }
 
+// TS: packages/azure/src/azure-transcription-model.test.ts :: MAI-Transcribe-1.5 > maps a recorded MAI-Transcribe-1.5 result to one timed segment
 func TestRecordedMAITranscribe15IsOneTimedSegment(t *testing.T) {
 	view, body := recordedMAITranscribe(t, "mai-transcribe-1.5", "azure-speech-mai-transcribe-1-5.1", nil)
 	var raw struct {
@@ -165,5 +188,13 @@ func TestRecordedMAITranscribe15IsOneTimedSegment(t *testing.T) {
 	}
 	if len(view.Segments) != 1 || view.Segments[0][0] != raw.Phrases[0].Text || view.Segments[0][1] != 0.0 || view.Segments[0][2] != 36.712 {
 		t.Errorf("segments = %v", view.Segments)
+	}
+	// TS: response is {modelId: 'mai-transcribe-1.5', body}
+	var fixture interface{}
+	if err := json.Unmarshal(body, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if view.ResponseModelID != "mai-transcribe-1.5" || !reflect.DeepEqual(view.ResponseBody, fixture) {
+		t.Errorf("response = %q / %v, want the model ID and the fixture body", view.ResponseModelID, view.ResponseBody)
 	}
 }

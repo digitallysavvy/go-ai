@@ -46,6 +46,9 @@ func (m *TranscriptionModel) ModelID() string {
 // OpenAITranscriptionModel), so providerOptions.openai, media type, headers,
 // segments and response metadata match.
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	if opts == nil {
+		opts = &provider.TranscriptionOptions{}
+	}
 	return openai.NewTranscriptionModel(m.provider.openaiDelegate(m.deploymentID), m.deploymentID).DoTranscribe(ctx, opts)
 }
 
@@ -60,6 +63,9 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 // REST wire format but through p.endpointPath/p.requestHeaders instead of
 // OpenAI's.
 func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.TranscriptionStreamOptions) (*provider.TranscriptionStreamResult, error) {
+	if opts == nil {
+		opts = &provider.TranscriptionStreamOptions{}
+	}
 	if !openai.SupportsStreamingTranscription(m.deploymentID) {
 		return nil, &providererrors.UnsupportedFunctionalityError{
 			Functionality: fmt.Sprintf("streaming transcription with %s", m.deploymentID),

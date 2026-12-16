@@ -543,7 +543,7 @@ func instanceRoleCredentials(ctx context.Context) (awsCredentials, error) {
 		return awsCredentials{}, err
 	}
 	tokenReq.Header.Set("X-aws-ec2-metadata-token-ttl-seconds", "21600")
-	tokenResp, err := client.Do(tokenReq)
+	tokenResp, err := internalhttp.WithFetchRedirects(client).Do(tokenReq)
 	if err != nil {
 		return awsCredentials{}, err
 	}
@@ -561,7 +561,7 @@ func instanceRoleCredentials(ctx context.Context) (awsCredentials, error) {
 		return awsCredentials{}, err
 	}
 	roleReq.Header.Set("X-aws-ec2-metadata-token", token)
-	roleResp, err := client.Do(roleReq)
+	roleResp, err := internalhttp.WithFetchRedirects(client).Do(roleReq)
 	if err != nil {
 		return awsCredentials{}, err
 	}
@@ -582,7 +582,7 @@ func instanceRoleCredentials(ctx context.Context) (awsCredentials, error) {
 		return awsCredentials{}, err
 	}
 	credReq.Header.Set("X-aws-ec2-metadata-token", token)
-	credResp, err := client.Do(credReq)
+	credResp, err := internalhttp.WithFetchRedirects(client).Do(credReq)
 	if err != nil {
 		return awsCredentials{}, err
 	}

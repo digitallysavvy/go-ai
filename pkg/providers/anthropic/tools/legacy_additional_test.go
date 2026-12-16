@@ -187,7 +187,7 @@ func TestCurrentToolOptionMappers(t *testing.T) {
 		DisplayWidthPx:  1920,
 		DisplayHeightPx: 1080,
 		DisplayNumber:   &displayNumber,
-		EnableZoom:      true,
+		EnableZoom:      boolPtrZoom(true),
 	})
 	cMapper, ok := computer.ProviderOptions.(interface{ ToAnthropicAPIMap() map[string]interface{} })
 	if !ok {
@@ -199,14 +199,34 @@ func TestCurrentToolOptionMappers(t *testing.T) {
 	}
 }
 
-// TS leaves enable_zoom out unless enableZoom is set.
-func TestComputer20251124EnableZoomOmittedWhenUnset(t *testing.T) {
-	off := (&computer20251124Opts{Args: Computer20251124Args{DisplayWidthPx: 1, DisplayHeightPx: 2}}).ToAnthropicAPIMap()
-	if _, ok := off["enable_zoom"]; ok {
-		t.Fatalf("enable_zoom sent when unset: %v", off)
+func boolPtrZoom(b bool) *bool { return &b }
+
+// enableZoom is three-state, as in TS (enableZoom?: boolean): unset sends no
+// key, an explicit false sends enable_zoom false, true sends true.
+func TestComputer20251124EnableZoomThreeState(t *testing.T) {
+	cases := []struct {
+		name    string
+		zoom    *bool
+		wantKey bool
+		want    bool
+	}{
+		{"unset", nil, false, false},
+		{"false", boolPtrZoom(false), true, false},
+		{"true", boolPtrZoom(true), true, true},
 	}
-	on := (&computer20251124Opts{Args: Computer20251124Args{DisplayWidthPx: 1, DisplayHeightPx: 2, EnableZoom: true}}).ToAnthropicAPIMap()
-	if on["enable_zoom"] != true {
-		t.Fatalf("enable_zoom = %v, want true", on["enable_zoom"])
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			args := Computer20251124Args{DisplayWidthPx: 1, DisplayHeightPx: 2, EnableZoom: c.zoom}
+			m := (&computer20251124Opts{Args: args}).ToAnthropicAPIMap()
+			got, ok := m["enable_zoom"]
+			if ok != c.wantKey || (ok && got != c.want) {
+				t.Fatalf("enable_zoom = %v (present %v), want %v (present %v)", got, ok, c.want, c.wantKey)
+			}
+			pa := computer20251124ProviderArgs(args)
+			got, ok = pa["enableZoom"]
+			if ok != c.wantKey || (ok && got != c.want) {
+				t.Fatalf("provider arg enableZoom = %v (present %v), want %v (present %v)", got, ok, c.want, c.wantKey)
+			}
+		})
 	}
 }

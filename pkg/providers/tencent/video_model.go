@@ -107,6 +107,9 @@ type tencentVideoOperation struct {
 
 // DoStart submits a video generation task (TS TencentVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	currentDate := m.now()
 	warnings := []types.Warning{}
 
@@ -183,6 +186,9 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 // DoStatus checks a task (TS TencentVideoModel#doStatus): a TokenHub task
 // GET, or a signed VOD DescribeTaskDetail.
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	currentDate := m.now()
 	var op tencentVideoOperation
 	if err := jsonexact.UnmarshalPlain(opts.Operation, &op); err != nil {
@@ -239,6 +245,9 @@ func (m *VideoModel) VideoStartStatusPollDefaults(map[string]interface{}) (inter
 // core generateVideo flow polls them, which this mirrors with the core
 // defaults (5 s interval, 10 min timeout).
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	start, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: *opts})
 	if err != nil {
 		return nil, err

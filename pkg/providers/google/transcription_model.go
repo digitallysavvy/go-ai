@@ -241,6 +241,9 @@ type transcriptionResponse struct {
 // DoTranscribe transcribes audio via the Interactions API
 // (POST /interactions), matching TS GoogleTranscriptionModel.doGenerate.
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	if opts == nil {
+		opts = &provider.TranscriptionOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
 			return nil, err

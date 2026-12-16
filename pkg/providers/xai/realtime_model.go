@@ -100,6 +100,25 @@ func (m *XAIRealtimeModel) GetServerConnection(ctx context.Context, opts provide
 	if err != nil {
 		return provider.WebSocketConfig{}, err
 	}
+	// TS forwards the provider headers (authorization, user-agent, the
+	// caller's own); the SDK's JSON Content-Type default belongs to its JSON
+	// request bodies, not the WebSocket upgrade, so it is dropped unless the
+	// caller set a Content-Type themselves.
+	callerSetContentType := false
+	for k := range m.provider.config.Headers {
+		if strings.EqualFold(k, "content-type") {
+			callerSetContentType = true
+		}
+	}
+	if !callerSetContentType {
+		kept := make(map[string]string, len(headers))
+		for k, v := range headers {
+			if !strings.EqualFold(k, "content-type") {
+				kept[k] = v
+			}
+		}
+		headers = kept
+	}
 	return provider.WebSocketConfig{URL: wsURL, Headers: headers}, nil
 }
 

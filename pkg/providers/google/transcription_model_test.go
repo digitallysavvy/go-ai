@@ -232,6 +232,7 @@ func TestTranscription_ExtractsWordSegmentsFromWordInfoAnnotations(t *testing.T)
 	}
 }
 
+// TS: packages/google/src/transcription/google-transcription-model.test.ts :: doGenerate > rejects unary transcription on live model ids
 func TestTranscription_RejectsLiveModelID(t *testing.T) {
 	p := New(Config{APIKey: "test-api-key"})
 	model, err := p.TranscriptionModel(ModelGemini35TranscribeLive)

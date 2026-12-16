@@ -240,7 +240,11 @@ func (t *sigV4Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func (t *sigV4Transport) roundTrip(req *http.Request) (*http.Response, error) {
-	if !providerutils.IsSameOrigin(req.URL.String(), t.baseURL) {
+	// A hop to another origin gets no credential, and neither does a hop back
+	// to the API origin after one (A -> B -> A): the SDK drops every
+	// credential header for the rest of a chain that left the first origin
+	// (stricter than fetch, which keeps a vendor key header such as x-api-key).
+	if !providerutils.IsSameOrigin(req.URL.String(), t.baseURL) || providerutils.IsCrossOriginRedirectHop(req) {
 		return t.base.RoundTrip(req)
 	}
 	if t.apiKeyFunc != nil {
@@ -261,24 +265,26 @@ func (t *sigV4Transport) roundTrip(req *http.Request) (*http.Response, error) {
 		req.Header.Set("x-api-key", t.apiKey)
 		return t.base.RoundTrip(req)
 	}
-	// A hop back to the API origin after a foreign hop (A -> B -> A) is not
-	// re-signed: fetch dropped the signed Authorization on the foreign hop
-	// and never adds it back (the x-api-key header above is kept, as fetch
-	// keeps it).
-	if req.Method != http.MethodPost || req.Body == nil || providerutils.IsCrossOriginRedirectHop(req) {
-		return t.base.RoundTrip(req)
+	// A same-origin redirect hop (also the body-less GET a 302 turns a POST
+	// into) is signed again: the signature covers the URL and the payload.
+	var body []byte
+	if req.Body != nil {
+		var err error
+		body, err = io.ReadAll(req.Body)
+		if err != nil {
+			return nil, internalhttp.RejectFetch(err)
+		}
+		_ = req.Body.Close()
 	}
-	body, err := io.ReadAll(req.Body)
-	if err != nil {
-		return nil, internalhttp.RejectFetch(err)
-	}
-	_ = req.Body.Close()
 	// Sign and send a clone: a RoundTripper must not modify the caller's
 	// request.
+	hasBody := req.Body != nil
 	req = req.Clone(req.Context())
-	req.Body = io.NopCloser(bytes.NewReader(body))
-	req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
-	req.ContentLength = int64(len(body))
+	if hasBody {
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+		req.ContentLength = int64(len(body))
+	}
 
 	// TS loads the region first, at request time, and fails when it is
 	// missing even if a custom baseURL made it unnecessary for routing.
@@ -292,7 +298,9 @@ func (t *sigV4Transport) roundTrip(req *http.Request) (*http.Response, error) {
 	}
 	t.setLastCredentials(creds)
 	signAWSRequest(req, body, region, creds)
-	req.Body = io.NopCloser(bytes.NewReader(body))
+	if hasBody {
+		req.Body = io.NopCloser(bytes.NewReader(body))
+	}
 	return t.base.RoundTrip(req)
 }
 

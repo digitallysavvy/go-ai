@@ -61,6 +61,9 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 // DoEmbed performs embedding for a single input. TS has only
 // doEmbed({values}), so this is a one-value batch (array input on the wire).
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	many, err := m.DoEmbedMany(ctx, []string{input}, opts)
 	if err != nil {
 		return nil, err
@@ -87,6 +90,9 @@ var azureEmbeddingOptionsSchema = providerutils.OptionSchema{
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts == nil {
+		opts = &provider.EmbedModelOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("azure", opts.ProviderOptions["azure"]); err != nil {
 			return nil, err

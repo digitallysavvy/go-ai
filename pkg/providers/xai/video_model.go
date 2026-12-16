@@ -123,8 +123,8 @@ type XAIVideoProviderOptions struct {
 	// reports an uploaded video (provider.VideoDataTypeUploaded) with no
 	// URL, and the signed URL never appears in errors, warnings, provider
 	// metadata or the operation reference. The raw form
-	// {"output": {"upload_url": ...}} that v0.5.2 passed through is still
-	// accepted and validated the same way; uploadUrl wins.
+	// {"output": {"upload_url": ...}} that v0.5.2 passed through is rejected
+	// (TS accepts only uploadUrl); use uploadUrl.
 	Output *XAIVideoOutput `json:"output,omitempty"`
 }
 
@@ -183,6 +183,9 @@ func xaiUploadError(err error, message string) error {
 // mode-appropriate xAI endpoint and returns an opaque operation reference
 // (TS XaiVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StartOptions{}
+	}
 	currentDate := time.Now()
 	callOpts := &opts.VideoModelV3CallOptions
 	warnings := []types.Warning{}
@@ -250,6 +253,9 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 // extension started with DoStart via xAI's video status endpoint (TS
 // XaiVideoModel#doStatus).
 func (m *VideoModel) DoStatus(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3StatusOptions{}
+	}
 	currentDate := time.Now()
 
 	var op xaiVideoOperation
@@ -430,6 +436,9 @@ func convertXAIHeaders(h http.Header) map[string]string {
 // this method is the Go equivalent of that default polling behavior, built
 // entirely on top of DoStart/DoStatus.
 func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3CallOptions) (*provider.VideoModelV3Response, error) {
+	if opts == nil {
+		opts = &provider.VideoModelV3CallOptions{}
+	}
 	startResult, err := m.DoStart(ctx, &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: *opts})
 	if err != nil {
 		return nil, err
@@ -1319,8 +1328,9 @@ func xaiVideoOptionsHaveOutput(raw interface{}) bool {
 }
 
 // resolveXAIVideoOutput reads and validates output: uploadUrl (TS
-// z.url({protocol: /^https$/}) without username, password or hash), or the
-// raw upload_url v0.5.2 forwarded (same validation; uploadUrl wins).
+// z.url({protocol: /^https$/}) without username, password or hash). The raw
+// upload_url v0.5.2 forwarded is rejected like any other unknown key (TS
+// strict output object).
 func resolveXAIVideoOutput(rawMap map[string]interface{}, provOpts *XAIVideoProviderOptions) error {
 	raw, has := rawMap["output"]
 	if !has {
@@ -1331,9 +1341,6 @@ func resolveXAIVideoOutput(rawMap map[string]interface{}, provOpts *XAIVideoProv
 		return fmt.Errorf("xai provider option output must be an object")
 	}
 	value, ok := out["uploadUrl"].(string)
-	if _, present := out["uploadUrl"]; !present {
-		value, ok = out["upload_url"].(string)
-	}
 	if !ok || !validXAIUploadURL(value) {
 		return fmt.Errorf("xai provider option output.uploadUrl must be an https URL without credentials or fragment")
 	}

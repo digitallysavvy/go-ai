@@ -104,6 +104,11 @@ type Provider struct {
 
 var _ provider.Provider = (*Provider)(nil)
 
+// GoogleVertexXai is the default provider instance (TS googleVertexXai). It
+// reads the project, location and credentials lazily, like New. New never
+// returns an error, so the zero Provider is the same value and is never nil.
+var GoogleVertexXai = &Provider{}
+
 // New creates a new Google Vertex xAI provider.
 //
 // Base URL construction mirrors TS's `constructBaseURL`:
@@ -272,7 +277,10 @@ type providerHeadersTransport struct {
 }
 
 func (t *providerHeadersTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if len(t.headers) == 0 {
+	// A hop that left the origin of the first request must not get the
+	// configured headers back after the redirect policy dropped them (they can
+	// carry a credential).
+	if len(t.headers) == 0 || providerutils.IsCrossOriginRedirectHop(req) {
 		return t.base.RoundTrip(req)
 	}
 	clone := req.Clone(req.Context())

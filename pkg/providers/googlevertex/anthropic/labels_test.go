@@ -87,16 +87,23 @@ func TestVertexAnthropicLabelsHeader(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		name := map[bool]string{false: "generate", true: "stream"}[stream]
 		t.Run(name, func(t *testing.T) {
+			// TS: packages/google-vertex/src/anthropic/google-vertex-anthropic-labels.test.ts :: %s Vertex Anthropic labels > %s > sends labels in the header and preserves authentication and other headers
+			// TS asserts the base64 of {"team":..,"feature":..} in insertion order; Go map
+			// keys marshal sorted, so the sorted encoding is asserted (documented
+			// difference, labels.go).
 			t.Run("sends labels and preserves other headers", func(t *testing.T) {
 				m, cap := newLabelsModel(t, map[string]string{"x-custom-header": "preserved"})
 				err := callLabels(t, m, stream, provider.GenerateOptions{
 					ProviderOptions: map[string]interface{}{"vertex": map[string]interface{}{"labels": map[string]interface{}{"team": "data-platform", "feature": "my-app"}}},
-					Headers:         map[string]string{"x-request-header": "preserved"},
+					Headers:         map[string]string{"anthropic-beta": "test-beta", "x-request-header": "preserved"},
 				})
 				if err != nil {
 					t.Fatal(err)
 				}
 				h := cap.headers[0]
+				if !strings.Contains(h.Get("anthropic-beta"), "test-beta") {
+					t.Fatalf("anthropic-beta = %q, want it to contain test-beta", h.Get("anthropic-beta"))
+				}
 				if got, want := h.Get("x-vertex-ai-labels"), b64(`{"feature":"my-app","team":"data-platform"}`); got != want {
 					t.Fatalf("labels header = %q, want %q", got, want)
 				}
@@ -107,6 +114,7 @@ func TestVertexAnthropicLabelsHeader(t *testing.T) {
 					t.Fatalf("labels must not be in body: %s", got)
 				}
 			})
+			// TS: packages/google-vertex/src/anthropic/google-vertex-anthropic-labels.test.ts :: %s Vertex Anthropic labels > %s > omits the header when labels are absent (%j)
 			t.Run("omitted when absent", func(t *testing.T) {
 				for _, po := range []map[string]interface{}{nil, {"vertex": map[string]interface{}{}}} {
 					m, cap := newLabelsModel(t, nil)
@@ -118,17 +126,27 @@ func TestVertexAnthropicLabelsHeader(t *testing.T) {
 					}
 				}
 			})
-			t.Run("empty map and utf-8", func(t *testing.T) {
+			// TS: packages/google-vertex/src/anthropic/google-vertex-anthropic-labels.test.ts :: %s Vertex Anthropic labels > %s > encodes an empty labels map
+			t.Run("empty labels map", func(t *testing.T) {
 				m, cap := newLabelsModel(t, nil)
-				_ = callLabels(t, m, stream, provider.GenerateOptions{ProviderOptions: map[string]interface{}{"vertex": map[string]interface{}{"labels": map[string]string{}}}})
-				_ = callLabels(t, m, stream, provider.GenerateOptions{ProviderOptions: map[string]interface{}{"vertex": map[string]interface{}{"labels": map[string]string{"team": "équipe"}}}})
+				if err := callLabels(t, m, stream, provider.GenerateOptions{ProviderOptions: map[string]interface{}{"vertex": map[string]interface{}{"labels": map[string]string{}}}}); err != nil {
+					t.Fatal(err)
+				}
 				if got := cap.headers[0].Get("x-vertex-ai-labels"); got != "e30=" {
 					t.Fatalf("empty = %q", got)
 				}
-				if got := cap.headers[1].Get("x-vertex-ai-labels"); got != "eyJ0ZWFtIjoiw6lxdWlwZSJ9" {
+			})
+			// TS: packages/google-vertex/src/anthropic/google-vertex-anthropic-labels.test.ts :: %s Vertex Anthropic labels > %s > encodes labels as UTF-8
+			t.Run("utf-8 labels", func(t *testing.T) {
+				m, cap := newLabelsModel(t, nil)
+				if err := callLabels(t, m, stream, provider.GenerateOptions{ProviderOptions: map[string]interface{}{"vertex": map[string]interface{}{"labels": map[string]string{"team": "équipe"}}}}); err != nil {
+					t.Fatal(err)
+				}
+				if got := cap.headers[0].Get("x-vertex-ai-labels"); got != "eyJ0ZWFtIjoiw6lxdWlwZSJ9" {
 					t.Fatalf("utf8 = %q", got)
 				}
 			})
+			// TS: packages/google-vertex/src/anthropic/google-vertex-anthropic-labels.test.ts :: %s Vertex Anthropic labels > %s > preserves an explicit %s request header
 			t.Run("explicit request header wins", func(t *testing.T) {
 				for _, hn := range []string{"x-vertex-ai-labels", "X-Vertex-AI-Labels"} {
 					m, cap := newLabelsModel(t, nil)
@@ -143,6 +161,7 @@ func TestVertexAnthropicLabelsHeader(t *testing.T) {
 					}
 				}
 			})
+			// TS: packages/google-vertex/src/anthropic/google-vertex-anthropic-labels.test.ts :: %s Vertex Anthropic labels > %s > preserves an explicit provider labels header
 			t.Run("explicit provider header wins", func(t *testing.T) {
 				m, cap := newLabelsModel(t, map[string]string{"X-Vertex-AI-Labels": "provider-labels"})
 				if err := callLabels(t, m, stream, provider.GenerateOptions{
@@ -154,6 +173,7 @@ func TestVertexAnthropicLabelsHeader(t *testing.T) {
 					t.Fatalf("got %q", got)
 				}
 			})
+			// TS: packages/google-vertex/src/anthropic/google-vertex-anthropic-labels.test.ts :: %s Vertex Anthropic labels > %s > rejects invalid labels ($labels) before sending a request
 			t.Run("invalid labels rejected before sending", func(t *testing.T) {
 				for _, bad := range []interface{}{nil, "invalid", map[string]interface{}{"team": 123}, []interface{}{"team"}} {
 					m, cap := newLabelsModel(t, nil)
@@ -165,6 +185,40 @@ func TestVertexAnthropicLabelsHeader(t *testing.T) {
 					if len(cap.headers) != 0 {
 						t.Fatalf("request was sent for invalid labels %v", bad)
 					}
+				}
+			})
+			// TS: packages/google-vertex/src/anthropic/google-vertex-anthropic-labels.test.ts :: %s Vertex Anthropic labels > %s > keeps labels isolated across concurrent and subsequent calls
+			// The TS expected headers are the base64 of {"team":"data-platform",
+			// "feature":"my-app"} (insertion order); Go marshals sorted keys, so the
+			// sorted encoding is asserted for the first call.
+			t.Run("labels isolated across concurrent and subsequent calls", func(t *testing.T) {
+				m, cap := newLabelsModel(t, nil)
+				po := func(l map[string]string) provider.GenerateOptions {
+					return provider.GenerateOptions{ProviderOptions: map[string]interface{}{"vertex": map[string]interface{}{"labels": l}}}
+				}
+				var wg sync.WaitGroup
+				errs := make([]error, 2)
+				for i, l := range []map[string]string{{"team": "data-platform", "feature": "my-app"}, {"team": "other"}} {
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						errs[i] = callLabels(t, m, stream, po(l))
+					}()
+				}
+				wg.Wait()
+				if errs[0] != nil || errs[1] != nil {
+					t.Fatalf("errors: %v %v", errs[0], errs[1])
+				}
+				got := []string{cap.headers[0].Get("x-vertex-ai-labels"), cap.headers[1].Get("x-vertex-ai-labels")}
+				want := []string{b64(`{"feature":"my-app","team":"data-platform"}`), "eyJ0ZWFtIjoib3RoZXIifQ=="}
+				if !(got[0] == want[0] && got[1] == want[1]) && !(got[0] == want[1] && got[1] == want[0]) {
+					t.Fatalf("labels headers = %v, want %v in either order", got, want)
+				}
+				if err := callLabels(t, m, stream, provider.GenerateOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := cap.headers[2]["X-Vertex-Ai-Labels"]; ok {
+					t.Fatalf("third call carries labels: %v", cap.headers[2])
 				}
 			})
 		})

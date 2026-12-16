@@ -67,8 +67,10 @@ func TestR90integSigV4NotResignedAfterForeignHop(t *testing.T) {
 		if v := got.Get("Authorization"); v != "" {
 			t.Errorf("%s: hop back to the API origin was re-signed: Authorization %q", mode, v)
 		}
-		if mode == "apikey" && got.Get("X-Api-Key") != "tok" {
-			t.Errorf("apikey: hop back to the API origin lost x-api-key (fetch keeps it): %v", got)
+		// Stricter than fetch, which keeps a vendor key header: the SDK drops every
+		// credential header for the rest of a chain that left the first origin.
+		if got.Get("X-Api-Key") != "" {
+			t.Errorf("%s: hop back to the API origin carries x-api-key: %v", mode, got)
 		}
 	}
 }

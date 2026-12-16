@@ -104,15 +104,15 @@ func computerLegacyProviderArgs(a Computer20241022Args) map[string]interface{} {
 
 // computer20251124ProviderArgs is the computer_20251124 args
 // ({displayWidthPx, displayHeightPx, displayNumber?, enableZoom?}). Go's
-// EnableZoom is a plain bool, so only true is sent (false is the default).
+// EnableZoom is a *bool: nil sends no key, an explicit false is sent as false.
 func computer20251124ProviderArgs(a Computer20251124Args) map[string]interface{} {
 	m := computerLegacyProviderArgs(Computer20241022Args{
 		DisplayWidthPx:  a.DisplayWidthPx,
 		DisplayHeightPx: a.DisplayHeightPx,
 		DisplayNumber:   a.DisplayNumber,
 	})
-	if a.EnableZoom {
-		m["enableZoom"] = true
+	if a.EnableZoom != nil {
+		m["enableZoom"] = *a.EnableZoom
 	}
 	return m
 }

@@ -211,6 +211,9 @@ func deepgramQueryStringValue(value interface{}) string {
 
 // DoTranscribe performs speech-to-text transcription
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	if opts == nil {
+		opts = &provider.TranscriptionOptions{}
+	}
 	// TS 743e15b5f5: Flux models are streaming-only (/v2/listen); the check
 	// comes before anything else, so no request is made.
 	if isFluxTranscriptionModelID(m.modelID) {

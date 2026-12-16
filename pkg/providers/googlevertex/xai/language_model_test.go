@@ -52,7 +52,9 @@ func TestLanguageModel_Metadata(t *testing.T) {
 	assert.True(t, model.SupportsImageInput())
 }
 
-// TestLanguageModel_SupportedURLs mirrors TS "should support HTTP image URLs".
+// TS: packages/google-vertex/src/xai/google-vertex-xai-provider.test.ts :: google-vertex-xai-provider > should support HTTP image URLs
+//
+// Cited: TS asserts supportedUrls() equals {"image/*": [/^https?:\/\/.*$/]}; this asserts the one image/* key with the one pattern ^https?://.*$.
 func TestLanguageModel_SupportedURLs(t *testing.T) {
 	prov, err := New(Config{Project: "test-project", AccessToken: "test-token"})
 	require.NoError(t, err)
@@ -62,13 +64,15 @@ func TestLanguageModel_SupportedURLs(t *testing.T) {
 	supported, ok := model.(*LanguageModel)
 	require.True(t, ok)
 	patterns := supported.SupportedURLs()
+	require.Len(t, patterns, 1)
 	require.Contains(t, patterns, "image/*")
 	require.Len(t, patterns["image/*"], 1)
 	assert.Equal(t, `^https?://.*$`, patterns["image/*"][0])
 }
 
-// TestLanguageModel_StripsReasoningEffort mirrors TS "should strip
-// reasoning_effort from request bodies".
+// TS: packages/google-vertex/src/xai/google-vertex-xai-provider.test.ts :: google-vertex-xai-provider > should strip reasoning_effort from request bodies
+//
+// Cited: the TS body {model, reasoning_effort: high, messages: []} comes back without reasoning_effort; here the request built from a high reasoning level and from the reasoningEffort provider option is sent without it.
 func TestLanguageModel_StripsReasoningEffort(t *testing.T) {
 	var capturedBody map[string]interface{}
 
@@ -150,9 +154,9 @@ func TestLanguageModel_RequestShape(t *testing.T) {
 	assert.Equal(t, ModelGrok41FastReasoning, capturedBody["model"])
 }
 
-// TestLanguageModel_Usage mirrors TS "should count Grok reasoning tokens
-// separately from completion tokens" exactly (same fixture and expected
-// output as the TS inline snapshot).
+// TS: packages/google-vertex/src/xai/google-vertex-xai-provider.test.ts :: google-vertex-xai-provider > should count Grok reasoning tokens separately from completion tokens
+//
+// Cited: same fixture and expected values as the TS snapshot (input total 663, cacheRead 654, noCache 9; output total 174, text 50, reasoning 124, raw usage).
 func TestLanguageModel_Usage(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -191,6 +195,11 @@ func TestLanguageModel_Usage(t *testing.T) {
 	assert.Equal(t, int64(50), *result.Usage.OutputDetails.TextTokens)
 	require.NotNil(t, result.Usage.OutputDetails.ReasoningTokens)
 	assert.Equal(t, int64(124), *result.Usage.OutputDetails.ReasoningTokens)
+	assert.Equal(t, map[string]interface{}{
+		"prompt_tokens": float64(663), "completion_tokens": float64(50),
+		"prompt_tokens_details":     map[string]interface{}{"cached_tokens": float64(654)},
+		"completion_tokens_details": map[string]interface{}{"reasoning_tokens": float64(124)},
+	}, result.Usage.Raw)
 }
 
 func TestLanguageModel_HeadersForwarded_ViaProviderConfig(t *testing.T) {

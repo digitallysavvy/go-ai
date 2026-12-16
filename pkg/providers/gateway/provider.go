@@ -645,6 +645,20 @@ func (p *Provider) TranscriptionModel(modelID string) (provider.TranscriptionMod
 	return NewTranscriptionModel(p, modelID), nil
 }
 
+// Speech returns a speech synthesis model by ID.
+//
+// It mirrors the TypeScript SDK speech alias for speechModel.
+func (p *Provider) Speech(modelID string) (provider.SpeechModel, error) {
+	return p.SpeechModel(modelID)
+}
+
+// Transcription returns a speech-to-text model by ID.
+//
+// It mirrors the TypeScript SDK transcription alias for transcriptionModel.
+func (p *Provider) Transcription(modelID string) (provider.TranscriptionModel, error) {
+	return p.TranscriptionModel(modelID)
+}
+
 // RerankingModel returns a reranking model by ID
 func (p *Provider) RerankingModel(modelID string) (provider.RerankingModel, error) {
 	if modelID == "" {
@@ -851,11 +865,8 @@ func (p *Provider) handleErrorWithContext(ctx context.Context, err error) error 
 	if ge, ok := gatewayErrorIn(err); ok {
 		return ge
 	}
-	if converted, ok := p.gatewayInvalidJSONError(ctx, err); ok {
+	if converted, ok := p.gatewayAPICallError(ctx, err); ok {
 		return converted
-	}
-	if providererrors.IsProviderError(err) {
-		return err
 	}
 	var httpStatusErr *internalhttp.HTTPStatusError
 	if errors.As(err, &httpStatusErr) {
@@ -996,19 +1007,41 @@ func (p *Provider) gatewayAPIErrorWithContext(ctx context.Context, resp *interna
 	return gatewayerrors.CreateGatewayErrorFromResponse(resp.Body, resp.StatusCode, "Gateway request failed", cause, authMethod)
 }
 
-// gatewayInvalidJSONError converts a successful body that failed its response
-// schema (TS createJsonResponseHandler APICallError "Invalid JSON response")
-// the way TS asGatewayError does for any APICallError: the body is parsed as
-// a gateway error response (which fails for a normal body, giving a
-// GatewayResponseError "Invalid error response format: Gateway request
-// failed" with the original status), with the APICallError as the cause.
-func (p *Provider) gatewayInvalidJSONError(ctx context.Context, err error) (error, bool) {
+// gatewayAPICallError mirrors the APICallError branch of TS asGatewayError:
+// createGatewayErrorFromResponse with the response extracted from the error
+// (extractApiCallResponse: parsed data, else the body, else {}), status
+// `statusCode ?? 500`, the APICallError as cause, and isRetryable true only
+// when the call error is retryable and its status is absent or below 400
+// (otherwise the gateway error's status default applies). In Go the
+// APICallError is a providererrors.ProviderError; an empty body with no
+// Data stands for TS `responseBody == null`.
+func (p *Provider) gatewayAPICallError(ctx context.Context, err error) (error, bool) {
 	var pe *providererrors.ProviderError
-	if !errors.As(err, &pe) || pe.Message != providererrors.InvalidJSONResponseMessage {
+	if !errors.As(err, &pe) {
 		return nil, false
 	}
-	authMethod := p.requestAuthMethod(ctx)
-	return gatewayerrors.CreateGatewayErrorFromResponse([]byte(pe.ResponseBody), pe.StatusCode, "Gateway request failed", pe, authMethod), true
+	status := pe.StatusCode
+	if status == 0 {
+		status = http.StatusInternalServerError
+	}
+	var body []byte
+	switch {
+	case pe.Data != nil:
+		if encoded, mErr := json.Marshal(pe.Data); mErr == nil {
+			body = encoded
+		}
+	case pe.ResponseBody != "":
+		body = []byte(pe.ResponseBody)
+	}
+	if body == nil {
+		body = []byte("{}")
+	}
+	out := gatewayerrors.CreateGatewayErrorFromResponse(body, status, "Gateway request failed", pe, p.requestAuthMethod(ctx))
+	if re, ok := out.(*gatewayerrors.GatewayResponseError); ok && pe.IsRetryable() && pe.StatusCode < 400 {
+		retryable := true
+		re.Retryable = &retryable
+	}
+	return out, true
 }
 
 // isGatewayCallerCancellation mirrors TS asGatewayError's first check (TS
@@ -1286,6 +1319,18 @@ func withoutGatewayAuthMethod(ctx context.Context) context.Context {
 func (p *Provider) requestAuthMethod(ctx context.Context) string {
 	if ctx != nil {
 		if _, ok := ctx.Value(gatewayNoAuthMethodKey{}).(struct{}); ok {
+			return ""
+		}
+	}
+	// A caller-set ai-gateway-auth-method header is spread after the resolved
+	// one (see roundTrip) and TS parseAuthMethod reads it from those headers:
+	// "api-key" and "oidc" are taken as they are, any other value (case and
+	// whitespace matter) is no method. An empty value counts as unset.
+	for k, v := range p.headers {
+		if strings.EqualFold(k, "ai-gateway-auth-method") && v != "" {
+			if v == "api-key" || v == "oidc" {
+				return v
+			}
 			return ""
 		}
 	}

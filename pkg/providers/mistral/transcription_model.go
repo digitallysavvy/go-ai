@@ -47,6 +47,9 @@ func (m *TranscriptionModel) ModelID() string { return m.modelID }
 
 // DoTranscribe performs batch speech-to-text transcription.
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	if opts == nil {
+		opts = &provider.TranscriptionOptions{}
+	}
 	currentDate := time.Now()
 
 	body, contentType, err := m.buildMultipartBody(opts)

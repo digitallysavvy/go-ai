@@ -3,6 +3,7 @@ package openai
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -185,15 +186,23 @@ func TestResponsesReasoningEffortUpdate_DedupesRequestAndFirstPositionedUpdate(t
 }
 
 // TS: 'rejects historical none updates for Astra before sending'.
+// TS: packages/openai/src/responses/openai-responses-reasoning-effort-update.test.ts :: positioned reasoning effort updates (%s) > rejects historical none updates for Astra before sending
 func TestResponsesReasoningEffortUpdate_RejectsHistoricalUnsupportedEffort(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	m := NewResponsesLanguageModel(p, ModelGPT6Astra)
+	prompt := []types.Message{
+		userMsg("Question"),
+		updateMsg("openai", "none", ""),
+		userMsg("Question"),
+	}
+	original := []types.Message{userMsg("Question"), updateMsg("openai", "none", ""), userMsg("Question")}
+	defer func() {
+		if !reflect.DeepEqual(prompt, original) {
+			t.Errorf("caller prompt changed: %#v", prompt)
+		}
+	}()
 	_, _, _, err := m.buildRequest(&provider.GenerateOptions{
-		Prompt: types.Prompt{Messages: []types.Message{
-			userMsg("Question"),
-			updateMsg("openai", "none", ""),
-			userMsg("Question"),
-		}},
+		Prompt: types.Prompt{Messages: prompt},
 	}, false)
 	ufe := asUnsupportedFunctionalityError(t, err)
 	if ufe.Functionality != "Message-level reasoningEffortUpdate" {
@@ -334,6 +343,7 @@ func TestResponsesReasoningEffortUpdate_AzureFallback(t *testing.T) {
 }
 
 // TS: 'rejects unsupported Azure configurations when using OpenAI message options'.
+// TS: packages/openai/src/responses/openai-responses-reasoning-effort-update.test.ts :: positioned reasoning effort updates (%s) > rejects unsupported Azure configurations when using OpenAI message options
 func TestResponsesReasoningEffortUpdate_RejectsUnsupportedAzureConfiguration(t *testing.T) {
 	p := New(Config{APIKey: "test-key", ResponsesProviderName: "azure.responses"})
 	m := NewResponsesLanguageModel(p, ModelGPT6Astra)
@@ -488,6 +498,7 @@ func TestResponsesReasoningEffortUpdate_AllowsExplicitCompactionWithStandardMode
 }
 
 // TS: 'rejects mixed text %j before sending'.
+// TS: packages/openai/src/responses/openai-responses-reasoning-effort-update.test.ts :: positioned reasoning effort updates (%s) > rejects mixed text %j before sending
 func TestResponsesReasoningEffortUpdate_RejectsNonEmptyContent(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	for _, content := range []string{"Instructions", " "} {
@@ -659,6 +670,7 @@ func TestResponsesReasoningEffortUpdate_ContinuationFiltersStoredReasoning(t *te
 			}
 		})
 
+		// TS: packages/openai/src/responses/openai-responses-reasoning-effort-update.test.ts :: positioned reasoning effort updates (%s) > message-level continuation with $field > rejects updates made adjacent by filtering stored reasoning
 		t.Run(tc.name+"/rejects updates made adjacent by filtering stored reasoning", func(t *testing.T) {
 			p := New(Config{APIKey: "test-key"})
 			m := NewResponsesLanguageModel(p, ModelGPT6Astra)
@@ -683,6 +695,7 @@ func TestResponsesReasoningEffortUpdate_ContinuationFiltersStoredReasoning(t *te
 // is validated against a fixed schema enum independently of, and before, any
 // per-model SupportedReasoningEfforts check, so an out-of-enum value like
 // "minimal" is rejected the same way even on a model (Luna) that supports "none".
+// TS: packages/openai/src/responses/openai-responses-reasoning-effort-update.test.ts :: positioned reasoning effort updates (%s) > rejects minimal message-level updates even on Luna
 func TestResponsesReasoningEffortUpdate_RejectsInvalidMessageLevelValue(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	m := NewResponsesLanguageModel(p, ModelGPT6Luna)
@@ -698,6 +711,7 @@ func TestResponsesReasoningEffortUpdate_RejectsInvalidMessageLevelValue(t *testi
 }
 
 // TS: 'rejects minimal request-level updates even on Luna'.
+// TS: packages/openai/src/responses/openai-responses-reasoning-effort-update.test.ts :: positioned reasoning effort updates (%s) > rejects minimal request-level updates even on Luna
 func TestResponsesReasoningEffortUpdate_RejectsInvalidRequestLevelValue(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
 	m := NewResponsesLanguageModel(p, ModelGPT6Luna)

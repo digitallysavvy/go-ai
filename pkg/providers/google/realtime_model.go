@@ -205,7 +205,7 @@ func (m *GoogleRealtimeModel) DoCreateClientSecret(ctx context.Context, opts pro
 		return provider.ClientSecretResult{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := m.provider.client.HTTPClient().Do(req)
+	resp, err := internalhttp.WithFetchRedirects(m.provider.client.HTTPClient()).Do(req)
 	if err != nil {
 		// TS calls fetchFn directly (no handleFetchError), so the rejection
 		// is returned as is. The URL carries ?key=<API key>; a TS fetch

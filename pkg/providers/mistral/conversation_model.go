@@ -316,6 +316,9 @@ type conversationResponse struct {
 }
 
 func (m *ConversationLanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
@@ -414,6 +417,9 @@ func (m *ConversationLanguageModel) DoGenerate(ctx context.Context, opts *provid
 }
 
 func (m *ConversationLanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
@@ -482,6 +488,12 @@ type conversationActive struct {
 
 // RequestBody implements provider.StreamRequestBody.
 func (s *conversationStream) RequestBody() interface{} { return s.requestBody }
+
+// ResponseHeaders implements provider.StreamResponseHeaders: TS doStream
+// returns response.headers beside the stream, whatever events follow (the
+// response-metadata chunk carries them only once conversation.response.started
+// arrives).
+func (s *conversationStream) ResponseHeaders() map[string]string { return s.headers }
 
 func (s *conversationStream) Close() error { return s.reader.Close() }
 

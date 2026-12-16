@@ -68,11 +68,21 @@ type realtimeTranscriptionTestServer struct {
 
 	toSend    chan interface{}
 	closeConn chan struct{}
+
+	// The handshake as the server saw it: request URI, the offered
+	// subprotocols (before the server keeps one) and the request headers.
+	handshakeURI       string
+	handshakeProtocols []string
+	handshakeHeader    stdhttp.Header
+	// done is closed when the connection's read loop ended (client closed
+	// the socket or the connection dropped).
+	done     chan struct{}
+	doneOnce sync.Once
 }
 
 func newRealtimeTranscriptionTestServer(t *testing.T) *realtimeTranscriptionTestServer {
 	t.Helper()
-	s := &realtimeTranscriptionTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{})}
+	s := &realtimeTranscriptionTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{}), done: make(chan struct{})}
 	wsHandlerFn := func(conn *websocket.Conn) {
 		go func() {
 			for msg := range s.toSend {
@@ -95,6 +105,7 @@ func newRealtimeTranscriptionTestServer(t *testing.T) *realtimeTranscriptionTest
 		for {
 			var raw string
 			if err := websocket.Message.Receive(conn, &raw); err != nil {
+				s.doneOnce.Do(func() { close(s.done) })
 				return
 			}
 			var decoded map[string]interface{}
@@ -108,7 +119,12 @@ func newRealtimeTranscriptionTestServer(t *testing.T) *realtimeTranscriptionTest
 		}
 	}
 	handler := websocket.Server{
-		Handshake: func(cfg *websocket.Config, _ *stdhttp.Request) error {
+		Handshake: func(cfg *websocket.Config, req *stdhttp.Request) error {
+			s.mu.Lock()
+			s.handshakeURI = req.URL.RequestURI()
+			s.handshakeProtocols = append([]string(nil), cfg.Protocol...)
+			s.handshakeHeader = req.Header.Clone()
+			s.mu.Unlock()
 			// The real-time subprotocol negotiation offers 1-2 protocols
 			// (["realtime"] or ["realtime", "openai-insecure-api-key.<token>"]);
 			// AcceptHandshake requires exactly one to be echoed back.

@@ -255,8 +255,9 @@ func TestGatewayImageModelHandleError(t *testing.T) {
 	}
 
 	providerErr := providererrors.NewProviderError("gateway", 0, "", "x", nil)
-	if got := m.handleError(providerErr); got != providerErr {
-		t.Fatalf("existing provider error should pass through, got %v", got)
+	// TS asGatewayError wraps an APICallError in a gateway error that keeps it as the cause.
+	if got := m.handleError(providerErr); !gatewayerrors.IsGatewayError(got) || errors.Unwrap(got) != error(providerErr) {
+		t.Fatalf("provider error should become a gateway error with the original as cause, got %T %v", got, got)
 	}
 
 	wrapped := m.handleError(errors.New("boom"))

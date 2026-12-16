@@ -9,6 +9,7 @@ import (
 // chunk schema does not model parses as unknown_chunk, which does not end the
 // early-error peek, so an error frame after it still fails the call with
 // nothing delivered.
+// TS: packages/openai/src/responses/openai-responses-api.test.ts :: openaiResponsesChunkSchema > keeps future item types forward compatible for %s
 func TestResponsesStreamUnmodeledItemDoesNotEndErrorPeek(t *testing.T) {
 	for _, event := range []string{"response.output_item.added", "response.output_item.done"} {
 		t.Run(event, func(t *testing.T) {

@@ -63,6 +63,9 @@ func (m *RerankingModel) Provider() string { return "amazon-bedrock" }
 func (m *RerankingModel) ModelID() string { return m.modelID }
 
 func (m *RerankingModel) DoRerank(ctx context.Context, opts *provider.RerankOptions) (*types.RerankResult, error) {
+	if opts == nil {
+		opts = &provider.RerankOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("amazonBedrock", opts.ProviderOptions["amazonBedrock"]); err != nil {
 			return nil, err
@@ -72,7 +75,7 @@ func (m *RerankingModel) DoRerank(ctx context.Context, opts *provider.RerankOpti
 		}
 	}
 	if opts == nil {
-		return nil, fmt.Errorf("rerank options cannot be nil")
+		opts = &provider.RerankOptions{}
 	}
 	body, err := m.buildRequestBody(opts)
 	if err != nil {

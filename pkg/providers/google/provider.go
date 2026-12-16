@@ -46,6 +46,16 @@ type Config struct {
 	// Headers are custom HTTP headers to include in requests.
 	Headers map[string]string `json:"headers,omitempty"`
 
+	// HeadersFunc resolves extra request headers for every request (TS
+	// `headers` given as a function). Same shape as openai.Config.HeadersFunc.
+	// Its result is layered over Headers and the API key; an error fails the
+	// request before anything is sent.
+	HeadersFunc func() (map[string]string, error) `json:"-"`
+
+	// HeadersFuncCtx is HeadersFunc with the request's context (TS async
+	// headers). It is called after HeadersFunc and layered over its result.
+	HeadersFuncCtx func(ctx context.Context) (map[string]string, error) `json:"-"`
+
 	// Name overrides the provider name returned by Provider.Name().
 	// Defaults to "google.generative-ai".
 	Name string
@@ -97,6 +107,31 @@ func New(cfg Config) *Provider {
 // LoadAPIKeyError when neither is set. A non-empty x-goog-api-key in
 // Config.Headers already authenticates the request and is kept.
 func (p *Provider) apiKeyHeaders(ctx context.Context) (map[string]string, error) {
+	key, err := p.apiKeyOnly(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// TS combineHeaders({x-goog-api-key}, config headers): a headers function
+	// is resolved per request and wins over the key header.
+	if f := p.config.HeadersFunc; f != nil {
+		h, err := f()
+		if err != nil {
+			return nil, err
+		}
+		key = internalhttp.MergeHeaders(key, h)
+	}
+	if f := p.config.HeadersFuncCtx; f != nil {
+		h, err := f(ctx)
+		if err != nil {
+			return nil, err
+		}
+		key = internalhttp.MergeHeaders(key, h)
+	}
+	return key, nil
+}
+
+// apiKeyOnly is the x-goog-api-key part of apiKeyHeaders.
+func (p *Provider) apiKeyOnly(ctx context.Context) (map[string]string, error) {
 	for k, v := range p.config.Headers {
 		if strings.EqualFold(k, "x-goog-api-key") && v != "" {
 			return nil, nil
@@ -236,6 +271,15 @@ func (p *Provider) ImageModel(modelID string) (provider.ImageModel, error) {
 	}
 
 	return NewImageModel(p, modelID), nil
+}
+
+// ImageModelWithSettings returns an image generation model with settings
+// (TS `provider.image(id, { maxImagesPerCall })`).
+func (p *Provider) ImageModelWithSettings(modelID string, settings *ImageModelSettings) (provider.ImageModel, error) {
+	if modelID == "" {
+		return nil, fmt.Errorf("model ID cannot be empty")
+	}
+	return NewImageModelWithSettings(p, modelID, settings), nil
 }
 
 // SpeechModel returns a speech synthesis model by ID

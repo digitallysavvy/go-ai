@@ -49,6 +49,9 @@ func (m *ImageModel) ModelID() string {
 
 // DoGenerate performs image generation
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts == nil {
+		opts = &provider.ImageGenerateOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("togetherai", opts.ProviderOptions["togetherai"]); err != nil {
 			return nil, err

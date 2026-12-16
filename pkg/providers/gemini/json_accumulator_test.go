@@ -16,6 +16,7 @@ func numPtr(f float64) *float64 { return &f }
 func boolPtr(b bool) *bool      { return &b }
 
 func TestGoogleJSONAccumulator_FlatPaths(t *testing.T) {
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > flat paths > should accumulate a simple string arg with willContinue
 	t.Run("simple string arg with willContinue", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		result := acc.ProcessPartialArgs([]PartialArg{
@@ -39,6 +40,7 @@ func TestGoogleJSONAccumulator_FlatPaths(t *testing.T) {
 		assert.Equal(t, `, MA"`, result.TextDelta) // TS 9f108f8a57: the final chunk closes the string
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > flat paths > should accumulate a complete string arg (no willContinue)
 	t.Run("complete string arg (no willContinue)", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		result := acc.ProcessPartialArgs([]PartialArg{
@@ -48,6 +50,7 @@ func TestGoogleJSONAccumulator_FlatPaths(t *testing.T) {
 		assert.Equal(t, `{"location":"Boston"`, result.TextDelta)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > flat paths > should accumulate a number arg
 	t.Run("number arg", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		result := acc.ProcessPartialArgs([]PartialArg{
@@ -57,6 +60,7 @@ func TestGoogleJSONAccumulator_FlatPaths(t *testing.T) {
 		assert.Equal(t, `{"brightness":50`, result.TextDelta)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > flat paths > should accumulate a boolean arg
 	t.Run("boolean arg", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		result := acc.ProcessPartialArgs([]PartialArg{
@@ -66,6 +70,7 @@ func TestGoogleJSONAccumulator_FlatPaths(t *testing.T) {
 		assert.Equal(t, `{"enabled":true`, result.TextDelta)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > flat paths > should accumulate a null arg
 	t.Run("null arg", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		result := acc.ProcessPartialArgs([]PartialArg{
@@ -75,11 +80,13 @@ func TestGoogleJSONAccumulator_FlatPaths(t *testing.T) {
 		assert.Equal(t, `{"nickname":null`, result.TextDelta)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > flat paths > should accumulate multiple args with commas between them
 	t.Run("multiple args with commas between them", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		first := acc.ProcessPartialArgs([]PartialArg{
 			{JSONPath: "$.brightness", NumberValue: numPtr(50)},
 		})
+		assert.Equal(t, map[string]interface{}{"brightness": float64(50)}, first.CurrentJSON)
 		assert.Equal(t, `{"brightness":50`, first.TextDelta)
 
 		second := acc.ProcessPartialArgs([]PartialArg{
@@ -89,6 +96,7 @@ func TestGoogleJSONAccumulator_FlatPaths(t *testing.T) {
 		assert.Equal(t, `,"enabled":true`, second.TextDelta)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > flat paths > should accumulate multiple args in a single call
 	t.Run("multiple args in a single call", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		result := acc.ProcessPartialArgs([]PartialArg{
@@ -134,6 +142,7 @@ func TestGoogleJSONAccumulator_FlatPaths(t *testing.T) {
 		assert.Equal(t, `{"something":{`, result.TextDelta)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > flat paths > should return empty textDelta for empty partialArgs array
 	t.Run("empty textDelta for empty partialArgs slice", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		result := acc.ProcessPartialArgs([]PartialArg{})
@@ -228,6 +237,7 @@ func TestGoogleJSONAccumulator_NestedPaths(t *testing.T) {
 		}, cont.CurrentJSON)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > nested paths > should handle mixed nested and flat paths
 	t.Run("mixed nested and flat paths", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		loc := acc.ProcessPartialArgs([]PartialArg{
@@ -249,6 +259,7 @@ func TestGoogleJSONAccumulator_NestedPaths(t *testing.T) {
 		assert.Equal(t, `{"location":"Boston","details":{"zip":"02101"}}`, finalJSON)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > nested paths > should handle array elements that are direct string values
 	t.Run("array elements that are direct string values", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		first := acc.ProcessPartialArgs([]PartialArg{
@@ -265,11 +276,13 @@ func TestGoogleJSONAccumulator_NestedPaths(t *testing.T) {
 		}, second.CurrentJSON)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > nested paths > should handle deeply nested paths
 	t.Run("deeply nested paths", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		result := acc.ProcessPartialArgs([]PartialArg{
 			{JSONPath: "$.a.b.c.d", StringValue: strPtr("deep")},
 		})
+		assert.Equal(t, map[string]interface{}{"a": map[string]interface{}{"b": map[string]interface{}{"c": map[string]interface{}{"d": "deep"}}}}, result.CurrentJSON)
 		assert.Equal(t, `{"a":{"b":{"c":{"d":"deep"`, result.TextDelta)
 
 		finalJSON, closingDelta := acc.Finalize()
@@ -279,6 +292,7 @@ func TestGoogleJSONAccumulator_NestedPaths(t *testing.T) {
 }
 
 func TestGoogleJSONAccumulator_Finalize(t *testing.T) {
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > finalize > should produce closing delta for a continued string
 	t.Run("closing delta for a continued string", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		acc.ProcessPartialArgs([]PartialArg{
@@ -289,6 +303,7 @@ func TestGoogleJSONAccumulator_Finalize(t *testing.T) {
 		assert.Equal(t, `{"location":"Boston"}`, finalJSON)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > finalize > should produce closing delta for a complete string
 	t.Run("closing delta for a complete string", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		acc.ProcessPartialArgs([]PartialArg{
@@ -299,6 +314,7 @@ func TestGoogleJSONAccumulator_Finalize(t *testing.T) {
 		assert.Equal(t, `{"location":"Boston"}`, finalJSON)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > finalize > should produce closing delta for multiple args
 	t.Run("closing delta for multiple args", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		acc.ProcessPartialArgs([]PartialArg{
@@ -310,6 +326,7 @@ func TestGoogleJSONAccumulator_Finalize(t *testing.T) {
 		assert.Equal(t, `{"brightness":50,"enabled":true}`, finalJSON)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > finalize > should produce closing delta for continued string with continuation
 	t.Run("closing delta for continued string with continuation", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		acc.ProcessPartialArgs([]PartialArg{
@@ -324,6 +341,7 @@ func TestGoogleJSONAccumulator_Finalize(t *testing.T) {
 		assert.Equal(t, `{"location":"Boston, MA"}`, finalJSON)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > finalize > should handle empty accumulator
 	t.Run("empty accumulator", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		finalJSON, closingDelta := acc.Finalize()
@@ -355,6 +373,7 @@ func TestGoogleJSONAccumulator_Finalize(t *testing.T) {
 }
 
 func TestGoogleJSONAccumulator_ConcatenationInvariant(t *testing.T) {
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > concatenation invariant > flat args: concatenated deltas + closingDelta === JSON.stringify
 	t.Run("flat args", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		var deltas []string
@@ -384,6 +403,7 @@ func TestGoogleJSONAccumulator_ConcatenationInvariant(t *testing.T) {
 		}, toPlainJSON(tree))
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > concatenation invariant > nested args: concatenated deltas + closingDelta === JSON.stringify
 	t.Run("nested args", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		var deltas []string
@@ -421,8 +441,21 @@ func TestGoogleJSONAccumulator_ConcatenationInvariant(t *testing.T) {
 			joined += d
 		}
 		assert.Equal(t, finalJSON, joined)
+		tree, err := decodeOrderedJSON([]byte(finalJSON))
+		require.NoError(t, err)
+		assert.Equal(t, map[string]interface{}{
+			"recipe": map[string]interface{}{
+				"ingredients": []interface{}{
+					map[string]interface{}{"amount": "16 oz", "name": "Noodles"},
+					map[string]interface{}{"amount": "1 lb", "name": "Beef"},
+				},
+				"name":  "Lasagna",
+				"steps": []interface{}{"Preheat oven.", "Cook."},
+			},
+		}, toPlainJSON(tree))
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > concatenation invariant > willContinue strings: concatenated deltas + closingDelta === JSON.stringify
 	t.Run("willContinue strings", func(t *testing.T) {
 		acc := NewGoogleJSONAccumulator()
 		var deltas []string
@@ -492,6 +525,7 @@ func TestGoogleJSONAccumulator_EmptyContainers(t *testing.T) {
 		assert.Equal(t, final, text)
 	})
 
+	// TS: packages/google/src/google-json-accumulator.test.ts :: GoogleJSONAccumulator > empty containers > should ignore a string terminator
 	t.Run("ignore a string terminator", func(t *testing.T) {
 		text, final := accumulateChunks([][]PartialArg{
 			{{JSONPath: "$.location", StringValue: strPtr("Boston"), WillContinue: boolPtr(true)}},

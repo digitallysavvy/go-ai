@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	stdhttp "net/http"
@@ -71,18 +72,27 @@ type gatewayTranscriptionTestServer struct {
 	receivedAudio  [][]byte
 	protocolHeader string
 	requestHeaders stdhttp.Header
+	requestURL     string
+	events         []string // client frames in arrival order: the JSON frame type, or "binary"
 
 	toSend    chan interface{}
 	closeConn chan struct{}
+
+	// handlerDone is closed when the server side of the (single) WebSocket
+	// connection ends, which happens once the client closed the socket.
+	handlerDone chan struct{}
+	doneOnce    sync.Once
 }
 
 func newGatewayTranscriptionTestServer(t *testing.T) *gatewayTranscriptionTestServer {
 	t.Helper()
-	s := &gatewayTranscriptionTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{})}
+	s := &gatewayTranscriptionTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{}), handlerDone: make(chan struct{})}
 	handlerFn := func(conn *websocket.Conn) {
+		defer s.doneOnce.Do(func() { close(s.handlerDone) })
 		s.mu.Lock()
 		s.protocolHeader = conn.Request().Header.Get("Sec-Websocket-Protocol")
 		s.requestHeaders = conn.Request().Header.Clone()
+		s.requestURL = conn.Request().URL.String()
 		s.mu.Unlock()
 
 		// Closes the underlying connection on demand (simulating the server
@@ -116,11 +126,13 @@ func newGatewayTranscriptionTestServer(t *testing.T) *gatewayTranscriptionTestSe
 				s.mu.Lock()
 				s.receivedFrames = append(s.receivedFrames, decoded)
 				s.receivedText = append(s.receivedText, string(raw))
+				s.events = append(s.events, fmt.Sprint(decoded["type"]))
 				s.mu.Unlock()
 				continue
 			}
 			s.mu.Lock()
 			s.receivedAudio = append(s.receivedAudio, append([]byte(nil), raw...))
+			s.events = append(s.events, "binary")
 			s.mu.Unlock()
 		}
 	}

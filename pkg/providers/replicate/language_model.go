@@ -63,6 +63,9 @@ func (m *LanguageModel) SupportsImageInput() bool {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("replicate", opts.ProviderOptions["replicate"]); err != nil {
 			return nil, err
@@ -120,6 +123,9 @@ func unsupportedToolWarnings(opts *provider.GenerateOptions) []types.Warning {
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if opts == nil {
+		opts = &provider.GenerateOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("replicate", opts.ProviderOptions["replicate"]); err != nil {
 			return nil, err

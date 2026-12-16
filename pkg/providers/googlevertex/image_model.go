@@ -91,6 +91,9 @@ func boolPtr(b bool) *bool {
 // DoGenerate performs image generation using Gemini models via the
 // generateContent API. Non-Gemini model IDs are rejected, matching TS.
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts == nil {
+		opts = &provider.ImageGenerateOptions{}
+	}
 	if !isGeminiModel(m.modelID) {
 		return nil, providererrors.NewProviderError("google-vertex", 0, "", imagenRemovedError, nil)
 	}

@@ -301,16 +301,20 @@ func (t *bedrockAnthropicTransport) roundTrip(req *http.Request) (*http.Response
 		return t.base.RoundTrip(req)
 	}
 
-	if req.Body == nil {
-		return t.base.RoundTrip(req)
+	// A same-origin redirect hop without a body (the GET a 302 turns a POST
+	// into) is signed too: the signature covers the URL.
+	hasBody := req.Body != nil
+	var body []byte
+	if hasBody {
+		var err error
+		body, err = io.ReadAll(req.Body)
+		if err != nil {
+			return nil, internalhttp.RejectFetch(err)
+		}
+		_ = req.Body.Close()
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		req.ContentLength = int64(len(body))
 	}
-	body, err := io.ReadAll(req.Body)
-	if err != nil {
-		return nil, internalhttp.RejectFetch(err)
-	}
-	_ = req.Body.Close()
-	req.Body = io.NopCloser(bytes.NewReader(body))
-	req.ContentLength = int64(len(body))
 
 	// TS loads the region first (createSigV4FetchFunction's credentials
 	// callback), so a missing region is reported before any credential
@@ -329,7 +333,9 @@ func (t *bedrockAnthropicTransport) roundTrip(req *http.Request) (*http.Response
 	if err := signer.SignRequest(req, body); err != nil {
 		return nil, internalhttp.RejectFetch(err)
 	}
-	req.Body = io.NopCloser(bytes.NewReader(body))
+	if hasBody {
+		req.Body = io.NopCloser(bytes.NewReader(body))
+	}
 	return t.base.RoundTrip(req)
 }
 

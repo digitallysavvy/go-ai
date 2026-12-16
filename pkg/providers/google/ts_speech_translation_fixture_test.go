@@ -15,6 +15,7 @@ import (
 
 // TS "google-live-speech-translation.chunks.txt": the recorded live
 // translation messages replayed over the WebSocket.
+// TS: packages/google/src/speech-translation/google-speech-translation-model.test.ts :: doStream > should parse a real Google Live translation response
 func TestSpeechTranslationModel_RecordedFixture(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "ts", "speech-translation", "google-live-speech-translation.chunks.txt"))
 	if err != nil {

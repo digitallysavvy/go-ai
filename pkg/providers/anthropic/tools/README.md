@@ -21,11 +21,12 @@ Control computers through mouse, keyboard, and screenshot capabilities.
 ```go
 import "github.com/digitallysavvy/go-ai/pkg/providers/anthropic/tools"
 
+enableZoom := true // *bool: nil sends no enable_zoom, a pointer to false sends false
 computerTool := tools.WithExecute(
     tools.Computer20251124(tools.Computer20251124Args{
         DisplayWidthPx:  1920,
         DisplayHeightPx: 1080,
-        EnableZoom:      true,
+        EnableZoom:      &enableZoom,
     }),
     runComputerAction, // your executor: the tool runs on your machine
 )

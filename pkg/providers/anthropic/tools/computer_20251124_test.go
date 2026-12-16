@@ -11,7 +11,7 @@ func TestComputer20251124_Basic(t *testing.T) {
 	tool := Computer20251124(Computer20251124Args{
 		DisplayWidthPx:  1920,
 		DisplayHeightPx: 1080,
-		EnableZoom:      false,
+		EnableZoom:      boolPtrZoom(false),
 	})
 
 	assert.Equal(t, "anthropic.computer_20251124", tool.Name)
@@ -25,7 +25,7 @@ func TestComputer20251124_WithZoom(t *testing.T) {
 	tool := Computer20251124(Computer20251124Args{
 		DisplayWidthPx:  1920,
 		DisplayHeightPx: 1080,
-		EnableZoom:      true,
+		EnableZoom:      boolPtrZoom(true),
 	})
 
 	assert.Contains(t, tool.Description, "zoom")
@@ -50,7 +50,7 @@ func TestComputer20251124_WithoutZoom(t *testing.T) {
 	tool := Computer20251124(Computer20251124Args{
 		DisplayWidthPx:  1920,
 		DisplayHeightPx: 1080,
-		EnableZoom:      false,
+		EnableZoom:      boolPtrZoom(false),
 	})
 
 	// TS's zod schema always lists zoom (and scroll_amount is a number).
@@ -77,7 +77,7 @@ func TestComputer20251124_WithDisplayNumber(t *testing.T) {
 		DisplayWidthPx:  1920,
 		DisplayHeightPx: 1080,
 		DisplayNumber:   &displayNum,
-		EnableZoom:      false,
+		EnableZoom:      boolPtrZoom(false),
 	})
 
 	assert.Contains(t, tool.Description, "display 1")
@@ -120,7 +120,7 @@ func TestComputer20251124_AllActions(t *testing.T) {
 	tool := Computer20251124(Computer20251124Args{
 		DisplayWidthPx:  1920,
 		DisplayHeightPx: 1080,
-		EnableZoom:      true,
+		EnableZoom:      boolPtrZoom(true),
 	})
 
 	params, ok := tool.Parameters.(map[string]interface{})

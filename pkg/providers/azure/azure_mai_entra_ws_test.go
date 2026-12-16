@@ -17,6 +17,7 @@ import (
 // api-key header. The sibling TS case "rejects Entra bearer auth without a
 // custom WebSocket" has no Go counterpart: Go always dials a WebSocket that
 // can send headers, so there is no native-WebSocket path to reject.
+// TS: packages/azure/src/azure-mai-transcription-model.test.ts :: MAI connection settings > sends an Entra bearer token
 func TestAzureMaiStreamingSendsEntraBearerToken(t *testing.T) {
 	headers := make(chan stdhttp.Header, 1)
 	server := httptest.NewServer(websocket.Server{

@@ -42,6 +42,9 @@ func (m *SpeechModel) ModelID() string { return m.modelID }
 
 // DoGenerate performs text-to-speech synthesis.
 func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGenerateOptions) (*types.SpeechResult, error) {
+	if opts == nil {
+		opts = &provider.SpeechGenerateOptions{}
+	}
 	if opts != nil {
 		if err := providerutils.CheckOptionCycle("fishAudio", opts.ProviderOptions["fishAudio"]); err != nil {
 			return nil, err

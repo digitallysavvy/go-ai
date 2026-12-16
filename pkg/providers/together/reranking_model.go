@@ -78,7 +78,7 @@ func extractTogetherRerankingOptions(providerOptions map[string]interface{}) tog
 // DoRerank reranks documents against a query, matching TS's doRerank.
 func (m *RerankingModel) DoRerank(ctx context.Context, opts *provider.RerankOptions) (*types.RerankResult, error) {
 	if opts == nil {
-		return nil, providererrors.NewProviderError("together", 0, "", "rerank options cannot be nil", nil)
+		opts = &provider.RerankOptions{}
 	}
 
 	if err := validateRerankingOptions(opts.ProviderOptions); err != nil {

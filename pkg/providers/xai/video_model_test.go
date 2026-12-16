@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TS: packages/xai/src/xai-video-model.test.ts :: XaiVideoModel > constructor > should expose correct provider and model information
 func TestVideoModel_Metadata(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	model := NewVideoModel(prov, "grok-imagine-video")
