@@ -2,7 +2,7 @@ package bridges
 
 import (
 	"context"
-	"github.com/digitallysavvy/go-ai/pkg/harness/bridges/internal/runbridgetest"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/runbridgetest"
 	"os/exec"
 	"path/filepath"
 	"strings"

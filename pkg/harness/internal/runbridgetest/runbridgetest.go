@@ -64,7 +64,7 @@ func Module(t testing.TB, bundle string) string {
 func Dir(t testing.TB, bundle string) string {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
-	src := filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "runbridge")
+	src := filepath.Join(filepath.Dir(thisFile), "..", "..", "bridges", "testdata", "runbridge")
 	dir := t.TempDir()
 	for _, name := range []string{"ws_shim.mjs", "cases.mjs", "run.mjs", "serve.mjs"} {
 		data, err := os.ReadFile(filepath.Join(src, name))
