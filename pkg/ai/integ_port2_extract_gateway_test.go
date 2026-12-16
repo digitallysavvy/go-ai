@@ -36,6 +36,8 @@ const integPort2GatewayChildEnv = "GO_AI_INTEG_PORT2_GATEWAY_CHILD"
 // clones http.DefaultTransport when it is first created, so each case runs
 // in a fresh test process where the transport is redirected to a local TLS
 // server before anything creates the gateway. No request leaves the machine.
+//
+// TS: packages/ai/src/registry/extraction-model.test.ts :: extraction model resolution > extracts through Gateway using a model %s when no default provider is configured
 func TestIntegPort2ExtractThroughGatewayWithoutDefaultProvider(t *testing.T) {
 	if os.Getenv(integPort2GatewayChildEnv) != "" {
 		t.Skip("parent test; running as a child process")
