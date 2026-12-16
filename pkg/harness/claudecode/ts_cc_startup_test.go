@@ -72,6 +72,10 @@ func TestTSCCBridgeWebSocketStartup(t *testing.T) {
 			if err := c.Err(); err == nil || !strings.Contains(err.Error(), "cancelled") || strings.Contains(err.Error(), "did not emit") {
 				t.Fatalf("turn error after the deadline = %v, want it still cancelled", err)
 			}
+			// The bridge records the caller's abort on its connection's read
+			// loop, which need not have run yet: wait for it, then require
+			// that it is the only one.
+			sc.waitFor("the caller's abort frame", func() bool { return sc.countFrames("abort") >= 1 })
 			if n := sc.countFrames("abort"); n != 1 {
 				t.Fatalf("abort frames = %d, want exactly the caller's one", n)
 			}
