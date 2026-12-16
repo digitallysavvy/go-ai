@@ -160,7 +160,8 @@ func TestR78prova_TSCasesChatAsserts(t *testing.T) {
 		}, skip)
 	}
 	run(plain, Config{APIKey: "k"}, map[string]string{
-		"should send request body": "TS groq reports request.body as the JSON text (JSON.stringify(args)); Go reports the body object like every other provider (finding L, groq request.body; tests TestTSPortGroqDoGenerateRequestBodyIsJSONText and TestTSPortGroqDoStreamRequestBodyIsJSONText stay red under the tsportred tag until tsfixture's wire comparison reads a Go-side JSON string)",
+		"should send request body":    "TS groq reports request.body as the JSON text (JSON.stringify(args)); Go reports the body object like every other provider (finding L, groq request.body; tests TestTSPortGroqDoGenerateRequestBodyIsJSONText and TestTSPortGroqDoStreamRequestBodyIsJSONText stay red under the tsportred tag until tsfixture's wire comparison reads a Go-side JSON string)",
+		"should send request body#01": "TS groq reports request.body as the JSON text (JSON.stringify(args)); Go reports the body object like every other provider (finding L, groq request.body; tests TestTSPortGroqDoGenerateRequestBodyIsJSONText and TestTSPortGroqDoStreamRequestBodyIsJSONText stay red under the tsportred tag until tsfixture's wire comparison reads a Go-side JSON string)",
 	})
 	// createGroq({apiKey: 'test-api-key', headers: {...}}) in the TS test
 	run(headers, Config{APIKey: "test-api-key", Headers: map[string]string{"Custom-Provider-Header": "provider-header-value"}}, nil)

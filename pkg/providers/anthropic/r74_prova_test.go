@@ -48,15 +48,18 @@ func TestR74prova_TSCasesLanguageWithTSToolNames(t *testing.T) {
 		}
 		return m
 	}, r88provaWithPending(map[string]string{
-		"should send the model id and settings":                                                      "TS passes topK 0.1; Go TopK is an int",
-		"should not strip temperature / topP / topK when thinking is disabled":                       "TS passes topK 0.1; Go TopK is an int",
-		"should pass headers":                                                                        "the TS test sets provider-level headers on createAnthropic; replayed by TestR79prova_TSCasesProviderHeaders",
+		"should send the model id and settings":                                "TS passes topK 0.1; Go TopK is an int",
+		"should not strip temperature / topP / topK when thinking is disabled": "TS passes topK 0.1; Go TopK is an int",
+		"should pass headers":                                                  "the TS test sets provider-level headers on createAnthropic; replayed by TestR79prova_TSCasesProviderHeaders",
+		"should pass headers#01":                                               "the TS test sets provider-level headers on createAnthropic; replayed by TestR79prova_TSCasesProviderHeaders",
 		"should merge custom anthropic-beta headers without legacy fine-grained-tool-streaming beta": "the TS test sets provider-level headers on createAnthropic; replayed by TestR79prova_TSCasesProviderHeaders",
-		"should stream the text output":                                                              longSnapshot,
-		"should stream code execution tool results":                                                  longSnapshot,
-		"should stream code execution tool results without beta header":                              longSnapshot,
-		"should include file id list in code execution tool call result.":                            longSnapshot,
-		"should throw an api error when the first stream chunk is an overloaded error":               "the TS test expects DoStream to fail; covered by TestStreamOverloadedFirstEvent",
+		"should stream the text output":                                                longSnapshot,
+		"should stream code execution tool results":                                    longSnapshot,
+		"should stream code execution tool results#01":                                 longSnapshot,
+		"should stream code execution tool results#02":                                 longSnapshot,
+		"should stream code execution tool results without beta header":                longSnapshot,
+		"should include file id list in code execution tool call result.":              longSnapshot,
+		"should throw an api error when the first stream chunk is an overloaded error": "the TS test expects DoStream to fail; covered by TestStreamOverloadedFirstEvent",
 	}))
 }
 

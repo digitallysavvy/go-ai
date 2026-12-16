@@ -1276,19 +1276,22 @@ func runAsserts(t testing.TB, c Case, roots map[string]interface{}) {
 // can be evaluated; extra holds out-parameters (such as a warnings array the
 // TS function appends to). An assertion over a call of its own
 // (expect(fn(a, b)).toEqual(...)) runs call with that call's arguments. Cases
-// listed in skip (by test name) are logged only.
+// listed in skip (by test name, "name#01" for the second case of that name) are
+// logged only.
 func RunFn(t *testing.T, cases []Case, call func(args []interface{}) (interface{}, map[string]interface{}, error), skip map[string]string) {
 	t.Helper()
 	isThrow := func(a Assertion) bool {
 		return strings.HasPrefix(a.Matcher, "rejects.") || strings.HasPrefix(a.Matcher, "toThrow")
 	}
+	seen := map[string]int{}
 	for _, c := range cases {
 		c := c
 		if len(c.Asserts) == 0 {
 			continue
 		}
+		suffixed := occurrenceName(seen, c.Test)
 		t.Run(c.Test, func(t *testing.T) {
-			if why, ok := skip[c.Test]; ok {
+			if why, ok := skip[suffixed]; ok {
 				t.Skip(why)
 			}
 			// group: assertions over the test's first call, and one group

@@ -119,7 +119,8 @@ func TestTSCasesChat(t *testing.T) {
 		}
 		return m
 	}, map[string]string{
-		"should pass headers": tsProviderHeaders,
+		"should pass headers":    tsProviderHeaders,
+		"should pass headers#01": tsProviderHeaders,
 	})
 }
 

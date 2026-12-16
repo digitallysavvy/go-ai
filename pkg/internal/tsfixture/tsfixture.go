@@ -352,8 +352,20 @@ func routeError(routes []Route) bool {
 // runMaxRequests caps the requests one Run case may make (see Run).
 const runMaxRequests = 20
 
+// occurrenceName counts one more occurrence of the test name in seen and
+// returns the name t.Run gives that occurrence: the plain name for the first,
+// "name#01", "name#02" for the later ones. A skip entry is looked up under it.
+func occurrenceName(seen map[string]int, name string) string {
+	n := seen[name]
+	seen[name]++
+	if n == 0 {
+		return name
+	}
+	return fmt.Sprintf("%s#%02d", name, n)
+}
+
 // Run executes every simple case against the model built by mk and compares
-// with the TS snapshot. Cases listed in skip (by test name) are logged only.
+// with the TS snapshot. Cases listed in skip (by test name, "name#01" for the second case of that name) are logged only.
 func Run(t *testing.T, cases []Case, mk func(baseURL, modelID string) provider.LanguageModel, skip map[string]string) {
 	t.Helper()
 	seen := map[string]int{}
@@ -366,14 +378,9 @@ func Run(t *testing.T, cases []Case, mk func(baseURL, modelID string) provider.L
 			continue
 		}
 		// repeated test names get the "#01", "#02" suffix t.Run gives them; a
-		// skip entry for the plain name covers all of them, "name#01" only
-		// the second
-		occurrence := seen[c.Test]
-		seen[c.Test]++
-		suffixed := c.Test
-		if occurrence > 0 {
-			suffixed = fmt.Sprintf("%s#%02d", c.Test, occurrence)
-		}
+		// skip entry names exactly one occurrence: the plain name the first,
+		// "name#01" the second
+		suffixed := occurrenceName(seen, c.Test)
 		// The TS test server sends content-length on a JSON response; Go
 		// reports it only for a case whose expectations (snapshots or plain
 		// assertions) show it (a Go stream may carry one where TS has none).
@@ -382,9 +389,6 @@ func Run(t *testing.T, cases []Case, mk func(baseURL, modelID string) provider.L
 		keepContentLength := bytes.Contains(expsJSON, []byte(`"content-length"`)) || bytes.Contains(assertsJSON, []byte(`"content-length"`))
 		t.Run(c.Test, func(t *testing.T) {
 			if why, ok := skip[suffixed]; ok {
-				t.Skip(why)
-			}
-			if why, ok := skip[c.Test]; ok && occurrence > 0 {
 				t.Skip(why)
 			}
 			// the handler runs on the server's goroutines: a model may send
