@@ -52,9 +52,6 @@ func TestTSPortMapReasoningToProviderEffort(t *testing.T) {
 		{"provider options effort unchanged", tsReasoningPtr("xhigh"), M{"low": "low", "high": "high"}, strp("turbo"), "turbo", true, nil},
 		// TS: packages/provider-utils/src/map-reasoning-to-provider.test.ts :: mapReasoningToProviderEffort > maps the reasoning value when the provider options effort is null
 		{"provider options effort null maps reasoning (nil pointer)", tsReasoningPtr("high"), effortMap, nil, "high", true, nil},
-		// TS: packages/provider-utils/src/map-reasoning-to-provider.test.ts :: mapReasoningToProviderEffort > returns undefined with no warning for %s reasoning
-		{"undefined reasoning, no warning", nil, effortMap, nil, "", false, nil},
-		{"provider-default reasoning, no warning", tsReasoningPtr("provider-default"), effortMap, nil, "", false, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -68,6 +65,30 @@ func TestTSPortMapReasoningToProviderEffort(t *testing.T) {
 			}
 		})
 	}
+
+	// One TS it.each case with two parameters (undefined, "provider-default"):
+	// one unit, one subtest per parameter.
+	// TS: packages/provider-utils/src/map-reasoning-to-provider.test.ts :: mapReasoningToProviderEffort > returns undefined with no warning for %s reasoning
+	t.Run("undefined or provider-default reasoning, no warning", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			reasoning *types.ReasoningLevel
+		}{
+			{"undefined", nil},
+			{"provider-default", tsReasoningPtr("provider-default")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var warnings []types.Warning
+				got, ok := MapReasoningToProviderEffort(tc.reasoning, effortMap, nil, &warnings)
+				if got != "" || ok {
+					t.Fatalf("got %q, %v; want %q, %v", got, ok, "", false)
+				}
+				if len(warnings) != 0 {
+					t.Fatalf("warnings = %#v; want none", warnings)
+				}
+			})
+		}
+	})
 }
 
 func TestTSPortIsCustomReasoning(t *testing.T) {
