@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -666,17 +667,8 @@ func TestWorkflowGoVersionAndTriggers(t *testing.T) {
 		if strings.Contains(text, "go-version-file") {
 			t.Errorf("%s: go-version-file installs the exact go.mod patch; use go-version: '%s' with check-latest", wf, minor)
 		}
-		blocks := strings.Split(text, "uses: actions/setup-go@")[1:]
-		for i, b := range blocks {
-			if end := strings.Index(b, "\n      - "); end >= 0 {
-				b = b[:end]
-			}
-			if !strings.Contains(b, "check-latest: true") {
-				t.Errorf("%s: setup-go step %d lacks check-latest: true", wf, i+1)
-			}
-			if !strings.Contains(b, "go-version: '"+minor+"'") && !strings.Contains(b, "go-version: ${{ matrix.go }}") {
-				t.Errorf("%s: setup-go step %d is not go-version: '%s'", wf, i+1, minor)
-			}
+		for _, msg := range setupGoStepProblems(wf, text, minor) {
+			t.Error(msg)
 		}
 	}
 	ci := readFile(t, ".github", "workflows", "ci.yml")
@@ -690,5 +682,64 @@ func TestWorkflowGoVersionAndTriggers(t *testing.T) {
 	nightly := readFile(t, ".github", "workflows", "nightly.yml")
 	if !strings.Contains(nightly, "- 'ci/nightly-**'") {
 		t.Error("nightly.yml has no push trigger for ci/nightly-**")
+	}
+}
+
+// goLane127 is the second mandatory Go lane. A setup-go step may ask for it
+// by its explicit version only when the step's name says it is that lane
+// (for example "Set up Go 1.27 for skipped regression tests"); every other
+// step asks for the go.mod minor or ${{ matrix.go }}.
+const goLane127 = "1.27"
+
+// setupGoStepProblems checks every actions/setup-go step of one workflow:
+// check-latest: true, and go-version '<minor>', ${{ matrix.go }}, or
+// '1.27' in a step named for the Go 1.27 lane.
+func setupGoStepProblems(wf, text, minor string) []string {
+	var out []string
+	parts := strings.Split(text, "uses: actions/setup-go@")
+	for i := 1; i < len(parts); i++ {
+		name := ""
+		before := parts[i-1]
+		if j := strings.LastIndex(before, "\n      - "); j >= 0 {
+			if k := strings.Index(before[j:], "name:"); k >= 0 {
+				name = strings.TrimSpace(strings.SplitN(before[j+k+len("name:"):], "\n", 2)[0])
+			}
+		}
+		b := parts[i]
+		if end := strings.Index(b, "\n      - "); end >= 0 {
+			b = b[:end]
+		}
+		if !strings.Contains(b, "check-latest: true") {
+			out = append(out, fmt.Sprintf("%s: setup-go step %d lacks check-latest: true", wf, i))
+		}
+		ok := strings.Contains(b, "go-version: '"+minor+"'") || strings.Contains(b, "go-version: ${{ matrix.go }}") ||
+			(strings.Contains(b, "go-version: '"+goLane127+"'") && strings.Contains(name, "Go "+goLane127))
+		if !ok {
+			out = append(out, fmt.Sprintf("%s: setup-go step %d (%q) is not go-version: '%s' (only a step named for the Go %s lane may ask for '%s')", wf, i, name, minor, goLane127, goLane127))
+		}
+	}
+	return out
+}
+
+func TestSetupGoStepProblemsLaneRule(t *testing.T) {
+	step := func(name, with string) string {
+		return "\n      - name: " + name + "\n        uses: actions/setup-go@v7\n        with:\n" + with
+	}
+	cases := []struct {
+		name, text string
+		want       int
+	}{
+		{"go.mod minor", step("Set up Go", "          go-version: '1.26'\n          check-latest: true\n"), 0},
+		{"matrix", step("Set up Go ${{ matrix.go }}", "          go-version: ${{ matrix.go }}\n          check-latest: true\n"), 0},
+		{"named 1.27 lane", step("Set up Go 1.27 for skipped regression tests", "          go-version: '1.27'\n          check-latest: true\n"), 0},
+		{"1.27 in an unnamed-lane step", step("Set up Go", "          go-version: '1.27'\n          check-latest: true\n"), 1},
+		{"1.27 lane without check-latest", step("Set up Go 1.27 lane", "          go-version: '1.27'\n"), 1},
+		{"other version in a 1.27-named step", step("Set up Go 1.27 lane", "          go-version: '1.25'\n          check-latest: true\n"), 1},
+		{"name of the next step does not count", step("Set up Go", "          go-version: '1.27'\n          check-latest: true\n") + "\n      - name: Go 1.27 tests\n        run: go test\n", 1},
+	}
+	for _, c := range cases {
+		if got := setupGoStepProblems("x.yml", c.text, "1.26"); len(got) != c.want {
+			t.Errorf("%s: problems %q, want %d", c.name, got, c.want)
+		}
 	}
 }
