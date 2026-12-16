@@ -44,11 +44,9 @@ func (s abortCauseShape) cyclic() bool { return strings.Contains(s.name, "cycle"
 func abortCauseShapes(cyclic bool) []abortCauseShape {
 	all := []abortCauseShape{
 		{"abort wrapped 4 deep", func() error { return tsPC15WrapAbort(context.Canceled, 4) }, true},
-		// TS: packages/ai/src/util/is-caused-by-abort.test.ts :: isCausedByAbort > should return false for an abort error nested beyond the depth limit
 		{"abort wrapped 5 deep", func() error { return tsPC15WrapAbort(context.Canceled, 5) }, false},
 		{"abort wrapped 6 deep", func() error { return tsPC15WrapAbort(context.Canceled, 6) }, false},
 		{"deadline wrapped 4 deep", func() error { return tsPC15WrapAbort(context.DeadlineExceeded, 4) }, true},
-		// TS: packages/ai/src/util/is-caused-by-abort.test.ts :: isCausedByAbort > should return false for a cause cycle
 		{"self cycle", func() error { return &abortCauseSelf{msg: "failed"} }, false},
 		{"two-node cycle", func() error {
 			a := &abortCauseNode{msg: "a"}
@@ -98,4 +96,34 @@ func abortCauseGenerate(t *testing.T, shapes []abortCauseShape) {
 			}
 		})
 	}
+}
+
+func abortCauseNamed(names ...string) []abortCauseShape {
+	var out []abortCauseShape
+	for _, s := range append(abortCauseShapes(false), abortCauseShapes(true)...) {
+		for _, n := range names {
+			if s.name == n {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// TS: packages/ai/src/util/is-caused-by-abort.test.ts :: isCausedByAbort > should return false for an abort error nested beyond the depth limit
+func TestAbortCauseDepthLimit(t *testing.T) {
+	shapes := abortCauseNamed("abort wrapped 5 deep", "abort wrapped 6 deep")
+	if len(shapes) != 2 {
+		t.Fatalf("shapes = %d, want 2", len(shapes))
+	}
+	abortCauseGenerate(t, shapes)
+}
+
+// TS: packages/ai/src/util/is-caused-by-abort.test.ts :: isCausedByAbort > should return false for a cause cycle
+func TestAbortCauseCycle(t *testing.T) {
+	shapes := abortCauseNamed("self cycle", "two-node cycle", "joined tree with a cycle")
+	if len(shapes) != 3 {
+		t.Fatalf("shapes = %d, want 3", len(shapes))
+	}
+	abortCauseGenerate(t, shapes)
 }

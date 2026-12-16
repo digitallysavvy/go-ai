@@ -89,11 +89,11 @@ func TestTSPortCore7_CollectApprovalsRepeatedResponses(t *testing.T) {
 		})
 	}
 
-	// TS: packages/ai/src/generate-text/collect-tool-approvals.test.ts :: collectToolApprovals > repeated approval responses > should ignore a replayed decision with different metadata: %j
 	for name, replay := range map[string]types.ToolApprovalResponseContent{
 		"reason":           {ApprovalID: "approval-1", Approved: true, Reason: "replayed"},
 		"providerExecuted": {ApprovalID: "approval-1", Approved: true, ProviderExecuted: false, ProviderExecutedSet: true},
 	} {
+		// TS: packages/ai/src/generate-text/collect-tool-approvals.test.ts :: collectToolApprovals > repeated approval responses > should ignore a replayed decision with different metadata: %j
 		t.Run("replay "+name, func(t *testing.T) {
 			assertOnly(t, collect(t, []types.ToolApprovalResponseContent{response1, replay}), response1)
 		})
