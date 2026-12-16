@@ -3,6 +3,7 @@ package openai
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
@@ -119,7 +120,6 @@ func TestTSCasesChat(t *testing.T) {
 		return m
 	}, map[string]string{
 		"should pass headers": tsProviderHeaders,
-		"should stream text after Azure content filter chunks": "Go chat text parts carry no block id (TS id '0'); CanonStream ignores text ids by design",
 	})
 }
 
@@ -136,20 +136,31 @@ func TestTSCasesResponses(t *testing.T) {
 		t.Fatal(err)
 	}
 	tsfixture.EvalPathSnapshots(t)
-	runResponsesCaseDelta(t, cases, func(base, id string, client *http.Client) provider.LanguageModel {
-		if id == "" {
-			id = "gpt-4o"
+	// The TS tests whose provider string includes "azure" build an
+	// azure.responses model: same model, provider name azure.responses.
+	var plain, azure []tsfixture.Case
+	for _, c := range cases {
+		if strings.Contains(c.Test, `provider includes "azure"`) {
+			azure = append(azure, c)
+		} else {
+			plain = append(plain, c)
 		}
-		m, err := New(Config{APIKey: "k", BaseURL: base, HTTPClient: client}).ResponsesModel(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return m
-	}, map[string]string{
-		"should parse compaction output item from real fixture":                                                   "Go keeps the v0.5.2 flat compaction metadata keys next to the TS providerMetadata.openai object",
-		"should stream compaction output item from real fixture":                                                  "Go keeps the v0.5.2 flat compaction metadata keys next to the TS providerMetadata.openai object",
-		`should use "azure" as providerMetadata key when provider includes "azure"`:                               "the TS test builds an azure.responses model; the harness builds a default openai provider (the azure key is covered by the azure provider cases)",
-		"should return helpful error when Chat Completions stream is received":                                    "the Go error text names the Go API (Provider.ChatModel) where TS names openai.chat; the rest of the message is TS's (chatCompletionsMismatchMessage)",
-		`should use "azure" as providerMetadata key in streaming reasoning events when provider includes "azure"`: "the TS test builds an azure.responses model; the harness builds a default openai provider (the azure key is covered by the azure provider cases)",
-	})
+	}
+	for _, g := range []struct {
+		cases []tsfixture.Case
+		name  string
+	}{{plain, ""}, {azure, "azure.responses"}} {
+		runResponsesCaseDelta(t, g.cases, func(base, id string, client *http.Client) provider.LanguageModel {
+			if id == "" {
+				id = "gpt-4o"
+			}
+			m, err := New(Config{APIKey: "k", BaseURL: base, HTTPClient: client, ResponsesProviderName: g.name}).ResponsesModel(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return m
+		}, map[string]string{
+			"should return helpful error when Chat Completions stream is received": "the Go error text names the Go API (Provider.ChatModel) where TS names openai.chat; ported by TestTSPortOpenAIResponsesChatCompletionsStreamHelpfulError",
+		})
+	}
 }
