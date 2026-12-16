@@ -46,3 +46,51 @@ func TestMemBridgeEmitSendDrop(t *testing.T) {
 		t.Fatal("channel did not give up after the drop with reconnects refused")
 	}
 }
+
+// A dialect's reaction to a host frame (OnHostFrame) is in place before the
+// frame counts as sent: a test that waits for the frame and then emits a frame
+// of its own gets it after the dialect's. The hook used to run on its own
+// goroutine after the frame was counted, so in the acp ctx-cancel-mid-turn
+// lifecycle cell the dialect's finally-block finish for the abort could be
+// emitted after the cell's own finish and after the next turn started, and end
+// that turn (TestR116crharnessACPSessionLifecycle/ctx-cancel-mid-turn on CI).
+// The hook below is held at its start: the abort must not count as sent yet.
+func TestMemBridgeHostFrameReactionPrecedesTheSentCount(t *testing.T) {
+	mb := NewMemBridge()
+	conn, err := mb.Connect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	mb.OnHostFrame(func(ft string) {
+		if ft != "abort" {
+			return
+		}
+		close(entered)
+		<-release
+		mb.Emit(map[string]any{"type": "finish"})
+	})
+	sent := make(chan error, 1)
+	go func() { sent <- conn.Send([]byte(`{"type":"abort"}`)) }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hook never ran")
+	}
+	if n := mb.SentCount("abort"); n != 0 {
+		close(release)
+		t.Fatalf("abort counted as sent (%d) while the dialect's reaction was still pending", n)
+	}
+	close(release)
+	select {
+	case err := <-sent:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Send did not return")
+	}
+	if !mb.WaitSent("abort", 1, 0) || mb.LastSeq() != 1 {
+		t.Fatalf("after Send: abort sent %d, last seq %v; want 1 and the reaction's finish (1)", mb.SentCount("abort"), mb.LastSeq())
+	}
+}
