@@ -29,11 +29,7 @@ const cycUnwrapCutoff = 1_000_000
 // error chain without a bound. A call that reaches one is not a failure of
 // this area; the entry goes when core moves the function to errwalk (change
 // request in the v060-providers-2 report), and a stale entry fails the test.
-var cycCoreOffenders = map[string]bool{
-	"github.com/digitallysavvy/go-ai/pkg/provider/errors.IsLoadAPIKeyError": true,
-	"github.com/digitallysavvy/go-ai/pkg/provider/errors.newProviderError":  true,
-	"github.com/digitallysavvy/go-ai/pkg/provider/errors.IsProviderError":   true,
-}
+var cycCoreOffenders = map[string]bool{}
 
 // cycShared counts the Unwrap calls of one planted error. When a walk passes
 // cycUnwrapCutoff the walker is recorded (its first SDK frame) and the count
