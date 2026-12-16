@@ -9,7 +9,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runBridge } from "./bundle.mjs";
+import { runBridge, HarnessBridgeCapabilityUnsupportedError } from "./bundle.mjs";
 
 const pair = generateKeyPairSync("ed25519");
 const PUBLIC_KEY = pair.publicKey.export({ format: "jwk" }).x;
@@ -152,6 +152,40 @@ async function disconnectCase({ opts, wait, close, expected }) {
 }
 
 export const cases = {
+	"capability-error-preserves-context": async () => {
+		const cause = new Error("inner");
+		const error = new HarnessBridgeCapabilityUnsupportedError({
+			message: "The bridge does not support this capability.",
+			harnessId: "example",
+			cause,
+		});
+		assert.equal(error.name, "AI_HarnessBridgeCapabilityUnsupportedError");
+		assert.equal(error.message, "The bridge does not support this capability.");
+		assert.equal(error.harnessId, "example");
+		assert.equal(error.cause, cause);
+		assert.equal(HarnessBridgeCapabilityUnsupportedError.isInstance(error), true);
+	},
+
+	"capability-error-recognizes-serialized-shape": async () => {
+		assert.equal(
+			HarnessBridgeCapabilityUnsupportedError.isInstance({
+				name: "AI_HarnessBridgeCapabilityUnsupportedError",
+				message: "Unsupported.",
+				stack: "stack",
+			}),
+			true,
+		);
+	},
+
+	"capability-error-rejects-unrelated": async () => {
+		assert.equal(HarnessBridgeCapabilityUnsupportedError.isInstance(new Error("x")), false);
+		assert.equal(
+			HarnessBridgeCapabilityUnsupportedError.isInstance({ name: "AI_HarnessBridgeCapabilityUnsupportedError" }),
+			false,
+		);
+		assert.equal(HarnessBridgeCapabilityUnsupportedError.isInstance(null), false);
+	},
+
 	"dedup-start-waiting-teardown": async () => {
 		const g = gate();
 		const starts = [];

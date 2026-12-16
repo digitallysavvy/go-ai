@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -30,6 +31,17 @@ type guardSpec struct {
 type guardResult struct {
 	OK  bool   `json:"ok"`
 	Err string `json:"err"`
+}
+
+// requireNode returns the node binary. A test that carries TS case credit
+// must run, so a missing node fails it.
+func requireNode(t *testing.T) string {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatalf("node is required to run the embedded bridge JS: %v", err)
+	}
+	return node
 }
 
 func guardModuleFor(t *testing.T, bundle string) string {
@@ -65,10 +77,7 @@ console.log(JSON.stringify(out));
 // guard, with a fresh working directory.
 func forEachGuard(t *testing.T, resolve bool, fn func(t *testing.T, run func(extra string, specs ...guardSpec) []guardResult, workDir string)) {
 	t.Helper()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("Skipping: node not installed")
-	}
+	node := requireNode(t)
 	for _, adapter := range []Adapter{ACP, ClaudeCode, OpenCode, DeepAgents} {
 		t.Run(string(adapter), func(t *testing.T) {
 			data, ok, err := BridgeEntry(adapter)
@@ -276,6 +285,11 @@ func TestTSIsWriteProtectedPathReportsUnusablePathsAsProtected(t *testing.T) {
 
 // TS: packages/harness/src/bridge/is-write-protected-path.test.ts :: isWriteProtectedPath > compares existing case variants using filesystem identity
 func TestTSIsWriteProtectedPathComparesExistingCaseVariantsUsingFilesystemIdentity(t *testing.T) {
+	// Runs on macOS and Windows (case-insensitive default volumes); the
+	// case-sensitive twin below runs on Linux. CI: macos-latest runs this one.
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		t.Skip("Skipping: needs a case-insensitive volume (macOS, Windows)")
+	}
 	forEachGuard(t, false, func(t *testing.T, run func(string, ...guardSpec) []guardResult, workDir string) {
 		mustMkdirAll(t, filepath.Join(workDir, ".github"))
 		mustWrite(t, filepath.Join(workDir, ".github/mcp.json"), "{}")
@@ -285,8 +299,7 @@ func TestTSIsWriteProtectedPathComparesExistingCaseVariantsUsingFilesystemIdenti
 		}
 		variant, err := os.Stat(filepath.Join(workDir, ".GITHUB/MCP.JSON"))
 		if err != nil || !os.SameFile(exact, variant) {
-			// as in TS: only a case-insensitive filesystem exercises name equivalence
-			t.Skip("Skipping: the temp volume is case-sensitive, a case variant names a different file there")
+			t.Fatalf("the temp volume on %s is expected to be case-insensitive (variant stat: %v)", runtime.GOOS, err)
 		}
 		for _, c := range []struct {
 			paths, protected []string
@@ -315,10 +328,14 @@ func TestTSIsWriteProtectedPathComparesExistingCaseVariantsUsingFilesystemIdenti
 
 // TS: packages/harness/src/bridge/is-write-protected-path.test.ts :: isWriteProtectedPath > distinguishes existing case variants on a case-sensitive filesystem
 func TestTSIsWriteProtectedPathDistinguishesExistingCaseVariantsOnACaseSensitiveFilesystem(t *testing.T) {
+	// CI: ubuntu-latest runs this one.
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		t.Skip("Skipping: needs a case-sensitive volume (Linux)")
+	}
 	forEachGuard(t, false, func(t *testing.T, run func(string, ...guardSpec) []guardResult, workDir string) {
 		mustMkdirAll(t, filepath.Join(workDir, ".github"))
 		if _, err := os.Stat(filepath.Join(workDir, ".GITHUB")); err == nil {
-			t.Skip("Skipping: the temp volume is case-insensitive")
+			t.Fatalf("the temp volume on %s is expected to be case-sensitive", runtime.GOOS)
 		}
 		mustMkdirAll(t, filepath.Join(workDir, ".GITHUB"))
 		mustWrite(t, filepath.Join(workDir, ".github/mcp.json"), "{}")

@@ -61,6 +61,9 @@ func runBridgeModule(t *testing.T, bundle string) string {
 	}
 	b.WriteString(strings.Join(lines[start:end+1], "\n"))
 	b.WriteString("\nexport { runBridge };\n")
+	if strings.Contains(bundle, "var HarnessBridgeCapabilityUnsupportedError") {
+		b.WriteString("export { HarnessBridgeCapabilityUnsupportedError };\n")
+	}
 	return b.String()
 }
 
@@ -68,11 +71,16 @@ func runBridgeModule(t *testing.T, bundle string) string {
 func runBridgeCase(t *testing.T, node, key string) {
 	t.Helper()
 	for _, adapter := range []Adapter{ACP, ClaudeCode, Codex, OpenCode, DeepAgents} {
+		data, ok, err := BridgeEntry(adapter)
+		if err != nil || !ok {
+			t.Fatalf("BridgeEntry(%s): ok=%v err=%v", adapter, ok, err)
+		}
+		// The opencode bundle does not ship the capability error class (its
+		// source never throws it), so those cases run on the other four.
+		if strings.HasPrefix(key, "capability-error") && !strings.Contains(string(data), "var HarnessBridgeCapabilityUnsupportedError") {
+			continue
+		}
 		t.Run(string(adapter), func(t *testing.T) {
-			data, ok, err := BridgeEntry(adapter)
-			if err != nil || !ok {
-				t.Fatalf("BridgeEntry(%s): ok=%v err=%v", adapter, ok, err)
-			}
 			dir := t.TempDir()
 			for _, name := range []string{"ws_shim.mjs", "cases.mjs", "run.mjs"} {
 				src, err := os.ReadFile(filepath.Join("testdata", "runbridge", name))
@@ -99,10 +107,7 @@ func runBridgeCase(t *testing.T, node, key string) {
 }
 
 func TestTSRunBridgeEmbeddedBundle(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("Skipping: node not installed")
-	}
+	node := requireNode(t)
 
 	// TS: packages/harness/src/bridge/index.test.ts :: runBridge > deduplicates a start that is waiting for the previous turn to tear down
 	t.Run("dedup-start-waiting-teardown", func(t *testing.T) { runBridgeCase(t, node, "dedup-start-waiting-teardown") })
@@ -202,4 +207,12 @@ func TestTSRunBridgeEmbeddedBundle(t *testing.T) {
 	// TS: packages/harness/src/bridge/disk-replay.integration.test.ts :: runBridge disk replay > a respawned bridge replays a finished turn from event-log.ndjson
 	t.Run("disk-replay", func(t *testing.T) { runBridgeCase(t, node, "disk-replay") })
 
+	// TS: packages/harness/src/bridge/harness-bridge-capability-unsupported-error.test.ts :: HarnessBridgeCapabilityUnsupportedError > preserves the supplied context
+	t.Run("capability-error-preserves-context", func(t *testing.T) { runBridgeCase(t, node, "capability-error-preserves-context") })
+
+	// TS: packages/harness/src/bridge/harness-bridge-capability-unsupported-error.test.ts :: HarnessBridgeCapabilityUnsupportedError > recognizes the serialized bridge error shape
+	t.Run("capability-error-recognizes-serialized-shape", func(t *testing.T) { runBridgeCase(t, node, "capability-error-recognizes-serialized-shape") })
+
+	// TS: packages/harness/src/bridge/harness-bridge-capability-unsupported-error.test.ts :: HarnessBridgeCapabilityUnsupportedError > rejects unrelated errors and malformed serialized values
+	t.Run("capability-error-rejects-unrelated", func(t *testing.T) { runBridgeCase(t, node, "capability-error-rejects-unrelated") })
 }
