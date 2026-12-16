@@ -2,7 +2,6 @@ package anthropic
 
 import (
 	"encoding/json"
-	"fmt"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
@@ -14,13 +13,15 @@ func TestTSCasesConvertUsage(t *testing.T) {
 	cases := tsfixture.LoadCases(t, "testdata/tscases/convert_usage.json.gz")
 	tsfixture.RunFn(t, cases, func(args []interface{}) (interface{}, map[string]interface{}, error) {
 		in, _ := args[0].(map[string]interface{})
-		if _, ok := in["rawUsage"]; ok {
-			return nil, nil, fmt.Errorf("%w: Go keeps the wire usage object as the raw usage", tsfixture.ErrUnsupported)
-		}
 		raw, _ := json.Marshal(in["usage"])
 		var u anthropicUsage
 		if err := json.Unmarshal(raw, &u); err != nil {
 			return nil, nil, err
+		}
+		// TS passes the unparsed wire usage as rawUsage; Go keeps the wire
+		// object in anthropicUsage.Raw, so a different rawUsage replaces it.
+		if rawUsage, ok := in["rawUsage"].(map[string]interface{}); ok {
+			u.Raw = rawUsage
 		}
 		return tsfixture.UsageToTS(convertAnthropicUsage(u)), nil, nil
 	}, nil)
