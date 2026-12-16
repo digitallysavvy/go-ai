@@ -712,9 +712,14 @@ func (m *ImageModel) convertResponse(response openaiImageResponse) (*types.Image
 	images := make([][]byte, 0, len(response.Data))
 	b64 := make([]string, 0, len(response.Data))
 	for _, d := range response.Data {
+		// TS passes the b64_json string through and decodes it only when the
+		// bytes are asked for. A string that is not base64 therefore stays
+		// available in Base64Images, its Images entry is nil (never partial
+		// bytes), and the decode error surfaces where the bytes are needed
+		// (ai.GenerateImage reads Base64Images).
 		raw, err := fileutil.ConvertBase64ToBytes(d.B64JSON)
 		if err != nil {
-			return nil, fmt.Errorf("failed to decode base64 image: %w", err)
+			raw = nil
 		}
 		images = append(images, raw)
 		b64 = append(b64, d.B64JSON)
