@@ -2695,6 +2695,7 @@ func TestR87cstreambResponseKeepAliveIdle(t *testing.T) {
 
 // create-ui-message-stream-response.test.ts 90: createUIMessageStreamResponse
 // > can respond with a stream created by toUIMessageStream.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > can respond with a stream created by toUIMessageStream
 func TestR87cstreambResponseFromToUIMessageStream(t *testing.T) {
 	chunks, _ := ToUIMessageStream(context.Background(), testutil.NewMockTextStream([]provider.StreamChunk{
 		{Type: provider.ChunkTypeStart},
@@ -2723,6 +2724,7 @@ func TestR87cstreambResponseFromToUIMessageStream(t *testing.T) {
 
 // create-ui-message-stream-response.test.ts 153: createUIMessageStreamResponse
 // > should call consumeSseStream with a teed stream.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > should call consumeSseStream with a teed stream
 func TestR87cstreambResponseConsumeSSEStreamTee(t *testing.T) {
 	var calls int
 	consumed := make(chan string, 1)

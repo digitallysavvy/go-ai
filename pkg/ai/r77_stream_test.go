@@ -128,6 +128,7 @@ func TestR77StreamUIResponseHeaderReplacesDefault(t *testing.T) {
 // create-ui-message-stream-response.test.ts 19: the default headers plus the
 // caller's, status 200, the chunk and [DONE] (keys sorted: see known
 // differences, UI message stream JSON key order).
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > should create a Response with correct headers and encoded stream
 func TestR77StreamCreateUIMessageChunksResponseHeadersAndBody(t *testing.T) {
 	resp, err := CreateUIMessageChunksResponse(r76streamChan(UIMessageChunk{"type": "text-delta", "id": "1", "delta": "test-data"}),
 		&UIMessageStreamResponseInit{Status: 200, StatusText: "OK", Headers: map[string]string{"Custom-Header": "test"}})
@@ -139,11 +140,16 @@ func TestR77StreamCreateUIMessageChunksResponseHeadersAndBody(t *testing.T) {
 	if resp.StatusCode != 200 || resp.Status != "OK" {
 		t.Fatalf("status = %d %q", resp.StatusCode, resp.Status)
 	}
-	if got, want := len(resp.Header), 6; got != want {
-		t.Fatalf("headers = %v", resp.Header)
+	wantHeaders := http.Header{
+		"Cache-Control":                 {"no-cache"},
+		"Connection":                    {"keep-alive"},
+		"Content-Type":                  {"text/event-stream"},
+		"Custom-Header":                 {"test"},
+		"X-Accel-Buffering":             {"no"},
+		"X-Vercel-Ai-Ui-Message-Stream": {"v1"},
 	}
-	if resp.Header.Get("Custom-Header") != "test" || resp.Header.Get("Cache-Control") != "no-cache" {
-		t.Fatalf("headers = %v", resp.Header)
+	if !reflect.DeepEqual(resp.Header, wantHeaders) {
+		t.Fatalf("headers = %v, want %v", resp.Header, wantHeaders)
 	}
 	if got, want := string(body), "data: {\"type\":\"text-delta\",\"id\":\"1\",\"delta\":\"test-data\"}\n\ndata: [DONE]\n\n"; got != want {
 		t.Fatalf("body = %q\nwant %q", got, want)

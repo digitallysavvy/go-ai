@@ -82,6 +82,7 @@ func (w *r78streamSignalWriter) String() string {
 // then waits; the response body must end without waiting for it. The
 // "waits before reading" case is the same rule for a consumer that does not
 // read yet: TS tee() buffers each branch, so the response is not held up.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > should not block the response when consumeSseStream takes time
 func TestR78StreamConsumeSSEStreamDoesNotBlockResponse(t *testing.T) {
 	const want = "data: {\"type\":\"text-delta\",\"id\":\"1\",\"delta\":\"test-data\"}\n\ndata: [DONE]\n\n"
 	for _, readFirst := range []bool{true, false} {

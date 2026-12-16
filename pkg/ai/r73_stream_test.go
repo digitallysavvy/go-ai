@@ -1746,6 +1746,7 @@ func r73streamChunkChan(chunks ...UIMessageChunk) <-chan UIMessageChunk {
 // written as an SSE event, and a failing consumeSseStream callback does not
 // break the response body.
 func TestR73StreamCreateUIResponseErrorChunkAndConsumeFailure(t *testing.T) {
+	// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > should handle errors in the stream
 	t.Run("error chunk", func(t *testing.T) {
 		resp, err := CreateUIMessageChunksResponse(r73streamChunkChan(UIMessageChunk{"type": "error", "errorText": "Custom error message"}), &UIMessageStreamResponseInit{Status: 200})
 		if err != nil {
@@ -1758,6 +1759,7 @@ func TestR73StreamCreateUIResponseErrorChunkAndConsumeFailure(t *testing.T) {
 		r72streamAssertSSE(t, strings.Split(strings.TrimSuffix(string(body), "\n\n"), "\n\n"),
 			`data: {"type":"error","errorText":"Custom error message"}`, `data: [DONE]`)
 	})
+	// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > should handle consumeSseStream errors gracefully
 	t.Run("consumeSseStream error", func(t *testing.T) {
 		called := make(chan struct{}, 2)
 		resp, err := CreateUIMessageChunksResponse(r73streamChunkChan(UIMessageChunk{"type": "text-delta", "id": "1", "delta": "error-test"}), &UIMessageStreamResponseInit{Status: 200,
