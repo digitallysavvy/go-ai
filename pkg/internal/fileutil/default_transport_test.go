@@ -55,3 +55,36 @@ func TestValidatedEndpointUncomparableDefaultTransportDoesNotPanic(t *testing.T)
 		}
 	})
 }
+
+func TestIsRuntimeDefaultTransport(t *testing.T) {
+	custom := &recordingTransport{}
+	for _, tc := range []struct {
+		name string
+		rt   func() http.RoundTripper
+		want bool
+	}{
+		{"nil", func() http.RoundTripper { return nil }, true},
+		{"http.DefaultTransport", func() http.RoundTripper { return http.DefaultTransport }, true},
+		{"custom transport", func() http.RoundTripper { return custom }, false},
+		{"func transport while the default is a struct pointer", func() http.RoundTripper {
+			return roundTripperFunc(func(*http.Request) (*http.Response, error) { return nil, nil })
+		}, false},
+		{"SafeTransport", SafeTransport, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsRuntimeDefaultTransport(tc.rt()); got != tc.want {
+				t.Fatalf("IsRuntimeDefaultTransport = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	t.Run("uncomparable default of the same type", func(t *testing.T) {
+		swapDefaultTransportFunc(t)
+		if !IsRuntimeDefaultTransport(http.DefaultTransport) {
+			t.Fatal("the swapped default is not reported as the runtime default")
+		}
+		other := roundTripperFunc(func(*http.Request) (*http.Response, error) { return nil, nil })
+		if !IsRuntimeDefaultTransport(other) {
+			t.Fatal("a transport of the default's uncomparable type must keep pinning")
+		}
+	})
+}
