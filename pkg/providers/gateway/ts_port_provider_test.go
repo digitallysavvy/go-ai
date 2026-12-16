@@ -212,9 +212,14 @@ func TestTSPortProviderGetCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-provider.test.ts :: GatewayProvider > getCredits method > should be available on the provider interface
 	t.Run("available on the provider interface", func(t *testing.T) {
-		var _ interface {
+		// TS: expect(typeof provider.getCredits).toBe('function'); the Go check is a
+		// runtime type assertion on a constructed provider value.
+		p := tsgwNew(t, Config{APIKey: "test-key"}, &tsgwTransport{body: "{}"})
+		if _, ok := any(p).(interface {
 			GetCredits(context.Context) (*CreditsInfo, error)
-		} = (*Provider)(nil)
+		}); !ok {
+			t.Fatalf("%T does not provide GetCredits", p)
+		}
 	})
 }
 
@@ -273,9 +278,14 @@ func TestTSPortProviderGetSpendReport(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-provider.test.ts :: GatewayProvider > getSpendReport method > should be available on the provider interface
 	t.Run("available on the provider interface", func(t *testing.T) {
-		var _ interface {
+		// TS: expect(typeof provider.getSpendReport).toBe('function'); the Go check is a
+		// runtime type assertion on a constructed provider value.
+		p := tsgwNew(t, Config{APIKey: "test-key"}, &tsgwTransport{body: "{}"})
+		if _, ok := any(p).(interface {
 			GetSpendReport(context.Context, SpendReportParams) (*SpendReportResponse, error)
-		} = (*Provider)(nil)
+		}); !ok {
+			t.Fatalf("%T does not provide GetSpendReport", p)
+		}
 	})
 }
 
