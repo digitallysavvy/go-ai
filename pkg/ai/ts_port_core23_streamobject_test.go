@@ -19,7 +19,7 @@ import (
 // Go StreamObject is a blocking call that returns the final result and reports partial
 // objects through OnChunk, so TS partialObjectStream rows are asserted on the OnChunk
 // sequence. The TS stream facets (textStream, fullStream, elementStream, Response helpers)
-// have no Go counterpart and are recorded as proposed N/A in the report.
+// are the recorded parts on the result (ts_port_v060core3_object_streams_test.go).
 
 // core23HelloChunks is TS createTestModel's default stream: object deltas for
 // {"content":"Hello, world!"}, finish stop, usage 3/10.
