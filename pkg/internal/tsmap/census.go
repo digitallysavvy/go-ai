@@ -142,7 +142,10 @@ func CensusFromRuns(rows []Row, wire []WireRun, static func(tsPath, test string)
 	var out [][3]string
 	byFile := map[string][]WireRun{}
 	for _, w := range wire {
-		p := path.Join("packages", w.Pkg, w.File)
+		// A run line names the recording: "<ts package>" or, for a package
+		// recorded file by file, "<ts package>__<file>" (as ReadRecordings).
+		pkg, _, _ := strings.Cut(w.Pkg, "__")
+		p := path.Join("packages", pkg, w.File)
 		byFile[p] = append(byFile[p], w)
 	}
 	for _, r := range rows {
