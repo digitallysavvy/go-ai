@@ -169,9 +169,22 @@ func replayCensus() error {
 			rows = append(rows, r)
 		}
 	}
-	tmp, err := os.MkdirTemp(os.Getenv("GOTMPDIR"), "census")
-	if err != nil {
-		return err
+	// TSMAP_CENSUS_CACHE=<dir> makes the run resumable: each step's result is
+	// kept in the directory and a rerun on the same tree reuses it, so a run
+	// cut short by a time limit continues where it stopped. Use it only while
+	// the tree does not change; delete the directory to start over.
+	cache := os.Getenv("TSMAP_CENSUS_CACHE")
+	tmp := cache
+	if cache != "" {
+		if err := os.MkdirAll(cache, 0o755); err != nil {
+			return err
+		}
+	} else {
+		var err error
+		tmp, err = os.MkdirTemp(os.Getenv("GOTMPDIR"), "census")
+		if err != nil {
+			return err
+		}
 	}
 	summary := filepath.Join(tmp, "wire.jsonl")
 	wire, err := tsmap.WireSuites(".")
@@ -192,10 +205,21 @@ func replayCensus() error {
 	}
 	sort.Strings(args[6:])
 	fmt.Println("go", strings.Join(args, " "))
-	cmd := exec.Command("go", args...)
-	cmd.Env = append(os.Environ(), "TSWIRE_SUMMARY="+summary)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		fmt.Printf("TestTSWire run failed (a failing replay is not part of the census): %v\n%s\n", err, tail(string(out)))
+	wireDone := filepath.Join(tmp, "wire.done")
+	if _, err := os.Stat(wireDone); cache != "" && err == nil {
+		fmt.Println("reusing", summary)
+	} else {
+		_ = os.Remove(summary)
+		cmd := exec.Command("go", args...)
+		cmd.Env = append(os.Environ(), "TSWIRE_SUMMARY="+summary)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			fmt.Printf("TestTSWire run failed (a failing replay is not part of the census): %v\n%s\n", err, tail(string(out)))
+		}
+		if cache != "" {
+			if err := os.WriteFile(wireDone, nil, 0o644); err != nil {
+				return err
+			}
+		}
 	}
 	sb, err := os.ReadFile(summary)
 	if err != nil {
@@ -257,8 +281,19 @@ func replayCensus() error {
 		}
 		sort.Strings(names)
 		fmt.Println("go test -v", d, strings.Join(names, ","))
-		cmd := exec.Command("go", "test", "-count=1", "-v", "-run", "^("+strings.Join(names, "|")+")$", "./"+d)
-		out, _ := cmd.CombinedOutput()
+		var out []byte
+		saved := filepath.Join(tmp, "tscases-"+strings.ReplaceAll(d, "/", "_")+".out")
+		if b, err := os.ReadFile(saved); cache != "" && err == nil {
+			out = b
+		} else {
+			cmd := exec.Command("go", "test", "-count=1", "-v", "-run", "^("+strings.Join(names, "|")+")$", "./"+d)
+			out, _ = cmd.CombinedOutput()
+			if cache != "" {
+				if err := os.WriteFile(saved, out, 0o644); err != nil {
+					return err
+				}
+			}
+		}
 		skipped[d] = tsmap.SkippedSubTests(tsmap.ParseVerbose(string(out)))
 	}
 	census = append(census, tscasesRunSkips(rows, scopePkgs(), func(pkg string) []tsmap.CaseEntry {
