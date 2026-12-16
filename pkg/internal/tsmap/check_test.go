@@ -695,6 +695,9 @@ func TestElsewhere(t *testing.T) { t.Error(1) }
 	if out[2].Ref != "pkg/ai/b_test.go:TestElsewhere" || out[2].Xpkg == "" {
 		t.Errorf("a directive outside the package's directories must be covered with a cross-package reason, and a skipped test must not count: %+v", out[2])
 	}
+	if n := len(strings.TrimSpace(out[2].Xpkg)); n < MinReasonLength {
+		t.Errorf("the generated cross-package reason %q has %d characters; the checker needs %d (a directive in pkg/ai must pass)", out[2].Xpkg, n, MinReasonLength)
+	}
 	if out[3].Status != StatusMissing {
 		t.Errorf("row without a comment: %+v", out[3])
 	}

@@ -99,7 +99,7 @@ func Build(in BuildInput) ([]Row, error) {
 			}
 			set(i, StatusCovered, ref, HowCite)
 			if !InScopeDir(ci.pkg, d.Test.File) {
-				out[i].Xpkg = "directive in " + path.Dir(d.Test.File)
+				out[i].Xpkg = "cross-package directive in " + path.Dir(d.Test.File)
 			}
 		}
 	}
