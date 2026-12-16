@@ -2210,6 +2210,9 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 	if err != nil {
 		return nil, false, callConfig.CustomData, nil, err
 	}
+	// The provider gets legacy tool-result items in their modern "file" form
+	// (TS mapToolResultOutput); the history keeps them as given.
+	prompt.Messages = types.ConvertLegacyToolResultContent(prompt.Messages)
 	// TS logs the prompt warnings once the conversion succeeded: a failing
 	// conversion logs nothing (as GenerateText).
 	logCallWarnings(ai.LogWarningsOptions{Warnings: promptWarnings})

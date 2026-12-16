@@ -242,14 +242,7 @@ func (s *RealtimeSession) Send(ctx context.Context, event provider.RealtimeClien
 			if len(data) == 0 {
 				return nil
 			}
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			if binary {
-				if binConn, ok := s.conn.(RealtimeBinaryConn); ok {
-					return binConn.SendBinary(ctx, data)
-				}
-			}
-			return s.conn.Send(ctx, data)
+			return s.writeFrame(ctx, data, binary)
 		}
 	}
 	var raw json.RawMessage
@@ -265,18 +258,77 @@ func (s *RealtimeSession) Send(ctx context.Context, event provider.RealtimeClien
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.conn.Send(ctx, raw)
+	return s.writeFrame(ctx, raw, false)
 }
 
 // sendLocked writes a text frame under the session's send lock, so a
 // health-check response written from Read never overlaps a Send from another
 // goroutine (a RealtimeWebSocketConn is not required to be write-safe).
 func (s *RealtimeSession) sendLocked(ctx context.Context, data []byte) error {
+	return s.writeFrame(ctx, data, false)
+}
+
+// Realtime wire budgets of a continuous (Live) model, in bytes (TS
+// REALTIME_MAX_FRAME_BYTES / REALTIME_MAX_BUFFERED_BYTES). A frame larger than
+// RealtimeMaxFrameBytes is never sent; nor is one that would take the
+// connection's unsent backlog (RealtimeBufferedConn) past
+// RealtimeMaxBufferedBytes. Turn-based models are not limited, as in TS.
+const (
+	RealtimeMaxFrameBytes    = 128 * 1024
+	RealtimeMaxBufferedBytes = 128 * 1024
+)
+
+// RealtimeBufferedConn is an optional RealtimeWebSocketConn capability that
+// reports the bytes accepted by Send but not yet written to the network (the
+// browser WebSocket bufferedAmount). A conn without it has no backlog: its
+// Send returns once the frame is written.
+type RealtimeBufferedConn interface {
+	BufferedAmount() int
+}
+
+// writeFrame sends one encoded frame under the session's send lock, after the
+// wire budget check of a continuous model (TS sendRaw +
+// assertRealtimeFrameBudget). A rejected frame is not sent and the session
+// stays open: the error is the caller's to handle, as TS rejects the send and
+// reports it through onError without failing the connection.
+func (s *RealtimeSession) writeFrame(ctx context.Context, data []byte, binary bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.continuous() {
+		buffered := 0
+		if bc, ok := s.conn.(RealtimeBufferedConn); ok {
+			buffered = bc.BufferedAmount()
+		}
+		if err := checkRealtimeFrameBudget(len(data), buffered); err != nil {
+			return err
+		}
+	}
+	if binary {
+		if binConn, ok := s.conn.(RealtimeBinaryConn); ok {
+			return binConn.SendBinary(ctx, data)
+		}
+	}
 	return s.conn.Send(ctx, data)
+}
+
+// continuous reports whether the session's model is a continuous (Live) one,
+// whose frames the wire budgets apply to (TS capabilities.conversation ===
+// 'continuous').
+func (s *RealtimeSession) continuous() bool {
+	conv, ok := s.model.(RealtimeConversationProvider)
+	return ok && conv.RealtimeConversation() == RealtimeConversationContinuous
+}
+
+// checkRealtimeFrameBudget mirrors TS assertRealtimeFrameBudget, with its
+// error text.
+func checkRealtimeFrameBudget(frameBytes, bufferedBytes int) error {
+	if frameBytes > RealtimeMaxFrameBytes {
+		return fmt.Errorf("Realtime frame exceeds the %d-byte limit; reduce the event payload", RealtimeMaxFrameBytes) //nolint:staticcheck // matches TS SDK's exact error text
+	}
+	if bufferedBytes+frameBytes > RealtimeMaxBufferedBytes {
+		return fmt.Errorf("Realtime send buffer is full (%d-byte limit); wait before retrying", RealtimeMaxBufferedBytes) //nolint:staticcheck // matches TS SDK's exact error text
+	}
+	return nil
 }
 
 func (s *RealtimeSession) Read(ctx context.Context) ([]provider.RealtimeServerEvent, error) {

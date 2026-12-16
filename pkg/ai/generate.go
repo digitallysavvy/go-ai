@@ -1491,7 +1491,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// The prompt warnings of the step join its warnings and are logged as
 		// one batch, without provider or model (TS promptWarnings).
 		promptWarnings := flattenWarningBatches(promptDeprecations.forStep(stepMessages))
-		stepPrompt, normErr := promptutils.NormalizePromptWithDownloadSupport(stepCtx, types.Prompt{
+		stepPrompt, normErr := normalizeModelPrompt(stepCtx, types.Prompt{
 			Messages: messagesForModel(stepMessages),
 			// The sandbox description is not added to the prompt (TS:
 			// "The experimental sandbox description is not added to the

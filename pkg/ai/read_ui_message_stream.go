@@ -45,6 +45,20 @@ type ReadUIMessagesOptions struct {
 	// received (schema defaults are not applied to the stream, as in TS).
 	// Mirrors TS processUIMessageStream's messageMetadataSchema.
 	MessageMetadataSchema schema.Schema
+	// OnToolCall is called with each tool-input-available chunk of a tool
+	// that is not provider-executed, after the message was updated and
+	// before its snapshot is sent (TS processUIMessageStream onToolCall).
+	// Reading waits for it. Panic-safe.
+	OnToolCall func(toolCall UIMessageChunk)
+	// OnData is called with each data chunk (`data-<name>`), transient ones
+	// included, after it was applied (TS processUIMessageStream onData).
+	// Panic-safe.
+	OnData func(dataPart UIMessageChunk)
+	// ResetStateOnFirstMessageStart rebuilds the message from empty state at
+	// the first start chunk (keeping the message ID when the chunk has none),
+	// for a stream that replays a response from the beginning; later start
+	// chunks do not reset (TS resetStateOnFirstMessageStart).
+	ResetStateOnFirstMessageStart bool
 }
 
 // ReadUIMessages transforms a stream of UI message chunks into a stream of
@@ -90,6 +104,9 @@ func ReadUIMessages(ctx context.Context, opts ReadUIMessagesOptions) (<-chan UIM
 			state.resetOnMessageIDChange = true
 			state.dataSchemas = opts.DataSchemas
 			state.metadataSchema = opts.MessageMetadataSchema
+			state.onToolCall = opts.OnToolCall
+			state.onData = opts.OnData
+			state.resetOnFirstStart = opts.ResetStateOnFirstMessageStart
 
 			for {
 				// A cancelled ctx wins over a ready chunk (non-blocking check
@@ -171,6 +188,10 @@ func (s *uiMessageCallbackState) applyForSnapshot(chunk UIMessageChunk, onError 
 	})
 	if processingErr != nil {
 		return false, processingErr
+	}
+	if stringValue(chunk["type"]) == "start" && s.startReset {
+		// TS writes a snapshot of the reset message.
+		return true, nil
 	}
 	return !emptyReset && uiChunkWritesMessage(chunk), nil
 }

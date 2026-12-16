@@ -712,7 +712,7 @@ func prepareObjectPrompt(ctx context.Context, promptText string, messages []type
 	}
 	// TS convertToLanguageModelPrompt logs deprecated "image" parts.
 	logPromptDeprecations(promptDeprecationWarnings(messages))
-	prompt, err := promptutils.NormalizePromptWithDownloadSupport(ctx, buildPrompt(promptText, messages, system), allowSystem, effectiveDownload(download), supportedURLChecker(model))
+	prompt, err := normalizeModelPrompt(ctx, buildPrompt(promptText, messages, system), allowSystem, effectiveDownload(download), supportedURLChecker(model))
 	if err != nil {
 		return types.Prompt{}, err
 	}
@@ -924,6 +924,11 @@ type GenerateObjectResult struct {
 	// ProviderMetadata holds provider-specific metadata.
 	// Mirrors GenerateObjectResult.providerMetadata in the TS SDK.
 	ProviderMetadata map[string]interface{} `json:"providerMetadata,omitempty"`
+
+	// streamParts is the full stream StreamObject recorded (FullStream);
+	// outputMode is the call's output mode.
+	streamParts []ObjectStreamPart
+	outputMode  ObjectOutputMode
 }
 
 // GenerateObject performs structured object generation.
@@ -1071,6 +1076,7 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 		return result, wrapGatewayError(err)
 	}
 	if result != nil {
+		result.outputMode = opts.OutputMode
 		telemetry.FireOnEnd(ctx, telemetry.TelemetryFinishEvent{
 			CallID:           callID,
 			OperationType:    "ai.generateObject",
@@ -1870,6 +1876,13 @@ type StreamObjectOptions struct {
 	// This is separate from parse/validation errors reported via OnFinishEvent.
 	OnError func(ctx context.Context, err error)
 
+	// OnStreamPart receives each part of the object stream as it happens (TS
+	// result.fullStream): an "object" part with the new partial object and a
+	// "text-delta" part with its text, an "error" part, and the "finish"
+	// part. The same parts are on the result (FullStream, TextStream,
+	// ElementStream) once StreamObject returns. Panic-safe.
+	OnStreamPart func(part ObjectStreamPart)
+
 	// Legacy callbacks — kept for backward compatibility.
 	OnChunk  func(partialObject interface{})
 	OnFinish func(ctx context.Context, result *GenerateObjectResult, userContext interface{})
@@ -2069,6 +2082,22 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 	var accumulatedReasoning string
 	var lastObject interface{}
 	havePartial := false
+	// The full stream (TS result.fullStream): parts are recorded on the
+	// result and sent to OnStreamPart as they happen. pendingDelta is the
+	// text since the last published partial (TS textDelta).
+	var streamParts []ObjectStreamPart
+	pendingDelta := ""
+	emitPart := func(part ObjectStreamPart) {
+		streamParts = append(streamParts, part)
+		if opts.OnStreamPart != nil {
+			_ = guard.Call("callback", func() { opts.OnStreamPart(part) })
+		}
+	}
+	publishPartial := func(partial interface{}, textDelta string) {
+		emitPart(ObjectStreamPart{Type: ObjectStreamPartObject, Object: partial})
+		emitPart(ObjectStreamPart{Type: ObjectStreamPartTextDelta, TextDelta: textDelta})
+		pendingDelta = ""
+	}
 	var usage types.Usage
 	var finishReason types.FinishReason
 	var streamWarnings []types.Warning
@@ -2143,6 +2172,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 		case provider.ChunkTypeText:
 			// Accumulate text
 			accumulatedText += chunk.Text
+			pendingDelta += chunk.Text
 
 			if arrayParser != nil {
 				if r := arrayParser.next(chunk.Text); !r.fallback {
@@ -2152,6 +2182,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 						if opts.OnChunk != nil {
 							_ = guard.Call("callback", func() { opts.OnChunk(lastObject) })
 						}
+						publishPartial(lastObject, r.textDelta)
 					}
 					break
 				}
@@ -2165,11 +2196,21 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 			// TS isDeepEqualData(latestObject, partial): no partial yet
 			// (undefined) differs from every value, null included.
 			if partial, ok := parseStreamPartial(opts.OutputMode, opts.Schema, opts.EnumValues, parseResult); ok && (!havePartial || !deepEqual(partial, lastObject)) {
+				textDelta := pendingDelta
+				if opts.OutputMode == ObjectModeArray {
+					published := 0
+					if prev, isArray := lastObject.([]interface{}); havePartial && isArray {
+						published = len(prev)
+					}
+					elements, _ := partial.([]interface{})
+					textDelta = arrayTextDelta(!havePartial, published, elements, parseResult.State == jsonparser.ParseStateSuccessful)
+				}
 				lastObject = partial
 				havePartial = true
 				if opts.OnChunk != nil {
 					_ = guard.Call("callback", func() { opts.OnChunk(lastObject) })
 				}
+				publishPartial(lastObject, textDelta)
 			}
 
 		case provider.ChunkTypeReasoning:
@@ -2208,6 +2249,12 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 			if chunk.Usage != nil {
 				usage = completeUsageTotal(*chunk.Usage)
 			}
+			// TS: the text since the last partial, then the finish part.
+			if pendingDelta != "" {
+				emitPart(ObjectStreamPart{Type: ObjectStreamPartTextDelta, TextDelta: pendingDelta})
+				pendingDelta = ""
+			}
+			emitPart(ObjectStreamPart{Type: ObjectStreamPartFinish, FinishReason: finishReason, Usage: usage, Response: streamResMeta, ProviderMetadata: streamProviderMetadata})
 
 		case provider.ChunkTypeError:
 			// The first provider error part is the call's terminal error and
@@ -2223,6 +2270,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 				streamErr = chunkErr
 				finishReason = types.FinishReasonError
 			}
+			emitPart(ObjectStreamPart{Type: ObjectStreamPartError, Error: chunkErr})
 
 		case provider.ChunkTypeResponseMetadata:
 			if chunk.ResponseMetadata != nil {
@@ -2413,6 +2461,8 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 		Request:          streamReqMeta,
 		Response:         streamResMeta,
 		ProviderMetadata: streamProviderMetadata,
+		streamParts:      streamParts,
+		outputMode:       opts.OutputMode,
 	}
 
 	// Fire OnFinishEvent after successful parse.

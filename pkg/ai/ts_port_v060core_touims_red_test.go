@@ -84,7 +84,7 @@ func TestTSPortV060CoreToUIStreamReleasesSourceAfterCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	src := &tsPortV060CoreBlockedStream{ctx: ctx, release: make(chan struct{})}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	var ends r71streamCalls
 	chunks, errs := ToUIMessageStream(ctx, src, UIMessageStreamResultOptions{OnEnd: ends.record})
 	if first := <-chunks; first["type"] != "start" {

@@ -1822,6 +1822,22 @@ type uiMessageCallbackState struct {
 	// resetStateOnMessageIdChange.
 	resetOnMessageIDChange bool
 
+	// resetOnFirstStart rebuilds the message from empty state on the first
+	// start chunk only (TS resetStateOnFirstMessageStart: a transport that
+	// replays a response from the beginning with the same ID). sawStart
+	// records that a start chunk was applied; startReset that the last start
+	// chunk reset the state (TS then writes a snapshot).
+	resetOnFirstStart bool
+	sawStart          bool
+	startReset        bool
+
+	// onToolCall receives each tool-input-available chunk of a tool that is
+	// not provider-executed, after the part was updated (TS onToolCall);
+	// onData receives each data chunk, transient ones included (TS onData).
+	// Only the UI message reader sets them.
+	onToolCall func(toolCall UIMessageChunk)
+	onData     func(dataPart UIMessageChunk)
+
 	// dataSchemas validate data chunks by name (without the `data-` prefix)
 	// before they are applied (TS dataPartSchemas). Only the UI message reader
 	// sets it.
@@ -1931,15 +1947,25 @@ func (s *uiMessageCallbackState) apply(chunk UIMessageChunk, onError func(error)
 	switch chunkType {
 	case "start":
 		// TS `chunk.messageId != null`: an empty id is still applied.
-		if id, ok := chunk["messageId"].(string); ok {
-			if s.resetOnMessageIDChange && id != stringValue(s.message["id"]) {
-				s.message = UIMessageChunk{"id": id, "role": "assistant", "parts": []interface{}{}}
-				s.activeText = map[string]UIMessageChunk{}
-				s.activeReasoning = map[string]UIMessageChunk{}
-				s.partialTools = map[string]*uiPartialToolCall{}
-				s.finishReason = nil
-				s.isContinuation = false
+		id, hasID := chunk["messageId"].(string)
+		reset := (s.resetOnFirstStart && !s.sawStart) ||
+			(s.resetOnMessageIDChange && hasID && id != stringValue(s.message["id"]))
+		s.sawStart = true
+		s.startReset = reset
+		if reset {
+			// TS keeps the message ID when the replay does not carry one.
+			resetID := stringValue(s.message["id"])
+			if hasID {
+				resetID = id
 			}
+			s.message = UIMessageChunk{"id": resetID, "role": "assistant", "parts": []interface{}{}}
+			s.activeText = map[string]UIMessageChunk{}
+			s.activeReasoning = map[string]UIMessageChunk{}
+			s.partialTools = map[string]*uiPartialToolCall{}
+			s.finishReason = nil
+			s.isContinuation = false
+		}
+		if hasID {
 			s.message["id"] = id
 		}
 		if !s.applyMetadata(chunk, onError) {
@@ -2117,6 +2143,11 @@ func (s *uiMessageCallbackState) apply(chunk UIMessageChunk, onError func(error)
 			"input":    uiFieldOrOmit(chunk, "input"),
 			"rawInput": uiOmitField,
 		}, chunk)
+		// TS skips onToolCall for a provider-executed tool (already run).
+		if providerExecuted, _ := chunk["providerExecuted"].(bool); s.onToolCall != nil && !providerExecuted {
+			// A panic in the caller's callback must not end the reader.
+			_ = guard.Call("callback", func() { s.onToolCall(chunk) })
+		}
 	case "tool-input-error":
 		toolCallID := stringValue(chunk["toolCallId"])
 		toolName := stringValue(chunk["toolName"])
@@ -2228,10 +2259,13 @@ func (s *uiMessageCallbackState) apply(chunk UIMessageChunk, onError func(error)
 				}
 				return
 			}
-			if transient, _ := chunk["transient"].(bool); transient {
-				return
+			if transient, _ := chunk["transient"].(bool); !transient {
+				s.upsertDataPart(chunk)
 			}
-			s.upsertDataPart(chunk)
+			// TS onData: every data chunk, transient ones included.
+			if s.onData != nil {
+				_ = guard.Call("callback", func() { s.onData(chunk) })
+			}
 		}
 	}
 }
