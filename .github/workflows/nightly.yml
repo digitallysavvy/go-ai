@@ -535,6 +535,8 @@ jobs:
       matrix:
         include:
           - {name: cycleguard, only: 'pkg/internal/cycleguard/'}
+          - {name: jsontag, only: 'pkg/internal/jsontag/'}
+          - {name: override, only: 'pkg/internal/override/'}
           - {name: redaction, only: 'pkg/provider/'}
           - {name: sanitizers, only: 'pkg/providers/'}
           - {name: options-and-tool-schema, only: 'pkg/providerutils/'}

@@ -113,11 +113,23 @@ var Targets = []Target{
 	},
 	{
 		File:  "pkg/providerutils/jsonstr/omit_unsupported.go",
-		Funcs: []string{"StdMarshalOmittingUnsupported", "marshalOmitting", "hasMarshaler", "delegate", "holdsFuncOrChan", "needsWalk", "computeNeedsWalk", "omitEncode", "mapKeyKindOK", "mapKeyString", "encodeMap", "structFields", "jsonCandidateFields", "isEmptyValue", "isZeroValue", "isValidTag", "marshalerOwnsValue", "encodeStruct"},
+		Funcs: []string{"StdMarshalOmittingUnsupported", "marshalOmitting", "hasMarshaler", "delegate", "holdsFuncOrChan", "needsWalk", "computeNeedsWalk", "omitEncode", "mapKeyKindOK", "mapKeyString", "encodeMap", "structFields", "jsonCandidateFields", "isEmptyValue", "isZeroValue", "marshalerOwnsValue", "encodeStruct"},
 		Cases: true,
 		Tests: []string{"./pkg/providerutils/jsonstr"},
 		Why:   "omitting JSON encoder: unsupported members are dropped, the rest must match encoding/json",
 		Max:   40,
+	},
+	{
+		// The tag-name rule of the omitting encoder (its former isValidTag)
+		// moved here in 7be6a4561: validV1 is that function unchanged, NameV1 /
+		// NameV2 the per-release rule structFields and jsonCandidateFields
+		// call through jsontag.Name.
+		File:  "pkg/internal/jsontag/jsontag.go",
+		Funcs: []string{"NameV1", "validV1", "NameV2", "splitV2"},
+		Cases: true,
+		Tests: []string{"./pkg/internal/jsontag", "./pkg/providerutils/jsonstr"},
+		Why:   "json tag names: a wrong name makes the omitting encoder and the redaction / cycle walks disagree with the members encoding/json writes",
+		Max:   20,
 	},
 	{
 		File:  "pkg/telemetry/redact_tree.go",

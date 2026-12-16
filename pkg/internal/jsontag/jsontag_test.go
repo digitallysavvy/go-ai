@@ -13,6 +13,7 @@ import (
 var probeTags = []string{
 	"a", "a b", "é", "a'b", `x"y`, "n\u2028", "<x>", "-,", ",", "o,p",
 	"q!#$%&()*+-./:;<=>?@[]^_{|}~", `a\b`, "'quoted'", "9lives", "_u", "s`t", "m\tn",
+	"a\xffb",
 }
 
 // Name predicts the member names the encoder of the running Go release writes:
@@ -60,6 +61,10 @@ func TestTheTwoRules(t *testing.T) {
 		{"s`t", "", "s"},
 		{"m\tn", "", "m\tn"},
 		{"1a'", "", ""},
+		// Invalid UTF-8: up to 1.26 the name is dropped (U+FFFD is not a
+		// letter); on 1.27 each bad byte becomes U+FFFD.
+		{"a\xffb", "", "a\uFFFDb"},
+		{"a\xffb,omitempty", "", "a\uFFFDb"},
 	} {
 		if got := NameV1(c.tag); got != c.v1 {
 			t.Errorf("NameV1(%q) = %q, want %q", c.tag, got, c.v1)

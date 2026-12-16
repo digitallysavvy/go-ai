@@ -15,8 +15,8 @@ pkg/harness/harnessutil/write_protected_guard.go:guardedWriteTextFile:1:err != n
 pkg/harness/harnessutil/write_protected_guard.go:guardedWriteTextFile:17:err != nil => false	equivalent: IsSandboxWriteProtectedPath returns an error only for invalid entries, which guardedWriteTextFile has already rejected at its first statement.
 pkg/telemetry/redact_credentials.go:redactAnyValue:5:v.IsNil() => false	equivalent: a nil interface has an invalid Elem(), whose Kind is Invalid and matches no case, so the recursion returns (v, false) as the guard does.
 pkg/telemetry/redact_credentials.go:redactToolsValue:2:|| => &&	equivalent: `!f.IsValid() && !f.CanInterface()` is false for the same reason (always valid).
-pkg/providerutils/jsonstr/omit_unsupported.go:marshalOmitting:3:!rv.IsValid() => false	equivalent: for a nil interface the guard returns "null"; without it holdsFuncOrChan(invalid) is false and json.Marshal(nil) writes the same "null".
-pkg/providerutils/jsonstr/omit_unsupported.go:marshalOmitting:4:!holdsFuncOrChan(rv) => false	equivalent: `!holdsFuncOrChan(rv)` only selects json.Marshal for a value with nothing to omit; the walking path writes the same bytes for such a value (r115 differential tests, round-116 shape tests), it is a fast path.
+pkg/providerutils/jsonstr/omit_unsupported.go:marshalOmitting:4:!rv.IsValid() => false	equivalent: for a nil interface the guard returns "null"; without it holdsFuncOrChan(invalid) is false and json.Marshal(nil) writes the same "null".
+pkg/providerutils/jsonstr/omit_unsupported.go:marshalOmitting:5:!holdsFuncOrChan(rv) => false	equivalent: `!holdsFuncOrChan(rv)` only selects json.Marshal for a value with nothing to omit; the walking path writes the same bytes for such a value (r115 differential tests, round-116 shape tests), it is a fast path.
 pkg/providerutils/jsonstr/omit_unsupported.go:holdsFuncOrChan:1:v.IsNil() || hasMarshaler(v.Type()) => false	equivalent: for a nil value the recursion into Elem() is invalid and returns false; for a pointer type with a marshaler the recursion reaches a struct whose needsWalk(addr) is false because the pointer-receiver marshaler owns it: same false.
 pkg/providerutils/jsonstr/omit_unsupported.go:holdsFuncOrChan:2:|| => &&	equivalent: same two cases as :1; the combined condition changes only which of the two returns false.
 pkg/providerutils/jsonstr/omit_unsupported.go:holdsFuncOrChan:3:!needsWalk(v.Type().Elem(), v.Kind() == reflect.Slice || ... => false	equivalent: the needsWalk prefilter only skips a walk that finds nothing; a slice or array of types that cannot hold a func gives false from the loop as well.
@@ -29,12 +29,12 @@ pkg/providerutils/jsonstr/omit_unsupported.go:omitEncode:2:hasMarshaler(t) => fa
 pkg/providerutils/jsonstr/omit_unsupported.go:omitEncode:3:v.IsNil() => false	equivalent: delegate of a nil pointer / interface that has a marshaler writes "null" in encoding/json too.
 pkg/providerutils/jsonstr/omit_unsupported.go:omitEncode:4:v.IsNil() => false	equivalent: a nil pointer reaches omitEncode(invalid), whose first statement writes "null".
 pkg/providerutils/jsonstr/omit_unsupported.go:encodeMap:3:< => <=	equivalent: `<` -> `<=` in the key sort changes the order of equal keys only; equal keys are two distinct map keys with the same text, whose order encoding/json leaves unspecified as well.
-pkg/providerutils/jsonstr/omit_unsupported.go:structFields:27:< => <=	equivalent: `len(f.index) < minDepth` -> `<=` leaves minDepth unchanged.
-pkg/providerutils/jsonstr/omit_unsupported.go:structFields:39:&& => ||	equivalent: the comparator loop only reaches its end when one index is a prefix of the other, which two emitted fields never are (a flattened embedded struct is not itself emitted).
-pkg/providerutils/jsonstr/omit_unsupported.go:structFields:40:< => <=	equivalent: same as :39.
-pkg/providerutils/jsonstr/omit_unsupported.go:structFields:41:< => <=	equivalent: same as :39.
-pkg/providerutils/jsonstr/omit_unsupported.go:structFields:44:< => <=	equivalent: `a[k] < b[k]` is evaluated only after a[k] != b[k], so `<=` gives the same answer.
-pkg/providerutils/jsonstr/omit_unsupported.go:structFields:45:< => <=	equivalent: the length comparison is reached only for identical prefixes, which do not occur (:39).
+pkg/providerutils/jsonstr/omit_unsupported.go:structFields:28:< => <=	equivalent: `len(f.index) < minDepth` -> `<=` leaves minDepth unchanged.
+pkg/providerutils/jsonstr/omit_unsupported.go:structFields:40:&& => ||	equivalent: the comparator loop only reaches its end when one index is a prefix of the other, which two emitted fields never are (a flattened embedded struct is not itself emitted).
+pkg/providerutils/jsonstr/omit_unsupported.go:structFields:41:< => <=	equivalent: same as :40.
+pkg/providerutils/jsonstr/omit_unsupported.go:structFields:42:< => <=	equivalent: same as :40.
+pkg/providerutils/jsonstr/omit_unsupported.go:structFields:45:< => <=	equivalent: `a[k] < b[k]` is evaluated only after a[k] != b[k], so `<=` gives the same answer.
+pkg/providerutils/jsonstr/omit_unsupported.go:structFields:46:< => <=	equivalent: the length comparison is reached only for identical prefixes, which do not occur (:40).
 pkg/providerutils/jsonstr/omit_unsupported.go:isZeroValue:c3:case t.Implements(isZeroerType) => deleted	equivalent: without the clause a type whose value method set has IsZero falls to the pointer-method-set clause (a value method is in it), which calls the same method on a copy or on the address.
 pkg/providerutils/jsonstr/omit_unsupported.go:encodeStruct:3:> => >=	equivalent: `i > 0` in the promoted-field walk, same as holdsFuncOrChan:13.
 pkg/providerutils/jsonstr/omit_unsupported.go:encodeStruct:5:0 => -1	equivalent: same with `> -1`.
@@ -95,3 +95,5 @@ pkg/telemetry/redact_tree.go:redactValueJSON:26:s == redactedToolValue => false	
 pkg/telemetry/redact_tree.go:redactValueJSON:27:== => !=	equivalent: inside the unreachable branch of redactValueJSON:25 (round 118)
 pkg/telemetry/redact_tree.go:redactValueJSON:42:> => >=	equivalent: redactRoot reports changed only through a touched key, so touched is never empty when changed is true: `> 0`, `>= 0` and `> -1` select the same branch (round 118; reasoned)
 pkg/telemetry/redact_tree.go:redactValueJSON:44:0 => -1	equivalent: same as redactValueJSON:42 (`> -1` and `> 0` agree on every length touched can have here)
+pkg/internal/jsontag/jsontag.go:validV1:1:s == "" => false	equivalent: validV1 is called only by NameV1 with the name it returns; without the guard validV1("") is true and NameV1 returns the name "", which is what it returns when the guard rejects it (the former jsonstr isValidTag guard was also read by jsonCandidateFields, which now asks jsontag.Name(...) != "").
+pkg/internal/jsontag/jsontag.go:splitV2:1:tag == "" || tag[0] == ',' => false	equivalent: without the guard an empty tag or a tag starting with a comma takes the general path, where n is 0, so name is "" and rest is the whole tag, as the guard returns; only the named result differs, and no caller reads it (NameV2 and HasOptionV2 discard it).
