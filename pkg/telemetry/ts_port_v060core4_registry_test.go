@@ -64,6 +64,22 @@ func TestV060Core4TelemetryRegistry(t *testing.T) {
 		}
 	})
 
+	// TS: packages/ai/src/telemetry/telemetry-registry.test.ts :: registerTelemetry > is a no-op when called with no integrations
+	t.Run("no integrations", func(t *testing.T) {
+		v060c4ResetRegistry(t)
+		RegisterTelemetryIntegration()
+		if got := snapshot(); len(got) != 0 {
+			t.Fatalf("registry = %#v, want empty", got)
+		}
+		// A no-op also when integrations are registered: the list is kept.
+		a := &v060c4RegistryIntegration{name: "a"}
+		RegisterTelemetryIntegration(a)
+		RegisterTelemetryIntegration()
+		if got := snapshot(); len(got) != 1 || got[0] != TelemetryIntegration(a) {
+			t.Fatalf("registry = %#v, want [a]", got)
+		}
+	})
+
 	// TS: packages/ai/src/telemetry/telemetry-registry.test.ts :: getGlobalTelemetryIntegrations > returns an empty array when no integrations are registered
 	t.Run("empty", func(t *testing.T) {
 		v060c4ResetRegistry(t)

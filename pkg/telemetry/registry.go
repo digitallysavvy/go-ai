@@ -3273,14 +3273,18 @@ var (
 	integrations []TelemetryIntegration
 )
 
-// RegisterTelemetryIntegration appends integrations to the global registry.
-// Passing only NoopTelemetryIntegration{} resets to the quiet default for
-// backward compatibility with older tests and examples.
-// Safe to call concurrently with fire functions.
-func RegisterTelemetryIntegration(integration TelemetryIntegration, more ...TelemetryIntegration) {
+// RegisterTelemetryIntegration appends integrations to the global registry,
+// in order (TS registerTelemetry(...integrations)). A call with no
+// integrations changes nothing. Passing only NoopTelemetryIntegration{}
+// resets to the quiet default for backward compatibility with older tests and
+// examples. Safe to call concurrently with fire functions.
+func RegisterTelemetryIntegration(list ...TelemetryIntegration) {
+	if len(list) == 0 {
+		return
+	}
 	mu.Lock()
 	defer mu.Unlock()
-	all := append([]TelemetryIntegration{integration}, more...)
+	all := append([]TelemetryIntegration(nil), list...)
 	if len(all) == 1 {
 		if _, ok := all[0].(NoopTelemetryIntegration); ok {
 			integrations = all

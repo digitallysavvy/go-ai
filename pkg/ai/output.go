@@ -81,12 +81,22 @@ type outputProcessor interface {
 //
 // Struct fields: json tags name the fields ("-" skips one); embedded structs
 // and embedded struct pointers are promoted, and a shadowed field is dropped,
-// exactly as encoding/json does it; unexported fields are skipped. A field is
-// required unless it has omitempty or omitzero, is a pointer, or is promoted
-// through an embedded pointer (zod's required-by-default). validate:"required"
-// or jsonschema:"required" makes a field required regardless. A pointer is
-// nullable (anyOf the type and null), as json.Marshal writes a nil pointer as
-// null. Every object schema generated from a struct is sent closed
+// exactly as encoding/json does it; unexported fields are skipped.
+//
+// Required and nullable: a field is optional (zod .optional()) when encoding/json
+// may leave its key out: it has omitempty or omitzero, or it is promoted
+// through an embedded pointer. Every other field is required, a pointer field
+// too: json.Marshal always writes its key, null when the pointer is nil, which
+// is zod .nullable() (nullable and required). validate:"required" or
+// jsonschema:"required" makes a field required regardless. A pointer (at any
+// depth, also an element or map value) is nullable, written as TS writes
+// .nullable(): a plain string, number or boolean as {"type": [T, "null"]},
+// anything else (integer, a string with rules, enum, const, time, object,
+// array, map, $ref) as {"anyOf": [T, {"type": "null"}]}. Only the schema the
+// model is sent requires a nullable pointer field: the reply is validated as
+// before, so a reply without the key is still accepted and decodes to nil.
+//
+// Every object schema generated from a struct is sent closed
 // (additionalProperties: false) as TS zodSchema does, so the model is told not
 // to send unknown keys; a map is not closed (its additionalProperties is the
 // value schema). Validation follows zod, whose
@@ -332,11 +342,20 @@ type sfField struct {
 	forceReq    bool // jsonschema:"required"
 }
 
-func (f sfField) required() bool {
+// required reports whether the field is in the object's required list. wire
+// is the schema the model is sent: there a pointer field without omitempty or
+// omitzero is required (json.Marshal always writes its key, null when nil; zod
+// .nullable() is required). The schema that validates a reply (wire false)
+// keeps such a pointer optional, so a reply without the key is accepted and
+// decodes to nil as before.
+func (f sfField) required(wire bool) bool {
 	if f.tags.required || f.forceReq {
 		return true
 	}
-	return !f.omit && !f.viaPtr && f.typ.Kind() != reflect.Pointer
+	if f.omit || f.viaPtr {
+		return false
+	}
+	return wire || f.typ.Kind() != reflect.Pointer
 }
 
 // sfFields is encoding/json's typeFields: the exported fields of t, embedded
@@ -766,7 +785,7 @@ func (b *sfBuilder) objectSchema(t reflect.Type) map[string]interface{} {
 			continue
 		}
 		properties[f.name] = ps
-		if f.required() {
+		if f.required(!b.open) {
 			required = append(required, f.name)
 		}
 	}
@@ -818,7 +837,20 @@ func sfQuotable(k reflect.Kind) bool {
 	return false
 }
 
+// sfNullable makes s accept null, as TS parseNullableDef (zod3-to-json-schema
+// parsers/nullable.ts) and the zod/v4 conversion write .nullable(): a plain
+// string, number or boolean (a schema that is only {"type": T}, no rule,
+// enum, const or format: zod's primitive without checks) becomes
+// {"type": [T, "null"]}; anything else (an integer, which is zod's
+// number().int(), a string with rules, a time, an object, an array, a map, a
+// $ref, any value) becomes {"anyOf": [s, {"type": "null"}]}.
 func sfNullable(s map[string]interface{}) map[string]interface{} {
+	if len(s) == 1 {
+		switch t := s["type"]; t {
+		case "string", "number", "boolean":
+			return map[string]interface{}{"type": []interface{}{t, "null"}}
+		}
+	}
 	return map[string]interface{}{"anyOf": []interface{}{s, map[string]interface{}{"type": "null"}}}
 }
 

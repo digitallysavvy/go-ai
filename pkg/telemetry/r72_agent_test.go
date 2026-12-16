@@ -175,6 +175,7 @@ func (i *r72agentStepFinishIntegration) OnStepFinish(ctx context.Context, e Tele
 // the dispatcher's onStepEnd is mergeCallbacks(onStepEnd, onStepFinish), so
 // every integration's OnStepEnd runs before the deprecated OnStepFinish
 // handlers, and a panicking OnStepEnd does not skip its OnStepFinish.
+// TS: packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts :: createTelemetryDispatcher > fans out step-end events to deprecated onStepFinish integrations
 func TestR72agentDispatcherStepEndFansOutToDeprecatedStepFinish(t *testing.T) {
 	r72agentWithGlobals(t)
 	rec := &r72agentRec{}

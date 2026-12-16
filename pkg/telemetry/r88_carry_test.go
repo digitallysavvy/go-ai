@@ -129,6 +129,7 @@ func r88carrySettings(rec TelemetryIntegration, inputs, outputs *bool) *Settings
 
 // TS create-telemetry-dispatcher.test.ts "strips input content from events
 // sent to integrations when recordInputs is false".
+// TS: packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts :: recordInputs / recordOutputs filtering > strips input content from events sent to integrations when recordInputs is false
 func TestR88carryFilterStripsInputs(t *testing.T) {
 	rec := &r88carryRecorder{}
 	set := r88carrySettings(rec, Bool(false), nil)
@@ -149,19 +150,25 @@ func TestR88carryFilterStripsInputs(t *testing.T) {
 }
 
 // TS "strips output content when recordOutputs is false".
+// TS: packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts :: recordInputs / recordOutputs filtering > strips output content when recordOutputs is false
 func TestR88carryFilterStripsOutputs(t *testing.T) {
 	rec := &r88carryRecorder{}
 	set := r88carrySettings(rec, nil, Bool(false))
 	FireOnEnd(context.Background(), TelemetryFinishEvent{
 		CallID: "call-1", OperationType: "ai.generateText", Settings: set,
-		Text:        "secret reply",
-		ToolCalls:   []types.ToolCall{{ID: "t1"}},
-		ToolResults: []types.ToolResult{{ToolCallID: "t1"}},
-		Usage:       TelemetryUsage{InputTokens: r88carryInt(1)},
+		Text:             "secret reply",
+		Content:          []types.ContentPart{types.TextContent{Text: "secret reply"}},
+		ResponseMessages: []types.Message{{Role: types.RoleAssistant}},
+		ToolCalls:        []types.ToolCall{{ID: "t1"}},
+		ToolResults:      []types.ToolResult{{ToolCallID: "t1"}},
+		Usage:            TelemetryUsage{InputTokens: r88carryInt(1)},
 	})
 	got := rec.ends[0]
 	if got.Text != "" || len(got.ToolCalls) != 0 || len(got.ToolResults) != 0 {
 		t.Errorf("outputs not stripped: %+v", got)
+	}
+	if len(got.Content) != 0 || len(got.ResponseMessages) != 0 {
+		t.Errorf("content / responseMessages not stripped: %+v / %+v", got.Content, got.ResponseMessages)
 	}
 	if got.Usage.InputTokens == nil || *got.Usage.InputTokens != 1 {
 		t.Errorf("usage changed: %+v", got.Usage)
@@ -171,6 +178,7 @@ func TestR88carryFilterStripsOutputs(t *testing.T) {
 func r88carryInt(v int64) *int64 { return &v }
 
 // TS "keeps content when the flags are not set".
+// TS: packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts :: recordInputs / recordOutputs filtering > keeps content when the flags are not set
 func TestR88carryFilterKeepsContentWithoutFlags(t *testing.T) {
 	rec := &r88carryRecorder{}
 	set := r88carrySettings(rec, nil, nil)
@@ -181,6 +189,7 @@ func TestR88carryFilterKeepsContentWithoutFlags(t *testing.T) {
 }
 
 // TS "does not mutate the original event object".
+// TS: packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts :: recordInputs / recordOutputs filtering > does not mutate the original event object
 func TestR88carryFilterDoesNotMutateOriginal(t *testing.T) {
 	rec := &r88carryRecorder{}
 	set := r88carrySettings(rec, Bool(false), nil)
@@ -201,6 +210,7 @@ func TestR88carryFilterDoesNotMutateOriginal(t *testing.T) {
 }
 
 // TS "treats text as input for speech and as output elsewhere".
+// TS: packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts :: recordInputs / recordOutputs filtering > treats text as input for speech and as output elsewhere
 func TestR88carryFilterSpeechText(t *testing.T) {
 	rec := &r88carryRecorder{}
 	FireOnStart(context.Background(), TelemetryStartEvent{Settings: r88carrySettings(rec, Bool(false), nil), CallID: "c", OperationType: "ai.generateSpeech", Text: "secret narration"})
