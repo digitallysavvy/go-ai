@@ -340,9 +340,14 @@ func BuildAuthorizationServerDiscoveryURLs(authorizationServerURL string) ([]OAu
 	}
 	rawPath := parsed.EscapedPath()
 	hasPath := parsed.Path != "" && parsed.Path != "/"
-	if whatwg, werr := urlnorm.Parse(authorizationServerURL); werr == nil && whatwg.IsSpecial() {
-		// TS reads url.pathname, which the WHATWG parser normalizes: a
-		// backslash in a special-scheme path is a slash.
+	// TS reads url.pathname, which the WHATWG parser normalizes (a backslash
+	// in a special-scheme path is a slash); new URL throws when it cannot
+	// parse, and so does this.
+	whatwg, werr := urlnorm.Parse(authorizationServerURL)
+	if werr != nil {
+		return nil, werr
+	}
+	if whatwg.IsSpecial() {
 		rawPath = whatwg.Pathname()
 		hasPath = rawPath != "/"
 	}

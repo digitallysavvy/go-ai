@@ -51,6 +51,9 @@ func TestTSHTTPTransportRemainingSendsInitialSessionIDOnResumedRequests(t *testi
 		t.Fatal(err)
 	}
 	defer transport.Close() //nolint:errcheck
+	// The standing GET is fire-and-forget (TS waits for it the same way):
+	// call 0 must be the GET before any POST goes out.
+	waitForCallCount(t, sse, 1, 5*time.Second)
 	for _, m := range []struct {
 		method string
 		id     int

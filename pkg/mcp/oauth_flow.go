@@ -1050,9 +1050,11 @@ func oauthEndpointAllowsLoopback(authorizationServerURL, trustedOrigin string, e
 func doOAuthTokenPOST(ctx context.Context, httpClient *http.Client, endpoint string, allowLoopback bool, headers http.Header, body []byte) (*http.Response, error) {
 	trusted := ""
 	if allowLoopback {
-		if u, err := url.Parse(endpoint); err == nil {
-			trusted = origin(u)
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			return nil, err
 		}
+		trusted = origin(u)
 	}
 	if body == nil {
 		body = []byte{}
