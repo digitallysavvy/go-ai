@@ -137,15 +137,15 @@ dca6acc0c398	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > wr
 67682bbac4f6	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > gives every part a write id that no other part has	missing			
 6b716884cc8d	packages/workflow/src/stream-outbox.test.ts	createStreamOutbox > holds and writes nothing without a writable	missing			
 44684c6747c6	packages/workflow/src/stream-outbox.test.ts	writeStreamParts > releases the writable when a write fails	missing			
-035613235280	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > preserves the existing output when options are omitted	missing			
-378c7e903203	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > resumes in UI chunk index space	missing			
-c40b29fe5e79	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > reconstructs the canonical $name stream at every cursor	missing			
-f4e1f6cb6099	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > omits the full stream when the UI cursor is past the end	missing			
-ffec9bc4e272	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > rejects invalid UI start index %s	missing			
-0afdb1c3ec25	packages/workflow/src/to-ui-message-chunk.test.ts	workflow UI stream reset-step > converts reset-step model-call parts to UI message chunks	missing			
-d15eed7d841e	packages/workflow/src/to-ui-message-chunk.test.ts	workflow UI stream reset-step > starts a new normalization frame after reset-step	missing			
-2fd5e7360e90	packages/workflow/src/to-ui-message-chunk.test.ts	workflow signed tool approvals > preserves the approval signature in the UI message chunk	missing			
-9d54ae82be78	packages/workflow/src/to-ui-message-chunk.test.ts	workflow signed tool approvals > preserves transformed tool input through the UI stream	missing			
+035613235280	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > preserves the existing output when options are omitted	covered	pkg/workflow/to_ui_message_chunk_test.go:TestModelCallToUIChunkTransformPreservesOutputWithoutOptions	cite	
+378c7e903203	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > resumes in UI chunk index space	covered	pkg/workflow/to_ui_message_chunk_test.go:TestModelCallToUIChunkTransformResumesInUIChunkIndexSpace	cite	
+c40b29fe5e79	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > reconstructs the canonical $name stream at every cursor	covered	pkg/workflow/to_ui_message_chunk_test.go:TestModelCallToUIChunkTransformReconstructsCanonicalStreamAtEveryCursor	cite	
+f4e1f6cb6099	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > omits the full stream when the UI cursor is past the end	covered	pkg/workflow/to_ui_message_chunk_test.go:TestModelCallToUIChunkTransformOmitsFullStreamPastEnd	cite	
+ffec9bc4e272	packages/workflow/src/to-ui-message-chunk.test.ts	createModelCallToUIChunkTransform > rejects invalid UI start index %s	covered	pkg/workflow/to_ui_message_chunk_test.go:TestModelCallToUIChunkTransformRejectsInvalidUIStartIndex	cite	
+0afdb1c3ec25	packages/workflow/src/to-ui-message-chunk.test.ts	workflow UI stream reset-step > converts reset-step model-call parts to UI message chunks	covered	pkg/workflow/to_ui_message_chunk_test.go:TestWorkflowUIStreamResetStep	cite	
+d15eed7d841e	packages/workflow/src/to-ui-message-chunk.test.ts	workflow UI stream reset-step > starts a new normalization frame after reset-step	covered	pkg/workflow/to_ui_message_chunk_test.go:TestWorkflowUIStreamStartsNewNormalizationFrameAfterResetStep	cite	
+2fd5e7360e90	packages/workflow/src/to-ui-message-chunk.test.ts	workflow signed tool approvals > preserves the approval signature in the UI message chunk	covered	pkg/workflow/to_ui_message_chunk_test.go:TestWorkflowSignedToolApprovals	cite	
+9d54ae82be78	packages/workflow/src/to-ui-message-chunk.test.ts	workflow signed tool approvals > preserves transformed tool input through the UI stream	covered	pkg/workflow/to_ui_message_chunk_test.go:TestWorkflowSignedToolApprovalsPreservesTransformedToolInputThroughUIStream	cite	
 69d72e153f35	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > forwards a single execution without its ids	missing			
 6acb113d16e0	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > shows the second execution after the first one stopped part-way	missing			
 544b3ace4b03	packages/workflow/src/to-ui-message-chunk.test.ts	model step executions in createModelCallToUIChunkTransform > shows the latest announced execution while two write at once	missing			
