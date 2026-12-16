@@ -46,9 +46,14 @@ func TestDoStream_ImplementsStreamRequestBody(t *testing.T) {
 	if !ok {
 		t.Fatalf("stream (%T) does not implement provider.StreamRequestBody", stream)
 	}
-	body, ok := rb.RequestBody().(map[string]interface{})
+	// TS groq reports request.body as the JSON text of the body.
+	text, ok := rb.RequestBody().(string)
 	if !ok {
-		t.Fatalf("RequestBody() = %#v, want a map[string]interface{}", rb.RequestBody())
+		t.Fatalf("RequestBody() = %#v, want the JSON text", rb.RequestBody())
+	}
+	var body map[string]interface{}
+	if err := json.Unmarshal([]byte(text), &body); err != nil {
+		t.Fatalf("RequestBody() is not JSON: %v", err)
 	}
 	if body["stream"] != true {
 		t.Errorf("RequestBody()[\"stream\"] = %v, want true", body["stream"])

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
+	"github.com/digitallysavvy/go-ai/pkg/version"
 )
 
 func r78provagroqServer(t *testing.T, body string, sse bool) string {
@@ -116,27 +118,52 @@ func TestR78prova_groqReadsPastDone(t *testing.T) {
 	}
 }
 
-const r78provaTSHeaders = "needs the provider the TS test builds (API key and provider headers); replayed by TestR79prova_TSCasesPassHeaders"
-
 // TestR78prova_TSCasesChatAsserts replays groq-chat-language-model.test.ts
 // extracted at e64ed82f27 with --asserts (plain assertions as well as
 // snapshots).
 func TestR78prova_TSCasesChatAsserts(t *testing.T) {
-	cases := tsfixture.LoadCases(t, "testdata/tscases/chat_asserts.json.gz")
-	tsfixture.Run(t, cases, func(base, id string) provider.LanguageModel {
-		if id == "" {
-			id = "gemma2-9b-it"
+	all := tsfixture.LoadCases(t, "testdata/tscases/chat_asserts.json.gz")
+	var plain, headers []tsfixture.Case
+	for _, c := range all {
+		switch c.Test {
+		case "should pass headers":
+			// The user-agent assertion checks the Go SDK version in place of
+			// the TS test's mocked VERSION '0.0.0-test'.
+			for i, a := range c.Asserts {
+				if s, ok := a.Arg.(string); ok {
+					c.Asserts[i].Arg = strings.ReplaceAll(s, "0.0.0-test", version.Version)
+				}
+			}
+			headers = append(headers, c)
+			continue
+		case "should handle structured outputs with Kimi K2 model":
+			// provider('moonshotai/kimi-k2-instruct-0905') in the TS test.
+			c.ModelID = "moonshotai/kimi-k2-instruct-0905"
 		}
-		m, err := New(Config{APIKey: "k", BaseURL: base}).LanguageModel(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return m
-	}, map[string]string{
-		"should send request body":                            "TS groq returns request.body as a JSON string; Go keeps the object",
-		"should handle structured outputs with Kimi K2 model": "model id comes from a custom provider call in the TS test",
-		"should pass headers":                                 r78provaTSHeaders,
+		plain = append(plain, c)
+	}
+	if len(headers) != 2 {
+		t.Fatalf("want the generate and stream header cases, got %d", len(headers))
+	}
+	tsfixture.EvalPathSnapshots(t)
+	run := func(cases []tsfixture.Case, cfg Config, skip map[string]string) {
+		tsfixture.Run(t, cases, func(base, id string) provider.LanguageModel {
+			if id == "" {
+				id = "gemma2-9b-it"
+			}
+			cfg.BaseURL = base
+			m, err := New(cfg).LanguageModel(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return m
+		}, skip)
+	}
+	run(plain, Config{APIKey: "k"}, map[string]string{
+		"should send request body": "TS groq reports request.body as the JSON text with the keys in TS construction order; Go builds the body as a map (no key order), so the replay's exact text differs in key order only; ported by TestTSPortGroqDoGenerateRequestBodyIsJSONText and TestTSPortGroqDoStreamRequestBodyIsJSONText",
 	})
+	// createGroq({apiKey: 'test-api-key', headers: {...}}) in the TS test
+	run(headers, Config{APIKey: "test-api-key", Headers: map[string]string{"Custom-Provider-Header": "provider-header-value"}}, nil)
 }
 
 // TestR78prova_TSCasesConvertMessages replays convert-to-groq-chat-messages.test.ts.

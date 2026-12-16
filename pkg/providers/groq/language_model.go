@@ -15,6 +15,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
 )
@@ -107,7 +108,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 			"completion_tokens_details": {"reasoning_tokens"},
 		},
 	})
-	result.RawRequest = reqBody
+	result.RawRequest = groqRequestBodyText(reqBody)
 	applyJSONResponseToolResult(result, response, m.jsonResponseToolName(opts))
 	result.Warnings = append(warnings, result.Warnings...)
 	result.ResponseHeaders = providerutils.ExtractHeaders(resp.Headers)
@@ -120,6 +121,18 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	responseMetadata.Headers = result.ResponseHeaders
 	result.ResponseMetadata = responseMetadata
 	return result, nil
+}
+
+// groqRequestBodyText is the request body as TS groq reports it: request.body
+// is the JSON text of the body (JSON.stringify(args)), where the other
+// providers report the object. The text is the JSON the request sent; a Go
+// map has no key order, so the keys are not in TS construction order.
+func groqRequestBodyText(body map[string]interface{}) interface{} {
+	b, err := jsonstr.Marshal(body)
+	if err != nil {
+		return body
+	}
+	return string(b)
 }
 
 // DoStream performs streaming text generation
@@ -154,7 +167,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 		return nil, m.handleError(err)
 	}
 	inner := newGroqStream(httpResp.Body, opts.IncludeRawChunks)
-	inner.requestBody = reqBody
+	inner.requestBody = groqRequestBodyText(reqBody)
 	inner.responseHeaders = providerutils.ExtractHeaders(httpResp.Header)
 	var textStream provider.TextStream = inner
 	if name := m.jsonResponseToolName(opts); name != "" {
