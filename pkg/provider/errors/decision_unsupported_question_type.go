@@ -1,8 +1,8 @@
 package errors
 
 import (
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"strconv"
 	"strings"
 
@@ -34,7 +34,7 @@ func (e *DecisionUnsupportedQuestionTypeError) Error() string {
 // DecisionUnsupportedQuestionTypeError.
 func IsDecisionUnsupportedQuestionTypeError(err error) bool {
 	var target *DecisionUnsupportedQuestionTypeError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // DecisionRefusalError indicates a decision model declined to answer one or
@@ -75,7 +75,7 @@ func (e *DecisionRefusalError) Error() string {
 // IsDecisionRefusalError checks if an error is a DecisionRefusalError.
 func IsDecisionRefusalError(err error) bool {
 	var target *DecisionRefusalError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // EvaluationUnsupportedQuestionTypeError is an alias of

@@ -1,8 +1,8 @@
 package errors
 
 import (
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -42,5 +42,5 @@ func (e *InvalidResponseDataError) Error() string {
 // IsInvalidResponseDataError checks if an error is an InvalidResponseDataError.
 func IsInvalidResponseDataError(err error) bool {
 	var target *InvalidResponseDataError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }

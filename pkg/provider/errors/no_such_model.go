@@ -1,8 +1,8 @@
 package errors
 
 import (
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 )
 
 // NoSuchModelError mirrors the TypeScript AI SDK's NoSuchModelError
@@ -36,7 +36,7 @@ func (e *NoSuchModelError) Error() string {
 // IsNoSuchModelError checks if an error is a NoSuchModelError.
 func IsNoSuchModelError(err error) bool {
 	var target *NoSuchModelError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // NewNoSuchModelError creates a new NoSuchModelError with the default

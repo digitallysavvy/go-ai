@@ -16,7 +16,7 @@ import (
 // overflows the stack). The core area therefore reads error chains only through
 // pkg/internal/errwalk. This test fails on a new errors.Is / errors.As /
 // errors.Unwrap in the non-test files of pkg/ai, pkg/agent, pkg/telemetry,
-// pkg/workflow, pkg/middleware, pkg/jsonparser and pkg/internal/retry. The one accepted form is
+// pkg/workflow, pkg/middleware, pkg/jsonparser, pkg/provider/errors and pkg/internal/retry. The one accepted form is
 // Context.Err() as the first argument of errors.Is (exactly context.Canceled or
 // context.DeadlineExceeded by the Context contract, never an error of caller
 // code).
@@ -41,7 +41,7 @@ func errorWalkUnboundedLines(src string) []int {
 }
 
 func TestErrorWalkSitesUseTheBoundedWalk(t *testing.T) {
-	for _, dir := range []string{".", "../agent", "../telemetry", "../workflow", "../middleware", "../jsonparser", "../internal/retry"} {
+	for _, dir := range []string{".", "../agent", "../telemetry", "../workflow", "../middleware", "../jsonparser", "../internal/retry", "../provider/errors"} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil {
 			t.Fatal(err)

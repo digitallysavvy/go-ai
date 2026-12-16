@@ -1,8 +1,8 @@
 package errors
 
 import (
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"strconv"
 	"strings"
 
@@ -34,7 +34,7 @@ func (e *ExtractionUnsupportedFieldTypeError) Error() string {
 // ExtractionUnsupportedFieldTypeError.
 func IsExtractionUnsupportedFieldTypeError(err error) bool {
 	var target *ExtractionUnsupportedFieldTypeError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
 
 // ExtractionRefusalError indicates an extraction model declined to extract
@@ -74,5 +74,5 @@ func (e *ExtractionRefusalError) Error() string {
 // IsExtractionRefusalError checks if an error is an ExtractionRefusalError.
 func IsExtractionRefusalError(err error) bool {
 	var target *ExtractionRefusalError
-	return errors.As(err, &target)
+	return errwalk.AsTarget(err, &target)
 }
