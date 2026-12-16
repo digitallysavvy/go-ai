@@ -165,3 +165,60 @@ func TestRevertReport(t *testing.T) {
 		t.Error("empty report")
 	}
 }
+
+// fatalOutput is the shape of `go test -v` output when the runtime throws
+// (here a stack overflow, reproduced with go1.27.4): no test result line,
+// the crashing goroutine first, frames elided in the middle.
+func fatalOutput(runs []string, frame string) string {
+	var b strings.Builder
+	for _, r := range runs {
+		b.WriteString("=== RUN   " + r + "\n")
+	}
+	b.WriteString("runtime: goroutine stack exceeds 1000000000-byte limit\n" +
+		"runtime: sp=0x4ff1778703a0 stack=[0x4ff177870000, 0x4ff197870000]\n" +
+		"fatal error: stack overflow\n\n" +
+		"runtime stack:\nruntime.throw({0x102ed78a6?, 0x102df6f84?})\n\t/go/src/runtime/panic.go:1245 +0x38\n\n" +
+		"goroutine 36 gp=0x4ff1578025a0 m=0 mp=0x10306c700 [running]:\n" +
+		"pkg/a.walk(0x4ff157812078?, 0x1ffffbb?)\n\t/src/pkg/a/x_test.go:7 +0x68\n" +
+		"pkg/a.walk(...)\n\t/src/pkg/a/x_test.go:7\n" +
+		"...33554268 frames elided...\n" +
+		"pkg/a.walk(0x4ff157809758?, 0x102e81488?)\n\t/src/pkg/a/x_test.go:7 +0x38\n" +
+		frame + "\n\t/src/pkg/a/x_test.go:14 +0x2c\n" +
+		"testing.tRunner(0x4ff15786c488, 0x4ff15781a340)\n\t/go/src/testing/testing.go:2195 +0xc4\n" +
+		"created by testing.(*T).Run in goroutine 35\n\t/go/src/testing/testing.go:2260 +0x3b8\n\n" +
+		"goroutine 1 gp=0x4ff1576fa1e0 m=nil [chan receive]:\n" +
+		"pkg/a.TestX(0x4ff15786c248)\n\t/src/pkg/a/x_test.go:14 +0xa8\n" +
+		"testing.tRunner(0x4ff15786c248, 0x103043878)\n\t/go/src/testing/testing.go:2195 +0xc4\n\n" +
+		"FAIL\tpkg/a\t2.783s\nFAIL\n")
+	return b.String()
+}
+
+// A fatal runtime error on the selected test's goroutine is that test's
+// failure (6b5a2261b: an unguarded cycle overflowed the stack without the
+// fix); anywhere else it stays "not run".
+func TestClassifyRunFatalError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  string
+		out  string
+		want RunOutcome
+	}{
+		{"in the test", "^TestX$", fatalOutput([]string{"TestX"}, "pkg/a.TestX(0x4ff15786c488?)"), OutFail},
+		{"in a subtest of the test", "^TestX$", fatalOutput([]string{"TestX", "TestX/case"}, "pkg/a.TestX.func1(0x4ff15786c488?)"), OutFail},
+		{"in the selected subtest", "^TestX$/^case$", fatalOutput([]string{"TestX", "TestX/case"}, "pkg/a.TestX.func1(0x4ff15786c488?)"), OutFail},
+		{"in a nested closure", "^TestX$", fatalOutput([]string{"TestX", "TestX/a/b"}, "pkg/a.TestX.func1.2(0x1?)"), OutFail},
+		{"go 1.26 goroutine header", "^TestX$", strings.Replace(fatalOutput([]string{"TestX"}, "pkg/a.TestX(0x1?)"),
+			"goroutine 36 gp=0x4ff1578025a0 m=0 mp=0x10306c700 [running]:", "goroutine 36 [running]:", 1), OutFail},
+		{"in another subtest", "^TestX$/^case$", fatalOutput([]string{"TestX", "TestX/case2"}, "pkg/a.TestX.func2(0x1?)"), OutNotRun},
+		{"in another test", "^TestX$", fatalOutput([]string{"TestXY"}, "pkg/a.TestXY(0x1?)"), OutNotRun},
+		{"test of a similar name", "^TestX$", fatalOutput([]string{"TestX"}, "pkg/a.TestXY(0x1?)"), OutNotRun},
+		{"on a goroutine the test started", "^TestX$", strings.Replace(fatalOutput([]string{"TestX"}, "pkg/a.TestX.func1()"),
+			"testing.tRunner(0x4ff15786c488, 0x4ff15781a340)", "created by pkg/a.TestX in goroutine 35", 1), OutNotRun},
+		{"before any test", "^TestX$", fatalOutput(nil, "pkg/a.TestX(0x1?)"), OutNotRun},
+		{"no fatal error", "^TestX$", "=== RUN   TestX\nFAIL\tpkg/a\t0.1s\n", OutNotRun},
+	} {
+		if got := ClassifyRun(false, tc.out, tc.run); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

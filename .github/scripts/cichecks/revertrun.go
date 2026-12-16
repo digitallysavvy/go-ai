@@ -78,6 +78,12 @@ func ClassifyRun(exitOK bool, output, run string) RunOutcome {
 		// A package can fail after the selected test passes, such as in TestMain.
 		return OutNotRun
 	}
+	// A fatal runtime error (stack overflow, concurrent map writes) ends the
+	// process without a test result line: it counts against the selected
+	// test only when the crashing goroutine runs that test's code.
+	if fatalInTest(output, parts) {
+		return OutFail
+	}
 	// The test runner reports panics from a test as FAIL for that test. Its
 	// timeout panic instead lists the tests that were running at the deadline.
 	timedOut := regexp.MustCompile(`(?m)^panic: test timed out after [^\n]+\nrunning tests:\n(?:\t[^\n]+\n)*\t` +
@@ -86,6 +92,43 @@ func ClassifyRun(exitOK bool, output, run string) RunOutcome {
 		return OutFail
 	}
 	return OutNotRun
+}
+
+// fatalInTest reports whether output ends in a fatal runtime error raised on
+// the goroutine of the selected test: the goroutine that was running when the
+// runtime threw has the top-level test function (or one of its closures, for
+// a subtest) directly under testing.tRunner, and the last test started is the
+// selected one or below it. A fatal error anywhere else (another goroutine,
+// another test, TestMain) stays unattributed.
+func fatalInTest(output string, parts []string) bool {
+	at := regexp.MustCompile(`(?m)^fatal error: `).FindStringIndex(output)
+	if at == nil {
+		return false
+	}
+	runs := regexp.MustCompile(`(?m)^=== RUN   (\S+)$`).FindAllStringSubmatch(output[:at[0]], -1)
+	if len(runs) == 0 || !regexp.MustCompile(`^`+strings.Join(parts, "/")+`(?:/.*)?$`).MatchString(runs[len(runs)-1][1]) {
+		return false
+	}
+	rest := output[at[1]:]
+	g := regexp.MustCompile(`(?m)^goroutine \d+ .*\[running\]:$`).FindStringIndex(rest)
+	if g == nil {
+		return false
+	}
+	block := rest[g[1]:]
+	if end := strings.Index(block, "\n\n"); end >= 0 {
+		block = block[:end]
+	}
+	var prev string
+	for _, line := range strings.Split(block, "\n") {
+		if line == "" || strings.HasPrefix(line, "\t") || strings.HasPrefix(line, "...") {
+			continue
+		}
+		if strings.HasPrefix(line, "testing.tRunner(") {
+			return regexp.MustCompile(`^\S*\.` + parts[0] + `(?:\.func[0-9.]+)?\(`).MatchString(prev)
+		}
+		prev = line
+	}
+	return false
 }
 
 // testStatus matches the testing package's verbose result for one test name.
