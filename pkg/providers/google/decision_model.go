@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
 	"github.com/digitallysavvy/go-ai/pkg/provider"

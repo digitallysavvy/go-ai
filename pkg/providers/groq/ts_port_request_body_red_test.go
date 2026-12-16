@@ -1,3 +1,5 @@
+//go:build tsportred
+
 package groq
 
 import (
