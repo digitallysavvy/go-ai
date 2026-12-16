@@ -29,3 +29,4 @@ pkg/internal/tsfixture/anthropictools.ProviderTool	json.Unmarshal	TS parity fixt
 pkg/providerutils/jsonstr.delegate	json.Marshal	called only from omitEncode, whose entry marshalOmitting ran cycleguard.Check on the whole value first
 pkg/internal/zodlite.(*Issue).json	(*encoding/json.Encoder).Encode	encodes the issue code, expected / format names, values []string and the path segments (strings and integers) the validator itself built; no caller object is inside
 pkg/providerutils/jsonstr.mapKeyFromEncoder	json.Marshal	the one-entry probe map holds a key of a map the caller of marshalOmitting passed, which cycleguard.Check (map keys included) has walked first	jsonv2
+pkg/internal/tsfixture.alignRequestBodyText	json.Marshal	TS parity fixture engine (test-support): encodes fixture data decoded from checked-in JSON files; never reachable from the SDK API
