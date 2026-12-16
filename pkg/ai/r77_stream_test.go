@@ -308,10 +308,15 @@ func TestR77StreamGetResponseUIMessageID(t *testing.T) {
 		want   string
 		wantOK bool
 	}{
+		// TS: packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts :: getResponseUIMessageId > should return undefined when originalMessages is null
 		{"no original messages", UIMessageStreamResultOptions{GenerateMessageID: gen}, "", false},
+		// TS: packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts :: getResponseUIMessageId > should return the last assistant message id when present
 		{"last assistant", UIMessageStreamResultOptions{GenerateMessageID: gen, OriginalMessages: []UIMessageChunk{{"id": "msg-1", "role": "user", "parts": []interface{}{}}, {"id": "msg-2", "role": "assistant", "parts": []interface{}{}}}}, "msg-2", true},
+		// TS: packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts :: getResponseUIMessageId > should generate new id when last message is not from assistant
 		{"last not assistant", UIMessageStreamResultOptions{GenerateMessageID: gen, OriginalMessages: []UIMessageChunk{{"id": "msg-1", "role": "assistant", "parts": []interface{}{}}, {"id": "msg-2", "role": "user", "parts": []interface{}{}}}}, "new-id", true},
+		// TS: packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts :: getResponseUIMessageId > should generate new id when messages array is empty
 		{"empty messages", UIMessageStreamResultOptions{GenerateMessageID: gen, OriginalMessages: []UIMessageChunk{}}, "new-id", true},
+		// TS: packages/ai/src/ui-message-stream/get-response-ui-message-id.test.ts :: getResponseUIMessageId > should use the responseMessageId when it is a string
 		{"string id", UIMessageStreamResultOptions{ResponseMessageID: "response-id", OriginalMessages: []UIMessageChunk{}}, "response-id", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
