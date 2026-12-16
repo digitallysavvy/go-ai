@@ -267,3 +267,19 @@ func TestTSPortSchemaRecordValueSchemas(t *testing.T) {
 	    "additionalProperties": {"type": "string"}}},
 	  "required": ["values"]}`)
 }
+
+type tsPortNullable struct {
+	Location *string `json:"location"`
+}
+
+// Same TS case as pkg/ai TestTSPortCore24SchemaNullable, which carries its
+// directive (zodSchema > zod/v4 > json schema conversion > should support
+// nullable). SchemaFor writes a nullable scalar as type [T, "null"] and the
+// field as required, as zod does.
+func TestTSPortSchemaNullable(t *testing.T) {
+	tsPortWantJSON(t, tsPortSchemaOf[tsPortNullable](t), `{
+	  "additionalProperties": false,
+	  "properties": {"location": {"type": ["string", "null"]}},
+	  "required": ["location"],
+	  "type": "object"}`)
+}
