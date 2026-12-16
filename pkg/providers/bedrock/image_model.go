@@ -351,7 +351,7 @@ func (m *ImageModel) convertResponse(body []byte, headers http.Header, warnings 
 		// convertBase64ToUint8Array (base64url, optional padding).
 		data, err := fileutil.ConvertBase64ToBytes(image)
 		if err != nil {
-			data = []byte(image) // not valid base64: keep the wire text as-is
+			data = nil // not valid base64: Base64Images keeps the wire text, this entry is nil
 		}
 		images = append(images, data)
 	}
