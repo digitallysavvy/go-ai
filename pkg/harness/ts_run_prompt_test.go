@@ -3064,7 +3064,7 @@ func TestTSRunPromptDoesNotSwallowFallbackSerializationErrors(t *testing.T) {
 	// Go idiom: encoding/json reports a cyclic value as "encountered a cycle",
 	// where V8 says "circular structure".
 	err := out.Result.Err()
-	if err == nil || !(strings.Contains(strings.ToLower(err.Error()), "circular") || strings.Contains(strings.ToLower(err.Error()), "cycle")) {
+	if err == nil || (!strings.Contains(strings.ToLower(err.Error()), "circular") && !strings.Contains(strings.ToLower(err.Error()), "cycle")) {
 		t.Fatalf("result error = %v, want a circular/cycle serialization error", err)
 	}
 }

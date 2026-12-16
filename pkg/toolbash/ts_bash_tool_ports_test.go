@@ -351,7 +351,7 @@ func TestTSBashToolExecutesAsAFunctionToolInTheGenerateTextLoop(t *testing.T) {
 		Model:               model,
 		Tools:               []types.Tool{bash},
 		Prompt:              "Read message.txt.",
-		StopWhen:            []ai.StopCondition{ai.StepCountIs(2)},
+		StopWhen:            []ai.StopCondition{ai.IsStepCount(2)},
 		ExperimentalSandbox: sb,
 	})
 	if err != nil {
