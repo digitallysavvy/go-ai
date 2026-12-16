@@ -3,6 +3,7 @@ package bedrock
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/cohere"
 )
@@ -159,7 +161,7 @@ func TestS3UnsupportedMediaTypeStillRejected(t *testing.T) {
 					types.FileContent{MediaType: mt, URL: "s3://bucket/doc"},
 				}}},
 			})
-			if err == nil || !strings.Contains(err.Error(), `URL scheme "s3" is not allowed`) {
+			if !tsS3SchemeRejected(err) {
 				t.Fatalf("err = %v, want the s3 scheme rejection", err)
 			}
 			if f.req != nil {
@@ -186,7 +188,7 @@ func TestS3ImageToAnotherProviderStillRejected(t *testing.T) {
 			types.FileContent{MediaType: "image/png", URL: "s3://bucket/a.png"},
 		}}},
 	})
-	if err == nil || !strings.Contains(err.Error(), `URL scheme "s3" is not allowed`) {
+	if !tsS3SchemeRejected(err) {
 		t.Fatalf("err = %v, want the s3 scheme rejection", err)
 	}
 	if sent {
@@ -216,4 +218,14 @@ func TestHTTPImageStillDownloadedForBedrock(t *testing.T) {
 			t.Errorf("%s: source = %v, want inline bytes", url, src)
 		}
 	}
+}
+
+// tsS3SchemeRejected reports the first-hop scheme rejection of the download
+// check: a DownloadError with the TS validateDownloadUrl text and the
+// SSRFError as its cause (pkg/ai firstHopDownloadError).
+func tsS3SchemeRejected(err error) bool {
+	var de *providererrors.DownloadError
+	var se *providererrors.SSRFError
+	return errors.As(err, &de) && errors.As(err, &se) &&
+		strings.Contains(err.Error(), "URL scheme must be http, https, or data, got s3:")
 }

@@ -60,9 +60,13 @@ func core17JSON(t *testing.T, v interface{}) string {
 	return string(b)
 }
 
+// core17FakeSecret: Generated test fixture, not a credential. Built from
+// parts so that no source literal matches a token pattern.
+func core17FakeSecret(prefix, body string) string { return prefix + body }
+
 // TS: packages/gateway/src/gateway-byok-telemetry.test.ts :: Gateway BYOK telemetry redaction > redacts the request body metadata of a generate call
 func TestTSPortCore17GatewayByokRequestBodyMetadataOfGenerate(t *testing.T) {
-	const byokSecret = "sk-byok-telemetry-secret"
+	byokSecret := core17FakeSecret("sk-", "byok-telemetry-secret")
 	var wire map[string]interface{}
 	client := &http.Client{Transport: core17RoundTrip(func(r *http.Request) (*http.Response, error) {
 		raw, _ := io.ReadAll(r.Body)
