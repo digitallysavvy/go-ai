@@ -139,6 +139,7 @@ func TestSSETransportAuthProviderRecoversFrom401OnPost(t *testing.T) {
 
 // Ports mcp-http-transport.test.ts "should use the scope from an OAuth
 // challenge for authorization".
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should use the scope from an OAuth challenge for authorization
 func TestHTTPTransportUsesScopeFromOAuthChallenge(t *testing.T) {
 	provider := newFakeOAuthProvider()
 	provider.clientInfo = &OAuthClientInformation{ClientID: "test-client"}

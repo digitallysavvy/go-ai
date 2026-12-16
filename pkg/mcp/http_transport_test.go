@@ -538,6 +538,7 @@ func TestHTTPTransportPOST404MessageWithSessionID(t *testing.T) {
 // errors from POST": a non-ok POST response is reported via OnError with the
 // same *MCPClientError returned to the caller, matching TS send()'s
 // `this.onerror?.(error); throw error;` in the `!response.ok` branch.
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should report HTTP errors from POST
 func TestHTTPTransportReportsErrorOnNon2xxPOST(t *testing.T) {
 	sse := &errorSSEClient{status: http.StatusInternalServerError, body: "Internal Server Error"}
 	var captured error
@@ -583,6 +584,7 @@ func TestHTTPTransportReportsErrorOnNon2xxPOST(t *testing.T) {
 
 // TestHTTPTransportReportsErrorOn404NotSupportedFromPOST mirrors TS's
 // "should expose HTTP status, URL, and response body on 404 from POST".
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should expose HTTP status, URL, and response body on 404 from POST
 func TestHTTPTransportReportsErrorOn404NotSupportedFromPOST(t *testing.T) {
 	sse := &errorSSEClient{status: http.StatusNotFound, body: "Not Found"}
 	var captured error

@@ -13,6 +13,7 @@ import (
 // Ports mcp-http-transport.test.ts "should abort an unterminated
 // initialization response on timeout" and "should bound session cleanup after
 // failed initialization".
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should abort an unterminated initialization response on timeout
 func TestHTTPInitializationTimeoutAbortsUnterminatedResponse(t *testing.T) {
 	aborted := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +45,7 @@ func TestHTTPInitializationTimeoutAbortsUnterminatedResponse(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should bound session cleanup after failed initialization
 func TestHTTPInitializationTimeoutBoundsSessionCleanup(t *testing.T) {
 	deleteStarted := make(chan struct{})
 	deleteAborted := make(chan struct{})
