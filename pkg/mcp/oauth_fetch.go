@@ -201,12 +201,17 @@ func isFetchRedirectStatus(status int) bool {
 	return false
 }
 
+// oauthUntrustedTransport returns the DNS-pinning transport untrusted OAuth
+// metadata hops are dialed through. Package tests swap it for a pinned
+// transport with a fake resolver; nothing outside the package can set it.
+var oauthUntrustedTransport = fileutil.SafeTransport
+
 func noRedirectClient(client *http.Client, trusted bool) *http.Client {
 	var c http.Client
 	if client != nil {
 		c = *client
 	} else if !trusted {
-		c.Transport = fileutil.SafeTransport()
+		c.Transport = oauthUntrustedTransport()
 	}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &c
