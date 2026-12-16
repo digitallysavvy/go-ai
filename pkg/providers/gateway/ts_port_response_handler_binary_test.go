@@ -388,9 +388,9 @@ func (f rhbfTransport) RoundTrip(r *http.Request) (*http.Response, error) { retu
 // TS: packages/provider-utils/src/response-handler.test.ts :: createJsonResponseHandler with experimental_binaryFields > should reject oversized responses before reading the body
 func TestTSPortRHBinaryFieldsRejectsOversizedResponse(t *testing.T) {
 	body := &rhbfClosingBody{Reader: strings.NewReader("{}")}
-	size := fileutil.DefaultMaxDownloadSize + 1
+	size := int64(fileutil.DefaultMaxDownloadSize) + 1
 	p, err := New(Config{APIKey: "k", BaseURL: "https://gateway.example.test", HTTPClient: &http.Client{Transport: rhbfTransport(func(r *http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Status: "200 OK", Header: http.Header{"Content-Length": {strconv.FormatInt(int64(size), 10)}}, Body: body, ContentLength: int64(size), Request: r}, nil
+		return &http.Response{StatusCode: 200, Status: "200 OK", Header: http.Header{"Content-Length": {strconv.FormatInt(size, 10)}}, Body: body, ContentLength: size, Request: r}, nil
 	})}})
 	if err != nil {
 		t.Fatal(err)
