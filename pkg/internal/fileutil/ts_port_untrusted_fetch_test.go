@@ -361,8 +361,9 @@ func TestTSPortFetchRedirectsFailsClosedOnOpaqueRedirect(t *testing.T) {
 	// RawFetch, where any real HTTP status is returned to the caller.
 	f := &untrustedFetchFake{responses: []func() *http.Response{tsOpaqueRedirect, tsOK}}
 	_, err := DownloadWithMetadata(context.Background(), "https://example.com/redirect", tsFetchUntrustedOptions(f, ""))
-	if !providererrors.IsDownloadError(err) {
-		t.Fatalf("err = %v, want a DownloadError", err)
+	var de *providererrors.DownloadError
+	if !errors.As(err, &de) || de.Message != "Redirect from https://example.com/redirect could not be validated and was blocked" {
+		t.Fatalf("err = %v, want the TS opaque-redirect DownloadError", err)
 	}
 	if f.calls() != 1 {
 		t.Fatalf("requests = %d, want 1", f.calls())

@@ -218,6 +218,17 @@ func DownloadWithMetadata(ctx context.Context, url string, opts DownloadOptions)
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
+	// TS fails closed on an opaque redirect (status 0) even where any other
+	// status is returned as is: an answer without a real HTTP status (below
+	// 100) is an error under RawFetch too, with the TS message.
+	if opts.RawFetch && resp.StatusCode < 100 {
+		current := url
+		if resp.Request != nil && resp.Request.URL != nil {
+			current = resp.Request.URL.String()
+		}
+		return nil, providererrors.NewDownloadError(url, 0, "", fmt.Sprintf("Redirect from %s could not be validated and was blocked", current), nil)
+	}
+
 	// Check status code
 	if !opts.RawFetch && (resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices) {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
@@ -404,6 +415,9 @@ func NewDownloadClient(rawURL string, opts DownloadOptions) *http.Client {
 		if next, ok := fetchRedirectURL(req, via); ok {
 			req.URL = next
 		}
+		// net/http adds a Referer naming the previous hop; TS requests each
+		// hop with the caller's headers only, so none is sent.
+		req.Header.Del("Referer")
 		// TS f608c056a2: a redirect from HTTPS to HTTP is rejected before the
 		// target is requested, even for a trusted-origin hop, and before the
 		// redirect-count bound (TS checks it on the redirect response itself).
@@ -573,6 +587,8 @@ func ReadResponseWithSizeLimit(resp *http.Response, rawURL string, maxBytes int6
 	}
 	if contentLength, ok := responseContentLength(resp); ok && contentLength > maxBytes {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 512))
+		// TS cancels the body before rejecting (no socket is left open).
+		_ = resp.Body.Close()
 		return nil, providererrors.NewDownloadError(
 			rawURL,
 			resp.StatusCode,
@@ -593,6 +609,7 @@ func ReadResponseWithSizeLimit(resp *http.Response, rawURL string, maxBytes int6
 		return nil, providererrors.NewDownloadError(rawURL, resp.StatusCode, responseStatusText(resp), "", err)
 	}
 	if int64(len(data)) > maxBytes {
+		_ = resp.Body.Close()
 		return nil, providererrors.NewDownloadError(
 			rawURL,
 			resp.StatusCode,
