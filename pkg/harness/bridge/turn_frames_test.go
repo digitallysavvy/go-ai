@@ -220,6 +220,40 @@ func TestTurnDrain(t *testing.T) {
 	})
 }
 
+// The outcome of WaitFor depends on the state it sees, not on when it looked.
+// Channel.Close closes Done and then runs the OnClose handlers, one of which
+// settles the owed terminal. A wait that starts after that handler ran used to
+// find nothing owed and report DrainSettled; one that started between the two
+// saw Done and reported DrainChannelDone; one that started before both picked
+// either at random. The listener below is registered after Owe's, so when it
+// fires the drain's own close handler has run: the wait starts in exactly the
+// state the CI failure hit.
+func TestTurnDrainWaitForAfterTheCloseSettledTheDebt(t *testing.T) {
+	ch, _ := tfChannel(t)
+	d := ch.TurnDrain()
+	if !d.Owe(ch) {
+		t.Fatal("Owe recorded nothing")
+	}
+	closed := make(chan struct{})
+	ch.OnClose(func(int, string) { close(closed) })
+	ch.Close()
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("OnClose did not run")
+	}
+	if d.Pending() {
+		t.Fatal("the close did not settle the debt")
+	}
+	got, err := d.WaitFor(context.Background(), ch, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != bridge.DrainChannelDone {
+		t.Fatalf("outcome = %v, want DrainChannelDone (the channel is done: no next turn can start)", got)
+	}
+}
+
 // The production grace of every owed-terminal wait (codex, deepagents, acp) is
 // ten seconds: tests that shorten it restore it, and this pins the value.
 func TestTurnDrainProductionGraceIsTenSeconds(t *testing.T) {

@@ -27,8 +27,21 @@ import (
 // TS: packages/harness-fx/src/fx-session-native.test.ts :: stable fx continuation > accepts a new prompt on the same session after a caller abort
 func TestLibfxRealCoreAgentAcceptsNewPromptAfterAbort(t *testing.T) {
 	gw := &gatewayServer{t: t}
-	gw.respond = func(req *http.Request, _ string, _ int) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(readFixture(t, "gateway-1.sse.txt"))), Request: req}, nil
+	gw.respond = func(req *http.Request, _ string, index int) (*http.Response, error) {
+		fixture := readFixture(t, "gateway-1.sse.txt")
+		if index > 0 {
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(fixture)), Request: req}, nil
+		}
+		// The first turn's model stream stops after its text delta until the
+		// abort cancels the request: the caller cancels on the text chunk,
+		// so the turn cannot end before the cancel (TS gets that order from
+		// its event loop; a Go turn could otherwise run to its finish before
+		// the consumer read the text chunk).
+		cut := strings.Index(fixture, `data: {"type":"text-end"`)
+		if cut < 0 {
+			t.Fatal("fixture has no text-end event")
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: &heldSSEBody{head: strings.NewReader(fixture[:cut]), ctx: req.Context()}, Request: req}, nil
 	}
 	h := newRealHarness(t, gw, Settings{})
 	a, err := harness.NewAgent(harness.AgentSettings{Harness: h, Model: "anthropic/claude-haiku-4-5", ActiveTools: []string{}})
@@ -106,3 +119,19 @@ func TestLibfxRealCoreAgentAcceptsNewPromptAfterAbort(t *testing.T) {
 		t.Errorf("requests = %d, want 2", n)
 	}
 }
+
+// heldSSEBody serves head and then blocks until ctx (the request's) ends.
+type heldSSEBody struct {
+	head *strings.Reader
+	ctx  context.Context
+}
+
+func (b *heldSSEBody) Read(p []byte) (int, error) {
+	if b.head.Len() > 0 {
+		return b.head.Read(p)
+	}
+	<-b.ctx.Done()
+	return 0, b.ctx.Err()
+}
+
+func (b *heldSSEBody) Close() error { return nil }
