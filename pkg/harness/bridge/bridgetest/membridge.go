@@ -27,10 +27,14 @@ type MemBridge struct {
 	onFrame  func(frameType string)
 }
 
-// OnHostFrame installs a hook called, on its own goroutine, after each
-// host-to-bridge frame was written (the frame type). A bridge dialect uses it
-// to react the way the real bridge does, e.g. to drop the connection after a
-// `stop` or `destroy` frame. Unlike FailSends it is not replaced by the cells.
+// OnHostFrame installs a hook called for each host-to-bridge frame (the frame
+// type) before the frame counts as sent (Sent, SentCount, WaitSent). A bridge
+// dialect uses it to react the way the real bridge does, e.g. to drop the
+// connection after a `stop` or `destroy` frame or to emit the finish of an
+// aborted turn. A test that waits for the frame therefore sees the dialect's
+// reaction already emitted, and a frame it emits next comes after it. The hook
+// runs inside the host's Send: it must not block on the host. Unlike
+// FailSends it is not replaced by the cells.
 func (m *MemBridge) OnHostFrame(fn func(frameType string)) {
 	m.mu.Lock()
 	m.onFrame = fn
@@ -219,13 +223,15 @@ func (c *memConn) Send(data []byte) error {
 		}
 	}
 	c.mb.mu.Lock()
-	c.mb.sent = append(c.mb.sent, probe.Type)
-	c.mb.sentBody = append(c.mb.sentBody, body)
 	onFrame := c.mb.onFrame
 	c.mb.mu.Unlock()
 	if onFrame != nil {
-		go onFrame(probe.Type)
+		onFrame(probe.Type)
 	}
+	c.mb.mu.Lock()
+	c.mb.sent = append(c.mb.sent, probe.Type)
+	c.mb.sentBody = append(c.mb.sentBody, body)
+	c.mb.mu.Unlock()
 	select {
 	case c.mb.notify <- struct{}{}:
 	default:
