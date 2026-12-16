@@ -2589,6 +2589,7 @@ func r87cstreambReadN(t *testing.T, r io.Reader, n int) string {
 // TS returns the same stream object; Go has no SSE string stream to return,
 // so the pass-through is checked on the output: without KeepAliveMs the SSE
 // body is byte-identical to the one without any init (no comments added).
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should pass through the original stream when keepAliveMs is undefined
 func TestR87cstreambKeepAliveUndefinedPassesThrough(t *testing.T) {
 	body := func(init *UIMessageStreamResponseInit) string {
 		ch := make(chan UIMessageChunk, 1)
@@ -2621,6 +2622,7 @@ func TestR87cstreambKeepAliveUndefinedPassesThrough(t *testing.T) {
 // r.Context()); cancelling it after the opening comment closes the source
 // model stream and ends the body. TS also forwards the cancel reason; a Go
 // stream's Close takes none.
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should cancel the source stream
 func TestR87cstreambKeepAliveCancelsSource(t *testing.T) {
 	src := newR87cstreambClosingStream()
 	opened := make(chan struct{})

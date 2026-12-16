@@ -560,6 +560,7 @@ func TestR82streamCreateInvalidChunkAfterCompleted(t *testing.T) {
 
 // create-sse-stream-with-keep-alive.test.ts 125: should preserve source
 // chunks and completion (the opening comment first).
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should preserve source chunks and completion
 func TestR82streamKeepAlivePreservesChunks(t *testing.T) {
 	keepAlive := 100 * time.Millisecond
 	var buf bytes.Buffer
@@ -583,6 +584,7 @@ func TestR82streamKeepAlivePreservesChunks(t *testing.T) {
 // writer reads the next chunk only after it has reset the timer for the last
 // one, so once a send on the unbuffered chunk channel returns, the reset that
 // belongs to everything before it is already recorded.
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should reset the keep-alive timer after source activity
 func TestR82streamKeepAliveResetsAfterChunk(t *testing.T) {
 	keepAlive := 400 * time.Millisecond
 	timer := &r114keepAliveTimer{c: make(chan time.Time, 1), resets: make(chan time.Duration, 64)}

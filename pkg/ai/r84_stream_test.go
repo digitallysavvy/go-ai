@@ -347,6 +347,7 @@ func TestR84streamCallbackEventsHaveNoTelemetryFields(t *testing.T) {
 // create-sse-stream-with-keep-alive.test.ts 51: an idle source keeps one
 // pending receive while many keep-alive comments go out, and stopping ends
 // the writer without consuming the source.
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should retain one pending source read across many idle keep-alives
 func TestR84streamKeepAliveManyIdleComments(t *testing.T) {
 	chunks := make(chan UIMessageChunk)
 	stop := make(chan struct{})
