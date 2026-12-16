@@ -375,7 +375,7 @@ func TestR76StreamCreateUIStreamOnFinishWithoutOriginalMessages(t *testing.T) {
 		`"messages":[{"id":"response-message-id","parts":[{"state":"done","text":"1a","type":"text"}],"role":"assistant"}],` +
 		`"outcome":{"status":"unknown"},` +
 		`"responseMessage":{"id":"response-message-id","parts":[{"state":"done","text":"1a","type":"text"}],"role":"assistant"}}]`
-	for _, useOnEnd := range []bool{false, true} {
+	run := func(t *testing.T, useOnEnd bool) {
 		var mu sync.Mutex
 		var recorded []map[string]interface{}
 		record := func(e map[string]interface{}) {
@@ -397,11 +397,16 @@ func TestR76StreamCreateUIStreamOnFinishWithoutOriginalMessages(t *testing.T) {
 		r75streamAssertJSON(t, "recorded", recorded, want)
 		mu.Unlock()
 	}
+	// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should handle onFinish without original messages
+	t.Run("onFinish", func(t *testing.T) { run(t, false) })
+	// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should handle onEnd without original messages
+	t.Run("onEnd", func(t *testing.T) { run(t, true) })
 }
 
 // create-ui-message-stream.test.ts 611: onFinish with original messages
 // continues the last assistant message: the new text part is appended to it,
 // isContinuation is true and the response message keeps id "1".
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should handle onFinish with messages
 func TestR76StreamCreateUIStreamOnFinishWithMessages(t *testing.T) {
 	var mu sync.Mutex
 	var recorded []map[string]interface{}

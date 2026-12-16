@@ -518,6 +518,7 @@ func r82streamCollect(t *testing.T, out <-chan UIMessageChunk, errCh <-chan erro
 
 // create-ui-message-stream.test.ts 130: should send async message
 // annotation and close the stream.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should send async message annotation and close the stream
 func TestR82streamCreateAsyncWrite(t *testing.T) {
 	wait := make(chan struct{})
 	out, errCh := CreateUIMessageStreamWithOptions(context.Background(), UIMessageStreamOptions{Execute: func(w UIMessageStreamWriter) {
@@ -535,6 +536,7 @@ func TestR82streamCreateAsyncWrite(t *testing.T) {
 // create-ui-message-stream.test.ts 1039: reports invalid chunk processing as
 // failed after completion was declared: the stream fails and onEnd's outcome
 // is failed with that same error.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > reports invalid chunk processing as failed after completion was declared
 func TestR82streamCreateInvalidChunkAfterCompleted(t *testing.T) {
 	var events []map[string]interface{}
 	out, errCh := CreateUIMessageStreamWithOptions(context.Background(), UIMessageStreamOptions{

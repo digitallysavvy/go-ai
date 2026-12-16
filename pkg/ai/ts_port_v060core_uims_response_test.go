@@ -7,13 +7,13 @@ import (
 	"time"
 )
 
-// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > should handle synchronous consumeSseStream
 // Go: every ConsumeSSEStream callback is a plain function, so the TS callback
 // that does not return a promise is a callback that copies the stream
 // synchronously and returns nothing but nil. TS starts stream.pipeTo and returns
 // without waiting; Go documents that the copy is dropped once the callback
 // returns, so this callback reads it before returning (the goroutine-after-return
 // form is not supported, see the report).
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > should handle synchronous consumeSseStream
 func TestTSPortV060CoreResponseSynchronousConsumeSSEStream(t *testing.T) {
 	var mu sync.Mutex
 	calls := 0

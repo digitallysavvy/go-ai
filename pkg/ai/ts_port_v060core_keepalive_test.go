@@ -5,9 +5,9 @@ import (
 	"time"
 )
 
-// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should send an opening comment immediately and comments while the source is idle
 // Go: the idle source is a chunk channel and the timer is the test's own
 // (r114keepAliveTimer), fired by hand; the SSE writer is PipeUIMessageChunksToResponse.
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should send an opening comment immediately and comments while the source is idle
 func TestTSPortV060CoreKeepAliveOpeningThenIdleComments(t *testing.T) {
 	keepAlive := 100 * time.Millisecond
 	timer := &r114keepAliveTimer{c: make(chan time.Time, 1), resets: make(chan time.Duration, 64)}

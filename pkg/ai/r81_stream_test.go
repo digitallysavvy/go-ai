@@ -970,6 +970,7 @@ func TestR81streamTSChunksResponseErrorsAndConsumeFailure(t *testing.T) {
 // streams. The TS snapshot's interleaving follows JS microtask order; Go
 // merges on goroutines, so the port checks what holds in both: every chunk
 // arrives once, and each source keeps its own order.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should forward elements from multiple streams and data parts
 func TestR81streamTSMergeMultipleStreams(t *testing.T) {
 	delta := func(id, d string) UIMessageChunk { return UIMessageChunk{"type": "text-delta", "id": id, "delta": d} }
 	s1 := make(chan UIMessageChunk, 5)

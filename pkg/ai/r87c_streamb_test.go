@@ -2764,6 +2764,7 @@ func TestR87cstreambResponseConsumeSSEStreamTee(t *testing.T) {
 
 // create-ui-message-stream.test.ts 422: createUIMessageStream > should
 // support writing from delayed merged streams.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should support writing from delayed merged streams
 func TestR87cstreambDelayedMergedStreams(t *testing.T) {
 	ch1 := make(chan UIMessageChunk)
 	executed := make(chan UIMessageStreamWriter, 1)

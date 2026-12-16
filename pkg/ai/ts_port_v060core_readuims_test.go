@@ -116,11 +116,11 @@ func TestTSPortV060CoreReadUIMessagesToolPartsRepeatAcrossSteps(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should preserve independent snapshots without cloning accumulated text
 // Go: a snapshot is a struct value whose maps and part values are the thing to
 // isolate; TS asserts object identity (not.toBe) and Go has no identity for
 // maps, so isolation is asserted by changing one snapshot and reading the
 // others. The structuredClone path is not a Go concept.
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should preserve independent snapshots without cloning accumulated text
 func TestTSPortV060CoreReadUIMessagesIndependentSnapshots(t *testing.T) {
 	nestedMetadata := map[string]interface{}{"value": "metadata"}
 	nestedData := map[string]interface{}{"value": "data"}
@@ -166,10 +166,10 @@ func TestTSPortV060CoreReadUIMessagesIndependentSnapshots(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should exclude accumulated text from structured cloning
 // Go: the TS case spies on globalThis.structuredClone to prove that no accumulated
 // text is cloned; that is a JS runtime mechanism and is not asserted. What is
 // asserted is the observable result: the last snapshot holds the whole text, done.
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should exclude accumulated text from structured cloning
 func TestTSPortV060CoreReadUIMessagesLongTextSnapshot(t *testing.T) {
 	chunks := []UIMessageChunk{{"type": "text-start", "id": "text-1"}}
 	for i := 0; i < 10; i++ {
@@ -186,10 +186,10 @@ func TestTSPortV060CoreReadUIMessagesLongTextSnapshot(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should cancel the input stream when its reader is cancelled
 // Go: a reader that cancels is a consumer that cancels the context ReadUIMessages
 // runs under; the input channel is then no longer read (a channel has no cancel
 // of its own, so the TS cancel-called-once assertion is the "no further read").
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should cancel the input stream when its reader is cancelled
 func TestTSPortV060CoreReadUIMessagesReaderCancelStopsInput(t *testing.T) {
 	in := make(chan UIMessageChunk)
 	ctx, cancel := context.WithCancel(context.Background())
