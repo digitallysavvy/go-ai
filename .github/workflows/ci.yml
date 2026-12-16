@@ -212,6 +212,11 @@ jobs:
           check-latest: true
           cache: true
 
+      - name: Set up Node (the bridge tests run the embedded bridges)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
       - name: Download dependencies
         run: go mod download
 
@@ -332,6 +337,11 @@ jobs:
           check-latest: true
           cache: true
 
+      - name: Set up Node (the bridge tests run the embedded bridges)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
       - name: Download dependencies
         run: go mod download
 
@@ -395,6 +405,11 @@ jobs:
           go-version: '1.26'
           check-latest: true
           cache: true
+
+      - name: Set up Node (the bridge tests run the embedded bridges)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
 
       - name: Download dependencies
         run: go mod download
@@ -508,6 +523,11 @@ jobs:
           check-latest: true
           cache: true
 
+      - name: Set up Node (the bridge tests run the embedded bridges)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
       - name: Download dependencies
         run: go mod download
 
@@ -570,6 +590,11 @@ jobs:
           go-version: '1.26'
           check-latest: true
           cache: true
+
+      - name: Set up Node (the bridge tests run the embedded bridges)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
 
       - name: Download dependencies
         run: go mod download
@@ -793,6 +818,11 @@ jobs:
           go-version: '1.26'
           check-latest: true
           cache: true
+
+      - name: Set up Node (the bridge tests run the embedded bridges)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
 
       - name: Download dependencies
         run: go mod download
@@ -1124,6 +1154,11 @@ jobs:
           go-version: '1.26'
           check-latest: true
           cache: true
+
+      - name: Set up Node (the bridge tests run the embedded bridges)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
 
       - name: Revert each fix and run its regression test
         env:
