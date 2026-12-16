@@ -1728,8 +1728,68 @@ func (f FileContentBlock) DeprecationWarning() (Warning, bool) {
 	}, true
 }
 
-// MarshalJSON emits the TypeScript SDK tagged file tool-result shape.
+// WithoutLegacyType returns the block as the modern "file" item TS
+// mapToolResultOutput hands to a provider: the same content, but no longer
+// marked as decoded from a legacy type, so it encodes as {"type":"file",...}
+// and reports no deprecation warning.
+func (f FileContentBlock) WithoutLegacyType() FileContentBlock {
+	f.legacyType = ""
+	f.legacyMediaTypeMissing = false
+	return f
+}
+
+// marshalLegacyJSON re-emits a block decoded from a legacy tool-result type in
+// that type's TS schema shape (content-part.ts outputSchema): TS keeps such an
+// item as given and converts it only at the provider boundary.
+func (f FileContentBlock) marshalLegacyJSON() ([]byte, error) {
+	type legacyJSON struct {
+		Type              string                 `json:"type"`
+		Data              *string                `json:"data,omitempty"`
+		URL               *string                `json:"url,omitempty"`
+		FileID            interface{}            `json:"fileId,omitempty"`
+		ProviderReference *ProviderReference     `json:"providerReference,omitempty"`
+		MediaType         *string                `json:"mediaType,omitempty"`
+		Filename          string                 `json:"filename,omitempty"`
+		ProviderOptions   map[string]interface{} `json:"providerOptions,omitempty"`
+	}
+	out := legacyJSON{Type: f.legacyType, ProviderOptions: f.ProviderOptions}
+	switch f.legacyType {
+	case "file-data", "image-data":
+		data, mediaType := f.FileData.DataString, f.MediaType
+		out.Data, out.MediaType = &data, &mediaType
+		if f.legacyType == "file-data" {
+			out.Filename = f.Filename
+		}
+	case "file-url", "image-url":
+		url := f.URL
+		out.URL = &url
+		// A file-url mediaType is kept when it was given: not missing, or
+		// given as "" (an absent one was inferred, which is never "").
+		if f.legacyType == "file-url" && (!f.legacyMediaTypeMissing || f.MediaType == "") {
+			mediaType := f.MediaType
+			out.MediaType = &mediaType
+		}
+	case "file-id", "image-file-id":
+		ref := f.FileData.Reference
+		if id, ok := ref[""]; ok && len(ref) == 1 {
+			out.FileID = id
+		} else {
+			out.FileID = ref
+		}
+	case "file-reference", "image-file-reference":
+		ref := f.FileData.Reference
+		out.ProviderReference = &ref
+	}
+	return jsonstr.Marshal(out)
+}
+
+// MarshalJSON emits the TypeScript SDK tagged file tool-result shape, or, for
+// a block decoded from a legacy type ("image-url", "file-data", ...), that
+// legacy shape as given (see WithoutLegacyType for the provider form).
 func (f FileContentBlock) MarshalJSON() ([]byte, error) {
+	if f.legacyType != "" {
+		return f.marshalLegacyJSON()
+	}
 	type fileContentBlockJSON struct {
 		Type            string                 `json:"type"`
 		Data            interface{}            `json:"data"`

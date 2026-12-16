@@ -712,7 +712,7 @@ func prepareObjectPrompt(ctx context.Context, promptText string, messages []type
 	}
 	// TS convertToLanguageModelPrompt logs deprecated "image" parts.
 	logPromptDeprecations(promptDeprecationWarnings(messages))
-	prompt, err := promptutils.NormalizePromptWithDownloadSupport(ctx, buildPrompt(promptText, messages, system), allowSystem, effectiveDownload(download), supportedURLChecker(model))
+	prompt, err := normalizeModelPrompt(ctx, buildPrompt(promptText, messages, system), allowSystem, effectiveDownload(download), supportedURLChecker(model))
 	if err != nil {
 		return types.Prompt{}, err
 	}

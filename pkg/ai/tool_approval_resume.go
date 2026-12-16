@@ -565,3 +565,18 @@ func validateStepToolResults(messages []types.Message, tools []types.Tool) error
 	}
 	return promptutils.ValidateToolResults(messages, providerTools...)
 }
+
+// normalizeModelPrompt is the per-call prompt conversion before a model call
+// (TS convertToLanguageModelPrompt):
+// promptutils.NormalizePromptWithDownloadSupport, then the legacy tool-result
+// items ("image-url", "file-data", ...) in their modern "file" form, as TS
+// mapToolResultOutput hands them to the provider. The messages the caller
+// keeps (history, response messages) hold the legacy items as given.
+func normalizeModelPrompt(ctx context.Context, prompt types.Prompt, allowSystem bool, download promptutils.DownloadFunction, isURLSupported promptutils.URLSupportChecker) (types.Prompt, error) {
+	normalized, err := promptutils.NormalizePromptWithDownloadSupport(ctx, prompt, allowSystem, download, isURLSupported)
+	if err != nil {
+		return types.Prompt{}, err
+	}
+	normalized.Messages = types.ConvertLegacyToolResultContent(normalized.Messages)
+	return normalized, nil
+}

@@ -1565,7 +1565,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		}
 	}
 
-	stepPrompt, normErr := promptutils.NormalizePromptWithDownloadSupport(stepCtx, types.Prompt{System: stepSystem, Messages: messagesForModel(stepMessages)}, stepAllowSystem, effectiveDownload(opts.ExperimentalDownload), supportedURLChecker(stepModel))
+	stepPrompt, normErr := normalizeModelPrompt(stepCtx, types.Prompt{System: stepSystem, Messages: messagesForModel(stepMessages)}, stepAllowSystem, effectiveDownload(opts.ExperimentalDownload), supportedURLChecker(stepModel))
 	if normErr != nil {
 		if stepCancel != nil {
 			stepCancel()
@@ -2780,7 +2780,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			return false
 		}
 		r.stepStartedAt = r.now()
-		nextPrompt, normErr := promptutils.NormalizePromptWithDownloadSupport(nextStepCtx, types.Prompt{
+		nextPrompt, normErr := normalizeModelPrompt(nextStepCtx, types.Prompt{
 			Messages: messagesForModel(nextMessages),
 			System:   nextSystem,
 		}, nextAllowSystem, effectiveDownload(opts.ExperimentalDownload), supportedURLChecker(nextModel))

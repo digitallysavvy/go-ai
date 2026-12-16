@@ -1003,7 +1003,7 @@ func buildBatchProviderRequestWithOutput(ctx context.Context, req BatchRequest, 
 		requestPrompt := buildPrompt(t.Prompt, t.Messages, system)
 		// TS batch.ts convertToLanguageModelPrompt logs the deprecated parts.
 		logPromptDeprecations(promptDeprecationWarnings(requestPrompt.Messages))
-		normalizedPrompt, normErr := promptutils.NormalizePromptWithDownloadSupport(
+		normalizedPrompt, normErr := normalizeModelPrompt(
 			ctx,
 			requestPrompt,
 			t.AllowSystemInMessages,
