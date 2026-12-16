@@ -1,9 +1,8 @@
 package ai
 
 import (
-	"errors"
-
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 )
 
 // cloneCtx is the state of one deep copy of a caller's value: the path of
@@ -150,7 +149,7 @@ func pendingCopy[T any](c *cloneCtx, v T) (T, bool) {
 // again inside itself. Only a container on the path can be being filled, so
 // the walk asks only then.
 func cycleCopy[T any](c *cloneCtx, v T, err error) (T, bool) {
-	if !errors.Is(err, cycleguard.ErrCycle) {
+	if !errwalk.Is(err, cycleguard.ErrCycle) {
 		var zero T
 		return zero, false
 	}
