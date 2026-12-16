@@ -95,3 +95,71 @@ func TestRunFnSkipCoversOnlyTheNamedOccurrence(t *testing.T) {
 		})
 	}
 }
+
+func TestAlignRequestBodyText(t *testing.T) {
+	body := map[string]interface{}{"model": "m", "stream": true, "messages": []interface{}{map[string]interface{}{"role": "user", "content": "Hi"}}}
+	text := `{"model":"m","messages":[{"role":"user","content":"Hi"}],"stream":true}`
+
+	// the same JSON in another container is accepted
+	snap := map[string]interface{}{"body": text}
+	got := map[string]interface{}{"body": jsonValue(body)}
+	alignRequestBodyText(snap, got)
+	if d := Diff("", Normalize(snap), Normalize(got)); d != "" {
+		t.Fatalf("same JSON in text and object form differs:\n%s", d)
+	}
+
+	// a real difference in the body still fails
+	for name, text := range map[string]string{
+		"other value": `{"model":"m","messages":[{"role":"user","content":"Bye"}],"stream":true}`,
+		"extra key":   `{"model":"m","messages":[{"role":"user","content":"Hi"}],"stream":true,"x":1}`,
+		"missing key": `{"model":"m","stream":true}`,
+	} {
+		snap := map[string]interface{}{"body": text}
+		got := map[string]interface{}{"body": jsonValue(body)}
+		alignRequestBodyText(snap, got)
+		if d := Diff("", Normalize(snap), Normalize(got)); d == "" {
+			t.Errorf("%s: a real body difference was accepted", name)
+		}
+	}
+
+	// TS text that is not valid JSON is not parsed away
+	snap = map[string]interface{}{"body": "not json"}
+	got = map[string]interface{}{"body": jsonValue(body)}
+	alignRequestBodyText(snap, got)
+	if d := Diff("", Normalize(snap), Normalize(got)); d == "" {
+		t.Error("non-JSON TS text matched an object")
+	}
+
+	// a Go string body is compared as text, not re-parsed
+	snap = map[string]interface{}{"body": text}
+	got = map[string]interface{}{"body": `{"stream":true,"model":"m"}`}
+	alignRequestBodyText(snap, got)
+	if d := Diff("", Normalize(snap), Normalize(got)); d == "" {
+		t.Error("a different Go string body matched")
+	}
+
+	// no other field is aligned
+	snap = map[string]interface{}{"body": text, "url": `{"a":1}`}
+	got = map[string]interface{}{"body": jsonValue(body), "url": map[string]interface{}{"a": 1.0}}
+	alignRequestBodyText(snap, got)
+	if d := Diff("", Normalize(snap), Normalize(got)); d == "" {
+		t.Error("a field other than body was aligned")
+	}
+}
+
+// Run applies the body alignment to the `request` snapshot only.
+func TestRunAcceptsRequestBodyTextForRequestSnapshot(t *testing.T) {
+	cases := []Case{{
+		Test:     "body text",
+		CallKind: "generate",
+		ModelID:  "m",
+		Call:     map[string]interface{}{},
+		Response: &Response{Kind: "json", Body: []byte(`{}`)},
+		Exps:     []Expectation{{Expr: "request", Snap: map[string]interface{}{"body": `{"model":"m","n":1}`}}},
+	}}
+	Run(t, cases, func(string, string) provider.LanguageModel {
+		return &testutil.MockLanguageModel{DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
+			return &types.GenerateResult{FinishReason: types.FinishReasonStop, RawRequest: map[string]interface{}{"n": 1, "model": "m"}}, nil
+		}}
+	}, nil)
+}

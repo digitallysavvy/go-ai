@@ -568,6 +568,9 @@ func Run(t *testing.T, cases []Case, mk func(baseURL, modelID string) provider.L
 				got = jsonValue(got)
 				wireAlignInvalidBase64(snap, got)
 				got = alignRequestURL(snap, got, srv.URL)
+				if e.Expr == "request" {
+					alignRequestBodyText(snap, got)
+				}
 				if m, ok := snap.(map[string]interface{}); ok && m["__err"] != nil {
 					t.Logf("%s: TS snapshot not extractable (%v)", e.Expr, m["__err"])
 					continue
@@ -1683,6 +1686,46 @@ func generateRequestToTS(res *types.GenerateResult) map[string]interface{} {
 		req["url"] = res.RequestURL
 	}
 	return req
+}
+
+// alignRequestBodyText is the one place the replay accepts a Go value for a TS
+// string. A TS provider may report doGenerate `request.body` as the JSON text
+// of the body (groq: JSON.stringify(args)) where Go reports the body object
+// every provider reports. When the TS body is a string holding valid JSON and
+// the Go body is not a string and marshals to the same JSON value, the TS body
+// is replaced by Go's, so the comparison sees equal values. Any other TS body
+// (not a string, not valid JSON text) and any real difference in the body are
+// left as they are and still fail. Only the "body" key of the request is read.
+func alignRequestBodyText(snap, got interface{}) {
+	sm, ok := snap.(map[string]interface{})
+	if !ok {
+		return
+	}
+	gm, ok := got.(map[string]interface{})
+	if !ok {
+		return
+	}
+	text, ok := sm["body"].(string)
+	if !ok {
+		return
+	}
+	gb, ok := gm["body"]
+	if !ok || gb == nil {
+		return
+	}
+	if _, isStr := gb.(string); isStr {
+		return
+	}
+	var parsed interface{}
+	if err := json.Unmarshal([]byte(text), &parsed); err != nil {
+		return
+	}
+	want, err1 := json.Marshal(parsed)
+	have, err2 := json.Marshal(gb)
+	if err1 != nil || err2 != nil || !bytes.Equal(want, have) {
+		return
+	}
+	sm["body"] = gb
 }
 
 // alignRequestURL maps a request URL Go reports against the test server
