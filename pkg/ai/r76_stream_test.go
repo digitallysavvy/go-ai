@@ -375,7 +375,7 @@ func TestR76StreamCreateUIStreamOnFinishWithoutOriginalMessages(t *testing.T) {
 		`"messages":[{"id":"response-message-id","parts":[{"state":"done","text":"1a","type":"text"}],"role":"assistant"}],` +
 		`"outcome":{"status":"unknown"},` +
 		`"responseMessage":{"id":"response-message-id","parts":[{"state":"done","text":"1a","type":"text"}],"role":"assistant"}}]`
-	for _, useOnEnd := range []bool{false, true} {
+	run := func(t *testing.T, useOnEnd bool) {
 		var mu sync.Mutex
 		var recorded []map[string]interface{}
 		record := func(e map[string]interface{}) {
@@ -397,11 +397,16 @@ func TestR76StreamCreateUIStreamOnFinishWithoutOriginalMessages(t *testing.T) {
 		r75streamAssertJSON(t, "recorded", recorded, want)
 		mu.Unlock()
 	}
+	// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should handle onFinish without original messages
+	t.Run("onFinish", func(t *testing.T) { run(t, false) })
+	// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should handle onEnd without original messages
+	t.Run("onEnd", func(t *testing.T) { run(t, true) })
 }
 
 // create-ui-message-stream.test.ts 611: onFinish with original messages
 // continues the last assistant message: the new text part is appended to it,
 // isContinuation is true and the response message keeps id "1".
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should handle onFinish with messages
 func TestR76StreamCreateUIStreamOnFinishWithMessages(t *testing.T) {
 	var mu sync.Mutex
 	var recorded []map[string]interface{}
@@ -430,6 +435,7 @@ func TestR76StreamCreateUIStreamOnFinishWithMessages(t *testing.T) {
 // create-ui-message-stream.test.ts 586: the consumer cancels after the start
 // chunk, before an outcome is declared: onEnd runs once with isCancelled
 // true, isAborted false and outcome unknown.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should report consumer cancellation when the consumer cancels before an outcome is declared
 func TestR76StreamCreateUIStreamConsumerCancelBeforeOutcome(t *testing.T) {
 	release := make(chan struct{})
 	done := make(chan struct{})
@@ -484,6 +490,7 @@ func r76streamChan(chunks ...UIMessageChunk) <-chan UIMessageChunk {
 
 // read-ui-message-stream.test.ts 647: with terminateOnError an `error` chunk
 // ends reading with its text as the error.
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should throw an error when encountering an error UI stream part
 func TestR76StreamReadUIMessagesTerminateOnError(t *testing.T) {
 	msgs, errs := ReadUIMessages(context.Background(), ReadUIMessagesOptions{
 		Stream: r76streamChan(
@@ -509,6 +516,7 @@ func TestR76StreamReadUIMessagesTerminateOnError(t *testing.T) {
 // values with each other or with the inputs. Changing the first snapshot's
 // metadata and data parts leaves the second snapshot, the seed message and
 // the chunk data as they were.
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should isolate nested snapshot values from other snapshots and inputs
 func TestR76StreamReadUIMessagesSnapshotIsolation(t *testing.T) {
 	metadata := map[string]interface{}{"custom": map[string]interface{}{"value": "custom"}}
 	seedData := map[string]interface{}{"value": "seed"}

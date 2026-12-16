@@ -518,6 +518,7 @@ func r82streamCollect(t *testing.T, out <-chan UIMessageChunk, errCh <-chan erro
 
 // create-ui-message-stream.test.ts 130: should send async message
 // annotation and close the stream.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should send async message annotation and close the stream
 func TestR82streamCreateAsyncWrite(t *testing.T) {
 	wait := make(chan struct{})
 	out, errCh := CreateUIMessageStreamWithOptions(context.Background(), UIMessageStreamOptions{Execute: func(w UIMessageStreamWriter) {
@@ -535,6 +536,7 @@ func TestR82streamCreateAsyncWrite(t *testing.T) {
 // create-ui-message-stream.test.ts 1039: reports invalid chunk processing as
 // failed after completion was declared: the stream fails and onEnd's outcome
 // is failed with that same error.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > reports invalid chunk processing as failed after completion was declared
 func TestR82streamCreateInvalidChunkAfterCompleted(t *testing.T) {
 	var events []map[string]interface{}
 	out, errCh := CreateUIMessageStreamWithOptions(context.Background(), UIMessageStreamOptions{
@@ -560,6 +562,7 @@ func TestR82streamCreateInvalidChunkAfterCompleted(t *testing.T) {
 
 // create-sse-stream-with-keep-alive.test.ts 125: should preserve source
 // chunks and completion (the opening comment first).
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should preserve source chunks and completion
 func TestR82streamKeepAlivePreservesChunks(t *testing.T) {
 	keepAlive := 100 * time.Millisecond
 	var buf bytes.Buffer
@@ -583,6 +586,7 @@ func TestR82streamKeepAlivePreservesChunks(t *testing.T) {
 // writer reads the next chunk only after it has reset the timer for the last
 // one, so once a send on the unbuffered chunk channel returns, the reset that
 // belongs to everything before it is already recorded.
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should reset the keep-alive timer after source activity
 func TestR82streamKeepAliveResetsAfterChunk(t *testing.T) {
 	keepAlive := 400 * time.Millisecond
 	timer := &r114keepAliveTimer{c: make(chan time.Time, 1), resets: make(chan time.Duration, 64)}
@@ -635,57 +639,66 @@ func (k *r114keepAliveTimer) C() <-chan time.Time   { return k.c }
 func (k *r114keepAliveTimer) Reset(d time.Duration) { k.resets <- d }
 func (k *r114keepAliveTimer) Stop()                 {}
 
-// pipe-ui-message-stream-to-response.test.ts 31 (headers, status and the
-// encoded stream), 123 (an error chunk) and 151 (a toUIMessageStream source
-// with sendStart false). Go writes the chunk keys sorted (known difference
+// pipe-ui-message-stream-to-response.test.ts: headers, status and the
+// encoded stream, an error chunk and a toUIMessageStream source
+// with sendStart false. Go writes the chunk keys sorted (known difference
 // "UI message stream JSON key order").
 func TestR82streamPipeChunksToResponse(t *testing.T) {
-	rec := httptest.NewRecorder()
-	if err := PipeUIMessageChunksToResponse(r73streamChunkChan(
-		UIMessageChunk{"type": "text-start", "id": "1"},
-		UIMessageChunk{"type": "text-delta", "id": "1", "delta": "test-data"},
-		UIMessageChunk{"type": "text-end", "id": "1"},
-	), rec, &UIMessageStreamResponseInit{Status: 200, StatusText: "OK", Headers: map[string]string{"Custom-Header": "test"}}); err != nil {
-		t.Fatal(err)
-	}
-	if rec.Code != 200 {
-		t.Fatalf("status = %d", rec.Code)
-	}
-	gotHeaders := map[string]string{}
-	for k := range rec.Header() {
-		gotHeaders[strings.ToLower(k)] = rec.Header().Get(k)
-	}
-	r75streamAssertJSON(t, "headers", gotHeaders, `{"cache-control":"no-cache","connection":"keep-alive","content-type":"text/event-stream","custom-header":"test","x-accel-buffering":"no","x-vercel-ai-ui-message-stream":"v1"}`)
-	if want := "data: {\"type\":\"text-start\",\"id\":\"1\"}\n\ndata: {\"type\":\"text-delta\",\"id\":\"1\",\"delta\":\"test-data\"}\n\ndata: {\"type\":\"text-end\",\"id\":\"1\"}\n\ndata: [DONE]\n\n"; rec.Body.String() != want {
-		t.Fatalf("31 body = %q", rec.Body.String())
-	}
-
-	var buf bytes.Buffer
-	if err := PipeUIMessageChunksToResponse(r73streamChunkChan(UIMessageChunk{"type": "error", "errorText": "Custom error message"}), &buf, &UIMessageStreamResponseInit{Status: 200}); err != nil {
-		t.Fatal(err)
-	}
-	if want := "data: {\"type\":\"error\",\"errorText\":\"Custom error message\"}\n\ndata: [DONE]\n\n"; buf.String() != want {
-		t.Fatalf("123 body = %q", buf.String())
-	}
-
-	f := false
-	src := testutil.NewMockTextStream([]provider.StreamChunk{
-		{Type: provider.ChunkTypeStart},
-		{Type: provider.ChunkTypeTextStart, ID: "t1"},
-		{Type: provider.ChunkTypeText, ID: "t1", Text: "Hello"},
-		{Type: provider.ChunkTypeTextEnd, ID: "t1"},
+	// TS: packages/ai/src/ui-message-stream/pipe-ui-message-stream-to-response.test.ts :: pipeUIMessageStreamToResponse > should write to ServerResponse with correct headers and encoded stream
+	t.Run("headers and encoded stream", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		if err := PipeUIMessageChunksToResponse(r73streamChunkChan(
+			UIMessageChunk{"type": "text-start", "id": "1"},
+			UIMessageChunk{"type": "text-delta", "id": "1", "delta": "test-data"},
+			UIMessageChunk{"type": "text-end", "id": "1"},
+		), rec, &UIMessageStreamResponseInit{Status: 200, StatusText: "OK", Headers: map[string]string{"Custom-Header": "test"}}); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != 200 {
+			t.Fatalf("status = %d", rec.Code)
+		}
+		gotHeaders := map[string]string{}
+		for k := range rec.Header() {
+			gotHeaders[strings.ToLower(k)] = rec.Header().Get(k)
+		}
+		r75streamAssertJSON(t, "headers", gotHeaders, `{"cache-control":"no-cache","connection":"keep-alive","content-type":"text/event-stream","custom-header":"test","x-accel-buffering":"no","x-vercel-ai-ui-message-stream":"v1"}`)
+		if want := "data: {\"type\":\"text-start\",\"id\":\"1\"}\n\ndata: {\"type\":\"text-delta\",\"id\":\"1\",\"delta\":\"test-data\"}\n\ndata: {\"type\":\"text-end\",\"id\":\"1\"}\n\ndata: [DONE]\n\n"; rec.Body.String() != want {
+			t.Fatalf("body = %q", rec.Body.String())
+		}
 	})
-	ui, uiErr := ToUIMessageStream(context.Background(), src, UIMessageStreamResultOptions{SendStart: &f})
-	buf.Reset()
-	if err := PipeUIMessageChunksToResponse(ui, &buf, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-uiErr; err != nil {
-		t.Fatal(err)
-	}
-	if want := "data: {\"type\":\"text-start\",\"id\":\"t1\"}\n\ndata: {\"type\":\"text-delta\",\"id\":\"t1\",\"delta\":\"Hello\"}\n\ndata: {\"type\":\"text-end\",\"id\":\"t1\"}\n\ndata: [DONE]\n\n"; buf.String() != want {
-		t.Fatalf("151 body = %q", buf.String())
-	}
+
+	// TS: packages/ai/src/ui-message-stream/pipe-ui-message-stream-to-response.test.ts :: pipeUIMessageStreamToResponse > should handle errors in the stream
+	t.Run("error chunk", func(t *testing.T) {
+		var buf bytes.Buffer
+		if err := PipeUIMessageChunksToResponse(r73streamChunkChan(UIMessageChunk{"type": "error", "errorText": "Custom error message"}), &buf, &UIMessageStreamResponseInit{Status: 200}); err != nil {
+			t.Fatal(err)
+		}
+		if want := "data: {\"type\":\"error\",\"errorText\":\"Custom error message\"}\n\ndata: [DONE]\n\n"; buf.String() != want {
+			t.Fatalf("body = %q", buf.String())
+		}
+	})
+
+	// TS: packages/ai/src/ui-message-stream/pipe-ui-message-stream-to-response.test.ts :: pipeUIMessageStreamToResponse > can pipe a stream created by toUIMessageStream
+	t.Run("toUIMessageStream source", func(t *testing.T) {
+		f := false
+		src := testutil.NewMockTextStream([]provider.StreamChunk{
+			{Type: provider.ChunkTypeStart},
+			{Type: provider.ChunkTypeTextStart, ID: "t1"},
+			{Type: provider.ChunkTypeText, ID: "t1", Text: "Hello"},
+			{Type: provider.ChunkTypeTextEnd, ID: "t1"},
+		})
+		ui, uiErr := ToUIMessageStream(context.Background(), src, UIMessageStreamResultOptions{SendStart: &f})
+		var buf bytes.Buffer
+		if err := PipeUIMessageChunksToResponse(ui, &buf, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-uiErr; err != nil {
+			t.Fatal(err)
+		}
+		if want := "data: {\"type\":\"text-start\",\"id\":\"t1\"}\n\ndata: {\"type\":\"text-delta\",\"id\":\"t1\",\"delta\":\"Hello\"}\n\ndata: {\"type\":\"text-end\",\"id\":\"t1\"}\n\ndata: [DONE]\n\n"; buf.String() != want {
+			t.Fatalf("body = %q", buf.String())
+		}
+	})
 }
 
 func r82streamI64(v int64) *int64 { return &v }

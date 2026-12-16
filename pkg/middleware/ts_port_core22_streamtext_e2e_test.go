@@ -106,7 +106,7 @@ func core22Finish(reasoning int64) provider.StreamChunk {
 	return provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop, RawFinishReason: "stop", Usage: core22TestUsage(reasoning)}
 }
 
-// TS: packages/ai/src/middleware/extract-reasoning-middleware.test.ts :: extractReasoningMiddleware > wrapStream > should extract reasoning from split <think> tags
+// The TS case is cited on the middleware-level port (ts_port_core21_extract_reasoning_test.go); this runs the same chunks through StreamText and asserts the whole part sequence.
 func TestTSPortCore22ExtractReasoningSplitThinkStreamText(t *testing.T) {
 	// Same chunks as the TS case, through ai.StreamText. The TS snapshot is normalized by
 	// normalizeStreamPerformance (all timings 0); Go timings are real, so only the presence of the
@@ -147,7 +147,7 @@ func TestTSPortCore22ExtractReasoningSplitThinkStreamText(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/middleware/extract-json-middleware.test.ts :: extractJsonMiddleware > wrapStream > should handle fence split across multiple deltas
+// The TS case is cited on the middleware-level port (ts_port_core21_extract_json_test.go); this adds the StreamText part sequence.
 func TestTSPortCore22ExtractJSONSplitFenceStreamText(t *testing.T) {
 	// The TS case asserts only `await result.text` toBe '{"value": "test"}' (no part snapshot). The Go
 	// port asserts that text and also the whole part sequence the TS "should verify stream output

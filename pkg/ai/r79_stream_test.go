@@ -470,6 +470,7 @@ func (s *r79streamAbortableStream) Err() error   { return nil }
 // after the first text delta and the run is aborted. With a ConsumeSSEStream
 // callback that keeps reading its copy, the UI stream still sees the abort:
 // onEnd reports isAborted with outcome aborted and no isCancelled.
+// TS: packages/ai/src/ui-message-stream/ui-message-stream-cancellation.node.test.ts :: UI message stream HTTP cancellation > reports an observed abort when consumeSseStream keeps the source flowing
 func TestR79StreamObservedAbortWhenConsumeSSEStreamKeepsSourceFlowing(t *testing.T) {
 	abortCtx, abort := context.WithCancel(context.Background())
 	defer abort()

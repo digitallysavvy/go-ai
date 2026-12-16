@@ -86,7 +86,7 @@ func uiMessageStreamOutcomeMap(outcome UIMessageStreamOutcome) map[string]interf
 // UIMessageStreamWriter is used by CreateUIMessageStreamWithOptions to write chunks.
 type UIMessageStreamWriter struct {
 	writeFn      func(UIMessageChunk)
-	mergeFn      func(<-chan UIMessageChunk)
+	mergeFn      func(<-chan UIMessageChunk, <-chan error)
 	onError      func(error) string
 	setOutcomeFn func(UIMessageStreamOutcome)
 }
@@ -110,7 +110,20 @@ func (w UIMessageStreamWriter) Write(part UIMessageChunk) {
 // goroutine will block forever trying to send once Merge stops receiving.
 func (w UIMessageStreamWriter) Merge(stream <-chan UIMessageChunk) {
 	if w.mergeFn != nil {
-		w.mergeFn(stream)
+		w.mergeFn(stream, nil)
+	}
+}
+
+// MergeWithErrors is Merge for a source that can fail, such as the chunk and
+// error channels of ToUIMessageStream or CreateUIMessageStream. Once stream is
+// closed it reads errs once: an error ends the merge as a TS merged stream that
+// errors does. The error is written as an error chunk through OnError, the
+// operation outcome is failed (it overrides a declared one), and the other
+// merges and writes go on. A closed errs without an error, or a nil errs, is a
+// source that ended normally.
+func (w UIMessageStreamWriter) MergeWithErrors(stream <-chan UIMessageChunk, errs <-chan error) {
+	if w.mergeFn != nil {
+		w.mergeFn(stream, errs)
 	}
 }
 
@@ -589,7 +602,7 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 			}
 			mergeMu.Unlock()
 		}
-		merge := func(stream <-chan UIMessageChunk) {
+		merge := func(stream <-chan UIMessageChunk, errs <-chan error) {
 			if stream == nil {
 				enqueueError(errors.New("merge stream is nil"))
 				return
@@ -621,6 +634,15 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 						return
 					case chunk, ok := <-stream:
 						if !ok {
+							if errs != nil {
+								select {
+								case err, ok := <-errs:
+									if ok && err != nil {
+										enqueueError(err)
+									}
+								case <-ctx.Done():
+								}
+							}
 							return
 						}
 						sendChunk(chunk)
@@ -3931,8 +3953,26 @@ func ReadUIMessageStream(r io.Reader) ([]UIMessageChunk, error) {
 		if !ok {
 			return nil, providererrors.NewValidationErrorWithContext(value, "Invalid UI message chunk: expected an object", nil, &providererrors.ValidationContext{})
 		}
+		if typ, _ := chunk["type"].(string); !isKnownUIMessageChunkType(typ) {
+			return nil, providererrors.NewValidationErrorWithContext(value, "Invalid UI message chunk: unknown type", nil, &providererrors.ValidationContext{})
+		}
 		chunks = append(chunks, UIMessageChunk(chunk))
 	}
+}
+
+// isKnownUIMessageChunkType reports a chunk type of TS uiMessageChunkSchema:
+// the types of uiChunkTSKeyOrders, the step markers and any data-* type. The
+// schema is a union of strict types, so a type the client does not know is a
+// TypeValidationError, not a chunk to pass on.
+func isKnownUIMessageChunkType(typ string) bool {
+	if _, ok := uiChunkTSKeyOrders[typ]; ok {
+		return true
+	}
+	switch typ {
+	case "start-step", "finish-step", "reset-step":
+		return true
+	}
+	return strings.HasPrefix(typ, "data-")
 }
 
 // decodeSSEDataUTF8 replaces invalid UTF-8 in one event's data as WHATWG

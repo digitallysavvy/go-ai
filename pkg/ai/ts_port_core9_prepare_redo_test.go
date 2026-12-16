@@ -163,7 +163,7 @@ func redoAlt(base *testutil.MockLanguageModel) *testutil.MockLanguageModel {
 		DoGenerateFunc: base.DoGenerateFunc, DoStreamFunc: base.DoStreamFunc}
 }
 
-// TS: packages/ai/src/generate-text/generate-text-steering-interrupt.test.ts :: generateText experimental_steering interrupt > should run prepareStep for the redo with the instructions and contexts that the step started with
+// Extends the case above to every PrepareStep field and to the stream path (same TS case, cited once on the test above).
 func TestTSPortCore9_GenInterruptPrepareStepRedoEveryField(t *testing.T) {
 	for _, c := range redoCases() {
 		t.Run(c.name, func(t *testing.T) {

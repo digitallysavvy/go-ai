@@ -2589,6 +2589,7 @@ func r87cstreambReadN(t *testing.T, r io.Reader, n int) string {
 // TS returns the same stream object; Go has no SSE string stream to return,
 // so the pass-through is checked on the output: without KeepAliveMs the SSE
 // body is byte-identical to the one without any init (no comments added).
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should pass through the original stream when keepAliveMs is undefined
 func TestR87cstreambKeepAliveUndefinedPassesThrough(t *testing.T) {
 	body := func(init *UIMessageStreamResponseInit) string {
 		ch := make(chan UIMessageChunk, 1)
@@ -2621,6 +2622,7 @@ func TestR87cstreambKeepAliveUndefinedPassesThrough(t *testing.T) {
 // r.Context()); cancelling it after the opening comment closes the source
 // model stream and ends the body. TS also forwards the cancel reason; a Go
 // stream's Close takes none.
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should cancel the source stream
 func TestR87cstreambKeepAliveCancelsSource(t *testing.T) {
 	src := newR87cstreambClosingStream()
 	opened := make(chan struct{})
@@ -2693,6 +2695,7 @@ func TestR87cstreambResponseKeepAliveIdle(t *testing.T) {
 
 // create-ui-message-stream-response.test.ts 90: createUIMessageStreamResponse
 // > can respond with a stream created by toUIMessageStream.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > can respond with a stream created by toUIMessageStream
 func TestR87cstreambResponseFromToUIMessageStream(t *testing.T) {
 	chunks, _ := ToUIMessageStream(context.Background(), testutil.NewMockTextStream([]provider.StreamChunk{
 		{Type: provider.ChunkTypeStart},
@@ -2721,6 +2724,7 @@ func TestR87cstreambResponseFromToUIMessageStream(t *testing.T) {
 
 // create-ui-message-stream-response.test.ts 153: createUIMessageStreamResponse
 // > should call consumeSseStream with a teed stream.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream-response.test.ts :: createUIMessageStreamResponse > should call consumeSseStream with a teed stream
 func TestR87cstreambResponseConsumeSSEStreamTee(t *testing.T) {
 	var calls int
 	consumed := make(chan string, 1)
@@ -2760,6 +2764,7 @@ func TestR87cstreambResponseConsumeSSEStreamTee(t *testing.T) {
 
 // create-ui-message-stream.test.ts 422: createUIMessageStream > should
 // support writing from delayed merged streams.
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should support writing from delayed merged streams
 func TestR87cstreambDelayedMergedStreams(t *testing.T) {
 	ch1 := make(chan UIMessageChunk)
 	executed := make(chan UIMessageStreamWriter, 1)
@@ -2828,6 +2833,7 @@ func TestR87cstreambGetResponseUIMessageID(t *testing.T) {
 // cancelling ctx; ReadUIMessages then closes its output and reads nothing
 // more from the input channel (a channel has no cancel; its producer stops
 // on the same ctx).
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should cancel the input stream when iteration exits early
 func TestR87cstreambReadUIMessagesEarlyExitStopsInput(t *testing.T) {
 	in := make(chan UIMessageChunk)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -181,15 +181,15 @@ func TestR84streamReadUIMessageStreamTSFraming(t *testing.T) {
 	cases := []struct {
 		name, in, want string
 	}{
-		{"one BOM", "\xEF\xBB\xBFdata: {\"type\":\"a\"}\n\n", `[{"type":"a"}]`},
-		{"two BOMs: the first line is no data field", "\xEF\xBB\xBF\xEF\xBB\xBFdata: {\"type\":\"a\"}\n\n", `[]`},
-		{"bare CR and CRLF", "data: {\"type\":\"a\"}\r\rdata: {\"type\":\"b\"}\r\n\r\n", `[{"type":"a"},{"type":"b"}]`},
-		{"multi-line data", "data: {\"type\":\ndata: \"a\"}\n\n", `[{"type":"a"}]`},
-		{"unterminated last event", "data: {\"type\":\"a\"}\n\ndata: {\"type\":\"b\"}\n", `[{"type":"a"}]`},
-		{"no space after colon", "data:{\"type\":\"a\"}\n\n", `[{"type":"a"}]`},
-		{"truncated sequence is one U+FFFD", cat("data: {\"type\":\"a\",\"v\":\"x", "\xF0\x9F\x98", "y\"}\n\n"), `[{"type":"a","v":"x\ufffdy"}]`},
-		{"BOM inside data kept", cat("data: {\"type\":\"a\"}\n\ndata: {\"type\":\"\xEF\xBB\xBFb\",\"v\":\"", "\xFF", "\"}\n\n"), `[{"type":"a"},{"type":"\ufeffb","v":"\ufffd"}]`},
-		{"event and id fields, comment, DONE", "event: x\nid: 1\ndata: {\"type\":\"a\"}\n\n: comment\ndata: [DONE]\n\n", `[{"type":"a"}]`},
+		{"one BOM", "\xEF\xBB\xBFdata: {\"type\":\"data-a\"}\n\n", `[{"type":"data-a"}]`},
+		{"two BOMs: the first line is no data field", "\xEF\xBB\xBF\xEF\xBB\xBFdata: {\"type\":\"data-a\"}\n\n", `[]`},
+		{"bare CR and CRLF", "data: {\"type\":\"data-a\"}\r\rdata: {\"type\":\"data-b\"}\r\n\r\n", `[{"type":"data-a"},{"type":"data-b"}]`},
+		{"multi-line data", "data: {\"type\":\ndata: \"data-a\"}\n\n", `[{"type":"data-a"}]`},
+		{"unterminated last event", "data: {\"type\":\"data-a\"}\n\ndata: {\"type\":\"data-b\"}\n", `[{"type":"data-a"}]`},
+		{"no space after colon", "data:{\"type\":\"data-a\"}\n\n", `[{"type":"data-a"}]`},
+		{"truncated sequence is one U+FFFD", cat("data: {\"type\":\"data-a\",\"v\":\"x", "\xF0\x9F\x98", "y\"}\n\n"), `[{"type":"data-a","v":"x\ufffdy"}]`},
+		{"BOM inside data kept", cat("data: {\"type\":\"data-a\"}\n\ndata: {\"type\":\"data-\xEF\xBB\xBFb\",\"v\":\"", "\xFF", "\"}\n\n"), `[{"type":"data-a"},{"type":"data-\ufeffb","v":"\ufffd"}]`},
+		{"event and id fields, comment, DONE", "event: x\nid: 1\ndata: {\"type\":\"data-a\"}\n\n: comment\ndata: [DONE]\n\n", `[{"type":"data-a"}]`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -347,6 +347,7 @@ func TestR84streamCallbackEventsHaveNoTelemetryFields(t *testing.T) {
 // create-sse-stream-with-keep-alive.test.ts 51: an idle source keeps one
 // pending receive while many keep-alive comments go out, and stopping ends
 // the writer without consuming the source.
+// TS: packages/ai/src/ui-message-stream/create-sse-stream-with-keep-alive.test.ts :: createSseStreamWithKeepAlive > should retain one pending source read across many idle keep-alives
 func TestR84streamKeepAliveManyIdleComments(t *testing.T) {
 	chunks := make(chan UIMessageChunk)
 	stop := make(chan struct{})
@@ -761,32 +762,39 @@ func TestR84streamHandleFinishOnStepEnd(t *testing.T) {
 // stream's chunks are forwarded as given and the stream closes (no start or
 // finish is added).
 func TestR84streamCreateUIWriteAndMerge(t *testing.T) {
-	got, err := r71streamCreate(t, []UIMessageChunk{
-		{"type": "text-start", "id": "1"}, {"type": "text-delta", "id": "1", "delta": "1a"}, {"type": "text-end", "id": "1"},
-	}, UIMessageStreamOptions{})
-	if err != nil || !reflect.DeepEqual(r84streamJSON(t, got), r84streamWant(t, `[{"id":"1","type":"text-start"},{"delta":"1a","id":"1","type":"text-delta"},{"id":"1","type":"text-end"}]`)) {
-		t.Fatalf("written: %v, %v", got, err)
-	}
-	src := make(chan UIMessageChunk, 2)
-	src <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "1a"}
-	src <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "1b"}
-	close(src)
-	chunks, errs := CreateUIMessageStreamWithOptions(context.Background(), UIMessageStreamOptions{Execute: func(w UIMessageStreamWriter) { w.Merge(src) }})
-	var merged []UIMessageChunk
-	for c := range chunks {
-		merged = append(merged, c)
-	}
-	for e := range errs {
-		t.Fatal(e)
-	}
-	if !reflect.DeepEqual(r84streamJSON(t, merged), r84streamWant(t, `[{"delta":"1a","id":"1","type":"text-delta"},{"delta":"1b","id":"1","type":"text-delta"}]`)) {
-		t.Fatalf("merged: %v", merged)
-	}
+	// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should send data stream part and close the stream
+	t.Run("written chunks", func(t *testing.T) {
+		got, err := r71streamCreate(t, []UIMessageChunk{
+			{"type": "text-start", "id": "1"}, {"type": "text-delta", "id": "1", "delta": "1a"}, {"type": "text-end", "id": "1"},
+		}, UIMessageStreamOptions{})
+		if err != nil || !reflect.DeepEqual(r84streamJSON(t, got), r84streamWant(t, `[{"id":"1","type":"text-start"},{"delta":"1a","id":"1","type":"text-delta"},{"id":"1","type":"text-end"}]`)) {
+			t.Fatalf("written: %v, %v", got, err)
+		}
+	})
+	// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should forward a single stream with 2 elements
+	t.Run("merged stream", func(t *testing.T) {
+		src := make(chan UIMessageChunk, 2)
+		src <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "1a"}
+		src <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "1b"}
+		close(src)
+		chunks, errs := CreateUIMessageStreamWithOptions(context.Background(), UIMessageStreamOptions{Execute: func(w UIMessageStreamWriter) { w.Merge(src) }})
+		var merged []UIMessageChunk
+		for c := range chunks {
+			merged = append(merged, c)
+		}
+		for e := range errs {
+			t.Fatal(e)
+		}
+		if !reflect.DeepEqual(r84streamJSON(t, merged), r84streamWant(t, `[{"delta":"1a","id":"1","type":"text-delta"},{"delta":"1b","id":"1","type":"text-delta"}]`)) {
+			t.Fatalf("merged: %v", merged)
+		}
+	})
 }
 
 // create-ui-message-stream.test.ts 78: once the consumer cancels, a merged
 // source is no longer read, so its later chunk is never forwarded (Go: the
 // merge stops receiving; a channel has no cancel to call).
+// TS: packages/ai/src/ui-message-stream/create-ui-message-stream.test.ts :: createUIMessageStream > should cancel merged streams when the consumer cancels
 func TestR84streamCreateUIStopsMergeOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

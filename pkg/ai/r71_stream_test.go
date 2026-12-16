@@ -99,6 +99,7 @@ func (c *r71streamCalls) all() []map[string]interface{} {
 }
 
 // TS 47: includes finish-step metadata in the snapshot before forwarding the boundary.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > includes finish-step metadata in the snapshot before forwarding the boundary
 func TestR71StreamToUIFinishStepMetadataBeforeBoundary(t *testing.T) {
 	var stepEnds, ends r71streamCalls
 	got, err := r71streamCollect(t, []provider.StreamChunk{r71streamStart, r71streamStartStep, r71streamFinishStep("r"), r71streamFinish()}, UIMessageStreamResultOptions{
@@ -133,6 +134,7 @@ func TestR71StreamToUIFinishStepMetadataBeforeBoundary(t *testing.T) {
 }
 
 // TS 92: resolves the deprecated step callback alias.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > resolves the deprecated step callback alias (onStepEnd provided: %s)
 func TestR71StreamToUIDeprecatedStepAlias(t *testing.T) {
 	for _, hasOnStepEnd := range []bool{false, true} {
 		var stepEnds, stepFinishes r71streamCalls
@@ -157,6 +159,7 @@ func TestR71StreamToUIDeprecatedStepAlias(t *testing.T) {
 
 // TS 110: awaits the UI callback before delivering finish-step, and the
 // stream ends right after it (no synthesized finish).
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > awaits the UI callback before delivering finish-step
 func TestR71StreamToUIAwaitsStepCallbackBeforeBoundary(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
@@ -186,6 +189,7 @@ func TestR71StreamToUIAwaitsStepCallbackBeforeBoundary(t *testing.T) {
 }
 
 // TS 131: maps text and lifecycle parts to UI message chunks.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > maps text and lifecycle parts to UI message chunks
 func TestR71StreamToUIMapsTextAndLifecycle(t *testing.T) {
 	got, err := r71streamCollect(t, []provider.StreamChunk{
 		r71streamStart, r71streamStartStep,
@@ -208,6 +212,7 @@ func TestR71StreamToUIMapsTextAndLifecycle(t *testing.T) {
 }
 
 // TS 184: attaches the generated message id to the start chunk; [start] → [start].
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > attaches the generated message id to the start chunk when provided
 func TestR71StreamToUIStartOnlyWithGeneratedID(t *testing.T) {
 	calls := 0
 	got, err := r71streamCollect(t, []provider.StreamChunk{r71streamStart}, UIMessageStreamResultOptions{
@@ -223,6 +228,7 @@ func TestR71StreamToUIStartOnlyWithGeneratedID(t *testing.T) {
 }
 
 // TS 200: suppresses start/finish chunks when sendStart/sendFinish are false.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > suppresses start/finish chunks when sendStart/sendFinish are false
 func TestR71StreamToUISuppressStartFinish(t *testing.T) {
 	f := false
 	got, err := r71streamCollect(t, []provider.StreamChunk{
@@ -241,6 +247,7 @@ func TestR71StreamToUISuppressStartFinish(t *testing.T) {
 // no start part; the StreamText-shaped port starts with one (and SendStart
 // false, so the expected output is TS's []). The bare TS sequence is a raw
 // provider stream in Go and keeps Go's framing (known difference).
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > skips reasoning parts when sendReasoning is false
 func TestR71StreamToUISkipsReasoningWhenDisabled(t *testing.T) {
 	f := false
 	reasoning := []provider.StreamChunk{
@@ -262,6 +269,7 @@ func TestR71StreamToUISkipsReasoningWhenDisabled(t *testing.T) {
 }
 
 // TS 246: routes error parts through onError.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > routes error parts through onError
 func TestR71StreamToUIRoutesErrorThroughOnError(t *testing.T) {
 	f := false
 	onError := func(err error) string { return "handled: " + err.Error() }
@@ -289,6 +297,7 @@ func TestR71StreamToUIRoutesErrorThroughOnError(t *testing.T) {
 // sequence has a text-delta with no text-start; Go opens the block for it
 // (Go providers may stream text without text-start), so a text-start
 // precedes the delta.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > emits separate metadata chunks for non-lifecycle parts
 func TestR71StreamToUIMetadataForNonLifecycleParts(t *testing.T) {
 	var seen []string
 	got, err := r71streamCollect(t, []provider.StreamChunk{
@@ -347,6 +356,7 @@ func r71streamHelloParts() []provider.StreamChunk {
 }
 
 // TS 304: injects generated message id and calls onFinish.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > injects generated message id and calls onFinish
 func TestR71StreamToUIInjectsIDAndCallsOnFinish(t *testing.T) {
 	var finishes r71streamCalls
 	calls := 0
@@ -379,6 +389,7 @@ func TestR71StreamToUIInjectsIDAndCallsOnFinish(t *testing.T) {
 }
 
 // TS 360: calls onStepEnd with the accumulated UI message.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > calls onStepEnd with the accumulated UI message
 func TestR71StreamToUIStepEndAccumulates(t *testing.T) {
 	var stepEnds r71streamCalls
 	_, err := r71streamCollect(t, []provider.StreamChunk{
@@ -416,6 +427,7 @@ func TestR71StreamToUIStepEndAccumulates(t *testing.T) {
 }
 
 // TS 458: calls onEnd when stream finishes, and not the deprecated onFinish.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > calls onEnd when stream finishes
 func TestR71StreamToUICallsOnEndNotOnFinish(t *testing.T) {
 	var ends, finishes r71streamCalls
 	_, err := r71streamCollect(t, r71streamHelloParts(), UIMessageStreamResultOptions{
@@ -439,6 +451,7 @@ func TestR71StreamToUICallsOnEndNotOnFinish(t *testing.T) {
 
 // TS 500: reports the source outcome to onEnd (StreamText-shaped sources, so
 // each starts with a start part; TS's [] is [start] here).
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > reports the source outcome to onEnd
 func TestR71StreamToUIReportsSourceOutcome(t *testing.T) {
 	finishPart := r71streamFinish()
 	abortPart := provider.StreamChunk{Type: provider.ChunkTypeAbort, AbortReason: "user cancelled"}
@@ -504,6 +517,7 @@ func TestR71StreamToUINoFramingAtSourceEnd(t *testing.T) {
 // TS 560: reports an errored source stream as failed exactly once. Go's
 // errored source writes a masked error chunk and ends (owner ruling
 // 2026-10-29, known difference); Err() returns the source error.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > reports an errored source stream as failed exactly once
 func TestR71StreamToUIErroredSourceFailedOnce(t *testing.T) {
 	sourceErr := errors.New("source stream failed")
 	var ends r71streamCalls
@@ -539,6 +553,7 @@ func (s *r71streamPartsThenErr) Close() error { return nil }
 func (s *r71streamPartsThenErr) Err() error   { return nil }
 
 // TS 634: does not let an earlier finish part hide a source stream failure.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > does not let an earlier finish part hide a source stream failure
 func TestR71StreamToUIEarlierFinishDoesNotHideFailure(t *testing.T) {
 	sourceErr := errors.New("source stream failed after finish")
 	var ends r71streamCalls
@@ -558,6 +573,7 @@ func TestR71StreamToUIEarlierFinishDoesNotHideFailure(t *testing.T) {
 }
 
 // TS 669: reports message metadata failures as failed exactly once.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > reports message metadata failures as failed exactly once
 func TestR71StreamToUIMetadataFailureFailedOnce(t *testing.T) {
 	metadataErr := errors.New("message metadata failed")
 	var ends r71streamCalls
@@ -579,6 +595,7 @@ func TestR71StreamToUIMetadataFailureFailedOnce(t *testing.T) {
 }
 
 // TS 700: reports UI chunk conversion failures as failed exactly once.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts :: toUIMessageStream > reports UI chunk conversion failures as failed exactly once
 func TestR71StreamToUIConversionFailureFailedOnce(t *testing.T) {
 	conversionErr := errors.New("UI chunk conversion failed")
 	var ends r71streamCalls
@@ -1719,6 +1736,7 @@ func TestR71StreamToUIChunkUndefinedParts(t *testing.T) {
 
 // TS to-ui-message-chunk.test.ts 475: a transformed approval request keeps
 // its schema input; TS leaves it out when it equals the tool call input.
+// TS: packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts :: toUIMessageChunk > preserves schema input for transformed tool approval requests
 func TestR71StreamToUIChunkApprovalSchemaInput(t *testing.T) {
 	request := func(schemaInput interface{}) provider.StreamChunk {
 		return provider.StreamChunk{Type: provider.ChunkTypeToolApprovalRequest, ToolApprovalRequest: &types.ToolApprovalRequestContent{
