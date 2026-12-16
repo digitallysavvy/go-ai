@@ -7,7 +7,7 @@
 #count	mistral	3
 #count	moonshotai	1
 #count	open-responses	9
-#count	openai	8
+#count	openai	6
 #count	perplexity	1
 #count	replicate	1
 #key	kind	note
@@ -59,7 +59,6 @@ a1dba3be7316	run-skipped	tscases sub-test skipped: TestR78provbTSCasesConvertMes
 a2be11951ccd	run-skipped	skipped by every replay variant: gateway-image-model.test.ts
 a380042dc19c	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
 a6423f9bc971	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
-a656dc93a43f	run-skipped	skipped by every replay variant: openai-forward-compatible-defaults.test.ts
 abbbe576daf5	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
 ad7e8b5fb5e8	run-skipped	tscases sub-test skipped: TestTSCasesConvertUsage
 adde5fa3511b	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
@@ -82,7 +81,6 @@ dc36510f1e49	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithT
 dd0dc2d28b38	run-skipped	skipped by every replay variant: gateway-video-model.test.ts
 df6b0cc8fc66	run-skipped	skipped by every replay variant: open-responses-language-model.test.ts
 e1c6ce1b68a0	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesLanguage
-e64d1f0550d0	run-skipped	skipped by every replay variant: openai-image-model.test.ts
 ed8b4726dab9	run-skipped	tscases sub-test skipped: TestR77ProvbTSCasesConvertInput
 f8da8356b05b	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
 fc0e9562dc07	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
