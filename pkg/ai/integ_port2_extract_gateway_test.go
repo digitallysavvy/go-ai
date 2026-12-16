@@ -39,9 +39,8 @@ const integPort2GatewayChildEnv = "GO_AI_INTEG_PORT2_GATEWAY_CHILD"
 //
 // TS: packages/ai/src/registry/extraction-model.test.ts :: extraction model resolution > extracts through Gateway using a model %s when no default provider is configured
 func TestIntegPort2ExtractThroughGatewayWithoutDefaultProvider(t *testing.T) {
-	if os.Getenv(integPort2GatewayChildEnv) != "" {
-		t.Skip("parent test; running as a child process")
-	}
+	// The child runs only TestIntegPort2ExtractThroughGatewayChild (-test.run
+	// below), so this parent never runs inside a child process.
 	for _, resolution := range []string{"string", "alias"} {
 		resolution := resolution
 		t.Run(resolution, func(t *testing.T) {
