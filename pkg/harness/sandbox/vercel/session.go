@@ -216,8 +216,10 @@ func (a *sandboxProcessAdapter) Kill() error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.ctx), 30*time.Second)
 	defer cancel()
 	err := a.proc.Kill(ctx)
-	a.stopKillHook()
 	if err == nil {
+		// TS removes the abort listener only after a successful kill: a
+		// failed kill leaves cancellation active so the abort retries it.
+		a.stopKillHook()
 		// The command is gone; its log stream normally ends with it. A stream
 		// the server keeps open would hold Wait for ever, so it gets a grace
 		// to deliver the last output and is then cancelled.

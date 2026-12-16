@@ -479,6 +479,8 @@ func TestAgent_UnclosedStepIsProtocolError(t *testing.T) {
 // the tool runs, the adapter echoes the result back as its own tool-result
 // event (matching the real harness-v1 contract), and the final text reflects
 // it.
+// TS: packages/harness/src/agent/internal/to-harness-stream.test.ts :: toHarnessStream > returns the same control handle invoke produced
+// (TS asserts control.submitToolResult({toolCallId:'c1',output:'ok'}) reaches the control invoke produced; here the host tool result reaches the harness control with its toolCallId and output)
 func TestAgent_HostToolExecution(t *testing.T) {
 	var executed bool
 	weatherTool := types.Tool{

@@ -42,6 +42,9 @@ type acpHarness struct {
 // (`acp-harness.ts`), minus the concrete per-implementation configs (Cursor,
 // fx, GitHub Copilot, Grok Build — WG12).
 func CreateACP(settings Settings) (harness.Harness, error) {
+	if settings.Version != "" && settings.Version != "v1" {
+		return nil, fmt.Errorf("Unsupported ACP protocol version %s.", jsonString(settings.Version)) //nolint:staticcheck // matches TS SDK's exact error text
+	}
 	// Copy the caller's nested containers first: every check below reads the
 	// values the harness will later start with.
 	if err := cloneCallerSettings(&settings); err != nil {

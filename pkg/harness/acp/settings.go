@@ -289,6 +289,12 @@ type AskUserQuestionsSettings struct {
 // Settings configures CreateACP. Mirrors TS `ACPHarnessSettings` (which
 // flattens `ACPV1Settings`).
 type Settings struct {
+	// Version selects the ACP protocol version. Empty and "v1" select the
+	// only supported version; any other value makes CreateACP fail with
+	// `Unsupported ACP protocol version "<v>"`. Mirrors TS createACP
+	// `version`.
+	Version string
+
 	// BuiltinTools are the tools the ACP implementation exposes natively.
 	// Unlike DeepAgents/OpenCode, ACP has no fixed built-in tool table: it is
 	// entirely supplied by the caller (the concrete per-implementation

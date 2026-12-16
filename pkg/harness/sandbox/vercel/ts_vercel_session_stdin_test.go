@@ -35,7 +35,9 @@ type stdinWire struct {
 	waits       int
 
 	holdWait bool
-	holdLogs bool
+	// waitStatus, when set, answers the wait request with that error status.
+	waitStatus int
+	holdLogs   bool
 	// stdinFn answers the n-th (1-based) data or close request (not the
 	// offset probe): status 0 means 200 with bytesWritten; hold blocks the
 	// request until the client gives up.
@@ -139,9 +141,15 @@ func (w *stdinWire) serve(rw http.ResponseWriter, r *http.Request) {
 		w.mu.Lock()
 		w.waits++
 		hold := w.holdWait
+		failWith := w.waitStatus
 		w.mu.Unlock()
 		if hold {
 			w.hold(r)
+			return
+		}
+		if failWith != 0 {
+			rw.WriteHeader(failWith)
+			_, _ = r99toolsWrite(rw, `{"error":{"code":"bad_request","message":"wait failed"}}`)
 			return
 		}
 		_, _ = r99toolsWrite(rw, `{"command":{"id":"c1","exitCode":0}}`)

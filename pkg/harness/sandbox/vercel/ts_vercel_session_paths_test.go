@@ -34,6 +34,11 @@ func tsPathExec(t *testing.T, dir string, env map[string]string) func(_, command
 		cmd := exec.Command(command, args...)
 		cmd.Dir = dir
 		cmd.Env = os.Environ()
+		if os.Geteuid() == 0 {
+			// Root bypasses the directory permission checks the cases assert,
+			// so the scripts run as the unprivileged "nobody" user instead.
+			cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: unprivilegedID, Gid: unprivilegedID}}
+		}
 		for k, v := range env {
 			cmd.Env = append(cmd.Env, k+"="+strings.ReplaceAll(v, "{dir}", dir))
 		}
@@ -61,6 +66,21 @@ func newTSPathFixture(t *testing.T, env map[string]string) *tsPathFixture {
 		t.Fatalf("the adapter's path scripts need bash, as in TS: %v", err)
 	}
 	dir := t.TempDir()
+	if os.Geteuid() == 0 {
+		// The scripts run as an unprivileged user (see tsPathExec): give it a
+		// directory it can search and own.
+		var err error
+		if dir, err = os.MkdirTemp("", "tspath-"); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(dir, unprivilegedID, unprivilegedID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -123,15 +143,9 @@ func wantEntries(t *testing.T, got []providerutils.SandboxDirectoryEntry, err er
 	}
 }
 
-// Root can search any directory, so the permission checks cannot fail as root.
-// A case cited from here must run, not skip, so a root run fails loudly
-// instead of passing without checking anything.
-func requireNonRoot(t *testing.T) {
-	t.Helper()
-	if os.Getuid() == 0 {
-		t.Fatal("run as a non-root user: root bypasses the directory permission checks this case asserts")
-	}
-}
+// unprivilegedID is the uid/gid ("nobody") the path scripts run as when the
+// test process is root, so the permission cases behave as for any other user.
+const unprivilegedID = 65534
 
 func TestTSVercelSessionPathMethods(t *testing.T) {
 	ctx := context.Background()
@@ -168,7 +182,6 @@ func TestTSVercelSessionPathMethods(t *testing.T) {
 	})
 	// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession path methods > stat > rejects instead of returning null when a parent directory is not searchable
 	t.Run("stat rejects when a parent directory is not searchable", func(t *testing.T) {
-		requireNonRoot(t)
 		x := newTSPathFixture(t, nil)
 		locked := filepath.Join(x.dir, "locked")
 		if err := os.Mkdir(locked, 0o755); err != nil {
@@ -190,7 +203,6 @@ func TestTSVercelSessionPathMethods(t *testing.T) {
 	})
 	// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession path methods > stat > rejects instead of returning null when a symbolic link target is not searchable
 	t.Run("stat rejects when a symbolic link target is not searchable", func(t *testing.T) {
-		requireNonRoot(t)
 		x := newTSPathFixture(t, nil)
 		locked := filepath.Join(x.dir, "locked")
 		if err := os.MkdirAll(filepath.Join(locked, "target"), 0o755); err != nil {
@@ -288,7 +300,6 @@ func TestTSVercelSessionPathMethods(t *testing.T) {
 	})
 	// TS: packages/sandbox-vercel/src/vercel-sandbox-session.test.ts :: VercelSandboxSession path methods > listDirectory > rejects for a directory that can be entered but not read
 	t.Run("listDirectory rejects for a directory that can be entered but not read", func(t *testing.T) {
-		requireNonRoot(t)
 		x := newTSPathFixture(t, nil)
 		d := filepath.Join(x.dir, "dir")
 		if err := os.Chmod(d, 0o311); err != nil {
