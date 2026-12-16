@@ -2,6 +2,7 @@ package harness
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"unicode/utf8"
 
@@ -140,7 +141,14 @@ func stripParsedToolInputWorkDir(value interface{}, sessionWorkDir string) inter
 		return value
 	}
 	type pending struct{ src, dst interface{} }
-	copies := map[cycleguard.Ref]interface{}{}
+	// A map or slice is one container by address and length; empty ones carry
+	// no references, so they are copied without being tracked.
+	type containerID struct {
+		ptr   uintptr
+		n     int
+		slice bool
+	}
+	copies := map[containerID]interface{}{}
 	var work []pending
 	// convert returns the stripped copy of v. A map or slice is returned empty
 	// and filled from the work list, so a container met again (a cycle or a
@@ -150,7 +158,7 @@ func stripParsedToolInputWorkDir(value interface{}, sessionWorkDir string) inter
 		case string:
 			return stripString(x, sessionWorkDir)
 		case []interface{}:
-			id, tracked := cycleguard.RefOf(x)
+			id, tracked := containerID{reflect.ValueOf(x).Pointer(), len(x), true}, len(x) > 0
 			if tracked {
 				if done, ok := copies[id]; ok {
 					return done
@@ -163,7 +171,7 @@ func stripParsedToolInputWorkDir(value interface{}, sessionWorkDir string) inter
 			work = append(work, pending{x, out})
 			return out
 		case map[string]interface{}:
-			id, tracked := cycleguard.RefOf(x)
+			id, tracked := containerID{reflect.ValueOf(x).Pointer(), len(x), false}, len(x) > 0
 			if tracked {
 				if done, ok := copies[id]; ok {
 					return done
