@@ -21,7 +21,7 @@ type tsPortCyclicError struct{}
 func (e *tsPortCyclicError) Error() string { return "cyclic" }
 func (e *tsPortCyclicError) Unwrap() error { return e }
 
-// TS: packages/provider-utils/src/handle-fetch-error.test.ts :: handleFetchError > node.js fetch errors > should stop traversing cyclic error causes
+// TS case (red, no directive until fixed): packages/provider-utils/src/handle-fetch-error.test.ts :: handleFetchError > node.js fetch errors > should stop traversing cyclic error causes
 func TestTSPortHandleFetchErrorStopsTraversingCyclicCauses(t *testing.T) {
 	// TS asserts the cyclic error is returned as is.
 	done := make(chan error, 1)
@@ -37,7 +37,7 @@ func TestTSPortHandleFetchErrorStopsTraversingCyclicCauses(t *testing.T) {
 	}
 }
 
-// TS: packages/provider-utils/src/handle-fetch-error.test.ts :: handleFetchError > unknown errors > should return unknown errors as-is
+// TS case (red, no directive until fixed): packages/provider-utils/src/handle-fetch-error.test.ts :: handleFetchError > unknown errors > should return unknown errors as-is
 func TestTSPortHandleFetchErrorReturnsUnknownErrorsAsIs(t *testing.T) {
 	unknown := errors.New("Something unexpected")
 	if got := internalhttp.TransportError(unknown); got != unknown {
