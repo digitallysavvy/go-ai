@@ -191,16 +191,25 @@ func TestR88toolsCanonicalResourceWithoutPRM(t *testing.T) {
 
 // oauth.test.ts "does not authenticate an unbound stored token using a new
 // registration".
+// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > does not authenticate an unbound stored token using a new registration
 func TestR88toolsUnboundTokenClearedBeforeRegistration(t *testing.T) {
 	c := &r88toolsCaptured{}
 	p := newFakeOAuthProvider()
 	p.tokens = &OAuthTokens{AccessToken: "test-access", RefreshToken: "test-refresh", TokenType: "Bearer"}
-	res, err := Auth(context.Background(), p, AuthOptions{ServerURL: "https://api.example.com/mcp-server", HTTPClient: r88toolsNoPRMClient(t, c)})
+	authCalled := false
+	// TS: the provider's addClientAuthentication must never be invoked.
+	// Go idiom: InvalidateCredentials takes only the scope, so the TS
+	// {tokens: originalTokens} payload argument is not asserted.
+	wrapped := &authenticatingOAuthProvider{fakeOAuthProvider: p, addClientAuthentication: func(context.Context, http.Header, url.Values, string, *OAuthAuthorizationServerMetadata) error {
+		authCalled = true
+		return nil
+	}}
+	res, err := Auth(context.Background(), wrapped, AuthOptions{ServerURL: "https://api.example.com/mcp-server", HTTPClient: r88toolsNoPRMClient(t, c)})
 	if err != nil || res != AuthResultRedirect {
 		t.Fatalf("Auth = %v, %v", res, err)
 	}
-	if len(c.forms) != 0 {
-		t.Fatalf("the unbound token reached the token endpoint: %v", c.forms)
+	if authCalled || len(c.forms) != 0 {
+		t.Fatalf("the unbound token reached client authentication (%v) or the token endpoint: %v", authCalled, c.forms)
 	}
 	if len(p.invalidatedLog) != 1 || p.invalidatedLog[0] != OAuthInvalidateTokens {
 		t.Fatalf("invalidations = %v", p.invalidatedLog)

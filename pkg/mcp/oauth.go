@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -337,7 +338,14 @@ func BuildAuthorizationServerDiscoveryURLs(authorizationServerURL string) ([]OAu
 	if err != nil {
 		return nil, err
 	}
+	rawPath := parsed.EscapedPath()
 	hasPath := parsed.Path != "" && parsed.Path != "/"
+	if whatwg, werr := urlnorm.Parse(authorizationServerURL); werr == nil && whatwg.IsSpecial() {
+		// TS reads url.pathname, which the WHATWG parser normalizes: a
+		// backslash in a special-scheme path is a slash.
+		rawPath = whatwg.Pathname()
+		hasPath = rawPath != "/"
+	}
 	rootIssuer := origin(parsed)
 	if !hasPath {
 		return []OAuthDiscoveryURL{
@@ -345,7 +353,7 @@ func BuildAuthorizationServerDiscoveryURLs(authorizationServerURL string) ([]OAu
 			{URL: rootIssuer + "/.well-known/openid-configuration", Type: "oidc", ExpectedIssuer: rootIssuer},
 		}, nil
 	}
-	pathname := strings.TrimSuffix(parsed.EscapedPath(), "/")
+	pathname := strings.TrimSuffix(rawPath, "/")
 	pathIssuer := rootIssuer + pathname
 	// Build candidates by string concatenation onto the origin (never by
 	// resolving the path as a URL reference): a path beginning with // would
