@@ -52,7 +52,8 @@ type DownloadOptions struct {
 	// and pins DNS results at connect time (TS createDownload `fetch`, e.g.
 	// guarded-fetch). The URL and every redirect hop are still validated; a
 	// custom Transport is responsible for connect-time address checks. Nil
-	// keeps the protected default.
+	// and http.DefaultTransport (which validates nothing at connect time)
+	// keep the protected default.
 	Transport http.RoundTripper
 }
 
@@ -96,7 +97,9 @@ func CreateURLDownloadWithMetadata(options *DownloadOptions) URLDownloadWithMeta
 
 		opts.URLValidator = downloadURLValidator
 		opts.Transport = downloadTransport()
-		if options.Transport != nil {
+		// http.DefaultTransport is not a declared validating transport: a
+		// model or document URL must not reach it unpinned (DNS rebinding).
+		if !fileutil.IsRuntimeDefaultTransport(options.Transport) {
 			opts.Transport = options.Transport
 		}
 

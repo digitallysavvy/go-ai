@@ -114,20 +114,26 @@ func TestCreateURLDownloadRuntimeDefaultTransportIsPinned(t *testing.T) {
 	}
 }
 
+// downloadCallerTransport is a caller's own transport (a comparable type
+// distinct from the fixture's http.DefaultTransport).
+type downloadCallerTransport struct{ hits *atomic.Int32 }
+
+func (c *downloadCallerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	c.hits.Add(1)
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"image/png"}},
+		Body:       io.NopCloser(strings.NewReader("png-bytes")),
+		Request:    req,
+	}, nil
+}
+
 // Differential: a caller's own transport is still used as declared (it is
 // responsible for connect-time checks), and the pinned default is not.
 func TestCreateURLDownloadCustomTransportStillUsed(t *testing.T) {
 	f := newDownloadRebindFixture(t)
 	var custom atomic.Int32
-	transport := downloadRebindRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		custom.Add(1)
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": []string{"image/png"}},
-			Body:       io.NopCloser(strings.NewReader("png-bytes")),
-			Request:    req,
-		}, nil
-	})
+	transport := &downloadCallerTransport{hits: &custom}
 	result, err := CreateURLDownloadWithMetadata(&DownloadOptions{Transport: transport})(t.Context(), "https://rebind.example/file.png")
 	if err != nil {
 		t.Fatal(err)
