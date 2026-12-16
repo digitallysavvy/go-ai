@@ -95,7 +95,7 @@ var Targets = []Target{
 	},
 	{
 		File:  "pkg/telemetry/redact_credentials.go",
-		Funcs: []string{"redactCredentials", "redactAnyValue", "redactStructValue", "redactCallProviderOptions", "redactStepsValue", "redactMetadataValue", "redactToolsValue", "redactOrderedToolDefinition", "redactTool", "redactBody", "redactProviderToolArgs", "redactProviderToolArgsChanged", "redactErrorValue", "redactDownloadError", "redactMetadataStruct", "promotedField", "fitValue"},
+		Funcs: []string{"redactCredentials", "redactAnyValue", "redactStructValue", "redactCallProviderOptions", "redactStepsValue", "redactMetadataValue", "redactToolsValue", "redactOrderedToolDefinition", "redactTool", "redactBody", "redactProviderToolArgs", "redactProviderToolArgsChanged", "redactErrorValue", "redactErrorValueInner", "redactDownloadError", "redactMetadataStruct", "promotedField", "fitValue"},
 		Cases: true,
 		Tests: []string{"./pkg/telemetry"},
 		Run:   "R116|R115|Redact",
@@ -156,7 +156,7 @@ var Targets = []Target{
 		Funcs: []string{"walkHiddenKinds", "redactValueJSON", "walkKinds"},
 		Cases: true,
 		Tests: []string{"./pkg/telemetry"},
-		Run:   "R115redact|R116crcore|R116redact|R116verify3redact|R117tel|R118infra",
+		Run:   "R115redact|R116crcore|R116redact|R116verify3redact|R117tel|R118infra|RedactToolsScope",
 		Why:   "hidden-member redaction pass (round 117): a skipped branch leaves a credential held in unexported state in an attribute",
 		Max:   150,
 	},
