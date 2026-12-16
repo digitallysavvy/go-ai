@@ -83,6 +83,7 @@ func TestPort2genCustomProviderExtractionResolvesStringAliasesThroughDefaultProv
 	}
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: custom extraction models > preserves the fallback receiver
 func TestPort2genCustomProviderExtractionUsesFallback(t *testing.T) {
 	model := &testutil.MockExtractionModel{}
 	fallback := &port2genExtractionProvider{MockProvider: &testutil.MockProvider{ProviderName: "fb"}, model: model}
@@ -96,6 +97,7 @@ func TestPort2genCustomProviderExtractionUsesFallback(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: custom extraction models > reports missing alias %s without treating inherited properties as models
 func TestPort2genCustomProviderExtractionReportsMissingAlias(t *testing.T) {
 	for _, id := range []string{"missing", "toString", "constructor", "__proto__"} {
 		p := NewCustomProvider(CustomProviderOptions{ExtractionModels: map[string]interface{}{"known": &testutil.MockExtractionModel{}}})
@@ -104,6 +106,7 @@ func TestPort2genCustomProviderExtractionReportsMissingAlias(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: custom extraction models > reports an unavailable fallback model
 func TestPort2genCustomProviderExtractionReportsUnavailableFallbackModel(t *testing.T) {
 	fallback := &port2genExtractionProvider{MockProvider: &testutil.MockProvider{ProviderName: "fb"}, nilWant: true}
 	p := NewCustomProvider(CustomProviderOptions{Fallback: fallback})
@@ -115,6 +118,7 @@ func TestPort2genCustomProviderExtractionReportsUnavailableFallbackModel(t *test
 	port2genNoSuchModel(t, err, "missing", "extractionModel")
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: extraction registry > preserves model identity, receiver, and colons inside model IDs
 func TestPort2genRegistryExtractionPreservesIdentityAndColonsInModelIDs(t *testing.T) {
 	model := &testutil.MockExtractionModel{}
 	ep := &port2genExtractionProvider{MockProvider: &testutil.MockProvider{ProviderName: "p"}, model: model}
@@ -129,6 +133,7 @@ func TestPort2genRegistryExtractionPreservesIdentityAndColonsInModelIDs(t *testi
 	}
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: extraction registry > preserves legacy provider extensions and custom separators
 func TestPort2genRegistryExtractionCustomSeparator(t *testing.T) {
 	model := &testutil.MockExtractionModel{}
 	ep := &port2genExtractionProvider{MockProvider: &testutil.MockProvider{ProviderName: "p"}, model: model}
@@ -143,6 +148,7 @@ func TestPort2genRegistryExtractionCustomSeparator(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: extraction registry > identifies unknown providers with the existing marker-based error
 func TestPort2genRegistryExtractionUnknownProvider(t *testing.T) {
 	r := NewRegistry()
 	r.RegisterProvider("known", &testutil.MockProvider{ProviderName: "known"})
@@ -154,6 +160,7 @@ func TestPort2genRegistryExtractionUnknownProvider(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: extraction registry > reports malformed IDs
 func TestPort2genRegistryExtractionMalformedID(t *testing.T) {
 	_, err := NewRegistry().ResolveExtractionModel("model")
 	if err == nil || !strings.Contains(err.Error(), `must be in the format "providerId:modelId"`) {
@@ -182,6 +189,7 @@ func TestPort2genResolveExtractionModelReturnsInstancesUnchanged(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: extraction model resolution > requires an explicitly configured default provider to support extraction
 func TestPort2genResolveExtractionModelRequiresDefaultProviderSupport(t *testing.T) {
 	ai.SetDefaultProvider(&testutil.MockProvider{ProviderName: "plain"})
 	t.Cleanup(func() { ai.SetDefaultProvider(nil) })
@@ -192,6 +200,7 @@ func TestPort2genResolveExtractionModelRequiresDefaultProviderSupport(t *testing
 	port2genNoSuchModel(t, err, "model", "extractionModel")
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: extraction model resolution > validates versions returned by model instances, aliases, registries, and defaults
 func TestPort2genResolveExtractionModelValidatesVersions(t *testing.T) {
 	invalid := port2genExtractionModelV3{&testutil.MockExtractionModel{}}
 	p := NewCustomProvider(CustomProviderOptions{ExtractionModels: map[string]interface{}{"invalid": invalid}})
@@ -212,6 +221,7 @@ func TestPort2genResolveExtractionModelValidatesVersions(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: extraction model resolution > preserves errors thrown by provider factories
 func TestPort2genResolveExtractionModelPreservesFactoryErrors(t *testing.T) {
 	boom := providererrors.NewNoSuchModelError("missing", "extractionModel")
 	ai.SetDefaultProvider(&port2genExtractionProvider{MockProvider: &testutil.MockProvider{ProviderName: "p"}, err: boom})
@@ -221,6 +231,7 @@ func TestPort2genResolveExtractionModelPreservesFactoryErrors(t *testing.T) {
 	}
 }
 
+// TS: packages/ai/src/registry/extraction-model.test.ts :: extraction model resolution > reports missing models returned by the default provider
 func TestPort2genResolveExtractionModelReportsMissingModelFromDefaultProvider(t *testing.T) {
 	ai.SetDefaultProvider(&port2genExtractionProvider{MockProvider: &testutil.MockProvider{ProviderName: "p"}, nilWant: true})
 	t.Cleanup(func() { ai.SetDefaultProvider(nil) })
