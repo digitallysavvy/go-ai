@@ -36,6 +36,7 @@ func TestR99integVideoNullBodyIsSSEBodyEmpty(t *testing.T) {
 // TS createJsonResponseHandler with experimental_binaryFields reads a null
 // body (204 / 205) as no bytes (readResponseWithSizeLimit), so the call
 // fails with "Invalid JSON response", as without streaming decoding.
+// TS: packages/provider-utils/src/response-handler.test.ts :: createJsonResponseHandler with experimental_binaryFields > should reject a response without a body like the default handler does
 func TestR99integStreamingImageNullBodyIsInvalidJSON(t *testing.T) {
 	for _, status := range []int{http.StatusNoContent, http.StatusResetContent} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
