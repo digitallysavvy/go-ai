@@ -494,6 +494,14 @@ func TestTSTerminalRendererOnlyFollowsNewOutputAtBottom(t *testing.T) {
 
 	waitUntil(t, "five", frameHas("five"))
 	input.Push(TerminalKey{Type: TerminalKeyUp})
+	// "three" is already on the first frame, so it does not show that the key
+	// was read: wait until the renderer applied it (the view left the bottom),
+	// or chunk 2 can arrive first and be followed.
+	waitUntil(t, "the up key applied", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.scrollOffset > 0
+	})
 	waitUntil(t, "three after scrolling up", frameHas("three"))
 
 	close(stream.gates[2])
