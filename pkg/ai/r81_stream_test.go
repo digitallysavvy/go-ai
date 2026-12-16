@@ -553,6 +553,7 @@ func TestR81streamChunksContextCancelledCtxWins(t *testing.T) {
 // StreamText abort and the UI reader's cancellation in the same tick. The
 // UI helper has its own ctx (TS: toUIMessageStream takes no abort signal).
 // OnEnd: isAborted false, isCancelled true, outcome unknown; onAbort fired.
+// TS: packages/ai/src/ui-message-stream/ui-message-stream-cancellation.node.test.ts :: UI message stream HTTP cancellation > reports consumer cancellation for the same-tick streamText race ($s)
 func TestR81streamTSSameTickAbortAndCancel(t *testing.T) {
 	for _, order := range []string{"abort-first", "cancel-first"} {
 		for i := 0; i < 200; i++ {
@@ -634,6 +635,7 @@ func (w r81streamDisconnectWriter) Write(p []byte) (int, error) {
 // onAbort fired. Go form: the handler passes the request ctx (cancelled on
 // the disconnect) to both StreamText and the Pipe helper; Go has no "same
 // tick" for two separate contexts.
+// TS: packages/ai/src/ui-message-stream/ui-message-stream-cancellation.node.test.ts :: UI message stream HTTP cancellation > reports consumer cancellation when abort and response cancellation happen in the same tick
 func TestR81streamTSDisconnectReportsCancellation(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		model := &testutil.MockLanguageModel{DoStreamFunc: func(ctx context.Context, _ *provider.GenerateOptions) (provider.TextStream, error) {
@@ -1110,6 +1112,7 @@ func TestR81streamTSToUIMessageChunkApprovalSchemaInputAndUndefined(t *testing.T
 // TS read-ui-message-stream.test.ts 259: a hydrated input-streaming static
 // tool part without raw input accepts a later input delta and the final
 // tool-input-available.
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should accept a hydrated partial static tool call without raw input
 func TestR81streamTSReadUIMessagesHydratedPartialToolCall(t *testing.T) {
 	var message UIMessage
 	if err := json.Unmarshal([]byte(`{"id":"msg-123","role":"assistant","parts":[{"type":"tool-createDocument","toolCallId":"tool-1","state":"input-streaming","input":{"title":"Hel"}}]}`), &message); err != nil {

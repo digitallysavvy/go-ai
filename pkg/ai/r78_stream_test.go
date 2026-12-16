@@ -593,6 +593,7 @@ func r78streamReadLast(t *testing.T, seed string, chunks ...UIMessageChunk) map[
 // read-ui-message-stream.test.ts 70: interleaved tool inputs keep their own
 // encoding: a text input stays text, json (or unset) input is parsed, a JSON
 // string literal becomes the string.
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > keeps JSON parsing for interleaved calls with encoding %s
 func TestR78StreamReadUIMessagesInterleavedInputEncodings(t *testing.T) {
 	for _, enc := range []interface{}{nil, "json"} {
 		start := func(id, name string) UIMessageChunk {
@@ -651,25 +652,31 @@ func TestR78StreamReadUIMessagesSeededMessage(t *testing.T) {
 		"the same message id": append([]UIMessageChunk{{"type": "start", "messageId": "resumed-response"}}, rest...),
 		"no message id":       rest,
 	} {
-		if got := r78streamReadLast(t, seed, chunks...); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: last = %v\nwant %v", name, got, want)
-		}
+		// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should preserve a seeded assistant message with $name
+		t.Run("preserve seeded message with "+name, func(t *testing.T) {
+			if got := r78streamReadLast(t, seed, chunks...); !reflect.DeepEqual(got, want) {
+				t.Errorf("last = %v\nwant %v", got, want)
+			}
+		})
 	}
 
-	got := r78streamReadLast(t, `{"id":"previous-response","role":"assistant","metadata":{"source":"previous"},"parts":[{"type":"text","text":"Previous response"}]}`,
-		UIMessageChunk{"type": "start", "messageId": "resumed-response"},
-		UIMessageChunk{"type": "text-start", "id": "text-1"},
-		UIMessageChunk{"type": "text-delta", "id": "text-1", "delta": "Resumed response"},
-		UIMessageChunk{"type": "text-end", "id": "text-1"},
-		UIMessageChunk{"type": "finish"},
-	)
-	wantNew := map[string]interface{}{
-		"id": "resumed-response", "role": "assistant",
-		"parts": []interface{}{map[string]interface{}{"type": "text", "text": "Resumed response", "state": "done"}},
-	}
-	if !reflect.DeepEqual(got, wantNew) {
-		t.Errorf("different id: last = %v\nwant %v", got, wantNew)
-	}
+	// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should discard a seeded assistant message when the stream starts with a different message id
+	t.Run("discard seeded message on a different message id", func(t *testing.T) {
+		got := r78streamReadLast(t, `{"id":"previous-response","role":"assistant","metadata":{"source":"previous"},"parts":[{"type":"text","text":"Previous response"}]}`,
+			UIMessageChunk{"type": "start", "messageId": "resumed-response"},
+			UIMessageChunk{"type": "text-start", "id": "text-1"},
+			UIMessageChunk{"type": "text-delta", "id": "text-1", "delta": "Resumed response"},
+			UIMessageChunk{"type": "text-end", "id": "text-1"},
+			UIMessageChunk{"type": "finish"},
+		)
+		wantNew := map[string]interface{}{
+			"id": "resumed-response", "role": "assistant",
+			"parts": []interface{}{map[string]interface{}{"type": "text", "text": "Resumed response", "state": "done"}},
+		}
+		if !reflect.DeepEqual(got, wantNew) {
+			t.Errorf("different id: last = %v\nwant %v", got, wantNew)
+		}
+	})
 }
 
 // stream-text.test.ts 17879 / 17883: options.stopWhen > 2 stop conditions:

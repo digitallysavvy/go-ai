@@ -2832,6 +2832,7 @@ func TestR87cstreambGetResponseUIMessageID(t *testing.T) {
 // cancelling ctx; ReadUIMessages then closes its output and reads nothing
 // more from the input channel (a channel has no cancel; its producer stops
 // on the same ctx).
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should cancel the input stream when iteration exits early
 func TestR87cstreambReadUIMessagesEarlyExitStopsInput(t *testing.T) {
 	in := make(chan UIMessageChunk)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -328,6 +328,7 @@ func TestReadUIMessages_ToolInputErrorStoresInputWithoutDeprecationWarning(t *te
 // its input from that part's RawInput, instead of starting from an empty
 // accumulator (which previously raised a "missing tool call" error on the
 // very next tool-input-delta after reconnecting).
+// TS: packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts :: readUIMessageStream > should continue a hydrated partial static tool call
 func TestReadUIMessages_ContinuesHydratedPartialStaticToolCall(t *testing.T) {
 	message := &UIMessage{
 		ID:   "msg-123",
