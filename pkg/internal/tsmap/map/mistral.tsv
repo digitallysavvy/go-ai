@@ -43,7 +43,7 @@ a0d986fe97ab	packages/mistral/src/mistral-chat-language-model.test.ts	doGenerate
 ea69327e7e3d	packages/mistral/src/mistral-chat-language-model.test.ts	doGenerate > should pass tools and toolChoice	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 3637511048a5	packages/mistral/src/mistral-chat-language-model.test.ts	doGenerate > should forward stopSequences as the Mistral stop parameter and not warn	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 375a7c7aab15	packages/mistral/src/mistral-chat-language-model.test.ts	doGenerate > should forward presencePenalty and frequencyPenalty without unsupported warnings	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-3b81f26c8193	packages/mistral/src/mistral-chat-language-model.test.ts	doGenerate > should pass headers	missing			
+3b81f26c8193	packages/mistral/src/mistral-chat-language-model.test.ts	doGenerate > should pass headers	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 184a18d03824	packages/mistral/src/mistral-chat-language-model.test.ts	doGenerate > should expose the raw response headers	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 242ec5b63dfc	packages/mistral/src/mistral-chat-language-model.test.ts	doGenerate > should extract usage	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 c670dde8c212	packages/mistral/src/mistral-chat-language-model.test.ts	doGenerate > should preserve the complete raw usage object without changing normalized usage	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -88,7 +88,7 @@ d46f7057797f	packages/mistral/src/mistral-chat-language-model.test.ts	doStream >
 5e7a15ba9d18	packages/mistral/src/mistral-chat-language-model.test.ts	doStream > reasoning > should stream reasoning	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 36a009d89b02	packages/mistral/src/mistral-chat-language-model.test.ts	doStream > should pass the messages	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 5d7ae3f62bf7	packages/mistral/src/mistral-chat-language-model.test.ts	doStream > should pass promptCacheKey as prompt_cache_key	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-57b47b582a54	packages/mistral/src/mistral-chat-language-model.test.ts	doStream > should pass headers	missing			
+57b47b582a54	packages/mistral/src/mistral-chat-language-model.test.ts	doStream > should pass headers	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 701b2dbe3dcf	packages/mistral/src/mistral-chat-language-model.test.ts	doStream > should expose the raw response headers	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 0d470c87f7f4	packages/mistral/src/mistral-chat-language-model.test.ts	doStream > should preserve the final complete raw usage object without changing normalized usage	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 2adab8bfbe84	packages/mistral/src/mistral-chat-language-model.test.ts	doStream > should send request body	covered-by-fixture	tswire:mistral.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	

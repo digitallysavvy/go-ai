@@ -68,9 +68,9 @@ e690e658a9cc	packages/groq/src/groq-chat-language-model.test.ts	doGenerate > sho
 71cf5168954b	packages/groq/src/groq-chat-language-model.test.ts	doGenerate > should use json_schema format when structuredOutputs explicitly enabled	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 07c2db18b463	packages/groq/src/groq-chat-language-model.test.ts	doGenerate > should allow explicit structuredOutputs override	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 16a6557e908c	packages/groq/src/groq-chat-language-model.test.ts	doGenerate > should send strict: false when strictJsonSchema is explicitly disabled	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-470e49d0f196	packages/groq/src/groq-chat-language-model.test.ts	doGenerate > should handle structured outputs with Kimi K2 model	missing			
+470e49d0f196	packages/groq/src/groq-chat-language-model.test.ts	doGenerate > should handle structured outputs with Kimi K2 model	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 63e6d8a77801	packages/groq/src/groq-chat-language-model.test.ts	doGenerate > should include warnings when structured outputs explicitly disabled but schema provided	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-346025b6df5a	packages/groq/src/groq-chat-language-model.test.ts	doGenerate > should send request body	missing			
+346025b6df5a	packages/groq/src/groq-chat-language-model.test.ts	doGenerate > should send request body	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 b79a5825d44b	packages/groq/src/groq-chat-language-model.test.ts	doStream > handles a stream ending with %s as %s	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 cc5f2c8a11e6	packages/groq/src/groq-chat-language-model.test.ts	doStream > text > should stream text	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 67f6d08dd707	packages/groq/src/groq-chat-language-model.test.ts	doStream > tool call > should stream tool call	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -83,8 +83,8 @@ d0d689454ce3	packages/groq/src/groq-chat-language-model.test.ts	doStream > shoul
 001414e62af2	packages/groq/src/groq-chat-language-model.test.ts	doStream > should handle unparsable stream parts	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 f642137adc50	packages/groq/src/groq-chat-language-model.test.ts	doStream > should expose the raw response headers	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 4bd38ba149b5	packages/groq/src/groq-chat-language-model.test.ts	doStream > should send correct streaming request body	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-6ec41b0b22c5	packages/groq/src/groq-chat-language-model.test.ts	doStream > should pass headers	missing			
-00d2afaddf6a	packages/groq/src/groq-chat-language-model.test.ts	doStream > should send request body	missing			
+6ec41b0b22c5	packages/groq/src/groq-chat-language-model.test.ts	doStream > should pass headers	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
+00d2afaddf6a	packages/groq/src/groq-chat-language-model.test.ts	doStream > should send request body	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 6613c94950bb	packages/groq/src/groq-chat-language-model.test.ts	doStream with raw chunks > should stream raw chunks when includeRawChunks is true	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 be65dfcea495	packages/groq/src/groq-lazy-schemas.test.ts	defers chat response and chunk schemas until use and caches each schema	covered-by-fixture	tswire:groq.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 fb8452859845	packages/groq/src/groq-prepare-tools.test.ts	prepareTools > should return undefined tools and toolChoice when tools are null	covered-by-fixture	tscases:pkg/providers/groq/testdata/tscases/prepare_tools.json.gz@pkg/providers/groq/r78_prova_test.go:TestR78prova_TSCasesPrepareTools	tscases	

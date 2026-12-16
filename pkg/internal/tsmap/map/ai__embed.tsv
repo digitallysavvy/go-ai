@@ -1,8 +1,8 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-25c0b6d199a9	packages/ai/src/embed/embed-dimensions.test.ts	$name dimensions > forwards dimensions and leaves provider options unchanged	missing			
-e64bee4c3503	packages/ai/src/embed/embed-dimensions.test.ts	$name dimensions > leaves dimensions unspecified when omitted	missing			
-f77489945fe7	packages/ai/src/embed/embed-dimensions.test.ts	$name dimensions > rejects invalid dimensions %s before calling the model	missing			
-86e2b8130d47	packages/ai/src/embed/embed-dimensions.test.ts	$name dimensions > preserves dimensions when retrying a model call	missing			
+25c0b6d199a9	packages/ai/src/embed/embed-dimensions.test.ts	$name dimensions > forwards dimensions and leaves provider options unchanged	covered	pkg/ai/ts_port_v060core3_embed_dimensions_test.go:TestV060Core3EmbedDimensions#run	cite	
+e64bee4c3503	packages/ai/src/embed/embed-dimensions.test.ts	$name dimensions > leaves dimensions unspecified when omitted	covered	pkg/ai/ts_port_v060core3_embed_dimensions_test.go:TestV060Core3EmbedDimensions#run	cite	
+f77489945fe7	packages/ai/src/embed/embed-dimensions.test.ts	$name dimensions > rejects invalid dimensions %s before calling the model	covered	pkg/ai/ts_port_v060core3_embed_dimensions_test.go:TestV060Core3EmbedDimensions#run	cite	
+86e2b8130d47	packages/ai/src/embed/embed-dimensions.test.ts	$name dimensions > preserves dimensions when retrying a model call	covered	pkg/ai/ts_port_v060core3_embed_dimensions_test.go:TestV060Core3EmbedDimensions#run	cite	
 9bacbdac5bb4	packages/ai/src/embed/embed-many-google.test.ts	embedMany with Google multimodal content > preserves content alignment through wrapped models with maxParallelCalls %s	missing			
 98ced1c01dae	packages/ai/src/embed/embed-many-google.test.ts	embedMany with Google multimodal content > allows middleware to normalize provider options for %s values	missing			
 47a68b317742	packages/ai/src/embed/embed-many-google.test.ts	embedMany with Google multimodal content > retries a failed batch with the same content without repeating successful batches	missing			
@@ -52,31 +52,31 @@ bde785ae42d6	packages/ai/src/embed/embed-many.test.ts	options.onEnd > should be 
 61e607205b52	packages/ai/src/embed/embed-many.test.ts	options.onStart and onEnd together > should have consistent callId across both events	missing			
 2a24180fe550	packages/ai/src/embed/embed-many.test.ts	options.onStart and onEnd together > should call onStart before doEmbed and onEnd after	missing			
 e9864a8c02c1	packages/ai/src/embed/embed-many.test.ts	options.onStart and onEnd together > should still call onEnd when onStart throws	missing			
-370fad768e54	packages/ai/src/embed/embed.test.ts	result.embedding > should generate embedding	missing			
-462496010213	packages/ai/src/embed/embed.test.ts	result.embedding > should reject when the model returns no embeddings	missing			
-de0bf7418e3b	packages/ai/src/embed/embed.test.ts	result.response > should include response in the result	missing			
-5d1b357459cf	packages/ai/src/embed/embed.test.ts	result.value > should include value in the result	missing			
-4f8c56ada8b1	packages/ai/src/embed/embed.test.ts	result.usage > should include usage in the result	missing			
-0037167a1570	packages/ai/src/embed/embed.test.ts	result.providerMetadata > should include provider metadata when returned by the model	missing			
-d288811945ba	packages/ai/src/embed/embed.test.ts	options.headers > should set headers	missing			
-e72b035a0d8e	packages/ai/src/embed/embed.test.ts	options.providerOptions > should pass provider options to model	missing			
-b2ef55549700	packages/ai/src/embed/embed.test.ts	result.warnings > should include warnings in the result	missing			
-619348c4c4b4	packages/ai/src/embed/embed.test.ts	result.warnings > should default missing v2 provider warnings to an empty array	missing			
-e53403acdd9f	packages/ai/src/embed/embed.test.ts	logWarnings > should call logWarnings with the correct warnings	missing			
-9b45b0f40d63	packages/ai/src/embed/embed.test.ts	options.onStart > should send correct event information	missing			
-8c610de2559e	packages/ai/src/embed/embed.test.ts	options.onStart > should include telemetry fields	missing			
-ec4a4c02a478	packages/ai/src/embed/embed.test.ts	options.onStart > should accept deprecated experimental_telemetry as an alias for telemetry	missing			
-af4515fd149d	packages/ai/src/embed/embed.test.ts	options.onStart > should include model information	missing			
-76d0b6cbace5	packages/ai/src/embed/embed.test.ts	options.onStart > should be called before doEmbed	missing			
-17f8874d6a6b	packages/ai/src/embed/embed.test.ts	options.onStart > should not break embedding when callback throws	missing			
-3d3e45ab2009	packages/ai/src/embed/embed.test.ts	options.onStart > should include providerOptions and headers	missing			
-c5ec30eb8c9c	packages/ai/src/embed/embed.test.ts	options.onEnd > should send correct event information	missing			
-dfab8616016a	packages/ai/src/embed/embed.test.ts	options.onEnd > should include embedding and usage in event	missing			
-fd848fdb378a	packages/ai/src/embed/embed.test.ts	options.onEnd > should include model information	missing			
-0a0c0ba2a59e	packages/ai/src/embed/embed.test.ts	options.onEnd > should include warnings and providerMetadata	missing			
-4b09d8316c76	packages/ai/src/embed/embed.test.ts	options.onEnd > should include response data	missing			
-ca093e34ce92	packages/ai/src/embed/embed.test.ts	options.onEnd > should be called after doEmbed	missing			
-e8e2807af3a3	packages/ai/src/embed/embed.test.ts	options.onEnd > should not break embedding when callback throws	missing			
-0366a18ff482	packages/ai/src/embed/embed.test.ts	options.onStart and onEnd together > should have consistent callId across both events	missing			
-73c6b21ab724	packages/ai/src/embed/embed.test.ts	options.onStart and onEnd together > should call onStart before doEmbed and onEnd after	missing			
-3a7702c38b3d	packages/ai/src/embed/embed.test.ts	options.onStart and onEnd together > should still call onEnd when onStart throws	missing			
+370fad768e54	packages/ai/src/embed/embed.test.ts	result.embedding > should generate embedding	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedResult/embedding	cite	
+462496010213	packages/ai/src/embed/embed.test.ts	result.embedding > should reject when the model returns no embeddings	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedResult/no embeddings	cite	
+de0bf7418e3b	packages/ai/src/embed/embed.test.ts	result.response > should include response in the result	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedResult/response	cite	
+5d1b357459cf	packages/ai/src/embed/embed.test.ts	result.value > should include value in the result	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedResult/value	cite	
+4f8c56ada8b1	packages/ai/src/embed/embed.test.ts	result.usage > should include usage in the result	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedResult/usage	cite	
+0037167a1570	packages/ai/src/embed/embed.test.ts	result.providerMetadata > should include provider metadata when returned by the model	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedResult/provider metadata	cite	
+d288811945ba	packages/ai/src/embed/embed.test.ts	options.headers > should set headers	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedResult/headers	cite	
+e72b035a0d8e	packages/ai/src/embed/embed.test.ts	options.providerOptions > should pass provider options to model	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedResult/provider options	cite	
+b2ef55549700	packages/ai/src/embed/embed.test.ts	result.warnings > should include warnings in the result	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedWarnings/in result	cite	
+619348c4c4b4	packages/ai/src/embed/embed.test.ts	result.warnings > should default missing v2 provider warnings to an empty array	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedWarnings/missing warnings	cite	
+e53403acdd9f	packages/ai/src/embed/embed.test.ts	logWarnings > should call logWarnings with the correct warnings	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedWarnings/logWarnings	cite	
+9b45b0f40d63	packages/ai/src/embed/embed.test.ts	options.onStart > should send correct event information	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStart/event information	cite	
+8c610de2559e	packages/ai/src/embed/embed.test.ts	options.onStart > should include telemetry fields	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStart/telemetry fields	cite	
+ec4a4c02a478	packages/ai/src/embed/embed.test.ts	options.onStart > should accept deprecated experimental_telemetry as an alias for telemetry	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStart/experimental telemetry alias	cite	
+af4515fd149d	packages/ai/src/embed/embed.test.ts	options.onStart > should include model information	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStart/model information	cite	
+76d0b6cbace5	packages/ai/src/embed/embed.test.ts	options.onStart > should be called before doEmbed	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStart/before doEmbed	cite	
+17f8874d6a6b	packages/ai/src/embed/embed.test.ts	options.onStart > should not break embedding when callback throws	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStart/callback throws	cite	
+3d3e45ab2009	packages/ai/src/embed/embed.test.ts	options.onStart > should include providerOptions and headers	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStart/provider options and headers	cite	
+c5ec30eb8c9c	packages/ai/src/embed/embed.test.ts	options.onEnd > should send correct event information	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnEnd/event information	cite	
+dfab8616016a	packages/ai/src/embed/embed.test.ts	options.onEnd > should include embedding and usage in event	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnEnd/embedding and usage	cite	
+fd848fdb378a	packages/ai/src/embed/embed.test.ts	options.onEnd > should include model information	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnEnd/model information	cite	
+0a0c0ba2a59e	packages/ai/src/embed/embed.test.ts	options.onEnd > should include warnings and providerMetadata	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnEnd/warnings and provider metadata	cite	
+4b09d8316c76	packages/ai/src/embed/embed.test.ts	options.onEnd > should include response data	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnEnd/response data	cite	
+ca093e34ce92	packages/ai/src/embed/embed.test.ts	options.onEnd > should be called after doEmbed	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnEnd/after doEmbed	cite	
+e8e2807af3a3	packages/ai/src/embed/embed.test.ts	options.onEnd > should not break embedding when callback throws	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnEnd/callback throws	cite	
+0366a18ff482	packages/ai/src/embed/embed.test.ts	options.onStart and onEnd together > should have consistent callId across both events	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStartAndOnEnd/consistent callId	cite	
+73c6b21ab724	packages/ai/src/embed/embed.test.ts	options.onStart and onEnd together > should call onStart before doEmbed and onEnd after	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStartAndOnEnd/order	cite	
+3a7702c38b3d	packages/ai/src/embed/embed.test.ts	options.onStart and onEnd together > should still call onEnd when onStart throws	covered	pkg/ai/ts_port_v060core3_embed_test.go:TestV060Core3EmbedOnStartAndOnEnd/onStart throws	cite	
