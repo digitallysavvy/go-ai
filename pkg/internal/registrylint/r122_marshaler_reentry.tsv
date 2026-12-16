@@ -28,6 +28,7 @@ pkg/ai.ToolUIPartApproval	door	walk:fields	cells
 pkg/ai.UIMessage	door	walk:fields	cells
 pkg/ai.sfSchema	door	walk:all	via ai.SchemaFor; unexported, not cycled by a cell of its own
 pkg/ai.sfValidator	door	walk:all	via ai.SchemaFor; unexported, not cycled by a cell of its own
+pkg/ai.uiNonFiniteValue	none	scalar:an empty struct; its MarshalJSON writes the constant null (a non-finite JSON number in decoded UI messages, as JSON.stringify writes Infinity)
 pkg/harness.AllowFreeForm	direct	scalar:no field can hold an interface
 pkg/harness.Authentication	direct	scalar:no field can hold an interface
 pkg/harness.BuiltinToolFiltering	direct	scalar:no field can hold an interface
