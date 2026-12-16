@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -14,6 +15,9 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providers/openai/responses"
+	openaitool "github.com/digitallysavvy/go-ai/pkg/providers/openai/tool"
 )
 
 // TestTSWire replays the recorded TS azure tests (testdata/tswire/azure.jsonl.gz).
@@ -26,6 +30,7 @@ func TestTSWire(t *testing.T) {
 	tsfixture.RunWire(t, "../testdata/tswire/azure.jsonl.gz", tsfixture.WireSuite{
 		LanguageResults: true,
 		LanguageFor:     wireLanguageModel,
+		ProviderTool:    azureWireProviderTool,
 		Skip: map[string]string{
 			"speech > doGenerate > should use correct URL format":            "the TS test serves a Uint8Array-shaped JSON body as audio; the recording cannot carry it",
 			"~custom fetch > token authentication > keeps credentials off":   "TS sends image downloads through the caller fetch; Go keeps the validated, DNS-pinned download transport (known difference: DNS protection on by default, S2), so the files.example.com downloads do not reach the replay server; credential stripping is covered by the azure image unit tests",
@@ -178,4 +183,104 @@ func wireLanguageModel(p provider.Provider, m tsfixture.WireModel) (provider.Lan
 		return ap.DeepSeekModel(id)
 	}
 	return ap.ResponsesModelWithSettings(id, settings)
+}
+
+// azureWireProviderTool builds the Go tool for a TS provider tool the azure
+// recordings use (the TS azure.tools.* factories carry the openai.* ids). The
+// typed Go config is decoded from the TS args; an arg the Go config does not
+// know makes the case skip, as in the openai suite.
+func azureWireProviderTool(id, name string, args map[string]interface{}) (types.Tool, bool) {
+	raw, _ := json.Marshal(args)
+	decode := func(v interface{}) bool { return len(args) == 0 || json.Unmarshal(raw, v) == nil }
+	var t types.Tool
+	switch id {
+	case "openai.file_search":
+		var c openaitool.FileSearchConfig
+		if !decode(&c) {
+			return t, false
+		}
+		t = FileSearch(c)
+	case "openai.code_interpreter":
+		var c openaitool.CodeInterpreterConfig
+		if !decode(&c) {
+			return t, false
+		}
+		t = CodeInterpreter(c)
+	case "openai.image_generation":
+		var c openaitool.ImageGenerationConfig
+		if !decode(&c) {
+			return t, false
+		}
+		t = ImageGeneration(c)
+	case "openai.web_search_preview":
+		var c openaitool.WebSearchPreviewConfig
+		if !decode(&c) {
+			return t, false
+		}
+		t = WebSearchPreview(c) //nolint:staticcheck // exercises the deprecated tool
+	case "openai.tool_search":
+		var c struct {
+			Execution   string                 `json:"execution"`
+			Description string                 `json:"description"`
+			Parameters  map[string]interface{} `json:"parameters"`
+		}
+		if !decode(&c) {
+			return t, false
+		}
+		t = ToolSearch(openaitool.ToolSearchArgs{Execution: c.Execution, Description: c.Description, Parameters: c.Parameters})
+	case "openai.custom":
+		var c openaitool.CustomTool
+		if !decode(&c) {
+			return t, false
+		}
+		t = c.ToTool(name)
+	case "openai.apply_patch":
+		t = ApplyPatch()
+	case "openai.shell":
+		if len(args) == 0 {
+			t = Shell()
+			break
+		}
+		env, _ := args["environment"].(map[string]interface{})
+		if len(args) != 1 || env == nil {
+			return t, false
+		}
+		typ, _ := env["type"].(string)
+		switch typ {
+		case "containerAuto":
+			if len(env) != 1 {
+				return t, false
+			}
+			t = Shell(responses.WithShellEnvironment(responses.ShellEnvironment{Type: "container_auto"}))
+		case "containerReference":
+			cid, _ := env["containerId"].(string)
+			if len(env) != 2 || cid == "" {
+				return t, false
+			}
+			t = Shell(responses.WithShellEnvironment(responses.ShellEnvironment{Type: "container_reference", ContainerID: &cid}))
+		case "local":
+			var skills []responses.ShellSkill
+			list, _ := env["skills"].([]interface{})
+			if len(env) != 2 || len(list) == 0 {
+				return t, false
+			}
+			for _, e := range list {
+				m, _ := e.(map[string]interface{})
+				n, _ := m["name"].(string)
+				d, _ := m["description"].(string)
+				p, _ := m["path"].(string)
+				if len(m) != 3 {
+					return t, false
+				}
+				skills = append(skills, responses.ShellSkill{Name: &n, Description: &d, Path: &p})
+			}
+			t = Shell(responses.WithShellEnvironment(responses.ShellEnvironment{Type: "local", Skills: skills}))
+		default:
+			return t, false
+		}
+	default:
+		return t, false
+	}
+	t.Type, t.Name, t.ProviderID = types.ToolTypeProviderDefined, name, id
+	return t, true
 }
