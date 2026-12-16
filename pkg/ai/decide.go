@@ -469,6 +469,20 @@ func decisionResolver(opts DecideOptions) provider.DecisionModelProvider {
 	return nil
 }
 
+// ResolveDecisionModel resolves a decision model the way ExperimentalDecide
+// does for DecideOptions.Model with no DecisionProvider or Provider: an
+// instance (or a deprecated provider.EvaluationModel, adapted) is checked
+// (specification version "v4") and returned, a string ID goes to the
+// SetDefaultProvider provider, then the AI Gateway. The registry and custom
+// providers use it for their aliases. Experimental.
+func ResolveDecisionModel(model interface{}) (provider.DecisionModel, error) {
+	m, err := resolveDecisionModel(model, nil)
+	if err != nil {
+		return nil, err
+	}
+	return checkDecisionModelVersion(m)
+}
+
 // resolveDecisionModel resolves model (a provider.DecisionModel instance
 // or a string ID) using resolver, falling back to the AI Gateway when
 // resolver is nil and model is a string, through the SetDefaultProvider
