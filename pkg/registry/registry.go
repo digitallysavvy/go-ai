@@ -363,7 +363,7 @@ func (r *Registry) ResolveDecisionModel(model string) (provider.DecisionModel, e
 		// returns no model -> NoSuchModelError({ modelId: id, modelType }).
 		return nil, noSuchRegistryModel(model, "decisionModel")
 	}
-	return resolved, nil
+	return checkDecisionModelVersion(resolved)
 }
 
 // ResolveExtractionModel resolves a "provider:model" string to an

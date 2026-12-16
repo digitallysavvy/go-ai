@@ -1066,7 +1066,10 @@ func (b *Batch) convertImageBatchResponse(ctx context.Context, resp xaiImageResp
 		case d.B64JSON != nil:
 			decoded, err := fileutil.ConvertBase64ToBytes(*d.B64JSON)
 			if err != nil {
-				return nil, err
+				if !allBase64 {
+					return nil, err // TS decodes each item only when a download is needed
+				}
+				decoded = nil // TS returns the strings undecoded: nil Images entry
 			}
 			images = append(images, decoded)
 			if allBase64 {

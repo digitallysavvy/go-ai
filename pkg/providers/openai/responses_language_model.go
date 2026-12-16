@@ -3599,6 +3599,12 @@ func (s *responsesStream) Next() (*provider.StreamChunk, error) {
 				continue
 			}
 			s.err = err
+			if len(s.flushQueue) > 0 {
+				// The grace hand-out above released the held chunks: they
+				// reach the consumer first, then the source error (the loop
+				// head drains the queue before it returns s.err).
+				continue
+			}
 			return nil, err
 		}
 

@@ -258,9 +258,11 @@ func (m *ImageModel) convertResponse(body []byte) (*types.ImageResult, error) {
 		}
 		// TS images: response.data.map(item => item.b64_json); the schema
 		// requires the string, so a present "" is an (empty) image too.
+		// TS never decodes it: a string that is not base64 stays in
+		// Base64Images and its Images entry is nil (never partial bytes).
 		image, err := fileutil.ConvertBase64ToBytes(item.B64JSON)
 		if err != nil {
-			return nil, fmt.Errorf("failed to decode base64 image: %w", err)
+			image = nil
 		}
 		result.Images = append(result.Images, image)
 		result.Base64Images = append(result.Base64Images, item.B64JSON)

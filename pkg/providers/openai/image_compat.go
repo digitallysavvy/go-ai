@@ -128,11 +128,25 @@ func (m *ImageModel) doCompat(ctx context.Context, opts *provider.ImageGenerateO
 	// with only a URL are downloaded (in order). The provider headers go only
 	// to the configured API origin (TS credentialedOrigin); other hosts get
 	// the non-credential allowlist, and cross-origin redirects drop them all.
+	// When every item has b64_json TS returns the strings without decoding;
+	// a string that is not base64 then stays in Base64Images with a nil
+	// Images entry. When any item needs a download TS decodes every b64_json
+	// item and an invalid one fails the call.
+	allB64 := true
+	for _, d := range response.Data {
+		if d.B64JSON == nil {
+			allB64 = false
+			break
+		}
+	}
 	for _, d := range response.Data {
 		if d.B64JSON != nil { // TS b64_json != null: "" is data
 			raw, err := fileutil.ConvertBase64ToBytes(*d.B64JSON)
 			if err != nil {
-				return nil, fmt.Errorf("failed to decode base64 image: %w", err)
+				if !allB64 {
+					return nil, fmt.Errorf("failed to decode base64 image: %w", err)
+				}
+				raw = nil
 			}
 			images = append(images, raw)
 			b64 = append(b64, *d.B64JSON)

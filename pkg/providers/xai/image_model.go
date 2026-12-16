@@ -362,10 +362,11 @@ func (m *ImageModel) responseImages(ctx context.Context, data []xaiImageData) ([
 	if hasAllBase64 {
 		base64Images := make([]string, 0, len(data))
 		for _, image := range data {
+			// TS returns the strings without decoding; a string that is not
+			// base64 stays in Base64Images with a nil Images entry.
 			decoded, err := fileutil.ConvertBase64ToBytes(*image.B64JSON)
 			if err != nil {
-				return nil, nil, providererrors.NewProviderError("xai.image", 0, "",
-					fmt.Sprintf("failed to decode b64_json image: %v", err), err)
+				decoded = nil
 			}
 			images = append(images, decoded)
 			base64Images = append(base64Images, *image.B64JSON)

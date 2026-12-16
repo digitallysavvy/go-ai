@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // Ported from openai-compatible-image-model.test.ts "URL image responses"
@@ -129,4 +130,47 @@ func TestCompatDownloadHeadersWithholdCredentialsFromOtherOrigins(t *testing.T) 
 	if _, ok := other["Content-Type"]; ok {
 		t.Fatalf("content-type should not be forwarded: %v", other)
 	}
+}
+
+// TS getImages: when every item has b64_json the strings are returned
+// untouched (no decode); a string that is not base64 stays in Base64Images and
+// its Images entry is nil. When any item needs a download, TS decodes every
+// b64_json item (convertBase64ToUint8Array), so an invalid one fails the call.
+func TestCompatImageNonBase64PassThrough(t *testing.T) {
+	var respBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/images/generations" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(respBody))
+			return
+		}
+		_, _ = w.Write([]byte{137, 80, 78, 71})
+	}))
+	defer srv.Close()
+	gen := func(body string) (*types.ImageResult, error) {
+		respBody = body
+		p := New(Config{APIKey: "test-key", Name: "acme", BaseURL: srv.URL + "/v1", OpenAICompatible: true})
+		return NewImageModel(p, "m").DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "x"})
+	}
+
+	t.Run("all b64_json: passed through undecoded", func(t *testing.T) {
+		res, err := gen(`{"data":[{"b64_json":"not base64!"},{"b64_json":"AQID"}]}`)
+		if err != nil {
+			t.Fatalf("TS returns the strings untouched; Go failed: %v", err)
+		}
+		if len(res.Base64Images) != 2 || res.Base64Images[0] != "not base64!" || res.Base64Images[1] != "AQID" {
+			t.Fatalf("Base64Images = %v", res.Base64Images)
+		}
+		if len(res.Images) != 2 || res.Images[0] != nil || !bytes.Equal(res.Images[1], []byte{1, 2, 3}) {
+			t.Fatalf("Images = %v", res.Images)
+		}
+		if res.Image != nil || res.Base64Image != "not base64!" {
+			t.Fatalf("Image = %v, Base64Image = %q", res.Image, res.Base64Image)
+		}
+	})
+	t.Run("mixed with a url item: invalid b64_json fails the call", func(t *testing.T) {
+		if res, err := gen(`{"data":[{"b64_json":"not base64!"},{"url":"` + srv.URL + `/img.png"}]}`); err == nil {
+			t.Fatalf("TS decodes every b64_json when a download is needed and throws; got %+v", res)
+		}
+	})
 }

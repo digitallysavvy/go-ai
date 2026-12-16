@@ -180,13 +180,7 @@ func (m *ImageModel) doGenerate(ctx context.Context, opts *provider.ImageGenerat
 	for _, image := range decoded.Images {
 		b64 := stripDataURLPrefix(image)
 		result.Base64Images = append(result.Base64Images, b64)
-		if decodedBytes, err := base64.StdEncoding.DecodeString(b64); err == nil {
-			result.Images = append(result.Images, decodedBytes)
-			if result.Image == nil {
-				result.Image = decodedBytes
-				result.Base64Image = b64
-			}
-		}
+		appendDeepInfraImage(result, b64)
 	}
 	result.MimeType = "image/png"
 	result.Response = &types.ResponseMetadata{Timestamp: time.Now(), ModelID: m.modelID, Headers: providerutils.ExtractHeaders(resp.Headers)}
@@ -279,13 +273,7 @@ func (m *ImageModel) doEdit(ctx context.Context, opts *provider.ImageGenerateOpt
 	result := &types.ImageResult{Usage: types.ImageUsage{ImageCount: len(decoded.Data)}}
 	for _, item := range decoded.Data {
 		result.Base64Images = append(result.Base64Images, item.B64JSON)
-		if decodedBytes, err := base64.StdEncoding.DecodeString(item.B64JSON); err == nil {
-			result.Images = append(result.Images, decodedBytes)
-			if result.Image == nil {
-				result.Image = decodedBytes
-				result.Base64Image = item.B64JSON
-			}
-		}
+		appendDeepInfraImage(result, item.B64JSON)
 	}
 	result.MimeType = "image/png"
 	result.Response = &types.ResponseMetadata{Timestamp: time.Now(), ModelID: m.modelID, Headers: providerutils.ExtractHeaders(resp.Headers)}
@@ -480,4 +468,20 @@ func deepInfraImageOptions(providerOptions map[string]interface{}) map[string]in
 	// Go-typed literals read like their JSON form (OVC-01).
 	opts, _ := providerutils.NormalizeOptionsJSON(providerOptions)["deepinfra"].(map[string]interface{})
 	return opts
+}
+
+// appendDeepInfraImage adds one provider-returned base64 string. TS never
+// decodes it; a string that is not base64 keeps its place in Base64Images and
+// its Images entry is nil, so the two slices stay index-aligned. Image and
+// Base64Image describe the first image.
+func appendDeepInfraImage(result *types.ImageResult, b64 string) {
+	decoded, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		decoded = nil
+	}
+	if len(result.Images) == 0 {
+		result.Image = decoded
+		result.Base64Image = b64
+	}
+	result.Images = append(result.Images, decoded)
 }

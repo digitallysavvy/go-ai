@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package openai
 
 import (
@@ -13,11 +11,10 @@ import (
 )
 
 // The recorded TS image tests answer with b64_json values that are not
-// base64 ("image", "edited-base64-image-1"); TS returns the strings as given.
-// Go decodes each image to bytes as well, so the replay cannot hand the
-// string through. These tests state what Go does with that input: it fails the call with
-// "failed to decode base64 image" (finding L, openai image convertResponse;
-// kept red under the tsportred tag).
+// base64 ("image", "edited-base64-image-1"); TS returns the strings as given
+// and decodes them only when bytes are asked for. Go keeps the strings in
+// Base64Images, leaves the matching Images entries nil, and ai.GenerateImage
+// reports the decode error when it needs the bytes.
 func openaiImageOddBase64(t *testing.T, wantPath, body string, opts *provider.ImageGenerateOptions, modelID string) (*types.ImageResult, error) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +45,9 @@ func TestTSPortOpenAIImageGPTImage99NonBase64Data(t *testing.T) {
 	if len(res.Base64Images) != 2 || res.Base64Images[0] != "image" || res.Base64Images[1] != "image" {
 		t.Errorf("Base64Images = %v, want [image image] (TS result.images)", res.Base64Images)
 	}
+	if len(res.Images) != 2 || res.Images[0] != nil || res.Images[1] != nil || res.Image != nil {
+		t.Errorf("Images = %v, Image = %v: undecodable strings must not become bytes", res.Images, res.Image)
+	}
 }
 
 // TS: packages/openai/src/image/openai-image-model.test.ts :: doGenerate - image editing > should return usage information for edited images
@@ -62,6 +62,9 @@ func TestTSPortOpenAIImageEditUsageNonBase64Data(t *testing.T) {
 	}
 	if len(res.Base64Images) != 1 || res.Base64Images[0] != "edited-base64-image-1" {
 		t.Errorf("Base64Images = %v", res.Base64Images)
+	}
+	if len(res.Images) != 1 || res.Images[0] != nil {
+		t.Errorf("Images = %v: an undecodable string must not become bytes", res.Images)
 	}
 	u := res.Usage
 	if u.InputTokens != 25 || u.OutputTokens != 0 || u.TotalTokens != 25 {

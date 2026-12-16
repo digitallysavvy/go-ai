@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package openai
 
 import (
@@ -12,17 +10,13 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-// Findings, not credited: the TS cases below answer with b64_json strings
-// that are not valid base64 ("edited-base64-image-1", "image"). TS keeps the
-// string and never decodes it, so the case passes. The Go ImageResult carries
-// decoded bytes, so convertResponse fails with the atob error. The replay
-// skips both cases for this reason (wire_run.go "TS test data is not valid
-// base64"). The tests keep the original inputs and expectations and fail
-// until the difference is ruled on. Run with -tags tsportred.
-// The row keys: openai-image-model.test.ts "doGenerate - image editing >
-// should return usage information for edited images" and
-// openai-forward-compatible-defaults.test.ts "uses GPT Image family defaults
-// for gpt-image-99".
+// Both TS cases answer with b64_json strings that are not valid base64
+// ("edited-base64-image-1", "image"). TS keeps the string and never decodes
+// it; Go keeps it in Base64Images with a nil Images entry (fixed in
+// providers-3, no longer red). The row keys: openai-image-model.test.ts
+// "doGenerate - image editing > should return usage information for edited
+// images" and openai-forward-compatible-defaults.test.ts "uses GPT Image
+// family defaults for gpt-image-99".
 
 func TestTSPortRedImageEditUsageInvalidBase64(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

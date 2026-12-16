@@ -160,10 +160,10 @@ func (p *customProvider) DecisionModel(modelID string) (provider.DecisionModel, 
 	// Mirrors TypeScript: `decisionModels ?? evaluationModels`.
 	if p.opts.DecisionModels != nil {
 		if model := p.opts.DecisionModels[modelID]; model != nil {
-			return model, nil
+			return checkDecisionModelVersion(model)
 		}
 	} else if model := p.opts.EvaluationModels[modelID]; model != nil {
-		return provider.AdaptEvaluationModel(model), nil //nolint:staticcheck // deprecated compatibility path
+		return checkDecisionModelVersion(provider.AdaptEvaluationModel(model)) //nolint:staticcheck // deprecated compatibility path
 	}
 
 	if p.opts.Fallback != nil {
@@ -173,7 +173,7 @@ func (p *customProvider) DecisionModel(modelID string) (provider.DecisionModel, 
 				return nil, err
 			}
 			if model != nil {
-				return model, nil
+				return checkDecisionModelVersion(model)
 			}
 		}
 	}
@@ -262,4 +262,14 @@ func resolveCustomSkills(p *customProvider) provider.SkillsAPI {
 
 func noSuchModel(modelID, modelType string) error {
 	return providererrors.NewNoSuchModelError(modelID, modelType)
+}
+
+// checkDecisionModelVersion is TS resolveDecisionModel's
+// `model.specificationVersion !== 'v4'` check, applied to the models that a
+// custom provider and the registry hand out.
+func checkDecisionModelVersion(m provider.DecisionModel) (provider.DecisionModel, error) {
+	if v := m.SpecificationVersion(); v != "v4" {
+		return nil, &ai.UnsupportedModelVersionError{Version: v, Provider: m.Provider(), ModelID: m.ModelID()}
+	}
+	return m, nil
 }
