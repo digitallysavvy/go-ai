@@ -464,3 +464,17 @@ func TestTSPortFetchUntrustedURLPassesContextAndRedirectLimit(t *testing.T) {
 		t.Fatal("the request does not carry the caller's context")
 	}
 }
+
+// Go-only: no caller headers stay no headers (TS headers undefined, a bare
+// request), and the caller's map is never returned for modification.
+func TestUntrustedURLFirstHopHeadersNil(t *testing.T) {
+	if got := (UntrustedURLOptions{}).FirstHopHeaders("https://example.com/file", nil); got != nil {
+		t.Fatalf("FirstHopHeaders(nil) = %v, want nil", got)
+	}
+	in := map[string]string{"accept": "image/*"}
+	out := (UntrustedURLOptions{}).FirstHopHeaders("https://example.com/file", in)
+	out["x-added"] = "1"
+	if _, ok := in["x-added"]; ok {
+		t.Fatal("FirstHopHeaders returned the caller's map")
+	}
+}
