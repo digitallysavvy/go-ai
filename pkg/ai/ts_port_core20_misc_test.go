@@ -125,7 +125,7 @@ func TestTSPortCore20NormalizeStreamProviderError(t *testing.T) {
 				if errors.As(got, &se) && (se.Type != "" || se.Code != nil || se.StatusCode != nil || se.IsRetryable || se.Data != nil || se.Message != row.text) {
 					t.Fatalf("normalized %+v, want no inferred metadata and message %q", se, row.text)
 				}
-				if got.Error() != row.text && !(row.text == "" && got.Error() == "stream provider error") {
+				if got.Error() != row.text && (row.text != "" || got.Error() != "stream provider error") {
 					t.Fatalf("error text = %q, want %q", got.Error(), row.text)
 				}
 			})

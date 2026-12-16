@@ -12,10 +12,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-func core21RS(id string) provider.StreamChunk {
-	return provider.StreamChunk{Type: provider.ChunkTypeReasoningStart, ID: id}
-}
-
 // core21Seq renders the block-level chunks (text and reasoning start/delta/end) as "type:id:text".
 // Go idiom: the streamText wrapper parts of the TS snapshot (start, start-step, finish-step, finish)
 // are not produced by the middleware and are not compared.

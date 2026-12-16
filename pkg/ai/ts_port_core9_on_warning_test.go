@@ -255,7 +255,7 @@ func TestTSPortCore9_PromptWarningFileURLsStayOutOfTelemetry(t *testing.T) {
 				t.Fatalf("step end warnings = %+v", e.Warnings)
 			}
 			e.Settings = nil
-			b, err := json.Marshal(e)
+			b, err := json.Marshal(e) //nolint:staticcheck // SA1026: Settings (whose EnrichSpan func cannot be encoded) is nil here, so it is never encoded
 			if err != nil {
 				t.Fatal(err)
 			}

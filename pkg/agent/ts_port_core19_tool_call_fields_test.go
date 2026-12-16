@@ -60,7 +60,7 @@ func TestTSPortCore19AgentToolCallFields(t *testing.T) {
 				t.Errorf("step toolCalls = %+v", step.ToolCalls)
 			}
 			var resp *types.ToolCallContent
-			for _, m := range res.Response.Messages {
+			for _, m := range res.FinalStep.Response.Messages {
 				for _, p := range m.Content {
 					switch v := p.(type) {
 					case types.ToolCallContent:
@@ -71,7 +71,7 @@ func TestTSPortCore19AgentToolCallFields(t *testing.T) {
 				}
 			}
 			if resp == nil {
-				t.Fatalf("no tool-call part in response messages %+v", res.Response.Messages)
+				t.Fatalf("no tool-call part in response messages %+v", res.FinalStep.Response.Messages)
 			}
 			if resp.Title != "" || resp.Dynamic || resp.Invalid || resp.Error != nil || resp.ProviderExecuted != c.respPE || len(resp.ProviderOptions) == 0 {
 				t.Errorf("response tool call = %+v", *resp)

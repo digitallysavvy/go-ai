@@ -144,7 +144,7 @@ func TestTSPortCore22AgentStreamIncludeRawChunks(t *testing.T) {
 func TestTSPortCore22AgentStreamStringInstructions(t *testing.T) {
 	ins := "INSTRUCTIONS"
 	got, _ := core22Stream(t, context.Background(), AgentConfig{Instructions: &ins}, AgentGenerateOptions{Prompt: "Hello, world!"})
-	if got.Prompt.System != "INSTRUCTIONS" || !(reflect.DeepEqual(got.Prompt.Messages, []types.Message{core22UserText("Hello, world!")}) || (got.Prompt.Text == "Hello, world!" && len(got.Prompt.Messages) == 0)) {
+	if got.Prompt.System != "INSTRUCTIONS" || !reflect.DeepEqual(got.Prompt.Messages, []types.Message{core22UserText("Hello, world!")}) && (got.Prompt.Text != "Hello, world!" || len(got.Prompt.Messages) != 0) {
 		t.Fatalf("prompt = %#v", got.Prompt)
 	}
 }

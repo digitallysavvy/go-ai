@@ -26,7 +26,7 @@ func TestTSPortCore24EventsCarryNoTelemetrySettings(t *testing.T) {
 		telemetry.LanguageModelCallEndEvent{}, telemetry.EmbeddingModelCallStartEvent{}, telemetry.EmbeddingModelCallEndEvent{},
 		telemetry.RerankingModelCallStartEvent{}, telemetry.RerankingModelCallEndEvent{},
 		telemetry.TelemetryToolCallStartEvent{}, telemetry.TelemetryToolCallFinishEvent{}, telemetry.TelemetryChunkEvent{},
-		telemetry.TelemetryStepFinishEvent{}, telemetry.TelemetryFinishEvent{}, telemetry.TelemetryErrorEvent{},
+		telemetry.TelemetryStepFinishEvent{}, telemetry.TelemetryFinishEvent{}, telemetry.TelemetryErrorEvent{}, //nolint:staticcheck // SA1019: every event type is walked, the deprecated one too
 		telemetry.TelemetryAbortEvent{},
 		telemetry.DecideStartEvent{}, telemetry.DecideEndEvent{}, telemetry.ExtractStartEvent{}, telemetry.ExtractEndEvent{},
 	}

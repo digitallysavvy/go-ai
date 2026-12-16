@@ -16,8 +16,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-const core23CAUSR = "packages/ai/src/agent/create-agent-ui-stream-response.test.ts"
-
 // core23ToModelOutputRun is the TS "when using tools toModelOutput" beforeEach: one stream call, a
 // history with a finished tool call whose toModelOutput must be applied, and the whole response
 // body read as SSE events.

@@ -83,6 +83,7 @@ func TestTSPortCore10_InvokeToolCallbacks_OrderContextAndPassThrough(t *testing.
 	toolCtx := map[string]interface{}{"prefix": "tool-context"}
 	itcRun(t, ctx, []types.Tool{tool}, msgs, map[string]interface{}{"test-tool": toolCtx}, chunks)
 
+	//nolint:staticcheck // SA1019: the deprecated twins (Delta, Value) are under test
 	want := []call{
 		{"onInputStart", types.OnInputStartOptions{ToolCallID: "call-1", Messages: msgs, Context: toolCtx}, "signal"},
 		{"onInputDelta", types.OnInputDeltaOptions{InputTextDelta: `{"value":"`, Delta: `{"value":"`, ToolCallID: "call-1", Messages: msgs, Context: toolCtx}, "signal"},

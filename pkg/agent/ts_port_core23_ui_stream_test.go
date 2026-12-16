@@ -19,8 +19,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-const core23CAUS = "packages/ai/src/agent/create-agent-ui-stream.test.ts"
-
 // core23Norm turns any value into its JSON-decoded form (maps, slices, float64, string, bool, nil).
 func core23Norm(t *testing.T, v interface{}) interface{} {
 	t.Helper()
@@ -168,7 +166,7 @@ func TestTSPortCore23CreateAgentUIStreamCallbacksAndContinuations(t *testing.T) 
 				UIMessageStream: ai.UIMessageStreamResultOptions{
 					GenerateMessageID: func() string { return "assistant-new" },
 					OnStepEnd:         func(e map[string]interface{}) { mu.Lock(); uiCalls++; uiEvent = e; mu.Unlock(); push("ui") },
-					OnStepFinish:      func(map[string]interface{}) { atomic.AddInt32(&stepFinishCalled, 1) },
+					OnStepFinish:      func(map[string]interface{}) { atomic.AddInt32(&stepFinishCalled, 1) }, //nolint:staticcheck // SA1019: the deprecated callback is under test
 				},
 			})
 			if err != nil {

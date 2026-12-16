@@ -274,7 +274,9 @@ func TestTSPortCore8_MRLifecycleCallbacks(t *testing.T) {
 		if got := tsp8TextOnly(tsp8Drain(f.Stream())); !reflect.DeepEqual(got, []string{"hello"}) {
 			t.Fatalf("text stream = %q", got)
 		}
-		f.Result.ReadAll()
+		if _, err := f.Result.ReadAll(); err != nil {
+			t.Fatal(err)
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		if !reflect.DeepEqual(events, []string{"start", "model-start", "model-end", "step-end", "end"}) || len(errs) != 0 {
@@ -328,7 +330,9 @@ func TestTSPortCore8_MRPerCallTelemetry(t *testing.T) {
 		if err := f.Consume(); err != nil {
 			t.Fatal(err)
 		}
-		f.Result.ReadAll()
+		if _, err := f.Result.ReadAll(); err != nil {
+			t.Fatal(err)
+		}
 		integ.mu.Lock()
 		defer integ.mu.Unlock()
 		if len(integ.endText) != 1 || integ.endText[0] != "hello" {
@@ -601,7 +605,10 @@ func TestTSPortCore8_MROnlyDuplicateConsumeStream(t *testing.T) {
 	if got := tsp8TextOnly(tsp8Drain(st)); !reflect.DeepEqual(got, []string{"hello"}) {
 		t.Fatalf("text = %q", got)
 	}
-	if s.r.ReadAll(); s.FinishReason() != types.FinishReasonStop {
+	if _, err := s.r.ReadAll(); err != nil {
+		t.Fatal(err)
+	}
+	if s.FinishReason() != types.FinishReasonStop {
 		t.Fatalf("finish = %q", s.FinishReason())
 	}
 }
@@ -676,7 +683,7 @@ func TestTSPortCore8_MROnlyAbortSignal(t *testing.T) {
 	if abortPart == nil || abortPart.AbortReason != "stop" {
 		t.Fatalf("abort part = %+v; parts = %v", abortPart, tsp8Names(parts))
 	}
-	s.r.ReadAll()
+	_, _ = s.r.ReadAll() // waits for the run to end; its error is the abort checked below
 	mu.Lock()
 	defer mu.Unlock()
 	if len(aborts) != 1 || aborts[0].Reason == nil || aborts[0].Reason.Error() != "stop" {
@@ -729,7 +736,9 @@ func TestTSPortCore8_MROnlyMetadataBeforeDuringAfter(t *testing.T) {
 	_ = s.Usage()
 	rest := tsp8Drain(st)
 	_ = rest
-	s.r.ReadAll()
+	if _, err := s.r.ReadAll(); err != nil {
+		t.Fatal(err)
+	}
 	u := s.TotalUsage()
 	if u.InputTokens == nil || *u.InputTokens != 3 || u.OutputTokens == nil || *u.OutputTokens != 2 || s.FinishReason() != types.FinishReasonStop {
 		t.Fatalf("total usage = %+v, finish = %q", u, s.FinishReason())
@@ -755,7 +764,9 @@ func TestTSPortCore8_MROnlySecondProjectionRejected(t *testing.T) {
 	if _, err := s.Stream(); !errors.Is(err, ErrStreamAlreadyConsumed) {
 		t.Fatalf("Stream after drain err = %v", err)
 	}
-	s.r.ReadAll()
+	if _, err := s.r.ReadAll(); err != nil {
+		t.Fatal(err)
+	}
 	if s.FinishReason() != types.FinishReasonStop {
 		t.Fatalf("finish = %q", s.FinishReason())
 	}
@@ -790,7 +801,9 @@ func TestTSPortCore8_MROnlyGlobalTelemetryRetainsContent(t *testing.T) {
 	if err := s.ConsumeStream(); err != nil {
 		t.Fatal(err)
 	}
-	s.r.ReadAll()
+	if _, err := s.r.ReadAll(); err != nil {
+		t.Fatal(err)
+	}
 	integ.mu.Lock()
 	defer integ.mu.Unlock()
 	if len(integ.endText) != 1 || integ.endText[0] != "hello" {

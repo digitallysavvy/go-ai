@@ -15,8 +15,6 @@ import (
 // synchronous (the Promise twins are proposed N/A), "undefined" is a zero
 // ToolApprovalResult, vi.fn call checks are recorded options.
 
-const tsp7RTAFile = "packages/ai/src/generate-text/resolve-tool-approval.test.ts"
-
 func tsp7RTACall(name string) types.ToolCall {
 	return types.ToolCall{ID: "call-1", ToolName: name, Arguments: map[string]interface{}{"city": "Berlin"}}
 }

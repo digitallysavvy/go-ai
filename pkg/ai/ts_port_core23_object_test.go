@@ -17,8 +17,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-const core23GO = "packages/ai/src/generate-object/generate-object.test.ts"
-
 // core23ObjModel is the TS MockLanguageModelV4 with dummyResponseValues: finish stop/stop, usage
 // input 10 / output 20, response {id-1, 123ms, m-1}, no warnings; text is the one text content part.
 func core23ObjModel(text string, edit func(*types.GenerateResult), seen func(*provider.GenerateOptions)) *testutil.MockLanguageModel {

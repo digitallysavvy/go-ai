@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -55,9 +54,6 @@ type abortCauseShape struct {
 	err   func() error
 	abort bool // the decision wanted: caused by an abort within five levels
 }
-
-// cyclic reports a shape whose Unwrap chain contains a cycle.
-func (s abortCauseShape) cyclic() bool { return strings.Contains(s.name, "cycle") }
 
 func abortCauseShapes() []abortCauseShape {
 	return []abortCauseShape{
