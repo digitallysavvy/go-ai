@@ -39,7 +39,8 @@ type ParseResult struct {
 func ParsePartialJSON(jsonText string) ParseResult {
 	// Phase 1: Try direct parsing
 	var value interface{}
-	err := securejson.Unmarshal([]byte(jsonText), &value)
+	input := []byte(jsonText)
+	err := securejson.Unmarshal(input, &value)
 	if err == nil {
 		return ParseResult{
 			Value: value,
@@ -49,8 +50,8 @@ func ParsePartialJSON(jsonText string) ParseResult {
 	}
 
 	// Phase 2: Try repair and parse
-	repairedJSON := FixJSON(jsonText)
-	if repairedJSON == "" {
+	prefix, suffix := fixJSONParts(jsonText)
+	if prefix == "" && suffix == "" {
 		return ParseResult{
 			Value: nil,
 			State: ParseStateFailed,
@@ -58,7 +59,11 @@ func ParsePartialJSON(jsonText string) ParseResult {
 		}
 	}
 
-	err = securejson.Unmarshal([]byte(repairedJSON), &value)
+	// The repaired JSON is a prefix of the input and the closers: it is built
+	// in the input's copy (phase 1 is done with it), so a streamed text is not
+	// copied twice more per parse.
+	repaired := append(input[:len(prefix)], suffix...)
+	err = securejson.Unmarshal(repaired, &value)
 	if err == nil {
 		return ParseResult{
 			Value: value,

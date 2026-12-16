@@ -17,12 +17,6 @@ const abortCauseDepth = errwalk.AbortDepth
 // decision on an error that can come from caller code.
 const typedCauseDepth = errwalk.TypedDepth
 
-// walkCauses is errwalk.Walk without the completeness flag.
-func walkCauses(err error, maxDepth int, visit func(error) bool) bool {
-	found, _ := errwalk.Walk(err, maxDepth, visit)
-	return found
-}
-
 // causeChainIs is errors.Is limited to the bounded walk (typedCauseDepth
 // levels). target must be a comparable error value (a sentinel). Use
 // abortCauseIs for an abort decision.

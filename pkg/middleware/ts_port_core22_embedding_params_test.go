@@ -11,8 +11,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-const core22DE = "packages/ai/src/middleware/default-embedding-settings-middleware.test.ts"
-
 // core22DETransform calls the middleware's TransformParams directly, as the TS cases call
 // middleware.transformParams. TS params {values:['hello world']}: the Go call options carry no values
 // (they are the DoEmbed/DoEmbedMany argument), so only headers and providerOptions are set.

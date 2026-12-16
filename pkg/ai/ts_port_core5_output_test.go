@@ -183,13 +183,13 @@ func TestTSPortCore5_OutputObjectParseCompleteErrors(t *testing.T) {
 	t.Run("parsing fails", func(t *testing.T) {
 		opts := tsp5OutParse(`{ broken json`)
 		_, err := tsp5ObjectOutput("", "").ParseCompleteOutput(context.Background(), opts)
-		tsp5VerifyNoObject(t, err, "No object generated: could not parse the response.", opts)
+		_ = tsp5VerifyNoObject(t, err, "No object generated: could not parse the response.", opts)
 	})
 	// TS: packages/ai/src/generate-text/output.test.ts :: Output.object > parseCompleteOutput > should throw NoObjectGeneratedError when schema validation fails
 	t.Run("schema validation fails", func(t *testing.T) {
 		opts := tsp5OutParse(`{ "content": 123 }`)
 		_, err := tsp5ObjectOutput("", "").ParseCompleteOutput(context.Background(), opts)
-		tsp5VerifyNoObject(t, err, "No object generated: response did not match schema.", opts)
+		_ = tsp5VerifyNoObject(t, err, "No object generated: response did not match schema.", opts)
 	})
 }
 
@@ -331,13 +331,13 @@ func TestTSPortCore5_OutputArrayParseCompleteErrors(t *testing.T) {
 	t.Run("parsing fails", func(t *testing.T) {
 		opts := tsp5OutParse(`{ broken json`)
 		_, err := tsp5ArrayOutput(ArrayOutputOptions[map[string]interface{}]{}).ParseCompleteOutput(context.Background(), opts)
-		tsp5VerifyNoObject(t, err, "No object generated: could not parse the response.", opts)
+		_ = tsp5VerifyNoObject(t, err, "No object generated: could not parse the response.", opts)
 	})
 	// TS: packages/ai/src/generate-text/output.test.ts :: Output.array > parseCompleteOutput > should throw NoObjectGeneratedError when schema validation fails
 	t.Run("schema validation fails", func(t *testing.T) {
 		opts := tsp5OutParse(`{ "elements": [{ "content": 123 }] }`)
 		_, err := tsp5ArrayOutput(ArrayOutputOptions[map[string]interface{}]{}).ParseCompleteOutput(context.Background(), opts)
-		tsp5VerifyNoObject(t, err, "No object generated: response did not match schema.", opts)
+		_ = tsp5VerifyNoObject(t, err, "No object generated: response did not match schema.", opts)
 	})
 }
 

@@ -50,7 +50,9 @@ func TestR76StreamMetadataMergeTypedObjects(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := newUIMessageCallbackState(nil, "m")
 			s.message["metadata"] = c.existing
-			s.mergeMetadata(c.incoming)
+			if err := s.mergeMetadata(c.incoming); err != nil {
+				t.Fatal(err)
+			}
 			r75streamAssertJSON(t, "metadata", s.message["metadata"], c.want)
 		})
 	}

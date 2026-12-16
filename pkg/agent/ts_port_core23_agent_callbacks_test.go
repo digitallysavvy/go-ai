@@ -159,8 +159,6 @@ func core23RunOrder(t *testing.T, h core23Hook, stream bool, sc core23Scenario, 
 	}
 }
 
-const core23TLA = "packages/ai/src/agent/tool-loop-agent.test.ts"
-
 func TestTSPortCore23AgentOnStepFinishGenerate(t *testing.T) {
 	rows := []struct {
 		name string

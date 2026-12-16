@@ -10,8 +10,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-const core21DS = "packages/ai/src/middleware/default-settings-middleware.test.ts"
-
 // core21BaseParams is BASE_PARAMS of the TS file (one user text message).
 func core21BaseParams() *provider.GenerateOptions {
 	return &provider.GenerateOptions{Prompt: types.Prompt{Messages: []types.Message{

@@ -58,12 +58,16 @@ func TestR77Integ_InPlaceValidateInputKeepsInputSchemaInput(t *testing.T) {
 // message metadata (TS updateMessageMetadata skips null).
 func TestR77Integ_NilMapMetadataIsSkipped(t *testing.T) {
 	s := &uiMessageCallbackState{message: UIMessageChunk{}}
-	s.mergeMetadata(map[string]interface{}(nil))
+	if err := s.mergeMetadata(map[string]interface{}(nil)); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := s.message["metadata"]; ok {
 		t.Fatalf("metadata = %#v, want none", s.message["metadata"])
 	}
 	s.message["metadata"] = map[string]interface{}{"a": 1.0}
-	s.mergeMetadata(map[string]interface{}(nil))
+	if err := s.mergeMetadata(map[string]interface{}(nil)); err != nil {
+		t.Fatal(err)
+	}
 	if !reflect.DeepEqual(s.message["metadata"], map[string]interface{}{"a": 1.0}) {
 		t.Fatalf("metadata = %#v, want it unchanged", s.message["metadata"])
 	}

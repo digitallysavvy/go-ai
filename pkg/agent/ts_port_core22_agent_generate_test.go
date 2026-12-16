@@ -12,8 +12,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// core22TLA is the ts_path of every case in this file; TS `mockModel` replies "reply" with stop.
-const core22TLA = "packages/ai/src/agent/tool-loop-agent.test.ts"
+// The cases of this file port packages/ai/src/agent/tool-loop-agent.test.ts;
+// TS `mockModel` replies "reply" with stop.
 
 func core22Generate(t *testing.T, cfg AgentConfig, opts AgentGenerateOptions) (*mockLanguageModel, *ai.GenerateTextResult, error) {
 	t.Helper()
@@ -209,7 +209,7 @@ func TestTSPortCore22AgentGenerateStringInstructions(t *testing.T) {
 	if got.System != "INSTRUCTIONS" {
 		t.Fatalf("system = %q, prompt %#v", got.System, got)
 	}
-	if !(reflect.DeepEqual(got.Messages, []types.Message{core22UserText("Hello, world!")}) || (got.Text == "Hello, world!" && len(got.Messages) == 0)) {
+	if !reflect.DeepEqual(got.Messages, []types.Message{core22UserText("Hello, world!")}) && (got.Text != "Hello, world!" || len(got.Messages) != 0) {
 		t.Fatalf("prompt = %#v, want the user message Hello, world!", got)
 	}
 }
@@ -274,7 +274,7 @@ func TestTSPortCore22AgentGenerateIncludeRequestMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(res.Request.Messages, []types.Message{core22UserText("test")}) {
-		t.Fatalf("request.messages = %#v", res.Request.Messages)
+	if !reflect.DeepEqual(res.FinalStep.Request.Messages, []types.Message{core22UserText("test")}) {
+		t.Fatalf("request.messages = %#v", res.FinalStep.Request.Messages)
 	}
 }

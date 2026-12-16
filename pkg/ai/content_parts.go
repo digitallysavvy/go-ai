@@ -1017,9 +1017,48 @@ func providerToolResultFromError(p types.ToolErrorContent) types.ToolResult {
 type blockContent struct {
 	text      map[string]int
 	reasoning map[string]int
+	// textGrow and reasoningGrow hold, per open block id, the bytes of the
+	// block's text (see growText).
+	textGrow      map[string]*strings.Builder
+	reasoningGrow map[string]*strings.Builder
 }
 
-func (b *blockContent) reset() { b.text, b.reasoning = nil, nil }
+func (b *blockContent) reset() {
+	b.text, b.reasoning = nil, nil
+	b.textGrow, b.reasoningGrow = nil, nil
+}
+
+// growText returns cur+add in time proportional to add (amortized): *acc
+// holds the bytes of the text with spare capacity, and the result views them.
+// A Builder only appends, so the bytes a returned string views are never
+// written again. When cur is not the text *acc holds (it was replaced
+// elsewhere), a new Builder starts from cur. A text that grows by n deltas
+// costs O(text) bytes, not O(n * text) as cur + add does in Go.
+func growText(acc **strings.Builder, cur, add string) string {
+	if add == "" {
+		return cur
+	}
+	b := *acc
+	// equal strings that share their bytes compare in O(1)
+	if b == nil || b.Len() != len(cur) || b.String() != cur {
+		b = &strings.Builder{}
+		b.WriteString(cur)
+		*acc = b
+	}
+	b.WriteString(add)
+	return b.String()
+}
+
+// grow is growText for the block id, with its Builder kept in *m.
+func (b *blockContent) grow(m *map[string]*strings.Builder, id, cur, add string) string {
+	if *m == nil {
+		*m = map[string]*strings.Builder{}
+	}
+	acc := (*m)[id]
+	out := growText(&acc, cur, add)
+	(*m)[id] = acc
+	return out
+}
 
 func (b *blockContent) openText(parts []types.ContentPart, id string, metadata json.RawMessage) []types.ContentPart {
 	parts = startNewTextPart(parts, metadata)
@@ -1038,7 +1077,7 @@ func (b *blockContent) textDelta(parts []types.ContentPart, id, text string, met
 			return parts
 		}
 		if tc, ok := parts[i].(types.TextContent); ok {
-			tc.Text += text
+			tc.Text = b.grow(&b.textGrow, id, tc.Text, text)
 			if len(metadata) > 0 {
 				tc.ProviderMetadata = metadata
 			}
@@ -1052,6 +1091,7 @@ func (b *blockContent) textDelta(parts []types.ContentPart, id, text string, met
 func (b *blockContent) closeText(parts []types.ContentPart, id string, metadata json.RawMessage, citations []types.Citation) []types.ContentPart {
 	if i, ok := b.text[id]; ok && id != "" {
 		delete(b.text, id)
+		delete(b.textGrow, id)
 		if tc, ok := parts[i].(types.TextContent); ok {
 			if len(metadata) > 0 {
 				tc.ProviderMetadata = metadata
@@ -1083,7 +1123,7 @@ func (b *blockContent) reasoningDelta(parts []types.ContentPart, id, text string
 			return parts
 		}
 		if rc, ok := parts[i].(types.ReasoningContent); ok {
-			rc.Text += text
+			rc.Text = b.grow(&b.reasoningGrow, id, rc.Text, text)
 			if len(metadata) > 0 {
 				rc.ProviderMetadata = metadata
 			}
@@ -1097,6 +1137,7 @@ func (b *blockContent) reasoningDelta(parts []types.ContentPart, id, text string
 func (b *blockContent) closeReasoning(parts []types.ContentPart, id string, metadata json.RawMessage) []types.ContentPart {
 	if i, ok := b.reasoning[id]; ok && id != "" {
 		delete(b.reasoning, id)
+		delete(b.reasoningGrow, id)
 		if len(metadata) > 0 {
 			if rc, ok := parts[i].(types.ReasoningContent); ok {
 				rc.ProviderMetadata = metadata

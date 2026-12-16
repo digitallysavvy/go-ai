@@ -26,6 +26,18 @@ const (
 // FixJSON repairs incomplete JSON using the same state-machine strategy as the
 // TypeScript AI SDK's fixJson utility.
 func FixJSON(input string) string {
+	prefix, suffix := fixJSONParts(input)
+	if suffix == "" {
+		return prefix
+	}
+	// one copy of the input: the closers are built apart and joined once
+	return prefix + suffix
+}
+
+// fixJSONParts is FixJSON in two parts: the repaired JSON is prefix (always a
+// prefix of input, never a copy of it) followed by suffix (the closing quotes,
+// brackets and literal completions, a few bytes per open container).
+func fixJSONParts(input string) (prefix, suffix string) {
 	stack := []fixJSONState{stateRoot}
 	lastValidIndex := -1
 	literalStart := -1
@@ -254,30 +266,33 @@ func FixJSON(input string) string {
 	// contained.
 	result = trimIncompleteUTF8Suffix(result)
 
+	// The closers are collected apart: appending each to result copied the
+	// whole repaired text once per open container.
+	var closers []byte
 	for i := len(stack) - 1; i >= 0; i-- {
 		switch stack[i] {
 		case stateInsideString:
-			result += `"`
+			closers = append(closers, '"')
 		case stateInsideObjectKey,
 			stateInsideObjectAfterKey,
 			stateInsideObjectAfterComma,
 			stateInsideObjectStart,
 			stateInsideObjectBeforeValue,
 			stateInsideObjectAfterValue:
-			result += `}`
+			closers = append(closers, '}')
 		case stateInsideArrayStart,
 			stateInsideArrayAfterComma,
 			stateInsideArrayAfterValue:
-			result += `]`
+			closers = append(closers, ']')
 		case stateInsideLiteral:
 			if literalStart >= 0 {
 				partialLiteral := input[literalStart:]
-				result += literalCompletion(partialLiteral)
+				closers = append(closers, literalCompletion(partialLiteral)...)
 			}
 		}
 	}
 
-	return result
+	return result, string(closers)
 }
 
 // trimIncompleteUTF8Suffix drops trailing bytes that form an incomplete

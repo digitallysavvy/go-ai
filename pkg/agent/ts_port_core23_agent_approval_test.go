@@ -70,7 +70,7 @@ func TestTSPortCore23AgentGenerateToolApproval(t *testing.T) {
 	if n := atomic.LoadInt32(&exec); n != 0 {
 		t.Fatalf("execute calls = %d, want 0", n)
 	}
-	if got := core23ApprovalKinds(res.Response.Messages); !reflect.DeepEqual(got, core23ApprovalWant) {
+	if got := core23ApprovalKinds(res.FinalStep.Response.Messages); !reflect.DeepEqual(got, core23ApprovalWant) {
 		t.Fatalf("response messages = %v, want %v", got, core23ApprovalWant)
 	}
 }
@@ -108,7 +108,7 @@ func TestTSPortCore23AgentStreamToolApproval(t *testing.T) {
 	if n := atomic.LoadInt32(&exec); n != 0 {
 		t.Fatalf("execute calls = %d, want 0", n)
 	}
-	if got := core23ApprovalKinds(res.Response().Messages); !reflect.DeepEqual(got, core23ApprovalWant) {
+	if got := core23ApprovalKinds(res.FinalStep().Response.Messages); !reflect.DeepEqual(got, core23ApprovalWant) {
 		t.Fatalf("response messages = %v, want %v", got, core23ApprovalWant)
 	}
 }

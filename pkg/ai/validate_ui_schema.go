@@ -692,11 +692,11 @@ func uiApprovalIssues(v interface{}, exists bool, kind string, optional bool) ui
 			b, isBool := v.(bool)
 			switch kind {
 			case "granted":
-				if !(isBool && b) {
+				if !isBool || !b {
 					return uiIssues{{message: "Invalid input: expected true"}}
 				}
 			case "denied":
-				if !(isBool && !b) {
+				if !isBool || b {
 					return uiIssues{{message: "Invalid input: expected false"}}
 				}
 			case "responded":

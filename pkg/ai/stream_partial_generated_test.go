@@ -265,10 +265,8 @@ func pgRead(seq func(context.Context) func(func(any, error) bool), rd pgReader, 
 func pgCase(k pgKind, n int, sh pgShape, rd pgReader) (problems []string) {
 	fail := func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) }
 	model, want := pgBuildModel(k, n, sh)
-	if k.noOutput {
-		// Without an Output the normal path publishes the step text; the
-		// expectation is the text kind's, which is what the script gives.
-	}
+	// Without an Output (k.noOutput) the normal path publishes the step text;
+	// the expectation is the text kind's, which is what the script gives.
 	wantJSON := func(vs []string) string { return "[" + strings.Join(vs, ",") + "]" }
 	expect := want
 	if rd.mode == "break" || rd.mode == "cancel" {
@@ -370,8 +368,8 @@ func TestAllPartialOutputsGenerated(t *testing.T) {
 					// -race; they run with the shapes and readers that cover
 					// the buffer pressure (full read, early stop deep in the
 					// stream, late reader) to keep the test under 20 s.
-					if n == 200 && !(sh.name == "single" || sh.name == "retry3" || sh.name == "two-steps") ||
-						n == 200 && !(rd.name == "all" || rd.name == "break20" || rd.name == "late") {
+					if n == 200 && sh.name != "single" && sh.name != "retry3" && sh.name != "two-steps" ||
+						n == 200 && rd.name != "all" && rd.name != "break20" && rd.name != "late" {
 						continue
 					}
 					name := fmt.Sprintf("%s/n=%d/%s/%s", k.name, n, sh.name, rd.name)

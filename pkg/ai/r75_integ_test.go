@@ -34,8 +34,12 @@ func TestR75Integ_MessageMetadataMergeNonObject(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := newUIMessageCallbackState(nil, "m")
-			s.mergeMetadata(c.existing)
-			s.mergeMetadata(c.incoming)
+			if err := s.mergeMetadata(c.existing); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.mergeMetadata(c.incoming); err != nil {
+				t.Fatal(err)
+			}
 			if got, want := r75integJSON(t, s.message["metadata"]), r75integJSON(t, c.want); got != want {
 				t.Fatalf("metadata = %s, want %s", got, want)
 			}

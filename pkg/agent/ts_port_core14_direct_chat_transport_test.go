@@ -96,10 +96,15 @@ func TestTSPortCore14_DirectChatTransportSendMessages(t *testing.T) {
 	t.Run("should pass abortSignal to agent", func(t *testing.T) {
 		callerCtx, cancel := context.WithCancel(context.WithValue(context.Background(), tsPC14CtxKey{}, "caller"))
 		defer cancel()
+		// The model call runs on the stream's goroutine and the stream ends on
+		// the caller's cancel without waiting for it, so the call's findings are
+		// read after it returns (modelDone), not after the stream ends.
 		var seenValue interface{}
 		cancelSeen := false
+		modelDone := make(chan struct{})
 		model := &functionalAgentLanguageModel{
 			doStream: func(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+				defer close(modelDone)
 				seenValue = ctx.Value(tsPC14CtxKey{})
 				cancel()
 				select {
@@ -122,6 +127,11 @@ func TestTSPortCore14_DirectChatTransportSendMessages(t *testing.T) {
 		})
 		require.NoError(t, err)
 		for range chunks { // consume the stream
+		}
+		select {
+		case <-modelDone:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the model call did not return after the caller's cancel")
 		}
 		assert.Equal(t, "caller", seenValue)
 		assert.True(t, cancelSeen, "the caller's cancellation must reach the model call")

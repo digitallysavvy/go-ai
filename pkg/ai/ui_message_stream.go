@@ -2817,19 +2817,20 @@ func cloneUIMessageChunkPath(in UIMessageChunk, c *cloneCtx) UIMessageChunk {
 	if in == nil {
 		return nil
 	}
-	if own, ok := pendingCopy(c, in); ok {
-		return own
-	}
 	if done, ok := cycleguard.CopyOf(c.Copies(), in); ok {
 		return done
 	}
 	ref, err := c.Enter(in)
 	if err != nil {
+		if own, ok := cycleCopy(c, in, err); ok {
+			return own
+		}
 		return in
 	}
 	defer c.Leave(ref)
 	out := make(UIMessageChunk, len(in))
-	defer c.begin(in, out)()
+	c.push(ref, out)
+	defer c.pop()
 	for key, value := range in {
 		out[key] = cloneUIValuePath(value, c)
 	}
@@ -2848,43 +2849,49 @@ func cloneUIValuePath(value interface{}, c *cloneCtx) interface{} {
 	case map[string]interface{}:
 		return cloneUIMessageChunkPath(UIMessageChunk(v), c)
 	case []UIMessageChunk:
-		if own, ok := pendingCopy(c, v); ok {
-			return own
-		}
 		if done, ok := cycleguard.CopyOf(c.Copies(), v); ok {
 			return done
 		}
-		ref, err := c.Enter(v)
+		ref, err := c.Enter(value) // value already boxes v: no second box
 		if err != nil {
+			if own, ok := cycleCopy(c, v, err); ok {
+				return own
+			}
 			return v
 		}
 		defer c.Leave(ref)
 		out := make([]UIMessageChunk, len(v))
-		defer c.begin(v, out)()
+		// boxed once: the copy under construction and the result are one box
+		var boxed interface{} = out
+		c.push(ref, boxed)
+		defer c.pop()
 		for i, item := range v {
 			out[i] = cloneUIMessageChunkPath(item, c)
 		}
 		cycleguard.RecordCopy(c.Copies(), v, out)
-		return out
+		return boxed
 	case []interface{}:
-		if own, ok := pendingCopy(c, v); ok {
-			return own
-		}
 		if done, ok := cycleguard.CopyOf(c.Copies(), v); ok {
 			return done
 		}
-		ref, err := c.Enter(v)
+		ref, err := c.Enter(value) // value already boxes v: no second box
 		if err != nil {
+			if own, ok := cycleCopy(c, v, err); ok {
+				return own
+			}
 			return v
 		}
 		defer c.Leave(ref)
 		out := make([]interface{}, len(v))
-		defer c.begin(v, out)()
+		// boxed once: the copy under construction and the result are one box
+		var boxed interface{} = out
+		c.push(ref, boxed)
+		defer c.pop()
 		for i, item := range v {
 			out[i] = cloneUIValuePath(item, c)
 		}
 		cycleguard.RecordCopy(c.Copies(), v, out)
-		return out
+		return boxed
 	default:
 		return v
 	}

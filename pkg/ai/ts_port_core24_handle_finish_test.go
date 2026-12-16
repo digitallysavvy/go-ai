@@ -17,16 +17,15 @@ import (
 // ctx cancel. Every wait has a watchdog.
 
 type core24HandleIn struct {
-	chunks     []UIMessageChunk
-	messageID  string
-	original   []UIMessageChunk
-	outcome    *UIMessageStreamOutcome
-	onEnd      func(map[string]interface{})
-	onFinish   func(map[string]interface{})
-	onStepEnd  func(map[string]interface{})
-	onStepFin  func(map[string]interface{})
-	onError    func(error) string
-	errorCalls *int
+	chunks    []UIMessageChunk
+	messageID string
+	original  []UIMessageChunk
+	outcome   *UIMessageStreamOutcome
+	onEnd     func(map[string]interface{})
+	onFinish  func(map[string]interface{})
+	onStepEnd func(map[string]interface{})
+	onStepFin func(map[string]interface{})
+	onError   func(error) string
 }
 
 // core24Run drains the stream and returns the chunks and the stream error.
@@ -71,14 +70,6 @@ func core24Run(t *testing.T, in core24HandleIn) ([]UIMessageChunk, error) {
 			t.Fatal("watchdog: stream never closed")
 		}
 	}
-}
-
-func core24Chunks(ts ...string) []UIMessageChunk {
-	var out []UIMessageChunk
-	for _, ty := range ts {
-		out = append(out, UIMessageChunk{"type": ty})
-	}
-	return out
 }
 
 func core24TextChunks(msgID string, tail ...UIMessageChunk) []UIMessageChunk {

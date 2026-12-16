@@ -340,16 +340,20 @@ func cloneApprovalJSON(value interface{}) interface{} {
 }
 
 func cloneApprovalJSONPath(value interface{}, c *cloneCtx) interface{} {
-	if c.structs != nil {
+	if c.messages {
 		// Struct values are kept as they are, unless the walk copies them
 		// (CloneModelMessages: message and content part structs, and the
-		// pointers to them, which the hook tracks itself).
+		// pointers to them, which cloneModelValue tracks itself).
 		if rv := reflect.ValueOf(value); rv.Kind() == reflect.Struct || rv.Kind() == reflect.Pointer && !rv.IsNil() && rv.Elem().Kind() == reflect.Struct {
-			return c.structs(rv, c).Interface()
+			return cloneModelValue(rv, c).Interface()
 		}
 	}
-	if own, ok := c.pending(value); ok {
-		return own
+	if c.messages {
+		// The message walk pushes copies of containers it does not Enter (the
+		// message slice, slices of content parts), so it asks first.
+		if own, ok := c.pending(value); ok {
+			return own
+		}
 	}
 	if done, ok := c.sharedCopy(value); ok {
 		return done
@@ -360,16 +364,19 @@ func cloneApprovalJSONPath(value interface{}, c *cloneCtx) interface{} {
 	}
 	ref, err := c.Enter(value)
 	if err != nil {
+		if own, ok := cycleCopy(c, value, err); ok {
+			return own
+		}
 		return value
 	}
-	out := cloneApprovalJSONOnPath(value, c)
+	out := cloneApprovalJSONOnPath(value, ref, c)
 	c.Leave(ref)
 	cycleguard.RecordCopy(copies, value, out)
 	c.recordShared(value, out)
 	return out
 }
 
-func cloneApprovalJSONOnPath(value interface{}, c *cloneCtx) interface{} {
+func cloneApprovalJSONOnPath(value interface{}, ref cycleguard.Ref, c *cloneCtx) interface{} {
 	switch v := value.(type) {
 	case nil:
 		return nil
@@ -378,7 +385,8 @@ func cloneApprovalJSONOnPath(value interface{}, c *cloneCtx) interface{} {
 			return v
 		}
 		out := make(map[string]interface{}, len(v))
-		defer c.begin(v, out)()
+		c.push(ref, out)
+		defer c.pop()
 		for key, item := range v {
 			out[key] = cloneApprovalJSONPath(item, c)
 		}
@@ -388,11 +396,14 @@ func cloneApprovalJSONOnPath(value interface{}, c *cloneCtx) interface{} {
 			return v
 		}
 		out := make([]interface{}, len(v))
-		defer c.begin(v, out)()
+		// boxed once: the copy under construction and the result are one box
+		var boxed interface{} = out
+		c.push(ref, boxed)
+		defer c.pop()
 		for i, item := range v {
 			out[i] = cloneApprovalJSONPath(item, c)
 		}
-		return out
+		return boxed
 	case string, bool, float64, float32, int, int64, int32, uint, uint64, uint32, json.Number:
 		return v
 	}
@@ -403,22 +414,26 @@ func cloneApprovalJSONOnPath(value interface{}, c *cloneCtx) interface{} {
 			return value
 		}
 		out := reflect.MakeMapWithSize(rv.Type(), rv.Len())
-		defer c.begin(value, out.Interface())()
+		boxed := out.Interface()
+		c.push(ref, boxed)
+		defer c.pop()
 		iter := rv.MapRange()
 		for iter.Next() {
 			out.SetMapIndex(iter.Key(), cloneApprovalElem(iter.Value(), rv.Type().Elem(), c))
 		}
-		return out.Interface()
+		return boxed
 	case reflect.Slice:
 		if rv.IsNil() {
 			return value
 		}
 		out := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
-		defer c.begin(value, out.Interface())()
+		boxed := out.Interface()
+		c.push(ref, boxed)
+		defer c.pop()
 		for i := 0; i < rv.Len(); i++ {
 			out.Index(i).Set(cloneApprovalElem(rv.Index(i), rv.Type().Elem(), c))
 		}
-		return out.Interface()
+		return boxed
 	}
 	return value
 }

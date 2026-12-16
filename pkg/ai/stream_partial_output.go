@@ -22,6 +22,7 @@ type partialOutputTracker struct {
 	firstTextID string
 	hasFirstID  bool
 	text        string
+	textAcc     *strings.Builder // the bytes of text (growText)
 	lastKey     string
 	hasLast     bool
 	// arrayParser scans a built-in ArrayOutput's elements incrementally
@@ -61,7 +62,7 @@ func (t *partialOutputTracker) observe(ctx context.Context, spec outputProcessor
 	if c.Type != provider.ChunkTypeText {
 		return nil, false, nil
 	}
-	t.text += c.Text
+	t.text = growText(&t.textAcc, t.text, c.Text)
 	if c.Text == "" && len(c.ProviderMetadata) > 0 {
 		return nil, false, nil
 	}

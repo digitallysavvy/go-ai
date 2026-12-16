@@ -14,8 +14,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-const core23DSC = "packages/ai/src/agent/default-stop-condition.test.ts"
-
 // core23StopModel is the TS default-stop-condition mock: every step is a tool call to `test`
 // (id call-<step>, input {}) until finishAtStep, where it answers "done" with stop. Provider
 // "mock-provider", model "mock-model-id".
