@@ -2430,7 +2430,7 @@ func r87cstreambConsume(t *testing.T, opts StreamTextOptions) *StreamTextResult 
 // globalThis.AI_SDK_TELEMETRY_INTEGRATIONS) until the test ends.
 func r87cstreambGlobalIntegrations(t *testing.T, integrations ...telemetry.TelemetryIntegration) {
 	t.Helper()
-	telemetry.RegisterTelemetryIntegration(integrations[0], integrations[1:]...)
+	telemetry.RegisterTelemetryIntegration(integrations...)
 	t.Cleanup(func() { telemetry.RegisterTelemetryIntegration(telemetry.NoopTelemetryIntegration{}) })
 }
 
