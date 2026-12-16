@@ -1079,20 +1079,23 @@ func (d *turnDriver) processStartupContinuations() (turnOutcome, error) {
 // nextPart reads the next part of partsCh (ok false: the adapter's stream
 // ended). A part already queued is read even when the caller's ctx is done,
 // so the outcome follows the order the adapter emitted in, not the choice a
-// select over two ready channels makes. cancelled reports the caller's
-// cancellation while nothing is queued; once the adapter's terminal finish
-// was read (finished) that cancellation ends the stream instead.
+// select over two ready channels makes: when the select wakes on the
+// cancellation, partsCh is checked once more, after the ctx was seen done,
+// so a part sent before the cancellation is never passed over. cancelled
+// reports the caller's cancellation with nothing queued; once the adapter's
+// terminal finish was read (finished) that cancellation ends the stream
+// instead.
 func (d *turnDriver) nextPart(partsCh <-chan StreamPart, finished bool) (part StreamPart, ok, cancelled bool) {
 	select {
 	case part, ok = <-partsCh:
 		return part, ok, false
-	default:
-	}
-	select {
-	case part, ok = <-partsCh:
-		return part, ok, false
 	case <-d.ctx.Done():
-		return nil, false, !finished
+		select {
+		case part, ok = <-partsCh:
+			return part, ok, false
+		default:
+			return nil, false, !finished
+		}
 	}
 }
 
