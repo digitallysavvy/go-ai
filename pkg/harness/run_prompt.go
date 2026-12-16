@@ -1076,6 +1076,26 @@ func (d *turnDriver) processStartupContinuations() (turnOutcome, error) {
 	return turnOutcomeContinue, nil
 }
 
+// nextPart reads the next part of partsCh (ok false: the adapter's stream
+// ended). A part already queued is read even when the caller's ctx is done,
+// so the outcome follows the order the adapter emitted in, not the choice a
+// select over two ready channels makes. cancelled reports the caller's
+// cancellation while nothing is queued; once the adapter's terminal finish
+// was read (finished) that cancellation ends the stream instead.
+func (d *turnDriver) nextPart(partsCh <-chan StreamPart, finished bool) (part StreamPart, ok, cancelled bool) {
+	select {
+	case part, ok = <-partsCh:
+		return part, ok, false
+	default:
+	}
+	select {
+	case part, ok = <-partsCh:
+		return part, ok, false
+	case <-d.ctx.Done():
+		return nil, false, !finished
+	}
+}
+
 // consumeLoop reads harness stream parts until the channel closes (adapter
 // finished the turn) or the driver pauses/stops early.
 //
@@ -1112,11 +1132,14 @@ func (d *turnDriver) consumeLoop(partsCh <-chan StreamPart) (finished bool, alre
 			return false, true, nil
 		}
 
-		var part StreamPart
-		var ok bool
-		select {
-		case part, ok = <-partsCh:
-		case <-d.ctx.Done():
+		// A part the adapter emitted before the caller cancelled is read
+		// before the cancellation, as TS reads the abort only as a part that
+		// follows it on the harness stream; a select over both would pick one
+		// at random. Once the adapter's terminal finish was read the turn has
+		// ended: a later cancellation ends the read as the stream's end would,
+		// and does not turn the finished turn into an abort.
+		part, ok, cancelled := d.nextPart(partsCh, finished)
+		if cancelled {
 			// Join outstanding host tool executions before returning, exactly
 			// like every other error/exit path in this loop (ErrorPart,
 			// invalid tool-call, finish-step, finish) — this is the one path
