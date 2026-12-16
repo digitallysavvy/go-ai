@@ -377,14 +377,10 @@ func TestTSPortXAIStreamCancelsAudioWhenConnectionCannotBeMade(t *testing.T) {
 	// failed'; Go has no constructor seam, so the nearest input is a refused
 	// connection. The 'constructor failed' message is therefore not asserted:
 	// the stream must fail and the audio source must be cancelled.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Skipf("local listener unavailable: %v", err)
-	}
-	addr := ln.Addr().String()
-	_ = ln.Close()
+	// Port 1 on loopback has no listener, so the dial is refused without the
+	// test opening a listener of its own.
 	audio := newXAIBlockingAudioStream()
-	model := NewTranscriptionModel(New(Config{APIKey: "test-api-key", BaseURL: "http://" + addr}), "")
+	model := NewTranscriptionModel(New(Config{APIKey: "test-api-key", BaseURL: "http://127.0.0.1:1"}), "")
 	result, err := model.DoStream(context.Background(), &provider.TranscriptionStreamOptions{Audio: audio, InputAudioFormat: tsXAIPCM(16000)})
 	if err != nil {
 		t.Fatal(err)

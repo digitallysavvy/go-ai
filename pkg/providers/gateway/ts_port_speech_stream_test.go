@@ -277,12 +277,12 @@ func TestTSPortSpeechStream(t *testing.T) {
 		}
 	})
 
-	// TS: packages/gateway/src/gateway-speech-model-stream.test.ts :: GatewaySpeechModel.doStream > should propagate an upstream text %s unchanged
 	for _, c := range []struct {
 		title string
 		err   error
 	}{{"AbortError", context.Canceled}, {"TimeoutError", context.DeadlineExceeded}} {
 		// TS DOMException AbortError / TimeoutError: the nearest Go values are context.Canceled and context.DeadlineExceeded.
+		// TS: packages/gateway/src/gateway-speech-model-stream.test.ts :: GatewaySpeechModel.doStream > should propagate an upstream text %s unchanged
 		t.Run("upstream text "+c.title, func(t *testing.T) {
 			server := newGatewayTranscriptionTestServer(t)
 			defer server.close()
