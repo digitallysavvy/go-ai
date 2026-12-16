@@ -342,9 +342,11 @@ func (m *azureMaiImageModel) doGenerate(ctx context.Context, opts *provider.Imag
 				meta["imageTokens"] = azureMaiJSNumber(*imageTokens)
 			}
 			metadata = append(metadata, meta)
+			// TS returns b64_json as given; a string that is not base64 stays
+			// in Base64Images and its Images entry is nil.
 			decoded, err := fileutil.ConvertBase64ToBytes(d.B64JSON)
 			if err != nil {
-				return nil, providererrors.NewProviderError("azure.image", 0, "", "failed to decode image: "+err.Error(), err)
+				decoded = nil
 			}
 			allImages = append(allImages, decoded)
 			allBase64 = append(allBase64, d.B64JSON)
