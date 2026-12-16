@@ -3,7 +3,6 @@ package alibaba
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/imageutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -802,7 +802,7 @@ func (m *VideoModel) handleError(err error) error {
 		return err // TS createJsonResponseHandler failure
 	}
 	var httpErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &httpErr) {
+	if !errwalk.AsTarget(err, &httpErr) {
 		// TS postJsonToApi / getFromApi let a transport failure (abort,
 		// "Cannot connect to API") propagate unchanged.
 		return err

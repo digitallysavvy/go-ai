@@ -4,13 +4,13 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -184,7 +184,7 @@ func (b *Batch) handleError(ctx context.Context, err error) error {
 	// TS isAbortOrTimeoutError: an aborted or timed-out batch call keeps its
 	// own error (a start may still have been accepted server-side) instead of
 	// becoming a retryable Gateway 500 / client-timeout error.
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errwalk.Is(err, context.Canceled) || errwalk.Is(err, context.DeadlineExceeded) {
 		return err
 	}
 	lm := &LanguageModel{provider: b.provider}

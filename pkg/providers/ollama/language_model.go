@@ -2,10 +2,10 @@ package ollama
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -268,7 +268,7 @@ func (m *LanguageModel) handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		// TS handleFetchError: a failure without an HTTP response (abort, deadline, the "Cannot connect to API" error) is returned unchanged
 		return err
 	}

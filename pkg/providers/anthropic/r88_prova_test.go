@@ -328,9 +328,8 @@ var r88provaPending = map[string]string{}
 // r88provaReplayed lists language.json.gz cases a hand port replays
 // because the extractor cannot see the provider the TS test builds.
 var r88provaReplayed = map[string]string{
-	"should pass sanitized zod output schema as output_config.format": "capture.mjs fills the call from the TS options, where the zod schema of responseFormat does not serialize (the call has no schema); the sanitizer is replayed by sanitize_schema.json.gz",
-	`reads the legacy "vertex" key when "googleVertex" is absent`:     "createGoogleVertexNamedModel() builds createAnthropic({name: 'googleVertex'}) in a helper; replayed by TestR88provaLegacyVertexKey",
-	`ignores the legacy "vertex" key when "googleVertex" is present`:  "createGoogleVertexNamedModel() builds createAnthropic({name: 'googleVertex'}) in a helper; replayed by TestR88provaLegacyVertexKey",
+	"should pass sanitized zod output schema as output_config.format": "capture.mjs fills the call from the TS options, where the zod schema of responseFormat does not serialize (the call has no schema); replayed in full by TestTSPortAnthropicRecordedRuns (the TS run recorded by TestTSWire) and the sanitizer by sanitize_schema.json.gz",
+	`reads the legacy "vertex" key when "googleVertex" is absent`:     "createGoogleVertexNamedModel() builds createAnthropic({name: 'googleVertex'}) in a helper; replayed in full by TestTSPortAnthropicRecordedRuns (the TS run recorded by TestTSWire) and TestR88provaLegacyVertexKey",
 }
 
 // r88provaWithPending adds r88provaReplayed and r88provaPending to a

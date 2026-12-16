@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	providertool "github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
@@ -1277,7 +1278,7 @@ func (m *LanguageModel) handleError(err error) error {
 		}
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		return openResponsesStatusError(m.provider.config.Name, statusErr, err)
 	}
 	// TS handleFetchError: a failure without an HTTP response (abort, deadline, the "Cannot connect to API" error) is returned unchanged

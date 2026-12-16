@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"mime/multipart"
@@ -14,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -384,7 +384,7 @@ func (m *DecisionModel) handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var httpErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &httpErr) {
+	if !errwalk.AsTarget(err, &httpErr) {
 		return err // includes the schema failure (Invalid JSON response)
 	}
 

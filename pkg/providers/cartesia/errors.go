@@ -2,8 +2,8 @@ package cartesia
 
 import (
 	"encoding/json"
-	"errors"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -33,7 +33,7 @@ func handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		var payload cartesiaErrorPayload
 		// TS cartesiaErrorDataSchema: title, message and request_id are all
 		// required strings; a body that does not match gives the HTTP status

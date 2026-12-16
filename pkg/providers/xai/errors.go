@@ -1,12 +1,12 @@
 package xai
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"strconv"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -71,7 +71,7 @@ func newXAIProviderErrorFrom(provider string, status *internalhttp.HTTPStatusErr
 // newXAIProviderError; ok is false for any other error.
 func xaiStatusError(provider string, err error) (*providererrors.ProviderError, bool) {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) || (statusErr.StatusCode >= 200 && statusErr.StatusCode < 300) {
+	if !errwalk.AsTarget(err, &statusErr) || (statusErr.StatusCode >= 200 && statusErr.StatusCode < 300) {
 		return nil, false
 	}
 	return newXAIProviderErrorFrom(provider, statusErr), true

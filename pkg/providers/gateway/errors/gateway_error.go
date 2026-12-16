@@ -1,6 +1,6 @@
 package errors
 
-import "errors"
+import "github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 
 // GatewayError matches the common public shape of TS gateway errors.
 type GatewayError interface {
@@ -62,5 +62,5 @@ func (e *baseGatewayError) IsRetryable() bool {
 // IsGatewayError reports whether err is a typed gateway error.
 func IsGatewayError(err error) bool {
 	var gatewayErr GatewayError
-	return errors.As(err, &gatewayErr)
+	return errwalk.AsTarget(err, &gatewayErr)
 }

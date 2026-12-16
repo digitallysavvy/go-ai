@@ -120,19 +120,19 @@ func TestTSPortXAISpeechExposesProviderAndModel(t *testing.T) {
 	}
 }
 
-func tsXAIVideoStartErr(t *testing.T, modelID string, xaiOpts map[string]interface{}) (error, int) {
+func tsXAIVideoStartErr(t *testing.T, modelID string, xaiOpts map[string]interface{}) (int, error) {
 	t.Helper()
 	sent := 0
 	m := NewVideoModel(tsXAINoHTTPProvider(t, &sent), modelID)
 	_, err := m.DoStart(context.Background(), &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: provider.VideoModelV3CallOptions{
 		Prompt: "A chicken flying into the sunset", ProviderOptions: map[string]interface{}{"xai": xaiOpts},
 	}})
-	return err, sent
+	return sent, err
 }
 
 // TS: packages/xai/src/xai-video-model.test.ts :: XaiVideoModel > doStart > should reject more than 3 preset reference voices
 func TestTSPortXAIVideoRejectsMoreThanThreeVoices(t *testing.T) {
-	err, _ := tsXAIVideoStartErr(t, "grok-imagine-video-1.5", map[string]interface{}{
+	_, err := tsXAIVideoStartErr(t, "grok-imagine-video-1.5", map[string]interface{}{
 		"mode": "reference-to-video", "referenceImageUrls": []interface{}{"https://example.com/ref1.jpg"},
 		"referenceVoiceIds": []interface{}{"ara", "eve", "leo", "rex"},
 	})
@@ -144,7 +144,7 @@ func TestTSPortXAIVideoRejectsMoreThanThreeVoices(t *testing.T) {
 
 // TS: packages/xai/src/xai-video-model.test.ts :: XaiVideoModel > doStart > should reject empty-string preset reference voice ids
 func TestTSPortXAIVideoRejectsEmptyVoiceIDs(t *testing.T) {
-	err, _ := tsXAIVideoStartErr(t, "grok-imagine-video-1.5", map[string]interface{}{
+	_, err := tsXAIVideoStartErr(t, "grok-imagine-video-1.5", map[string]interface{}{
 		"mode": "reference-to-video", "referenceImageUrls": []interface{}{"https://example.com/ref1.jpg"},
 		"referenceVoiceIds": []interface{}{""},
 	})
@@ -156,7 +156,7 @@ func TestTSPortXAIVideoRejectsEmptyVoiceIDs(t *testing.T) {
 
 // TS: packages/xai/src/xai-video-model.test.ts :: XaiVideoModel > upload delivery > omits signed URLs from validation error causes
 func TestTSPortXAIVideoOmitsSignedURLsFromValidationErrors(t *testing.T) {
-	err, sent := tsXAIVideoStartErr(t, "grok-imagine-video", map[string]interface{}{
+	sent, err := tsXAIVideoStartErr(t, "grok-imagine-video", map[string]interface{}{
 		"output":     map[string]interface{}{"uploadUrl": "https://storage.example.com/video.mp4?signature=secret"},
 		"resolution": "invalid",
 	})

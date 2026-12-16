@@ -25,7 +25,7 @@ func TestProviderTSCases(t *testing.T) {
 	}
 	suites := []tc{
 		// groq: replayed by pkg/providers/groq TestR78prova_TSCasesChatAsserts
-		// and TestR79prova_TSCasesPassHeaders (chat_asserts.json.gz).
+		// (chat_asserts.json.gz, the header cases with the TS provider headers).
 		// mistral: replayed by pkg/providers/mistral TestR78prova_TSCasesChatAsserts
 		// (chat_asserts.json.gz, 47 cases, a superset of the old chat.json.gz's 24).
 		{"deepseek", "deepseek/testdata/tscases/chat.json.gz", func(b, id string) (provider.LanguageModel, error) {

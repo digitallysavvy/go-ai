@@ -2,12 +2,12 @@ package huggingface
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"sync/atomic"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -107,7 +107,7 @@ func (s *hfStream) Next() (*provider.StreamChunk, error) {
 		event, err := s.parser.Next()
 		if err != nil {
 			s.finished = true
-			if errors.Is(err, io.EOF) {
+			if errwalk.Is(err, io.EOF) {
 				return s.buildFinishChunk(), nil
 			}
 			s.err = err

@@ -211,7 +211,7 @@ func TestVertexAnthropicLabelsHeader(t *testing.T) {
 				}
 				got := []string{cap.headers[0].Get("x-vertex-ai-labels"), cap.headers[1].Get("x-vertex-ai-labels")}
 				want := []string{b64(`{"feature":"my-app","team":"data-platform"}`), "eyJ0ZWFtIjoib3RoZXIifQ=="}
-				if !(got[0] == want[0] && got[1] == want[1]) && !(got[0] == want[1] && got[1] == want[0]) {
+				if (got[0] != want[0] || got[1] != want[1]) && (got[0] != want[1] || got[1] != want[0]) {
 					t.Fatalf("labels headers = %v, want %v in either order", got, want)
 				}
 				if err := callLabels(t, m, stream, provider.GenerateOptions{}); err != nil {

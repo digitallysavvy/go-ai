@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -817,7 +817,7 @@ func describePollDetails(raw json.RawMessage) (string, bool) {
 // where the response carries a structured {message, detail} envelope.
 func (m *VideoModel) handleVideoPollError(ctx context.Context, err error) error {
 	var dlErr *providererrors.DownloadError
-	if errors.As(err, &dlErr) && dlErr.Body != nil {
+	if errwalk.AsTarget(err, &dlErr) && dlErr.Body != nil {
 		return bflStatusErrorText(dlErr.StatusCode, dlErr.StatusText, dlErr.Headers, dlErr.Body)
 	}
 	// TS getFromApi handleFetchError: a network failure is the retryable

@@ -127,7 +127,7 @@ func TestTSPortAsGatewayErrorNonTimeout(t *testing.T) {
 	})
 	// TS: packages/gateway/src/errors/as-gateway-error.test.ts :: asGatewayError > non-timeout errors > should not treat connection errors as timeout errors
 	t.Run("connection errors", func(t *testing.T) {
-		notTimeout(t, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})
+		_ = notTimeout(t, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})
 	})
 	// TS: packages/gateway/src/errors/as-gateway-error.test.ts :: asGatewayError > non-timeout errors > should pass through existing GatewayError instances
 	t.Run("existing GatewayError instances", func(t *testing.T) {

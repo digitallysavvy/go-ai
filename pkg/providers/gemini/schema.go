@@ -2,8 +2,8 @@ package gemini
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -88,7 +88,7 @@ func sanitizeResponseJSONSchemaErr(schema interface{}) (interface{}, error) {
 	// Checked on the map that is sanitized: a schema.Schema resolves to the
 	// map its caller built, which may contain itself.
 	if err := cycleguard.Check(m); err != nil {
-		if errors.Is(err, cycleguard.ErrTooDeep) {
+		if errwalk.Is(err, cycleguard.ErrTooDeep) {
 			return schema, providererrors.NewArgumentError("responseFormat.schema",
 				fmt.Sprintf("responseFormat.schema is nested more than %d levels deep and cannot be sanitized", cycleguard.MaxDepth), err)
 		}

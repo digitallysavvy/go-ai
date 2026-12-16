@@ -1261,7 +1261,7 @@ func (c transportTimeoutCause) As(target interface{}) bool { return asTarget(c.e
 // caller's RoundTripper or body reader may be cyclic.
 func asTarget(err error, target any) bool {
 	val := reflect.ValueOf(target)
-	if val.Kind() != reflect.Ptr || val.IsNil() {
+	if val.Kind() != reflect.Pointer || val.IsNil() {
 		return false
 	}
 	typ := val.Type().Elem()

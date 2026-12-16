@@ -2,11 +2,11 @@ package providerutils
 
 import (
 	"encoding/json"
-	"errors"
 	"math"
 	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -360,7 +360,7 @@ func openAIErrorFieldIs(raw json.RawMessage, number bool) bool {
 // response.
 func OpenAICompatibleAPIError(provider string, err error) (*providererrors.ProviderError, bool) {
 	var hs providererrors.HTTPStatusDetails
-	if !errors.As(err, &hs) {
+	if !errwalk.AsTarget(err, &hs) {
 		return nil, false
 	}
 	status, headers, body := hs.HTTPStatusDetails()

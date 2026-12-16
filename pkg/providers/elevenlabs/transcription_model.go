@@ -3,7 +3,6 @@ package elevenlabs
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -370,7 +370,7 @@ func elevenlabsErrorMessageText(statusText string, body []byte) (message, code s
 // parsing the ElevenLabs error shapes (TS elevenlabsFailedResponseHandler).
 func handleTranscriptionError(err error) error {
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		message, code := elevenlabsErrorMessageText(statusErr.Text(), statusErr.Body)
 		perr := providererrors.NewProviderErrorFromResponse("elevenlabs", 0, code, message, err)
 		perr.Data = elevenlabsErrorData(statusErr.Body)

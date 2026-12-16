@@ -17,6 +17,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/version"
 )
 
 func r78provamistralServer(t *testing.T, body string, sse bool) string {
@@ -137,26 +138,56 @@ func TestR78prova_mistralReadsPastDone(t *testing.T) {
 	}
 }
 
-const r78provaTSHeaders = "needs the provider the TS test builds (API key and provider headers); replayed by TestR79prova_TSCasesPassHeaders"
-
 // TestR78prova_TSCasesChatAsserts replays mistral-chat-language-model.test.ts
 // extracted at e64ed82f27 with --asserts (plain assertions as well as
 // snapshots).
 func TestR78prova_TSCasesChatAsserts(t *testing.T) {
-	cases := tsfixture.LoadCases(t, "testdata/tscases/chat_asserts.json.gz")
-	tsfixture.Run(t, cases, func(base, id string) provider.LanguageModel {
-		if id == "" {
-			id = "mistral-small-latest"
+	all := tsfixture.LoadCases(t, "testdata/tscases/chat_asserts.json.gz")
+	var plain, headers []tsfixture.Case
+	evaluated := 0
+	for _, c := range all {
+		if c.Test != "should pass headers" {
+			plain = append(plain, c)
+			continue
 		}
-		// TS createMistral({generateId: mockId()}) (r90: Config.GenerateID).
-		m, err := New(Config{APIKey: "k", BaseURL: base, GenerateID: r90provgMockID()}).LanguageModel(id)
-		if err != nil {
-			t.Fatal(err)
+		// The generate case asserts over `const requestHeaders =
+		// server.calls[0].requestHeaders`, an alias the extractor did not
+		// record; it is restored here.
+		aliases := map[string]string{"requestHeaders": "server.calls[0].requestHeaders"}
+		for k, v := range c.Aliases {
+			aliases[k] = v
 		}
-		return m
-	}, map[string]string{
-		"should pass headers": r78provaTSHeaders,
-	})
+		c.Aliases = aliases
+		// The user-agent assertion checks the Go SDK version in place of the
+		// TS test's mocked VERSION '0.0.0-test'.
+		for i, a := range c.Asserts {
+			if s, ok := a.Arg.(string); ok {
+				c.Asserts[i].Arg = strings.ReplaceAll(s, "0.0.0-test", version.Version)
+			}
+			evaluated++
+		}
+		headers = append(headers, c)
+	}
+	if len(headers) != 2 || evaluated != 4 {
+		t.Fatalf("want the generate and stream header cases with 2 assertions each, got %d cases, %d assertions", len(headers), evaluated)
+	}
+	run := func(cases []tsfixture.Case, cfg Config) {
+		tsfixture.Run(t, cases, func(base, id string) provider.LanguageModel {
+			if id == "" {
+				id = "mistral-small-latest"
+			}
+			cfg.BaseURL = base
+			m, err := New(cfg).LanguageModel(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return m
+		}, nil)
+	}
+	// TS createMistral({generateId: mockId()}) (r90: Config.GenerateID).
+	run(plain, Config{APIKey: "k", GenerateID: r90provgMockID()})
+	// createMistral({apiKey: 'test-api-key', headers: {...}}) in the TS test
+	run(headers, Config{APIKey: "test-api-key", Headers: map[string]string{"Custom-Provider-Header": "provider-header-value"}})
 }
 
 // TestR78prova_TSCasesConversation replays

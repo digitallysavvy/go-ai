@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	stdhttp "net/http"
@@ -639,7 +640,7 @@ func (m *VideoModel) buildRequestBodyWithWarnings(opts *provider.VideoModelV3Cal
 // ByteDance API error where possible.
 func (m *VideoModel) handlePollError(ctx context.Context, err error) error {
 	var dlErr *providererrors.DownloadError
-	if errors.As(err, &dlErr) && dlErr.Body != nil {
+	if errwalk.AsTarget(err, &dlErr) && dlErr.Body != nil {
 		return newHTTPErrorText(dlErr.StatusCode, dlErr.StatusText, stdhttp.Header(dlErr.Headers), dlErr.Body)
 	}
 	// TS getFromApi handleFetchError: a network failure is the retryable

@@ -3,8 +3,8 @@ package replicate
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -226,7 +226,7 @@ func (m *ImageModel) handleError(err error) error {
 		return err // TS throws these unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		return replicateAPIErrorText(statusErr.StatusCode, statusErr.Text(), statusErr.Headers, statusErr.Body)
 	}
 	// TS postJsonToApi / getFromApi let a transport failure (an abort, "Cannot
@@ -543,7 +543,7 @@ func (m *ImageModel) cancelPrediction(ctx context.Context, predictionID string) 
 
 func (m *ImageModel) handlePollError(ctx context.Context, err error) error {
 	var dlErr *providererrors.DownloadError
-	if errors.As(err, &dlErr) && dlErr.Body != nil {
+	if errwalk.AsTarget(err, &dlErr) && dlErr.Body != nil {
 		// TS reads the failed body as text (TextDecoder).
 		return replicateAPIErrorText(dlErr.StatusCode, dlErr.StatusText, http.Header(dlErr.Headers), []byte(textdecode.UTF8(dlErr.Body)))
 	}
@@ -595,7 +595,7 @@ func (m *ImageModel) convertResponse(ctx context.Context, prediction replicateIm
 			// TS downloads with replicateFailedResponseHandler, so an HTTP
 			// failure is an API error whose message is `detail ?? error`.
 			var dlErr *providererrors.DownloadError
-			if errors.As(err, &dlErr) && dlErr.StatusCode >= 100 && (dlErr.StatusCode < 200 || dlErr.StatusCode >= 300) {
+			if errwalk.AsTarget(err, &dlErr) && dlErr.StatusCode >= 100 && (dlErr.StatusCode < 200 || dlErr.StatusCode >= 300) {
 				return nil, replicateAPIErrorText(dlErr.StatusCode, dlErr.StatusText, http.Header(dlErr.Headers), []byte(textdecode.UTF8(dlErr.Body)))
 			}
 			// TS getFromApi lets any other failure (a URL rejected by

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sync/atomic"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -405,7 +406,7 @@ func (m *ResponsesLanguageModel) handleError(err error) error {
 		return pe
 	}
 	var status *internalhttp.HTTPStatusError
-	if errors.As(err, &status) {
+	if errwalk.AsTarget(err, &status) {
 		pe := providererrors.NewProviderErrorFromResponse(m.Provider(), 0, "", status.Text(), status)
 		pe.Message = status.Text()
 		pe.Data = nil
@@ -796,7 +797,7 @@ func (s *deepseekResponsesStream) Next() (*provider.StreamChunk, error) {
 		}
 		event, err := s.parser.Next()
 		if err != nil {
-			if errors.Is(err, io.EOF) {
+			if errwalk.Is(err, io.EOF) {
 				s.flush()
 				continue
 			}

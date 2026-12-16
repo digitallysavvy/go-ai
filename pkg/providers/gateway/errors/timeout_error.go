@@ -2,11 +2,12 @@ package errors
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 )
 
 // GatewayTimeoutError represents a timeout error from the Gateway
@@ -73,7 +74,7 @@ func (e *GatewayTimeoutError) IsRetryable() bool {
 // IsGatewayTimeoutError checks if an error is a GatewayTimeoutError
 func IsGatewayTimeoutError(err error) bool {
 	var timeoutErr *GatewayTimeoutError
-	return errors.As(err, &timeoutErr)
+	return errwalk.AsTarget(err, &timeoutErr)
 }
 
 // NewGatewayTimeoutError creates a new GatewayTimeoutError
@@ -112,12 +113,12 @@ func IsTimeoutError(err error) bool {
 		return true
 	}
 
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errwalk.Is(err, context.DeadlineExceeded) {
 		return true
 	}
 
 	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
+	if errwalk.AsTarget(err, &netErr) && netErr.Timeout() {
 		return true
 	}
 

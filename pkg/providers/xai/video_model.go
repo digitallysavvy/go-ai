@@ -5,8 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"math"
@@ -172,7 +172,7 @@ type xaiVideoOperation struct {
 // (TS 2e44144812: the error could echo the signed URL).
 func xaiUploadError(err error, message string) error {
 	var pe *providererrors.ProviderError
-	if !errors.As(err, &pe) || pe.StatusCode == 0 {
+	if !errwalk.AsTarget(err, &pe) || pe.StatusCode == 0 {
 		return err // a transport failure (cancel included) stays as is
 	}
 	retryable := pe.IsRetryable()
@@ -1094,7 +1094,7 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*XAIVideoProvider
 		}
 	}
 	var already *providererrors.InvalidArgumentError
-	if errors.As(err, &already) {
+	if errwalk.AsTarget(err, &already) {
 		return nil, nil, err
 	}
 	if err != nil {

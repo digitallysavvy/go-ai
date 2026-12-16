@@ -23,16 +23,6 @@ import (
 // is asserted as set, not as epoch 0); ws.close being called once becomes the
 // server seeing the client end the connection.
 
-func tsMSTypes(parts []provider.TranscriptionStreamPart) []string {
-	var out []string
-	for _, p := range parts {
-		out = append(out, p.Type)
-	}
-	return out
-}
-
-func tsMSFramePayloads(frames []map[string]interface{}) []map[string]interface{} { return frames }
-
 // TS: packages/mistral/src/mistral-transcription-stream.test.ts :: realtime transcription > configures before sending bytes/base64 audio and waits for the final transcript
 func TestTSPortMistralStreamConfiguresBeforeSendingAudio(t *testing.T) {
 	srv := newTSMSServer(t, false)
@@ -63,7 +53,7 @@ func TestTSPortMistralStreamConfiguresBeforeSendingAudio(t *testing.T) {
 		t.Fatalf("frames before session.created = %d", n)
 	}
 	srv.send(map[string]interface{}{"type": "session.created"})
-	frames := srv.waitFrames(t, 1)
+	srv.waitFrames(t, 1)
 	wantUpdate := map[string]interface{}{
 		"type": "session.update",
 		"session": map[string]interface{}{
@@ -74,7 +64,7 @@ func TestTSPortMistralStreamConfiguresBeforeSendingAudio(t *testing.T) {
 		},
 	}
 	tsMSFlush()
-	frames = srv.waitFrames(t, 1)
+	frames := srv.waitFrames(t, 1)
 	if !reflect.DeepEqual(frames, []map[string]interface{}{wantUpdate}) {
 		t.Fatalf("frames after session.created = %v", frames)
 	}

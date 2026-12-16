@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"math"
@@ -789,7 +789,7 @@ func handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		message, code := parseGladiaErrorBodyText(statusErr.Text(), statusErr.Body)
 		perr := providererrors.NewProviderErrorFromResponse("gladia", 0, code, message, err)
 		// TS APICallError.data: the schema-parsed body ({error: {message,
@@ -803,7 +803,7 @@ func handleError(err error) error {
 	}
 
 	var downloadErr *providererrors.DownloadError
-	if errors.As(err, &downloadErr) && downloadErr.StatusCode != 0 {
+	if errwalk.AsTarget(err, &downloadErr) && downloadErr.StatusCode != 0 {
 		// A handler message is final, an empty one included (TS APICallError
 		// keeps ""). A download failure with no status never reached an HTTP
 		// response and propagates unchanged below.

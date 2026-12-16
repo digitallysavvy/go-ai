@@ -2,9 +2,9 @@ package providerutils
 
 import (
 	"context"
-	"errors"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
@@ -166,9 +166,9 @@ func callCredentialFunc(ctx context.Context, description string, fn APIKeyFunc) 
 		_, f = guard.Inspect(runCtx, "API key function error", err, func(e error) struct{} {
 			var lk *providererrors.LoadAPIKeyError
 			_ = e.Error()
-			_ = errors.As(e, &lk)
-			_ = errors.Is(e, context.Canceled)
-			_ = errors.Is(e, context.DeadlineExceeded)
+			_ = errwalk.AsTarget(e, &lk)
+			_ = errwalk.Is(e, context.Canceled)
+			_ = errwalk.Is(e, context.DeadlineExceeded)
 			return struct{}{}
 		})
 	}

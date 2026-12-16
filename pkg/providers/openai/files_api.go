@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -286,7 +287,7 @@ func (f *FilesAPI) DownloadFile(ctx context.Context, opts provider.DownloadFileO
 	})
 	if err != nil {
 		var statusErr *internalhttp.HTTPStatusError
-		if errors.As(err, &statusErr) {
+		if errwalk.AsTarget(err, &statusErr) {
 			return nil, openAICompatStatusError("openai", statusErr)
 		}
 		return nil, internalhttp.UnwrapFetchRejection(err)

@@ -2,10 +2,10 @@ package zai
 
 import (
 	"context"
-	"errors"
 	"io"
 	stdhttp "net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -348,7 +348,7 @@ func (m *LanguageModel) handleError(err error) error {
 	}
 	message := err.Error()
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		// TS createJsonErrorResponseHandler: an empty body, or one that does
 		// not parse (secureJsonParse) or match the error schema, gives the
 		// response status text.

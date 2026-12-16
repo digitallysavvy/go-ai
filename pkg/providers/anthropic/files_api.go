@@ -3,12 +3,12 @@ package anthropic
 import (
 	"bytes"
 	"context"
-	"errors"
 	"math"
 	"mime/multipart"
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -234,7 +234,7 @@ func (f *FilesAPI) DownloadFile(ctx context.Context, opts provider.DownloadFileO
 	})
 	if err != nil {
 		var statusErr *internalhttp.HTTPStatusError
-		if errors.As(err, &statusErr) {
+		if errwalk.AsTarget(err, &statusErr) {
 			return nil, anthropicHTTPErrorText(f.provider.Name(), statusErr.StatusCode, statusErr.Text(), statusErr.Headers, statusErr.Body, nil)
 		}
 		return nil, internalhttp.UnwrapFetchRejection(err)

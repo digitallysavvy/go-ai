@@ -212,10 +212,11 @@ func TestTSPortVertexTranscriptionStreamsOverLiveWebSocket(t *testing.T) {
 		t.Fatalf("url = %q, %v", got, err)
 	}
 
-	sent := r.waitSent(1)
+	r.waitSent(1)
 	time.Sleep(60 * time.Millisecond)
 	// audio is gated on setupComplete: only the setup message was sent
-	if sent = r.srv.all(); len(sent) != 1 {
+	sent := r.srv.all()
+	if len(sent) != 1 {
 		t.Fatalf("sent before setupComplete = %d, want 1", len(sent))
 	}
 	if got := r.srv.authorizationHeader(); got != "Bearer test-oauth-token" {
@@ -380,9 +381,9 @@ func TestTSPortVertexTranscriptionSingleTurnWhenAutomaticActivityDetectionDisabl
 	// 3 seconds of 16kHz 16-bit audio, including a trailing pause:
 	r.audio.chunks <- ttSeconds(3)
 	close(r.audio.chunks)
-	sent := r.waitSent(4) // setup, activityStart, audio, activityEnd
+	r.waitSent(4) // setup, activityStart, audio, activityEnd
 	time.Sleep(60 * time.Millisecond)
-	sent = r.srv.all()
+	sent := r.srv.all()
 	rtWantEqual(t, sent[1], `{"realtimeInput":{"activityStart":{}}}`)
 	if ri, _ := sent[2]["realtimeInput"].(map[string]interface{}); ri == nil || ri["audio"] == nil {
 		t.Fatalf("sent[2] = %v, want realtimeInput.audio", sent[2])

@@ -2,10 +2,10 @@ package providerutils
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -239,7 +239,7 @@ func CheckResponseFormatSchema(opts *provider.GenerateOptions) error {
 	}
 	if _, err := jsonstr.Marshal(resolved); err != nil {
 		var unsupported *json.UnsupportedValueError
-		if errors.As(err, &unsupported) && strings.Contains(unsupported.Str, "cycle") {
+		if errwalk.AsTarget(err, &unsupported) && strings.Contains(unsupported.Str, "cycle") {
 			return providererrors.NewArgumentError("responseFormat.schema", "responseFormat.schema must not contain a reference cycle.", err)
 		}
 		return providererrors.NewArgumentError("responseFormat.schema", fmt.Sprintf("responseFormat.schema cannot be encoded as JSON: %v", err), err)

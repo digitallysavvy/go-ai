@@ -3,9 +3,9 @@ package deepgram
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -69,7 +69,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 		// struct an int) must not drop every other option: encoding/json
 		// leaves the offending field unset and fills the rest.
 		var typeErr *json.UnmarshalTypeError
-		if !errors.As(err, &typeErr) {
+		if !errwalk.AsTarget(err, &typeErr) {
 			return nil
 		}
 	}

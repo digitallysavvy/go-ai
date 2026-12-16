@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"mime/multipart"
@@ -397,7 +398,7 @@ func (b *Batch) handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		return newXAIProviderErrorFrom(b.Provider(), statusErr)
 	}
 	return err
@@ -1084,7 +1085,7 @@ func (b *Batch) convertImageBatchResponse(ctx context.Context, resp xaiImageResp
 					return nil, internalhttp.TransportErrorCtx(ctx, cause)
 				}
 				var dl *providererrors.DownloadError
-				if errors.As(err, &dl) && dl.StatusCode >= 100 && (dl.StatusCode < 200 || dl.StatusCode >= 300) {
+				if errwalk.AsTarget(err, &dl) && dl.StatusCode >= 100 && (dl.StatusCode < 200 || dl.StatusCode >= 300) {
 					return nil, newXAIProviderErrorFrom(b.Provider(), internalhttp.StatusErrorFromDownload(dl, dl.Body))
 				}
 				return nil, err

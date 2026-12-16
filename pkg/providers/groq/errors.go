@@ -2,8 +2,8 @@ package groq
 
 import (
 	"encoding/json"
-	"errors"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -29,7 +29,7 @@ type groqErrorPayload struct {
 // of a raw "HTTP <code>: <body>" message.
 func parseGroqProviderError(err error) error {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return nil
 	}
 	if perr, matched := groqHTTPError(statusErr, err); matched {

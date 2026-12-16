@@ -1,11 +1,11 @@
 package elevenlabs
 
 import (
-	"errors"
 	"fmt"
 	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -30,7 +30,7 @@ func normalizeProviderOptionsErr(providerOptions map[string]interface{}) (map[st
 		return nil, nil
 	}
 	if err := cycleguard.Check(providerOptions); err != nil {
-		if errors.Is(err, cycleguard.ErrTooDeep) {
+		if errwalk.Is(err, cycleguard.ErrTooDeep) {
 			return nil, providererrors.NewArgumentError("providerOptions", fmt.Sprintf("providerOptions is nested more than %d levels deep and cannot be read", cycleguard.MaxDepth), err)
 		}
 		return providerOptions, nil

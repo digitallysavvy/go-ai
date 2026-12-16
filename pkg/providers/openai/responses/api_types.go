@@ -2,8 +2,8 @@ package responses
 
 import (
 	"encoding/json"
-	"errors"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -852,7 +852,7 @@ func (u *ResponsesAPIUsage) UnmarshalJSON(data []byte) error {
 	var alias responsesAPIUsageAlias
 	if err := jsonexact.Unmarshal(data, &alias); err != nil {
 		var typeErr *json.UnmarshalTypeError
-		if !errors.As(err, &typeErr) {
+		if !errwalk.AsTarget(err, &typeErr) {
 			return err
 		}
 		// TS z.number() accepts a fractional count; read it truncated (as

@@ -675,7 +675,7 @@ func tsFilesDownload(t *testing.T, f *tsFilesFake, ref types.ProviderReference) 
 
 func tsReadAll(t *testing.T, r *provider.DownloadFileResult) string {
 	t.Helper()
-	defer r.Content.Close()
+	defer func() { _ = r.Content.Close() }()
 	b, err := io.ReadAll(r.Content)
 	if err != nil {
 		t.Fatal(err)
@@ -730,7 +730,7 @@ func TestTSPortFilesDownloadMediaTypeStripsParameters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Content.Close()
+	defer func() { _ = res.Content.Close() }()
 	if res.MediaType != "application/pdf" {
 		t.Errorf("mediaType = %q", res.MediaType)
 	}
@@ -745,7 +745,7 @@ func TestTSPortFilesDownloadUsesServerDefaultContentType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Content.Close()
+	defer func() { _ = res.Content.Close() }()
 	if res.MediaType != "application/octet-stream" {
 		t.Errorf("mediaType = %q", res.MediaType)
 	}
@@ -776,7 +776,7 @@ func TestTSPortFilesDownloadSendsBetaHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Content.Close()
+	_ = res.Content.Close()
 	if got := f.calls[0].Header.Get("anthropic-beta"); got != "files-api-2025-04-14" {
 		t.Errorf("anthropic-beta = %q", got)
 	}
@@ -801,7 +801,7 @@ func TestTSPortFilesDownloadEncodesFileID(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			res.Content.Close()
+			_ = res.Content.Close()
 			if len(f.calls) != 1 || f.calls[0].URL != "https://api.anthropic.com/v1/files/"+tc.encoded+"/content" {
 				t.Errorf("calls = %+v, want one to /v1/files/%s/content", f.calls, tc.encoded)
 			}

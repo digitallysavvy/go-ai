@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
@@ -364,13 +364,13 @@ func decodeGatewayLenient(data []byte, dst interface{}) error {
 	}
 	// TS secureJsonParse: a forbidden prototype key fails the payload; the
 	// key-by-key fallback below must not swallow that.
-	if errors.Is(err, jsonexact.ErrForbiddenPrototype) {
+	if errwalk.Is(err, jsonexact.ErrForbiddenPrototype) {
 		return err
 	}
 	var fields map[string]json.RawMessage
 	if ferr := json.Unmarshal(data, &fields); ferr != nil {
 		var typeErr *json.UnmarshalTypeError
-		if errors.As(ferr, &typeErr) {
+		if errwalk.AsTarget(ferr, &typeErr) {
 			return nil
 		}
 		return err

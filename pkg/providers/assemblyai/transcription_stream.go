@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"math"
@@ -451,7 +452,7 @@ func (s *assemblyAITranscriptionStream) run(cfg assemblyAIStreamConfig) {
 			if procErr != nil {
 				terminate = true
 				switch {
-				case !errors.Is(procErr, errSessionDone):
+				case !errwalk.Is(procErr, errSessionDone):
 					fail(procErr)
 				case cfg.abort.Err() != nil:
 					fail(context.Cause(cfg.abort))

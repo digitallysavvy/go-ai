@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"strings"
@@ -706,7 +707,7 @@ func gatewayStreamTerminalError(abortCtx context.Context, err error, wrapError f
 		return context.Cause(abortCtx)
 	}
 	if wrapError != nil && !gatewayerrors.IsGatewayError(err) &&
-		!errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		!errwalk.Is(err, context.Canceled) && !errwalk.Is(err, context.DeadlineExceeded) {
 		return wrapError(err)
 	}
 	return err

@@ -327,7 +327,7 @@ func TestTSPortTranscriptionLanguageHintAsList(t *testing.T) {
 			if !tc.supportsDelay {
 				wantWarnings = []types.Warning{{Type: "unsupported", Feature: "providerOptions.openai.streaming.delay", Details: "OpenAI streaming transcription with " + tc.model + " does not support delay."}}
 			}
-			if parts[0].Type != "stream-start" || !reflect.DeepEqual(parts[0].Warnings, wantWarnings) && !(len(parts[0].Warnings) == 0 && len(wantWarnings) == 0) {
+			if parts[0].Type != "stream-start" || !reflect.DeepEqual(parts[0].Warnings, wantWarnings) && (len(parts[0].Warnings) != 0 || len(wantWarnings) != 0) {
 				t.Fatalf("warnings = %+v, want %+v", parts[0].Warnings, wantWarnings)
 			}
 		})

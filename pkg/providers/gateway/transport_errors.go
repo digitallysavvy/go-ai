@@ -1,11 +1,11 @@
 package gateway
 
 import (
-	"errors"
 	"net"
 	"net/http"
 	"net/url"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	gatewayerrors "github.com/digitallysavvy/go-ai/pkg/providers/gateway/errors"
 )
@@ -19,7 +19,7 @@ import (
 // error is returned, not its wrappers.
 func gatewayErrorIn(err error) (error, bool) {
 	var ge gatewayerrors.GatewayError
-	if errors.As(err, &ge) {
+	if errwalk.AsTarget(err, &ge) {
 		return ge, true
 	}
 	return nil, false
@@ -34,7 +34,7 @@ func gatewayErrorIn(err error) (error, bool) {
 // the cause.
 func gatewayConnectError(err error) (error, bool) {
 	var ue *url.Error
-	if !errors.As(err, &ue) {
+	if !errwalk.AsTarget(err, &ue) {
 		return nil, false
 	}
 	out := gatewayerrors.CreateGatewayErrorFromResponse([]byte("{}"), http.StatusInternalServerError, "Gateway request failed", err, "")
@@ -59,7 +59,7 @@ func gatewayConnectError(err error) (error, bool) {
 // failed-fetch path.
 func customFetchError(err error) error {
 	var ne net.Error
-	if errors.As(err, &ne) {
+	if errwalk.AsTarget(err, &ne) {
 		return err
 	}
 	return internalhttp.RejectFetch(err)

@@ -2,10 +2,10 @@ package elevenlabs
 
 import (
 	"bytes"
-	"errors"
 	"regexp"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -151,7 +151,7 @@ func parseMusicMetadata(text string) (*musicTimestampsResponse, error) {
 // second JSONParseError.
 func jsonParseFailure(text string, err error) *providererrors.JSONParseError {
 	var parseErr *providererrors.JSONParseError
-	if errors.As(err, &parseErr) {
+	if errwalk.AsTarget(err, &parseErr) {
 		return providererrors.NewJSONParseError(text, parseErr.Cause)
 	}
 	return providererrors.NewJSONParseError(text, err)

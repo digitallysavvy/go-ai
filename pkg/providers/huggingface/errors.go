@@ -2,8 +2,8 @@ package huggingface
 
 import (
 	"encoding/json"
-	"errors"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -39,7 +39,7 @@ func optionalString(raw json.RawMessage) (value string, ok bool) {
 // when err does not carry an *internalhttp.HTTPStatusError.
 func parseHuggingFaceError(err error) error {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return nil
 	}
 

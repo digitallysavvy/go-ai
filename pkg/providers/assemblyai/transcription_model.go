@@ -3,13 +3,13 @@ package assemblyai
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -685,14 +685,14 @@ func handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		message, code := assemblyAIErrorMessage(statusErr.Text(), statusErr.Body)
 		perr := providererrors.NewProviderErrorFromResponse("assemblyai", 0, code, message, err)
 		perr.Data = assemblyAIErrorData(statusErr.Body)
 		return perr
 	}
 	var validationErr *providererrors.ValidationError
-	if errors.As(err, &validationErr) {
+	if errwalk.AsTarget(err, &validationErr) {
 		return err // TS throws the schema.parse failure itself
 	}
 	// TS postJsonToApi / getFromApi let a transport failure (an abort, "Cannot

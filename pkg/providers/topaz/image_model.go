@@ -3,7 +3,6 @@ package topaz
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -536,7 +536,7 @@ func (m *ImageModel) download(ctx context.Context, processID string, headers map
 		// a non-2xx response from the download URL is the Topaz APICallError
 		// built from its body, not a DownloadError.
 		var dl *providererrors.DownloadError
-		if errors.As(err, &dl) && dl.StatusCode >= 100 && (dl.StatusCode < 200 || dl.StatusCode >= 300) {
+		if errwalk.AsTarget(err, &dl) && dl.StatusCode >= 100 && (dl.StatusCode < 200 || dl.StatusCode >= 300) {
 			return nil, nil, newTopazAPIErrorFrom(internalhttp.StatusErrorFromDownload(dl, []byte(textdecode.UTF8(dl.Body))))
 		}
 		// handleFetchError: a network failure is the retryable "Cannot

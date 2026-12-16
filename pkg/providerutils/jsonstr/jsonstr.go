@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
@@ -136,11 +137,11 @@ func inspectMarshalCause(err error) error {
 	// the nonfinite retry without retaining the caller's wrapper.
 	var unsupported *json.UnsupportedValueError
 	var cause error
-	if errors.As(err, &unsupported) && unsupported != nil {
+	if errwalk.AsTarget(err, &unsupported) && unsupported != nil {
 		snapshot := *unsupported
 		cause = &snapshot
 	}
-	if errors.Is(err, context.Canceled) {
+	if errwalk.Is(err, context.Canceled) {
 		if cause == nil {
 			cause = context.Canceled
 		} else {
@@ -204,7 +205,7 @@ func marshalNullable(v interface{}) ([]byte, error) {
 		return b, nil
 	}
 	var unsupported *json.UnsupportedValueError
-	if !errors.As(err, &unsupported) || unsupported == nil || !unsupported.Value.IsValid() {
+	if !errwalk.AsTarget(err, &unsupported) || unsupported == nil || !unsupported.Value.IsValid() {
 		return nil, err
 	}
 	switch unsupported.Value.Kind() {

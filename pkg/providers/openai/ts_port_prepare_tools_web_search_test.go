@@ -24,7 +24,7 @@ func tsportPTWebSearches() []tsportPTWebSearch {
 			return openaitool.WebSearch(openaitool.WebSearchConfig{SearchContextSize: s, UserLocation: l})
 		}},
 		{"webSearchPreview", "web_search_preview", func(s string, l *openaitool.WebSearchLocation) types.Tool {
-			return openaitool.WebSearchPreview(openaitool.WebSearchPreviewConfig{SearchContextSize: s, UserLocation: l})
+			return openaitool.WebSearchPreview(openaitool.WebSearchPreviewConfig{SearchContextSize: s, UserLocation: l}) //nolint:staticcheck // SA1019: the deprecated web_search_preview tool is the subject of this TS case
 		}},
 	}
 }

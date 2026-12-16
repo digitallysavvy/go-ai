@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
@@ -869,7 +870,7 @@ func (p *Provider) handleErrorWithContext(ctx context.Context, err error) error 
 		return converted
 	}
 	var httpStatusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &httpStatusErr) {
+	if errwalk.AsTarget(err, &httpStatusErr) {
 		return p.gatewayAPIErrorWithContext(ctx, httpStatusErr.Response())
 	}
 	return p.gatewayUnknownError(err)
@@ -1017,7 +1018,7 @@ func (p *Provider) gatewayAPIErrorWithContext(ctx context.Context, resp *interna
 // Data stands for TS `responseBody == null`.
 func (p *Provider) gatewayAPICallError(ctx context.Context, err error) (error, bool) {
 	var pe *providererrors.ProviderError
-	if !errors.As(err, &pe) {
+	if !errwalk.AsTarget(err, &pe) {
 		return nil, false
 	}
 	status := pe.StatusCode
@@ -1051,10 +1052,10 @@ func (p *Provider) gatewayAPICallError(ctx context.Context, err error) (error, b
 // deadline included); a transport timeout while ctx is still live stays a
 // GatewayTimeoutError.
 func isGatewayCallerCancellation(ctx context.Context, err error) bool {
-	if errors.Is(err, context.Canceled) {
+	if errwalk.Is(err, context.Canceled) {
 		return true
 	}
-	return ctx != nil && ctx.Err() != nil && errors.Is(err, ctx.Err())
+	return ctx != nil && ctx.Err() != nil && errwalk.Is(err, ctx.Err())
 }
 
 func (p *Provider) gatewayUnknownError(err error) error {
@@ -1100,11 +1101,11 @@ func isGatewayJSONDecodeError(err error) bool {
 		return false
 	}
 	var syntaxErr *json.SyntaxError
-	if errors.As(err, &syntaxErr) {
+	if errwalk.AsTarget(err, &syntaxErr) {
 		return true
 	}
 	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &typeErr) {
+	if errwalk.AsTarget(err, &typeErr) {
 		return true
 	}
 	return strings.Contains(err.Error(), "failed to decode JSON response")

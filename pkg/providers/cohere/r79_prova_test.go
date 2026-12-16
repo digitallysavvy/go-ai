@@ -29,6 +29,14 @@ func TestR79prova_TSCasesChatAsserts(t *testing.T) {
 		if c.Test == "should preserve extra top-level and nested fields in raw usage" && c.CallKind == "generate" {
 			c.Aliases = map[string]string{"usage": "result.usage"}
 		}
+		// prepareJsonFixtureResponse('cohere-text', {headers: {'test-header':
+		// 'test-value'}}) (and the chunks twin) in the TS test: the case file
+		// carries the fixture but not the options.
+		if c.Test == "should expose the raw response headers" && c.Response != nil {
+			resp := *c.Response
+			resp.Headers = map[string]string{"test-header": "test-value"}
+			c.Response = &resp
+		}
 		if c.Test == "should pass headers" {
 			headers = append(headers, c)
 			continue
@@ -46,11 +54,7 @@ func TestR79prova_TSCasesChatAsserts(t *testing.T) {
 				t.Fatal(err)
 			}
 			return m
-		}, map[string]string{
-			// Evaluated since the round 85 re-extraction records
-			// `const { response } = ...` aliases.
-			"should expose the raw response headers": "the TS test adds the test-header through its prepare*FixtureResponse helper, which the case file does not carry; covered by the cohere wire replay (TestTSWire)",
-		})
+		}, nil)
 	}
 	run(plain, nil)
 	// createCohere({apiKey: 'test-api-key', headers: {...}}) in the TS test

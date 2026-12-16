@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	stdhttp "net/http"
@@ -15,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -929,7 +929,7 @@ func anthropicBatchLineError(line []byte) error {
 // second JSONParseError.
 func jsonParseFailure(text string, err error) *providererrors.JSONParseError {
 	var parseErr *providererrors.JSONParseError
-	if errors.As(err, &parseErr) {
+	if errwalk.AsTarget(err, &parseErr) {
 		return providererrors.NewJSONParseError(text, parseErr.Cause)
 	}
 	return providererrors.NewJSONParseError(text, err)

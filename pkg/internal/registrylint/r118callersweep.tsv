@@ -38,12 +38,8 @@ pkg/providers/xai/image_model.go:imageCallContext:cancel	safe	cancel is the Canc
 pkg/providerutils/form_data.go:WriteFormDataField:part.Write	safe	WriteFormDataField writes one SDK form field into the multipart part (an SDK multipart.Writer part over the io.Pipe of the image edit goroutines)	-	-
 pkg/providerutils/js_number.go:JSNumber:errors.Is	safe	JSNumber runs errors.Is on the strconv error its own parse produced (SDK error), reached from the image edit writer goroutines	-	-
 pkg/providerutils/jsonstr/jsonstr.go:marshal:(*encoding/json.Encoder).Encode	routed	the elevenLabs keep-alive frame is SDK-built; caller methods on other paths are recovered on Go 1.26 and isolated on Go 1.27 when they can run	TestR111integRecoveringMatchesCatchMarshal	TestR118callersweepMarshalerGoexitIsTheGuardsFault
-pkg/providerutils/jsonstr/jsonstr.go:marshalNullable:errors.As	routed	errors.As over the MarshalPanicError / cycle errors jsonstr itself returned from recovering() (SDK error types)	TestR111integRecoveringMatchesCatchMarshal	TestR118callersweepMarshalerGoexitIsTheGuardsFault
 pkg/providerutils/jsonstr/jsonstr.go:recovering:marshal	routed	this is the inline branch: Go 1.26 recovers a panic here, and Go 1.27 uses this branch only for values that cannot call user methods	TestR111integRecoveringMatchesCatchMarshal	TestR118callersweepMarshalerGoexitIsTheGuardsFault
-pkg/providerutils/jsonstr/nonfinite.go:marshalNullNonFinite:errors.As	safe	errors.As over the non-finite number error jsonstr itself produced (SDK error type)	-	-
 pkg/providerutils/jsonstr/nonfinite.go:rewriteNumberTokens:repl	safe	repl is the parameter of rewriteNumberTokens; both callers (jsonstr.go, nonfinite.go) pass a pure SDK closure that rewrites a number token	-	-
-pkg/providerutils/provider_options_schema.go:isCycleMarshalError:errors.As	safe	errors.As over the cycle error the SDK walker produced (SDK error type)	-	-
-pkg/providerutils/provider_options_schema.go:isCycleMarshalError:errors.Is	safe	errors.Is against cycleguard.ErrMarshalPanic, the one SDK sentinel (SDK error type)	-	-
 pkg/providerutils/stringify_ordered.go:orderTreeChecked:fmt.Errorf	safe	fmt.Errorf of an SDK-built cycle error inside the ordered stringifier (SDK error value)	-	-
 pkg/providerutils/websocket/wstest/wstest.go:Consume.lit:s.Next	safe	test support package wstest (Consume): not SDK runtime, only linked into tests	-	-
 pkg/providerutils/websocket/wstest/wstest.go:Within.lit:f	safe	test support package wstest (Within): not SDK runtime, only linked into tests	-	-

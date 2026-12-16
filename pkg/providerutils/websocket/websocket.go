@@ -26,6 +26,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"io"
 	"net"
@@ -142,7 +143,7 @@ func (e *dialAbortError) Unwrap() []error { return []error{e.err, e.cause} }
 func redactDialError(rawURL string, err error) error {
 	redacted := redactURL(rawURL)
 	var dialErr *websocket.DialError
-	if errors.As(err, &dialErr) && dialErr.Err != nil {
+	if errwalk.AsTarget(err, &dialErr) && dialErr.Err != nil {
 		return fmt.Errorf("websocket dial %s: %w", redacted, dialErr.Err)
 	}
 	return fmt.Errorf("websocket dial %s: %w", redacted, err)
@@ -327,7 +328,7 @@ func frameText(msg string) string {
 // close is reported as io.EOF, so any other non-nil error is a socket-level
 // error that must fail the stream rather than finish it silently.
 func IsCleanClose(err error) bool {
-	return errors.Is(err, io.EOF)
+	return errwalk.Is(err, io.EOF)
 }
 
 // dialWrapped mirrors websocket.Config.DialContext, but hands the raw

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -18,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
@@ -774,7 +774,7 @@ const bflMaxTaskNotFoundAttempts = 20
 // "Task not found".
 func isBFLTaskNotFoundError(err error) bool {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) || statusErr.StatusCode != http.StatusNotFound {
+	if !errwalk.AsTarget(err, &statusErr) || statusErr.StatusCode != http.StatusNotFound {
 		return false
 	}
 	var raw map[string]json.RawMessage
@@ -987,7 +987,7 @@ func bflTagRuntimeUserAgent(req *http.Request) {
 
 func bflFetchError(req *http.Request, err error) error {
 	var downloadErr *providererrors.DownloadError
-	if errors.As(err, &downloadErr) {
+	if errwalk.AsTarget(err, &downloadErr) {
 		return downloadErr
 	}
 	return internalhttp.TransportErrorCtx(req.Context(), err)

@@ -1,7 +1,7 @@
 package hume
 
 import (
-	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"math"
 	"net/http"
@@ -32,7 +32,7 @@ func handleError(err error) error {
 		return err // TS throws LoadAPIKeyError unwrapped
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if errors.As(err, &statusErr) {
+	if errwalk.AsTarget(err, &statusErr) {
 		message, code := errorMessageAndCodeText(statusErr.Text(), statusErr.Body)
 		perr := providererrors.NewProviderErrorFromResponse("hume", 0, code, message, err)
 		perr.Data = humeErrorData(statusErr.Body)

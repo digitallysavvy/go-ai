@@ -1,9 +1,9 @@
 package alibaba
 
 import (
-	"errors"
 	"net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -128,7 +128,7 @@ func chatStatusErrorFrom(cause *internalhttp.HTTPStatusError) error {
 // second result is false when err carries no HTTP response.
 func asChatStatusError(err error) (error, bool) {
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return nil, false
 	}
 	return chatStatusErrorFrom(statusErr), true

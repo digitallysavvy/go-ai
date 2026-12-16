@@ -3,9 +3,9 @@ package scaledown
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -27,7 +27,7 @@ func scaledownHTTPError(err error, providerName string) error {
 		return err
 	}
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	if !errwalk.AsTarget(err, &statusErr) {
 		return err
 	}
 	message := statusErr.Text()

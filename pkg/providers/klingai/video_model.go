@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"net/http"
@@ -365,7 +365,7 @@ func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3
 // KlingAI API error where possible.
 func (m *VideoModel) handlePollError(ctx context.Context, err error) error {
 	var dlErr *providererrors.DownloadError
-	if errors.As(err, &dlErr) && dlErr.Body != nil {
+	if errwalk.AsTarget(err, &dlErr) && dlErr.Body != nil {
 		return parseKlingAIErrorBodyText(dlErr.StatusCode, dlErr.StatusText, http.Header(dlErr.Headers), dlErr.Body)
 	}
 	// TS getFromApi handleFetchError: a network failure is the retryable
