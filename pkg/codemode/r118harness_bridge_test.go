@@ -86,12 +86,27 @@ func TestR118harnessBridgeCallerFunctions(t *testing.T) {
 					b.shutdown()
 					for b.takeCompletion() {
 					}
+					// A call is settled exactly once: as the run's abort (fatal,
+					// nothing recorded for the call), or as one call error. A
+					// call error is one ledger entry (committed) plus its
+					// response queued for the guest (ready): the same
+					// settlement, so the two are checked together, not added.
 					b.mu.Lock()
-					routed := len(b.ready) + len(b.committed) + len(b.pendingBatch)
 					fatal := b.fatalErr
+					committed := len(b.committed)
+					rec, hasRec := b.committed[0]
+					resp, hasResp := b.ready[b.nextResponseOrder]
+					queued, pending := len(b.ready), len(b.pendingBatch)
 					b.mu.Unlock()
-					if routed != 1 && fatal == nil {
-						t.Fatalf("call routed %d times (fatal=%v), want exactly once", routed, fatal)
+					switch {
+					case cancelAt == "never" && fatal != nil:
+						t.Fatalf("a call that was never cancelled ended the run (fatal=%v)", fatal)
+					case fatal != nil:
+						if committed+queued+pending != 0 {
+							t.Fatalf("aborted run (%v) also settled the call: %d ledger, %d queued, %d pending", fatal, committed, queued, pending)
+						}
+					case committed != 1 || !hasRec || rec.Status != replayStatusRejected || queued != 1 || !hasResp || resp.id != 1 || resp.ok || pending != 0:
+						t.Fatalf("call settled as %d ledger (%+v), %d queued (%+v), %d pending; want exactly one call error", committed, rec, queued, resp, pending)
 					}
 					if n := b.inFlightCount(); n != 0 {
 						t.Fatalf("%d calls still in flight", n)
