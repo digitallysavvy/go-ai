@@ -1027,7 +1027,7 @@ func (p *Provider) gatewayAPICallError(ctx context.Context, err error) (error, b
 	var body []byte
 	switch {
 	case pe.Data != nil:
-		if encoded, mErr := json.Marshal(pe.Data); mErr == nil {
+		if encoded, mErr := jsonstr.StdMarshal(pe.Data); mErr == nil {
 			body = encoded
 		}
 	case pe.ResponseBody != "":

@@ -11,7 +11,7 @@ pkg/harness/sandbox/local/local.go:lit@537:Close	safe	Closes the read ends of th
 pkg/harness/sandbox/local/local.go:process.wait:Err	safe	ctx.Err() (matched by name)
 # round 117 CR (crprov): pkg/providers, pkg/providerutils, pkg/mcp. Real caller hooks found by the sweep were fixed (mcp: openInboundSSE, sendReply, handleRequest, receiveLoop Transport.Receive, event webhook); the rest are name matches.
 pkg/mcp/stdio_transport.go:lit@340:Write	safe	the SDK own stdin pipe write (matched by name)
-pkg/providers/deepinfra/image_model.go:lit@355:Close	safe	the SDK own body / pipe close (matched by name)
+pkg/providers/deepinfra/image_model.go:lit@358:Close	safe	the SDK own body / pipe close (matched by name)
 pkg/providers/deepinfra/image_model.go:writeImageFilePart:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
 pkg/providers/elevenlabs/speech_stream.go:elevenLabsSpeechStream.send:Err	safe	ctx.Err() (matched by name)
 pkg/providers/elevenlabs/speech_stream.go:lit@237:Err	safe	ctx.Err() (matched by name)
