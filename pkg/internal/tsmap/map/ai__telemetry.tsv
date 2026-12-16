@@ -44,14 +44,14 @@ dcc2aece113e	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	recor
 7aab6baf55a6	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts	credential redaction > omits an annotated value if its redactor throws	missing			
 08676fd1cb3b	packages/ai/src/telemetry/gateway-byok-telemetry.test.ts	Gateway BYOK credentials in telemetry > keeps BYOK credentials out of telemetry integration errors	missing			
 099f0f88ac2d	packages/ai/src/telemetry/gateway-byok-telemetry.test.ts	Gateway BYOK credentials in telemetry > keeps BYOK credentials out of telemetry integration errors on extraction	covered	pkg/ai/integ_port2_extract_gateway_test.go:TestIntegPort2ExtractKeepsGatewayBYOKCredentialsOutOfTelemetryErrors	oldmap:named	
-40a5dc702022	packages/ai/src/telemetry/get-request-origin.test.ts	preserves metadata and its input while removing sensitive URL components	missing			
-2fc501610fbb	packages/ai/src/telemetry/get-request-origin.test.ts	omits unavailable HTTP origins (%s)	missing			
-134dc1a63c9c	packages/ai/src/telemetry/get-request-origin.test.ts	preserves requests without endpoint metadata	missing			
-0ea258bc4106	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > adds an integration to the global registry	missing			
-78b62ce0dc91	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > adds multiple integrations in registration order	missing			
-667a29cf7826	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > adds multiple integrations passed in a single call	missing			
+40a5dc702022	packages/ai/src/telemetry/get-request-origin.test.ts	preserves metadata and its input while removing sensitive URL components	covered	pkg/ai/r87_gen_test.go:TestR87genGenerateTextSanitizesRequestURL	cite	
+2fc501610fbb	packages/ai/src/telemetry/get-request-origin.test.ts	omits unavailable HTTP origins (%s)	covered	pkg/ai/r87_gen_test.go:TestR87genGenerateTextOmitsNonHTTPRequestURL	cite	
+134dc1a63c9c	packages/ai/src/telemetry/get-request-origin.test.ts	preserves requests without endpoint metadata	covered	pkg/ai/r87_gen_test.go:TestV060Core4GenerateTextKeepsRequestWithoutURL	cite	
+0ea258bc4106	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > adds an integration to the global registry	covered	pkg/telemetry/ts_port_v060core4_registry_test.go:TestV060Core4TelemetryRegistry/adds an integration	cite	
+78b62ce0dc91	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > adds multiple integrations in registration order	covered	pkg/telemetry/ts_port_v060core4_registry_test.go:TestV060Core4TelemetryRegistry/registration order	cite	
+667a29cf7826	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > adds multiple integrations passed in a single call	covered	pkg/telemetry/ts_port_v060core4_registry_test.go:TestV060Core4TelemetryRegistry/single call	cite	
 df1b3212a98d	packages/ai/src/telemetry/telemetry-registry.test.ts	registerTelemetry > is a no-op when called with no integrations	missing			
-d4c995643a2b	packages/ai/src/telemetry/telemetry-registry.test.ts	getGlobalTelemetryIntegrations > returns an empty array when no integrations are registered	missing			
+d4c995643a2b	packages/ai/src/telemetry/telemetry-registry.test.ts	getGlobalTelemetryIntegrations > returns an empty array when no integrations are registered	covered	pkg/telemetry/ts_port_v060core4_registry_test.go:TestV060Core4TelemetryRegistry/empty	cite	
 8122a1112f5b	packages/ai/src/telemetry/tracing-channel-publisher.test.ts	runWithTracingChannelSpan runtime switch > skips the diagnostics channel when not running on Node	missing			
 bb77188958f8	packages/ai/src/telemetry/tracing-channel-publisher.test.ts	runWithTracingChannelSpan runtime switch > handles rejected span completion when not running on Node	missing			
 f9601d83a402	packages/ai/src/telemetry/tracing-channel-publisher.test.ts	runWithTracingChannelSpan runtime switch > traces through the diagnostics channel when running on Node	missing			
