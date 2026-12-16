@@ -121,9 +121,12 @@ func (d *TurnDrain) clearIf(owed chan struct{}) bool {
 type DrainOutcome int
 
 const (
-	// DrainSettled: nothing was owed, or the terminal was read.
+	// DrainSettled: nothing is owed (or the terminal was read) and the
+	// channel is open.
 	DrainSettled DrainOutcome = iota
-	// DrainChannelDone: the channel closed while the terminal was owed.
+	// DrainChannelDone: the channel is closed when the wait ends, whether it
+	// closed while the terminal was owed or before the wait began (its close
+	// settles the debt): no next turn can start on it.
 	DrainChannelDone
 	// DrainGraceExpired: the grace ran out and this wait gave the debt up.
 	DrainGraceExpired
@@ -139,26 +142,33 @@ func (d *TurnDrain) Wait(ctx context.Context, channel *Channel, grace time.Durat
 
 // WaitFor is Wait that also says how the wait ended. DrainGraceExpired is
 // reported only to the wait whose timer gave the debt up (a terminal that was
-// read at the same moment settles it first).
+// read at the same moment settles it first). Otherwise the outcome is decided
+// by the channel's state when the wait ends, never by which ready case the
+// select happened to pick: the channel closes Done before its OnClose handlers
+// settle the debt, so a wait that starts after the close may find both ready,
+// or find nothing owed at all.
 func (d *TurnDrain) WaitFor(ctx context.Context, channel *Channel, grace time.Duration) (DrainOutcome, error) {
 	d.mu.Lock()
 	owed := d.ch
 	d.mu.Unlock()
-	if owed == nil {
-		return DrainSettled, nil
+	if owed != nil {
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		select {
+		case <-owed:
+		case <-channel.Done():
+		case <-timer.C:
+			if d.clearIf(owed) {
+				return DrainGraceExpired, nil
+			}
+		case <-ctx.Done():
+			return DrainSettled, context.Cause(ctx)
+		}
 	}
-	timer := time.NewTimer(grace)
-	defer timer.Stop()
 	select {
-	case <-owed:
 	case <-channel.Done():
 		return DrainChannelDone, nil
-	case <-timer.C:
-		if d.clearIf(owed) {
-			return DrainGraceExpired, nil
-		}
-	case <-ctx.Done():
-		return DrainSettled, context.Cause(ctx)
+	default:
+		return DrainSettled, nil
 	}
-	return DrainSettled, nil
 }
