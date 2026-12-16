@@ -138,69 +138,69 @@ func v060c4GoogleContent(n int, withNulls bool) []interface{} {
 }
 
 func TestV060Core4EmbedManyGoogle(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		max  int
-	}{
-		// TS: packages/ai/src/embed/embed-many-google.test.ts :: embedMany with Google multimodal content > preserves content alignment through wrapped models with maxParallelCalls %s
-		{"maxParallelCalls 1", 1},
-		// TS: packages/ai/src/embed/embed-many-google.test.ts :: embedMany with Google multimodal content > preserves content alignment through wrapped models with maxParallelCalls %s
-		{"maxParallelCalls 2", 2},
-		// TS: packages/ai/src/embed/embed-many-google.test.ts :: embedMany with Google multimodal content > preserves content alignment through wrapped models with maxParallelCalls %s
-		{"maxParallelCalls Infinity", 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			srv := newV060c4GoogleServer(t)
-			content := v060c4GoogleContent(201, true)
-			zero := 0
-			res, err := v060c4Run(t, EmbedManyOptions{
-				Model:            middleware.WrapEmbeddingModel(srv.model(), []*middleware.EmbeddingModelMiddleware{{SpecificationVersion: "v4"}}, nil, nil),
-				Inputs:           make([]string, 201),
-				ProviderOptions:  map[string]interface{}{"google": map[string]interface{}{"content": content}},
-				MaxParallelCalls: tc.max,
-				MaxRetries:       &zero,
+	// TS: packages/ai/src/embed/embed-many-google.test.ts :: embedMany with Google multimodal content > preserves content alignment through wrapped models with maxParallelCalls %s
+	t.Run("preserves content alignment through wrapped models", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			max  int
+		}{
+			{"maxParallelCalls 1", 1},
+			{"maxParallelCalls 2", 2},
+			{"maxParallelCalls Infinity", 0},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				srv := newV060c4GoogleServer(t)
+				content := v060c4GoogleContent(201, true)
+				zero := 0
+				res, err := v060c4Run(t, EmbedManyOptions{
+					Model:            middleware.WrapEmbeddingModel(srv.model(), []*middleware.EmbeddingModelMiddleware{{SpecificationVersion: "v4"}}, nil, nil),
+					Inputs:           make([]string, 201),
+					ProviderOptions:  map[string]interface{}{"google": map[string]interface{}{"content": content}},
+					MaxParallelCalls: tc.max,
+					MaxRetries:       &zero,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantEmb := make([][]float64, 201)
+				for i, parts := range content {
+					wantEmb[i] = []float64{float64(i)}
+					if parts == nil {
+						wantEmb[i] = []float64{-1}
+					}
+				}
+				if !reflect.DeepEqual(res.Embeddings, wantEmb) {
+					t.Fatalf("embeddings = %v", res.Embeddings)
+				}
+				batches := srv.batches()
+				var sizes []int
+				var gotParts []interface{}
+				for _, b := range batches {
+					sizes = append(sizes, len(b))
+					for _, req := range b {
+						gotParts = append(gotParts, req.Content.Parts)
+					}
+				}
+				if !reflect.DeepEqual(sizes, []int{100, 100, 1}) {
+					t.Fatalf("batch sizes = %v", sizes)
+				}
+				wantParts := make([]interface{}, 201)
+				for i, parts := range content {
+					if parts == nil {
+						wantParts[i] = []map[string]interface{}{{"text": ""}}
+						continue
+					}
+					wantParts[i] = parts
+				}
+				if !v060c4SameJSONValue(t, gotParts, wantParts) {
+					t.Fatalf("request parts differ from the content: %v", gotParts[:3])
+				}
+				if len(res.Responses) != 3 || len(content) != 201 {
+					t.Fatalf("responses = %d, content = %d", len(res.Responses), len(content))
+				}
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			wantEmb := make([][]float64, 201)
-			for i, parts := range content {
-				wantEmb[i] = []float64{float64(i)}
-				if parts == nil {
-					wantEmb[i] = []float64{-1}
-				}
-			}
-			if !reflect.DeepEqual(res.Embeddings, wantEmb) {
-				t.Fatalf("embeddings = %v", res.Embeddings)
-			}
-			batches := srv.batches()
-			var sizes []int
-			var gotParts []interface{}
-			for _, b := range batches {
-				sizes = append(sizes, len(b))
-				for _, req := range b {
-					gotParts = append(gotParts, req.Content.Parts)
-				}
-			}
-			if !reflect.DeepEqual(sizes, []int{100, 100, 1}) {
-				t.Fatalf("batch sizes = %v", sizes)
-			}
-			wantParts := make([]interface{}, 201)
-			for i, parts := range content {
-				if parts == nil {
-					wantParts[i] = []map[string]interface{}{{"text": ""}}
-					continue
-				}
-				wantParts[i] = parts
-			}
-			if !v060c4SameJSONValue(t, gotParts, wantParts) {
-				t.Fatalf("request parts differ from the content: %v", gotParts[:3])
-			}
-			if len(res.Responses) != 3 || len(content) != 201 {
-				t.Fatalf("responses = %d, content = %d", len(res.Responses), len(content))
-			}
-		})
-	}
+		}
+	})
 }
 
 // v060c4SameJSONValue compares two values by their JSON form.

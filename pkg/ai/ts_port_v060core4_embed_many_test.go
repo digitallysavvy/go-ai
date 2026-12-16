@@ -421,74 +421,73 @@ func TestV060Core4EmbedManyOptions(t *testing.T) {
 
 	values := []string{"aaa", "b", "b", "dd", "e"}
 	content := []interface{}{"content-0", nil, "content-2", "content-3", nil}
-	for _, tc := range []struct {
-		name        string
-		maxParallel int
-		maxBytes    int
-		ranges      [][2]int
-	}{
-		// TS: packages/ai/src/embed/embed-many.test.ts :: options.providerOptions > should align provider options across batches with limits %j
-		{"maxParallelCalls 1", 1, 0, [][2]int{{0, 2}, {2, 4}, {4, 5}}},
-		// TS: packages/ai/src/embed/embed-many.test.ts :: options.providerOptions > should align provider options across batches with limits %j
-		{"maxParallelCalls 2", 2, 0, [][2]int{{0, 2}, {2, 4}, {4, 5}}},
-		// TS: packages/ai/src/embed/embed-many.test.ts :: options.providerOptions > should align provider options across batches with limits %j
-		{"maxParallelCalls Infinity", 0, 0, [][2]int{{0, 2}, {2, 4}, {4, 5}}},
-		// TS: packages/ai/src/embed/embed-many.test.ts :: options.providerOptions > should align provider options across batches with limits %j
-		{"maxParallelCalls 2 maxInputBytesPerCall 3", 2, 3, [][2]int{{0, 1}, {1, 3}, {3, 5}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			providerOptions := map[string]interface{}{"aProvider": map[string]interface{}{"content": content}}
-			var tmu sync.Mutex
-			var transformed []provider.EmbeddingProviderOptionsTransformInput
-			base := &v060c4ManyModel{max: 2, parallel: true, maxBytes: tc.maxBytes, fn: func(_ context.Context, vs []string, _ *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
-				out := make([][]float64, len(vs))
-				for i, v := range vs {
-					out[i] = []float64{float64(len(v))}
-				}
-				return &types.EmbeddingsResult{Embeddings: out, Warnings: []types.Warning{}}, nil
-			}}
-			model := v060c4TransformModel{v060c4ManyModel: base, transform: func(in provider.EmbeddingProviderOptionsTransformInput) map[string]interface{} {
-				tmu.Lock()
-				transformed = append(transformed, in)
-				tmu.Unlock()
-				slice := in.ProviderOptions["aProvider"].(map[string]interface{})["content"].([]interface{})[in.StartIndex:in.EndIndex]
-				return map[string]interface{}{"aProvider": map[string]interface{}{"content": slice}}
-			}}
-			res := v060c4Must(t, EmbedManyOptions{Model: model, Inputs: values, ProviderOptions: providerOptions, MaxParallelCalls: tc.maxParallel})
+	// TS: packages/ai/src/embed/embed-many.test.ts :: options.providerOptions > should align provider options across batches with limits %j
+	t.Run("align provider options across batches with limits", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			maxParallel int
+			maxBytes    int
+			ranges      [][2]int
+		}{
+			{"maxParallelCalls 1", 1, 0, [][2]int{{0, 2}, {2, 4}, {4, 5}}},
+			{"maxParallelCalls 2", 2, 0, [][2]int{{0, 2}, {2, 4}, {4, 5}}},
+			{"maxParallelCalls Infinity", 0, 0, [][2]int{{0, 2}, {2, 4}, {4, 5}}},
+			{"maxParallelCalls 2 maxInputBytesPerCall 3", 2, 3, [][2]int{{0, 1}, {1, 3}, {3, 5}}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				providerOptions := map[string]interface{}{"aProvider": map[string]interface{}{"content": content}}
+				var tmu sync.Mutex
+				var transformed []provider.EmbeddingProviderOptionsTransformInput
+				base := &v060c4ManyModel{max: 2, parallel: true, maxBytes: tc.maxBytes, fn: func(_ context.Context, vs []string, _ *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+					out := make([][]float64, len(vs))
+					for i, v := range vs {
+						out[i] = []float64{float64(len(v))}
+					}
+					return &types.EmbeddingsResult{Embeddings: out, Warnings: []types.Warning{}}, nil
+				}}
+				model := v060c4TransformModel{v060c4ManyModel: base, transform: func(in provider.EmbeddingProviderOptionsTransformInput) map[string]interface{} {
+					tmu.Lock()
+					transformed = append(transformed, in)
+					tmu.Unlock()
+					slice := in.ProviderOptions["aProvider"].(map[string]interface{})["content"].([]interface{})[in.StartIndex:in.EndIndex]
+					return map[string]interface{}{"aProvider": map[string]interface{}{"content": slice}}
+				}}
+				res := v060c4Must(t, EmbedManyOptions{Model: model, Inputs: values, ProviderOptions: providerOptions, MaxParallelCalls: tc.maxParallel})
 
-			var wantIn []provider.EmbeddingProviderOptionsTransformInput
-			var wantOpts []map[string]interface{}
-			for _, r := range tc.ranges {
-				wantIn = append(wantIn, provider.EmbeddingProviderOptionsTransformInput{ProviderOptions: providerOptions, Values: values, StartIndex: r[0], EndIndex: r[1]})
-				wantOpts = append(wantOpts, map[string]interface{}{"aProvider": map[string]interface{}{"content": content[r[0]:r[1]]}})
-			}
-			if !reflect.DeepEqual(transformed, wantIn) {
-				t.Fatalf("transformer calls = %#v", transformed)
-			}
-			// Parallel batches may reach the model in any order: match each
-			// expected option set to one distinct call.
-			calls := base.recorded()
-			if len(calls) != len(wantOpts) {
-				t.Fatalf("doEmbed calls = %d, want %d", len(calls), len(wantOpts))
-			}
-			used := make([]bool, len(calls))
-			for _, want := range wantOpts {
-				found := false
-				for i, c := range calls {
-					if !used[i] && reflect.DeepEqual(c.opts.ProviderOptions, want) {
-						used[i], found = true, true
-						break
+				var wantIn []provider.EmbeddingProviderOptionsTransformInput
+				var wantOpts []map[string]interface{}
+				for _, r := range tc.ranges {
+					wantIn = append(wantIn, provider.EmbeddingProviderOptionsTransformInput{ProviderOptions: providerOptions, Values: values, StartIndex: r[0], EndIndex: r[1]})
+					wantOpts = append(wantOpts, map[string]interface{}{"aProvider": map[string]interface{}{"content": content[r[0]:r[1]]}})
+				}
+				if !reflect.DeepEqual(transformed, wantIn) {
+					t.Fatalf("transformer calls = %#v", transformed)
+				}
+				// Parallel batches may reach the model in any order: match each
+				// expected option set to one distinct call.
+				calls := base.recorded()
+				if len(calls) != len(wantOpts) {
+					t.Fatalf("doEmbed calls = %d, want %d", len(calls), len(wantOpts))
+				}
+				used := make([]bool, len(calls))
+				for _, want := range wantOpts {
+					found := false
+					for i, c := range calls {
+						if !used[i] && reflect.DeepEqual(c.opts.ProviderOptions, want) {
+							used[i], found = true, true
+							break
+						}
+					}
+					if !found {
+						t.Fatalf("no doEmbed call with providerOptions %#v in %#v", want, calls)
 					}
 				}
-				if !found {
-					t.Fatalf("no doEmbed call with providerOptions %#v in %#v", want, calls)
+				if !reflect.DeepEqual(res.Embeddings, [][]float64{{3}, {1}, {1}, {2}, {1}}) {
+					t.Fatalf("embeddings = %v", res.Embeddings)
 				}
-			}
-			if !reflect.DeepEqual(res.Embeddings, [][]float64{{3}, {1}, {1}, {2}, {1}}) {
-				t.Fatalf("embeddings = %v", res.Embeddings)
-			}
-		})
-	}
+			})
+		}
+	})
 }
 
 func TestV060Core4EmbedManyProviderMetadata(t *testing.T) {
