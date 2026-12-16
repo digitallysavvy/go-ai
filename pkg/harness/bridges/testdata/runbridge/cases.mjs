@@ -9,7 +9,9 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runBridge, HarnessBridgeCapabilityUnsupportedError } from "./bundle.mjs";
+import * as bundle from "./bundle.mjs";
+
+const { runBridge, HarnessBridgeCapabilityUnsupportedError } = bundle;
 
 const pair = generateKeyPairSync("ed25519");
 const PUBLIC_KEY = pair.publicKey.export({ format: "jwk" }).x;

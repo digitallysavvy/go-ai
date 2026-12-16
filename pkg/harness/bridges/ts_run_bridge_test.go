@@ -2,10 +2,9 @@ package bridges
 
 import (
 	"context"
-	"os"
+	"github.com/digitallysavvy/go-ai/pkg/harness/bridges/internal/runbridgetest"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -23,50 +22,6 @@ import (
 // adapter. Cases that need a real model provider or network: none. Nothing is
 // signalled; each node process exits on its own.
 
-var importLine = regexp.MustCompile(`^import .* from "(.*)";$`)
-
-// runBridgeModule turns an embedded bundle into an importable module that
-// exports runBridge.
-func runBridgeModule(t *testing.T, bundle string) string {
-	t.Helper()
-	lines := strings.Split(bundle, "\n")
-	var b strings.Builder
-	start := -1
-	for i, line := range lines {
-		if strings.HasPrefix(line, "//#region ../harness/dist/bridge/index.js") {
-			start = i
-			break
-		}
-		m := importLine.FindStringSubmatch(line)
-		switch {
-		case m == nil:
-		case m[1] == "ws":
-			b.WriteString("import { WebSocketServer } from \"./ws_shim.mjs\";\n")
-		case strings.HasPrefix(m[1], "node:"):
-			b.WriteString(line + "\n")
-		}
-	}
-	if start < 0 {
-		t.Fatal("bundle has no shared harness bridge region")
-	}
-	end := -1
-	for i := start; i < len(lines); i++ {
-		if lines[i] == "//#endregion" {
-			end = i
-			break
-		}
-	}
-	if end < 0 {
-		t.Fatal("bundle region is not closed")
-	}
-	b.WriteString(strings.Join(lines[start:end+1], "\n"))
-	b.WriteString("\nexport { runBridge };\n")
-	if strings.Contains(bundle, "var HarnessBridgeCapabilityUnsupportedError") {
-		b.WriteString("export { HarnessBridgeCapabilityUnsupportedError };\n")
-	}
-	return b.String()
-}
-
 // runBridgeCase runs one cases.mjs case against every embedded adapter bundle.
 func runBridgeCase(t *testing.T, node, key string) {
 	t.Helper()
@@ -81,19 +36,7 @@ func runBridgeCase(t *testing.T, node, key string) {
 			continue
 		}
 		t.Run(string(adapter), func(t *testing.T) {
-			dir := t.TempDir()
-			for _, name := range []string{"ws_shim.mjs", "cases.mjs", "run.mjs"} {
-				src, err := os.ReadFile(filepath.Join("testdata", "runbridge", name))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(dir, name), src, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := os.WriteFile(filepath.Join(dir, "bundle.mjs"), []byte(runBridgeModule(t, string(data))), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			dir := runbridgetest.Dir(t, string(data))
 			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "run.mjs"), key)
