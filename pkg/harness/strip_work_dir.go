@@ -128,21 +128,75 @@ func stripDeepMemo(value interface{}, workDir string, path *cycleguard.Path, mem
 // stripParsedToolInputWorkDir strips the session working-directory prefix
 // from every string nested in an already-parsed tool-call input value
 // (map[string]interface{}/[]interface{}/string, as produced by
-// encoding/json.Unmarshal), returning a value for consumer display. Mirrors
-// TS `stripParsedToolInputWorkDir`. Distinct call site from StripWorkDir
-// (which projects a whole stream part, including a still-serialized
-// tool-call's Input string) but identical recursive string-stripping
-// semantics; TS keeps two separate implementations because its version walks
-// arbitrary JS object graphs and needs cycle/shared-reference safety (a tool
-// input can come from a user's own repair function or an object a tool
-// mutates in place). Go's tool-call Arguments always originate from
-// encoding/json.Unmarshal, which never produces cycles or shared references,
-// so this is a thin alias over the existing recursive stripDeep.
+// encoding/json.Unmarshal), returning a copy for consumer display. Mirrors TS
+// `stripParsedToolInputWorkDir`: the input may come from a user's own repair
+// function or an object a tool mutates in place, so like TS it copes with
+// cycles, shared references and any depth. A container the value reaches more
+// than once is copied once and the copy keeps the sharing (a cycle becomes a
+// cycle of copies); the caller's value is never modified. The walk keeps its
+// own work list instead of recursing, so depth costs heap, not stack.
 func stripParsedToolInputWorkDir(value interface{}, sessionWorkDir string) interface{} {
 	if sessionWorkDir == "" {
 		return value
 	}
-	return stripDeep(value, sessionWorkDir)
+	type pending struct{ src, dst interface{} }
+	copies := map[cycleguard.Ref]interface{}{}
+	var work []pending
+	// convert returns the stripped copy of v. A map or slice is returned empty
+	// and filled from the work list, so a container met again (a cycle or a
+	// shared reference) is the same copy.
+	convert := func(v interface{}) interface{} {
+		switch x := v.(type) {
+		case string:
+			return stripString(x, sessionWorkDir)
+		case []interface{}:
+			id, tracked := cycleguard.RefOf(x)
+			if tracked {
+				if done, ok := copies[id]; ok {
+					return done
+				}
+			}
+			out := make([]interface{}, len(x))
+			if tracked {
+				copies[id] = out
+			}
+			work = append(work, pending{x, out})
+			return out
+		case map[string]interface{}:
+			id, tracked := cycleguard.RefOf(x)
+			if tracked {
+				if done, ok := copies[id]; ok {
+					return done
+				}
+			}
+			out := make(map[string]interface{}, len(x))
+			if tracked {
+				copies[id] = out
+			}
+			work = append(work, pending{x, out})
+			return out
+		default:
+			return v
+		}
+	}
+	root := convert(value)
+	for len(work) > 0 {
+		next := work[len(work)-1]
+		work = work[:len(work)-1]
+		switch src := next.src.(type) {
+		case []interface{}:
+			dst := next.dst.([]interface{})
+			for i, item := range src {
+				dst[i] = convert(item)
+			}
+		case map[string]interface{}:
+			dst := next.dst.(map[string]interface{})
+			for k, item := range src {
+				dst[k] = convert(item)
+			}
+		}
+	}
+	return root
 }
 
 // toolInputWorkDirStripper strips the working directory from a streaming
