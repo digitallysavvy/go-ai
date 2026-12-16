@@ -139,7 +139,7 @@ func init() {
 		},
 		SkipModel: func(m tsfixture.WireModel) string {
 			if m.Cls != "AmazonBedrockChatLanguageModel" && m.Cls != "AmazonBedrockImageModel" && m.Cls != "AmazonBedrockEmbeddingModel" && m.Cls != "AmazonBedrockRerankingModel" &&
-				!(m.Cls == "AnthropicLanguageModel" && m.Provider == "bedrock.anthropic.messages") {
+				(m.Cls != "AnthropicLanguageModel" || m.Provider != "bedrock.anthropic.messages") {
 				return "replayed through the Mantle sub-provider"
 			}
 			return ""

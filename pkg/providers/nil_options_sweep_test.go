@@ -58,13 +58,6 @@ type nilEntry struct {
 	call func(ctx context.Context, nilOpts bool) error
 }
 
-func nilClose(c interface{ Close() error }, err error) error {
-	if err == nil && c != nil && !reflect.ValueOf(c).IsNil() {
-		_ = c.Close()
-	}
-	return err
-}
-
 // nilEntries lists the entry points of one model. The optional capabilities
 // are found by type assertion, like the core callers do.
 func nilEntries(m interface{}) []nilEntry {

@@ -208,9 +208,10 @@ func TestTSPortTranscriptionStreamsOverLiveWebSocket(t *testing.T) {
 	}
 
 	// audio is gated on setupComplete: only the setup message was sent
-	sent := r.waitSent(1)
+	r.waitSent(1)
 	time.Sleep(60 * time.Millisecond)
-	if sent = r.srv.all(); len(sent) != 1 {
+	sent := r.srv.all()
+	if len(sent) != 1 {
 		t.Fatalf("sent before setupComplete = %d, want 1", len(sent))
 	}
 	rtWantEqual(t, sent[0], `{"setup":{"model":"models/gemini-3.5-transcribe-live","inputAudioTranscription":{"languageCodes":["en-US"],"customVocabulary":["Gemini"]}}}`)
@@ -421,9 +422,9 @@ func TestTSPortTranscriptionSingleTurnWhenAutomaticActivityDetectionDisabled(t *
 	// 3 seconds of 16kHz 16-bit audio, including a trailing pause:
 	r.audio.chunks <- ttSeconds(3)
 	close(r.audio.chunks)
-	sent := r.waitSent(4) // setup, activityStart, audio, activityEnd
+	r.waitSent(4) // setup, activityStart, audio, activityEnd
 	time.Sleep(60 * time.Millisecond)
-	sent = r.srv.all()
+	sent := r.srv.all()
 	rtWantEqual(t, sent[1], `{"realtimeInput":{"activityStart":{}}}`)
 	if ri, _ := sent[2]["realtimeInput"].(map[string]interface{}); ri == nil || ri["audio"] == nil {
 		t.Fatalf("sent[2] = %v, want realtimeInput.audio", sent[2])

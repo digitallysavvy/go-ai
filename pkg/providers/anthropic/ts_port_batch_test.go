@@ -128,7 +128,7 @@ func TestTSPortBatchRejectsUnsupportedRequestTypes(t *testing.T) {
 	_, err := tsBatchProvider(t, f, nil).DoStartBatch(context.Background(), provider.BatchV4StartOptions{
 		Requests: []provider.BatchV4Request{{Type: provider.BatchRequestTypeImage, Image: &provider.ImageBatchV4Request{ID: "image-1"}}},
 	})
-	tsBatchUnsupported(t, err, "batch request type: image")
+	_ = tsBatchUnsupported(t, err, "batch request type: image")
 	if len(f.calls) != 0 {
 		t.Fatalf("calls = %d, want 0", len(f.calls))
 	}
@@ -223,7 +223,7 @@ func TestTSPortBatchRejectsInvalidBatchLevelBetas(t *testing.T) {
 				Requests:        []provider.BatchV4Request{tsBatchRequest("request-1", "Hello", nil)},
 				ProviderOptions: map[string]interface{}{"anthropic": map[string]interface{}{"anthropicBeta": beta}},
 			})
-			tsBatchInvalidArg(t, err, "providerOptions")
+			_ = tsBatchInvalidArg(t, err, "providerOptions")
 			if len(f.calls) != 0 {
 				t.Fatalf("calls = %d", len(f.calls))
 			}
@@ -258,7 +258,7 @@ func TestTSPortBatchRejectsJSONToolFallback(t *testing.T) {
 			}}
 		})},
 	})
-	tsBatchUnsupported(t, err, "batch responseFormat JSON-tool fallback")
+	_ = tsBatchUnsupported(t, err, "batch responseFormat JSON-tool fallback")
 	if len(f.calls) != 0 {
 		t.Fatalf("calls = %d", len(f.calls))
 	}
@@ -272,7 +272,7 @@ func TestTSPortBatchRejectsAliasedProviderToolNames(t *testing.T) {
 			o.Tools = []types.Tool{{Type: types.ToolTypeProviderDefined, ProviderID: "anthropic.web_search_20250305", Name: "custom_search", ProviderArgs: map[string]interface{}{}}}
 		})},
 	})
-	tsBatchUnsupported(t, err, "aliased provider tool names in batches")
+	_ = tsBatchUnsupported(t, err, "aliased provider tool names in batches")
 	if len(f.calls) != 0 {
 		t.Fatalf("calls = %d", len(f.calls))
 	}

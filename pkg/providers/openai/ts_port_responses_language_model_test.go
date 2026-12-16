@@ -35,8 +35,8 @@ func TestTSPortResponsesStreamAvailableAfterInProgress(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fl := w.(http.Flusher)
-		fmt.Fprint(w, `data:{"type":"response.created","sequence_number":0,"response":{"id":"resp_in_progress_early","created_at":1741269019,"model":"gpt-4o-2024-07-18","service_tier":null}}`+"\n\n")
-		fmt.Fprint(w, `data:{"type":"response.in_progress","sequence_number":1,"response":{"id":"resp_in_progress_early","created_at":1741269019,"model":"gpt-4o-2024-07-18","service_tier":null}}`+"\n\n")
+		_, _ = fmt.Fprint(w, `data:{"type":"response.created","sequence_number":0,"response":{"id":"resp_in_progress_early","created_at":1741269019,"model":"gpt-4o-2024-07-18","service_tier":null}}`+"\n\n")
+		_, _ = fmt.Fprint(w, `data:{"type":"response.in_progress","sequence_number":1,"response":{"id":"resp_in_progress_early","created_at":1741269019,"model":"gpt-4o-2024-07-18","service_tier":null}}`+"\n\n")
 		fl.Flush()
 		// the stream now stalls: no output item yet (first token pending)
 		select {
@@ -44,9 +44,9 @@ func TestTSPortResponsesStreamAvailableAfterInProgress(t *testing.T) {
 		case <-r.Context().Done():
 			return
 		}
-		fmt.Fprint(w, `data:{"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"msg_in_progress_early","type":"message"}}`+"\n\n")
-		fmt.Fprint(w, `data:{"type":"response.output_text.delta","sequence_number":3,"item_id":"msg_in_progress_early","output_index":0,"delta":"Hello"}`+"\n\n")
-		fmt.Fprint(w, `data:{"type":"response.completed","sequence_number":4,"response":{"id":"resp_in_progress_early","object":"response","created_at":1741269019,"status":"completed","error":null,"incomplete_details":null,"model":"gpt-4o-2024-07-18","output":[],"service_tier":null,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":1,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":11}}}`+"\n\n")
+		_, _ = fmt.Fprint(w, `data:{"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"msg_in_progress_early","type":"message"}}`+"\n\n")
+		_, _ = fmt.Fprint(w, `data:{"type":"response.output_text.delta","sequence_number":3,"item_id":"msg_in_progress_early","output_index":0,"delta":"Hello"}`+"\n\n")
+		_, _ = fmt.Fprint(w, `data:{"type":"response.completed","sequence_number":4,"response":{"id":"resp_in_progress_early","object":"response","created_at":1741269019,"status":"completed","error":null,"incomplete_details":null,"model":"gpt-4o-2024-07-18","output":[],"service_tier":null,"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":1,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":11}}}`+"\n\n")
 	}))
 	defer srv.Close()
 	defer func() {
@@ -77,7 +77,7 @@ func TestTSPortResponsesStreamAvailableAfterInProgress(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("DoStream did not resolve while the stream was stalled after response.in_progress")
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	close(release) // output arrives after the stream is already available
 	var sawMetadata, sawHello bool
 	for {

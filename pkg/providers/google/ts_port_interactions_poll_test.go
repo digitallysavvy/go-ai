@@ -52,18 +52,6 @@ func (s *tsPortPollServer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(resp)), Request: r}, nil
 }
 
-func (s *tsPortPollServer) urlsOf(method string) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	n := 0
-	for _, c := range s.calls {
-		if c.method == method {
-			n++
-		}
-	}
-	return n
-}
-
 func tsPortPollModel(t *testing.T, getSeq ...string) (*InteractionsLanguageModel, *tsPortPollServer) {
 	t.Helper()
 	srv := &tsPortPollServer{getSeq: getSeq}

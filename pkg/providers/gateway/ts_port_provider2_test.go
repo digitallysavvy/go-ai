@@ -68,7 +68,7 @@ func tsgwWantReusedHeaders(t *testing.T, h http.Header) {
 
 func tsgwReuse(t *testing.T, kind string, o11y bool) {
 	t.Helper()
-	ctx := context.WithValue(context.Background(), tsgwCtxKey("x-vercel-id"), "mock-request-id")
+	ctx := context.WithValue(context.Background(), tsgwCtxKey("x-vercel-id"), "mock-request-id") //nolint:staticcheck // SA1029: the product reads the request id under the plain string key "x-vercel-id" (gateway/provider.go)
 	req, rt := tsgwKindReq(t, kind, Config{BaseURL: tsgwBase, APIKey: "test-api-key", Headers: map[string]string{"Custom-Header": "value"}}, ctx)
 	tsgwWantReusedHeaders(t, req.Header)
 	if len(rt.reqs) == 0 {
@@ -175,7 +175,7 @@ func TestTSPortProviderLanguageModelConfig(t *testing.T) {
 		if b == nil || b.Provider() != "gateway.batch" {
 			t.Fatalf("batch = %v", b)
 		}
-		ctx := context.WithValue(context.Background(), tsgwCtxKey("x-vercel-id"), "mock-request-id")
+		ctx := context.WithValue(context.Background(), tsgwCtxKey("x-vercel-id"), "mock-request-id") //nolint:staticcheck // SA1029: the product reads the request id under the plain string key "x-vercel-id" (gateway/provider.go)
 		_, _ = b.DoGetBatchStatus(ctx, provider.BatchV4OperationOptions{BatchID: "b1"})
 		req := rt.last(t)
 		if req.URL.Host != "api.example.com" || req.Header.Get("Authorization") != "Bearer test-api-key" || req.Header.Get("Ai-O11y-Request-Id") != "mock-request-id" {
@@ -188,7 +188,7 @@ func TestTSPortProviderLanguageModelConfig(t *testing.T) {
 		t.Setenv("VERCEL_ENV", "test")
 		t.Setenv("VERCEL_REGION", "iad1")
 		t.Setenv("VERCEL_PROJECT_ID", "prj_test123")
-		ctx := context.WithValue(context.Background(), tsgwCtxKey("x-vercel-id"), "test-request-id")
+		ctx := context.WithValue(context.Background(), tsgwCtxKey("x-vercel-id"), "test-request-id") //nolint:staticcheck // SA1029: the product reads the request id under the plain string key "x-vercel-id" (gateway/provider.go)
 		req, _ := tsgwKindReq(t, "language", Config{BaseURL: tsgwBase, APIKey: "test-api-key"}, ctx)
 		want := map[string]string{"Ai-O11y-Deployment-Id": "test-deployment", "Ai-O11y-Environment": "test", "Ai-O11y-Region": "iad1", "Ai-O11y-Request-Id": "test-request-id", "Ai-O11y-Project-Id": "prj_test123"}
 		for k, v := range want {
@@ -706,7 +706,7 @@ func TestTSPortProviderErrorsAndDefaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var _ func(context.Context, SpendReportParams) (*SpendReportResponse, error) = g.GetSpendReport
+		var _ = g.GetSpendReport
 	})
 	// TS: packages/gateway/src/gateway-provider.test.ts :: GatewayProvider > Error handling in metadata fetching > should convert metadata fetch errors to Gateway errors
 	t.Run("convert metadata fetch errors to Gateway errors", func(t *testing.T) {

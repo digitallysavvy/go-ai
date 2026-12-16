@@ -28,12 +28,12 @@ func tsgwMetaProvider(t *testing.T, rt *tsgwTransport, apiKey string, headers ma
 	return tsgwNew(t, Config{APIKey: apiKey, BaseURL: "https://api.example.com", Headers: headers}, rt)
 }
 
-func tsgwModels(t *testing.T, body string) (*MetadataResponse, error, *tsgwTransport) {
+func tsgwModels(t *testing.T, body string) (*MetadataResponse, *tsgwTransport, error) {
 	t.Helper()
 	rt := &tsgwTransport{body: body}
 	p := tsgwMetaProvider(t, rt, "test-token", nil)
 	m, err := p.GetAvailableModels(context.Background())
-	return m, err, rt
+	return m, rt, err
 }
 
 func tsgwModelsErr(t *testing.T, status int, body string) error {
@@ -50,7 +50,7 @@ func tsgwModelsErr(t *testing.T, status int, body string) error {
 func TestTSPortFetchMetadataModels(t *testing.T) {
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should fetch available models from the correct endpoint
 	t.Run("correct endpoint", func(t *testing.T) {
-		m, err, rt := tsgwModels(t, `{"models":[`+tsgwMetaModel+`]}`)
+		m, rt, err := tsgwModels(t, `{"models":[`+tsgwMetaModel+`]}`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,7 +66,7 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should handle models with pricing information
 	t.Run("pricing information", func(t *testing.T) {
-		m, err, _ := tsgwModels(t, `{"models":[`+tsgwMetaModel+`]}`)
+		m, _, err := tsgwModels(t, `{"models":[`+tsgwMetaModel+`]}`)
 		if err != nil || m.Models[0].Pricing == nil || *m.Models[0].Pricing != (ModelPricing{Input: "0.000001", Output: "0.000002"}) {
 			t.Fatalf("models = %+v, err = %v", m, err)
 		}
@@ -74,7 +74,7 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should map cache pricing fields to SDK names when present
 	t.Run("cache pricing fields", func(t *testing.T) {
 		body := `{"models":[{"id":"model-1","name":"Model One","description":"A test model","pricing":{"input":"0.000003","output":"0.000015","input_cache_read":"0.0000003","input_cache_write":"0.00000375"},"specification":{"specificationVersion":"v4","provider":"test-provider","modelId":"model-1"}}]}`
-		m, err, _ := tsgwModels(t, body)
+		m, _, err := tsgwModels(t, body)
 		want := ModelPricing{Input: "0.000003", Output: "0.000015", CachedInputTokens: "0.0000003", CacheCreationInputTokens: "0.00000375"}
 		if err != nil || m.Models[0].Pricing == nil || *m.Models[0].Pricing != want {
 			t.Fatalf("pricing = %+v, err = %v", m.Models[0].Pricing, err)
@@ -82,14 +82,14 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should handle models without pricing information
 	t.Run("without pricing", func(t *testing.T) {
-		m, err, _ := tsgwModels(t, `{"models":[`+tsgwMetaModelNoPricing+`]}`)
+		m, _, err := tsgwModels(t, `{"models":[`+tsgwMetaModelNoPricing+`]}`)
 		if err != nil || len(m.Models) != 1 || m.Models[0].ID != "model-2" || m.Models[0].Name != "Model Two" || m.Models[0].Pricing != nil {
 			t.Fatalf("models = %+v, err = %v", m, err)
 		}
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should handle mixed models with and without pricing
 	t.Run("mixed pricing", func(t *testing.T) {
-		m, err, _ := tsgwModels(t, `{"models":[`+tsgwMetaModel+`,`+tsgwMetaModelNoPricing+`]}`)
+		m, _, err := tsgwModels(t, `{"models":[`+tsgwMetaModel+`,`+tsgwMetaModelNoPricing+`]}`)
 		if err != nil || len(m.Models) != 2 || *m.Models[0].Pricing != (ModelPricing{Input: "0.000001", Output: "0.000002"}) || m.Models[1].Pricing != nil {
 			t.Fatalf("models = %+v, err = %v", m, err)
 		}
@@ -97,7 +97,7 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should handle models with description
 	t.Run("description", func(t *testing.T) {
 		body := strings.Replace(tsgwMetaModel, "A test model", "A powerful language model", 1)
-		m, err, _ := tsgwModels(t, `{"models":[`+body+`]}`)
+		m, _, err := tsgwModels(t, `{"models":[`+body+`]}`)
 		if err != nil || m.Models[0].Description == nil || *m.Models[0].Description != "A powerful language model" {
 			t.Fatalf("models = %+v, err = %v", m, err)
 		}
@@ -105,7 +105,7 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should accept top-level modelType when present
 	t.Run("top-level modelType", func(t *testing.T) {
 		body := strings.Replace(tsgwMetaModel, `"id":"model-1"`, `"id":"model-1","modelType":"language"`, 1)
-		m, err, _ := tsgwModels(t, `{"models":[`+body+`]}`)
+		m, _, err := tsgwModels(t, `{"models":[`+body+`]}`)
 		if err != nil || m.Models[0].ModelType != "language" {
 			t.Fatalf("models = %+v, err = %v", m, err)
 		}
@@ -113,7 +113,7 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should filter out models with unknown modelType values
 	t.Run("unknown modelType filtered", func(t *testing.T) {
 		body := `{"models":[{"id":"model-unknown-type","name":"Unknown Type Model","specification":{"specificationVersion":"v4","provider":"test-provider","modelId":"model-unknown-type"},"modelType":"some-future-type"}]}`
-		m, err, _ := tsgwModels(t, body)
+		m, _, err := tsgwModels(t, body)
 		if err != nil || len(m.Models) != 0 {
 			t.Fatalf("models = %+v, err = %v", m, err)
 		}
@@ -125,7 +125,7 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 		for _, ty := range types {
 			parts = append(parts, `{"id":"model-`+ty+`","name":"Model `+ty+`","specification":{"specificationVersion":"v4","provider":"test-provider","modelId":"model-`+ty+`"},"modelType":"`+ty+`"}`)
 		}
-		m, err, _ := tsgwModels(t, `{"models":[`+strings.Join(parts, ",")+`]}`)
+		m, _, err := tsgwModels(t, `{"models":[`+strings.Join(parts, ",")+`]}`)
 		if err != nil || len(m.Models) != len(types) {
 			t.Fatalf("models = %+v, err = %v", m, err)
 		}
@@ -139,7 +139,7 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 	t.Run("mixed known and unknown", func(t *testing.T) {
 		known := strings.Replace(tsgwMetaModel, `"id":"model-1"`, `"id":"model-1","modelType":"language"`, 1)
 		future := `{"id":"model-future","name":"Future Model","specification":{"specificationVersion":"v4","provider":"test-provider","modelId":"model-future"},"modelType":"hologram"}`
-		m, err, _ := tsgwModels(t, `{"models":[`+known+`,`+future+`]}`)
+		m, _, err := tsgwModels(t, `{"models":[`+known+`,`+future+`]}`)
 		if err != nil || len(m.Models) != 1 || m.Models[0].ModelType != "language" {
 			t.Fatalf("models = %+v, err = %v", m, err)
 		}
@@ -189,14 +189,14 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should handle malformed response data
 	t.Run("malformed response data", func(t *testing.T) {
-		if _, err, _ := tsgwModels(t, `{"invalid":"response"}`); err == nil {
+		if _, _, err := tsgwModels(t, `{"invalid":"response"}`); err == nil {
 			t.Fatal("expected an error")
 		}
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should reject models with invalid pricing format
 	t.Run("invalid pricing format", func(t *testing.T) {
 		body := `{"models":[{"id":"model-1","name":"Model One","pricing":{"input":123,"output":"0.000002"},"specification":{"specificationVersion":"v4","provider":"test-provider","modelId":"model-1"}}]}`
-		if _, err, _ := tsgwModels(t, body); err == nil {
+		if _, _, err := tsgwModels(t, body); err == nil {
 			t.Fatal("expected an error")
 		}
 	})
@@ -226,32 +226,32 @@ func TestTSPortFetchMetadataModels(t *testing.T) {
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should use custom fetch function when provided
 	t.Run("custom fetch", func(t *testing.T) {
 		body := `{"models":[{"id":"custom-model-1","name":"Custom Model One","description":"Custom model description","pricing":{"input":"0.000005","output":"0.000010"},"specification":{"specificationVersion":"v4","provider":"custom-provider","modelId":"custom-model-1"}}]}`
-		m, err, rt := tsgwModels(t, body)
+		m, rt, err := tsgwModels(t, body)
 		if err != nil || len(rt.reqs) != 1 || len(m.Models) != 1 || m.Models[0].ID != "custom-model-1" || m.Models[0].Pricing.Output != "0.000010" || m.Models[0].Specification.Provider != "custom-provider" {
 			t.Fatalf("models = %+v, err = %v, calls = %d", m, err, len(rt.reqs))
 		}
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getAvailableModels > should handle empty response
 	t.Run("empty response", func(t *testing.T) {
-		m, err, _ := tsgwModels(t, `{"models":[]}`)
+		m, _, err := tsgwModels(t, `{"models":[]}`)
 		if err != nil || len(m.Models) != 0 {
 			t.Fatalf("models = %+v, err = %v", m, err)
 		}
 	})
 }
 
-func tsgwCredits(t *testing.T, status int, body string, headers map[string]string) (*CreditsInfo, error, *tsgwTransport) {
+func tsgwCredits(t *testing.T, status int, body string, headers map[string]string) (*CreditsInfo, *tsgwTransport, error) {
 	t.Helper()
 	rt := &tsgwTransport{status: status, body: body}
 	p := tsgwMetaProvider(t, rt, "test-token", headers)
 	c, err := p.GetCredits(context.Background())
-	return c, err, rt
+	return c, rt, err
 }
 
 func TestTSPortFetchMetadataCredits(t *testing.T) {
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should fetch credits from the correct endpoint
 	t.Run("correct endpoint", func(t *testing.T) {
-		c, err, _ := tsgwCredits(t, 200, `{"balance":"150.50","total_used":"75.25"}`, nil)
+		c, _, err := tsgwCredits(t, 200, `{"balance":"150.50","total_used":"75.25"}`, nil)
 		if err != nil || c.Balance != "150.50" || c.TotalUsed != "75.25" {
 			t.Fatalf("credits = %+v, err = %v", c, err)
 		}
@@ -268,14 +268,14 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should not add team query parameters without a team header
 	t.Run("no team query without team header", func(t *testing.T) {
-		_, err, rt := tsgwCredits(t, 200, `{"balance":"1.00","total_used":"0.00"}`, nil)
+		_, rt, err := tsgwCredits(t, 200, `{"balance":"1.00","total_used":"0.00"}`, nil)
 		if err != nil || rt.last(t).URL.String() != "https://api.example.com/v1/credits" {
 			t.Fatalf("err = %v, url = %v", err, rt.reqs)
 		}
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should forward a team ID from the team header as the teamId query parameter
 	t.Run("team ID query", func(t *testing.T) {
-		_, err, rt := tsgwCredits(t, 200, `{"balance":"1.00","total_used":"0.00"}`, map[string]string{"x-vercel-ai-gateway-team": "team_123"})
+		_, rt, err := tsgwCredits(t, 200, `{"balance":"1.00","total_used":"0.00"}`, map[string]string{"x-vercel-ai-gateway-team": "team_123"})
 		req := rt.last(t)
 		if err != nil || req.URL.String() != "https://api.example.com/v1/credits?teamId=team_123" || req.Header.Get("x-vercel-ai-gateway-team") != "team_123" {
 			t.Fatalf("err = %v, url = %s, header = %q", err, req.URL, req.Header.Get("x-vercel-ai-gateway-team"))
@@ -283,7 +283,7 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should forward a team slug from the team header as the slug query parameter
 	t.Run("team slug query", func(t *testing.T) {
-		_, err, rt := tsgwCredits(t, 200, `{"balance":"1.00","total_used":"0.00"}`, map[string]string{"X-Vercel-AI-Gateway-Team": "team-o'brien"})
+		_, rt, err := tsgwCredits(t, 200, `{"balance":"1.00","total_used":"0.00"}`, map[string]string{"X-Vercel-AI-Gateway-Team": "team-o'brien"})
 		u := rt.last(t).URL
 		if err != nil || u.Path != "/v1/credits" || u.Query().Get("slug") != "team-o'brien" || u.Query().Has("teamId") {
 			t.Fatalf("err = %v, url = %s", err, u)
@@ -291,7 +291,7 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should handle API errors for credits endpoint
 	t.Run("API errors", func(t *testing.T) {
-		_, err, _ := tsgwCredits(t, 401, `{"error":{"type":"authentication_error","message":"Invalid API key"}}`, nil)
+		_, _, err := tsgwCredits(t, 401, `{"error":{"type":"authentication_error","message":"Invalid API key"}}`, nil)
 		var a *gatewayerrors.GatewayAuthenticationError
 		if !errors.As(err, &a) {
 			t.Fatalf("error = %T %v", err, err)
@@ -299,7 +299,7 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should handle rate limit errors for credits endpoint
 	t.Run("rate limit", func(t *testing.T) {
-		_, err, _ := tsgwCredits(t, 429, `{"error":{"type":"rate_limit_exceeded","message":"Rate limit exceeded"}}`, nil)
+		_, _, err := tsgwCredits(t, 429, `{"error":{"type":"rate_limit_exceeded","message":"Rate limit exceeded"}}`, nil)
 		var re *gatewayerrors.GatewayRateLimitError
 		if !errors.As(err, &re) {
 			t.Fatalf("error = %T %v", err, err)
@@ -307,7 +307,7 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should handle internal server errors for credits endpoint
 	t.Run("internal server error", func(t *testing.T) {
-		_, err, _ := tsgwCredits(t, 500, `{"error":{"type":"internal_server_error","message":"Database unavailable"}}`, nil)
+		_, _, err := tsgwCredits(t, 500, `{"error":{"type":"internal_server_error","message":"Database unavailable"}}`, nil)
 		var se *gatewayerrors.GatewayInternalServerError
 		if !errors.As(err, &se) {
 			t.Fatalf("error = %T %v", err, err)
@@ -315,14 +315,14 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should handle malformed credits response
 	t.Run("malformed credits response", func(t *testing.T) {
-		c, err, _ := tsgwCredits(t, 200, `{"balance":"not-a-number","total_used":"75.25"}`, nil)
+		c, _, err := tsgwCredits(t, 200, `{"balance":"not-a-number","total_used":"75.25"}`, nil)
 		if err != nil || c.Balance != "not-a-number" || c.TotalUsed != "75.25" {
 			t.Fatalf("credits = %+v, err = %v", c, err)
 		}
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should use custom fetch function when provided
 	t.Run("custom fetch", func(t *testing.T) {
-		c, err, rt := tsgwCredits(t, 200, `{"balance":"200.00","total_used":"100.50"}`, nil)
+		c, rt, err := tsgwCredits(t, 200, `{"balance":"200.00","total_used":"100.50"}`, nil)
 		req := rt.last(t)
 		if err != nil || c.Balance != "200.00" || c.TotalUsed != "100.50" || req.Method != http.MethodGet || req.URL.String() != "https://api.example.com/v1/credits" || req.Header.Get("Authorization") != "Bearer test-token" {
 			t.Fatalf("credits = %+v, err = %v, request = %s %s", c, err, req.Method, req.URL)
@@ -330,7 +330,7 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should convert API call errors to Gateway errors
 	t.Run("API call error converted", func(t *testing.T) {
-		_, err, _ := tsgwCredits(t, 403, `{"error":{"message":"Forbidden access","type":"authentication_error"}}`, nil)
+		_, _, err := tsgwCredits(t, 403, `{"error":{"message":"Forbidden access","type":"authentication_error"}}`, nil)
 		var a *gatewayerrors.GatewayAuthenticationError
 		if !errors.As(err, &a) || a.GetType() != "authentication_error" || a.GetStatusCode() != 403 || !strings.Contains(a.Error(), "No authentication provided") {
 			t.Fatalf("error = %T %v", err, err)
@@ -338,7 +338,7 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should handle malformed JSON error responses
 	t.Run("malformed JSON error response", func(t *testing.T) {
-		_, err, _ := tsgwCredits(t, 500, "{ invalid json", nil)
+		_, _, err := tsgwCredits(t, 500, "{ invalid json", nil)
 		var re *gatewayerrors.GatewayResponseError
 		if !errors.As(err, &re) || re.GetStatusCode() != 500 || re.GetType() != "response_error" {
 			t.Fatalf("error = %T %v", err, err)
@@ -346,7 +346,7 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should preserve error cause chain
 	t.Run("error cause chain", func(t *testing.T) {
-		_, err, _ := tsgwCredits(t, 401, `{"error":{"message":"Token expired","type":"authentication_error"}}`, nil)
+		_, _, err := tsgwCredits(t, 401, `{"error":{"message":"Token expired","type":"authentication_error"}}`, nil)
 		var a *gatewayerrors.GatewayAuthenticationError
 		if !errors.As(err, &a) || errors.Unwrap(a) == nil {
 			t.Fatalf("error = %T %v", err, err)
@@ -354,7 +354,7 @@ func TestTSPortFetchMetadataCredits(t *testing.T) {
 	})
 	// TS: packages/gateway/src/gateway-fetch-metadata.test.ts :: GatewayFetchMetadata > getCredits > should handle empty response
 	t.Run("empty response", func(t *testing.T) {
-		c, err, _ := tsgwCredits(t, 200, `{"balance":"0.00","total_used":"0.00"}`, nil)
+		c, _, err := tsgwCredits(t, 200, `{"balance":"0.00","total_used":"0.00"}`, nil)
 		if err != nil || c.Balance != "0.00" || c.TotalUsed != "0.00" {
 			t.Fatalf("credits = %+v, err = %v", c, err)
 		}

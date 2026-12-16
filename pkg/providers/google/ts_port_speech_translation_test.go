@@ -131,10 +131,6 @@ func stRender(p *provider.SpeechTranslationStreamPart) map[string]interface{} {
 	m := map[string]interface{}{"type": p.Type}
 	switch p.Type {
 	case provider.SpeechTranslationStreamPartTypeStreamStart:
-		w := p.Warnings
-		if w == nil {
-			w = nil
-		}
 		m["warnings"] = append([]interface{}{}, stWarnings(p)...)
 	case provider.SpeechTranslationStreamPartTypeAudio:
 		m["id"], m["audio"] = p.ID, base64.StdEncoding.EncodeToString(p.AudioData)

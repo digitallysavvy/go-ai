@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"unsafe"
 
-
 	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 )
 

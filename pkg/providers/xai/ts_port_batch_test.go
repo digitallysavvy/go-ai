@@ -272,7 +272,7 @@ func TestTSPortXAIBatchExposesSupportOnProvider(t *testing.T) {
 	}
 	// DoStartBatch, DoGetBatchStatus and DoGetBatchResults are methods of the
 	// BatchV4 interface itself, so the assignment below is the check.
-	var _ provider.BatchV4 = b
+	_ = provider.BatchV4(b)
 	lm, err := p.LanguageModel("grok-4.3")
 	if err != nil {
 		t.Fatal(err)

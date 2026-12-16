@@ -32,7 +32,6 @@ type tsportBatchServer struct {
 	mu    sync.Mutex
 	calls []tsportBatchCall
 	URL   string
-	close func()
 }
 
 func tsportBatchBatchResponse(overrides map[string]interface{}) map[string]interface{} {
@@ -290,7 +289,7 @@ func TestTSPortBatchSupportIsOnTheProviderNotTheModels(t *testing.T) {
 		t.Error("batch has no DoListBatches")
 	}
 	// DoStartBatch, DoGetBatchStatus and DoGetBatchResults are required by BatchV4.
-	var _ provider.BatchV4 = b
+	_ = provider.BatchV4(b)
 	for name, build := range map[string]func() (provider.LanguageModel, error){
 		"default":    func() (provider.LanguageModel, error) { return p.LanguageModel("gpt-5.6") },
 		"responses":  func() (provider.LanguageModel, error) { return p.ResponsesModel("gpt-5.6") },

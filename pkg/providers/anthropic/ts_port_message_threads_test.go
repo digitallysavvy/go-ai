@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -84,7 +83,7 @@ func TestTSPortMessageThreadsRejectsInvalidThreadOptions(t *testing.T) {
 		for _, method := range []string{"generate", "stream"} {
 			t.Run(fmt.Sprintf("%s %v", method, thread), func(t *testing.T) {
 				s := r88provaNewServer(t, r88provaTextResponse, r88provaTextEvents)
-				var m provider.LanguageModel = r88provaModel(t, s, "claude-sonnet-4-6")
+				m := r88provaModel(t, s, "claude-sonnet-4-6")
 				_, _, _, err := r88provaThreadCall(t, method, m, s, r88provaThreadOptions(map[string]interface{}{"thread": thread}))
 				if err == nil {
 					t.Fatal("invalid thread options accepted")
