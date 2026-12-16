@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -1049,27 +1048,26 @@ func oauthEndpointAllowsLoopback(authorizationServerURL, trustedOrigin string, e
 // verifier, or client secret must never be replayed to a redirect target
 // (hash fe69342).
 func doOAuthTokenPOST(ctx context.Context, httpClient *http.Client, endpoint string, allowLoopback bool, headers http.Header, body []byte) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
+	trusted := ""
+	if allowLoopback {
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		trusted = origin(u)
 	}
-	for k, v := range headers {
-		req.Header[k] = append([]string(nil), v...)
+	if body == nil {
+		body = []byte{}
 	}
-	return oauthTokenPOSTClient(httpClient, allowLoopback).Do(req)
-}
-
-func oauthTokenPOSTClient(httpClient *http.Client, allowLoopback bool) *http.Client {
-	var c http.Client
-	if httpClient != nil {
-		c = *httpClient
-	} else if !allowLoopback {
-		c.Transport = fileutil.SafeTransport()
-	}
-	c.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		return fmt.Errorf("mcp oauth: unexpected redirect to %s", req.URL)
-	}
-	return &c
+	return fileutil.FetchWithValidatedEndpoint(ctx, fileutil.ValidatedEndpointRequest{
+		Method:                http.MethodPost,
+		URL:                   endpoint,
+		Header:                headers,
+		Body:                  body,
+		Client:                httpClient,
+		TrustedOrigin:         trusted,
+		TransportValidatesDNS: httpClient != nil,
+	})
 }
 
 func decodeOAuthTokenResponse(resp *http.Response) (*OAuthTokens, error) {

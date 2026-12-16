@@ -128,7 +128,8 @@ func CreateModelCallToUIChunkTransform(opts ...ModelCallToUIChunkTransformOption
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	if o.UIStartIndex < 0 {
+	// TS: Number.isSafeInteger, so 2 ** 53 and above are rejected too.
+	if o.UIStartIndex < 0 || int64(o.UIStartIndex) > 1<<53-1 {
 		return nil, errors.New("uiStartIndex must be a non-negative safe integer")
 	}
 	return &ModelCallToUIChunkTransform{

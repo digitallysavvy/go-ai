@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -65,6 +66,7 @@ func rawToolTurn() []ModelCallStreamPart {
 	}
 }
 
+// TS: packages/workflow/src/to-ui-message-chunk.test.ts :: createModelCallToUIChunkTransform > preserves the existing output when options are omitted
 func TestModelCallToUIChunkTransformPreservesOutputWithoutOptions(t *testing.T) {
 	got := runTransform(t, []ModelCallStreamPart{textStart("text-1"), textDelta("text-1", "Hello"), textEnd("text-1")})
 	want := []ai.UIMessageChunk{
@@ -79,6 +81,7 @@ func TestModelCallToUIChunkTransformPreservesOutputWithoutOptions(t *testing.T) 
 	}
 }
 
+// TS: packages/workflow/src/to-ui-message-chunk.test.ts :: createModelCallToUIChunkTransform > resumes in UI chunk index space
 func TestModelCallToUIChunkTransformResumesInUIChunkIndexSpace(t *testing.T) {
 	canonical := runTransform(t, rawToolTurn())
 	if len(canonical) != 14 {
@@ -97,6 +100,7 @@ func TestModelCallToUIChunkTransformResumesInUIChunkIndexSpace(t *testing.T) {
 	}
 }
 
+// TS: packages/workflow/src/to-ui-message-chunk.test.ts :: createModelCallToUIChunkTransform > reconstructs the canonical $name stream at every cursor
 func TestModelCallToUIChunkTransformReconstructsCanonicalStreamAtEveryCursor(t *testing.T) {
 	args := map[string]interface{}{}
 	fixtures := map[string][]ModelCallStreamPart{
@@ -146,6 +150,7 @@ func TestModelCallToUIChunkTransformReconstructsCanonicalStreamAtEveryCursor(t *
 	}
 }
 
+// TS: packages/workflow/src/to-ui-message-chunk.test.ts :: createModelCallToUIChunkTransform > omits the full stream when the UI cursor is past the end
 func TestModelCallToUIChunkTransformOmitsFullStreamPastEnd(t *testing.T) {
 	got := runTransform(t, rawToolTurn(), ModelCallToUIChunkTransformOptions{UIStartIndex: 100})
 	if len(got) != 0 {
@@ -153,10 +158,23 @@ func TestModelCallToUIChunkTransformOmitsFullStreamPastEnd(t *testing.T) {
 	}
 }
 
+// TS: packages/workflow/src/to-ui-message-chunk.test.ts :: createModelCallToUIChunkTransform > rejects invalid UI start index %s
 func TestModelCallToUIChunkTransformRejectsInvalidUIStartIndex(t *testing.T) {
-	_, err := CreateModelCallToUIChunkTransform(ModelCallToUIChunkTransformOptions{UIStartIndex: -1})
-	if err == nil || err.Error() != "uiStartIndex must be a non-negative safe integer" {
-		t.Fatalf("err = %v", err)
+	// TS rows: -1, 1.5, NaN, +Infinity, 2 ** 53, null. UIStartIndex is an int,
+	// so 1.5, NaN, Infinity and null are not representable and their assertions
+	// are not made; -1 and 2 ** 53 (not a safe integer; 64-bit ints only) are.
+	rows := []int{-1}
+	if strconv.IntSize == 64 {
+		shift := uint(53) // a variable: the constant would not compile for 32-bit ints
+		rows = append(rows, int(int64(1)<<shift))
+	}
+	for _, idx := range rows {
+		t.Run(strconv.Itoa(idx), func(t *testing.T) {
+			_, err := CreateModelCallToUIChunkTransform(ModelCallToUIChunkTransformOptions{UIStartIndex: idx})
+			if err == nil || err.Error() != "uiStartIndex must be a non-negative safe integer" {
+				t.Fatalf("err = %v", err)
+			}
+		})
 	}
 }
 
@@ -180,12 +198,16 @@ func TestModelCallToUIChunkTransformStopsOnContextCancel(t *testing.T) {
 	}
 }
 
+// TS: packages/workflow/src/to-ui-message-chunk.test.ts :: workflow UI stream reset-step > converts reset-step model-call parts to UI message chunks
 func TestWorkflowUIStreamResetStep(t *testing.T) {
 	got, ok := ToUIMessageChunk(ModelCallStreamPart{Type: ChunkTypeResetStep})
 	if !ok || !reflect.DeepEqual(got, uc("type", "reset-step")) {
 		t.Fatalf("got %v %v", got, ok)
 	}
+}
 
+// TS: packages/workflow/src/to-ui-message-chunk.test.ts :: workflow UI stream reset-step > starts a new normalization frame after reset-step
+func TestWorkflowUIStreamStartsNewNormalizationFrameAfterResetStep(t *testing.T) {
 	in := make(chan ai.UIMessageChunk, 5)
 	for _, c := range []ai.UIMessageChunk{
 		uc("type", "text-start", "id", "text-1"),
@@ -213,6 +235,7 @@ func TestWorkflowUIStreamResetStep(t *testing.T) {
 	}
 }
 
+// TS: packages/workflow/src/to-ui-message-chunk.test.ts :: workflow signed tool approvals > preserves the approval signature in the UI message chunk
 func TestWorkflowSignedToolApprovals(t *testing.T) {
 	got, ok := ToUIMessageChunk(ModelCallStreamPart{Type: provider.ChunkTypeToolApprovalRequest, ToolApprovalRequest: &types.ToolApprovalRequestContent{
 		ApprovalID: "approval-call-1", ToolCallID: "call-1", Signature: "signed-approval",
@@ -221,7 +244,10 @@ func TestWorkflowSignedToolApprovals(t *testing.T) {
 	if !ok || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v", got)
 	}
+}
 
+// TS: packages/workflow/src/to-ui-message-chunk.test.ts :: workflow signed tool approvals > preserves transformed tool input through the UI stream
+func TestWorkflowSignedToolApprovalsPreservesTransformedToolInputThroughUIStream(t *testing.T) {
 	chunks := runTransform(t, []ModelCallStreamPart{{Type: provider.ChunkTypeToolApprovalRequest, ToolApprovalRequest: &types.ToolApprovalRequestContent{
 		ApprovalID: "approval-call-1", ToolCallID: "call-1", InputSchemaInput: map[string]interface{}{"value": " requested "},
 	}}})

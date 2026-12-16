@@ -966,28 +966,26 @@ func (m *VideoModel) uploadVideo(ctx context.Context, requestID string, data []b
 	}
 	uploadURL := uploadURLs[0]
 
-	opts := fileutil.TrustedOriginDownloadOptions(m.prov.baseURL(), m.prov.client.HTTPClient())
-	if err := opts.URLValidator(uploadURL); err != nil {
-		return err
-	}
-
 	// TS fetchWithValidatedEndpoint (c66402d340) uploads with
 	// redirect: 'error': net/http would replay the PUT body (a bytes.Reader
 	// sets GetBody) on a 307/308, sending the whole input video to the
-	// redirect target, so any redirect fails the upload.
-	client := &http.Client{Transport: opts.Transport, Timeout: opts.Timeout}
-	client.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		return fmt.Errorf("topaz: the input video upload was redirected to %s; redirects are rejected", req.URL.Redacted())
+	// redirect target, so any redirect fails the upload. The shared
+	// implementation also validates the URL first and dials an untrusted
+	// URL through the DNS-pinning transport.
+	header := http.Header{}
+	header.Set("Content-Type", contentType)
+	header.Set("User-Agent", version.ProviderUserAgent("topaz"))
+	if data == nil {
+		data = []byte{}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, bytes.NewReader(data))
-	if err != nil {
-		return err
-	}
-	req.ContentLength = int64(len(data))
-	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("User-Agent", version.ProviderUserAgent("topaz"))
-
-	resp, err := client.Do(req)
+	resp, err := fileutil.FetchWithValidatedEndpoint(ctx, fileutil.ValidatedEndpointRequest{
+		Method:        http.MethodPut,
+		URL:           uploadURL,
+		Header:        header,
+		Body:          data,
+		Client:        m.prov.client.HTTPClient(),
+		TrustedOrigin: m.prov.baseURL(),
+	})
 	if err != nil {
 		return err
 	}

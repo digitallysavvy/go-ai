@@ -313,6 +313,7 @@ func TestAuthExchangeRejectsStateMismatch(t *testing.T) {
 // advertises the `authorization_response_iss_parameter_supported` behavior
 // and the callback's `iss` matches the pinned authorization server's issuer,
 // the code exchange proceeds normally.
+// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > accepts a matching authorization response issuer
 func TestAuthAcceptsMatchingCallbackIssuer(t *testing.T) {
 	provider := newFakeOAuthProvider()
 	provider.clientInfo = &OAuthClientInformation{ClientID: "existing-client"}
@@ -357,6 +358,7 @@ func TestAuthAcceptsMatchingCallbackIssuer(t *testing.T) {
 // on the callback that disagrees with the pinned authorization server's
 // issuer must fail before any token request is sent (protects against an
 // authorization-server mix-up / IdP-confusion attack).
+// TS: packages/mcp/src/tool/oauth.test.ts :: auth function > rejects a mismatched authorization response issuer before code exchange
 func TestAuthRejectsMismatchedCallbackIssuer(t *testing.T) {
 	provider := newFakeOAuthProvider()
 	provider.clientInfo = &OAuthClientInformation{ClientID: "existing-client"}

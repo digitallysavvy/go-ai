@@ -8,6 +8,7 @@ import (
 
 // TestGetMCPToolHeaderBindingsExtractsStaticallyReachable mirrors TS
 // mcp-http-headers.test.ts "extracts statically reachable header bindings".
+// TS: packages/mcp/src/tool/mcp-http-headers.test.ts :: MCP HTTP headers > extracts statically reachable header bindings
 func TestGetMCPToolHeaderBindingsExtractsStaticallyReachable(t *testing.T) {
 	bindings, err := GetMCPToolHeaderBindings(map[string]interface{}{
 		"type": "object",
@@ -45,6 +46,7 @@ func TestGetMCPToolHeaderBindingsExtractsStaticallyReachable(t *testing.T) {
 
 // TestGetMCPToolHeaderBindingsRejectsInvalidSchemas mirrors TS
 // mcp-http-headers.test.ts "rejects invalid x-mcp-header schemas".
+// TS: packages/mcp/src/tool/mcp-http-headers.test.ts :: MCP HTTP headers > rejects invalid x-mcp-header schemas
 func TestGetMCPToolHeaderBindingsRejectsInvalidSchemas(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -119,6 +121,7 @@ func TestGetMCPToolHeaderBindingsRejectsInvalidSchemas(t *testing.T) {
 
 // TestCreateMCPToolHeadersEncodesFromArguments mirrors TS
 // mcp-http-headers.test.ts "creates encoded headers from tool arguments".
+// TS: packages/mcp/src/tool/mcp-http-headers.test.ts :: MCP HTTP headers > creates encoded headers from tool arguments
 func TestCreateMCPToolHeadersEncodesFromArguments(t *testing.T) {
 	bindings, err := GetMCPToolHeaderBindings(map[string]interface{}{
 		"type": "object",
@@ -165,6 +168,7 @@ func TestCreateMCPToolHeadersEncodesFromArguments(t *testing.T) {
 
 // TestEncodeMCPHeaderValue mirrors TS mcp-http-headers.test.ts "encodes MCP
 // header values safely".
+// TS: packages/mcp/src/tool/mcp-http-headers.test.ts :: MCP HTTP headers > encodes MCP header values safely
 func TestEncodeMCPHeaderValue(t *testing.T) {
 	cases := []struct {
 		value string

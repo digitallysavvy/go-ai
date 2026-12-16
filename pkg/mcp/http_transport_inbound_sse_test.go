@@ -427,6 +427,7 @@ func TestHTTPTransportInboundSSE405IsSilentAndDoesNotReconnect(t *testing.T) {
 
 // TestHTTPTransportInboundSSEExposesStatusOnGETFailure mirrors TS's "should
 // expose HTTP status and URL on GET SSE failure".
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should expose HTTP status and URL on GET SSE failure
 func TestHTTPTransportInboundSSEExposesStatusOnGETFailure(t *testing.T) {
 	sse := &scriptedSSEClient{}
 	sse.respond = func(callNumber int, req *http.Request) (*http.Response, error) {
@@ -540,6 +541,7 @@ func TestHTTPTransportInboundSSEFailsOnOKResponseWithoutBody(t *testing.T) {
 // (re)open inbound SSE after 202 Accepted": a 405 on the initial GET means no
 // SSE connection is active, so a subsequent 202-accepted POST should trigger
 // a fresh GET attempt.
+// TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should (re)open inbound SSE after 202 Accepted
 func TestHTTPTransportInboundSSEReopensAfter202Accepted(t *testing.T) {
 	sse := &scriptedSSEClient{}
 	sse.respond = func(callNumber int, req *http.Request) (*http.Response, error) {
