@@ -141,7 +141,7 @@ func TestTSPortFinishReasonObjectStatus(t *testing.T) {
 					tel := &telemetry.Options{IsEnabled: telemetry.Bool(true), Integrations: []telemetry.TelemetryIntegration{integ.new(tracer)}}
 					model := frModel(`{"value":"response"}`, reason)
 					if api == "generateObject" {
-						res, err := ai.GenerateObject(context.Background(), ai.GenerateObjectOptions{Model: model, Prompt: "hi", Schema: frObjectSchema(), Telemetry: tel})
+						res, err := ai.GenerateObject(context.Background(), ai.GenerateObjectOptions{Model: model, Prompt: "hi", Schema: frObjectSchema(), Telemetry: tel}) //nolint:staticcheck // TS generateObject/streamObject parity
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -149,7 +149,7 @@ func TestTSPortFinishReasonObjectStatus(t *testing.T) {
 							t.Errorf("object = %v", res.Object)
 						}
 					} else {
-						res, err := ai.StreamObject(context.Background(), ai.StreamObjectOptions{Model: model, Prompt: "hi", Schema: frObjectSchema(), Telemetry: tel})
+						res, err := ai.StreamObject(context.Background(), ai.StreamObjectOptions{Model: model, Prompt: "hi", Schema: frObjectSchema(), Telemetry: tel}) //nolint:staticcheck // TS generateObject/streamObject parity
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -186,7 +186,7 @@ func TestTSPortFinishReasonSetupFailureReportedOnce(t *testing.T) {
 						_ = res.ConsumeStream()
 					}
 				} else {
-					_, _ = ai.StreamObject(context.Background(), ai.StreamObjectOptions{Model: model, Prompt: "hi", Schema: frObjectSchema(), MaxRetries: &zero, Telemetry: tel})
+					_, _ = ai.StreamObject(context.Background(), ai.StreamObjectOptions{Model: model, Prompt: "hi", Schema: frObjectSchema(), MaxRetries: &zero, Telemetry: tel}) //nolint:staticcheck // TS generateObject/streamObject parity
 				}
 				errs := counter.got()
 				if len(errs) != 1 || !errors.Is(errs[0], setupErr) {
@@ -373,7 +373,7 @@ func TestTSPortToolCredentialRedactionEndToEnd(t *testing.T) {
 				for _, s := range rec.Ended() {
 					for _, kv := range s.Attributes() {
 						if string(kv.Key) == attr {
-							definitions = append(definitions, kv.Value.Emit())
+							definitions = append(definitions, kv.Value.String())
 						}
 					}
 				}

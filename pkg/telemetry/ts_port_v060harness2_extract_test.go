@@ -192,7 +192,7 @@ func TestTSPortExtractKeepsFileURLsAndMetadataOut(t *testing.T) {
 		for _, e := range s.Events() {
 			all += e.Name
 			for _, kv := range e.Attributes {
-				all += kv.Value.Emit()
+				all += kv.Value.String()
 			}
 		}
 	}
@@ -244,8 +244,8 @@ func TestTSPortExtractFailedDownloadURLKeptOut(t *testing.T) {
 	}
 	for _, e := range s.Events() {
 		for _, kv := range e.Attributes {
-			if strings.Contains(kv.Value.Emit(), "secret") {
-				t.Errorf("event %s leaks: %s", e.Name, kv.Value.Emit())
+			if strings.Contains(kv.Value.String(), "secret") {
+				t.Errorf("event %s leaks: %s", e.Name, kv.Value.String())
 			}
 		}
 	}

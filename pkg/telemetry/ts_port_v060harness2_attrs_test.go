@@ -278,7 +278,7 @@ func TestTSPortSelectTelemetryInputsFalse(t *testing.T) {
 		t.Error("ai.prompt recorded with recordInputs=false")
 	}
 	for _, kv := range spans[0].Attributes() {
-		if s := kv.Value.Emit(); s == "input value" || s == "sys" {
+		if s := kv.Value.String(); s == "input value" || s == "sys" {
 			t.Errorf("input leaked through %s", kv.Key)
 		}
 	}
@@ -304,7 +304,7 @@ func TestTSPortSelectTelemetryOutputsFalse(t *testing.T) {
 	spans := legacyRoot(t, withEnrich(&Settings{IsEnabled: Bool(true), RecordOutputs: Bool(false)}, anyMap{"other": "other value"}),
 		TelemetryStartEvent{}, TelemetryFinishEvent{Text: "output value", Reasoning: "secret reasoning"})
 	for _, kv := range spans[0].Attributes() {
-		if s := kv.Value.Emit(); s == "output value" || s == "secret reasoning" {
+		if s := kv.Value.String(); s == "output value" || s == "secret reasoning" {
 			t.Errorf("output leaked through %s", kv.Key)
 		}
 	}
