@@ -439,6 +439,9 @@ type TelemetryToolCallStartEvent struct {
 	ToolCallID string
 	ToolName   string
 	Args       map[string]interface{}
+	// ProviderExecuted marks a tool the provider runs (TS toolCall.providerExecuted):
+	// its execute_tool span is gen_ai.tool.type "extension".
+	ProviderExecuted bool
 	// ArgsText is the tool call's input as the model sent it (the raw JSON
 	// text), when known. The integrations record Args in its key order (TS
 	// toolCall.input keeps the parsed object's order); without it Args is
