@@ -89,7 +89,7 @@ func TestTSPortGenerateImageMultipleEdits(t *testing.T) {
 				defer srv.Close()
 				var model provider.ImageModel = NewImageModel(New(Config{APIKey: "test-api-key", BaseURL: srv.URL}), modelID)
 				providerOptions := qpOp("edit")
-				var callOptions map[string]interface{} = providerOptions
+				callOptions := providerOptions
 				if useMiddleware {
 					model = middleware.WrapImageModel(model, []*middleware.ImageModelMiddleware{{
 						SpecificationVersion: "v4",
