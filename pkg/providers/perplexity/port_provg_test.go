@@ -104,6 +104,7 @@ func TestPortprovgDecisionOmitsGroundingMetadataAndOptionsWhenAbsent(t *testing.
 }
 
 // "rejects invalid grounding options %j before sending a request".
+// TS: packages/perplexity/src/perplexity-decision-model.test.ts :: rejects invalid grounding options %j before sending a request
 func TestPortprovgDecisionRejectsInvalidGroundingOptions(t *testing.T) {
 	for name, opts := range map[string]map[string]interface{}{
 		"invalid mode":       {"mode": "invalid"},

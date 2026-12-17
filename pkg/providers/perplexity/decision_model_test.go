@@ -195,6 +195,7 @@ func TestDecisionModel_PreservesStructuredInstructionsAndRubrics(t *testing.T) {
 	}
 }
 
+// TS: packages/perplexity/src/perplexity-decision-model.test.ts :: warns about unsupported options without adding fields to the request
 func TestDecisionModel_WarnsAboutUnsupportedOptionsWithoutSendingThem(t *testing.T) {
 	s := newDecisionServer(t, fixtureBody(t), 200)
 	opts := decisionOptions()
@@ -239,6 +240,7 @@ func TestDecisionModel_LoadsEnvironmentAuthenticationLazily(t *testing.T) {
 	}
 }
 
+// TS: packages/perplexity/src/perplexity-decision-model.test.ts :: restores the endpoint and authentication across workflow serialization
 func TestDecisionModel_Serialization(t *testing.T) {
 	s := newDecisionServer(t, fixtureBody(t), 200)
 	model := s.model(t, "pplx-decider-latest").(*DecisionModel)
@@ -264,8 +266,14 @@ func TestDecisionModel_Serialization(t *testing.T) {
 	if got := s.requests[0].URL.Path; got != "/v1/decisions" {
 		t.Fatalf("restored model path = %s", got)
 	}
+	// Credentials are never part of the serialized form (Go difference to TS, which
+	// serializes the headers): the restored model signs with the environment key.
+	if got := s.requests[0].Header.Get("Authorization"); got != "Bearer k" {
+		t.Fatalf("restored Authorization = %q", got)
+	}
 }
 
+// TS: packages/perplexity/src/perplexity-decision-model.test.ts :: request limits > rejects invalid provider limits before HTTP
 func TestDecisionModel_RequestLimits(t *testing.T) {
 	defect := decisionOptions().Questions["defect"]
 	tooMany := map[string]provider.DecisionQuestion{}
@@ -305,6 +313,7 @@ func TestDecisionModel_RequestLimits(t *testing.T) {
 	}
 }
 
+// TS: packages/perplexity/src/perplexity-decision-model.test.ts :: request limits > rejects box questions on direct provider calls
 func TestDecisionModel_RejectsBoxQuestions(t *testing.T) {
 	s := newDecisionServer(t, fixtureBody(t), 200)
 	opts := decisionOptions()
@@ -473,6 +482,7 @@ func TestDecisionModel_PreservesHTTPStatusAndRetryHeadersForNonJSONErrors(t *tes
 	}
 }
 
+// TS: packages/perplexity/src/perplexity-decision-model.test.ts :: forwards cancellation without retrying inside the provider
 func TestDecisionModel_ForwardsCancellation(t *testing.T) {
 	s := newDecisionServer(t, fixtureBody(t), 200)
 	ctx, cancel := context.WithCancel(context.Background())
