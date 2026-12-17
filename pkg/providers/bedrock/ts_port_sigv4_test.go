@@ -197,6 +197,17 @@ func TestTSPortAPIKeyFetch(t *testing.T) {
 			t.Fatalf("headers = %v", h)
 		}
 	})
+	// Go idiom: the TS expectation keeps both 'Authorization' (new) and 'authorization' (old) because JS object keys differ
+	// by case; an HTTP header map has one Authorization, which is the API key's.
+	// TS: packages/amazon-bedrock/src/amazon-bedrock-sigv4-fetch.test.ts :: createApiKeyFetchFunction > should override existing Authorization header
+	t.Run("override existing Authorization", func(t *testing.T) {
+		c, _ := tsfCall(t, apiKeyConfig("test-api-key-override", map[string]string{"Authorization": "Bearer old-token"}))
+		h := c.header
+		if got := h.Values("Authorization"); len(got) != 1 || got[0] != "Bearer test-api-key-override" ||
+			h.Get("Content-Type") != "application/json" || !strings.HasPrefix(h.Get("User-Agent"), "ai-sdk-amazon-bedrock/") {
+			t.Fatalf("headers = %v", h)
+		}
+	})
 	// TS: packages/amazon-bedrock/src/amazon-bedrock-sigv4-fetch.test.ts :: createApiKeyFetchFunction > should work when no headers are provided
 	t.Run("no custom headers", func(t *testing.T) {
 		c, _ := tsfCall(t, apiKeyConfig("test-api-key-no-headers", nil))
