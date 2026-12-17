@@ -110,6 +110,7 @@ func r88provcCheckCancel(t *testing.T, c r88provcRecorded, id string) {
 
 // TS replicate-image-model.test.ts / cancel-prediction.test.ts (0d47a6cf8e).
 func TestR88provcReplicateCancelPrediction(t *testing.T) {
+	// TS: packages/replicate/src/replicate-image-model.test.ts :: doGenerate > should cancel the prediction and rethrow the abort error when the caller aborts while polling
 	t.Run("abort while polling cancels once and returns the abort error", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		srv, rec := r88provcServer(t, "aborted-prediction", nil, func(n int) {
@@ -128,6 +129,7 @@ func TestR88provcReplicateCancelPrediction(t *testing.T) {
 		r88provcCheckCancel(t, c[0], "aborted-prediction")
 	})
 
+	// TS: packages/replicate/src/replicate-image-model.test.ts :: doGenerate > should cancel the prediction and rethrow the timeout error when the maximum polling attempts are reached
 	t.Run("exhausted attempts cancel once and keep the timeout error", func(t *testing.T) {
 		srv, rec := r88provcServer(t, "timed-out-prediction", nil, nil)
 		err := r88provcGenerate(context.Background(), srv.URL, 2)
@@ -154,6 +156,7 @@ func TestR88provcReplicateCancelPrediction(t *testing.T) {
 		}
 	})
 
+	// TS: packages/replicate/src/cancel-prediction.test.ts :: cancelReplicatePrediction > encodes the prediction id in the URL path
 	t.Run("the prediction id is path-encoded", func(t *testing.T) {
 		srv, rec := r88provcServer(t, "a?b", nil, nil)
 		_ = r88provcGenerate(context.Background(), srv.URL, 1)
