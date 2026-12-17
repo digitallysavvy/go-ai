@@ -366,6 +366,7 @@ func TestRejectsBadStateBeforeHTTP(t *testing.T) {
 	}
 }
 
+// TS: packages/liquid/src/liquid-decision-model.test.ts :: request limits > rejects %s before HTTP
 func TestRequestLimitsRejectBeforeHTTP(t *testing.T) {
 	many := map[string]provider.DecisionQuestion{}
 	var order []string
@@ -551,6 +552,7 @@ func TestPreservesLiquidErrorMessagesAndCodes(t *testing.T) {
 	}
 }
 
+// TS: packages/liquid/src/liquid-decision-model.test.ts :: restores the endpoint and authentication across workflow serialization
 func TestSerializationRestoresEndpoint(t *testing.T) {
 	m, f, p := newModel(t, baseBody(t), 200)
 	_ = f
