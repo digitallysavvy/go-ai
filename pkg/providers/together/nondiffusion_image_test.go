@@ -82,6 +82,7 @@ func TestImageModel_DiffusionModel_KeepsSeedAndOptions(t *testing.T) {
 	}
 }
 
+// TS: packages/togetherai/src/togetherai-provider.test.ts :: TogetherAIProvider > chatModel > should set includeUsage so streaming responses report token usage
 func TestLanguageModel_StreamingIncludesUsageOption(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	model := NewLanguageModel(p, "test-model")
