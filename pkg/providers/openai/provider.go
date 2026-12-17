@@ -257,6 +257,14 @@ type Config struct {
 	// warnings.
 	TransformRequestBodyWithWarnings func(body map[string]interface{}) (map[string]interface{}, []types.Warning) `json:"-"`
 
+	// ConvertUsage, for OpenAICompatible chat models, replaces the default
+	// token accounting for providers whose usage means something else (TS
+	// OpenAICompatibleChatLanguageModel `convertUsage`). It receives the
+	// usage object exactly as the provider sent it and is called once per
+	// response (once for the final usage of a stream). Additive: nil keeps
+	// the default conversion.
+	ConvertUsage func(usage map[string]interface{}) types.Usage `json:"-"`
+
 	// MapReasoning, for OpenAICompatible chat models, maps the top-level
 	// reasoning value to the reasoning_effort request value (TS
 	// OpenAICompatibleChatLanguageModel `mapReasoning`). It is called only

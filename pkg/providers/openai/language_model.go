@@ -306,6 +306,7 @@ func (m *LanguageModel) openChatStream(ctx context.Context, opts *provider.Gener
 	inner.requestBody = reqBody
 	inner.requestURL = m.chatRequestURL()
 	inner.compat = m.provider.config.OpenAICompatible
+	inner.convertUsageHook = m.provider.config.ConvertUsage
 	if inner.compat {
 		inner.metaKey = providerutils.ResolveOpenAICompatibleMetadataKey(m.compatName(), opts.ProviderOptions)
 		if ex := m.provider.config.MetadataExtractor; ex != nil {
@@ -1043,9 +1044,26 @@ func chatHasFunctionTool(tools []types.Tool) bool {
 // convertUsage converts the wire usage with the model's token accounting.
 func (m *LanguageModel) convertUsage(usage openAIUsage) types.Usage {
 	if m.provider.config.OpenAICompatible {
+		if hook := m.provider.config.ConvertUsage; hook != nil {
+			return hook(compatUsageObject(usage))
+		}
 		return convertCompatUsage(usage)
 	}
 	return convertOpenAIUsage(usage)
+}
+
+// compatUsageObject is the usage object as the provider sent it (the typed
+// fields when the wire object was not kept).
+func compatUsageObject(usage openAIUsage) map[string]interface{} {
+	if usage.rawFull != nil {
+		return usage.rawFull
+	}
+	obj := map[string]interface{}{
+		"prompt_tokens":     usage.PromptTokens,
+		"completion_tokens": usage.CompletionTokens,
+		"total_tokens":      usage.TotalTokens,
+	}
+	return obj
 }
 
 // convertResponse converts an OpenAI response to GenerateResult
@@ -1598,6 +1616,8 @@ type openAIStream struct {
 	// annotations/logprobs); metaKey is the providerMetadata namespace.
 	compat  bool
 	metaKey string
+	// convertUsageHook is Config.ConvertUsage (compat only).
+	convertUsageHook func(map[string]interface{}) types.Usage
 	// metaExtractor is the Config.MetadataExtractor stream extractor
 	// (compat only).
 	metaExtractor StreamMetadataExtractor
@@ -2220,6 +2240,9 @@ func (s *openAIStream) endStream() {
 				convert = convertCompatUsage
 			}
 			u := convert(*s.usage)
+			if s.compat && s.convertUsageHook != nil {
+				u = s.convertUsageHook(compatUsageObject(*s.usage))
+			}
 			finish.Usage = &u
 			details = s.usage.CompletionTokensDetails
 		}
