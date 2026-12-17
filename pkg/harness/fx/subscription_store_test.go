@@ -463,6 +463,7 @@ func TestFxSubscriptionNativeCodexStoreModes(t *testing.T) {
 	}
 }
 
+// TS: packages/harness-fx/src/fx-subscription.test.ts :: native Codex credential stores > falls back to the file in auto mode when the keyring has no credentials
 func TestFxSubscriptionAutoModeFallsBackToFile(t *testing.T) {
 	s := newSubTest(t)
 	putDoc(t, s.dir, ".codex/auth.json", codexCredentialsDoc())
