@@ -19,7 +19,6 @@
 0473ca072809	ts-only-api	[spec-version; independent review accept/group] 'returns the instance as-is' for a v4 model: Go passes the interface value through unchanged, nothing resolves (no version dispatch); patterns as for
 0495f21c9cd8	no-go-counterpart	[other; independent review accept/individual] PROPOSED N/A: TS google-video-model.ts declares generateId in GoogleVideoModelConfig but never reads it anywhere in the model; the TS test only asserts the mocked constructor call. Nothing observable [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 0505932d1abb	no-go-counterpart	[no-go-counterpart; independent review accept/individual] bare reference map: Go has no bare map shape (the legacy FileContent.Reference is one string that becomes {"": ref}); tagged-vs-bare equivalence is vacuous. Reference passthrough is ported at d34264fb
-052a21e3f613	no-go-counterpart	[no-go-counterpart; independent review accept/individual] fx session storage: accepted known difference
 056c67de5149	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 058713fe7cac	js-runtime	[js-runtime-mechanics; independent review accept/group] WHATWG ReadableStream + Symbol.asyncIterator; Go streams are channels/iterators. Searched: AsyncIterableStream|createAsyncIterable|asyncIter.
 058ff2a08d83	js-runtime	[js-runtime-mechanics; independent review accept/group] JS prototype semantics (null-prototype map, __proto__ lookup). Searched: idMap|IDMap|nullProto.
@@ -46,7 +45,6 @@
 0bb4e1a73b26	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: BrowserRealtimeTransport over a stubbed global WebSocket (vi.stubGlobal) with client-secret mode: browser transport
 0c1a82afcc51	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 0ca515b3aae6	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
-0cc7d890e2c8	ts-only-api	[zod-schema-library; independent review accept/group] compares zod schema objects (`.shape`) of chunk vs response schemas; Go decodes with typed structs, no schema objects to align
 0d01187251dd	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 0d0ade860c3d	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 0e135dbafcaf	no-go-counterpart	[no-go-counterpart; independent review accept/individual] internal ReadableStream plumbing (controller/cancel) of streamText; Go multi-step streaming uses channels; cancel/ordering behaviour is observable only through StreamText tests
@@ -102,7 +100,6 @@
 1b84caa942c0	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 1b9e94189565	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 1ba61ecdd748	no-go-counterpart	[sandbox-bridge-js; independent review accept/group] start-frame zod schema lives in the embedded bridge JS; Go has no start parser (marshal only); standing ruling
-1bf5d7a8b2ed	ts-only-api	[zod-schema-library; independent review accept/group] compares zod schema objects (`.shape`) of chunk vs response schemas; Go decodes with typed structs, no schema objects to align
 1bfce3df1b2a	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: generic Resolvable<T> value/promise/async-function polymorphism (JS promises, undefined, TS type inference); Go has no generic resolve,
 1c40a4b49940	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: object identity of a getter function across factories (standing ruling: shares-the-getter rows). Go has no per-instance getter: GetBoots
 1c7953d18214	ts-only-api	TS deprecated export alias: Go has no experimental name.
@@ -117,7 +114,6 @@
 2055cbf1bef3	js-runtime	[js-runtime-mechanics; independent review accept/group] JS prototype semantics (null-prototype map, __proto__ lookup). Searched: idMap|IDMap|nullProto.
 20687f5f1601	js-runtime	[js-runtime-mechanics; independent review accept/group] asserts a vi.mock'ed createAuthTokenGenerator argument; no googleAuthOptions in Go
 21193f766c25	no-go-counterpart	[no-go-counterpart; independent review accept/individual] internal ReadableStream plumbing (controller/cancel) of streamText; Go multi-step streaming uses channels; cancel/ordering behaviour is observable only through StreamText tests
-212cc29dd824	no-go-counterpart	[no-go-counterpart; independent review accept/individual] fx session storage: accepted known difference (UPSTREAM_9f7a842ae1)
 21832a461373	js-runtime	[js-runtime-mechanics; independent review accept/group] cross-realm Uint8Array to base64 (ruled N/A).
 2203a2f4d576	js-runtime	[js-runtime-mechanics; independent review accept/group] JS getter call-count (vi.fn on a property getter); not expressible in Go || JS getter call-count (vi.fn on a property getter); not expressible in Go (
 2244cbeb6270	js-runtime	[js-runtime-mechanics; independent review accept/group] WHATWG ReadableStream + Symbol.asyncIterator; Go streams are channels/iterators. Searched: AsyncIterableStream|createAsyncIterable|asyncIter.
@@ -127,9 +123,7 @@
 237ecc405b04	js-runtime	[js-runtime-mechanics; independent review accept/group] JS new-keyword guard on a callable provider: Go providers are structs, there is no callable to misuse.
 23fb873a56ac	no-go-counterpart	[no-go-counterpart; independent review accept/individual] internal ReadableStream plumbing (controller/cancel) of streamText; Go multi-step streaming uses channels; cancel/ordering behaviour is observable only through StreamText tests
 2484a29e75ae	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
-24f6f6f5261c	ts-only-api	[zod-schema-library; independent review accept/group] compares zod schema objects (`.shape`) of chunk vs response schemas; Go decodes with typed structs, no schema objects to align
 254d0f905cef	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
-2597f4594de5	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: cyclic value plus JS BigInt: cycles fail by design (ruling), BigInt has no Go type
 25acf1160823	ts-only-api	[zod-schema-library; independent review accept/group] vi.mock of zod/v4 to count schema construction: zod schema-object ruling.
 25f98f3d7054	framework-ui	[browser-client; independent review accept/group] convertFileListToFileUIParts converts a DOM FileList; the browser FileList does not exist in Go || proposed N/A: client-side unit; the Go SDK has no c
 26172c0c5345	js-runtime	[js-runtime-mechanics; independent review accept/group] JS cross-realm duck typing (Symbol.toStringTag 'Error', Symbol.for('vercel.ai.error') marker on a non-Error object): a Go error is an interface value
@@ -146,8 +140,6 @@
 283e3755f4ac	js-runtime	[js-runtime-mechanics; independent review accept/group] delay(null): Go time.Duration cannot be null || PROPOSED N/A: delayInMs null/undefined (JS nullish argument); Go takes a time.Duration, zero is the im
 2898e9e63475	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 28f529d64600	js-runtime	[js-runtime-mechanics; independent review accept/group] JS prototype chain (own vs inherited property). Searched: getOwn|GetOwn.
-29577204f1d2	no-go-counterpart	[other; independent review accept/individual] same: independent generators = separate GoogleAuth mock instances.
-2a15854a22c9	no-go-counterpart	[other; independent review accept/individual] Same (session storage writer).
 2a47cfdeba32	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 2a946a28cc03	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 2ae40662c71d	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: generic Resolvable<T> value/promise/async-function polymorphism (JS promises, undefined, TS type inference); Go has no generic resolve,
@@ -189,26 +181,23 @@
 342fd73c5720	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod3-to-json-schema option or zod API (name/definitionPath/override/postProcess/strictUnions/title/superRefine/errorMessages); SchemaFor
 345f23758357	js-runtime	[js-runtime-mechanics; independent review accept/group] WHATWG ReadableStream + Symbol.asyncIterator; Go streams are channels/iterators. Searched: AsyncIterableStream|createAsyncIterable|asyncIter.
 347f5432236b	js-runtime	[js-runtime-mechanics; independent review accept/group] tests JS class method this-binding of a tool object; Go methods are bound closures and a types.Tool carries func fields, no this
-34d223b360c0	js-runtime	[js-runtime-mechanics; independent review accept/group] Request object input (new Request(url,{...}) merged with init): JS fetch input shape with no Go counterpart: the Go provider builds its own request; s
 34d632821fac	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 35417aa5b3e5	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
 35436c4041b9	js-runtime	[js-runtime-mechanics; independent review accept/group] Request object input (new Request(url,{...}) merged with init): JS fetch input shape with no Go counterpart: the Go provider builds its own request; s
 357e778a53ce	js-runtime	[js-runtime-mechanics; independent review accept/group] Request object input (new Request(url,{...}) merged with init): JS fetch input shape with no Go counterpart: the Go provider builds its own request; s
-35e9b07660e0	no-go-counterpart	[other; independent review accept/individual] Intl.Segmenter (Chinese)
+35e9b07660e0	documented-difference	[documented-difference; owner ruling 2026-12-17] smoothStream word chunking by Intl.Segmenter: Go has no dictionary word segmentation in its standard library; a ChunkDetector is the supported way (pkg/ai/smooth_stream.go).
 36189c20162e	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 3667412070b8	no-go-counterpart	[no-go-counterpart; independent review accept/individual] Async creator rejects a supplied native Sandbox (error text "FromNativeSandbox"); Go has no such creator.
 366b5a534544	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 36a7d038d37f	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 36e7f09728ee	no-go-counterpart	[other; independent review accept/individual] TS processEvent callback that throws is rethrown by the decoder stream. Go's Decoder returns each frame from Next and has no callback; error handling of an event lives in the stream consumer (stream.g
 371408776ad4	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
-375982e4e0ab	ts-only-api	[zod-schema-library; independent review accept/group] compares zod schema objects (`.shape`) of chunk vs response schemas; Go decodes with typed structs, no schema objects to align
 379bdfac7839	js-runtime	[js-runtime-mechanics; independent review accept/group] JS fetch-init shape (headers: undefined). Go requests always carry a header map; there is no undefined init to handle. Searched pkg/providers/bedrock/
 37ef2617c725	js-runtime	[js-runtime-mechanics; independent review accept/group] TS asserts the shape of a JS object returned by prepareLanguageModelCallOptions (extra key 'random' dropped, undefined keys listed). Go has no such fu
 37ef4af0d62c	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: BrowserRealtimeTransport over a stubbed global WebSocket (vi.stubGlobal) with client-secret mode: browser transport
 38573c903ae2	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 3880767ef64d	js-runtime	[js-runtime-mechanics; independent review accept/group] Go has no runtime isProviderReference: types.ProviderReference (map) and the tagged FileData union are distinct static types, so the predicate cannot
 390093246da1	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
-392ddbdb3e46	no-go-counterpart	[no-go-counterpart; independent review accept/individual] fx session storage: accepted known difference
 399beacd1bb1	js-runtime	[js-runtime-mechanics; independent review accept/group] JS Error.cause (ES2018) of a failed dynamic import of opa-wasm; Go default loader returns a plain error and takes a LoadPolicy function instead.
 39f2497a99a6	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
 39f26ec74599	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
@@ -223,12 +212,10 @@
 3d0559d038be	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 3d1aec07eafe	js-runtime	[js-runtime-mechanics; independent review accept/group] cross-realm Uint8Array to base64 (ruled N/A).
 3d1d3fbfde0a	no-go-counterpart	[other; independent review accept/individual] Go HTTPPolicyClient uses net/http; there is no optional npm peer dependency to import (module searched: "@open-policy-agent/opa" outside opa-wasm in .go: none).
-3d34842f8941	no-go-counterpart	[other; independent review accept/individual] Same (readFxSessionState failures).
 3d95c2072318	js-runtime	[js-runtime-mechanics; independent review accept/group] WHATWG ReadableStream + Symbol.asyncIterator; Go streams are channels/iterators. Searched: AsyncIterableStream|createAsyncIterable|asyncIter.
 3dbbb60f4c8d	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 3e4853c2db5f	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: BrowserRealtimeWebRTC sender/track ownership over fake RTCPeerConnection/MediaStream: browser WebRTC
 3ea654eb8235	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: generic Resolvable<T> value/promise/async-function polymorphism (JS promises, undefined, TS type inference); Go has no generic resolve,
-3eb4050c62ec	no-go-counterpart	[other; independent review accept/individual] Same: session storage entries do not exist in Go fx.
 3f215c1ff639	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod string-check API with no Go counterpart (.trim() check is a zod transform; a Go struct field has no validation-time transform)
 3f278cd29463	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 3f96b48c97e3	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
@@ -267,7 +254,6 @@
 4bcff5dcd2d0	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
 4bdc680ba662	js-runtime	[js-runtime-mechanics; independent review accept/group] counts calls of a vi.mock'ed createOpenAICompatible; no Go counterpart
 4c285353866e	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
-4c2f0888676f	js-runtime	[js-runtime-mechanics; independent review accept/group] serializeModelOptions filters a JS config object (functions, class instances, Promise-returning headers, cross-realm isInstance); Go models serialize
 4c8e86556c3a	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 4cbaa9317261	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 4d47db845c18	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
@@ -326,7 +312,6 @@
 5977d9b4c795	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 59c0408049f2	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 5a354c0833be	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
-5a38987beeea	no-go-counterpart	[no-go-counterpart; independent review accept/individual] fx session storage: accepted known difference
 5a690aa81eb5	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
 5aad605a0c82	no-go-counterpart	[no-go-counterpart; independent review accept/individual] TypeScript compiler declaration emit: type-level
 5aec5ab0caad	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
@@ -342,10 +327,8 @@
 5d1577e32301	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: generic Resolvable<T> value/promise/async-function polymorphism (JS promises, undefined, TS type inference); Go has no generic resolve,
 5d68a900d5bf	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod3-to-json-schema option or zod API (name/definitionPath/override/postProcess/strictUnions/title/superRefine/errorMessages); SchemaFor
 5ecb458501e7	js-runtime	[js-runtime-mechanics; independent review accept/group] vi.spyOn(Buffer.from) call-shape assertion: JS Node Buffer API; Go []byte has no Buffer. Searched: IsUint8Array, isUint8Array, isArrayBuffer, EncodeTo
-5ee1cec9c1f3	documented-difference	[documented-difference; independent review accept/individual] PROPOSED N/A (documented Go difference): TS gives {$ref:"#"} for mutual lazy recursion; SchemaFor never emits "#" and describes a recursive struct with a $ref to "#/definitions/__schemaN" (SchemaFor d
 5f3d1a92467a	no-go-counterpart	[other; independent review accept/individual] PROPOSED N/A: TS spies on the call-site logWarnings call with []; Go LogWarnings returns before the logger for empty warnings (pkg/ai/log_warnings.go:83), so the call-site spy is not observable. Nothi
 5f7a8e094caf	no-go-counterpart	[other; independent review accept/individual] PROPOSED N/A: same script and reason as the decision catalog row (searched same patterns, only the TS-catalog reader in internal/gen exists).
-5f9d4471c097	js-runtime	[js-runtime-mechanics; independent review accept/group] JS getter call-count (vi.fn on a property getter); not expressible in Go || JS getter call-count (vi.fn on a property getter); not expressible in Go (
 5fb0a2163bec	framework-ui	[browser-client; independent review accept/group] PROPOSED N/A: browser-runtime case (LiveKit WebRTC in a browser: room, microphone, playback elements); the Go SDK deliberately has no browser transpor
 5fc4d32fe8ed	js-runtime	[js-runtime-mechanics; independent review accept/group] Proposed N/A: asserts JS reference identity of the returned value (toBe); Go validation returns the messages, not the value, and Go values are not sha
 5fdd86343a1e	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
@@ -353,7 +336,6 @@
 605ac93afd1f	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 605fc113b689	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 60a1a10d996a	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod schema-object/transform/preprocess behaviour (zod parsing itself); Go schemas are JSON-schema values with no zod transform. Searched
-60e158c876f7	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: DefaultGeneratedFile (base64/uint8Array accessors, cross-realm buffers) has no Go twin; GeneratedFileContent is a plain struct
 60f9b9c9cad7	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 6115c192989b	no-go-counterpart	[other; independent review accept/individual] PROPOSED N/A: Standard Schema arrays via input(); protocol.
 6162ba803985	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
@@ -384,7 +366,6 @@
 66e011629974	js-runtime	[js-runtime-mechanics; independent review accept/group] Request object input (new Request(url,{...}) merged with init): JS fetch input shape with no Go counterpart: the Go provider builds its own request; s
 671010309a48	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: JS this-binding of a mock class method
 677f43503fa9	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
-67849a02650b	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: the case input is a JS BigInt and a self-referencing object ({count: 42n, self}); expected output "[Circular]" and "42" strings. Neither
 67df559ed8c4	js-runtime	[js-runtime-mechanics; independent review accept/group] cross-realm Uint8Array to base64 (ruled N/A).
 67e1922c80c5	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: BrowserRealtimeTransport over a stubbed global WebSocket (vi.stubGlobal) with client-secret mode: browser transport
 67e4e3603c9d	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
@@ -415,10 +396,8 @@
 6f0a7e9c3f1b	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: BrowserRealtimeWebRTC sender/track ownership over fake RTCPeerConnection/MediaStream: browser WebRTC
 6f6b9f2c33b6	ts-only-api	[spec-version; independent review accept/group] 'returns the instance as-is' for a v4 model: Go passes the interface value through unchanged, nothing resolves (no version dispatch); patterns as for
 6f94995df9d4	js-runtime	[js-runtime-mechanics; independent review accept/group] vi.spyOn(Buffer.from) call-shape assertion: JS Node Buffer API; Go []byte has no Buffer. Searched: IsUint8Array, isUint8Array, isArrayBuffer, EncodeTo
-6ff59da15fa7	js-runtime	[js-runtime-mechanics; independent review accept/group] Proposed N/A: asserts JS reference identity of the returned value (toBe); Go validation returns the messages, not the value, and Go values are not sha
 70087735c997	no-go-counterpart	[other; independent review accept/individual] just-bash rejects writable stdin; Go local supports it (WritableSandboxProcess), pinned by TestR85toolsLocalPathOpsAndStdin. The opposite behaviour, by design.
 702bbcb119cd	no-go-counterpart	[sandbox-bridge-js; independent review accept/group] start-frame zod schema lives in the embedded bridge JS; Go has no start parser (marshal only); standing ruling
-70662275956a	framework-ui	[browser-client; independent review accept/group] PROPOSED N/A: JS browser runtime check (globalThis.window). Searched: grep -rn "minted server-side" pkg and grep -rniE "window|browser" pkg/providers/
 70a5faee9f44	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 70b05c4d9bbe	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 70dc66bd35ce	no-go-counterpart	[no-go-counterpart; independent review accept/individual] PROPOSED N/A: Standard Schema JSON Schema input() protocol; no Go counterpart (searched StandardSchema, ~standard).
@@ -437,7 +416,6 @@
 7426da75403a	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 75cdd72883ef	js-runtime	[js-runtime-mechanics; independent review accept/group] 128 MiB JS heap regression (node test): JS engine memory limit.
 760f247fc163	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod3-to-json-schema option or zod API (name/definitionPath/override/postProcess/strictUnions/title/superRefine/errorMessages); SchemaFor
-76292571051f	documented-difference	[documented-difference; independent review accept/individual] Go fx has no session storage setting (module searched: sessionstorage|session_storage|leafId|session-storage in .go and .md: no matches outside map files); UPSTREAM_9f7a842ae1 line 32: harness-fx sess
 762a748a55cd	framework-ui	[browser-client; independent review accept/group] PROPOSED N/A: browser-runtime case (LiveKit WebRTC in a browser: room, microphone, playback elements); the Go SDK deliberately has no browser transpor
 762b48c25b13	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 767872c963be	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
@@ -460,7 +438,6 @@
 7aae18099809	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 7b3de22eb2fa	js-runtime	[js-runtime-mechanics; independent review accept/group] cross-realm Uint8Array to base64 (ruled N/A).
 7b487c3bb4cd	js-runtime	[js-runtime-mechanics; independent review accept/group] counts constructor calls of a vi.mock'ed createAuthTokenGenerator
-7b51850a416e	documented-difference	[documented-difference; independent review accept/individual] fxResumeStateSchema (whole session, session storage leaf, rejects) validates TS lifecycle data holding the session or a storage leaf. Go libfx lifecycle data is {version, stateFileName} with state in
 7b646d841946	no-go-counterpart	[no-go-counterpart; independent review accept/individual] internal ReadableStream plumbing (controller/cancel) of streamText; Go multi-step streaming uses channels; cancel/ordering behaviour is observable only through StreamText tests
 7b667735c1d5	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
 7ba4401725a8	js-runtime	[js-runtime-mechanics; independent review accept/group] JS new-keyword guard on a callable provider: Go providers are structs, there is no callable to misuse.
@@ -473,14 +450,13 @@
 7dcdafe79fd6	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 7dfd65928a7d	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 7ec2fa9ccabc	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: generic Resolvable<T> value/promise/async-function polymorphism (JS promises, undefined, TS type inference); Go has no generic resolve,
-7ec8e05c8e07	no-go-counterpart	[other; independent review accept/individual] Same (session storage writer).
 7f9c346f5718	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: Standard Schema async validate with undefined issues; protocol.
 801f6de037bb	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 80878f7f4e9e	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod3-to-json-schema option (basePath, name, definitionPath, $refStrategy none, preloaded definitions); SchemaFor has no options. Pattern
 8092312fa89f	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 80ea45792a35	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 815f9789866d	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
-817a40bfdc8b	no-go-counterpart	[other; independent review accept/individual] Intl.Segmenter (Japanese)
+817a40bfdc8b	documented-difference	[documented-difference; owner ruling 2026-12-17] smoothStream word chunking by Intl.Segmenter: Go has no dictionary word segmentation in its standard library; a ChunkDetector is the supported way (pkg/ai/smooth_stream.go).
 81a114aa2b19	ts-only-api	[spec-version; independent review accept/group] 'returns the instance as-is' for a v4 model: Go passes the interface value through unchanged, nothing resolves (no version dispatch); patterns as for
 81c43d481d72	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 81d5968ee1ca	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
@@ -502,7 +478,6 @@
 872dbbff5df7	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 8732e64a52ff	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod schema-object/transform/preprocess behaviour (zod parsing itself); Go schemas are JSON-schema values with no zod transform. Searched
 875fd9a5eae3	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
-87e731de858b	js-runtime	[js-runtime-mechanics; independent review accept/group] Request object input (new Request(url,{...}) merged with init): JS fetch input shape with no Go counterpart: the Go provider builds its own request; s
 8836525815bb	js-runtime	[js-runtime-mechanics; independent review accept/group] asserts a vi.mock'ed createAuthTokenGenerator argument; no googleAuthOptions in Go
 886401fb20d3	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 88b3240df67c	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
@@ -537,7 +512,6 @@
 91b90ca048fb	no-go-counterpart	[no-go-counterpart; independent review accept/individual] JS-only: new on a provider function; Go has no callable provider object
 91e21dd7eb87	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 91f40c78475d	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: counts mocked constructor calls for provider.generativeAI / embedding / embeddingModel (JS deprecated aliases and vi.fn() call counts);
-91f8b54a69a9	documented-difference	TS exports a Deepgram model catalog; Go has none (known-differences: features that are TypeScript-only).
 924965d81b0e	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 92682431cd94	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: JS `new` on the provider function (language/runtime feature). Searched whole module for a Go counterpart: grep 'cannot be called with th
 9283fd79564d	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
@@ -575,7 +549,6 @@
 9a35d27b0f0e	framework-ui	[browser-client; independent review accept/group] PROPOSED N/A: browser-runtime case (LiveKit WebRTC in a browser: room, microphone, playback elements); the Go SDK deliberately has no browser transpor
 9aa530dfd34e	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: BrowserRealtimeWebRTC sender/track ownership over fake RTCPeerConnection/MediaStream: browser WebRTC
 9be5ab01dbd2	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
-9d8e12e90b7e	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: BrowserRealtimeTransport over a stubbed global WebSocket (vi.stubGlobal) with client-secret mode: browser transport
 9d8f56931ccc	js-runtime	[js-runtime-mechanics; independent review accept/group] vi.spyOn(Buffer.from) call-shape assertion: JS Node Buffer API; Go []byte has no Buffer. Searched: IsUint8Array, isUint8Array, isArrayBuffer, EncodeTo
 9e07473f556f	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 9e2ada88d841	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
@@ -587,7 +560,6 @@
 9ec77618ced5	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 9edc73fce572	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 a039a4669df5	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
-a04c5db91923	no-go-counterpart	[other; independent review accept/individual] Same (session storage writer).
 a0a5c0710ee6	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: BrowserRealtimeTransport over a stubbed global WebSocket (vi.stubGlobal) with client-secret mode: browser transport
 a0efa9262b34	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 a17e791bd7f2	js-runtime	[js-runtime-mechanics; independent review accept/group] tests JS class method this-binding of a tool object; Go methods are bound closures and a types.Tool carries func fields, no this
@@ -631,14 +603,11 @@ ab84c2ffa200	no-go-counterpart	[other; independent review accept/individual] PRO
 abb063de7f51	no-go-counterpart	[no-go-counterpart; independent review accept/individual] internal promise job queue used by the chat client; Go serializes with sync primitives, no exported API (accepted with the chat-client scope question)
 abbda4c91247	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
 abca398b1f88	js-runtime	[js-runtime-mechanics; independent review accept/group] Legacy just-bash provider seeds a realpath shim in a JS VFS and resolves symlinks with it; Go local runs the host shell and realpath. No Go twin (grep
-ac05a8c408c3	no-go-counterpart	[other; independent review accept/individual] Same (session storage writer).
 ac66e96ed94b	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod3-to-json-schema option or zod API (name/definitionPath/override/postProcess/strictUnions/title/superRefine/errorMessages); SchemaFor
-ac7758d3fe4d	no-go-counterpart	[other; independent review accept/individual] Intl.Segmenter word segmentation (ICU); Go standard library has no segmenter and SmoothStreamOptions documents the omission; pass a ChunkDetector
+ac7758d3fe4d	documented-difference	[documented-difference; owner ruling 2026-12-17] smoothStream word chunking by Intl.Segmenter: Go has no dictionary word segmentation in its standard library; a ChunkDetector is the supported way (pkg/ai/smooth_stream.go).
 aca8c4ef6c56	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 acef1c0913c1	js-runtime	[js-runtime-mechanics; independent review accept/group] TS distinguishes null (kept null) from undefined (default applies) for temperature; a Go *float64 has only nil (unset). Documented unset-field differe
-acf60d7d1e1a	ts-only-api	[zod-schema-library; independent review accept/group] compares zod schema objects (`.shape`) of chunk vs response schemas; Go decodes with typed structs, no schema objects to align
 ad17ffb40f4c	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
-ada5b0926854	js-runtime	[js-runtime-mechanics; independent review accept/group] vi.mock assertion: TS asserts the mocked Anthropic prepareTools was called with toolChoice and rejectsForcedToolUse. Go has no injectable Anthropic pr
 ae84654801f9	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
 ae9b8551ae87	js-runtime	[js-runtime-mechanics; independent review accept/group] delay(null): Go time.Duration cannot be null || PROPOSED N/A: delayInMs null/undefined (JS nullish argument); Go takes a time.Duration, zero is the im
 af19490d01f3	js-runtime	[js-runtime-mechanics; independent review accept/group] 'default provider does not support this model kind' (undefined or throw): the default provider is only consulted for decision, extraction and batch mo [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
@@ -649,7 +618,6 @@ b145f2a64da5	framework-ui	[browser-client] owner ruling 2026-12-17: server side 
 b150c3052d39	no-go-counterpart	[other; independent review accept/individual] Lazy realpath installation on a native just-bash adaptation (exec/registerCommand spies); JS-only.
 b154229530ff	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 b1e18f310bfe	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
-b1f0eee1015a	js-runtime	[js-runtime-mechanics; independent review accept/group] Request object input (new Request(url,{...}) merged with init): JS fetch input shape with no Go counterpart: the Go provider builds its own request; s
 b1f46692c2ce	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 b1fa1c64b581	js-runtime	[js-runtime-mechanics; independent review accept/group] TS asserts the shape of a JS object returned by prepareLanguageModelCallOptions (extra key 'random' dropped, undefined keys listed). Go has no such fu
 b1fdd5a4ef32	ts-only-api	[zod-schema-library; independent review accept/group] JS lazy zod schema construction counting (spies on zod factories); same class as the 3 openai lazy-schemas rows already proposed N/A
@@ -666,7 +634,6 @@ b345c7d250ff	js-runtime	[js-runtime-mechanics; independent review accept/group] 
 b39216595173	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod3-to-json-schema option (basePath, name, definitionPath, $refStrategy none, preloaded definitions); SchemaFor has no options. Pattern
 b3c309547e5b	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 b4e181825a79	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
-b4f58f53ea12	ts-only-api	[zod-schema-library; independent review accept/group] compares zod schema objects (`.shape`) of chunk vs response schemas; Go decodes with typed structs, no schema objects to align
 b4fb15c1a125	type-level	[go-typed-api; independent review accept/individual] String id plus default provider or gateway for a model kind: Go model fields are typed interfaces (GenerateTextOptions.Model provider.LanguageModel, EmbedOptions.Model, GenerateSpeechOptions.Model, Tr [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 b549bac6c10c	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 b5764c10399a	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
@@ -682,16 +649,13 @@ b777c88954ac	ts-only-api	[spec-version; independent review accept/group] Go has 
 b78d88318ec8	ts-only-api	[zod-schema-library; independent review accept/group] JS lazy zod schema construction (counts schema constructions); Go has no lazy schema objects
 b7cca5649e64	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: asserts zod factory-call counts through vi.mock and asSchema identity caching (zod schema-object / lazy-schema ruling). Searched pkg/pro
 b7dc3b75bfb1	js-runtime	[js-runtime-mechanics; independent review accept/group] Proposed N/A: the TS helper takes unknown; Go reaches the check only with a non-nil error (genErr != nil), so a nil/undefined input has no Go counterp
-b7e3fb3c3aa0	js-runtime	[js-runtime-mechanics; independent review accept/group] native WebSocket (JS global WebSocket cannot send headers, so the key moves to the query): Go always dials a WebSocket that sends headers, there is no
 b7ff1f602b8e	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
 b8034f1f3eb7	ts-only-api	[spec-version; independent review accept/group] 'returns the instance as-is' for a v4 model: Go passes the interface value through unchanged, nothing resolves (no version dispatch); patterns as for
 b806bbb927a4	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
-b86e37db2ef8	ts-only-api	[zod-schema-library; independent review accept/group] compares zod schema objects (`.shape`) of chunk vs response schemas; Go decodes with typed structs, no schema objects to align
 b8750abed859	no-go-counterpart	[no-go-counterpart; independent review accept/individual] internal ReadableStream plumbing (controller/cancel) of streamText; Go multi-step streaming uses channels; cancel/ordering behaviour is observable only through StreamText tests
-b8a3bc6bf195	no-go-counterpart	[other; independent review accept/individual] Intl.Segmenter (mixed CJK and Latin)
+b8a3bc6bf195	documented-difference	[documented-difference; owner ruling 2026-12-17] smoothStream word chunking by Intl.Segmenter: Go has no dictionary word segmentation in its standard library; a ChunkDetector is the supported way (pkg/ai/smooth_stream.go).
 b8f493c86e48	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 b94a792e6bc9	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
-b9502dcda906	no-go-counterpart	[other; independent review accept/individual] Same (session storage writer).
 b9eddaefe449	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 ba2411462f24	no-go-counterpart	[other; independent review accept/individual] example helper, not shipped package code
 ba43392dcbb0	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
@@ -729,7 +693,6 @@ c4801d45fb4e	ts-only-api	[spec-version; independent review accept/group] Go has 
 c501d9c4dacb	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
 c526fa5af0d4	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 c5405322e8ae	js-runtime	[js-runtime-mechanics; independent review accept/group] JS new-keyword guard on a callable provider: Go providers are structs, there is no callable to misuse.
-c55396c443e7	framework-ui	[browser-client; independent review accept/group] PROPOSED N/A: browser-runtime case (LiveKit WebRTC in a browser: room, microphone, playback elements); the Go SDK deliberately has no browser transpor
 c562cc9f4071	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 c5e2f281100a	js-runtime	[js-runtime-mechanics; independent review accept/group] delay(null): Go time.Duration cannot be null || PROPOSED N/A: delayInMs null/undefined (JS nullish argument); Go takes a time.Duration, zero is the im
 c5f834e4e6eb	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: generic Resolvable<T> value/promise/async-function polymorphism (JS promises, undefined, TS type inference); Go has no generic resolve,
@@ -743,7 +706,6 @@ c7d2c7d22529	no-go-counterpart	[other; independent review accept/individual] TS 
 c8b0dc431777	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: DefaultGeneratedFile (base64/uint8Array accessors, cross-realm buffers) has no Go twin; GeneratedFileContent is a plain struct
 c91c4dd3bc72	no-go-counterpart	[other; independent review accept/individual] example helper under policy-opa/examples, not shipped package code
 c9860d39d8d7	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod schema-object/transform/preprocess behaviour (zod parsing itself); Go schemas are JSON-schema values with no zod transform. Searched
-c991459def7a	ts-only-api	[zod-schema-library; independent review accept/group] compares zod schema objects (`.shape`) of chunk vs response schemas; Go decodes with typed structs, no schema objects to align
 ca1eac3b1ac7	js-runtime	[js-runtime-mechanics; independent review accept/group] JS prototype chain: the TS table is a plain object, so 'constructor', '__proto__', 'toString' and 'hasOwnProperty' are inherited properties a lookup c
 ca536883e090	js-runtime	[js-runtime-mechanics; independent review accept/group] JS new-keyword guard on a callable provider: Go providers are structs, there is no callable to misuse.
 ca67cd032338	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
@@ -754,24 +716,20 @@ cac623e6ea8f	framework-ui	[realtime browser (title-only, unconfirmed); independe
 cae62a2d21f5	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 cae8efc76bf3	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 cbc8f6c8ec3c	js-runtime	[js-runtime-mechanics; independent review accept/group] JS Object.prototype pollution check; Go maps have no prototype chain (pkg/middleware/extract_reasoning.go uses map[string]*reasoningExtraction).
-cbcf646bcce4	js-runtime	[js-runtime-mechanics; independent review accept/group] Proposed N/A: asserts JS reference identity of the returned value (toBe); Go validation returns the messages, not the value, and Go values are not sha
 cbe2df43ac0c	no-go-counterpart	[other; independent review accept/individual] type-level: Go tokens are *int64 and durationMs is int64, so +Infinity/NaN inputs cannot be expressed; the non-finite guard is unreachable by construction
 cbfe69be18b4	js-runtime	[js-runtime-mechanics; independent review accept/group] TS fixture uses a JS `this` binding on supportedUrls (JS-only)
 cc21a629bde1	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod3-to-json-schema option (basePath, name, definitionPath, $refStrategy none, preloaded definitions); SchemaFor has no options. Pattern
-cc4665c837a7	no-go-counterpart	[other; independent review accept/individual] non-v4 model is a TS runtime specificationVersion check; Go LanguageModel interface cannot hold a v3 model
 ccdd0dd5ea83	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod3-to-json-schema option (basePath, name, definitionPath, $refStrategy none, preloaded definitions); SchemaFor has no options. Pattern
 cce03f97151a	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
-ccf862413af6	no-go-counterpart	[other; independent review accept/individual] Intl.Segmenter (longer Japanese sentence)
+ccf862413af6	documented-difference	[documented-difference; owner ruling 2026-12-17] smoothStream word chunking by Intl.Segmenter: Go has no dictionary word segmentation in its standard library; a ChunkDetector is the supported way (pkg/ai/smooth_stream.go).
 ccfe322f9747	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
 cd009ab820a1	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
-cd3900210986	documented-difference	TS exports a Deepgram model catalog; Go has none (known-differences: features that are TypeScript-only).
 cd5941ade1fc	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 cdee5b2d5f66	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 cdf477ccd0d6	type-level	[go-typed-api; independent review accept/individual] String id plus default provider or gateway for a model kind: Go model fields are typed interfaces (GenerateTextOptions.Model provider.LanguageModel, EmbedOptions.Model, GenerateSpeechOptions.Model, Tr [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 ceaa546755b9	js-runtime	[js-runtime-mechanics; independent review accept/group] TS asserts the shape of a JS object returned by prepareLanguageModelCallOptions (extra key 'random' dropped, undefined keys listed). Go has no such fu
 cf377259ed0f	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 cf40b5945b19	js-runtime	[js-runtime-mechanics; independent review accept/group] JS getter call-count (vi.fn on a property getter); not expressible in Go || JS getter call-count (vi.fn on a property getter); not expressible in Go (
-d00040dd237f	no-go-counterpart	[other; independent review accept/individual] Same (readFxSessionState abort signal to storage).
 d02599d8ccf2	framework-ui	[browser-client; independent review accept/group] Browser runtime: TS sets globalThis.window and checks the model can be built and getWebSocketConfig used there. Go has no browser/window runtime and n
 d0548a5d6750	ts-only-api	[zod-schema-library; independent review accept/group] Node vm cross-realm Uint8Array/ArrayBuffer accepted by the zod modelMessageSchema: Go has []byte only and no schema parse of messages with realms. Sea
 d08644d1c662	no-go-counterpart	[other; independent review accept/individual] Go's Seed and MaxTokens are *int: a non-integer value cannot be expressed (type-level check). The >= 1 check of maxOutputTokens is ported under 0761229205a1. Searched pkg/ai (non-test) for 'must be an
@@ -789,7 +747,6 @@ d26e3dd4f304	no-go-counterpart	[other; independent review accept/individual] PRO
 d2863f4339df	js-runtime	[js-runtime-mechanics; independent review accept/group] Request object input (new Request(url,{...}) merged with init): JS fetch input shape with no Go counterpart: the Go provider builds its own request; s
 d299401b3e88	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 d2d181f86464	js-runtime	[js-runtime-mechanics; independent review accept/group] JS async stop condition: Go StopCondition is synchronous, so there is no Promise form; sync evaluation is ported in the isStopConditionMet rows
-d300b079b261	no-go-counterpart	[no-go-counterpart; independent review accept/individual] fx session storage: accepted known difference
 d33efc0141b1	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 d37b96c3239d	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 d38305cb97c7	framework-ui	[browser-client; independent review accept/group] PROPOSED N/A: browser-runtime case (LiveKit WebRTC in a browser: room, microphone, playback elements); the Go SDK deliberately has no browser transpor
@@ -803,7 +760,7 @@ d5645a21dcd0	framework-ui	[browser-client] owner ruling 2026-12-17: server side 
 d5bae6d78ce1	no-go-counterpart	[other; independent review accept/individual] PROPOSED N/A: null for optional parameters; Go takes non-pointer strings and a nil schema (null-means-unset ruling)
 d6410da8f07f	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 d665ab43ee8a	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: tests the zod start-message schema parse (a TS input validator). Go builds the start frame from typed values (StartMessage.MarshalJSON,
-d6a49ce7fa72	no-go-counterpart	[other; independent review accept/individual] Intl.Segmenter (partial chunks)
+d6a49ce7fa72	documented-difference	[documented-difference; owner ruling 2026-12-17] smoothStream word chunking by Intl.Segmenter: Go has no dictionary word segmentation in its standard library; a ChunkDetector is the supported way (pkg/ai/smooth_stream.go).
 d6d350400198	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 d708961c581a	js-runtime	[js-runtime-mechanics; independent review accept/group] asserts a vi.mock'ed createOpenAICompatible was not called
 d70a41fcdb24	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
@@ -855,27 +812,22 @@ e2a3f514a2cc	no-go-counterpart	[other; independent review accept/individual] exa
 e2b7d0fa5ca9	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 e2bcc180d53c	no-go-counterpart	[no-go-counterpart; independent review accept/individual] internal ReadableStream plumbing (controller/cancel) of streamText; Go multi-step streaming uses channels; cancel/ordering behaviour is observable only through StreamText tests
 e34e00a62fea	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
-e38459de116b	no-go-counterpart	[no-go-counterpart; independent review accept/individual] fx session storage schema: accepted known difference
 e3ad8d61edf3	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 e4212e03cfc8	js-runtime	[js-runtime-mechanics; independent review accept/group] asserts a JS property is absent (createOpenAI() has no experimental_live); the Go Provider has no such method, which the compiler enforces [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 e49affb29484	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 e4afb6b5ec1f	no-go-counterpart	[provider accessor; owner ruling 2026-12-17] TS files() returns an AnthropicFiles instance from the aws provider; Go has no such accessor on the provider value.
 e4e9f638cf4e	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
-e57198608817	js-runtime	JSON payloads with __proto__ keys: Go JSON has no prototype keys to reject.
 e5bafa440992	no-go-counterpart	[no-go-counterpart; independent review accept/individual] PROPOSED N/A: asserts that TS replaceBinaryFieldPlaceholders returns a new object and leaves the parsed value untouched; Go has no generic deep replace (see d2b31637abbc), the response struct is decod [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 e5efb720d01f	js-runtime	[js-runtime-mechanics; independent review accept/group] WHATWG ReadableStream + Symbol.asyncIterator; Go streams are channels/iterators. Searched: AsyncIterableStream|createAsyncIterable|asyncIter.
 e614e8bb69c3	js-runtime	[js-runtime-mechanics; independent review accept/group] Legacy just-bash provider seeds a realpath shim in a JS VFS and resolves symlinks with it; Go local runs the host shell and realpath. No Go twin (grep
 e618bbda2e99	no-go-counterpart	[no-go-counterpart; independent review accept/individual] internal ReadableStream plumbing (controller/cancel) of streamText; Go multi-step streaming uses channels; cancel/ordering behaviour is observable only through StreamText tests
-e6656fe79325	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: DefaultGeneratedFile (base64/uint8Array accessors, cross-realm buffers) has no Go twin; GeneratedFileContent is a plain struct
 e6ebaf5aa53b	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 e71aac10e63c	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 e72fd1e8cd25	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 e753cbf47e12	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 e765376805a7	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 e7f7509affe9	js-runtime	[js-runtime-mechanics; independent review accept/group] ACP initialize negotiation (createACPInitializeRequest) lives in the embedded JS bridge, not in Go; no Go function exists (grep protocolVersion/client
-e930c2863c6c	js-runtime	[js-runtime-mechanics; independent review accept/group] Request object input (new Request(url,{...}) merged with init): JS fetch input shape with no Go counterpart: the Go provider builds its own request; s
 e953be860b22	no-go-counterpart	[no-go-counterpart; independent review accept/individual] internal ReadableStream plumbing (controller/cancel) of streamText; Go multi-step streaming uses channels; cancel/ordering behaviour is observable only through StreamText tests
-e957a574cf37	documented-difference	[documented-difference; independent review accept/individual] Coordinator ruling: proposed N/A under the accepted known difference for session storage (Go keeps state in a sandbox state file by design; same reason as the 16 session-storage rows). [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 e9abc89c3e4c	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 e9afe2ffc3e8	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 e9c1281c0db7	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: client-delegated WebRTC session (getUserMedia, RTCPeerConnection, data channel, fetch to /api/session via installWebRTC fakes): browser WebRTC/MediaStream
@@ -918,7 +870,6 @@ f7800acbd4ca	ts-only-api	[spec-version; independent review accept/group] Go has 
 f7844338fa85	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 f794dac007ca	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: generic Resolvable<T> value/promise/async-function polymorphism (JS promises, undefined, TS type inference); Go has no generic resolve,
 f7ccd2855d1f	ts-only-api	[spec-version; owner ruling 2026-12-17] Go has no model specification versions, so the files model has no specificationVersion to report.
-f86152ea9b1a	no-go-counterpart	[other; independent review accept/individual] GET request with API key: the Bedrock provider only issues POST (searched http.MethodGet in pkg/providers/bedrock/**: only the IMDS credential lookup, which carries no key); the mantle transport sets
 f893a178dc74	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 f8e9bb491759	js-runtime	[js-runtime-mechanics; independent review accept/group] Proposed N/A: asserts JS reference identity of the returned value (toBe); Go validation returns the messages, not the value, and Go values are not sha
 f8ea894190e8	framework-ui	[browser-client; independent review accept/group] PROPOSED N/A: browser-runtime case (LiveKit WebRTC in a browser: room, microphone, playback elements); the Go SDK deliberately has no browser transpor
