@@ -203,6 +203,9 @@ func TestP9TranscriptionSupports8kHzMuLaw(t *testing.T) {
 	if q.Get("audio_format") != "ulaw_8000" {
 		t.Fatalf("query = %v", q)
 	}
+	// the final commit frame goes out after the audio ends; a transcript sent
+	// before it would not count as the answer to that commit
+	server.waitForCount(t, 2, 2*time.Second)
 	server.toSend <- map[string]interface{}{"message_type": "committed_transcript", "text": "Hello"}
 	if _, err := drainUntilFinishOrError(t, result.Stream); err != nil {
 		t.Fatal(err)
@@ -218,6 +221,9 @@ func TestP9TranscriptionDefaultsPCMTo16kHz(t *testing.T) {
 	if q.Get("audio_format") != "pcm_16000" {
 		t.Fatalf("query = %v", q)
 	}
+	// the final commit frame goes out after the audio ends; a transcript sent
+	// before it would not count as the answer to that commit
+	server.waitForCount(t, 1, 2*time.Second)
 	server.toSend <- map[string]interface{}{"message_type": "committed_transcript", "text": "Hello"}
 	if _, err := drainUntilFinishOrError(t, result.Stream); err != nil {
 		t.Fatal(err)
