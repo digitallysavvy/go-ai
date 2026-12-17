@@ -118,7 +118,8 @@ func r85toolsParams(t *testing.T, m *MCPMessage) map[string]interface{} {
 // answers/state".
 func TestR85toolsInputRequiredContinues(t *testing.T) {
 	for _, kind := range []string{"tool", "resource", "prompt"} {
-		t.Run(kind, func(t *testing.T) {
+		// TS: packages/mcp/src/tool/mcp-input-required.test.ts :: continues a %s request with fresh IDs and only the latest answers/state
+		t.Run("continues a "+kind+" request with fresh IDs and only the latest answers/state", func(t *testing.T) {
 			c, tr := r85toolsSetup(t,
 				`{"resultType":"input_required","inputRequests":{"confirm":`+r85toolsElicitation+`},"requestState":" opaque state\n"}`,
 				`{"resultType":"input_required","inputRequests":{"again":`+r85toolsElicitation+`}}`,

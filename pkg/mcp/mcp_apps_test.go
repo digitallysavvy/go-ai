@@ -220,7 +220,8 @@ func TestFingerprintMCPAppResource(t *testing.T) {
 		}
 	}
 
-	t.Run("stable digest for equal resources", func(t *testing.T) {
+	// TS: packages/mcp/src/tool/mcp-app-fingerprint.test.ts :: fingerprintMCPAppResource > produces a stable digest for equal resources
+	t.Run("produces a stable digest for equal resources", func(t *testing.T) {
 		if FingerprintMCPAppResource(base(nil)) != FingerprintMCPAppResource(base(nil)) { //nolint:staticcheck // deliberately comparing two separate base(nil) calls to verify the fingerprint is stable across equal-but-distinct resource values
 			t.Fatal("expected identical fingerprints for structurally equal resources")
 		}

@@ -285,6 +285,11 @@ func (c *MCPClient) ExperimentalManagedEvents() ManagedMCPEvents {
 // hard modern-protocol error it falls back to the legacy `initialize`
 // handshake.
 func (c *MCPClient) Connect(ctx context.Context) error {
+	// TS createMCPClient rejects a transport that is neither a config nor an
+	// MCPTransport; a nil Transport is the Go counterpart.
+	if c.transport == nil {
+		return NewMCPClientError(0, "Unsupported or invalid transport configuration. If you are using a custom transport, make sure it implements the MCPTransport interface.", nil)
+	}
 	// TS prepareMaxRetries throws synchronously from the constructor when
 	// maxRetries is negative; Go's constructor can't fail, so this is the
 	// first fallible call instead.
@@ -570,6 +575,9 @@ func (c *MCPClient) closeWith(ctx context.Context) error {
 	c.pending = make(map[interface{}]chan *MCPMessage)
 	c.pendingMu.Unlock()
 
+	if c.transport == nil {
+		return nil
+	}
 	if cc, ok := c.transport.(contextCloser); ok {
 		return cc.CloseContext(ctx)
 	}
