@@ -2,8 +2,12 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -139,6 +143,28 @@ func TestTSPortCore11_WorkflowAgentGenerate(t *testing.T) {
 		if tsp11Types(prompt[1].Content)[0] != "reasoning" || !reflect.DeepEqual(tsp11Types(prompt[1].Content), []string{"reasoning", "text", "tool-call"}) {
 			t.Fatalf("assistant parts = %v", tsp11Types(prompt[1].Content))
 		}
+		// TS: the reasoning part is replayed with its provider metadata as
+		// providerOptions.
+		if r, ok := prompt[1].Content[0].(types.ReasoningContent); !ok || tsp11JSON(r.ProviderOptions) != `{"fixture":{"thought":1}}` {
+			t.Fatalf("replayed reasoning part = %#v", prompt[1].Content[0])
+		}
+		// The other TS fields: content, toolCalls, rawFinishReason, output,
+		// finalStep.
+		var content []types.ContentPart
+		var calls []types.ToolCall
+		for _, s := range got.Steps {
+			content = append(content, s.Content...)
+			calls = append(calls, s.ToolCalls...)
+		}
+		if !reflect.DeepEqual(tsp11Types(content), tsp11Types(core.Content)) {
+			t.Errorf("content types %v, core %v", tsp11Types(content), tsp11Types(core.Content))
+		}
+		if len(calls) != len(core.ToolCalls) || len(calls) != 1 || calls[0].ID != core.ToolCalls[0].ID || !reflect.DeepEqual(calls[0].Arguments, core.ToolCalls[0].Arguments) {
+			t.Errorf("tool calls %+v, core %+v", calls, core.ToolCalls)
+		}
+		if last.RawFinishReason != core.RawFinishReason || !reflect.DeepEqual(got.Output, core.Output) {
+			t.Errorf("raw finish reason %q / %q, output %#v / %#v", last.RawFinishReason, core.RawFinishReason, got.Output, core.Output)
+		}
 	})
 
 	// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves ordered files, sources, reasoning and provider-executed results
@@ -245,18 +271,22 @@ func TestTSPortCore11_WorkflowAgentGenerate(t *testing.T) {
 
 	// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves URL-backed files supported by the generate model without fetching
 	//
-	// Go: the loopback-only rule keeps a real fetch out of the test, so a
-	// recording downloader stands in for the default one: it is asked about
-	// the URL with isURLSupportedByModel set and answers pass-through.
+	// Go: the file URL points at a loopback server that fails the test when
+	// it is fetched (TS: the fetch spy throws), with the default download.
 	t.Run("preserves URL-backed files supported by the generate model without fetching", func(t *testing.T) {
-		const url = "https://example.com/file.pdf"
+		var hits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			hits.Add(1)
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer srv.Close()
+		url := srv.URL + "/file.pdf"
 		m := &tsp11GenModel{wfScriptModel: wfScriptModel{responses: []types.GenerateResult{tsp11Resp(types.FinishReasonStop, tsp11Text("Done"))}}, urls: map[string][]string{"application/pdf": {".*"}}}
-		var reqs []ai.DownloadRequest
-		if _, err := tsp11Generate(t, m, WorkflowAgent{ExperimentalDownload: record(&reqs)}, WorkflowGenerateOptions{Messages: userFile(url)}); err != nil {
+		if _, err := tsp11Generate(t, m, WorkflowAgent{}, WorkflowGenerateOptions{Messages: userFile(url)}); err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(reqs, []ai.DownloadRequest{{URL: url, IsURLSupportedByModel: true}}) {
-			t.Fatalf("download requests = %+v", reqs)
+		if n := hits.Load(); n != 0 {
+			t.Fatalf("supported URL fetched %d times", n)
 		}
 		filePart(t, m, url)
 	})
@@ -470,6 +500,11 @@ func TestTSPortCore11_WorkflowAgentGenerate(t *testing.T) {
 			t.Fatalf("err %v, model calls %d", err, len(m.opts))
 		}
 	})
+}
+
+func tsp11JSON(v interface{}) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }
 
 // tsp11NoApproval clears the "not-applicable" approval status core stamps on
