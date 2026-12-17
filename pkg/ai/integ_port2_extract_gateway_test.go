@@ -82,6 +82,10 @@ func TestIntegPort2ExtractThroughGatewayChild(t *testing.T) {
 	defer srv.Close()
 
 	addr := srv.Listener.Addr().String()
+	// Restored when the case ends, in case the variable was set for the whole
+	// test process (the case then runs there, not in a child).
+	oldDefault := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = oldDefault })
 	http.DefaultTransport = &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "tcp", addr)

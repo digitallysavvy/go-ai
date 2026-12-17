@@ -223,18 +223,33 @@ func (b *structSchemaBuilder) fieldSchema(f structField) *jsonorder.Object {
 		}
 	}
 	if f.nullable() {
-		// zod .nullable() (.nullish() when optional): anyOf the value and
-		// null.
-		n := jsonorder.New()
-		n.Set("type", "null")
-		wrapped := jsonorder.New()
-		wrapped.Set("anyOf", []interface{}{s, n})
-		s = wrapped
+		s = nullableSchema(s)
 	}
 	if f.description == "" {
 		return s
 	}
 	return describeSchema(s, f.description, !f.required())
+}
+
+// nullableSchema is s that also accepts null, written as TS writes zod
+// .nullable() (.nullish() when optional): a plain string, number or boolean
+// (a schema that is exactly {"type": T}) as {"type": [T, "null"]}, anything
+// else (an integer, a string with rules, an enum, an object, an array, a map,
+// a $ref) as {"anyOf": [s, {"type": "null"}]}. ai.SchemaFor follows the same
+// rule.
+func nullableSchema(s *jsonorder.Object) *jsonorder.Object {
+	if keys := s.Keys(); len(keys) == 1 && keys[0] == "type" {
+		if typ, _ := s.Get("type"); typ == "string" || typ == "number" || typ == "boolean" {
+			out := jsonorder.New()
+			out.Set("type", []interface{}{typ, "null"})
+			return out
+		}
+	}
+	n := jsonorder.New()
+	n.Set("type", "null")
+	wrapped := jsonorder.New()
+	wrapped.Set("anyOf", []interface{}{s, n})
+	return wrapped
 }
 
 // describeSchema adds a field's description where zod .describe() on the

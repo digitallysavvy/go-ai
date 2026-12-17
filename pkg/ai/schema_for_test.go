@@ -973,7 +973,8 @@ func TestSchemaForOldSimpleOutputUnchanged(t *testing.T) {
 	if p := sfProps(t, m)["ingredients"].(map[string]interface{}); p["type"] != "array" || p["items"].(map[string]interface{})["type"] != "string" {
 		t.Errorf("ingredients = %v", p)
 	}
-	if _, ok := m["$schema"]; ok {
-		t.Error("SchemaFor never wrote $schema")
+	// v0.6.0: the root carries the draft-07 marker, as TS zodSchema writes it.
+	if m["$schema"] != sfDraft07 {
+		t.Errorf("$schema = %v, want %s", m["$schema"], sfDraft07)
 	}
 }

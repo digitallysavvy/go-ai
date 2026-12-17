@@ -64,7 +64,7 @@ func TestR82integStructSchemaMatchesZodSnapshots(t *testing.T) {
 		}{}, s7 + `"type":"object","properties":{"type":{"type":"string","enum":["a","b","c"]}},"additionalProperties":false}`},
 		{"should support nullable", struct {
 			Location *string `json:"location" jsonschema:"required"`
-		}{}, s7 + `"type":"object","properties":{"location":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["location"],"additionalProperties":false}`},
+		}{}, s7 + `"type":"object","properties":{"location":{"type":["string","null"]}},"required":["location"],"additionalProperties":false}`},
 		{"should generate JSON schema for input when transform is used", struct {
 			User struct {
 				ID   string `json:"id" validate:"required"`
@@ -127,7 +127,7 @@ func TestR82integStructSchemaGoMapping(t *testing.T) {
 	const want = `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{` +
 		`"shared":{"type":"string"},` +
 		`"name":{"type":"string","minLength":2,"maxLength":5},` +
-		`"nick":{"anyOf":[{"type":"string"},{"type":"null"}]},` +
+		`"nick":{"type":["string","null"]},` +
 		`"age":{"type":"integer","minimum":18,"maximum":255},` +
 		`"score":{"type":"number","exclusiveMinimum":0,"maximum":1},` +
 		`"count":{"type":"string"},` +

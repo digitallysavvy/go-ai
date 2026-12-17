@@ -8,6 +8,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
@@ -573,7 +574,11 @@ type loopStepTelemetry struct {
 	// while a provider call is in flight (so the nested "chat" span closes
 	// too), the step ctx otherwise.
 	errCtx context.Context
-	closed bool
+	// callEvent is the model call's start event (hasCallEvent once fired),
+	// which the telemetry executors of its attempts receive.
+	callEvent    telemetry.LanguageModelCallStartEvent
+	hasCallEvent bool
+	closed       bool
 	// startRuntimeContext, startToolsContext and startSteps are the
 	// restricted values the step start event carried; a step error event
 	// repeats them.
@@ -717,7 +722,7 @@ func (s *loopStepTelemetry) modelCallStart(c PrepareCallConfig, model interface 
 		return nil
 	}
 	var tools interface{} = genTools
-	ctx := telemetry.FireOnLanguageModelCallStart(s.stepCtx, telemetry.LanguageModelCallStartEvent{
+	s.callEvent = telemetry.LanguageModelCallStartEvent{
 		Settings:      s.lt.settings,
 		CallID:        s.lt.callID,
 		ModelProvider: model.Provider(),
@@ -738,9 +743,21 @@ func (s *loopStepTelemetry) modelCallStart(c PrepareCallConfig, model interface 
 		StopSequences:       c.StopSequences,
 		Seed:                c.Seed,
 		Reasoning:           c.Reasoning,
-	})
+	}
+	s.hasCallEvent = true
+	ctx := telemetry.FireOnLanguageModelCallStart(s.stepCtx, s.callEvent)
 	s.errCtx = ctx
 	return ctx
+}
+
+// generate makes the step's model call: inside the telemetry executors
+// (TS executeLanguageModelCall, as generateText) when the call's start event
+// was fired, else directly.
+func (s *loopStepTelemetry) generate(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int) (*types.GenerateResult, error) {
+	if s == nil || !s.hasCallEvent {
+		return ai.DoGenerateWithGatewayRetry(ctx, model, opts, maxRetries)
+	}
+	return ai.DoGenerateWithGatewayRetryInTelemetry(ctx, model, opts, maxRetries, s.callEvent)
 }
 
 func (s *loopStepTelemetry) modelCallEnd(model interface {

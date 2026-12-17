@@ -2326,7 +2326,7 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 	var genResult *types.GenerateResult
 	err = responseFormatErr
 	if err == nil {
-		genResult, err = ai.DoGenerateWithGatewayRetry(modelCallCtx, stepModel, genOpts, callConfig.MaxRetries)
+		genResult, err = stepTel.generate(modelCallCtx, stepModel, genOpts, callConfig.MaxRetries)
 	}
 	if err != nil {
 		return nil, false, callConfig.CustomData, nil, err

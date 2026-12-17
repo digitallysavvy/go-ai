@@ -32,9 +32,9 @@ type core24LiteralEnum struct {
 }
 
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > .literal and .enum
-// Go difference: the schema carries no $schema member ($schema is asserted by TestTSPortCore24SchemaDraft07Marker).
 func TestTSPortCore24SchemaLiteralAndEnum(t *testing.T) {
 	core24WantSchema[core24LiteralEnum](t, `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {
 	    "number": {"enum": ["one", "two", "three"], "type": "string"},
@@ -50,6 +50,7 @@ type core24Record struct {
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should preserve record value schemas
 func TestTSPortCore24SchemaRecordValueSchemas(t *testing.T) {
 	core24WantSchema[core24Record](t, `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "type": "object",
 	  "additionalProperties": false,
 	  "properties": {"values": {
@@ -75,11 +76,21 @@ type core24Nullable struct {
 }
 
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should support nullable
-// Go difference: the schema carries no $schema member (see TestTSPortCore24SchemaDraft07Marker).
 func TestTSPortCore24SchemaNullable(t *testing.T) {
 	core24WantSchema[core24Nullable](t, `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {"location": {"type": ["string", "null"]}},
 	  "required": ["location"],
 	  "type": "object"}`)
+}
+
+// TS zodSchema writes "$schema" at the root in every case (each snapshot of
+// schema.test.ts); SchemaFor writes it too. No TS directive: it is the member
+// every ported case above asserts.
+func TestTSPortCore24SchemaDraft07Marker(t *testing.T) {
+	got := sfSchemaMap[core24Nullable](t)
+	if got["$schema"] != "http://json-schema.org/draft-07/schema#" {
+		t.Fatalf("$schema = %v, want http://json-schema.org/draft-07/schema#", got["$schema"])
+	}
 }

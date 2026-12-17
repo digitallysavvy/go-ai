@@ -561,7 +561,20 @@ func TestSchemaClosedOpenHandWritten(t *testing.T) {
 		type named struct {
 			Name string `json:"name"`
 		}
-		sent, err := json.Marshal(ai.SchemaFor[named]())
+		sentWithMarker, err := json.Marshal(ai.SchemaFor[named]())
+		if err != nil {
+			t.Fatal(err)
+		}
+		// SchemaFor also writes the draft-07 root marker TS zodSchema writes.
+		var root map[string]interface{}
+		if err := json.Unmarshal(sentWithMarker, &root); err != nil {
+			t.Fatal(err)
+		}
+		if root["$schema"] != "http://json-schema.org/draft-07/schema#" {
+			t.Errorf("SchemaFor $schema = %v", root["$schema"])
+		}
+		delete(root, "$schema")
+		sent, err := json.Marshal(root)
 		if err != nil {
 			t.Fatal(err)
 		}

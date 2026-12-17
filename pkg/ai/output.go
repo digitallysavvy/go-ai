@@ -125,6 +125,11 @@ type outputProcessor interface {
 // "definitions" ("#/definitions/__schemaN"), never "#", so the schema stays
 // valid when ArrayOutput hoists it under items.
 //
+// The schema the model is sent has "$schema":
+// "http://json-schema.org/draft-07/schema#" at its root (only there), as TS
+// zodSchema writes it; ArrayOutput and the array mode of GenerateObject and
+// StreamObject strip it from the element and write it at the wrapper root.
+//
 // Example:
 //
 //	type Recipe struct {
@@ -148,8 +153,15 @@ func sfSchemaOf(t reflect.Type, object bool) *sfSchema {
 	if object && len(wire) == 0 {
 		wire, check = map[string]interface{}{"type": "object"}, map[string]interface{}{"type": "object"}
 	}
+	// The schema the model is sent carries the draft-07 marker at its root, as
+	// TS zodSchema writes it; positions that embed it below a root (an array
+	// output's items) strip it, as TS Output.array does.
+	wire["$schema"] = sfDraft07
 	return &sfSchema{typ: t, validator: &sfValidator{wire: wire, check: schema.NewJSONSchema(check)}}
 }
+
+// sfDraft07 is the JSON Schema dialect marker TS zodSchema writes at the root.
+const sfDraft07 = "http://json-schema.org/draft-07/schema#"
 
 // sfSchema is SchemaFor's schema: the closed JSON Schema is what the model is
 // sent, the open one (no additionalProperties: false) is what validates a

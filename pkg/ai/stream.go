@@ -520,7 +520,10 @@ type StreamTextResult struct {
 	// StreamTextResult fields) these need no mutex.
 	stepReopenModel   provider.LanguageModel
 	stepReopenGenOpts *provider.GenerateOptions
-	stepReopenCtx     context.Context
+	// stepCallEvent is the current model call's start event, which the
+	// telemetry executors of its DoStream attempts receive.
+	stepCallEvent telemetry.LanguageModelCallStartEvent
+	stepReopenCtx context.Context
 	// stepReopenMaxRetries is the step's maxRetries (the call's unless
 	// InternalOptions.StepCallSettings overrides it).
 	stepReopenMaxRetries *int
@@ -1705,7 +1708,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		// the provider's own DoStream/HTTP spans become its children. stepCtx
 		// itself is unchanged for subsequent chunk processing and tool
 		// execution, which are parented under the step span instead.
-		modelCallCtx = telemetry.FireOnLanguageModelCallStart(telemetryStepCtx, telemetry.LanguageModelCallStartEvent{
+		r.stepCallEvent = telemetry.LanguageModelCallStartEvent{
 			Settings:            telemetrySettings,
 			CallID:              callID,
 			ModelProvider:       stepModel.Provider(),
@@ -1724,7 +1727,8 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 			StopSequences:       genOpts.StopSequences,
 			Seed:                genOpts.Seed,
 			Reasoning:           genOpts.Reasoning,
-		})
+		}
+		modelCallCtx = telemetry.FireOnLanguageModelCallStart(telemetryStepCtx, r.stepCallEvent)
 
 		r.stepReopenCtx = modelCallCtx
 		r.stepCallStartedAt = r.now()
@@ -1740,7 +1744,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 	var stream provider.TextStream
 	err := responseFormatErr
 	if err == nil {
-		stream, err = doStreamWithGatewayRetryEach(openCtx, stepModel, genOpts, stepMaxRetries, startModelCall)
+		stream, err = doStreamWithGatewayRetryEach(openCtx, stepModel, genOpts, stepMaxRetries, startModelCall, streamInTelemetry(stepModel, &r.stepCallEvent))
 		if err != nil && interrupt.interrupted(stepCtx) {
 			// The interrupt cancelled the open: the step is made again
 			// (processStream), not failed. A caller abort or a timeout wins.
@@ -2903,7 +2907,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			// Scoped to just this call (594029e): see the analogous comment where
 			// the first step's stream is started, above. Parented under the step
 			// span created just above.
-			nextModelCallCtx = telemetry.FireOnLanguageModelCallStart(nextTelemetryStepCtx, telemetry.LanguageModelCallStartEvent{
+			r.stepCallEvent = telemetry.LanguageModelCallStartEvent{
 				Settings:            r.telemetrySettings,
 				CallID:              r.cbCallID,
 				ModelProvider:       nextModel.Provider(),
@@ -2922,7 +2926,8 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				StopSequences:       nextGenOpts.StopSequences,
 				Seed:                nextGenOpts.Seed,
 				Reasoning:           nextGenOpts.Reasoning,
-			})
+			}
+			nextModelCallCtx = telemetry.FireOnLanguageModelCallStart(nextTelemetryStepCtx, r.stepCallEvent)
 			r.stepReopenCtx = nextModelCallCtx
 			r.stepCallStartedAt = r.now()
 			return nextInterrupt.wrap(nextModelCallCtx)
@@ -2935,7 +2940,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		var newStream provider.TextStream
 		err := nextResponseFormatErr
 		if err == nil {
-			newStream, err = doStreamWithGatewayRetryEach(nextOpenCtx, nextModel, nextGenOpts, nextMaxRetries, startNextModelCall)
+			newStream, err = doStreamWithGatewayRetryEach(nextOpenCtx, nextModel, nextGenOpts, nextMaxRetries, startNextModelCall, streamInTelemetry(nextModel, &r.stepCallEvent))
 			if err != nil && nextInterrupt.interrupted(nextStepCtx) {
 				// The interrupt cancelled the open: the step is made again, not
 				// failed. A caller abort or a timeout wins.
@@ -3991,7 +3996,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 							Seed:                reopenOpts.Seed,
 							Reasoning:           reopenOpts.Reasoning,
 						}, onLanguageModelCallStart)
-						r.stepReopenCtx = telemetry.FireOnLanguageModelCallStart(telemetryStepCtx, telemetry.LanguageModelCallStartEvent{
+						r.stepCallEvent = telemetry.LanguageModelCallStartEvent{
 							Settings:            r.telemetrySettings,
 							CallID:              r.cbCallID,
 							ModelProvider:       reopenModel.Provider(),
@@ -4010,7 +4015,8 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 							StopSequences:       reopenOpts.StopSequences,
 							Seed:                reopenOpts.Seed,
 							Reasoning:           reopenOpts.Reasoning,
-						})
+						}
+						r.stepReopenCtx = telemetry.FireOnLanguageModelCallStart(telemetryStepCtx, r.stepCallEvent)
 						callStart = r.now()
 						return si.wrap(r.stepReopenCtx)
 					}
@@ -4046,7 +4052,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 						}
 					default:
 						startReopenCall()
-						newStream, reopenErr = doStreamWithGatewayRetryEach(si.wrap(r.stepReopenCtx), reopenModel, reopenOpts, r.stepReopenMaxRetries, startReopenCall)
+						newStream, reopenErr = doStreamWithGatewayRetryEach(si.wrap(r.stepReopenCtx), reopenModel, reopenOpts, r.stepReopenMaxRetries, startReopenCall, streamInTelemetry(reopenModel, &r.stepCallEvent))
 					}
 					if reopenErr != nil && si.windowOpen() && si.interrupted(stepCtx) {
 						// The interrupt cancelled the retry's open: the step is

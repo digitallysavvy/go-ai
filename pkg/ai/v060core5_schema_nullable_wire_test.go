@@ -99,9 +99,14 @@ func v060c5FindSchema(v interface{}) map[string]interface{} {
 	return nil
 }
 
+// v060c5Draft07 is the marker TS zodSchema writes at a schema root.
+const v060c5Draft07 = "http://json-schema.org/draft-07/schema#"
+
 // v060c5CheckWire asserts the nullable shapes reached the request body
-// untouched by the provider and that every nullable field is required.
-func v060c5CheckWire(t *testing.T, bodies [][]byte) {
+// untouched by the provider and that every nullable field is required, and
+// that the schema root carries the draft-07 "$schema" marker exactly when TS
+// sends it (wantMarker).
+func v060c5CheckWire(t *testing.T, bodies [][]byte, wantMarker bool) {
 	t.Helper()
 	if len(bodies) == 0 {
 		t.Fatal("the provider sent no request")
@@ -113,6 +118,9 @@ func v060c5CheckWire(t *testing.T, bodies [][]byte) {
 	s := v060c5FindSchema(doc)
 	if s == nil {
 		t.Fatalf("schema not found in the request body:\n%s", bodies[0])
+	}
+	if marker, has := s["$schema"]; has != wantMarker || (has && marker != v060c5Draft07) {
+		t.Errorf("$schema = %v (present %v), want present %v (%s)", marker, has, wantMarker, v060c5Draft07)
 	}
 	props := s["properties"].(map[string]interface{})
 	loc, _ := props["location"].(map[string]interface{})
@@ -152,21 +160,25 @@ func TestV060Core5NullableSchemaReachesEachProviderWire(t *testing.T) {
 	mk := func(m provider.LanguageModel, err error) func() (provider.LanguageModel, error) {
 		return func() (provider.LanguageModel, error) { return m, err }
 	}
+	// stripObject: TS strips "$schema" from the object output schema
+	// (moonshot: const { $schema, ...schema } in its response format); every
+	// provider keeps it on a tool input schema.
 	rows := []struct {
-		name  string
-		model func() (provider.LanguageModel, error)
+		name        string
+		model       func() (provider.LanguageModel, error)
+		stripObject bool
 	}{
-		{"openai chat", mk(openai.New(openai.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).ChatModel("gpt-4o"))},
-		{"openai responses", mk(openai.New(openai.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).ResponsesModel("gpt-4o"))},
-		{"anthropic", mk(anthropic.New(anthropic.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).LanguageModel("claude-sonnet-4-5"))},
-		{"bedrock anthropic", mk(bedrock.New(bedrock.Config{AWSAccessKeyID: "AKIAIOSFODNN7EXAMPLE", AWSSecretAccessKey: "FAKEsecretFAKEsecret", Region: "us-east-1", BaseURL: "https://example.invalid", HTTPClient: client}).LanguageModel("us.anthropic.claude-sonnet-4-5-20250929-v1:0"))},
-		{"bedrock nova", mk(bedrock.New(bedrock.Config{AWSAccessKeyID: "AKIAIOSFODNN7EXAMPLE", AWSSecretAccessKey: "FAKEsecretFAKEsecret", Region: "us-east-1", BaseURL: "https://example.invalid", HTTPClient: client}).LanguageModel("amazon.nova-pro-v1:0"))},
-		{"google", mk(google.New(google.Config{APIKey: key, BaseURL: "https://example.invalid/v1beta", HTTPClient: client}).LanguageModel("gemini-2.5-flash"))},
-		{"moonshot", mk(moonshot.New(moonshot.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).LanguageModel("kimi-k2-0905-preview"))},
-		{"mistral", mk(mistral.New(mistral.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).LanguageModel("mistral-large-latest"))},
-		{"groq", mk(groq.New(groq.Config{APIKey: key, BaseURL: "https://example.invalid/openai/v1", HTTPClient: client}).LanguageModel("llama-3.3-70b-versatile"))},
-		{"xai", mk(xai.New(xai.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).LanguageModel("grok-4"))},
-		{"cohere", mk(cohere.New(cohere.Config{APIKey: key, BaseURL: "https://example.invalid/v2", HTTPClient: client}).LanguageModel("command-a-03-2025"))},
+		{"openai chat", mk(openai.New(openai.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).ChatModel("gpt-4o")), false},
+		{"openai responses", mk(openai.New(openai.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).ResponsesModel("gpt-4o")), false},
+		{"anthropic", mk(anthropic.New(anthropic.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).LanguageModel("claude-sonnet-4-5")), false},
+		{"bedrock anthropic", mk(bedrock.New(bedrock.Config{AWSAccessKeyID: "AKIAIOSFODNN7EXAMPLE", AWSSecretAccessKey: "FAKEsecretFAKEsecret", Region: "us-east-1", BaseURL: "https://example.invalid", HTTPClient: client}).LanguageModel("us.anthropic.claude-sonnet-4-5-20250929-v1:0")), false},
+		{"bedrock nova", mk(bedrock.New(bedrock.Config{AWSAccessKeyID: "AKIAIOSFODNN7EXAMPLE", AWSSecretAccessKey: "FAKEsecretFAKEsecret", Region: "us-east-1", BaseURL: "https://example.invalid", HTTPClient: client}).LanguageModel("amazon.nova-pro-v1:0")), false},
+		{"google", mk(google.New(google.Config{APIKey: key, BaseURL: "https://example.invalid/v1beta", HTTPClient: client}).LanguageModel("gemini-2.5-flash")), false},
+		{"moonshot", mk(moonshot.New(moonshot.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).LanguageModel("kimi-k2-0905-preview")), true},
+		{"mistral", mk(mistral.New(mistral.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).LanguageModel("mistral-large-latest")), false},
+		{"groq", mk(groq.New(groq.Config{APIKey: key, BaseURL: "https://example.invalid/openai/v1", HTTPClient: client}).LanguageModel("llama-3.3-70b-versatile")), false},
+		{"xai", mk(xai.New(xai.Config{APIKey: key, BaseURL: "https://example.invalid/v1", HTTPClient: client}).LanguageModel("grok-4")), false},
+		{"cohere", mk(cohere.New(cohere.Config{APIKey: key, BaseURL: "https://example.invalid/v2", HTTPClient: client}).LanguageModel("command-a-03-2025")), false},
 	}
 	tool, err := ai.NewTool[v060c5Wire, string]("lookup", "look up", func(context.Context, v060c5Wire, types.ToolExecutionOptions) (string, error) {
 		return "", nil
@@ -186,10 +198,10 @@ func TestV060Core5NullableSchemaReachesEachProviderWire(t *testing.T) {
 
 			capture.take()
 			_, _ = ai.GenerateText(ctx, ai.GenerateTextOptions{Model: model, Prompt: "hi", Tools: []types.Tool{tool}, MaxRetries: &zero})
-			t.Run("tool", func(t *testing.T) { v060c5CheckWire(t, capture.take()) })
+			t.Run("tool", func(t *testing.T) { v060c5CheckWire(t, capture.take(), true) })
 
 			_, _ = ai.GenerateObject(ctx, ai.GenerateObjectOptions{Model: model, Prompt: "hi", Schema: ai.SchemaFor[v060c5Wire](), MaxRetries: &zero})
-			t.Run("object", func(t *testing.T) { v060c5CheckWire(t, capture.take()) })
+			t.Run("object", func(t *testing.T) { v060c5CheckWire(t, capture.take(), !row.stripObject) })
 			if ctx.Err() != nil {
 				t.Fatal("watchdog: the calls did not end")
 			}
