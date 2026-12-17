@@ -20,6 +20,12 @@ type ModelCallStreamPart = provider.StreamChunk
 // invalidated attempt must be forgotten (TS `{ type: 'reset-step' }`).
 const ChunkTypeResetStep provider.ChunkType = "reset-step"
 
+// ChunkTypeCommitStep names, in CommitAttemptID, the execution of the last
+// model step that the workflow continued with, when no other part is written
+// to carry the commit (TS `{ type: 'commit-step', commitAttemptId }`). It has
+// no UI representation.
+const ChunkTypeCommitStep provider.ChunkType = "commit-step"
+
 // ToUIMessageChunkOptions configures conversion of workflow model-call parts.
 type ToUIMessageChunkOptions struct {
 	SendReasoning    *bool
