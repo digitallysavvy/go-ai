@@ -343,6 +343,11 @@ type processEntry struct {
 type processList struct {
 	byPID map[int]processEntry
 	order []int
+	// steps counts the units of work done on this list (one per line parsed,
+	// one per entry indexed, one per tree node expanded and per child edge
+	// examined). A test compares it for N and 2N entries to prove the work is
+	// linear without a wall clock.
+	steps int
 }
 
 // utf16Length is the JS `string.length` of s.
@@ -386,6 +391,7 @@ func parseProcesses(output string, truncated bool) *processList {
 		if len(out.byPID) >= maxProcessCount {
 			break
 		}
+		out.steps++
 		fields := strings.Fields(line)
 		if len(fields) == 0 {
 			continue
@@ -425,13 +431,16 @@ func processTree(pid int, processes *processList) []int {
 	}
 	childrenByParent := make(map[int][]int, len(processes.order))
 	for _, child := range processes.order {
+		processes.steps++
 		parent := processes.byPID[child].parent
 		childrenByParent[parent] = append(childrenByParent[parent], child)
 	}
 	tree := []int{pid}
 	visited := map[int]bool{pid: true}
 	for i := 0; i < len(tree); i++ {
+		processes.steps++
 		for _, child := range childrenByParent[tree[i]] {
+			processes.steps++
 			if !visited[child] {
 				visited[child] = true
 				tree = append(tree, child)

@@ -140,7 +140,22 @@ func r100carryaPids(runs []string) []int {
 	return out
 }
 
-// TS 'handles large process lists linearly and caps parsed entries'.
+// r100carryaListingSteps parses a listing of n children of pid 42 and walks
+// its tree; it returns the work counted by the list and the tree size.
+func r100carryaListingSteps(n int) (steps, tree int) {
+	var b strings.Builder
+	b.WriteString("42 1 S 1042\n")
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "%d 42 S 1\n", 10_000+i)
+	}
+	pl := parseProcesses(b.String(), false)
+	tree = len(processTree(42, pl))
+	return pl.steps, tree
+}
+
+// TS 'handles large process lists linearly and caps parsed entries'. The
+// linear half is proven by counted work, not by a wall clock: doubling the
+// listing must about double the steps (a quadratic walk quadruples them).
 func TestR100carryaStopPreviousBridgeLargeListLinearAndCapped(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("42 1 S 1042\n")
@@ -154,14 +169,18 @@ func TestR100carryaStopPreviousBridgeLargeListLinearAndCapped(t *testing.T) {
 		}
 		return full
 	}}
-	start := time.Now()
 	r100carryaStop(t, s)
-	if d := time.Since(start); d > 2*time.Second {
-		t.Fatalf("took %v", d)
-	}
 	pids := r100carryaPids(s.killRuns())
 	if len(pids) != 10_000 || pids[0] != 42 {
 		t.Fatalf("signalled %d pids, first %d; want 10000 starting at 42", len(pids), pids[0])
+	}
+	small, treeSmall := r100carryaListingSteps(2000)
+	large, treeLarge := r100carryaListingSteps(4000)
+	if treeSmall != 2001 || treeLarge != 4001 {
+		t.Fatalf("tree sizes %d, %d", treeSmall, treeLarge)
+	}
+	if small == 0 || large > 2*small+16 {
+		t.Fatalf("work for 4000 entries = %d, for 2000 = %d: not linear", large, small)
 	}
 	// Listing order is kept: the first 9999 children in the listing.
 	if pids[1] != 10_000 || pids[9999] != 10_000+9998 {
