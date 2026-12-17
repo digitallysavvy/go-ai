@@ -339,6 +339,7 @@ func TestSSETransportUnexpectedCloseReturnsReceiveError(t *testing.T) {
 		URL:       "http://localhost:3000/sse",
 		SSEClient: &sseRecordingClient{stream: reader},
 	})
+	t.Cleanup(func() { _ = transport.Close() })
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

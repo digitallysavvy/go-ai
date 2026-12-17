@@ -844,8 +844,17 @@ func (c *countingSSEClient) Do(req *http.Request) (*http.Response, error) {
 func TestHTTPTransportInitialOAuthFetchCompletesBeforeConnectReturns(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
+	// The inbound GET Connect starts is answered 405 (no GET support: TS
+	// returns silently) by a fake client, so nothing is dialed, and Close
+	// ends the transport with the test: an open transport would go on
+	// reconnecting through http.DefaultTransport during later tests (CI run
+	// 49966701027, a data race with the OAuth rebinding fixture).
+	sse := &scriptedSSEClient{respond: func(int, *http.Request) (*http.Response, error) {
+		return statusResponse(http.StatusMethodNotAllowed, ""), nil
+	}}
 	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
-		URL: "http://localhost:9999/mcp",
+		URL:       "http://localhost:9999/mcp",
+		SSEClient: sse,
 		OAuth: &OAuthConfig{
 			RefreshTokenFunc: func(ctx context.Context, cfg *OAuthConfig) (string, time.Duration, error) {
 				close(started)
@@ -858,6 +867,8 @@ func TestHTTPTransportInitialOAuthFetchCompletesBeforeConnectReturns(t *testing.
 			},
 		},
 	})
+
+	t.Cleanup(func() { _ = transport.Close() })
 
 	done := make(chan error, 1)
 	go func() {

@@ -412,5 +412,5 @@ func TestChatEndpoint(t *testing.T) {
 
 ## Documentation
 
-- [Gin Documentation](https://gin-gonic.com/docs/)
+- [Gin Documentation](https://gin-gonic.com/en/docs/)
 - [Go AI SDK Docs](../../docs)
