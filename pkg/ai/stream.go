@@ -6375,8 +6375,11 @@ func (r *StreamTextResult) ReadAll() (string, error) {
 		// ReadAll waits for the whole run, an abort's callbacks included
 		// (the accessors return at the abort, as TS's result promises do).
 		<-r.processingDone
-		if v := r.consumedAbortView(); v != nil {
-			return v.text, v.err
+		r.mu.Lock()
+		view := r.abortView
+		r.mu.Unlock()
+		if view != nil {
+			return view.text, view.err
 		}
 		return r.text, r.terminalErr()
 	}
