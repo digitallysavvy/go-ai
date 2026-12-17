@@ -339,7 +339,7 @@ func TestTSPortValidatedEndpointDefaultFetchWithoutStrictDNSValidation(t *testin
 	}
 }
 
-// TS: packages/provider-utils/src/fetch-with-validated-redirects.test.ts :: fetchWithValidatedRedirects > uses redirect: manual and omits headers when none are provided
+// Second Go test of a TS case that pkg/providerutils/ts_port_fetch_redirects_remaining_test.go already cites (fetchWithValidatedRedirects > uses redirect: manual and omits headers when none are provided); this one runs it at the fileutil layer, so it carries no directive of its own.
 func TestTSPortFetchRedirectsOmitsHeadersWhenNoneProvided(t *testing.T) {
 	// Go idiom: redirect: 'manual' is the SDK's CheckRedirect (each hop is
 	// validated before it is requested); the request carries no header.
@@ -385,7 +385,7 @@ func TestTSPortDownloadBlobFailsClosedOnOpaqueRedirect(t *testing.T) {
 	}
 }
 
-// TS: packages/provider-utils/src/fetch-with-validated-redirects.test.ts :: fetchWithValidatedRedirects > uses the injected fetch instead of the global one
+// Second Go test of a TS case that pkg/providerutils/ts_port_fetch_redirects_remaining_test.go already cites (fetchWithValidatedRedirects > uses the injected fetch instead of the global one); this one runs it at the fileutil layer, so it carries no directive of its own.
 func TestTSPortFetchRedirectsUsesInjectedTransport(t *testing.T) {
 	hits := swapDefaultTransportFunc(t)
 	f := &untrustedFetchFake{responses: []func() *http.Response{tsOK}}
