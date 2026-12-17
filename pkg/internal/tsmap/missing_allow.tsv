@@ -515,6 +515,7 @@ e91987048b79	packages/ai/src/rerank/rerank.test.ts
 ef280296c9a7	packages/ai/src/rerank/rerank.test.ts
 f0d6566e335c	packages/ai/src/rerank/rerank.test.ts
 f586c89e28cd	packages/ai/src/rerank/rerank.test.ts
+2c8325ff9159	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts
 755149284497	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts
 7aab6baf55a6	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts
 b9cb841cfd18	packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts

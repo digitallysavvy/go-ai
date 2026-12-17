@@ -105,7 +105,10 @@ func (r *core8LifecycleRecorder) OnAbort(context.Context, TelemetryAbortEvent) {
 }
 func (r *core8LifecycleRecorder) OnError(context.Context, TelemetryErrorEvent) { r.add("onError") }
 
-// TS: packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts :: createTelemetryDispatcher > works with all lifecycle methods
+// Partial port of the TS case "createTelemetryDispatcher > works with all
+// lifecycle methods" (create-telemetry-dispatcher.test.ts). It is not credited
+// in the case map: the TS case also exercises the stream-transcription hooks,
+// which Go does not have, so the row stays missing until Go has them.
 //
 // Every lifecycle method Go dispatches reaches an integration that implements
 // it exactly once. Not in Go: experimental_onStreamTranscriptionStart / End
