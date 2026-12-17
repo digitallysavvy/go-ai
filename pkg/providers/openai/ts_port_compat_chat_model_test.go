@@ -547,3 +547,45 @@ func TestTSPortCompatChatFileReferencesUseTheProviderName(t *testing.T) {
 		})
 	}
 }
+
+// TS: packages/openai-compatible/src/chat/openai-compatible-chat-language-model.test.ts :: convertResponse > should use a custom convertUsage
+func TestTSPortCompatChatConvertResponseCustomConvertUsage(t *testing.T) {
+	in, out := int64(1), int64(2)
+	want := types.Usage{InputTokens: &in, OutputTokens: &out}
+	for _, stream := range []bool{false, true} {
+		calls := 0
+		var seen map[string]interface{}
+		hook := func(u map[string]interface{}) types.Usage { calls++; seen = u; return want }
+		var got types.Usage
+		if !stream {
+			m := tsCompatChatModel(t, "http://127.0.0.1:1", Config{ConvertUsage: hook})
+			res, err := m.ConvertResponse(context.Background(), tsCompatResponseBody(t, map[string]interface{}{"role": "assistant", "content": "Hello!"}, nil), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = res.Usage
+		} else {
+			srv := newTSCompatServer(t, "text/event-stream", tsCompatTransformStream)
+			m := tsCompatChatModel(t, srv.URL, Config{ConvertUsage: hook, IncludeUsage: true})
+			s, err := m.DoStream(context.Background(), &provider.GenerateOptions{Prompt: tsCompatPrompt()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for {
+				c, err := s.Next()
+				if err != nil {
+					break
+				}
+				if c.Usage != nil {
+					got = *c.Usage
+				}
+			}
+		}
+		if calls != 1 || got.InputTokens == nil || *got.InputTokens != 1 || got.OutputTokens == nil || *got.OutputTokens != 2 {
+			t.Fatalf("stream=%v calls=%d usage=%+v", stream, calls, got)
+		}
+		if seen["prompt_tokens"] == nil {
+			t.Fatalf("stream=%v hook input = %v", stream, seen)
+		}
+	}
+}

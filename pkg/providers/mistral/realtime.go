@@ -52,7 +52,7 @@ func (p *Provider) ExperimentalRealtime() *RealtimeSessions {
 	return &RealtimeSessions{provider: p}
 }
 
-// CreateSession creates a voice session: POST /v1/audio/sessions with the
+// CreateSession creates a voice session: POST /audio/sessions with the
 // session configuration built from opts (TS createSession).
 func (r *RealtimeSessions) CreateSession(ctx context.Context, opts RealtimeCreateSessionOptions) (*RealtimeSession, error) {
 	if providerutils.JSTrim(opts.Model) == "" {
@@ -66,7 +66,7 @@ func (r *RealtimeSessions) CreateSession(ctx context.Context, opts RealtimeCreat
 	if err != nil {
 		return nil, err
 	}
-	resp, err := r.provider.client.Do(ctx, internalhttp.Request{Method: http.MethodPost, Path: "/v1/audio/sessions", Body: body})
+	resp, err := r.provider.client.Do(ctx, internalhttp.Request{Method: http.MethodPost, Path: "/audio/sessions", Body: body})
 	if err != nil {
 		if cause, ok := internalhttp.FetchRejectionCause(err); ok {
 			return nil, cause // TS: a rejected fetch wrapper or headers() resolution is returned unchanged
@@ -102,14 +102,14 @@ func (r *RealtimeSessions) CreateSession(ctx context.Context, opts RealtimeCreat
 }
 
 // CloseSession releases a voice session after the browser disconnects:
-// DELETE /v1/audio/sessions/{id} (TS closeSession).
+// DELETE /audio/sessions/{id} (TS closeSession).
 func (r *RealtimeSessions) CloseSession(ctx context.Context, sessionID string) error {
 	if providerutils.JSTrim(sessionID) == "" || sessionID == "." || sessionID == ".." {
 		return providererrors.NewArgumentError("sessionId", "Mistral voice sessions require a valid session ID.", nil)
 	}
 	resp, err := r.provider.client.Do(ctx, internalhttp.Request{
 		Method: http.MethodDelete,
-		Path:   "/v1/audio/sessions/" + providerutils.EncodeURIComponent(sessionID),
+		Path:   "/audio/sessions/" + providerutils.EncodeURIComponent(sessionID),
 	})
 	if err != nil {
 		if cause, ok := internalhttp.FetchRejectionCause(err); ok {

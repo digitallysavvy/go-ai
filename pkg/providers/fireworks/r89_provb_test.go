@@ -59,7 +59,7 @@ func TestR89provbAPIErrorKeepsResponse(t *testing.T) {
 			w.WriteHeader(429)
 			_, _ = w.Write([]byte(body))
 		}))
-		lm, _ := New(Config{APIKey: "k", BaseURL: srv.URL}).LanguageModel("accounts/fireworks/models/llama-v3p1-8b-instruct")
+		lm, _ := New(Config{APIKey: "k", BaseURL: srv.URL + "/v1"}).LanguageModel("accounts/fireworks/models/llama-v3p1-8b-instruct")
 		_, err := lm.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
 		srv.Close()
 		var pe *providererrors.ProviderError

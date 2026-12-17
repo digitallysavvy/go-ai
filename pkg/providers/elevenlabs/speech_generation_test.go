@@ -280,6 +280,7 @@ func TestSpeechStream_RejectsMusicAndSoundEffectsAndCancelsText(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should warn about HTTP-only generation options in $name
 func TestSpeechStream_WarnsAboutHTTPOnlyGenerationOptions(t *testing.T) {
 	for name, c := range map[string]struct {
 		model string
@@ -289,13 +290,13 @@ func TestSpeechStream_WarnsAboutHTTPOnlyGenerationOptions(t *testing.T) {
 		"dialogue":     {"eleven_v4", m("dialogue", m("voices", []interface{}{"voice-a"}))},
 	} {
 		t.Run(name, func(t *testing.T) {
-			o := m("inputs", []interface{}{m("text", "Knock knock", "voiceId", "voice-a")}, "musicLengthMs", 5000.0, "durationSeconds", 2.0, "loop", true)
+			o := m("inputs", []interface{}{m("text", "Knock knock", "voiceId", "voice-a")}, "withTimestamps", true, "musicLengthMs", 5000.0, "durationSeconds", 2.0, "loop", true)
 			for k, v := range c.extra {
 				o[k] = v
 			}
 			result, server := startSpeech(t, c.model, &provider.SpeechStreamOptions{Text: speechTexts("Hi"), ProviderOptions: m("elevenlabs", o)})
 			part, _ := result.Stream.Next()
-			want := []string{"providerOptions.elevenlabs.inputs", "providerOptions.elevenlabs.musicLengthMs", "providerOptions.elevenlabs.durationSeconds", "providerOptions.elevenlabs.loop"}
+			want := []string{"providerOptions.elevenlabs.withTimestamps", "providerOptions.elevenlabs.inputs", "providerOptions.elevenlabs.musicLengthMs", "providerOptions.elevenlabs.durationSeconds", "providerOptions.elevenlabs.loop"}
 			if got := features(part.Warnings); !reflect.DeepEqual(got, want) {
 				t.Fatalf("features = %v", got)
 			}

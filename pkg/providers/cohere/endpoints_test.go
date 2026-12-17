@@ -10,8 +10,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-// Chat, embed and rerank all use the v2 API under a host-only base URL: embed
-// went to /v1/v1/embed and rerank to /v1/rerank before.
+// Chat, embed and rerank use the v2 API through the default base URL, which
+// carries /v2 (TS); a custom base URL is used as given.
 func TestEndpointsUseV2(t *testing.T) {
 	var mu sync.Mutex
 	var paths []string
@@ -31,7 +31,7 @@ func TestEndpointsUseV2(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p := New(Config{APIKey: "k", BaseURL: srv.URL})
+	p := New(Config{APIKey: "k", BaseURL: srv.URL + "/v2"})
 	em, err := p.EmbeddingModel("embed-v4.0")
 	if err != nil {
 		t.Fatal(err)
@@ -59,14 +59,35 @@ func TestEndpointsUseV2(t *testing.T) {
 func TestNormalizeBaseURL(t *testing.T) {
 	for in, want := range map[string]string{
 		"":                              DefaultBaseURL,
-		"https://api.cohere.com":        "https://api.cohere.com/v2",
-		"https://api.cohere.com/":       "https://api.cohere.com/v2",
+		"https://api.cohere.com":        "https://api.cohere.com",
+		"https://api.cohere.com/":       "https://api.cohere.com",
 		"https://api.cohere.com/v2":     "https://api.cohere.com/v2",
-		"https://gw.example/cohere":     "https://gw.example/cohere/v2",
+		"https://gw.example/cohere":     "https://gw.example/cohere",
 		"https://gw.example/cohere/v2/": "https://gw.example/cohere/v2",
 	} {
 		if got := normalizeBaseURL(in); got != want {
 			t.Errorf("normalizeBaseURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Ruling 19: a custom base URL is requested as given; no /v2 is added.
+func TestCustomBaseURLIsUsedAsGiven(t *testing.T) {
+	for base, want := range map[string]string{
+		"/proxy/v9": "/proxy/v9/embed", "": "/embed", "/proxy/v9/": "/proxy/v9/embed", "/v2": "/v2/embed",
+	} {
+		var path string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			path = r.URL.Path
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"embeddings":{"float":[[0.1]]}}`))
+		}))
+		p := New(Config{APIKey: "k", BaseURL: srv.URL + base})
+		em, _ := p.EmbeddingModel("embed-v4.0")
+		_, _ = em.DoEmbed(context.Background(), "hi", nil)
+		srv.Close()
+		if path != want {
+			t.Fatalf("base %q: path = %q, want %q", base, path, want)
 		}
 	}
 }

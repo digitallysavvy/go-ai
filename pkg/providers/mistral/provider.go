@@ -4,7 +4,6 @@ import (
 	"context"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	stdhttp "net/http"
-	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -17,7 +16,7 @@ import (
 type Provider struct {
 	config Config
 	client *http.Client
-	// baseURL is the resolved API origin without the /v1 segment.
+	// baseURL is the resolved base URL as given (the default carries "/v1").
 	baseURL string
 }
 
@@ -65,13 +64,10 @@ func New(cfg Config) *Provider {
 	}
 	baseURL := cfg.BaseURL
 	if baseURL == "" {
-		baseURL = "https://api.mistral.ai"
+		baseURL = "https://api.mistral.ai/v1"
 	}
 	// TS withoutTrailingSlash(baseURL).
 	baseURL = providerutils.WithoutTrailingSlash(baseURL)
-	// TS baseURL values include the version segment (".../v1"); every request
-	// path here already starts with "/v1/", so accept both spellings.
-	baseURL = strings.TrimSuffix(baseURL, "/v1")
 
 	client := http.NewClient(http.Config{
 		HTTPClient: cfg.HTTPClient,
@@ -121,7 +117,7 @@ func (p *Provider) LanguageModel(modelID string) (provider.LanguageModel, error)
 }
 
 // ConversationModel returns a language model that uses Mistral's Conversations
-// API (POST /v1/conversations), with support for the built-in WebSearch and
+// API (POST /conversations), with support for the built-in WebSearch and
 // WebSearchPremium tools. Mirrors TS provider.conversation(modelId).
 func (p *Provider) ConversationModel(modelID string) *ConversationLanguageModel {
 	if modelID == "" {

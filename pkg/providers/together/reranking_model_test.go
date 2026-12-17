@@ -32,7 +32,7 @@ func TestTogetherRerankingModel_RequestBodyAndResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	p := New(Config{APIKey: "test-key", BaseURL: server.URL})
+	p := New(Config{APIKey: "test-key", BaseURL: server.URL + "/v1"})
 	model, err := p.RerankingModel("Salesforce/Llama-Rank-v1")
 	if err != nil {
 		t.Fatalf("RerankingModel() error: %v", err)
@@ -111,7 +111,7 @@ func TestTogetherRerankingModel_ModelIDAbsent(t *testing.T) {
 	}))
 	defer server.Close()
 
-	p := New(Config{APIKey: "test-key", BaseURL: server.URL})
+	p := New(Config{APIKey: "test-key", BaseURL: server.URL + "/v1"})
 	model := NewRerankingModel(p, "Salesforce/Llama-Rank-v1")
 
 	result, err := model.DoRerank(context.Background(), &provider.RerankOptions{
@@ -140,7 +140,7 @@ func TestTogetherRerankingModel_RankFieldsProviderOption(t *testing.T) {
 			}))
 			defer server.Close()
 
-			p := New(Config{APIKey: "test-key", BaseURL: server.URL})
+			p := New(Config{APIKey: "test-key", BaseURL: server.URL + "/v1"})
 			model := NewRerankingModel(p, "mixedbread-ai/Mxbai-Rerank-Large-V2")
 
 			_, err := model.DoRerank(context.Background(), &provider.RerankOptions{
@@ -177,7 +177,7 @@ func TestTogetherRerankingModel_ErrorResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	p := New(Config{APIKey: "test-key", BaseURL: server.URL})
+	p := New(Config{APIKey: "test-key", BaseURL: server.URL + "/v1"})
 	model := NewRerankingModel(p, "bad-model")
 
 	_, err := model.DoRerank(context.Background(), &provider.RerankOptions{

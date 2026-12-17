@@ -54,7 +54,7 @@ func TestTSPortImageRejectsInvalidProviderOptions(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { atomic.AddInt32(&calls, 1) }))
 	defer srv.Close()
-	m := NewImageModel(New(Config{APIKey: "k", BaseURL: srv.URL}), "accounts/fireworks/models/flux-1-dev-fp8")
+	m := NewImageModel(New(Config{APIKey: "k", BaseURL: srv.URL + "/v1"}), "accounts/fireworks/models/flux-1-dev-fp8")
 	_, err := m.DoGenerate(context.Background(), &provider.ImageGenerateOptions{
 		Prompt:          "A cute baby sea otter",
 		ProviderOptions: map[string]interface{}{"fireworks": map[string]interface{}{"output_format": "webp"}},
@@ -80,7 +80,7 @@ func TestTSPortImageRespectsAbort(t *testing.T) {
 	}))
 	defer srv.Close()
 	defer close(release)
-	m := NewImageModel(New(Config{APIKey: "k", BaseURL: srv.URL}), "accounts/fireworks/models/flux-1-dev-fp8")
+	m := NewImageModel(New(Config{APIKey: "k", BaseURL: srv.URL + "/v1"}), "accounts/fireworks/models/flux-1-dev-fp8")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -124,7 +124,7 @@ func TestTSPortImagePollTimeoutAbortsPendingPoll(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	m := NewImageModel(New(Config{APIKey: "k", BaseURL: srv.URL, ImagePollIntervalMs: 10, ImagePollTimeoutMs: 25}), modelID)
+	m := NewImageModel(New(Config{APIKey: "k", BaseURL: srv.URL + "/v1", ImagePollIntervalMs: 10, ImagePollTimeoutMs: 25}), modelID)
 	// The deadline is fired by the test once the poll has reached the server,
 	// not by wall clock, so a slow machine cannot beat the poll to it.
 	fire := make(chan func(), 1)

@@ -124,9 +124,9 @@ var fireworksImageGenerationModels = map[string]bool{
 // backends.
 func (m *ImageModel) syncPath() string {
 	if fireworksImageGenerationModels[m.modelID] {
-		return "/v1/image_generation/" + m.modelID
+		return "/image_generation/" + m.modelID
 	}
-	return "/v1/workflows/" + m.modelID + "/text_to_image"
+	return "/workflows/" + m.modelID + "/text_to_image"
 }
 
 // MaxImagesPerCall mirrors TS FireworksImageModel#maxImagesPerCall.
@@ -208,7 +208,7 @@ func (m *ImageModel) submitAsyncRequest(ctx context.Context, opts *provider.Imag
 	body := m.buildAsyncRequestBody(opts)
 
 	var submitResp AsyncSubmitResponse
-	if err := m.provider.client.DoJSON(ctx, internalhttp.Request{Method: "POST", Path: "/v1/workflows/" + m.modelID, Body: body, Headers: opts.Headers, ValidateResponse: providerutils.NodeResponseValidator("fireworks", asyncSubmitNode)}, &submitResp); err != nil {
+	if err := m.provider.client.DoJSON(ctx, internalhttp.Request{Method: "POST", Path: "/workflows/" + m.modelID, Body: body, Headers: opts.Headers, ValidateResponse: providerutils.NodeResponseValidator("fireworks", asyncSubmitNode)}, &submitResp); err != nil {
 		return "", fireworksAsyncCallError(err)
 	}
 
@@ -223,7 +223,7 @@ func (m *ImageModel) checkAsyncStatus(ctx context.Context, requestID string, cal
 	pollBody := map[string]interface{}{"id": requestID}
 
 	var pollResp AsyncPollResponse
-	if err := m.provider.client.DoJSON(ctx, internalhttp.Request{Method: "POST", Path: "/v1/workflows/" + m.modelID + "/get_result", Body: pollBody, Headers: callHeaders, ValidateResponse: providerutils.NodeResponseValidator("fireworks", asyncPollNode)}, &pollResp); err != nil {
+	if err := m.provider.client.DoJSON(ctx, internalhttp.Request{Method: "POST", Path: "/workflows/" + m.modelID + "/get_result", Body: pollBody, Headers: callHeaders, ValidateResponse: providerutils.NodeResponseValidator("fireworks", asyncPollNode)}, &pollResp); err != nil {
 		return "", false, fireworksAsyncCallError(err)
 	}
 
@@ -399,7 +399,7 @@ func (m *ImageModel) baseURL() string {
 	if m.provider.config.BaseURL != "" {
 		return m.provider.config.BaseURL
 	}
-	return "https://api.fireworks.ai/inference"
+	return "https://api.fireworks.ai/inference/v1"
 }
 
 // buildWarnings mirrors the TS doGenerate warnings shared by the sync and

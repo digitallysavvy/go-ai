@@ -40,6 +40,7 @@ func transcriptionTestServer(t *testing.T, capture *map[string]string) *httptest
 	}))
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doGenerate > should reject scribe_v2_realtime for non-streaming transcription
 func TestElevenLabsTranscription_RejectsRealtimeModel(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	m, _ := p.TranscriptionModel(ModelScribeV2Realtime)

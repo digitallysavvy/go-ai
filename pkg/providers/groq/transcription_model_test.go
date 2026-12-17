@@ -20,7 +20,7 @@ func TestGroqTranscription_ExtractsText(t *testing.T) {
 	}))
 	defer server.Close()
 
-	model := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: server.URL}), "whisper-large-v3-turbo")
+	model := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: server.URL + "/v1"}), "whisper-large-v3-turbo")
 	result, err := model.DoTranscribe(context.Background(), &provider.TranscriptionOptions{
 		Audio:    []byte("fake-audio"),
 		MimeType: "audio/wav",
@@ -46,7 +46,7 @@ func TestGroqTranscription_PlainTextResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	model := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: server.URL}), "whisper-large-v3-turbo")
+	model := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: server.URL + "/v1"}), "whisper-large-v3-turbo")
 	result, err := model.DoTranscribe(context.Background(), &provider.TranscriptionOptions{
 		Audio:    []byte("fake-audio"),
 		MimeType: "audio/wav",
@@ -77,7 +77,7 @@ func TestGroqTranscription_FallsBackToWordsWhenNoSegments(t *testing.T) {
 	}))
 	defer server.Close()
 
-	model := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: server.URL}), "whisper-large-v3")
+	model := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: server.URL + "/v1"}), "whisper-large-v3")
 	result, err := model.DoTranscribe(context.Background(), &provider.TranscriptionOptions{
 		Audio:    []byte("fake-audio"),
 		MimeType: "audio/wav",
@@ -118,7 +118,7 @@ func TestGroqTranscription_PrefersSegmentsOverWords(t *testing.T) {
 	}))
 	defer server.Close()
 
-	model := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: server.URL}), "whisper-large-v3")
+	model := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: server.URL + "/v1"}), "whisper-large-v3")
 	result, err := model.DoTranscribe(context.Background(), &provider.TranscriptionOptions{
 		Audio: []byte("fake-audio"), MimeType: "audio/wav",
 	})
