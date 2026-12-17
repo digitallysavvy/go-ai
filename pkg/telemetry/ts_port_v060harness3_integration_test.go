@@ -3,6 +3,7 @@ package telemetry_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"reflect"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -432,5 +434,165 @@ func TestTSPortH3EndpointWithoutURLSecrets(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+type h3DecisionModel struct {
+	doDecide func(context.Context, provider.DecisionCallOptions) (*provider.DecisionResult, error)
+}
+
+func (m *h3DecisionModel) SpecificationVersion() string { return "v4" }
+func (m *h3DecisionModel) Provider() string             { return "mock-provider" }
+func (m *h3DecisionModel) ModelID() string              { return "mock-model-id" }
+func (m *h3DecisionModel) SupportedQuestionTypes() []string {
+	return []string{"choice", "score", "boolean", "box"}
+}
+func (m *h3DecisionModel) DoDecide(ctx context.Context, o provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+	return m.doDecide(ctx, o)
+}
+
+func h3Prob(p float64) *float64 { return &p }
+
+func h3DecideAnswers() map[string]provider.DecisionAnswer {
+	return map[string]provider.DecisionAnswer{"refund": {Type: "boolean", Probability: h3Prob(0.9)}}
+}
+
+// TS: packages/otel/src/open-telemetry.test.ts :: OpenTelemetry integration with decide > serializes decision image bytes with recordInputs=%s
+func TestTSPortH3DecideImageBytes(t *testing.T) {
+	for _, recordInputs := range []bool{true, false} {
+		t.Run(map[bool]string{true: "true", false: "false"}[recordInputs], func(t *testing.T) {
+			rec := tracetest.NewSpanRecorder()
+			tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+			t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+			model := &h3DecisionModel{doDecide: func(context.Context, provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+				return &provider.DecisionResult{Answers: map[string]provider.DecisionAnswer{"visible": {Type: "boolean", Probability: h3Prob(0.9)}}}, nil
+			}}
+			_, err := ai.ExperimentalDecide(context.Background(), ai.DecideOptions{Model: model,
+				State:     []provider.DecisionStatePart{{Type: "file", File: &types.FileContent{Data: []byte{0x89, 0x50, 0x4e, 0x47, 0xff, 0xff}, MediaType: "image/png"}}},
+				Questions: map[string]provider.DecisionQuestion{"visible": {Type: "boolean", Instructions: "Is the product visible?"}},
+				Telemetry: &ai.TelemetrySettings{IsEnabled: telemetry.Bool(true), RecordInputs: telemetry.Bool(recordInputs),
+					Integrations: []telemetry.TelemetryIntegration{telemetry.NewOpenTelemetry(telemetry.OpenTelemetryOptions{Tracer: tp.Tracer("t"), ExperimentalDecision: true})}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rec.Ended()) != 2 {
+				t.Fatalf("spans = %d, want 2", len(rec.Ended()))
+			}
+			for _, s := range rec.Ended() {
+				v, ok := h3Attrs(s)["ai.decision.state"]
+				if recordInputs {
+					if !ok || v != `[{"type":"file","mediaType":"image/png","data":"iVBOR///"}]` {
+						t.Errorf("%s ai.decision.state = %v (present %v)", s.Name(), v, ok)
+					}
+				} else if ok {
+					t.Errorf("%s recorded ai.decision.state = %v", s.Name(), v)
+				}
+			}
+		})
+	}
+}
+
+// TS: packages/otel/src/open-telemetry.test.ts :: OpenTelemetry integration with decide > creates decision spans through the %s API
+func TestTSPortH3DecideSpansBothAPIs(t *testing.T) {
+	for _, api := range []string{"current", "deprecated"} {
+		t.Run(api, func(t *testing.T) {
+			rec := tracetest.NewSpanRecorder()
+			tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+			t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+			in, out := 12, 2
+			model := &h3DecisionModel{doDecide: func(context.Context, provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+				return &provider.DecisionResult{Answers: h3DecideAnswers(), Usage: &provider.DecisionUsage{InputTokens: &in, OutputTokens: &out},
+					Response: &provider.DecisionResponseInfo{ID: "test-response-id", ModelID: "mock-model-resolved"}}, nil
+			}}
+			opts := telemetry.OpenTelemetryOptions{Tracer: tp.Tracer("t")}
+			if api == "current" {
+				opts.ExperimentalDecision = true
+			} else {
+				opts.ExperimentalEvaluation = true //nolint:staticcheck // TS experimental_evaluation parity
+			}
+			_, err := ai.ExperimentalDecide(context.Background(), ai.DecideOptions{Model: model, State: map[string]interface{}{"message": "Please refund me"},
+				Questions: map[string]provider.DecisionQuestion{"refund": {Type: "boolean", Instructions: "Refund?"}},
+				Telemetry: &ai.TelemetrySettings{IsEnabled: telemetry.Bool(true), Integrations: []telemetry.TelemetryIntegration{telemetry.NewOpenTelemetry(opts)}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var started []sdktrace.ReadOnlySpan
+			for _, s := range rec.Started() {
+				started = append(started, s)
+			}
+			if len(started) != 2 {
+				t.Fatalf("spans = %d, want 2", len(started))
+			}
+			common := map[string]interface{}{
+				"gen_ai.operation.name": "decide", "gen_ai.provider.name": "mock-provider", "gen_ai.request.model": "mock-model-id",
+				"ai.decision.answers": `{"refund":{"type":"boolean","probability":0.9}}`}
+			root := map[string]interface{}{"ai.decision.state": `{"message":"Please refund me"}`}
+			nested := map[string]interface{}{"ai.decision.state": `[{"type":"json","value":{"message":"Please refund me"}}]`,
+				"gen_ai.response.id": "test-response-id", "gen_ai.response.model": "mock-model-resolved", "gen_ai.usage.input_tokens": int64(12), "gen_ai.usage.output_tokens": int64(2)}
+			for i, extra := range []map[string]interface{}{root, nested} {
+				s := started[i]
+				if s.Name() != "decide mock-model-id" || s.EndTime().IsZero() {
+					t.Errorf("span %d = %s ended=%v", i, s.Name(), !s.EndTime().IsZero())
+				}
+				want := map[string]interface{}{}
+				for k, v := range common {
+					want[k] = v
+				}
+				for k, v := range extra {
+					want[k] = v
+				}
+				got := h3Attrs(s)
+				for k, w := range want {
+					g := got[k]
+					if gs, ok := g.(string); ok {
+						if ws, ok := w.(string); ok && strings.HasPrefix(ws, "{") || ok && strings.HasPrefix(ws, "[") {
+							if !reflect.DeepEqual(h3JSONOf(t, gs), h3Want(t, ws)) {
+								t.Errorf("span %d %s = %v, want %v", i, k, gs, ws)
+							}
+							continue
+						}
+					}
+					if g != w {
+						t.Errorf("span %d %s = %v, want %v", i, k, g, w)
+					}
+				}
+				if i == 0 {
+					for _, k := range []string{"gen_ai.response.id", "gen_ai.usage.input_tokens"} {
+						if _, ok := got[k]; ok {
+							t.Errorf("root span has %s", k)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// TS: packages/otel/src/open-telemetry.test.ts :: OpenTelemetry integration with decide > ends both spans with error status when decision fails
+func TestTSPortH3DecideFailureEndsBothSpans(t *testing.T) {
+	rec := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	boom := errors.New("decision failed")
+	model := &h3DecisionModel{doDecide: func(context.Context, provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+		return nil, boom
+	}}
+	zero := 0
+	_, err := ai.ExperimentalDecide(context.Background(), ai.DecideOptions{Model: model, State: "Please refund me", MaxRetries: &zero,
+		Questions: map[string]provider.DecisionQuestion{"refund": {Type: "boolean", Instructions: "Refund?"}},
+		Telemetry: &ai.TelemetrySettings{IsEnabled: telemetry.Bool(true), Integrations: []telemetry.TelemetryIntegration{telemetry.NewOpenTelemetry(telemetry.OpenTelemetryOptions{Tracer: tp.Tracer("t")})}}})
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want the model error", err)
+	}
+	if len(rec.Ended()) != 2 {
+		t.Fatalf("spans = %d, want 2", len(rec.Ended()))
+	}
+	for _, s := range rec.Ended() {
+		if st := s.Status(); st.Code != codes.Error || st.Description != "decision failed" {
+			t.Errorf("%s status = %+v", s.Name(), st)
+		}
+		if n := len(s.Events()); n != 1 || s.Events()[0].Name != "exception" {
+			t.Errorf("%s events = %d, want 1 exception", s.Name(), n)
+		}
 	}
 }
