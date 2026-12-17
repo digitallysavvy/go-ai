@@ -539,3 +539,70 @@ func TestTSPortCore10_WorkflowAgentPromptAndSystemMessages(t *testing.T) {
 		}
 	})
 }
+
+func TestTSPortCore10_WorkflowAgentPassThrough(t *testing.T) {
+	// Go: no function identity; the stream-level repair function is the one
+	// called for a call whose input does not parse.
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool call repair > should pass repairToolCall through to modelCallIterator
+	t.Run("should pass repairToolCall through to modelCallIterator", func(t *testing.T) {
+		m := &wfScriptModel{responses: []types.GenerateResult{
+			tsp9bToolStep(types.ToolCallContent{ToolCallID: "c1", ToolName: "tool1", Input: `not json`}),
+			{Content: []types.ContentPart{types.TextContent{Text: "done"}}, FinishReason: types.FinishReasonStop},
+		}}
+		repairs := 0
+		noop := func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return "ok", nil
+		}
+		a, err := NewWorkflowAgent(WorkflowAgent{Model: m, Tools: []types.Tool{tsp10TestTool("tool1", noop)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tsp9bStreamRun(t, context.Background(), a, WorkflowStreamOptions{Messages: tsp9bTestPrompt, Writable: &tsp9bWritable{},
+			RepairToolCall: func(context.Context, ai.ToolCallRepairOptions) (*types.ToolCall, error) {
+				repairs++
+				return nil, nil
+			}})
+		if repairs != 1 {
+			t.Fatalf("repairToolCall calls = %d, want 1", repairs)
+		}
+	})
+	// Go: TS includeRawChunks is Include.RawChunks; it reaches the model call.
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > includeRawChunks > should pass includeRawChunks to modelCallIterator
+	t.Run("should pass includeRawChunks to modelCallIterator", func(t *testing.T) {
+		yes := true
+		if o := tsp10FirstCall(t, WorkflowAgent{}, WorkflowStreamOptions{Include: &ai.IncludeOptions{RawChunks: &yes}}); !o.IncludeRawChunks {
+			t.Fatal("IncludeRawChunks not set on the model call")
+		}
+	})
+	rootStarts := func(c *r52StartCapture) []telemetry.TelemetryStartEvent {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		var out []telemetry.TelemetryStartEvent
+		for _, s := range c.starts {
+			if strings.HasPrefix(s.OperationType, "ai.workflowAgent.") {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	// Go: the settings TS hands the iterator are observed through the
+	// integration they name: the root start event carries the functionId.
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > telemetry > should pass telemetry settings from constructor to modelCallIterator
+	t.Run("should pass telemetry settings from constructor to modelCallIterator", func(t *testing.T) {
+		c := &r52StartCapture{}
+		tsp10FirstCall(t, WorkflowAgent{Telemetry: &telemetry.Options{IsEnabled: telemetry.Bool(true), FunctionID: "test-agent", RecordInputs: telemetry.Bool(false), Integrations: []telemetry.TelemetryIntegration{c}}}, WorkflowStreamOptions{})
+		starts := rootStarts(c)
+		if len(starts) != 1 || starts[0].Settings == nil || starts[0].Settings.FunctionID != "test-agent" || starts[0].Settings.ShouldRecordInputs() {
+			t.Fatalf("root starts = %+v", starts)
+		}
+	})
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > telemetry > should allow stream options to override constructor telemetry
+	t.Run("should allow stream options to override constructor telemetry", func(t *testing.T) {
+		ctor, stream := &r52StartCapture{}, &r52StartCapture{}
+		tsp10FirstCall(t, WorkflowAgent{Telemetry: &telemetry.Options{IsEnabled: telemetry.Bool(true), FunctionID: "constructor-id", Integrations: []telemetry.TelemetryIntegration{ctor}}},
+			WorkflowStreamOptions{Telemetry: &telemetry.Options{IsEnabled: telemetry.Bool(false), FunctionID: "stream-id", Integrations: []telemetry.TelemetryIntegration{stream}}})
+		if n, m := len(rootStarts(ctor)), len(rootStarts(stream)); n != 0 || m != 0 {
+			t.Fatalf("root starts: constructor integration %d, stream integration %d; want none (the stream settings, disabled)", n, m)
+		}
+	})
+}
