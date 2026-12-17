@@ -57,7 +57,9 @@ func TestStreamBodyIdleTimeoutIsRetryableSuccessfulResponseFailure(t *testing.T)
 	if string(b) != "data: one\n\n" {
 		t.Fatalf("body = %q", b)
 	}
-	wantSuccessfulResponseFailure(t, err, true)
+	if pe := wantSuccessfulResponseFailure(t, err, true); pe.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", pe.StatusCode)
+	}
 	var got *fileutil.BodyIdleTimeoutError
 	if !errors.As(err, &got) || got != idle {
 		t.Fatalf("the idle timeout is not reachable: %v", err)
