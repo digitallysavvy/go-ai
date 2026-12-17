@@ -615,6 +615,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	}
 
 	// Perform request
+	start := time.Now()
 	httpResp, err := WithFetchRedirects(c.client).Do(httpReq)
 	if err != nil {
 		if req.RawFetch {
@@ -624,7 +625,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 			}
 			return nil, err
 		}
-		return nil, TransportErrorCtx(ctx, err)
+		return nil, transportErrorForRequest(ctx, err, c.client, start)
 	}
 	defer httpResp.Body.Close() //nolint:errcheck
 
@@ -913,9 +914,11 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 	// so a timeout set on the shared default client would cut off
 	// long-running streams (TS fetch has no overall timeout; callers cancel
 	// via ctx); streamClient drops it.
-	httpResp, err := WithFetchRedirects(c.streamClient()).Do(httpReq)
+	hc := c.streamClient()
+	start := time.Now()
+	httpResp, err := WithFetchRedirects(hc).Do(httpReq)
 	if err != nil {
-		return nil, TransportErrorCtx(ctx, err)
+		return nil, transportErrorForRequest(ctx, err, hc, start)
 	}
 
 	// Check for error status codes
@@ -1088,14 +1091,32 @@ func transportError(err error) error { return TransportError(err) }
 // transport failures read and retry like the internal client's; with the
 // request's context at hand, TransportErrorCtx tells a dial timeout from the
 // caller's deadline.
-func TransportError(err error) error { return transportErrorFor(context.Background(), err, nil) }
+func TransportError(err error) error {
+	return transportErrorFor(context.Background(), err, nil, false)
+}
 
 // TransportErrorCtx is TransportError for a request made with ctx: once ctx
 // is done the failure is the caller's abort or deadline and is returned
 // unchanged, and a timeout while ctx is still live is the transport's own
 // (a connect, TLS or response-header timeout), which TS retries.
 func TransportErrorCtx(ctx context.Context, err error) error {
-	return transportErrorFor(ctx, err, ctx.Err)
+	return transportErrorFor(ctx, err, ctx.Err, false)
+}
+
+// transportErrorForRequest is TransportErrorCtx for a request that hc started
+// at start. net/http marks its own Client.Timeout in the error text
+// ("Client.Timeout exceeded") only when its timer goroutine has run before the
+// transport returns; the request context it derives from the same Timeout can
+// end the request first, and the error is then a plain "context deadline
+// exceeded" (the order is a race inside net/http). The elapsed time decides it
+// whatever that order: the deadline net/http sets is start + Timeout or
+// later, so a deadline error after at least the client's Timeout is the
+// client's timeout (returned unchanged, TS TimeoutError); before it, the
+// deadline is the transport's own (a connect, TLS or response-header
+// timeout), which TS retries.
+func transportErrorForRequest(ctx context.Context, err error, hc *http.Client, start time.Time) error {
+	timedOut := hc != nil && hc.Timeout > 0 && time.Since(start) >= hc.Timeout
+	return transportErrorFor(ctx, err, ctx.Err, timedOut)
 }
 
 // transportReadBound bounds the read of a transport error whose request
@@ -1123,8 +1144,10 @@ const transportFallbackText = "the transport error could not be read"
 // guard.Inspect and the result never runs them again (connectError carries the
 // text). An error that could not be read is not classified as a connection
 // failure (it is not retried): the fault is the result, or err unchanged when
-// the request context ended first.
-func transportErrorFor(ctx context.Context, err error, ctxErr func() error) error {
+// the request context ended first. clientTimedOut reports that the request
+// has run for its http.Client's whole Timeout (transportErrorForRequest): a
+// deadline is then the client's timeout even without net/http's mark.
+func transportErrorFor(ctx context.Context, err error, ctxErr func() error, clientTimedOut bool) error {
 	if err == nil {
 		return nil
 	}
@@ -1152,7 +1175,7 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error) erro
 			upload:        upload,
 			unreadable:    !complete,
 			canceled:      errwalk.Is(e, context.Canceled),
-			clientTimeout: isClientTimeout(e),
+			clientTimeout: isClientTimeout(e) || (clientTimedOut && errwalk.Is(e, context.DeadlineExceeded)),
 			deadlineNoHdr: errwalk.Is(e, context.DeadlineExceeded) && !strings.Contains(e.Error(), "timeout awaiting response headers"),
 			deadline:      errwalk.Is(e, context.DeadlineExceeded),
 		}
