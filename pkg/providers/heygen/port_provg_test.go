@@ -290,6 +290,7 @@ func TestPortprovgHeyGenDecisionRequestLimits(t *testing.T) {
 		"11 score levels":    impact(bigScore),
 	}
 	for name, questions := range cases {
+		// TS: packages/heygen/src/heygen-decision-model.test.ts :: request limits > rejects invalid provider limits before HTTP
 		t.Run(name, func(t *testing.T) {
 			h := portprovgSetup(t, portprovgDecisionFixture, 200)
 			opts := portprovgOptions()
@@ -320,6 +321,7 @@ func TestPortprovgHeyGenDecisionRequestLimits(t *testing.T) {
 		}
 	})
 
+	// TS: packages/heygen/src/heygen-decision-model.test.ts :: request limits > rejects box questions
 	t.Run("rejects box questions", func(t *testing.T) {
 		h := portprovgSetup(t, portprovgDecisionFixture, 200)
 		opts := portprovgOptions()
@@ -436,6 +438,7 @@ func TestPortprovgHeyGenDecisionLoadsEnvironmentAuthenticationLazily(t *testing.
 	}
 }
 
+// TS: packages/heygen/src/heygen-decision-model.test.ts :: restores the endpoint and authentication across workflow serialization
 func TestPortprovgHeyGenDecisionWorkflowSerialization(t *testing.T) {
 	h := portprovgSetup(t, portprovgDecisionFixture, 200)
 	serializable, ok := h.model.(provider.SerializableModel)

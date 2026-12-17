@@ -16,6 +16,7 @@ import (
 
 // Ported from packages/heygen/src/heygen-provider.test.ts.
 
+// TS: packages/heygen/src/heygen-provider.test.ts :: createHeyGen > creates video models through both aliases
 func TestProvider_CreatesVideoModelsThroughBothAliases(t *testing.T) {
 	p := New(Config{})
 	if p.Name() != "heygen" || CreateHeyGen(Config{}).Name() != "heygen" {
@@ -39,6 +40,7 @@ func TestProvider_CreatesVideoModelsThroughBothAliases(t *testing.T) {
 	}
 }
 
+// TS: packages/heygen/src/heygen-provider.test.ts :: createHeyGen > rejects unsupported model types
 func TestProvider_RejectsUnsupportedModelTypes(t *testing.T) {
 	p := New(Config{})
 	checks := []error{}
@@ -62,6 +64,7 @@ func TestProvider_RejectsUnsupportedModelTypes(t *testing.T) {
 	}
 }
 
+// TS: packages/heygen/src/heygen-provider.test.ts :: createHeyGen > supports explicit/environment keys, custom endpoints, headers and fetch (explicit=%s)
 func TestProvider_KeysEndpointsHeadersAndUserAgent(t *testing.T) {
 	for _, explicit := range []bool{true, false} {
 		t.Setenv("HEYGEN_API_KEY", "env-key")
@@ -101,6 +104,7 @@ func TestProvider_KeysEndpointsHeadersAndUserAgent(t *testing.T) {
 	}
 }
 
+// TS: packages/heygen/src/heygen-provider.test.ts :: createHeyGen > loads credentials lazily and reports a missing key
 func TestProvider_LoadsCredentialsLazilyAndReportsMissingKey(t *testing.T) {
 	t.Setenv("HEYGEN_API_KEY", "")
 	model, _ := New(Config{}).VideoModel("heygen-video-1")
