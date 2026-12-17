@@ -38,3 +38,13 @@ func TestP8TSSigV4BypassRed(t *testing.T) {
 		})
 	}
 }
+
+func p8AssertUnsigned(t *testing.T, req *http.Request) {
+	t.Helper()
+	if got := req.Header.Get("Authorization"); got != "" {
+		t.Fatalf("authorization = %q, want none", got)
+	}
+	if got := req.Header.Get("X-Amz-Date"); got != "" {
+		t.Fatalf("x-amz-date = %q, want none", got)
+	}
+}

@@ -145,16 +145,6 @@ func p8AssertSigned(t *testing.T, req *http.Request, accessKey string) {
 	}
 }
 
-func p8AssertUnsigned(t *testing.T, req *http.Request) {
-	t.Helper()
-	if got := req.Header.Get("Authorization"); got != "" {
-		t.Fatalf("authorization = %q, want none", got)
-	}
-	if got := req.Header.Get("X-Amz-Date"); got != "" {
-		t.Fatalf("x-amz-date = %q, want none", got)
-	}
-}
-
 func TestP8TSSigV4FetchFunction(t *testing.T) {
 	p8DefaultEnv(t)
 
