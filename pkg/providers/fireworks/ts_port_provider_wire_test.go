@@ -243,7 +243,9 @@ func TestTSPortProviderDefaultOptions(t *testing.T) {
 	if rec.header.Get("Authorization") != "Bearer env-key" || rec.url != "https://api.fireworks.ai/inference/v1/chat/completions" {
 		t.Fatalf("url = %q, Authorization = %q", rec.url, rec.header.Get("Authorization"))
 	}
-	os.Unsetenv("FIREWORKS_API_KEY")
+	if err := os.Unsetenv("FIREWORKS_API_KEY"); err != nil { // t.Setenv restores the value at cleanup
+		t.Fatal(err)
+	}
 	if _, err := New(Config{HTTPClient: twClient(rec, "application/json", twChatOK)}).LanguageModel("x"); err != nil {
 		t.Fatalf("model creation must not read the key: %v", err)
 	}
