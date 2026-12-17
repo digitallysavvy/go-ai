@@ -175,7 +175,9 @@ func (i ImageContent) MarshalJSON() ([]byte, error) {
 type FileContent struct {
 	// FileData is the normalized provider-facing tagged file data shape.
 	// When unset, legacy Data/URL fields are normalized before provider calls.
-	FileData FileData `json:"fileData,omitempty"`
+	// omitzero: an unset FileData is left out of the JSON, as TS file parts
+	// carry no such field (omitempty never omits a struct).
+	FileData FileData `json:"fileData,omitzero"`
 
 	// File data as bytes
 	Data []byte `json:"data,omitempty"`

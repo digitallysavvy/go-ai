@@ -23,7 +23,7 @@ func TestR99genContentPartMarshalNonFiniteIsNull(t *testing.T) {
 		{"text", TextContent{Text: "x", ProviderOptions: opts}, `{"type":"text","text":"x","providerOptions":{"p":{"n":null,"v":null}}}`},
 		{"reasoning", ReasoningContent{Text: "x", ProviderOptions: opts}, `{"type":"reasoning","text":"x","providerOptions":{"p":{"n":null,"v":null}}}`},
 		{"image", ImageContent{MimeType: "image/png", ProviderOptions: opts}, `{"type":"image","image":null,"mimeType":"image/png","providerOptions":{"p":{"n":null,"v":null}}}`},
-		{"file", FileContent{MediaType: "text/plain", ProviderOptions: opts}, `{"type":"file","fileData":{"type":""},"mediaType":"text/plain","providerOptions":{"p":{"n":null,"v":null}}}`},
+		{"file", FileContent{MediaType: "text/plain", ProviderOptions: opts}, `{"type":"file","mediaType":"text/plain","providerOptions":{"p":{"n":null,"v":null}}}`},
 		{"custom", CustomContent{Kind: "a.b", ProviderOptions: opts}, `{"type":"custom","kind":"a.b","providerOptions":{"p":{"n":null,"v":null}}}`},
 		{"tool-error", ToolErrorContent{ToolCallID: "c", ToolName: "t", Error: map[string]interface{}{"v": math.Inf(-1)}, Err: errors.New("x")}, `{"type":"tool-error","toolCallId":"c","toolName":"t","error":{"v":null}}`},
 		{"text block", TextContentBlock{Text: "x", ProviderOptions: opts}, `{"type":"text","text":"x","providerOptions":{"p":{"n":null,"v":null}}}`},
