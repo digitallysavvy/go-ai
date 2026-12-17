@@ -1180,7 +1180,7 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error, clie
 			upload:        upload,
 			unreadable:    !complete,
 			canceled:      errwalk.Is(e, context.Canceled),
-			clientTimeout: isClientTimeout(e) || (clientTimedOut && errwalk.Is(e, context.DeadlineExceeded)),
+			clientTimeout: isClientTimeout(e),
 			deadlineNoHdr: errwalk.Is(e, context.DeadlineExceeded) && !strings.Contains(e.Error(), "timeout awaiting response headers"),
 			deadline:      errwalk.Is(e, context.DeadlineExceeded),
 		}
@@ -1190,6 +1190,11 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error, clie
 			return err
 		}
 		return fault
+	}
+	if clientTimedOut && cls.deadline {
+		// the request ran for its client's whole Timeout: the deadline is the
+		// client's even without net/http's mark (transportErrorForRequest)
+		cls.clientTimeout = true
 	}
 	var also error // the caller's own upload read error, for the caller's errors.Is / As
 	if cls.upload != nil {
