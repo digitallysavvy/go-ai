@@ -21,6 +21,9 @@ import (
 type ImageModel struct {
 	provider *Provider
 	modelID  string
+	// afterFunc arms the poll deadline; nil means time.AfterFunc. Tests replace
+	// it to fire the deadline at a point they control instead of by wall clock.
+	afterFunc func(d time.Duration, f func()) *time.Timer
 }
 
 // NewImageModel creates a new Fireworks AI image generation model
@@ -287,7 +290,11 @@ func (m *ImageModel) pollAsyncResult(ctx context.Context, requestID string, call
 	pollCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var timedOut atomic.Bool
-	timer := time.AfterFunc(time.Duration(timeoutMs)*time.Millisecond, func() {
+	afterFunc := m.afterFunc
+	if afterFunc == nil {
+		afterFunc = time.AfterFunc
+	}
+	timer := afterFunc(time.Duration(timeoutMs)*time.Millisecond, func() {
 		timedOut.Store(true)
 		cancel()
 	})

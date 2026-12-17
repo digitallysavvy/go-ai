@@ -102,6 +102,7 @@ func TestTSPortImageRespectsAbort(t *testing.T) {
 func TestTSPortImagePollTimeoutAbortsPendingPoll(t *testing.T) {
 	const modelID = "accounts/fireworks/models/flux-kontext-pro"
 	submit := "/v1/workflows/" + modelID
+	pollReached := make(chan struct{})
 	pollAborted := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -112,6 +113,7 @@ func TestTSPortImagePollTimeoutAbortsPendingPoll(t *testing.T) {
 			// A poll that never answers: it ends only when the client aborts. The
 			// body is drained first so the server notices the client disconnect.
 			_, _ = io.Copy(io.Discard, r.Body)
+			close(pollReached)
 			select {
 			case <-r.Context().Done():
 				close(pollAborted)
@@ -123,11 +125,26 @@ func TestTSPortImagePollTimeoutAbortsPendingPoll(t *testing.T) {
 	}))
 	defer srv.Close()
 	m := NewImageModel(New(Config{APIKey: "k", BaseURL: srv.URL, ImagePollIntervalMs: 10, ImagePollTimeoutMs: 25}), modelID)
+	// The deadline is fired by the test once the poll has reached the server,
+	// not by wall clock, so a slow machine cannot beat the poll to it.
+	fire := make(chan func(), 1)
+	m.afterFunc = func(_ time.Duration, f func()) *time.Timer {
+		fire <- f
+		return time.AfterFunc(time.Hour, func() {})
+	}
 	done := make(chan error, 1)
 	go func() {
 		_, err := m.DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "A cute baby sea otter"})
 		done <- err
 	}()
+	select {
+	case <-pollReached:
+	case err := <-done:
+		t.Fatalf("returned before the poll started: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the poll never started")
+	}
+	(<-fire)()
 	select {
 	case err := <-done:
 		if err == nil || !strings.Contains(err.Error(), "Fireworks image generation timed out after 25ms") {
