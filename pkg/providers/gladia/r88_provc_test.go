@@ -260,6 +260,7 @@ func TestR88provcGladiaV2Options(t *testing.T) {
 		}
 	})
 
+	// TS: packages/gladia/src/gladia-transcription-model.test.ts :: validates PII configuration before uploading audio
 	t.Run("PII configuration is validated before uploading audio", func(t *testing.T) {
 		g, srv := r88provcNewGladia(t, nil)
 		_, err := r88provcTranscribe(t, srv, "default", map[string]interface{}{"piiRedactionConfig": map[string]interface{}{"processedTextType": "invalid"}})
@@ -421,37 +422,68 @@ func TestR88provcGladiaResolveLanguageConfig(t *testing.T) {
 		codeSwitching interface{}
 		ok            bool
 	}
-	cases := []struct {
-		in   map[string]interface{}
-		want out
-	}{
-		{map[string]interface{}{}, out{}},
-		{map[string]interface{}{"languageConfig": map[string]interface{}{"languages": []interface{}{"en"}, "codeSwitching": true}}, out{[]interface{}{"en"}, true, true}},
-		{map[string]interface{}{"language": "en"}, out{[]interface{}{"en"}, nil, true}},
-		{map[string]interface{}{"enableCodeSwitching": true, "codeSwitchingConfig": map[string]interface{}{"languages": []interface{}{"en", "fr"}}}, out{[]interface{}{"en", "fr"}, true, true}},
-		{map[string]interface{}{"detectLanguage": true}, out{[]interface{}{}, nil, true}},
-		{map[string]interface{}{"language": "en", "languageConfig": map[string]interface{}{"languages": []interface{}{"de"}}}, out{[]interface{}{"de"}, nil, true}},
-		{map[string]interface{}{"languageConfig": map[string]interface{}{"codeSwitching": false}, "language": "en", "enableCodeSwitching": true, "codeSwitchingConfig": map[string]interface{}{"languages": []interface{}{"fr"}}}, out{nil, false, true}},
-		{map[string]interface{}{"languageConfig": map[string]interface{}{}, "language": "en"}, out{nil, nil, true}},
-		{map[string]interface{}{"codeSwitchingConfig": map[string]interface{}{}}, out{}},
-		{map[string]interface{}{"language": "en", "enableCodeSwitching": true, "codeSwitchingConfig": map[string]interface{}{"languages": []interface{}{"en", "fr"}}}, out{[]interface{}{"en", "fr"}, true, true}},
-		{map[string]interface{}{"enableCodeSwitching": false, "codeSwitchingConfig": map[string]interface{}{"languages": []interface{}{"fr"}}}, out{nil, false, true}},
-		{map[string]interface{}{"detectLanguage": false}, out{}},
-	}
-	for i, tc := range cases {
-		languages, codeSwitching, ok := resolveGladiaLanguageConfig(tc.in)
-		if !reflect.DeepEqual(out{languages, codeSwitching, ok}, tc.want) {
-			t.Fatalf("case %d: got %v %v %v, want %+v", i, languages, codeSwitching, ok, tc.want)
+	check := func(t *testing.T, in map[string]interface{}, want out) {
+		t.Helper()
+		languages, codeSwitching, ok := resolveGladiaLanguageConfig(in)
+		if !reflect.DeepEqual(out{languages, codeSwitching, ok}, want) {
+			t.Fatalf("%v: got %v %v %v, want %+v", in, languages, codeSwitching, ok, want)
 		}
 	}
+	en := []interface{}{"en"}
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: resolveLanguageConfig > returns undefined when no language options are provided
+	t.Run("none", func(t *testing.T) { check(t, map[string]interface{}{}, out{}) })
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: resolveLanguageConfig > uses languageConfig when provided
+	t.Run("languageConfig", func(t *testing.T) {
+		check(t, map[string]interface{}{"languageConfig": map[string]interface{}{"languages": en, "codeSwitching": true}}, out{en, true, true})
+	})
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: resolveLanguageConfig > maps deprecated language to languageConfig.languages
+	t.Run("deprecated language", func(t *testing.T) { check(t, map[string]interface{}{"language": "en"}, out{en, nil, true}) })
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: resolveLanguageConfig > maps deprecated code switching options
+	t.Run("deprecated code switching", func(t *testing.T) {
+		check(t, map[string]interface{}{"enableCodeSwitching": true, "codeSwitchingConfig": map[string]interface{}{"languages": []interface{}{"en", "fr"}}}, out{[]interface{}{"en", "fr"}, true, true})
+	})
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: resolveLanguageConfig > maps detectLanguage to an empty languages array
+	t.Run("detectLanguage", func(t *testing.T) {
+		check(t, map[string]interface{}{"detectLanguage": true}, out{[]interface{}{}, nil, true})
+		// Go only: detectLanguage false resolves to nothing.
+		check(t, map[string]interface{}{"detectLanguage": false}, out{})
+	})
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: resolveLanguageConfig > prefers languageConfig over deprecated options
+	t.Run("languageConfig wins", func(t *testing.T) {
+		check(t, map[string]interface{}{"language": "en", "languageConfig": map[string]interface{}{"languages": []interface{}{"de"}}}, out{[]interface{}{"de"}, nil, true})
+	})
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: legacy language precedence > treats an explicit config as the complete override
+	t.Run("explicit config overrides", func(t *testing.T) {
+		check(t, map[string]interface{}{"languageConfig": map[string]interface{}{"codeSwitching": false}, "language": "en", "enableCodeSwitching": true, "codeSwitchingConfig": map[string]interface{}{"languages": []interface{}{"fr"}}}, out{nil, false, true})
+		check(t, map[string]interface{}{"languageConfig": map[string]interface{}{}, "language": "en"}, out{nil, nil, true})
+	})
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: legacy language precedence > does not enable code switching from an empty legacy config
+	t.Run("empty legacy config", func(t *testing.T) {
+		check(t, map[string]interface{}{"codeSwitchingConfig": map[string]interface{}{}}, out{})
+	})
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: legacy language precedence > uses code-switching candidates when enabled
+	t.Run("candidates when enabled", func(t *testing.T) {
+		check(t, map[string]interface{}{"language": "en", "enableCodeSwitching": true, "codeSwitchingConfig": map[string]interface{}{"languages": []interface{}{"en", "fr"}}}, out{[]interface{}{"en", "fr"}, true, true})
+	})
+	// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: legacy language precedence > ignores candidates when code switching is disabled
+	t.Run("candidates ignored when disabled", func(t *testing.T) {
+		check(t, map[string]interface{}{"enableCodeSwitching": false, "codeSwitchingConfig": map[string]interface{}{"languages": []interface{}{"fr"}}}, out{nil, false, true})
+	})
+}
 
+// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: resolveCustomVocabulary > maps a vocabulary array to customVocabularyConfig vocabulary
+func TestR88provcGladiaResolveCustomVocabularyArray(t *testing.T) {
 	var warnings []types.Warning
 	cv, vocab, have := resolveGladiaCustomVocabulary(map[string]interface{}{"customVocabulary": []interface{}{"Gladia", "AI SDK"}}, &warnings)
 	if cv == nil || !*cv || !have || !reflect.DeepEqual(vocab, []interface{}{"Gladia", "AI SDK"}) || len(warnings) != 1 {
 		t.Fatalf("array: %v %v %v %v", cv, vocab, have, warnings)
 	}
-	warnings = nil
-	cv, vocab, have = resolveGladiaCustomVocabulary(map[string]interface{}{"customVocabulary": true}, &warnings)
+}
+
+// TS: packages/gladia/src/gladia-transcription-options-resolution.test.ts :: resolveCustomVocabulary > passes through boolean customVocabulary values
+func TestR88provcGladiaResolveCustomVocabularyBool(t *testing.T) {
+	var warnings []types.Warning
+	cv, vocab, have := resolveGladiaCustomVocabulary(map[string]interface{}{"customVocabulary": true}, &warnings)
 	if cv == nil || !*cv || have || vocab != nil || len(warnings) != 0 {
 		t.Fatalf("bool: %v %v %v %v", cv, vocab, have, warnings)
 	}
@@ -533,6 +565,7 @@ func TestR88provcGladiaPolling(t *testing.T) {
 		}
 	})
 
+	// TS: packages/gladia/src/gladia-transcription-model.test.ts :: polling > throws InvalidArgumentError for invalid per-call polling settings
 	t.Run("invalid per-call settings fail before the upload", func(t *testing.T) {
 		for _, v := range []interface{}{0, -1, 1.5, "10"} {
 			g, srv := r88provcNewGladia(t, nil)
@@ -544,22 +577,30 @@ func TestR88provcGladiaPolling(t *testing.T) {
 		}
 	})
 
-	t.Run("invalid provider settings fail before any request", func(t *testing.T) {
-		for _, cfg := range []Config{{PollInterval: -time.Millisecond}, {PollInterval: 1500 * time.Microsecond}, {PollTimeout: -1}, {PollTimeout: time.Nanosecond}} {
-			g, srv := r88provcNewGladia(t, nil)
-			cfg.APIKey, cfg.BaseURL = "k", srv.URL+"/v2"
-			_, err := transcribe(cfg, nil)
-			var ia *providererrors.InvalidArgumentError
-			if !errors.As(err, &ia) || len(g.snapshot()) != 0 {
-				t.Fatalf("%+v: err = %v", cfg, err)
-			}
-			want := "pollIntervalMs"
-			if cfg.PollTimeout != 0 {
-				want = "pollTimeoutMs"
-			}
-			if ia.Field != want || ia.Error() != want+" must be a positive integer number of milliseconds" {
-				t.Fatalf("%+v: %q %q", cfg, ia.Field, ia.Error())
-			}
+	checkInvalid := func(t *testing.T, cfg Config, want string) {
+		t.Helper()
+		g, srv := r88provcNewGladia(t, nil)
+		cfg.APIKey, cfg.BaseURL = "k", srv.URL+"/v2"
+		_, err := transcribe(cfg, nil)
+		var ia *providererrors.InvalidArgumentError
+		if !errors.As(err, &ia) || len(g.snapshot()) != 0 {
+			t.Fatalf("%+v: err = %v", cfg, err)
+		}
+		if ia.Field != want || ia.Error() != want+" must be a positive integer number of milliseconds" {
+			t.Fatalf("%+v: %q %q", cfg, ia.Field, ia.Error())
+		}
+	}
+	// TS: packages/gladia/src/gladia-transcription-model.test.ts :: polling settings validation > rejects pollIntervalMs = %s
+	t.Run("invalid provider pollIntervalMs fails before any request", func(t *testing.T) {
+		for _, cfg := range []Config{{PollInterval: -time.Millisecond}, {PollInterval: 1500 * time.Microsecond}} {
+			checkInvalid(t, cfg, "pollIntervalMs")
+		}
+	})
+
+	// TS: packages/gladia/src/gladia-transcription-model.test.ts :: polling settings validation > rejects pollTimeoutMs = %s
+	t.Run("invalid provider pollTimeoutMs fails before any request", func(t *testing.T) {
+		for _, cfg := range []Config{{PollTimeout: -1}, {PollTimeout: time.Nanosecond}} {
+			checkInvalid(t, cfg, "pollTimeoutMs")
 		}
 	})
 
