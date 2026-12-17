@@ -18,6 +18,7 @@ import (
 // must flow through the `minimax` provider-options namespace to the
 // request, and the response `thinking` block must surface as a reasoning
 // part.
+// TS: packages/minimax/src/minimax-chat-language-model.test.ts :: MiniMax reasoning > sends thinking via the minimax provider option and returns a reasoning part
 func TestDoGenerateSendsThinkingViaMiniMaxProviderOption(t *testing.T) {
 	var capturedBody map[string]interface{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

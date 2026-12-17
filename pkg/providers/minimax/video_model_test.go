@@ -80,6 +80,7 @@ func minimaxDefaultCallOptions(providerOpts map[string]interface{}) *provider.Vi
 
 // TestVideoModel_ConstructorMetadata mirrors "constructor > should expose
 // correct provider and model information".
+// TS: packages/minimax/src/minimax-video-model.test.ts :: MiniMaxVideoModel > constructor > should expose correct provider and model information
 func TestVideoModel_ConstructorMetadata(t *testing.T) {
 	prov := providerForMinimaxServer("https://api.example.com")
 	model := newVideoModel(prov, ModelH3)
