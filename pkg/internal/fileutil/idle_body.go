@@ -6,6 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 // DefaultBodyIdleTimeout is Node's fetch (undici) bodyTimeout: a response
@@ -28,6 +30,12 @@ func (e *BodyIdleTimeoutError) Error() string {
 
 // Timeout reports true (net.Error).
 func (e *BodyIdleTimeoutError) Timeout() bool { return true }
+
+// Is reports whether target is providererrors.ErrBodyIdleTimeout, the
+// exported way to recognise this error (errors.Is).
+func (e *BodyIdleTimeoutError) Is(target error) bool {
+	return target == providererrors.ErrBodyIdleTimeout
+}
 
 // Temporary reports true (net.Error): a new request may succeed.
 func (e *BodyIdleTimeoutError) Temporary() bool { return true }

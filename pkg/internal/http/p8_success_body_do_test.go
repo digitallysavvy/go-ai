@@ -90,7 +90,7 @@ func TestP8DoSuccessBodyReadFailure(t *testing.T) {
 		_, err := p8Do(context.Background(), 200, &p8Body{prefix: "{", err: idle}, 0)
 		pe := p8SuccessFailure(t, err)
 		var got *fileutil.BodyIdleTimeoutError
-		if !pe.IsRetryable() || !errors.As(err, &got) || got != idle {
+		if !pe.IsRetryable() || !errors.As(err, &got) || got != idle || !errors.Is(err, providererrors.ErrBodyIdleTimeout) {
 			t.Fatalf("retryable = %v, cause = %v", pe.IsRetryable(), pe.Cause)
 		}
 	})
