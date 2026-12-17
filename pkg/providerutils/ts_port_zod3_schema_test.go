@@ -12,7 +12,8 @@ import (
 // ai.SchemaFor[T]() with go-playground validate rules and description tags.
 // A zod schema can be the root (z.string().min(5)); a Go root must be a struct,
 // so the TS expectation is compared to the schema of one field. The TS
-// "$schema" member is not asserted (SchemaFor never emits it).
+// "$schema" member is asserted where a whole root schema is compared (SchemaFor
+// writes it at the root only).
 
 func tsPortProp(t *testing.T, root map[string]any, name string) any {
 	t.Helper()
@@ -90,6 +91,7 @@ type tsPortTopics struct {
 // TS: packages/provider-utils/src/to-json-schema/zod3-to-json-schema/zod3-to-json-schema.test.ts :: zod3-to-json-schema > should be possible to use describe on arrays
 func TestTSPortZod3DescribeOnArrays(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortTopics](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "type": "object",
 	  "required": ["topics"],
 	  "properties": {
@@ -121,6 +123,7 @@ type tsPortDifferentDescriptions struct {
 // repeated type; it uses $ref only for a recursive type).
 func TestTSPortZod3OptionalSchemasWithDifferentDescriptions(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortDifferentDescriptions](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {
 	    "p1": {"additionalProperties": false, "description": "aaaaaaaaa", "properties": {}, "type": "object"},

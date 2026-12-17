@@ -17,10 +17,10 @@ import (
 // (JSON Schema from struct tags: jsonschema:"description=...", validate:"oneof=...").
 // Go idiom for every case here: the TS expectation is compared as a decoded
 // JSON value (the TS snapshot sorts keys, toStrictEqual ignores key order),
-// and the TS "$schema": "http://json-schema.org/draft-07/schema#" member is
-// not asserted, because SchemaFor never emits it (TestTSPortSchemaDraft07Marker
-// under tag tsportred records that difference). A TS optional field is a Go
-// field with omitempty (not required).
+// including the TS "$schema": "http://json-schema.org/draft-07/schema#"
+// member at the root, which SchemaFor writes as zodSchema does
+// (TestTSPortSchemaDraft07Marker). A TS optional field is a Go field with
+// omitempty (not required).
 
 func tsPortSchemaOf[T any](t *testing.T) map[string]any {
 	t.Helper()
@@ -55,6 +55,7 @@ type tsPortSimple struct {
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should create a schema with simple types
 func TestTSPortSchemaSimpleTypes(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortSimple](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {"number": {"type": "number"}, "text": {"type": "string"}},
 	  "required": ["text", "number"],
@@ -69,6 +70,7 @@ type tsPortOptional struct {
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should support optional fields in object
 func TestTSPortSchemaOptionalFields(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortOptional](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {"optional": {"type": "string"}, "required": {"type": "string"}},
 	  "required": ["required"],
@@ -83,6 +85,7 @@ type tsPortOptionalDescribed struct {
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should support optional fields with descriptions in object
 func TestTSPortSchemaOptionalFieldsWithDescriptions(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortOptionalDescribed](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {
 	    "optional": {"description": "Optional description", "type": "string"},
@@ -98,6 +101,7 @@ type tsPortArrays struct {
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should support arrays
 func TestTSPortSchemaArrays(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortArrays](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {"items": {"items": {"type": "string"}, "type": "array"}},
 	  "required": ["items"],
@@ -111,6 +115,7 @@ type tsPortOptionalArrays struct {
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should support optional arrays
 func TestTSPortSchemaOptionalArrays(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortOptionalArrays](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {"items": {"items": {"type": "string"}, "type": "array"}},
 	  "type": "object"}`)
@@ -123,6 +128,7 @@ type tsPortRequiredEnum struct {
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should support required enums
 func TestTSPortSchemaRequiredEnums(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortRequiredEnum](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {"type": {"enum": ["a", "b", "c"], "type": "string"}},
 	  "required": ["type"],
@@ -136,6 +142,7 @@ type tsPortOptionalEnum struct {
 // TS: packages/provider-utils/src/schema.test.ts :: zodSchema > zod/v4 > json schema conversion > should support optional enums
 func TestTSPortSchemaOptionalEnums(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortOptionalEnum](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {"type": {"enum": ["a", "b", "c"], "type": "string"}},
 	  "type": "object"}`)
@@ -152,6 +159,7 @@ func TestTSPortSchemaDuplicatesReferencedSchemas(t *testing.T) {
 	  "properties": {"number": {"type": "number"}, "text": {"type": "string"}},
 	  "required": ["text", "number"], "type": "object"}`
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortDuplicate](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {
 	    "group1": {"items": `+inner+`, "type": "array"},
@@ -173,6 +181,7 @@ func TestTSPortSchemaRecursiveReferences(t *testing.T) {
 	// Go idiom: there is no useReferences option; a recursive struct type always
 	// gets definitions and $ref, which is the TS useReferences: true output.
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortCategoryRoot](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "definitions": {"__schema0": {
 	    "additionalProperties": false,
@@ -244,6 +253,7 @@ type tsPortLiteralEnum struct {
 // TS case: zodSchema > zod/v4 > json schema conversion > .literal and .enum.
 func TestTSPortSchemaLiteralAndEnum(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortLiteralEnum](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {
 	    "number": {"enum": ["one", "two", "three"], "type": "string"},
@@ -259,6 +269,7 @@ type tsPortRecord struct {
 // TS case: zodSchema > zod/v4 > json schema conversion > should preserve record value schemas.
 func TestTSPortSchemaRecordValueSchemas(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortRecord](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "type": "object",
 	  "additionalProperties": false,
 	  "properties": {"values": {
@@ -278,8 +289,19 @@ type tsPortNullable struct {
 // field as required, as zod does.
 func TestTSPortSchemaNullable(t *testing.T) {
 	tsPortWantJSON(t, tsPortSchemaOf[tsPortNullable](t), `{
+	  "$schema": "http://json-schema.org/draft-07/schema#",
 	  "additionalProperties": false,
 	  "properties": {"location": {"type": ["string", "null"]}},
 	  "required": ["location"],
 	  "type": "object"}`)
+}
+
+// SchemaFor writes the $schema member at the root, as zodSchema writes
+// "http://json-schema.org/draft-07/schema#" in every case. No TS directive:
+// it is the member every ported case above also asserts.
+func TestTSPortSchemaDraft07Marker(t *testing.T) {
+	got := tsPortSchemaOf[tsPortSimple](t)
+	if got["$schema"] != "http://json-schema.org/draft-07/schema#" {
+		t.Fatalf("$schema = %v, want http://json-schema.org/draft-07/schema#", got["$schema"])
+	}
 }

@@ -119,7 +119,7 @@ func TestR82integStructObjectSchemaOrderOnTheWire(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			want := `"schema":{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"zeta":{"type":"string","description":"City"},"alpha":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["zeta"],"additionalProperties":false}`
+			want := `"schema":{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"zeta":{"type":"string","description":"City"},"alpha":{"type":["string","null"]}},"required":["zeta"],"additionalProperties":false}`
 			if !strings.Contains(body, want) {
 				t.Fatalf("body %s\nwant it to contain %s", body, want)
 			}
