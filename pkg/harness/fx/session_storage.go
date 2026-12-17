@@ -338,13 +338,6 @@ func (w *sessionStorageWriter) write(ctx context.Context, state *fxStoredState) 
 	return entryID, nil
 }
 
-// last is the id of the entry the session currently ends at.
-func (w *sessionStorageWriter) last() string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.leafID
-}
-
 func newEntryID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {

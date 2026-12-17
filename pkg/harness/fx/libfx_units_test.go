@@ -18,8 +18,6 @@ import (
 // Ports of TS fx-resume-state.test.ts, fx-remote-ops.test.ts and the
 // "tool conversion and permissions" cases of fx-harness.test.ts.
 
-var sampleState = &fxStoredState{Version: 1, SDKVersion: "0.0.14", Checkpoint: "AQID"}
-
 func TestLifecycleDataSchemas(t *testing.T) {
 	h, _ := newMockHarness(t, Settings{})
 	for _, data := range []string{`{"session":{"provider":"gateway"}}`, `{"leafId":"entry-1"}`} {

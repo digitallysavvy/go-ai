@@ -271,7 +271,7 @@ func TestLibfxRealCoreLegacyStateFirstCallOnly(t *testing.T) {
 	}
 	waiting.wait(t)
 	calls := toolCallIDs(events.ofType(harness.PartTypeToolCall))
-	continueFrom, err := session.DoSuspendTurn(ctx)
+	_, err = session.DoSuspendTurn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestLibfxRealCoreLegacyStateFirstCallOnly(t *testing.T) {
 	turn["emittedKeys"] = keys
 	// The edited session goes back in the lifecycle state (TS edits it there).
 	data, _ := json.Marshal(map[string]any{"session": stored})
-	continueFrom, err = harness.NewContinueTurnState(HarnessID, json.RawMessage(data))
+	continueFrom, err := harness.NewContinueTurnState(HarnessID, json.RawMessage(data))
 	if err != nil {
 		t.Fatal(err)
 	}
