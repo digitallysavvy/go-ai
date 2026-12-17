@@ -649,7 +649,7 @@ jobs:
               cat "$RUNNER_TEMP/packages.txt"
               # shellcheck disable=SC2046
               go test -v -count=1 -timeout "$timeout" -covermode=set -coverpkg=./pkg/... -coverprofile=coverage.out $(cat "$RUNNER_TEMP/packages.txt") 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log" ;;
-          esac"
+          esac
 
       - name: Upload coverage profile
         uses: actions/upload-artifact@v7
