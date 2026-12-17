@@ -31,6 +31,7 @@ func newImageTestServer(t *testing.T, responseBody string) (*httptest.Server, *m
 
 // TestImageModel_ConstructorMetadata mirrors "constructor > should expose
 // correct provider and model information".
+// TS: packages/bytedance/src/bytedance-image-model.test.ts :: ByteDanceImageModel > constructor > should expose correct provider and model information
 func TestImageModel_ConstructorMetadata(t *testing.T) {
 	prov, err := New(Config{APIKey: "test-key"})
 	if err != nil {
