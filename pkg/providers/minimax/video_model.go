@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	stdhttp "net/http"
@@ -33,6 +34,34 @@ type VideoModel struct {
 	// minimaxPollDelay); package tests replace them with a virtual clock.
 	now   func() time.Time
 	sleep func(ctx context.Context, d time.Duration) error
+	// boundStatus bounds one status request (nil: minimaxBoundStatus);
+	// package tests replace it to fire the bound without waiting.
+	boundStatus func(ctx context.Context) (context.Context, context.CancelFunc)
+}
+
+// minimaxStatusRequestBound is a Go safety bound on one status request, from
+// the header resolution to the last byte of the body. TS has none of its
+// own: its fetch (undici) has a connect timeout and a 300 s body timeout,
+// while Go's shared transport bounds only the connect, the TLS handshake and
+// the response headers. Without it a status request on a context with no
+// deadline could wait forever for a body that never ends, because the poll
+// deadline is checked only between polls (TS).
+const minimaxStatusRequestBound = 5 * time.Minute
+
+// errMinimaxStatusBound is the cause of a status request cut by
+// minimaxStatusRequestBound.
+var errMinimaxStatusBound = errors.New("minimax: status request exceeded its bound")
+
+// minimaxBoundStatus is the default boundStatus.
+func minimaxBoundStatus(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, minimaxStatusRequestBound, errMinimaxStatusBound)
+}
+
+func (m *VideoModel) statusBound() func(ctx context.Context) (context.Context, context.CancelFunc) {
+	if m.boundStatus != nil {
+		return m.boundStatus
+	}
+	return minimaxBoundStatus
 }
 
 // newVideoModel creates a new MiniMax video generation model.
@@ -208,17 +237,35 @@ func (m *VideoModel) getStatus(ctx context.Context, opts *provider.VideoModelV3S
 		return nil, nil, fmt.Errorf("minimax: invalid operation reference: %w", err)
 	}
 
+	// One status request is bounded by minimaxStatusRequestBound in total;
+	// only the caller's context (and never the poll deadline) cancels it
+	// otherwise.
+	sctx, cancel := m.statusBound()(ctx)
+	defer cancel()
+	boundHit := func() bool {
+		return ctx.Err() == nil && errwalk.Is(context.Cause(sctx), errMinimaxStatusBound)
+	}
+	boundErr := func() error {
+		return NewTimeoutError(fmt.Sprintf("MiniMax status request did not finish within %dms. Task ID: %s", minimaxStatusRequestBound.Milliseconds(), op.TaskID))
+	}
+
 	downloadOpts := fileutil.TrustedOriginDownloadOptions(m.prov.videoBaseURL, m.prov.videoClient.HTTPClient())
-	statusHeaders, err := m.prov.resolveVideoHeaders(ctx, opts.Headers)
+	statusHeaders, err := m.prov.resolveVideoHeaders(sctx, opts.Headers)
 	if err != nil {
+		if boundHit() {
+			return nil, nil, boundErr()
+		}
 		return nil, nil, err
 	}
 	downloadOpts.Headers = statusHeaders
 
 	statusURL := m.prov.videoBaseURL + "/v2/query/video_generation/" + providerutils.EncodePathSegment(op.TaskID)
 
-	result, err := fileutil.DownloadWithMetadata(ctx, statusURL, downloadOpts)
+	result, err := fileutil.DownloadWithMetadata(sctx, statusURL, downloadOpts)
 	if err != nil {
+		if boundHit() {
+			return nil, nil, boundErr()
+		}
 		return nil, nil, m.handlePollError(ctx, err)
 	}
 	// TS response.text(): a BOM is dropped and invalid UTF-8 replaced.

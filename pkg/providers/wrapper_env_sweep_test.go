@@ -1405,12 +1405,126 @@ var sweepClientAllowed = map[string]string{
 	"../internal/fileutil/download.go: http.Client with a Transport":           "the foreign-URL download client (SSRF-pinned): the sweep gives no download URL, and this client strips every credential header on a cross-origin hop",
 	"../internal/fileutil/safe_transport.go: net.Dialer":                       "the SSRF-safe dialer of the foreign-URL download client (see download.go)",
 	"../internal/fileutil/safe_transport.go: http.Transport":                   "the SSRF-safe transport of the foreign-URL download client (see download.go)",
+	"../internal/http/client.go: net.Dialer":                                   "sharedDialer, the bounded connect (30 s) of the shared transport (newSharedTransport): it lives inside DefaultHTTPClient's transport, which the sweep replaces as a whole, and inside the Timeout branch's transport, which the Timeout check below keeps away from providers",
+	"../internal/fileutil/untrusted_hop_transport.go: http.Transport.Clone":    "newPinnedClone: a copy of a caller's own *http.Transport (no dialer of its own) for untrusted hops only, with the DNS-pinned dialer. Only UntrustedHopTransport builds it, and its callers are toolwebfetch, the MCP OAuth client and FetchWithValidatedEndpoint with TransportValidatesDNS, which only pkg/mcp sets (topaz never does). No provider reaches it; nil or http.DefaultTransport (the sweep's recorder) gives the pinned transport, not a clone",
+	"gateway/provider.go: http.Transport.Clone":                                "newGatewayHTTPClient clones only a caller *http.Transport or http.DefaultTransport when it is a *http.Transport, read at construction time; the sweep installs its recorder (not a *http.Transport) as http.DefaultTransport before it constructs anything, so the clone branch is not taken and requests reach the recorder through gatewayAuthTransport",
+	"googlevertex/anthropic/provider.go: http.Transport.Clone":                 "httpClient clones only a caller *http.Transport or http.DefaultTransport when it is a *http.Transport, read when the client is built; under the sweep http.DefaultTransport is the recorder (not a *http.Transport), so the clone branch is not taken and authTransport sends through the recorder",
+	"googlevertex/maas_provider.go: http.Transport.Clone":                      "the MaaS client clones only a caller *http.Transport or http.DefaultTransport when it is a *http.Transport, read at construction time; under the sweep http.DefaultTransport is the recorder (not a *http.Transport), so the clone branch is not taken and maasAuthTransport sends through the recorder",
 	"../internal/fileutil/validated_endpoint.go: http.Client with a Transport": "FetchWithValidatedEndpoint's one-request client; the only provider caller is the topaz input-video upload (PUT to uploadUrls[0] of the express response). It sends only the headers its caller passes (topaz: Content-Type and User-Agent, never the API key or the configured Headers); the provider's own origin goes through the caller's transport (the shared one the sweep replaces), any other URL is validated and dialed through the DNS-pinned SafeTransport; every redirect is an error, so nothing is replayed to another origin. The class sweep cannot reach the upload; TestWrapperSweepTopazUploadCarriesNoCredential drives it",
+}
+
+// sweepSite is one place in provider code that builds a client, transport
+// or dialer of its own; key is the sweepClientAllowed key.
+type sweepSite struct {
+	path string
+	line int
+	kind string
+}
+
+func (s sweepSite) key() string { return s.path + ": " + s.kind }
+
+// sweepClientSitesInFile is the syntactic half of the sweep-client gate: a
+// composite literal, variable declaration or new(T) of http.Transport,
+// net.Dialer, tls.Dialer or websocket.Dialer, a call to net.Dial / tls.Dial,
+// an http.Client literal with a Transport, and an internal http.Config
+// literal with a Timeout outside pkg/internal. Transport clones need type
+// information: sweepTransportCloneSites.
+func sweepClientSitesInFile(fset *token.FileSet, path string, file *ast.File) []sweepSite {
+	var found []sweepSite
+	// Import aliases are resolved: `stdhttp "net/http"` is net/http, whatever
+	// the local name. The canonical name is "<last path element>.<Name>".
+	aliases := map[string]string{} // local name -> import path
+	for _, imp := range file.Imports {
+		ip, _ := strconv.Unquote(imp.Path.Value)
+		local := ip[strings.LastIndex(ip, "/")+1:]
+		if imp.Name != nil {
+			local = imp.Name.Name
+		}
+		aliases[local] = ip
+	}
+	canon := func(e ast.Expr) (name string, ok bool) { // a qualified identifier of a watched package
+		sel, isSel := e.(*ast.SelectorExpr)
+		if !isSel {
+			return "", false
+		}
+		id, isID := sel.X.(*ast.Ident)
+		if !isID {
+			return "", false
+		}
+		ip, known := aliases[id.Name]
+		if !known {
+			return "", false
+		}
+		return ip[strings.LastIndex(ip, "/")+1:] + "." + sel.Sel.Name, true
+	}
+	isInternalHTTPOrStd := func(e ast.Expr) bool {
+		sel, _ := e.(*ast.SelectorExpr)
+		id, _ := sel.X.(*ast.Ident)
+		ip := aliases[id.Name]
+		return ip == "net/http" || strings.HasSuffix(ip, "/pkg/internal/http")
+	}
+	// typeUse records a use of a watched type: a composite literal, a
+	// variable declaration (var d net.Dialer) or new(T).
+	typeUse := func(e ast.Expr, composite *ast.CompositeLit) {
+		name, ok := canon(e)
+		if !ok {
+			return
+		}
+		switch name {
+		case "http.Transport", "net.Dialer", "tls.Dialer", "websocket.Dialer":
+			found = append(found, sweepSite{filepath.ToSlash(path), fset.Position(e.Pos()).Line, name})
+		case "http.Config", "internal/http.Config", "http.Client":
+			if composite == nil || !isInternalHTTPOrStd(e) {
+				return
+			}
+			for _, el := range composite.Elts {
+				kv, ok := el.(*ast.KeyValueExpr)
+				if !ok {
+					continue
+				}
+				k, ok := kv.Key.(*ast.Ident)
+				if !ok {
+					continue
+				}
+				if name != "http.Client" && k.Name == "Timeout" && !strings.HasPrefix(filepath.ToSlash(path), "../internal") {
+					// A Timeout makes the shared client build its OWN transport, which
+					// the sweep's recorder does not replace.
+					found = append(found, sweepSite{filepath.ToSlash(path), fset.Position(kv.Pos()).Line, "internal http.Config with a Timeout"})
+				}
+				if name == "http.Client" && k.Name == "Transport" {
+					found = append(found, sweepSite{filepath.ToSlash(path), fset.Position(kv.Pos()).Line, "http.Client with a Transport"})
+				}
+			}
+		}
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CompositeLit:
+			typeUse(x.Type, x)
+		case *ast.ValueSpec:
+			if x.Type != nil {
+				typeUse(x.Type, nil)
+			}
+		case *ast.CallExpr:
+			if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "new" && len(x.Args) == 1 {
+				typeUse(x.Args[0], nil)
+			}
+			if name, ok := canon(x.Fun); ok {
+				switch name {
+				case "net.Dial", "net.DialTimeout", "tls.Dial", "tls.DialWithDialer":
+					found = append(found, sweepSite{filepath.ToSlash(path), fset.Position(x.Pos()).Line, name})
+				}
+			}
+		}
+		return true
+	})
+	return found
 }
 
 func TestProviderCodeBuildsNoClientThatBypassesTheSweepRecorder(t *testing.T) {
 	fset := token.NewFileSet()
 	var found []string
+	var cloneDirs []string
 	for _, root := range []string{".", "../providerutils", "../internal"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
@@ -1429,98 +1543,20 @@ func TestProviderCodeBuildsNoClientThatBypassesTheSweepRecorder(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			// Import aliases are resolved: `stdhttp "net/http"` is net/http, whatever
-			// the local name. The canonical name is "<last path element>.<Name>".
-			aliases := map[string]string{} // local name -> import path
-			for _, imp := range file.Imports {
-				ip, _ := strconv.Unquote(imp.Path.Value)
-				local := ip[strings.LastIndex(ip, "/")+1:]
-				if imp.Name != nil {
-					local = imp.Name.Name
-				}
-				aliases[local] = ip
+			for _, s := range sweepClientSitesInFile(fset, path, file) {
+				found = append(found, s.key())
 			}
-			canon := func(e ast.Expr) (name string, ok bool) { // a qualified identifier of a watched package
-				sel, isSel := e.(*ast.SelectorExpr)
-				if !isSel {
-					return "", false
-				}
-				id, isID := sel.X.(*ast.Ident)
-				if !isID {
-					return "", false
-				}
-				ip, known := aliases[id.Name]
-				if !known {
-					return "", false
-				}
-				return ip[strings.LastIndex(ip, "/")+1:] + "." + sel.Sel.Name, true
+			if sweepMentionsClone(file) {
+				cloneDirs = append(cloneDirs, filepath.Dir(path))
 			}
-			isInternalHTTPOrStd := func(e ast.Expr) bool {
-				sel, _ := e.(*ast.SelectorExpr)
-				id, _ := sel.X.(*ast.Ident)
-				ip := aliases[id.Name]
-				return ip == "net/http" || strings.HasSuffix(ip, "/pkg/internal/http")
-			}
-			// typeUse records a use of a watched type: a composite literal, a
-			// variable declaration (var d net.Dialer) or new(T).
-			typeUse := func(e ast.Expr, composite *ast.CompositeLit) {
-				name, ok := canon(e)
-				if !ok {
-					return
-				}
-				switch name {
-				case "http.Transport", "net.Dialer", "tls.Dialer", "websocket.Dialer":
-					found = append(found, filepath.ToSlash(path)+": "+name)
-				case "http.Config", "internal/http.Config", "http.Client":
-					if composite == nil || !isInternalHTTPOrStd(e) {
-						return
-					}
-					for _, el := range composite.Elts {
-						kv, ok := el.(*ast.KeyValueExpr)
-						if !ok {
-							continue
-						}
-						k, ok := kv.Key.(*ast.Ident)
-						if !ok {
-							continue
-						}
-						if name != "http.Client" && k.Name == "Timeout" && !strings.HasPrefix(filepath.ToSlash(path), "../internal") {
-							// A Timeout makes the shared client build its OWN transport, which
-							// the sweep's recorder does not replace.
-							found = append(found, filepath.ToSlash(path)+": internal http.Config with a Timeout")
-						}
-						if name == "http.Client" && k.Name == "Transport" {
-							found = append(found, filepath.ToSlash(path)+": http.Client with a Transport")
-						}
-					}
-				}
-			}
-			ast.Inspect(file, func(n ast.Node) bool {
-				switch x := n.(type) {
-				case *ast.CompositeLit:
-					typeUse(x.Type, x)
-				case *ast.ValueSpec:
-					if x.Type != nil {
-						typeUse(x.Type, nil)
-					}
-				case *ast.CallExpr:
-					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "new" && len(x.Args) == 1 {
-						typeUse(x.Args[0], nil)
-					}
-					if name, ok := canon(x.Fun); ok {
-						switch name {
-						case "net.Dial", "net.DialTimeout", "tls.Dial", "tls.DialWithDialer":
-							found = append(found, filepath.ToSlash(path)+": "+name)
-						}
-					}
-				}
-				return true
-			})
 			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	for _, s := range sweepTransportCloneSites(t, cloneDirs) {
+		found = append(found, s.key())
 	}
 	seen := map[string]bool{}
 	for _, f := range found {

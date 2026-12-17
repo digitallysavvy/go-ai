@@ -56,15 +56,36 @@ func applyUserAgentSuffix(h http.Header) {
 // non-streaming call (a reasoning model, an image generation) or a long
 // stream must not be cut off at an arbitrary limit; callers bound a call with
 // its context. As with Node's fetch (undici headersTimeout), the server must
-// start responding within 5 minutes.
+// start responding within 5 minutes. Like http.DefaultTransport (and Node's
+// fetch connect timeout), the connect is bounded by 30 s and the TLS
+// handshake by 10 s; there is no body timeout, so a long, quiet stream keeps
+// working.
 var DefaultHTTPClient = &http.Client{
-	Transport: &http.Transport{
+	Transport: newSharedTransport(5 * time.Minute),
+}
+
+// sharedDialer bounds the TCP connect of the shared transports, with the
+// values of http.DefaultTransport.
+var sharedDialer = &net.Dialer{
+	Timeout:   30 * time.Second,
+	KeepAlive: 30 * time.Second,
+}
+
+// newSharedTransport is the transport of DefaultHTTPClient and of the client
+// NewClient builds for Config.Timeout: connect and TLS handshake bounded as
+// in http.DefaultTransport. Setting DialContext turns off net/http's
+// automatic HTTP/2, so ForceAttemptHTTP2 restores it.
+func newSharedTransport(responseHeaderTimeout time.Duration) *http.Transport {
+	return &http.Transport{
+		DialContext:           sharedDialer.DialContext,
+		ForceAttemptHTTP2:     true,
+		TLSHandshakeTimeout:   10 * time.Second,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   10,
 		IdleConnTimeout:       90 * time.Second,
-		ResponseHeaderTimeout: 5 * time.Minute,
+		ResponseHeaderTimeout: responseHeaderTimeout,
 		DisableCompression:    false,
-	},
+	}
 }
 
 // Client wraps an HTTP client with additional utilities
@@ -159,12 +180,8 @@ func NewClient(cfg Config) *Client {
 		// Create a new client with custom timeout if specified
 		if cfg.Timeout > 0 {
 			client = &http.Client{
-				Timeout: cfg.Timeout,
-				Transport: &http.Transport{
-					MaxIdleConns:        100,
-					MaxIdleConnsPerHost: 10,
-					IdleConnTimeout:     90 * time.Second,
-				},
+				Timeout:   cfg.Timeout,
+				Transport: newSharedTransport(0),
 			}
 		} else {
 			client = DefaultHTTPClient
@@ -231,6 +248,14 @@ type Request struct {
 	// does not go through postToApi / getFromApi and checks `response.body`
 	// itself (for example @vercel/sandbox).
 	KeepNullBody bool
+
+	// RawBodyReadErrors makes DoStream hand out the response body as is: a
+	// read error in the middle of it is returned unchanged instead of the
+	// "Failed to process successful response" APICallError of TS
+	// wrapResponseBodyStream (see successBody). Set it for a port of a TS
+	// handler that reads response.body itself, such as
+	// createJsonLinesResponseHandler (batch result files).
+	RawBodyReadErrors bool
 }
 
 // Response represents an HTTP response
@@ -911,7 +936,12 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 		return nil, SuccessfulResponseFailure(httpResp, &providererrors.EmptyResponseBodyError{})
 	}
 
-	// Return the response for streaming (caller must close Body)
+	// Return the response for streaming (caller must close Body). A read
+	// error in the middle of the body is the TS wrapResponseBodyStream
+	// failure (successBody).
+	if !req.RawBodyReadErrors {
+		wrapSuccessBody(ctx, httpResp)
+	}
 	return httpResp, nil
 }
 
@@ -1092,6 +1122,11 @@ const transportFallbackText = "the transport error could not be read"
 func transportErrorFor(ctx context.Context, err error, ctxErr func() error) error {
 	if err == nil {
 		return nil
+	}
+	if isSuccessfulResponseFailure(err) {
+		// TS handleFetchError returns an APICallError as is: a body read
+		// failure of a successful response is never "Cannot connect to API".
+		return err
 	}
 	rctx := ctx
 	if rctx != nil && rctx.Err() != nil {

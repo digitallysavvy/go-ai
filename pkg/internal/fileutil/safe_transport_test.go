@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
@@ -336,5 +337,29 @@ func TestDownloadKeepsCredentialsStrippedAfterCrossOriginHop(t *testing.T) {
 	}
 	if secondHop.Get("X-Api-Key") != "" || secondHop.Get("Authorization") != "" {
 		t.Fatalf("credentials leaked on second hop after crossing origin: %v", secondHop)
+	}
+}
+
+// The pinned transport bounds the connect (30 s), the TLS handshake (10 s)
+// and, like internalhttp.DefaultHTTPClient and Node's fetch (undici
+// headersTimeout), the wait for the response headers (5 minutes). v0.5.3
+// downloads had a 60 s whole-request default; the TS-parity downloads that
+// now set fileutil.NoTimeout would otherwise wait forever, on a context with
+// no deadline, for a server that accepts the request and never answers.
+// There is no body timeout: a large download must not be cut off.
+func TestSafeTransportBoundsConnectHandshakeAndHeaders(t *testing.T) {
+	tr := NewSafeTransport(SafeDialOptions{})
+	if tr.TLSHandshakeTimeout != 10*time.Second {
+		t.Errorf("TLSHandshakeTimeout = %v, want 10s", tr.TLSHandshakeTimeout)
+	}
+	if tr.ResponseHeaderTimeout != 5*time.Minute {
+		t.Errorf("ResponseHeaderTimeout = %v, want 5m", tr.ResponseHeaderTimeout)
+	}
+	if tr.DialContext == nil || !tr.ForceAttemptHTTP2 || tr.Proxy != nil {
+		t.Errorf("DialContext set %v, ForceAttemptHTTP2 %v, Proxy nil %v; want true, true, true", tr.DialContext != nil, tr.ForceAttemptHTTP2, tr.Proxy == nil)
+	}
+	shared, ok := SafeTransport().(*http.Transport)
+	if !ok || shared.ResponseHeaderTimeout != 5*time.Minute || shared.TLSHandshakeTimeout != 10*time.Second {
+		t.Errorf("SafeTransport() = %T without the same bounds", SafeTransport())
 	}
 }
