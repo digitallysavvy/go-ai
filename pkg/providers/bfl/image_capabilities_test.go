@@ -4,6 +4,7 @@ import "testing"
 
 // Ports the "capabilities" matrix from black-forest-labs-image-model.test.ts
 // (TS #19230).
+// TS: packages/black-forest-labs/src/black-forest-labs-image-model.test.ts :: BlackForestLabsImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId
 func TestImageModelSupportsFileAndMaskInputs(t *testing.T) {
 	tests := []struct {
 		name           string

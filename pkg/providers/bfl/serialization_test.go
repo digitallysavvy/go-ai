@@ -24,6 +24,7 @@ func TestBFLSerializeAndDeserializeImageModel(t *testing.T) {
 	}
 }
 
+// TS: packages/black-forest-labs/src/black-forest-labs-video-model.test.ts :: BlackForestLabsVideoModel > constructor > should support workflow serialization
 func TestBFLSerializeAndDeserializeVideoModel(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	model, err := p.VideoModel("flux-video")
@@ -33,6 +34,9 @@ func TestBFLSerializeAndDeserializeVideoModel(t *testing.T) {
 	serialized := model.(*VideoModel).Serialize()
 	if serialized.Provider != "black-forest-labs.video" || serialized.ModelID != "flux-video" {
 		t.Fatalf("serialize mismatch: %#v", serialized)
+	}
+	if _, ok := serialized.Config["APIKey"]; ok {
+		t.Fatalf("APIKey should not be serialized: %#v", serialized.Config)
 	}
 	restored, err := deserializeVideoModel(serialized)
 	if err != nil {
