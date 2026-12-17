@@ -138,6 +138,7 @@ func TestR112subqDecisionSendsImagesAsTopLevelPlainBase64(t *testing.T) {
 }
 
 // TS "sends %s": a single JSON object as structured state, image-only state as null.
+// TS: packages/subquadratic/src/subquadratic-decision-model.test.ts :: sends %s
 func TestR112subqDecisionSendsStructuredAndNullState(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -179,6 +180,7 @@ func TestR112subqDecisionSendsStructuredAndNullState(t *testing.T) {
 // TS "rejects %s before HTTP": unsupported image types, undetectable media
 // types, non-image media, URL file data (plus the Go file reference, text and
 // legacy URL forms).
+// TS: packages/subquadratic/src/subquadratic-decision-model.test.ts :: rejects %s before HTTP
 func TestR112subqDecisionRejectsBadStateBeforeHTTP(t *testing.T) {
 	for _, c := range []struct {
 		name  string
