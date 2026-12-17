@@ -253,3 +253,22 @@ func TestTSPortLiveEventMapperEnvelopesStayCustom(t *testing.T) {
 		}
 	}
 }
+
+// Go idiom: the Live model has one stateless parser (no createServerEventParser
+// factory), so "fresh parser instances" is not asserted; the unknown-envelope
+// half is: each raw envelope becomes one custom event that keeps the raw bytes.
+// TS: packages/openai/src/live/openai-live-event-mapper.test.ts :: OpenAI Live server events > returns fresh pure parsers and preserves unknown envelopes without normalization
+func TestTSPortLiveEventMapperPreservesUnknownEnvelopes(t *testing.T) {
+	for _, raw := range []string{
+		`{"type":"response.event","event":{"type":"response.created","response":{"id":"response-1"}}}`,
+		`{"type":"response.event","event":null}`,
+		`{"type":"response.event"}`,
+	} {
+		for range 2 { // a second parse of the same raw gives the same result
+			parsed := tsLiveParse(t, raw)
+			if len(parsed) != 1 || parsed[0].Type != "custom" || parsed[0].RawType != "response.event" || string(parsed[0].Raw) != raw {
+				t.Fatalf("parsed(%s) = %+v", raw, parsed)
+			}
+		}
+	}
+}
