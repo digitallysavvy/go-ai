@@ -83,14 +83,14 @@ func TestTSPortSpeechRejectsInvalidOptions(t *testing.T) {
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {
-			tpSpeechInvalid(t, &provider.SpeechGenerateOptions{Text: "Hello, world!", Voice: "test-voice-id", ProviderOptions: map[string]interface{}{"cartesia": r.opts}})
+			_ = tpSpeechInvalid(t, &provider.SpeechGenerateOptions{Text: "Hello, world!", Voice: "test-voice-id", ProviderOptions: map[string]interface{}{"cartesia": r.opts}})
 		})
 	}
 }
 
 // TS: packages/cartesia/src/cartesia-speech-model.test.ts :: CartesiaSpeechModel > doGenerate > should reject a null pronunciationDictionaryId before sending a request
 func TestTSPortSpeechRejectsNullPronunciationDictionary(t *testing.T) {
-	tpSpeechInvalid(t, &provider.SpeechGenerateOptions{Text: "Hello, world!", Voice: "test-voice-id",
+	_ = tpSpeechInvalid(t, &provider.SpeechGenerateOptions{Text: "Hello, world!", Voice: "test-voice-id",
 		ProviderOptions: map[string]interface{}{"cartesia": map[string]interface{}{"pronunciationDictionaryId": nil}}})
 }
 
@@ -98,7 +98,7 @@ func TestTSPortSpeechRejectsNullPronunciationDictionary(t *testing.T) {
 func TestTSPortSpeechRejectsNullLocaleNormalization(t *testing.T) {
 	for _, opt := range []string{"locale", "normalization"} {
 		t.Run(opt, func(t *testing.T) {
-			tpSpeechInvalid(t, &provider.SpeechGenerateOptions{Text: "Hello, world!", Voice: "test-voice-id",
+			_ = tpSpeechInvalid(t, &provider.SpeechGenerateOptions{Text: "Hello, world!", Voice: "test-voice-id",
 				ProviderOptions: map[string]interface{}{"cartesia": map[string]interface{}{opt: nil}}})
 		})
 	}
