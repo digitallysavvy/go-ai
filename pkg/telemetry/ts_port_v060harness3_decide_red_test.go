@@ -14,9 +14,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
-// TS: packages/otel/src/open-telemetry.test.ts :: OpenTelemetry integration with decide > creates decision spans through the %s API (ai.decision.questions)
-//
-// RED: ExperimentalDecide hands the telemetry event the Go provider.DecisionQuestion
+// RED (the green TestTSPortH3DecideSpansBothAPIs asserts the rest of the TS case): ExperimentalDecide hands the telemetry event the Go provider.DecisionQuestion
 // values, which have no JSON tags, so ai.decision.questions reads
 // {"refund":{"Type":"boolean","Instructions":"Refund?","Criteria":null}}
 // where TS records {"refund":{"type":"boolean","instructions":"Refund?"}}.
