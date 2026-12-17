@@ -125,3 +125,38 @@ func isSuccessfulResponseFailure(err error) bool {
 	pe, ok := err.(*providererrors.ProviderError)
 	return ok && pe != nil && pe.Message == providererrors.FailedToProcessSuccessfulResponseMessage
 }
+
+// successBodyReadFailure is the error Do returns when reading a buffered
+// response body fails (err is fileutil.ReadResponseWithSizeLimit's): TS
+// postToApi / getFromApi, where the successful-response handler's read error
+// becomes the APICallError "Failed to process successful response" (status,
+// response headers, the read error as cause), which handleFetchError marks
+// retryable when the cause is a network failure (a connection cut short, the
+// idle body bound). The rules are successBody's: an abort (the context is
+// done, a cancellation, a deadline, an http.Client Timeout) is returned
+// unwrapped, an APICallError is returned as is, a cyclic or faulting chain
+// is not retryable.
+//
+// Only a 2xx read failure changes. A size-limit violation (no cause) keeps
+// its non-retryable DownloadError, as does a read failure of an error
+// response (TS "Failed to process error response" is not ported here).
+func successBodyReadFailure(ctx context.Context, resp *http.Response, err error) error {
+	dl, ok := err.(*providererrors.DownloadError)
+	if !ok || dl == nil || dl.Cause == nil || resp == nil || resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return err
+	}
+	cause := dl.Cause
+	if _, isAPICallError := cause.(*providererrors.ProviderError); isAPICallError {
+		return cause
+	}
+	abort, retryable := classifyBodyReadError(ctx, cause)
+	if abort {
+		return cause
+	}
+	failure := SuccessfulResponseFailure(resp, cause)
+	if retryable {
+		t := true
+		failure.Retryable = &t
+	}
+	return failure
+}

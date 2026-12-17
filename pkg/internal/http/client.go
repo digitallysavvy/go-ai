@@ -633,6 +633,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	// hostile or broken endpoint cannot exhaust memory.
 	respBody, err := fileutil.ReadResponseWithSizeLimit(httpResp, url, c.maxResponseBytes())
 	if err != nil {
+		if !req.RawFetch {
+			return nil, successBodyReadFailure(ctx, httpResp, err)
+		}
 		return nil, err
 	}
 
