@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -14,11 +12,9 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-// Red under tsportred (reported, not fixed): ToUIMessageStream never calls
-// Close on the TextStream it was given, where TS toUIMessageStream releases the
-// source reader lock after completion and after cancellation. result.uiStream()
-// shares the stream with the StreamTextResult, so closing it in the converter
-// changes the ownership convention (an API decision, see the report).
+// ToUIMessageStream closes the TextStream it was given once its output ends
+// (TS toUIMessageStream releases the source reader lock after completion and
+// after cancellation).
 
 // tsPortV060CoreClosingStream counts Close calls of a source stream. The TS
 // cases assert that the source reader's lock is released; the Go source is a
@@ -104,13 +100,9 @@ func TestTSPortV060CoreToUIStreamReleasesSourceAfterCancellation(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the stream did not end after the cancel")
 	}
-	deadline := time.After(10 * time.Second)
-	for src.closed.Load() < 1 {
-		select {
-		case <-deadline:
-			t.Fatal("the source stream was not closed after the cancel")
-		case <-time.After(5 * time.Millisecond):
-		}
+	// The source is closed before the output channels close.
+	if src.closed.Load() < 1 {
+		t.Fatal("the source stream was not closed after the cancel")
 	}
 	events := ends.all()
 	if len(events) != 1 {

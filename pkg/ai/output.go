@@ -318,7 +318,12 @@ func sfText(t reflect.Type) bool {
 // open leaves out the additionalProperties: false of struct objects.
 func reflectJSONSchema(t reflect.Type, open bool) map[string]interface{} {
 	t = sfDeref(t)
-	if t == nil || t.Kind() == reflect.Interface || t.Kind() == reflect.Pointer {
+	if t != nil && t.Kind() == reflect.Interface {
+		// Any JSON value: the schema without a type, as TS zod3 z.any() at
+		// the root (a tool input root is made an object by sfSchemaOf).
+		return map[string]interface{}{}
+	}
+	if t == nil || t.Kind() == reflect.Pointer {
 		return map[string]interface{}{"type": "object"}
 	}
 	b := &sfBuilder{defNames: map[reflect.Type]string{}, open: open}
@@ -607,9 +612,17 @@ func sfNumber(f float64) interface{} {
 
 // bounds resolves min/max/len/gt/lt to inclusive integer size bounds.
 func (t sfTags) sizeBounds() (lo, hi *int64) {
+	// TS zod3 length: minLength = max(minLength, n), maxLength =
+	// min(maxLength, n); go-playground also requires every rule, so a len
+	// outside min/max leaves an unsatisfiable schema in both.
 	l, h := t.min, t.max
 	if t.length != nil {
-		l, h = t.length, t.length
+		if l == nil || *t.length > *l {
+			l = t.length
+		}
+		if h == nil || *t.length < *h {
+			h = t.length
+		}
 	}
 	if t.exMin != nil {
 		v := math.Floor(*t.exMin) + 1

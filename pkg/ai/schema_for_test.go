@@ -537,7 +537,6 @@ func TestSchemaForRoots(t *testing.T) {
 		got  map[string]interface{}
 		typ  string
 	}{
-		{"any", sfSchemaMap[any](t), "object"},
 		{"string", sfSchemaMap[string](t), "string"},
 		{"int", sfSchemaMap[int](t), "integer"},
 		{"map", sfSchemaMap[map[string]int](t), "object"},
@@ -549,6 +548,11 @@ func TestSchemaForRoots(t *testing.T) {
 			t.Errorf("%s: %v", tc.name, tc.got)
 		}
 		sfAssertTyped(t, tc.name, tc.got)
+	}
+	// v0.6.0: a root any is any JSON value, as TS zod3 z.any() gives
+	// {$schema} only (was {"type":"object"}).
+	if got := sfSchemaMap[any](t); len(got) != 1 || got["$schema"] != sfDraft07 {
+		t.Errorf("any: %v, want only the $schema marker", got)
 	}
 }
 

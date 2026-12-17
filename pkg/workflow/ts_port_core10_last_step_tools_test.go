@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package workflow
 
 import (
@@ -9,10 +7,9 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// Finding M3: WorkflowStreamResult.ToolCalls/ToolResults (the embedded
-// StreamTextResult accessors) aggregate every step; TS result.toolCalls and
-// toolResults are the last step's, so a run ending with a text step reports
-// none.
+// Ruling 1 (2026-12-17, finding M3 of core-9): the result's ToolCalls and
+// ToolResults are the last step's, as TS result.toolCalls/toolResults; a run
+// that ends with a text step reports none (all steps stay in Steps()).
 //
 // TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > client-side tools (tools without execute) > should have empty toolCalls when all tools complete normally
 func TestTSPortCore9b_WorkflowAgentEmptyToolCallsAfterCompletion(t *testing.T) {

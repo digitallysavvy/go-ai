@@ -1648,6 +1648,12 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 				endOnPanic(failure)
 			}
 		}
+		// TS toUIMessageStream releases the source reader after the stream
+		// completed, failed or was cancelled: the Go release is Close, done
+		// before the channels close so a reader that saw the end sees it.
+		if stream != nil {
+			_ = stream.Close()
+		}
 		close(errCh)
 		close(out)
 	})

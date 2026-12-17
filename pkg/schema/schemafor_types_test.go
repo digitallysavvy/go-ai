@@ -489,7 +489,7 @@ func sfTypeRows() []sfRow {
 		sfCase("named []byte", sfString, sfOpts{}, sfBytes("abc")),
 		sfCase("netip.Addr", sfString, sfOpts{}, netip.MustParseAddr("10.0.0.1"), netip.MustParseAddr("::1")),
 		sfCase("TextMarshaler struct", sfString, sfOpts{}, sfText{1, 2}),
-		sfCase[any]("any (root is an object)", sfObject, sfOpts{}, map[string]any{"a": 1.0}, map[string]any{}),
+		sfCase[any]("any (root is any value, TS z.any())", sfAny, sfOpts{}, map[string]any{"a": 1.0}, map[string]any{}, "s", 3.0),
 		sfCase("json.RawMessage", sfAny, sfOpts{}, json.RawMessage(`{"a":[1,"x",null]}`), json.RawMessage(`"s"`), json.RawMessage(`3`)),
 		sfCase("self-decoding struct (MarshalJSON/UnmarshalJSON)", sfAny, sfOpts{}, sfFlex{"a"}, sfFlex{}),
 		// collections
@@ -719,10 +719,17 @@ func TestSchemaForFieldRules(t *testing.T) {
 		}
 	})
 
-	t.Run("root any is an object", func(t *testing.T) {
+	// v0.6.0: a root any is any JSON value, as TS zod3 z.any() (was
+	// {"type":"object"}); a tool input root stays an object (sfSchemaOf).
+	t.Run("root any is any value", func(t *testing.T) {
 		doc := sfSchemaDoc[any](t)
-		if doc["type"] != "object" {
-			t.Errorf("SchemaFor[any] = %v, documented as {\"type\":\"object\"}", doc)
+		if len(doc) != 1 || doc["$schema"] != "http://json-schema.org/draft-07/schema#" {
+			t.Errorf("SchemaFor[any] = %v, want only the draft-07 $schema marker", doc)
+		}
+		for _, v := range []interface{}{"x", 1.0, true, nil, []interface{}{}, map[string]interface{}{}} {
+			if err := ai.SchemaFor[any]().Validator().Validate(v); err != nil {
+				t.Errorf("SchemaFor[any] rejects %v: %v", v, err)
+			}
 		}
 	})
 

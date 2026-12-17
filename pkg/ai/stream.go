@@ -848,6 +848,14 @@ type StreamTextResult struct {
 
 	processingDone chan struct{}
 
+	// abortView is the result as an abort left it. The processing goroutine
+	// publishes it under mu, and closes abortedCh, before the abort
+	// callbacks run: TS cancelOnAbort rejects the result promises with the
+	// reason without waiting for onAbort. Once set, the accessors read it
+	// instead of the live fields, so an early and a late read agree.
+	abortView *streamAbortView
+	abortedCh chan struct{}
+
 	// processStarted, bootFailed and bootFailErr are written by the stream
 	// goroutine's body and read by its done, on the same goroutine.
 	processStarted bool
@@ -1003,6 +1011,7 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 		result.skipTextAccumulation = !opts.collectContent
 	}
 	result.processingDone = make(chan struct{})
+	result.abortedCh = make(chan struct{})
 	if !opts.lowMemory {
 		// The partial log backs AllPartialOutputs (TS partialOutputStream is a
 		// tee, so a late reader still gets every publication) and the element
@@ -2109,6 +2118,7 @@ func (r *StreamTextResult) abortBeforeStream(ctx context.Context, opts StreamTex
 	for ; i < len(parts) && parts[i].Type != provider.ChunkTypeAbort; i++ {
 		r.deliverPreStreamPart(ctx, opts, parts[i])
 	}
+	r.publishAbortView(ctx, err, "")
 	if onAbort := firstOnAbort(opts.OnAbortEvent, opts.OnAbort); onAbort != nil {
 		_ = guard.Call("callback", func() { onAbort(ctx, GenerateTextAbortEvent{CallID: call.callID, Reason: reason}) })
 	}
@@ -2118,6 +2128,47 @@ func (r *StreamTextResult) abortBeforeStream(ctx context.Context, opts StreamTex
 	for ; i < len(parts); i++ {
 		r.deliverPreStreamPart(ctx, opts, parts[i])
 	}
+}
+
+// streamAbortView holds what the result accessors report for an aborted
+// run, fixed when the abort happened (see StreamTextResult.abortView).
+type streamAbortView struct {
+	text              string
+	finishReason      types.FinishReason
+	stopReason        string
+	usage             types.Usage
+	contextManagement interface{}
+	responseHeaders   map[string]string
+	err               error
+}
+
+// publishAbortView releases the result accessors of an aborted run before
+// its abort callbacks run (TS cancelOnAbort rejects the result promises with
+// the reason at once; onAbort and the stream's end follow). It runs on the
+// processing goroutine, which owns the fields it copies. err is the run's
+// error; the accessors report its abort reason, as Err() does at the end.
+func (r *StreamTextResult) publishAbortView(ctx context.Context, err error, text string) {
+	if reason := runAbortReason(ctx, err); reason != nil {
+		err = reason
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.abortedCh == nil || r.abortView != nil {
+		return
+	}
+	r.abortView = &streamAbortView{
+		text:              text,
+		finishReason:      r.finishReason,
+		stopReason:        r.stopReason,
+		usage:             r.usage,
+		contextManagement: r.contextManagement,
+		responseHeaders:   r.responseHeaders,
+		err:               err,
+	}
+	// OutputErr does not wait: it reports the abort from here on, as the
+	// end of the run would (TS rejects result.output with the reason).
+	r.setStreamFailureOutputErr(err)
+	close(r.abortedCh)
 }
 
 // fail records a failure that happened before the per-step stream loop ever
@@ -2385,6 +2436,15 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			return
 		}
 		abortFired = true
+		abortText := r.text
+		if len(allSteps) > 0 {
+			abortText = allSteps[len(allSteps)-1].Text
+		}
+		viewErr := r.err
+		if viewErr == nil {
+			viewErr = reason
+		}
+		r.publishAbortView(ctx, viewErr, abortText)
 		reason = abortReason(ctx, reason)
 		if onAbort := firstOnAbort(opts.OnAbortEvent, opts.OnAbort); onAbort != nil {
 			abortEvent := GenerateTextAbortEvent{
@@ -5871,7 +5931,9 @@ func (r *StreamTextResult) Text() string {
 	// legacy synchronous path) has fully finished, which — via the
 	// processingDone channel close — establishes a happens-before edge for
 	// every field processStream wrote, matching the pattern used by Usage().
-	_ = r.ensureConsumed()
+	if v := r.consumedAbortView(); v != nil {
+		return v.text
+	}
 	if r.hasFinalText {
 		// TS StreamTextResult.text: the final step's text, not every step's.
 		return r.finalText
@@ -5881,20 +5943,26 @@ func (r *StreamTextResult) Text() string {
 
 // FinishReason returns the finish reason (only available after stream completes)
 func (r *StreamTextResult) FinishReason() types.FinishReason {
-	_ = r.ensureConsumed()
+	if v := r.consumedAbortView(); v != nil {
+		return v.finishReason
+	}
 	return r.finishReason
 }
 
 // StopReason returns the reason from the stop condition that ended the loop.
 // It is empty when the stream ended naturally.
 func (r *StreamTextResult) StopReason() string {
-	_ = r.ensureConsumed()
+	if v := r.consumedAbortView(); v != nil {
+		return v.stopReason
+	}
 	return r.stopReason
 }
 
 // Usage returns the usage information (only available after stream completes)
 func (r *StreamTextResult) Usage() types.Usage {
-	_ = r.ensureConsumed()
+	if v := r.consumedAbortView(); v != nil {
+		return v.usage
+	}
 	return r.usage
 }
 
@@ -5909,7 +5977,9 @@ func (r *StreamTextResult) TotalUsage() types.Usage {
 // ContextManagement returns context management statistics (Anthropic-specific)
 // Only available after stream completes
 func (r *StreamTextResult) ContextManagement() interface{} {
-	_ = r.ensureConsumed()
+	if v := r.consumedAbortView(); v != nil {
+		return v.contextManagement
+	}
 	return r.contextManagement
 }
 
@@ -5917,7 +5987,7 @@ func (r *StreamTextResult) ContextManagement() interface{} {
 // Only populated after stream completes (processStream or ReadAll).
 // Safe to call concurrently with streaming.
 func (r *StreamTextResult) ToolCalls() []types.ToolCall {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.toolCalls
@@ -5929,7 +5999,7 @@ func (r *StreamTextResult) ToolCalls() []types.ToolCall {
 // part of its step's Content (TS toolResults holds only tool-result parts).
 // Safe to call concurrently with streaming.
 func (r *StreamTextResult) ToolResults() []types.ToolResult {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.toolResults
@@ -5939,7 +6009,7 @@ func (r *StreamTextResult) ToolResults() []types.ToolResult {
 // Populated by providers such as Perplexity and Google Generative AI.
 // Only populated after stream completes.
 func (r *StreamTextResult) Sources() []types.SourceContent {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.sources
@@ -5992,7 +6062,7 @@ func (r *StreamTextResult) PartialOutput() any {
 // StaticToolCalls returns tool calls from non-dynamic (typed) tools.
 // Only populated after stream completes.
 func (r *StreamTextResult) StaticToolCalls() []types.ToolCall {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return filterStaticToolCalls(r.toolCalls)
@@ -6001,7 +6071,7 @@ func (r *StreamTextResult) StaticToolCalls() []types.ToolCall {
 // DynamicToolCalls returns tool calls from dynamically registered tools.
 // Only populated after stream completes.
 func (r *StreamTextResult) DynamicToolCalls() []types.ToolCall {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return filterDynamicToolCalls(r.toolCalls)
@@ -6010,7 +6080,7 @@ func (r *StreamTextResult) DynamicToolCalls() []types.ToolCall {
 // StaticToolResults returns results from non-dynamic (typed) tools.
 // Only populated after stream completes.
 func (r *StreamTextResult) StaticToolResults() []types.ToolResult {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return filterStaticToolResults(r.toolResults)
@@ -6019,7 +6089,7 @@ func (r *StreamTextResult) StaticToolResults() []types.ToolResult {
 // DynamicToolResults returns results from dynamically registered tools.
 // Only populated after stream completes.
 func (r *StreamTextResult) DynamicToolResults() []types.ToolResult {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return filterDynamicToolResults(r.toolResults)
@@ -6028,7 +6098,7 @@ func (r *StreamTextResult) DynamicToolResults() []types.ToolResult {
 // RawFinishReason returns the raw finish reason string from the provider.
 // Only available after stream completes.
 func (r *StreamTextResult) RawFinishReason() string {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.rawFinishReason
@@ -6040,7 +6110,7 @@ func (r *StreamTextResult) RawFinishReason() string {
 // run failed or was aborted. Only available after stream completes (TS
 // result.stoppedBy).
 func (r *StreamTextResult) StoppedBy() StoppedBy {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.stoppedBy
@@ -6055,7 +6125,7 @@ func (r *StreamTextResult) StoppedBy() StoppedBy {
 // processStream has fully finished — that actually makes this race free,
 // the same as ResponseHeaders().
 func (r *StreamTextResult) ResponseHeadersMap() map[string]string {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.responseHeaders
@@ -6065,7 +6135,7 @@ func (r *StreamTextResult) ResponseHeadersMap() map[string]string {
 //
 // Deprecated: use FinalStep().Request instead.
 func (r *StreamTextResult) Request() types.StepRequest {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.stepRequest
@@ -6075,7 +6145,7 @@ func (r *StreamTextResult) Request() types.StepRequest {
 //
 // Deprecated: use FinalStep().Response instead.
 func (r *StreamTextResult) Response() types.StepResponse {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.stepResponse
@@ -6104,7 +6174,9 @@ func (r *StreamTextResult) Resume(ctx context.Context) error {
 
 // Err returns any error that occurred during streaming
 func (r *StreamTextResult) Err() error {
-	_ = r.ensureConsumed()
+	if v := r.consumedAbortView(); v != nil {
+		return v.err
+	}
 	return r.terminalErr()
 }
 
@@ -6124,7 +6196,7 @@ func (r *StreamTextResult) terminalErr() error {
 
 // Steps returns all completed stream steps, consuming the stream if needed.
 func (r *StreamTextResult) Steps() []types.StepResult {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]types.StepResult(nil), r.cbSteps...)
@@ -6167,7 +6239,7 @@ func (r *StreamTextResult) Content() []types.ContentPart {
 
 // ResponseMessages returns accumulated assistant/tool response messages.
 func (r *StreamTextResult) ResponseMessages() []types.Message {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]types.Message(nil), r.cbResponseMessages...)
@@ -6191,6 +6263,54 @@ func (r *StreamTextResult) ensureConsumed() error {
 	}
 	_, err := r.ReadAll()
 	return err
+}
+
+// awaitResult is ensureConsumed for the result accessors: it also returns
+// once an aborted run published its view, before the abort callbacks and the
+// end of the run (TS cancelOnAbort rejects the result promises at once).
+func (r *StreamTextResult) awaitResult() error {
+	r.mu.Lock()
+	done := r.status == StreamStatusDone
+	processingDone := r.processingDone
+	aborted := r.abortedCh
+	view := r.abortView
+	r.mu.Unlock()
+	if view != nil {
+		return view.err
+	}
+	if done {
+		// Processing already reached its terminal state (r.err is written
+		// before the status, under r.mu): report its error, as the wait
+		// below does. Not waiting here keeps a call from inside an end
+		// callback, which runs before processingDone closes, from blocking.
+		return r.err
+	}
+	if processingDone != nil {
+		// An abort releases the accessors before its callbacks run (a nil
+		// abortedCh never does).
+		select {
+		case <-processingDone:
+		case <-aborted:
+		}
+		r.mu.Lock()
+		view = r.abortView
+		r.mu.Unlock()
+		if view != nil {
+			return view.err
+		}
+		return r.err
+	}
+	_, err := r.ReadAll()
+	return err
+}
+
+// consumedAbortView waits like awaitResult and returns the aborted run's
+// view, or nil when the live fields hold the result.
+func (r *StreamTextResult) consumedAbortView() *streamAbortView {
+	_ = r.awaitResult()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.abortView
 }
 
 // Close closes the stream. It also cancels any in-flight bootstrap work
@@ -6252,7 +6372,15 @@ func (r *StreamTextResult) Close() error {
 // execution or multi-step continuation — matching their previous behavior.
 func (r *StreamTextResult) ReadAll() (string, error) {
 	if r.processingDone != nil {
+		// ReadAll waits for the whole run, an abort's callbacks included
+		// (the accessors return at the abort, as TS's result promises do).
 		<-r.processingDone
+		r.mu.Lock()
+		view := r.abortView
+		r.mu.Unlock()
+		if view != nil {
+			return view.text, view.err
+		}
 		return r.text, r.terminalErr()
 	}
 	return r.readAllLegacy()
@@ -7164,7 +7292,9 @@ func (r *StreamTextResult) ProviderMetadata() json.RawMessage {
 // ResponseHeaders returns the raw HTTP response headers received from the provider.
 // Populated once a ChunkTypeResponseMetadata chunk has been processed.
 func (r *StreamTextResult) ResponseHeaders() map[string]string {
-	_ = r.ensureConsumed()
+	if v := r.consumedAbortView(); v != nil {
+		return v.responseHeaders
+	}
 	return r.responseHeaders
 }
 
@@ -7204,7 +7334,7 @@ func responseIDFromMetadata(metadata *provider.ResponseMetadata) string {
 // Warnings returns any provider warnings surfaced via stream-start chunks.
 // Safe to call concurrently with streaming.
 func (r *StreamTextResult) Warnings() []types.Warning {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.warnings
@@ -7214,7 +7344,7 @@ func (r *StreamTextResult) Warnings() []types.Warning {
 // matching the TypeScript SDK's accumulative StreamTextResult.files.
 // Safe to call concurrently with streaming.
 func (r *StreamTextResult) Files() []types.GeneratedFileContent {
-	_ = r.ensureConsumed()
+	_ = r.awaitResult()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.files
