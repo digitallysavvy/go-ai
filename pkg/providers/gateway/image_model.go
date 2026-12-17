@@ -223,8 +223,12 @@ func (m *ImageModel) doStreamingImageRequest(ctx context.Context, request intern
 	}
 	text, binaries := scanner.finish()
 	skeleton := []byte(text)
-	if err := request.ValidateResponse(httpResp.StatusCode, httpResp.Header, skeleton); err != nil {
-		return response, nil, nil, err
+	// A request without a validator is TS jsonSchema without validate: the
+	// skeleton is parsed unchecked.
+	if request.ValidateResponse != nil {
+		if err := request.ValidateResponse(httpResp.StatusCode, httpResp.Header, skeleton); err != nil {
+			return response, nil, nil, err
+		}
 	}
 	if err := jsonexact.Unmarshal(skeleton, &response); err != nil {
 		// Like internalhttp's decodeJSONBody: a z.number() count sent as

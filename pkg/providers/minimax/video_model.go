@@ -15,7 +15,6 @@ import (
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/imageutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
-	"github.com/digitallysavvy/go-ai/pkg/internal/polling"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -29,6 +28,11 @@ import (
 type VideoModel struct {
 	prov    *Provider
 	modelID string
+
+	// now and sleep are the poll loop's clock and delay (nil: time.Now and
+	// minimaxPollDelay); package tests replace them with a virtual clock.
+	now   func() time.Time
+	sleep func(ctx context.Context, d time.Duration) error
 }
 
 // newVideoModel creates a new MiniMax video generation model.
@@ -367,52 +371,49 @@ func (m *VideoModel) DoGenerate(ctx context.Context, opts *provider.VideoModelV3
 		pollTimeoutMs = *mmOpts.PollTimeoutMs
 	}
 
+	// TS: delay, then throw when Date.now() - startTime > pollTimeoutMs,
+	// else poll. The deadline is checked only between polls: a status
+	// request is never cancelled because of it, and an answer that arrives
+	// after it is still used. Only the caller's context aborts a delay or a
+	// request (TS abortSignal), with its cause.
+	now, sleep := m.now, m.sleep
+	if now == nil {
+		now = time.Now
+	}
+	if sleep == nil {
+		sleep = minimaxPollDelay
+	}
+	startTime := now()
 	var finalStatus *provider.VideoModelV3OperationStatusResult
-	var jobFailureErr error
-	var statusCheckErr error
-
-	checker := func(ctx context.Context) (*polling.JobResult, error) {
+	for finalStatus == nil {
+		if err := sleep(ctx, time.Duration(pollIntervalMs)*time.Millisecond); err != nil {
+			return nil, context.Cause(ctx)
+		}
+		if now().Sub(startTime).Milliseconds() > int64(pollTimeoutMs) {
+			return nil, NewTimeoutError(fmt.Sprintf("MiniMax video generation timed out after %dms. Task ID: %s", pollTimeoutMs, op.TaskID))
+		}
 		status, statusErr, err := m.getStatus(ctx, &provider.VideoModelV3StatusOptions{
 			Operation: startResult.Operation,
 			Headers:   opts.Headers,
 		})
 		if err != nil {
-			statusCheckErr = err
+			if ctx.Err() != nil {
+				// TS rejects with the abort reason from fetch unchanged
+				// (tools-10).
+				return nil, context.Cause(ctx)
+			}
+			// TS lets the getFromApi / schema error propagate unchanged.
 			return nil, err
 		}
 		switch status.Status {
 		case provider.VideoOperationStatusCompleted:
 			finalStatus = status
-			return &polling.JobResult{Status: polling.JobStatusCompleted}, nil
 		case provider.VideoOperationStatusError:
 			// TS doGenerate throws the typed AISDKError from getStatus
 			// directly (`throw result.error`), preserving its .name.
-			jobFailureErr = statusErr
-			return &polling.JobResult{Status: polling.JobStatusFailed, Error: statusErr.Error()}, nil
-		default:
-			return &polling.JobResult{Status: polling.JobStatusProcessing}, nil
+			return nil, statusErr
 		}
-	}
-
-	pollOpts := polling.PollOptions{PollIntervalMs: pollIntervalMs, PollTimeoutMs: pollTimeoutMs}
-	_, pollErr := polling.PollForCompletion(ctx, checker, pollOpts)
-	if pollErr != nil {
-		if ctx.Err() != nil {
-			// TS rejects with the abort reason from delay / fetch unchanged
-			// (tools-10).
-			return nil, context.Cause(ctx)
-		}
-		if jobFailureErr != nil {
-			return nil, jobFailureErr
-		}
-		if statusCheckErr != nil && ctx.Err() == nil && !strings.Contains(pollErr.Error(), "polling timeout") {
-			// TS lets the getFromApi / schema error propagate unchanged.
-			return nil, statusCheckErr
-		}
-		if strings.Contains(pollErr.Error(), "polling timeout") || strings.Contains(pollErr.Error(), "max polling attempts") {
-			return nil, NewTimeoutError(fmt.Sprintf("MiniMax video generation timed out after %dms. Task ID: %s", pollTimeoutMs, op.TaskID))
-		}
-		return nil, pollErr
+		// pending ('queued' | 'running' | unknown): keep polling.
 	}
 
 	providerMetadata := finalStatus.ProviderMetadata
@@ -1043,4 +1044,23 @@ type minimaxStatusResponse struct {
 			Message string      `json:"message"`
 		} `json:"error"`
 	} `json:"task"`
+}
+
+// minimaxPollDelay is TS delay(ms, {abortSignal}): it waits d or until ctx
+// is done, whichever comes first.
+func minimaxPollDelay(ctx context.Context, d time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if d <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }

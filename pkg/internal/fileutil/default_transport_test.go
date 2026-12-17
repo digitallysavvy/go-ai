@@ -33,7 +33,7 @@ func TestValidatedEndpointUncomparableDefaultTransportDoesNotPanic(t *testing.T)
 		resp, err := FetchWithValidatedEndpoint(endpointCtx(t), ValidatedEndpointRequest{
 			Method: http.MethodGet, URL: "https://example.com/metadata",
 			Client: &http.Client{Transport: http.DefaultTransport}, TransportValidatesDNS: true,
-			safe: safe,
+			Pinned: safe,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -48,7 +48,7 @@ func TestValidatedEndpointUncomparableDefaultTransportDoesNotPanic(t *testing.T)
 		_, err := FetchWithValidatedEndpoint(endpointCtx(t), ValidatedEndpointRequest{
 			Method: http.MethodGet, URL: "https://example.com/metadata",
 			Client: &http.Client{Transport: http.DefaultTransport}, TransportValidatesDNS: true, RequireDNSValidation: true,
-			safe: &recordingTransport{},
+			Pinned: &recordingTransport{},
 		})
 		if err == nil || !strings.Contains(err.Error(), "requires a custom fetch with connect-time DNS validation") || hits.Load() != 0 {
 			t.Fatalf("err = %v, default requests = %d; want the strict DNS error and no request", err, hits.Load())

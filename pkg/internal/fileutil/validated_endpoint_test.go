@@ -199,7 +199,7 @@ func TestValidatedEndpointDNSRebindingIsRefusedAtConnectTime(t *testing.T) {
 	})
 	_, err := FetchWithValidatedEndpoint(endpointCtx(t), ValidatedEndpointRequest{
 		Method: http.MethodPost, URL: "https://rebind.example.com/token",
-		Body: []byte("code=FAKE-code"), safe: safe,
+		Body: []byte("code=FAKE-code"), Pinned: safe,
 	})
 	if err == nil {
 		t.Fatal("request to a name that resolves to a private address succeeded")
@@ -219,7 +219,7 @@ func TestValidatedEndpointUntrustedURLNeverUsesUndeclaredTransport(t *testing.T)
 	safe := &recordingTransport{}
 	resp, err := FetchWithValidatedEndpoint(endpointCtx(t), ValidatedEndpointRequest{
 		Method: http.MethodPut, URL: "https://files.example.com/upload", Body: []byte("v"),
-		Client: &http.Client{Transport: rt}, safe: safe,
+		Client: &http.Client{Transport: rt}, Pinned: safe,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +231,7 @@ func TestValidatedEndpointUntrustedURLNeverUsesUndeclaredTransport(t *testing.T)
 	safe2 := &recordingTransport{}
 	resp, err = FetchWithValidatedEndpoint(endpointCtx(t), ValidatedEndpointRequest{
 		Method: http.MethodPut, URL: "https://files.example.com/upload", Body: []byte("v"),
-		Client: &http.Client{}, TransportValidatesDNS: true, safe: safe2,
+		Client: &http.Client{}, TransportValidatesDNS: true, Pinned: safe2,
 	})
 	if err != nil {
 		t.Fatal(err)

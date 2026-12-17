@@ -297,7 +297,7 @@ func TestTSPortValidatedEndpointUsesSelectedRuntimeTransport(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			hits := swapDefaultTransportFunc(t)
 			safe, custom := &recordingTransport{}, &recordingTransport{}
-			r := ValidatedEndpointRequest{Method: http.MethodGet, URL: "https://files.example.com/file", safe: safe}
+			r := ValidatedEndpointRequest{Method: http.MethodGet, URL: "https://files.example.com/file", Pinned: safe}
 			switch mode {
 			case "forwarded global":
 				r.Client, r.TransportValidatesDNS = &http.Client{Transport: http.DefaultTransport}, true
@@ -329,7 +329,7 @@ func TestTSPortValidatedEndpointDefaultFetchWithoutStrictDNSValidation(t *testin
 	// RequireDNSValidation) issues exactly one request through the default
 	// (pinned) transport.
 	safe := &recordingTransport{}
-	resp, err := FetchWithValidatedEndpoint(endpointCtx(t), ValidatedEndpointRequest{Method: http.MethodGet, URL: "https://example.com/metadata", safe: safe})
+	resp, err := FetchWithValidatedEndpoint(endpointCtx(t), ValidatedEndpointRequest{Method: http.MethodGet, URL: "https://example.com/metadata", Pinned: safe})
 	if err != nil {
 		t.Fatal(err)
 	}

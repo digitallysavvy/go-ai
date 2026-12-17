@@ -52,6 +52,13 @@ type AuthOptions struct {
 	Scope               string
 	ResourceMetadataURL *url.URL
 
+	// HTTPClient is used for the OAuth requests. Requests to an origin other
+	// than the configured MCP server (or its trusted authorization server)
+	// are dialed through the SDK's DNS-pinning dialer when its Transport is
+	// nil, http.DefaultTransport, or a plain *http.Transport without its own
+	// dialer whose Proxy does not apply (a clone keeps its TLS settings and
+	// timeouts). Another transport is trusted to validate resolved addresses
+	// itself.
 	HTTPClient *http.Client
 }
 
@@ -1067,6 +1074,7 @@ func doOAuthTokenPOST(ctx context.Context, httpClient *http.Client, endpoint str
 		Client:                httpClient,
 		TrustedOrigin:         trusted,
 		TransportValidatesDNS: httpClient != nil,
+		Pinned:                oauthUntrustedTransport(),
 	})
 }
 
