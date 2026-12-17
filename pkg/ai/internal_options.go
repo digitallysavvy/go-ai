@@ -119,7 +119,6 @@ type InternalOptions struct {
 	// aibridge.SetCallerRootStart; not public API.
 	callerRootStart func(context.Context) context.Context
 
-
 	// HeadersAsGiven makes the legacy agent loop (pkg/agent GenerateAgent)
 	// send each step's headers to the model as they are, without its
 	// ai-sdk-agent/tool-loop and ai/<version> user-agent tags. TS

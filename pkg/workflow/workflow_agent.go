@@ -3522,6 +3522,13 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	if opts.Telemetry != nil {
 		telemetrySettings = opts.Telemetry
 	}
+	var streamWriter *workflowStreamWriter
+	if opts.Writable != nil {
+		streamWriter = newWorkflowStreamWriter(opts.Writable, opts.SendFinish, opts.PreventClose, opts.WriteIDPrefix)
+		// After the caller's OnStepStart, before the model call (TS
+		// doStreamStep announces the execution inside the step).
+		opts.OnStepStart = mergeStepStart(opts.OnStepStart, streamWriter.stepStart)
+	}
 	a, early := w.makeAgent(opts, WorkflowGenerateOptions{}, true)
 	// TS runs prepareCall before it opens the call's telemetry and resolves
 	// tool approvals, so the hook sees the unresolved messages and its
@@ -3595,6 +3602,9 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	if err != nil {
 		return nil, err
 	}
+	if streamWriter != nil {
+		streamWriter.holdResumedApprovals(prefixChunks)
+	}
 	if prepared != nil {
 		early.runner.resolved(opts.Messages)
 	}
@@ -3662,8 +3672,18 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	// prepareLanguageModelCallOptions, so maxOutputTokens 0 reaches the
 	// provider.
 	internal.SkipMaxOutputTokensCheck = true
+	// TS doStreamStep's step holds only the parts streamModelCall forwards:
+	// with tool choice none, no tool call.
+	internal.OmitWithheldToolCalls = true
 	aibridge.SetCallerRootStart(&internal, startRoot)
+	if streamWriter != nil {
+		internal.StreamPartTap = streamWriter.part
+		internal.StepAttemptID = streamWriter.attemptOf
+	}
 	aibridge.SetWorkflowStreamHooks(&internal, func(done aibridge.StreamDoneInfo) {
+		if streamWriter != nil {
+			streamWriter.end(isWorkflowAbort(ctx, done.Err))
+		}
 		rootCtx := startRoot(ctx)
 		if done.Err != nil {
 			if isWorkflowAbort(rootCtx, done.Err) {
@@ -3689,8 +3709,14 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 		OnError: mergeError(w.OnError, opts.OnError),
 		OnAbort: onAbort,
 	}
+	if streamWriter != nil {
+		streamWriter.start(ctx)
+	}
 	stream, err := a.Stream(ctx, call)
 	if err != nil {
+		if streamWriter != nil {
+			streamWriter.discard()
+		}
 		ctx = startRoot(ctx)
 		if isWorkflowAbort(ctx, err) {
 			// TS awaits options.onAbort first; the root abort is Go's stand-in
@@ -3708,7 +3734,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 		}
 		return nil, err
 	}
-	return &WorkflowStreamResult{StreamTextResult: stream, initialResponse: initialResponseMessages, final: early.finalMessages, base: early.endBase}, nil
+	return &WorkflowStreamResult{StreamTextResult: stream, initialResponse: initialResponseMessages, final: early.finalMessages, base: early.endBase, writer: streamWriter}, nil
 }
 
 // workflowInternalOptions answers a provider-executed tool call with no

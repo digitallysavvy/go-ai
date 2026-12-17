@@ -33,9 +33,11 @@ func TestCore8OmitWithheldToolCallsWithToolChoiceNone(t *testing.T) {
 				},
 			}
 			res, err := StreamText(context.Background(), StreamTextOptions{
-				Model:      model,
-				Prompt:     "test-input",
-				Tools:      []types.Tool{{Name: "tool1", Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "x", nil }}},
+				Model:  model,
+				Prompt: "test-input",
+				Tools: []types.Tool{{Name: "tool1", Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					return "x", nil
+				}}},
 				ToolChoice: types.NoneToolChoice(),
 				Internal:   &InternalOptions{OmitWithheldToolCalls: omit},
 			})
@@ -136,5 +138,47 @@ func TestCore8StreamPartTapAndStepAttemptID(t *testing.T) {
 	_ = plain.ConsumeStream()
 	if steps := plain.Steps(); len(steps) != 1 || steps[0].AttemptID != "" {
 		t.Fatalf("plain steps = %+v", steps)
+	}
+}
+
+// TS: packages/workflow/src/do-stream-step.test.ts :: doStreamStep > does not retain input deltas for tools without delta callbacks
+//
+// TS doStreamStep records a tool input delta for the replay outside the step
+// only for a tool with an input delta callback. Go's form: the parts the
+// WorkflowAgent stream run keeps for the deferred replay
+// (InternalOptions.DeferToolInputCallbacks), fed the TS stream for a tool
+// without callbacks, hold no tool-input-delta.
+func TestCore8DeferredToolInputsSkipDeltasWithoutCallback(t *testing.T) {
+	search := types.Tool{Name: "search", Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"query": map[string]interface{}{"type": "string"}}, "required": []interface{}{"query"}}}
+	chunks := []provider.StreamChunk{{Type: provider.ChunkTypeToolInputStart, ID: "call-1", ToolCall: &types.ToolCall{ID: "call-1", ToolName: "search"}}}
+	for i := 0; i < 1000; i++ {
+		chunks = append(chunks, provider.StreamChunk{Type: provider.ChunkTypeToolInputDelta, ID: "call-1", Text: "x"})
+	}
+	chunks = append(chunks,
+		provider.StreamChunk{Type: provider.ChunkTypeToolInputEnd, ID: "call-1"},
+		provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "search", RawArguments: `{"query":"docs"}`}},
+	)
+	started := map[string]string{}
+	var kept []provider.StreamChunk
+	for _, c := range chunks {
+		if deferredToolInputNeeded(c, started, []types.Tool{search}) {
+			kept = recordDeferredToolInput(kept, started, c)
+		}
+	}
+	for _, c := range kept {
+		if c.Type == provider.ChunkTypeToolInputDelta {
+			t.Fatalf("kept %d parts with input deltas for a tool without OnInputDelta", len(kept))
+		}
+	}
+	// A tool with a delta callback keeps them.
+	search.OnInputDelta = func(context.Context, types.OnInputDeltaOptions) error { return nil }
+	started, kept = map[string]string{}, nil
+	for _, c := range chunks {
+		if deferredToolInputNeeded(c, started, []types.Tool{search}) {
+			kept = recordDeferredToolInput(kept, started, c)
+		}
+	}
+	if len(kept) != 1002 {
+		t.Fatalf("kept %d parts, want start, 1000 deltas and the call", len(kept))
 	}
 }

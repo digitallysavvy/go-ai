@@ -711,11 +711,26 @@ func TestTSPortDoStreamStepToolChoiceNoneWithholdsToolCalls(t *testing.T) {
 	var events []string
 	repaired := false
 	search := types.Tool{
-		Name:             "search",
-		Parameters:       map[string]interface{}{"type": "object", "properties": map[string]interface{}{"query": map[string]interface{}{"type": "string"}}, "required": []interface{}{"query"}},
-		OnInputStart:     func(context.Context, types.OnInputStartOptions) error { mu.Lock(); events = append(events, "start"); mu.Unlock(); return nil },
-		OnInputDelta:     func(context.Context, types.OnInputDeltaOptions) error { mu.Lock(); events = append(events, "delta"); mu.Unlock(); return nil },
-		OnInputAvailable: func(context.Context, types.OnInputAvailableOptions) error { mu.Lock(); events = append(events, "available"); mu.Unlock(); return nil },
+		Name:       "search",
+		Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"query": map[string]interface{}{"type": "string"}}, "required": []interface{}{"query"}},
+		OnInputStart: func(context.Context, types.OnInputStartOptions) error {
+			mu.Lock()
+			events = append(events, "start")
+			mu.Unlock()
+			return nil
+		},
+		OnInputDelta: func(context.Context, types.OnInputDeltaOptions) error {
+			mu.Lock()
+			events = append(events, "delta")
+			mu.Unlock()
+			return nil
+		},
+		OnInputAvailable: func(context.Context, types.OnInputAvailableOptions) error {
+			mu.Lock()
+			events = append(events, "available")
+			mu.Unlock()
+			return nil
+		},
 		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
 			return nil, errors.New("executed")
 		},
