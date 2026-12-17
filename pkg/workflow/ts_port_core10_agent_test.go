@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
@@ -407,6 +409,133 @@ func TestTSPortCore10_WorkflowAgentActiveTools(t *testing.T) {
 			if got := tsp10ToolNames(tsp10FirstCall(t, agent, opts)); len(got) != 0 {
 				t.Errorf("%s: tools = %v, want none", source, got)
 			}
+		}
+	})
+}
+
+// tsp10StopRun runs a tool step then a text step and reports which stop
+// conditions ran (TS reads the iterator's stopConditions argument).
+func tsp10StopRun(t *testing.T, agentStop, streamStop []ai.StopCondition) {
+	t.Helper()
+	m := &wfScriptModel{responses: []types.GenerateResult{
+		tsp9bToolStep(types.ToolCallContent{ToolCallID: "c1", ToolName: "tool1", Input: `{}`}),
+		{Content: []types.ContentPart{types.TextContent{Text: "done"}}, FinishReason: types.FinishReasonStop},
+	}}
+	noop := func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return "ok", nil
+	}
+	a, err := NewWorkflowAgent(WorkflowAgent{Model: m, Tools: []types.Tool{tsp10TestTool("tool1", noop)}, StopWhen: agentStop})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsp9bStreamRun(t, context.Background(), a, WorkflowStreamOptions{Messages: tsp9bTestPrompt, Writable: &tsp9bWritable{}, StopWhen: streamStop})
+}
+
+func TestTSPortCore10_WorkflowAgentConstructorDefaults(t *testing.T) {
+	counter := func(n *int, stop string) ai.StopCondition {
+		return func(ai.StopConditionState) string { *n++; return stop }
+	}
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > constructor-level defaults for stream-only parameters > should use constructor stopWhen when not specified in stream()
+	t.Run("should use constructor stopWhen when not specified in stream()", func(t *testing.T) {
+		var ctorCalls int
+		tsp10StopRun(t, []ai.StopCondition{counter(&ctorCalls, "")}, nil)
+		if ctorCalls == 0 {
+			t.Fatal("the constructor stopWhen was not used")
+		}
+	})
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > constructor-level defaults for stream-only parameters > should allow stream options to override constructor stopWhen
+	t.Run("should allow stream options to override constructor stopWhen", func(t *testing.T) {
+		var ctorCalls, streamCalls int
+		tsp10StopRun(t, []ai.StopCondition{counter(&ctorCalls, "")}, []ai.StopCondition{counter(&streamCalls, "stop")})
+		if streamCalls == 0 || ctorCalls != 0 {
+			t.Fatalf("stream stopWhen calls %d, constructor %d; want the stream one only", streamCalls, ctorCalls)
+		}
+	})
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > constructor-level defaults for stream-only parameters > should use constructor activeTools when not specified in stream()
+	t.Run("should use constructor activeTools when not specified in stream()", func(t *testing.T) {
+		noop := func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return nil, nil
+		}
+		o := tsp10FirstCall(t, WorkflowAgent{Tools: []types.Tool{tsp10TestTool("tool1", noop), tsp10TestTool("tool2", noop)}, ActiveTools: []string{"tool1"}}, WorkflowStreamOptions{})
+		if got := tsp10ToolNames(o); !reflect.DeepEqual(got, []string{"tool1"}) {
+			t.Fatalf("tools = %v", got)
+		}
+	})
+	// Go: a function has no identity to compare; the constructor repair
+	// function is the one called for a call whose input does not parse.
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > constructor-level defaults for stream-only parameters > should use constructor repairToolCall when not specified in stream()
+	t.Run("should use constructor repairToolCall when not specified in stream()", func(t *testing.T) {
+		m := &wfScriptModel{responses: []types.GenerateResult{
+			tsp9bToolStep(types.ToolCallContent{ToolCallID: "c1", ToolName: "tool1", Input: `not json`}),
+			{Content: []types.ContentPart{types.TextContent{Text: "done"}}, FinishReason: types.FinishReasonStop},
+		}}
+		repairs := 0
+		noop := func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return "ok", nil
+		}
+		a, err := NewWorkflowAgent(WorkflowAgent{Model: m, Tools: []types.Tool{tsp10TestTool("tool1", noop)},
+			RepairToolCall: func(_ context.Context, o ai.ToolCallRepairOptions) (*types.ToolCall, error) {
+				repairs++
+				return nil, nil
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tsp9bStreamRun(t, context.Background(), a, WorkflowStreamOptions{Messages: tsp9bTestPrompt, Writable: &tsp9bWritable{}})
+		if repairs != 1 {
+			t.Fatalf("constructor repairToolCall calls = %d, want 1", repairs)
+		}
+	})
+}
+
+func TestTSPortCore10_WorkflowAgentPromptAndSystemMessages(t *testing.T) {
+	withSystem := []types.Message{
+		{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: "You are a helpful assistant."}}},
+		{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "What is the weather?"}}},
+	}
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prompt parameter > should accept a string prompt instead of messages
+	t.Run("should accept a string prompt instead of messages", func(t *testing.T) {
+		m := &wfScriptModel{}
+		a, err := NewWorkflowAgent(WorkflowAgent{Model: m})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tsp9bStreamRun(t, context.Background(), a, WorkflowStreamOptions{Prompt: "What is the weather?", Writable: &tsp9bWritable{}})
+		if len(m.opts) != 1 {
+			t.Fatalf("model calls = %d, want 1", len(m.opts))
+		}
+	})
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > allowSystemInMessages > should reject system messages in messages by default
+	t.Run("should reject system messages in messages by default", func(t *testing.T) {
+		m := &wfScriptModel{}
+		a, err := NewWorkflowAgent(WorkflowAgent{Model: m})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := a.StreamWithOptions(context.Background(), WorkflowStreamOptions{Messages: withSystem, Writable: &tsp9bWritable{}})
+		if err == nil {
+			err = r.ConsumeStream()
+			if err == nil {
+				err = r.Err()
+			}
+		}
+		if !providererrors.IsInvalidPromptError(err) {
+			t.Fatalf("err = %T %v, want InvalidPromptError", err, err)
+		}
+		if len(m.opts) != 0 {
+			t.Fatalf("model calls = %d, want none", len(m.opts))
+		}
+	})
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > allowSystemInMessages > should allow system messages when allowSystemInMessages is true
+	t.Run("should allow system messages when allowSystemInMessages is true", func(t *testing.T) {
+		m := &wfScriptModel{}
+		a, err := NewWorkflowAgent(WorkflowAgent{Model: m, AllowSystemInMessages: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tsp9bStreamRun(t, context.Background(), a, WorkflowStreamOptions{Messages: withSystem, Writable: &tsp9bWritable{}})
+		if len(m.opts) != 1 {
+			t.Fatalf("model calls = %d, want 1", len(m.opts))
 		}
 	})
 }
