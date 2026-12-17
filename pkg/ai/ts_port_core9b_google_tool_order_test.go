@@ -108,7 +108,9 @@ func TestTSPortCore9b_GoogleSignedEmptyStreamRoundTrip(t *testing.T) {
 	signedReasoning := m("text", "", "thought", true, "thoughtSignature", signature)
 	str := func(s string) *string { return &s }
 	text := func(v, sig string) tsp9bObserved { return tsp9bObserved{Type: "text", Text: str(v), Signature: sig} }
-	reasoning := func(v, sig string) tsp9bObserved { return tsp9bObserved{Type: "reasoning", Text: str(v), Signature: sig} }
+	reasoning := func(v, sig string) tsp9bObserved {
+		return tsp9bObserved{Type: "reasoning", Text: str(v), Signature: sig}
+	}
 	lookup := tsp9bObserved{Type: "tool-call", ID: "call-1", Name: "lookup", Input: args, Signature: callSignature}
 	readTheme := tsp9bObserved{Type: "tool-call", ID: "call-2", Name: "read_theme", Input: m()}
 	type g = []interface{}
