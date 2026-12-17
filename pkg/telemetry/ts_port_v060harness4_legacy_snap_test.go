@@ -129,12 +129,13 @@ func l4Check(t *testing.T, rec *tracetest.SpanRecorder, want []l4Span, set map[i
 		wantAttrs := l4Without(w.Attributes)
 		gotAttrs := l4Without(attrs)
 		for k, v := range set[i] {
-			if v == l4Ignore {
+			switch v {
+			case l4Ignore:
 				delete(wantAttrs, k)
 				delete(gotAttrs, k)
-			} else if v == nil {
+			case nil:
 				delete(wantAttrs, k)
-			} else {
+			default:
 				wantAttrs[k] = v
 			}
 		}
