@@ -1,6 +1,11 @@
 package zai
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+)
 
 // Ported from zai-provider.test.ts "should construct the model with the
 // Anthropic-compatible config" (adapted: Go returns plain errors, not
@@ -34,6 +39,7 @@ func TestNewRespectsCustomBaseURL(t *testing.T) {
 
 // Ported from zai-provider.test.ts "should construct a chat model" /
 // "should construct a language model".
+// TS: packages/zai/src/zai-provider.test.ts :: createZai > creates callable, languageModel, and chat models
 func TestChatModelAliasesLanguageModel(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	m1, err := p.ChatModel("glm-5.3")
@@ -51,14 +57,16 @@ func TestChatModelAliasesLanguageModel(t *testing.T) {
 
 // Ported from zai-provider.test.ts "unsupported model types" (Go returns a
 // plain error; there is no NoSuchModelError type in this SDK).
+// TS: packages/zai/src/zai-provider.test.ts :: createZai > throws NoSuchModelError for unsupported model types
 func TestUnsupportedModelTypes(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 
-	if _, err := p.EmbeddingModel("model"); err == nil {
-		t.Fatal("EmbeddingModel() expected error, got nil")
+	var nsm *providererrors.NoSuchModelError
+	if _, err := p.EmbeddingModel("model"); !errors.As(err, &nsm) || err.Error() != "No such embeddingModel: model" {
+		t.Fatalf("EmbeddingModel() err = %v, want NoSuchModelError", err)
 	}
-	if _, err := p.ImageModel("model"); err == nil {
-		t.Fatal("ImageModel() expected error, got nil")
+	if _, err := p.ImageModel("model"); !errors.As(err, &nsm) || err.Error() != "No such imageModel: model" {
+		t.Fatalf("ImageModel() err = %v, want NoSuchModelError", err)
 	}
 	if _, err := p.SpeechModel("model"); err == nil {
 		t.Fatal("SpeechModel() expected error, got nil")

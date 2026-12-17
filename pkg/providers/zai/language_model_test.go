@@ -171,6 +171,7 @@ func TestDoGenerateToolChoiceNoneOmitsTools(t *testing.T) {
 
 // Ported from zai-chat-language-model.test.ts "validates Z.AI provider
 // options".
+// TS: packages/zai/src/zai-chat-language-model.test.ts :: ZaiChatLanguageModel > validates Z.AI provider options
 func TestDoGenerateValidatesZaiProviderOptions(t *testing.T) {
 	called := false
 	p, _ := newZaiTestServer(t, func(w http.ResponseWriter, r *http.Request) {
