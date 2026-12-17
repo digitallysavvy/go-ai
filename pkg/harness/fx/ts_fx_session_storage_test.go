@@ -451,8 +451,18 @@ func TestTSFxSessionResumesFromStorageLeaf(t *testing.T) {
 
 // TS: packages/harness-fx/src/fx-harness.test.ts :: fx session state > never stores session state in the sandbox
 func TestTSFxSessionNeverStoresStateInSandbox(t *testing.T) {
-	st := &memStorage{}
-	h, m := newMockHarness(t, Settings{SessionStorage: st})
+	// TS runs this with createFx() and no session storage: the session lives
+	// in the lifecycle state. Go checks that configuration and the storage one.
+	t.Run("no session storage", func(t *testing.T) { neverStoresStateInSandbox(t, nil) })
+	t.Run("session storage", func(t *testing.T) { neverStoresStateInSandbox(t, &memStorage{}) })
+}
+
+func neverStoresStateInSandbox(t *testing.T, st *memStorage) {
+	settings := Settings{}
+	if st != nil {
+		settings.SessionStorage = st
+	}
+	h, m := newMockHarness(t, settings)
 	ctx := context.Background()
 	sb := newFakeSandbox()
 	m.setRun(func(_ context.Context, o runtimeOptions) error {
@@ -503,8 +513,10 @@ func TestTSFxSessionNeverStoresStateInSandbox(t *testing.T) {
 	}
 	assertNoSandboxState(t, sb)
 	// The suspended turn reached the storage instead.
-	if n := len(st.all()); n == 0 {
-		t.Error("nothing was appended to the session storage")
+	if st != nil {
+		if n := len(st.all()); n == 0 {
+			t.Error("nothing was appended to the session storage")
+		}
 	}
 }
 
