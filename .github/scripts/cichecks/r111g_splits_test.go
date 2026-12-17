@@ -162,3 +162,86 @@ func contains(l []string, s string) bool {
 	}
 	return false
 }
+
+// The Linux coverage run (no -race) must not hold pkg/harness/harnessutil in
+// one go test process: TestR116guardmodelMatrix alone took 1203 s and the
+// package hit the 30 minute timeout. It runs in the package's groups of
+// test-splits.txt, which test-splits.sh --check proves a partition of the
+// package's top-level tests. This test pins the workflow to that file: the
+// harnessutil groups in the test-coverage-linux matrix are exactly those of
+// test-splits.sh, split-packages leaves the package out, every group runs
+// through test-splits.sh run with the coverage flags, and COVER_PROFILES is
+// the number of profiles the two coverage jobs upload.
+func TestCoverageLinuxSplitsHarnessutil(t *testing.T) {
+	const pkg = "./pkg/harness/harnessutil"
+	out, err := exec.Command("bash", filepath.Join("..", "test-splits.sh"), "groups").Output()
+	if err != nil {
+		t.Fatalf("test-splits.sh groups: %v", err)
+	}
+	var want []string
+	for _, g := range strings.Fields(string(out)) {
+		p, err := exec.Command("bash", filepath.Join("..", "test-splits.sh"), "package", g).Output()
+		if err != nil {
+			t.Fatalf("test-splits.sh package %s: %v", g, err)
+		}
+		if strings.TrimSpace(string(p)) == pkg {
+			want = append(want, g)
+		}
+	}
+	if len(want) < 2 {
+		t.Fatalf("test-splits.sh lists %v for %s", want, pkg)
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Env  map[string]string `yaml:"env"`
+		Jobs map[string]struct {
+			Strategy struct {
+				Matrix map[string]interface{} `yaml:"matrix"`
+			} `yaml:"strategy"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	var got, linux []string
+	for _, e := range wf.Jobs["test-coverage-linux"].Strategy.Matrix["group"].([]interface{}) {
+		g := fmt.Sprint(e)
+		linux = append(linux, g)
+		if strings.HasPrefix(g, "harnessutil-") {
+			got = append(got, g)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("test-coverage-linux harnessutil groups = %v, want %v (test-splits.sh groups)", got, want)
+	}
+	if !contains(linux, "split-packages") {
+		t.Errorf("test-coverage-linux has no split-packages group: %v", linux)
+	}
+	mac := wf.Jobs["test-macos-plain"].Strategy.Matrix["group"].([]interface{})
+	if n := mustAtoi(t, wf.Env["COVER_PROFILES"]); n != len(linux)+len(mac) {
+		t.Errorf("COVER_PROFILES = %d, the coverage jobs upload %d + %d profiles", n, len(linux), len(mac))
+	}
+	text := string(b)
+	i := strings.Index(text, "  test-coverage-linux:")
+	j := strings.Index(text[i:], "\n  coverage:")
+	lane := text[i : i+j]
+	for _, w := range []string{
+		`grep -v -x "$module/pkg/harness/harnessutil"`,
+		`.github/scripts/test-splits.sh run "$group" -v -count=1 -timeout "$timeout" -covermode=set -coverpkg=./pkg/... -coverprofile=coverage.out`,
+		`harnessutil-*) timeout="$SLOW_TEST_TIMEOUT"`,
+	} {
+		if !strings.Contains(lane, w) {
+			t.Errorf("test-coverage-linux lacks %s", w)
+		}
+	}
+	for _, l := range strings.Split(lane, "\n") {
+		if strings.Contains(l, "go test") || strings.Contains(l, "test-splits.sh run") {
+			if strings.Contains(l, "-race") || strings.Contains(l, "-timeout 30m") {
+				t.Errorf("test-coverage-linux must run without -race and take the timeout from a variable: %s", strings.TrimSpace(l))
+			}
+		}
+	}
+}

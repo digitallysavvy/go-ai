@@ -69,9 +69,11 @@ env:
   # Fuzz job: seconds per target, and the longest a shard may run (minutes).
   FUZZ_SECONDS: '10'
   FUZZ_BUDGET_MIN: '5'
-  # Coverage profiles the Coverage job expects: the 7 groups of test-coverage-linux
-  # and of test-macos-plain.
-  COVER_PROFILES: '14'
+  # Coverage profiles the Coverage job expects: the 12 groups of test-coverage-linux
+  # (the 7 of test-macos-plain, with pkg/harness/harnessutil taken out of
+  # split-packages and run in its 5 test-splits.txt groups) and the 7 groups of
+  # test-macos-plain. TestCoverageLinuxSplitsHarnessutil checks the list.
+  COVER_PROFILES: '19'
 
 jobs:
   # The base the comparing jobs use (see the header). Pull requests: the PR's
@@ -579,7 +581,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [shard-0, shard-1, shard-2, shard-3, shard-4, split-packages, providers]
+        group: [shard-0, shard-1, shard-2, shard-3, shard-4, split-packages, harnessutil-guardmodel, harnessutil-guardmodel-checks, harnessutil-verifyguard, harnessutil-matrices, harnessutil-rest, providers]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -630,13 +632,24 @@ jobs:
           timeout="$TEST_TIMEOUT"
           case "$group" in
             shard-*) go list ./... | grep -v -x "$module/pkg/providers" | .github/scripts/shard-packages.sh "${group#shard-}" "$SHARDS" > "$RUNNER_TEMP/packages.txt" ;;
-            split-packages) .github/scripts/test-splits.sh packages > "$RUNNER_TEMP/packages.txt"; timeout="$SLOW_TEST_TIMEOUT" ;;
+            # pkg/harness/harnessutil alone passed the 30 minute timeout in
+            # one process (TestR116guardmodelMatrix 1203 s): it runs in the
+            # groups of test-splits.txt below, every top-level test in exactly
+            # one of them (test-splits.sh --check, the shards-prove job).
+            split-packages) .github/scripts/test-splits.sh packages | grep -v -x "$module/pkg/harness/harnessutil" > "$RUNNER_TEMP/packages.txt"; timeout="$SLOW_TEST_TIMEOUT" ;;
+            harnessutil-*) timeout="$SLOW_TEST_TIMEOUT" ;;
             providers) echo "$module/pkg/providers" > "$RUNNER_TEMP/packages.txt"; timeout="$SLOW_TEST_TIMEOUT" ;;
           esac
-          echo "$group: $(wc -l < "$RUNNER_TEMP/packages.txt") packages, go test -timeout $timeout"
-          cat "$RUNNER_TEMP/packages.txt"
-          # shellcheck disable=SC2046
-          go test -v -count=1 -timeout "$timeout" -covermode=set -coverpkg=./pkg/... -coverprofile=coverage.out $(cat "$RUNNER_TEMP/packages.txt") 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log"
+          case "$group" in
+            harnessutil-*)
+              echo "$group: go test -timeout $timeout"
+              .github/scripts/test-splits.sh run "$group" -v -count=1 -timeout "$timeout" -covermode=set -coverpkg=./pkg/... -coverprofile=coverage.out 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log" ;;
+            *)
+              echo "$group: $(wc -l < "$RUNNER_TEMP/packages.txt") packages, go test -timeout $timeout"
+              cat "$RUNNER_TEMP/packages.txt"
+              # shellcheck disable=SC2046
+              go test -v -count=1 -timeout "$timeout" -covermode=set -coverpkg=./pkg/... -coverprofile=coverage.out $(cat "$RUNNER_TEMP/packages.txt") 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log" ;;
+          esac"
 
       - name: Upload coverage profile
         uses: actions/upload-artifact@v7
