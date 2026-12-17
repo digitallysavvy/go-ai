@@ -226,6 +226,7 @@ func TestProviderMethods(t *testing.T) {
 		}
 	})
 
+	// TS: packages/klingai/src/klingai-provider.test.ts :: createKlingAI > unsupported model types > should throw NoSuchModelError for languageModel
 	t.Run("LanguageModel returns error", func(t *testing.T) {
 		_, err := prov.LanguageModel("test")
 		if err == nil {
@@ -233,6 +234,7 @@ func TestProviderMethods(t *testing.T) {
 		}
 	})
 
+	// TS: packages/klingai/src/klingai-provider.test.ts :: createKlingAI > unsupported model types > should throw NoSuchModelError for embeddingModel
 	t.Run("EmbeddingModel returns error", func(t *testing.T) {
 		_, err := prov.EmbeddingModel("test")
 		if err == nil {
@@ -240,6 +242,7 @@ func TestProviderMethods(t *testing.T) {
 		}
 	})
 
+	// TS: packages/klingai/src/klingai-provider.test.ts :: createKlingAI > unsupported model types > should throw NoSuchModelError for imageModel
 	t.Run("ImageModel returns error", func(t *testing.T) {
 		_, err := prov.ImageModel("test")
 		if err == nil {

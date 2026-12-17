@@ -86,6 +86,7 @@ func TestR92provbResponsesConvertEachRows(t *testing.T) {
 
 	// TS 240: should detect the image subtype for %s inline data.
 	for _, mt := range []string{"image", "image/*"} {
+		// TS: packages/deepseek/src/responses/convert-to-deepseek-responses-input.test.ts :: convertToDeepSeekResponsesInput > user messages > should detect the image subtype for %s inline data
 		t.Run("should detect the image subtype for "+mt+" inline data", func(t *testing.T) {
 			got, w, err := r92provbConvert(t, r92provbUser(inline(mt, []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a})), "deepseek")
 			r92provbWant(t, got, w, err, `[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgo="}]}]`)
@@ -126,6 +127,7 @@ func TestR92provbResponsesConvertEachRows(t *testing.T) {
 
 	// TS 395: should forward imageDetail %s for URL and inline images.
 	for _, detail := range []string{"low", "high", "original", "auto"} {
+		// TS: packages/deepseek/src/responses/convert-to-deepseek-responses-input.test.ts :: convertToDeepSeekResponsesInput > user messages > should forward imageDetail %s for URL and inline images
 		t.Run("should forward imageDetail "+detail+" for URL and inline images", func(t *testing.T) {
 			po := map[string]interface{}{"deepseek": map[string]interface{}{"imageDetail": detail}}
 			u := pngURL("image/png")
@@ -147,6 +149,7 @@ func TestR92provbResponsesConvertEachRows(t *testing.T) {
 		{"'text/plain' 'text'", types.FileContent{MediaType: "text/plain", FileData: types.FileData{Type: types.FileDataTypeText, Text: "document"}}},
 		{"'image/png' 'text'", types.FileContent{MediaType: "image/png", FileData: types.FileData{Type: types.FileDataTypeText, Text: "not image bytes"}}},
 	} {
+		// TS: packages/deepseek/src/responses/convert-to-deepseek-responses-input.test.ts :: convertToDeepSeekResponsesInput > user messages > should warn and skip unsupported $mediaType $data.type file parts
 		t.Run("should warn and skip unsupported "+c.title+" file parts", func(t *testing.T) {
 			got, w, err := r92provbConvert(t, r92provbUser(types.TextContent{Text: "Before"}, c.part, types.TextContent{Text: "After"}), "deepseek")
 			r92provbWant(t, got, w, err, `[{"role":"user","content":[{"type":"input_text","text":"Before"},{"type":"input_text","text":"After"}]}]`, "user message part type: file")
@@ -181,6 +184,7 @@ func TestR92provbResponsesConvertEachRows(t *testing.T) {
 	// TS 922: should replay a web search call from providerOptionsName %s and
 	// skip its result.
 	for _, name := range []string{"deepseek", "custom"} {
+		// TS: packages/deepseek/src/responses/convert-to-deepseek-responses-input.test.ts :: convertToDeepSeekResponsesInput > assistant messages > should replay a web search call from providerOptionsName %s and skip its result
 		t.Run("should replay a web search call from providerOptionsName "+name+" and skip its result", func(t *testing.T) {
 			call := map[string]interface{}{"type": "web_search_call", "id": "ws_1", "status": "completed", "action": map[string]interface{}{"type": "search", "queries": []interface{}{"Paris weather"}}}
 			msgs := []types.Message{{Role: types.RoleAssistant, Content: []types.ContentPart{
@@ -214,6 +218,7 @@ func TestR92provbResponsesConvertEachRows(t *testing.T) {
 
 	// TS 1101: should convert %s output (text, error-text).
 	for _, typ := range []types.ToolResultOutputType{types.ToolResultOutputText, types.ToolResultOutputErrorText} {
+		// TS: packages/deepseek/src/responses/convert-to-deepseek-responses-input.test.ts :: convertToDeepSeekResponsesInput > tool messages > should convert %s output
 		t.Run("should convert "+string(typ)+" output", func(t *testing.T) {
 			got, w, err := r92provbConvert(t, toolMsg(types.ToolResultOutput{Type: typ, Value: "Weather report"}), "deepseek")
 			r92provbWant(t, got, w, err, `[{"call_id":"call_1","output":"Weather report","type":"function_call_output"}]`)
@@ -222,6 +227,7 @@ func TestR92provbResponsesConvertEachRows(t *testing.T) {
 
 	// TS 1136: should convert %s output (json, error-json).
 	for _, typ := range []types.ToolResultOutputType{types.ToolResultOutputJSON, types.ToolResultOutputErrorJSON} {
+		// TS: packages/deepseek/src/responses/convert-to-deepseek-responses-input.test.ts :: convertToDeepSeekResponsesInput > tool messages > should convert %s output #2
 		t.Run("should convert "+string(typ)+" output", func(t *testing.T) {
 			got, w, err := r92provbConvert(t, toolMsg(types.ToolResultOutput{Type: typ, Value: map[string]interface{}{"temperature": 20}}), "deepseek")
 			r92provbWant(t, got, w, err, `[{"call_id":"call_1","output":"{\"temperature\":20}","type":"function_call_output"}]`)

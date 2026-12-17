@@ -1,8 +1,24 @@
 package deepseek
 
 import (
+	"fmt"
+	"reflect"
+	"unicode/utf16"
+
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
+
+// deepseekUserIDMax is .max(512, 'userId must be at most 512 characters long'):
+// the length counts UTF-16 code units like JS and carries TS's message.
+func deepseekUserIDMax(path string, v interface{}) error {
+	if err := providerutils.OptString(path, v); err != nil {
+		return err
+	}
+	if len(utf16.Encode([]rune(reflect.ValueOf(v).String()))) > 512 {
+		return fmt.Errorf("userId must be at most 512 characters long (at %s)", path)
+	}
+	return nil
+}
 
 var zero, twenty = 0, 20
 
@@ -13,7 +29,7 @@ var deepseekChatOptionsSchema = providerutils.OptionSchema{
 	"topLogprobs": providerutils.OptInt(&zero, &twenty),
 	"userId": providerutils.OptAnd(
 		providerutils.OptMatch(deepseekUserIDPattern, "userId must match /^[a-zA-Z0-9_-]+$/"),
-		providerutils.OptStringLen(0, 512),
+		deepseekUserIDMax,
 	),
 	"thinking": providerutils.OptObject(providerutils.OptionSchema{
 		"type": providerutils.OptEnum("adaptive", "enabled", "disabled"),

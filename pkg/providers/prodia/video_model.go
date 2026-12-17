@@ -310,7 +310,7 @@ func resolveVideoImage(ctx context.Context, file *provider.VideoModelV3File) ([]
 		}
 		return data, file.MediaType, nil
 	case "url":
-		download, err := fileutil.DownloadWithMetadata(ctx, file.URL, fileutil.NoTimeoutDownloadOptions())
+		download, err := fileutil.DownloadWithMetadata(ctx, file.URL, videoImageDownloadOptions())
 		if err != nil {
 			return nil, "", err
 		}
@@ -323,6 +323,11 @@ func resolveVideoImage(ctx context.Context, file *provider.VideoModelV3File) ([]
 		return nil, "", fmt.Errorf("unsupported image file type %q", file.Type)
 	}
 }
+
+// videoImageDownloadOptions returns the options for fetching an img2vid input
+// URL: the SSRF-validated download path with no timeout (TS download sets
+// none). A variable so tests can reach a loopback httptest server.
+var videoImageDownloadOptions = fileutil.NoTimeoutDownloadOptions
 
 // prodiaErrorData is TS APICallError.data: the prodiaErrorSchema output
 // ({message?: string, detail?: unknown, error?: string}, only the present

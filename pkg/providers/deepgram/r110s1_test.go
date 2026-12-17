@@ -291,6 +291,7 @@ func TestR110s1FluxSpeechFullVoiceIDRoutes(t *testing.T) {
 }
 
 // deepgram-speech-model.test.ts 695: no voice for the family ID.
+// TS: packages/deepgram/src/deepgram-speech-model.test.ts :: doGenerate with Flux TTS > should throw when no voice is provided
 func TestR110s1FluxSpeechRequiresVoice(t *testing.T) {
 	c := r110s1Server(t, "audio/mpeg", "audio")
 	_, _, err := c.speak(t, "flux", provider.SpeechGenerateOptions{Text: "Hello there."})

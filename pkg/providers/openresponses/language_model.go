@@ -1584,6 +1584,14 @@ func (s *openResponsesStream) handleStreamEvent(event *StreamEvent) (*provider.S
 			return nil, false
 		}
 	}
+	// TS doStream asks the extension registry first: a registered event type
+	// is decoded by its extension even when the Go decoder below also knows
+	// the type (a bare extension may claim response.custom_tool_call_input.delta).
+	if s.extensionRegistry != nil {
+		if ext, ok := s.extensionRegistry.ByEventType[event.Type]; ok && ext.DecodeEvent != nil {
+			return s.decodeExtensionStreamEvent(event)
+		}
+	}
 	switch event.Type {
 	case "response.created":
 		// TS 4b16915083: {type: 'response-metadata', id: chunk.response.id,
@@ -2007,25 +2015,31 @@ func (s *openResponsesStream) handleStreamEvent(event *StreamEvent) (*provider.S
 	default:
 		// Row 9a68261 (OR-EXT): an unrecognized event type may be a
 		// registered extension's namespaced streaming event.
-		decoded, handled, err := decodeExtensionEvent(s.extensionRegistry, event.Raw, s.extensionState)
-		if !handled {
-			return nil, false
-		}
-		if err != nil {
-			// Mirrors TS's try/catch around extension.decodeEvent: a decode
-			// failure doesn't abort the whole stream, and the finish reason
-			// is error (open-responses-language-model.ts:716).
-			s.finishReason, s.rawFinishReason = types.FinishReasonError, ""
-			return &provider.StreamChunk{Type: provider.ChunkTypeError, Text: err.Error(), Err: err}, true
-		}
-		for _, chunk := range decoded {
-			if chunk.Type == provider.ChunkTypeToolCall || chunk.Type == provider.ChunkTypeToolInputStart {
-				s.hasToolCalls = true
-			}
-			s.pending = append(s.pending, chunk)
-		}
+		return s.decodeExtensionStreamEvent(event)
+	}
+}
+
+// decodeExtensionStreamEvent hands event to the registered extension that
+// claims its type (see decodeExtensionEvent) and queues the decoded chunks.
+func (s *openResponsesStream) decodeExtensionStreamEvent(event *StreamEvent) (*provider.StreamChunk, bool) {
+	decoded, handled, err := decodeExtensionEvent(s.extensionRegistry, event.Raw, s.extensionState)
+	if !handled {
 		return nil, false
 	}
+	if err != nil {
+		// Mirrors TS's try/catch around extension.decodeEvent: a decode
+		// failure doesn't abort the whole stream, and the finish reason
+		// is error (open-responses-language-model.ts:716).
+		s.finishReason, s.rawFinishReason = types.FinishReasonError, ""
+		return &provider.StreamChunk{Type: provider.ChunkTypeError, Text: err.Error(), Err: err}, true
+	}
+	for _, chunk := range decoded {
+		if chunk.Type == provider.ChunkTypeToolCall || chunk.Type == provider.ChunkTypeToolInputStart {
+			s.hasToolCalls = true
+		}
+		s.pending = append(s.pending, chunk)
+	}
+	return nil, false
 }
 
 // openResponsesReasoningProviderMetadata builds the provider metadata for a

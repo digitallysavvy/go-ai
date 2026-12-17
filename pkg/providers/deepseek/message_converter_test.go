@@ -28,6 +28,7 @@ func testGenerateOptions(providerOptions map[string]interface{}) provider.Genera
 	}
 }
 
+// TS: packages/deepseek/src/chat/is-deepseek-v4-model.test.ts :: isDeepSeekV4Model > should not treat legacy %s as V4
 func TestDeepSeekIsV4Model(t *testing.T) {
 	tests := []struct {
 		modelID string
