@@ -26,6 +26,7 @@ func in(text, voice string, newTurn bool) map[string]interface{} {
 	return m("inputs", []interface{}{input})
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > streams speaker turns from text part voices over Text-to-Dialogue (v4)
 func TestDialogueStream_StreamsSpeakerTurnsOverV4(t *testing.T) {
 	r24 := 24000
 	result, server := startSpeech(t, "eleven_v4", &provider.SpeechStreamOptions{
@@ -83,6 +84,7 @@ func TestDialogueStream_StreamsSpeakerTurnsOverV4(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > flushes held text when the speaker changes, and honors newTurn
 func TestDialogueStream_FlushesHeldTextOnSpeakerChangeAndHonorsNewTurn(t *testing.T) {
 	_, server := startSpeech(t, "eleven_v4", &provider.SpeechStreamOptions{
 		Voice: "b",
@@ -108,6 +110,7 @@ func TestDialogueStream_FlushesHeldTextOnSpeakerChangeAndHonorsNewTurn(t *testin
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > does not split held text when a part names the default voice explicitly
 func TestDialogueStream_DoesNotSplitHeldTextWhenAPartNamesTheDefaultVoice(t *testing.T) {
 	_, server := startSpeech(t, "eleven_v4", &provider.SpeechStreamOptions{
 		Text: newSpeechText(
@@ -123,6 +126,7 @@ func TestDialogueStream_DoesNotSplitHeldTextWhenAPartNamesTheDefaultVoice(t *tes
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > keeps a newTurn whose text is entirely held for the next text
 func TestDialogueStream_KeepsANewTurnWhoseTextIsEntirelyHeld(t *testing.T) {
 	_, server := startSpeech(t, "eleven_v4", &provider.SpeechStreamOptions{
 		Text: newSpeechText(
@@ -139,6 +143,7 @@ func TestDialogueStream_KeepsANewTurnWhoseTextIsEntirelyHeld(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > errors on an unlisted voice in %s without waiting for more text
 func TestDialogueStream_UnlistedVoiceErrorsWithoutWaitingForMoreText(t *testing.T) {
 	for name, text := range map[string]string{"a held part": "Hel", "an empty part": ""} {
 		t.Run(name, func(t *testing.T) {
@@ -153,6 +158,7 @@ func TestDialogueStream_UnlistedVoiceErrorsWithoutWaitingForMoreText(t *testing.
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > warns about options Text-to-Dialogue ignores
 func TestDialogueStream_WarnsAboutOptionsTextToDialogueIgnores(t *testing.T) {
 	speed := 1.2
 	result, server := startSpeech(t, "eleven_v4", &provider.SpeechStreamOptions{
@@ -177,6 +183,7 @@ func TestDialogueStream_WarnsAboutOptionsTextToDialogueIgnores(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > errors when a text part voice is not a dialogue voice
 func TestDialogueStream_ErrorsWhenAPartVoiceIsNotListed(t *testing.T) {
 	result, _ := startSpeech(t, "eleven_v4", &provider.SpeechStreamOptions{
 		Text:            newSpeechText(provider.SpeechStreamTextPart{Text: "Hi ", Voice: "c"}),
@@ -188,6 +195,7 @@ func TestDialogueStream_ErrorsWhenAPartVoiceIsNotListed(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > keeps alive even when inactivityTimeout is set
 func TestDialogueStream_KeepsAliveEvenWhenInactivityTimeoutIsSet(t *testing.T) {
 	withKeepalive(t, 40*time.Millisecond)
 	src := speechTexts()
@@ -202,6 +210,7 @@ func TestDialogueStream_KeepsAliveEvenWhenInactivityTimeoutIsSet(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > sends the whole script in one message for the v3 family
 func TestDialogueStream_SendsTheWholeScriptInOneMessageForV3(t *testing.T) {
 	_, server := startSpeech(t, "eleven_v3_conversational", &provider.SpeechStreamOptions{
 		Text:            speechTexts("Hello ", "world."),
@@ -217,6 +226,7 @@ func TestDialogueStream_SendsTheWholeScriptInOneMessageForV3(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > errors on server error frames
 func TestDialogueStream_ServerErrorFrames(t *testing.T) {
 	result, server := startSpeech(t, "eleven_v4", &provider.SpeechStreamOptions{Text: speechTexts("Hi"), ProviderOptions: dialogueOpts("a", "b")})
 	server.waitForCount(t, 3, 2*time.Second)
@@ -227,6 +237,7 @@ func TestDialogueStream_ServerErrorFrames(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream (dialogue) > sends keep_alive while a buffered v3 script waits for more text
 func TestDialogueStream_SendsKeepAliveWhileABufferedV3ScriptWaits(t *testing.T) {
 	withKeepalive(t, 40*time.Millisecond)
 	src := newSpeechText(provider.SpeechStreamTextPart{Text: "Hello there. "})

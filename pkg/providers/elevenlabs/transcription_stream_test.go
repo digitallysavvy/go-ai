@@ -10,6 +10,7 @@ import (
 	"net"
 	stdhttp "net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -83,20 +84,31 @@ type realtimeTestServer struct {
 	handshakeUA     string
 	handshakeAPIKey string
 	handshakeAll    stdhttp.Header
+	handshakeURL    string
 
 	toSend    chan interface{}
 	closeConn chan struct{}
+
+	// closeCode/closeReason, when set before closeConnection, are sent in
+	// the close frame (TS remoteClose(code, reason)).
+	closeCode   int
+	closeReason string
+	// handlerDone is closed when the server side of the connection ended.
+	handlerDone chan struct{}
 }
 
 func newRealtimeTestServer(t *testing.T) *realtimeTestServer {
 	t.Helper()
-	s := &realtimeTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{})}
+	s := &realtimeTestServer{toSend: make(chan interface{}, 16), closeConn: make(chan struct{}), handlerDone: make(chan struct{})}
+	var doneOnce sync.Once
 	wsHandlerFn := func(conn *websocket.Conn) {
+		defer doneOnce.Do(func() { close(s.handlerDone) })
 		if req := conn.Request(); req != nil {
 			s.mu.Lock()
 			s.handshakeUA = req.Header.Get("User-Agent")
 			s.handshakeAPIKey = req.Header.Get("xi-api-key")
 			s.handshakeAll = req.Header.Clone()
+			s.handshakeURL = req.URL.String()
 			s.mu.Unlock()
 		}
 		go func() {
@@ -112,6 +124,15 @@ func newRealtimeTestServer(t *testing.T) *realtimeTestServer {
 		}()
 		go func() {
 			<-s.closeConn
+			s.mu.Lock()
+			code, reason := s.closeCode, s.closeReason
+			s.mu.Unlock()
+			if code != 0 {
+				if w, err := conn.NewFrameWriter(websocket.CloseFrame); err == nil {
+					_, _ = w.Write(append([]byte{byte(code >> 8), byte(code)}, reason...))
+					_ = w.Close()
+				}
+			}
 			_ = conn.Close()
 		}()
 		for {
@@ -149,6 +170,26 @@ func (s *realtimeTestServer) close() {
 
 func (s *realtimeTestServer) closeConnection() {
 	close(s.closeConn)
+}
+
+// closeConnectionWith closes the connection with a close frame carrying code
+// and reason.
+func (s *realtimeTestServer) closeConnectionWith(code int, reason string) {
+	s.mu.Lock()
+	s.closeCode, s.closeReason = code, reason
+	s.mu.Unlock()
+	close(s.closeConn)
+}
+
+// waitClosed waits until the server side of the connection ended (the client
+// closed the socket).
+func (s *realtimeTestServer) waitClosed(t *testing.T, timeout time.Duration) {
+	t.Helper()
+	select {
+	case <-s.handlerDone:
+	case <-time.After(timeout):
+		t.Fatal("the socket was not closed")
+	}
 }
 
 func (s *realtimeTestServer) all() []map[string]interface{} {
@@ -272,6 +313,7 @@ func TestTranscriptionModel_DoStream_DefaultsPCMToRate16000(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > rejects background filtering together with timestamps
 func TestTranscriptionModel_DoStream_RejectsBackgroundFilterWithTimestamps(t *testing.T) {
 	p := New(Config{APIKey: "test-api-key"})
 	model := NewTranscriptionModel(p, ModelScribeV2Realtime)
@@ -289,6 +331,7 @@ func TestTranscriptionModel_DoStream_RejectsBackgroundFilterWithTimestamps(t *te
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > rejects background filtering together with language detection
 func TestTranscriptionModel_DoStream_RejectsBackgroundFilterWithLanguageDetection(t *testing.T) {
 	p := New(Config{APIKey: "test-api-key"})
 	model := NewTranscriptionModel(p, ModelScribeV2Realtime)
@@ -646,6 +689,7 @@ func TestTranscriptionModel_DoStream_SkipsDuplicateFinalForTimestampedCompanion(
 // committed_transcript_with_timestamps event with no preceding
 // committed_transcript still produces a transcript-final (the "normally
 // paired" defensive fallback) with timestamps and a duration from it.
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > finishes a timestamp-only response to the final commit
 func TestTranscriptionModel_DoStream_TimestampOnlyResponseToFinalCommit(t *testing.T) {
 	server := newRealtimeTestServer(t)
 	defer server.close()
@@ -696,7 +740,7 @@ func TestTranscriptionModel_DoStream_TimestampOnlyResponseToFinalCommit(t *testi
 	if finish.Type != provider.TranscriptionStreamPartTypeFinish || finish.FinishText != "Hello" || finish.Language != "en" {
 		t.Fatalf("finish = %+v", finish)
 	}
-	if len(finish.Segments) != 1 || finish.Segments[0].Text != "Hello" {
+	if !reflect.DeepEqual(finish.Segments, []provider.TranscriptSegment{{Text: "Hello", StartSecond: 0, EndSecond: 0.4}}) {
 		t.Fatalf("segments = %+v", finish.Segments)
 	}
 	if finish.DurationInSeconds == nil || *finish.DurationInSeconds != 0.4 {
@@ -709,6 +753,7 @@ func TestTranscriptionModel_DoStream_TimestampOnlyResponseToFinalCommit(t *testi
 // `final_transcript_with_timestamps` are older aliases for
 // `committed_transcript` / `committed_transcript_with_timestamps` and must be
 // handled identically.
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > handles legacy final transcript event variants
 func TestTranscriptionModel_DoStream_HandlesLegacyFinalTranscriptVariants(t *testing.T) {
 	server := newRealtimeTestServer(t)
 	defer server.close()
@@ -767,6 +812,7 @@ func TestTranscriptionModel_DoStream_HandlesLegacyFinalTranscriptVariants(t *tes
 // TestTranscriptionModel_DoStream_FinishesOnCloseAfterPostInputCommit mirrors
 // TS "finishes with committed text when the socket closes before timestamps
 // arrive".
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > finishes with committed text when the socket closes before timestamps arrive
 func TestTranscriptionModel_DoStream_FinishesOnCloseAfterPostInputCommit(t *testing.T) {
 	server := newRealtimeTestServer(t)
 	defer server.close()
@@ -791,21 +837,26 @@ func TestTranscriptionModel_DoStream_FinishesOnCloseAfterPostInputCommit(t *test
 	server.waitForCount(t, 2, time.Second)
 
 	server.toSend <- map[string]interface{}{"message_type": "committed_transcript", "text": "Hello"}
-	time.Sleep(20 * time.Millisecond)
+	// The final part reaches the consumer before the socket closes.
+	final, err := result.Stream.Next()
+	if err != nil || final.Type != provider.TranscriptionStreamPartTypeFinal || final.ID != "session-1:0" || final.Text != "Hello" {
+		t.Fatalf("final = %+v err = %v", final, err)
+	}
 	server.closeConnection()
 
-	parts, err := drainUntilFinishOrError(t, result.Stream)
+	finish, err := result.Stream.Next()
 	if err != nil {
 		t.Fatalf("stream error = %v", err)
 	}
-	finish := parts[len(parts)-1]
-	if finish.Type != provider.TranscriptionStreamPartTypeFinish || finish.FinishText != "Hello" {
+	if finish.Type != provider.TranscriptionStreamPartTypeFinish || finish.FinishText != "Hello" ||
+		len(finish.Segments) != 0 || finish.Language != "" || finish.DurationInSeconds != nil {
 		t.Fatalf("finish = %+v", finish)
 	}
 }
 
 // TestTranscriptionModel_DoStream_DrainsCommitsAfterInputEnds mirrors TS
 // "drains commits received after the input ends and correlates partial IDs".
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > drains commits received after the input ends and correlates partial IDs
 func TestTranscriptionModel_DoStream_DrainsCommitsAfterInputEnds(t *testing.T) {
 	server := newRealtimeTestServer(t)
 	defer server.close()
@@ -838,20 +889,27 @@ func TestTranscriptionModel_DoStream_DrainsCommitsAfterInputEnds(t *testing.T) {
 	if len(rest) != 5 {
 		t.Fatalf("len(rest) = %d, want 5; got %+v", len(rest), rest)
 	}
-	wantIDs := []string{"session-1:0", "session-1:0", "session-1:1", "session-1:1"}
-	for i, id := range wantIDs {
-		if rest[i].ID != id {
-			t.Fatalf("rest[%d].ID = %q, want %q", i, rest[i].ID, id)
+	wantParts := []struct{ typ, id, text string }{
+		{provider.TranscriptionStreamPartTypePartial, "session-1:0", "First"},
+		{provider.TranscriptionStreamPartTypeFinal, "session-1:0", "First"},
+		{provider.TranscriptionStreamPartTypePartial, "session-1:1", "Second"},
+		{provider.TranscriptionStreamPartTypeFinal, "session-1:1", "Second"},
+	}
+	for i, w := range wantParts {
+		if rest[i].Type != w.typ || rest[i].ID != w.id || rest[i].Text != w.text {
+			t.Fatalf("rest[%d] = %+v, want %+v", i, rest[i], w)
 		}
 	}
 	finish := rest[4]
-	if finish.Type != provider.TranscriptionStreamPartTypeFinish || finish.FinishText != "First Second" {
+	if finish.Type != provider.TranscriptionStreamPartTypeFinish || finish.FinishText != "First Second" ||
+		len(finish.Segments) != 0 || finish.Language != "" || finish.DurationInSeconds != nil {
 		t.Fatalf("finish = %+v", finish)
 	}
 }
 
 // TestTranscriptionModel_DoStream_FinishesOnLateFinalizationError mirrors TS
 // "finishes normally when the final empty commit is rejected".
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > finishes normally when the final empty commit is rejected
 func TestTranscriptionModel_DoStream_FinishesOnLateFinalizationError(t *testing.T) {
 	server := newRealtimeTestServer(t)
 	defer server.close()
@@ -880,14 +938,19 @@ func TestTranscriptionModel_DoStream_FinishesOnLateFinalizationError(t *testing.
 	if err != nil {
 		t.Fatalf("stream error = %v", err)
 	}
-	finish := parts[len(parts)-1]
-	if finish.Type != provider.TranscriptionStreamPartTypeFinish || finish.FinishText != "Already done" {
+	if len(parts) != 2 || parts[0].Type != provider.TranscriptionStreamPartTypeFinal || parts[0].ID != "session-1:0" || parts[0].Text != "Already done" {
+		t.Fatalf("parts = %+v", parts)
+	}
+	finish := parts[1]
+	if finish.Type != provider.TranscriptionStreamPartTypeFinish || finish.FinishText != "Already done" ||
+		len(finish.Segments) != 0 || finish.Language != "" || finish.DurationInSeconds != nil {
 		t.Fatalf("finish = %+v", finish)
 	}
 }
 
 // TestTranscriptionModel_DoStream_ErrorsWhenClosedBeforeFinalCommit mirrors TS
 // "errors when the upstream closes before the final commit".
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > errors when the upstream closes before the final commit
 func TestTranscriptionModel_DoStream_ErrorsWhenClosedBeforeFinalCommit(t *testing.T) {
 	server := newRealtimeTestServer(t)
 	defer server.close()
@@ -920,6 +983,7 @@ func TestTranscriptionModel_DoStream_ErrorsWhenClosedBeforeFinalCommit(t *testin
 
 // TestTranscriptionModel_DoStream_WarnsAboutBatchOnlyOptions mirrors TS
 // "warns about batch-only provider options".
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > warns about batch-only provider options
 func TestTranscriptionModel_DoStream_WarnsAboutBatchOnlyOptions(t *testing.T) {
 	server := newRealtimeTestServer(t)
 	defer server.close()
@@ -945,17 +1009,20 @@ func TestTranscriptionModel_DoStream_WarnsAboutBatchOnlyOptions(t *testing.T) {
 	if len(first.Warnings) != 2 {
 		t.Fatalf("warnings = %+v, want 2", first.Warnings)
 	}
-	byFeature := map[string]bool{}
-	for _, w := range first.Warnings {
-		byFeature[w.Feature] = true
-	}
-	if !byFeature["providerOptions.elevenlabs.diarize"] || !byFeature["providerOptions.elevenlabs.numSpeakers"] {
-		t.Fatalf("warnings = %+v", first.Warnings)
+	for i, want := range []struct{ feature, details string }{
+		{"providerOptions.elevenlabs.diarize", "ElevenLabs realtime transcription does not support diarize."},
+		{"providerOptions.elevenlabs.numSpeakers", "ElevenLabs realtime transcription does not support numSpeakers."},
+	} {
+		w := first.Warnings[i]
+		if w.Type != "unsupported" || w.Feature != want.feature || w.Details != want.details {
+			t.Fatalf("warning %d = %+v, want %+v", i, w, want)
+		}
 	}
 }
 
 // TestTranscriptionModel_DoStream_ErrorsTheStreamWithProviderErrorMessage
 // mirrors TS "errors the stream with the provider error message".
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > errors the stream with the provider error message
 func TestTranscriptionModel_DoStream_ErrorsTheStreamWithProviderErrorMessage(t *testing.T) {
 	server := newRealtimeTestServer(t)
 	defer server.close()
@@ -984,12 +1051,14 @@ func TestTranscriptionModel_DoStream_ErrorsTheStreamWithProviderErrorMessage(t *
 	if !audio.wasCancelled() {
 		t.Fatal("expected the AudioStream to be cancelled on a provider error")
 	}
+	server.waitClosed(t, 2*time.Second)
 }
 
 // TestTranscriptionModel_DoStream_CancelsAudioWhenDialFails mirrors TS
 // "cancels the audio stream when the WebSocket constructor throws": dialing
 // an address nothing is listening on must fail fast and cancel the caller's
 // AudioStream.
+// TS: packages/elevenlabs/src/elevenlabs-transcription-model.test.ts :: doStream > cancels the audio stream when the WebSocket constructor throws
 func TestTranscriptionModel_DoStream_CancelsAudioWhenDialFails(t *testing.T) {
 	audio := newBlockingAudioStream()
 	// An httptest server that is immediately closed guarantees a refused
