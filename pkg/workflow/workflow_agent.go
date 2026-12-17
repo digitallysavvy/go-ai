@@ -595,6 +595,40 @@ func (r *WorkflowStreamResult) ResponseMessages() []types.Message {
 	return out
 }
 
+// ToolCalls are the last step's tool calls (TS WorkflowAgent stream result
+// toolCalls): a run that ends with a text step reports none. Every step's
+// calls are in Steps(). The embedded StreamTextResult.ToolCalls holds every
+// step's, as TS streamText does.
+func (r *WorkflowStreamResult) ToolCalls() []types.ToolCall {
+	return r.FinalStep().ToolCalls
+}
+
+// ToolResults are the last step's successful tool results (TS WorkflowAgent
+// stream result toolResults); every step's are in Steps().
+func (r *WorkflowStreamResult) ToolResults() []types.ToolResult {
+	return r.FinalStep().ToolResults
+}
+
+// StaticToolCalls are the last step's calls of non-dynamic tools.
+func (r *WorkflowStreamResult) StaticToolCalls() []types.ToolCall {
+	return r.FinalStep().StaticToolCalls
+}
+
+// DynamicToolCalls are the last step's calls of dynamic tools.
+func (r *WorkflowStreamResult) DynamicToolCalls() []types.ToolCall {
+	return r.FinalStep().DynamicToolCalls
+}
+
+// StaticToolResults are the last step's results of non-dynamic tools.
+func (r *WorkflowStreamResult) StaticToolResults() []types.ToolResult {
+	return r.FinalStep().StaticToolResults
+}
+
+// DynamicToolResults are the last step's results of dynamic tools.
+func (r *WorkflowStreamResult) DynamicToolResults() []types.ToolResult {
+	return r.FinalStep().DynamicToolResults
+}
+
 // FinishReason is the last step's finish reason, or "other" when the run
 // recorded none (TS `lastStep?.finishReason ?? 'other'`), for example a model
 // stream that ended without a finish chunk or output.
