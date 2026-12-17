@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package mistral
 
 import (
@@ -13,16 +11,9 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// Ports that fail against the current product. They live under the
-// tsportred tag so the package stays green; each is a finding in the report.
+// Custom base URL ports (ruling 19): the base URL is used as given.
 
 // TS: packages/mistral/src/mistral-transcription-stream.test.ts :: realtime transcription > passes provider and request headers, custom URLs, and future model IDs through
-//
-// Finding (medium): for the configured baseURL "<host>/custom/" TS requests
-// <host>/custom/audio/transcriptions/realtime; Go requests
-// <host>/custom/v1/audio/transcriptions/realtime (the provider always adds /v1
-// to the configured root). TS inputs unchanged. The TS undefined-valued
-// header ('X-Undefined': undefined) has no Go form; it is left out.
 func TestTSPortRedMistralStreamPassesHeadersAndCustomURL(t *testing.T) {
 	srv := newTSMSServer(t, false)
 	p := New(Config{
@@ -73,11 +64,6 @@ func tsMSURLRecorder(body string, urls *[]string) *http.Client {
 }
 
 // TS: packages/mistral/src/mistral-speech-model.test.ts :: doGenerate > should use a custom base URL
-//
-// Finding (medium): baseURL "https://custom.mistral.example/v2/" is requested
-// by TS as https://custom.mistral.example/v2/audio/speech; Go requests
-// https://custom.mistral.example/v2/v1/audio/speech (the provider adds /v1
-// unless the configured value ends in /v1). TS input unchanged.
 func TestTSPortRedMistralSpeechCustomBaseURL(t *testing.T) {
 	var urls []string
 	p := New(Config{APIKey: "test-api-key", BaseURL: "https://custom.mistral.example/v2/", HTTPClient: tsMSURLRecorder(`{"audio_data":"SUQzBAAAAAAA"}`, &urls)})
@@ -88,9 +74,6 @@ func TestTSPortRedMistralSpeechCustomBaseURL(t *testing.T) {
 }
 
 // TS: packages/mistral/src/mistral-transcription-model.test.ts :: doGenerate > should use a custom base URL and fetch implementation
-//
-// Finding (medium): same difference as the speech case, for
-// .../v2/audio/transcriptions.
 func TestTSPortRedMistralTranscriptionCustomBaseURL(t *testing.T) {
 	var urls []string
 	p := New(Config{APIKey: "test-api-key", BaseURL: "https://custom.mistral.example/v2/", HTTPClient: tsMSURLRecorder(`{"model":"voxtral-mini-latest","text":"Hello","language":null,"segments":[],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`, &urls)})

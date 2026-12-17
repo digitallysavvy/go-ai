@@ -36,7 +36,7 @@ const mistralRealtimeAudioChunkBytes = 64 * 1024
 // Mirrors TS MistralTranscriptionModel#doStream / streamMistralTranscription
 // (b26902ea1a).
 //
-// The flow: connect to /v1/audio/transcriptions/realtime?model=<id>, send
+// The flow: connect to /audio/transcriptions/realtime?model=<id>, send
 // session.update (the snake_case session) on session.created, stream the
 // audio as base64 input_audio.append messages of at most 64 KiB after
 // session.updated, then input_audio.end. transcription.text.delta becomes a
@@ -130,7 +130,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 // toWebSocketUrl(`${baseURL}/audio/transcriptions/realtime`) with
 // searchParams.set('model', modelId).
 func mistralRealtimeTranscriptionURL(baseURL, modelID string) (string, error) {
-	href, err := wsutil.ToWebSocketURL(baseURL + "/v1/audio/transcriptions/realtime")
+	href, err := wsutil.ToWebSocketURL(baseURL + "/audio/transcriptions/realtime")
 	if err != nil {
 		return "", err
 	}

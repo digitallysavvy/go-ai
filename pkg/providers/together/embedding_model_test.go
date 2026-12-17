@@ -45,7 +45,7 @@ func TestEmbeddingModelDoEmbedManyAndDoEmbed(t *testing.T) {
 	}))
 	defer server.Close()
 
-	p := New(Config{APIKey: "k", BaseURL: server.URL})
+	p := New(Config{APIKey: "k", BaseURL: server.URL + "/v1"})
 	m := NewEmbeddingModel(p, "embed-model")
 
 	res, err := m.DoEmbedMany(context.Background(), []string{"a", "b"}, &provider.EmbedModelOptions{
@@ -82,7 +82,7 @@ func TestEmbeddingModelDoEmbedEmptyDataDoesNotPanic(t *testing.T) {
 		_, _ = w.Write([]byte(`{"object":"list","data":[],"usage":{"prompt_tokens":0,"total_tokens":0}}`))
 	}))
 	defer server.Close()
-	m := NewEmbeddingModel(New(Config{APIKey: "k", BaseURL: server.URL}), "embed-model")
+	m := NewEmbeddingModel(New(Config{APIKey: "k", BaseURL: server.URL + "/v1"}), "embed-model")
 	if _, err := m.DoEmbed(context.Background(), "x", nil); err == nil {
 		t.Fatal("expected an error for an empty data array")
 	}

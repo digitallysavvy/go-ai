@@ -7,7 +7,6 @@ import (
 	"log"
 	stdhttp "net/http"
 	"os"
-	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -73,7 +72,7 @@ func getAPIKey(apiKey string) string {
 func New(cfg Config) *Provider {
 	baseURL := cfg.BaseURL
 	if baseURL == "" {
-		baseURL = "https://api.together.xyz"
+		baseURL = "https://api.together.xyz/v1"
 	}
 	baseURL = trimBaseURL(baseURL)
 
@@ -134,14 +133,14 @@ func (p *Provider) completionAPIKey() string {
 func (p *Provider) CompletionModel(modelID string) (provider.LanguageModel, error) {
 	baseURL := p.config.BaseURL
 	if baseURL == "" {
-		baseURL = "https://api.together.xyz"
+		baseURL = "https://api.together.xyz/v1"
 	}
 	return openai.New(openai.Config{
 		APIKey:            p.completionAPIKey(),
 		APIKeyFunc:        p.config.APIKeyFunc,
 		APIKeyEnvVar:      "TOGETHER_API_KEY",
 		APIKeyDescription: "TogetherAI",
-		BaseURL:           trimBaseURL(baseURL) + "/v1",
+		BaseURL:           trimBaseURL(baseURL),
 		Headers:           p.config.Headers,
 		Name:              "togetherai",
 		OpenAICompatible:  true,
@@ -204,9 +203,7 @@ func (p *Provider) Client() *http.Client {
 	return p.client
 }
 
-// trimBaseURL mirrors TS withoutTrailingSlash and also accepts TS-style base
-// URLs that already carry the "/v1" segment: every request path in this
-// package starts with "/v1/", so ".../v1" must not double it.
+// trimBaseURL is TS withoutTrailingSlash: the base URL is used as given.
 func trimBaseURL(baseURL string) string {
-	return strings.TrimSuffix(providerutils.WithoutTrailingSlash(baseURL), "/v1")
+	return providerutils.WithoutTrailingSlash(baseURL)
 }

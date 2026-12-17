@@ -30,7 +30,7 @@ func conversationServer(t *testing.T, contentType, body string, captured *map[st
 		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
-	return New(Config{APIKey: "k", BaseURL: srv.URL})
+	return New(Config{APIKey: "k", BaseURL: srv.URL + "/v1"})
 }
 
 func userPrompt(text string) types.Prompt {

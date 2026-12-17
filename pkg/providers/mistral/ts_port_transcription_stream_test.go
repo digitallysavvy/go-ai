@@ -45,7 +45,7 @@ func TestTSPortMistralStreamConfiguresBeforeSendingAudio(t *testing.T) {
 	if hs[0].URL.Path != "/v1/audio/transcriptions/realtime" || hs[0].URL.RawQuery != "model=voxtral-mini-transcribe-realtime-3" {
 		t.Errorf("handshake URL = %s", hs[0].URL)
 	}
-	if got, err := mistralRealtimeTranscriptionURL("https://api.mistral.ai", "voxtral-mini-transcribe-realtime-3"); err != nil || got != "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=voxtral-mini-transcribe-realtime-3" {
+	if got, err := mistralRealtimeTranscriptionURL("https://api.mistral.ai/v1", "voxtral-mini-transcribe-realtime-3"); err != nil || got != "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=voxtral-mini-transcribe-realtime-3" {
 		t.Errorf("default URL = %q, %v", got, err)
 	}
 	// expect(ws.send).not.toHaveBeenCalled()

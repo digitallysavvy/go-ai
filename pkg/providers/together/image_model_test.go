@@ -109,7 +109,7 @@ func TestImageModelDoGenerate(t *testing.T) {
 	}))
 	defer server.Close()
 
-	p := New(Config{APIKey: "k", BaseURL: server.URL})
+	p := New(Config{APIKey: "k", BaseURL: server.URL + "/v1"})
 	m := NewImageModel(p, "img-model")
 
 	status = 200

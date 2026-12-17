@@ -220,11 +220,13 @@ mistral	GenerateID	omitted	func field
 moonshot	APIKey	credential	
 moonshot	APIKeyFunc	omitted	func field
 moonshot	BaseURL	survive	
+moonshot	ProviderName	survive	
 moonshot	Headers	survive	
 openai	BatchResultDownloads	survive	
 openai	APIKey	credential	
 openai	APIKeyFunc	omitted	func field
 openai	MapReasoning	omitted	func field
+openai	ConvertUsage	omitted	func field
 openai	APIKeyEnvVar	survive	
 openai	APIKeyDescription	survive	
 openai	NoAPIKey	survive	

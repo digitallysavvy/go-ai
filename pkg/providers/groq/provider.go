@@ -4,7 +4,6 @@ import (
 	"context"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	stdhttp "net/http"
-	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -49,13 +48,10 @@ func New(cfg Config) *Provider {
 	}
 	baseURL := cfg.BaseURL
 	if baseURL == "" {
-		baseURL = "https://api.groq.com/openai"
+		baseURL = "https://api.groq.com/openai/v1"
 	}
 	// TS withoutTrailingSlash(baseURL).
 	baseURL = providerutils.WithoutTrailingSlash(baseURL)
-	// TS baseURL values include the version segment (".../v1"); every request
-	// path here already starts with "/v1/", so accept both spellings.
-	baseURL = strings.TrimSuffix(baseURL, "/v1")
 
 	client := http.NewClient(http.Config{
 		HTTPClient: cfg.HTTPClient,
