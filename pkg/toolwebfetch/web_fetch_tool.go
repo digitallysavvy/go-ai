@@ -82,7 +82,15 @@ type Options struct {
 	// Transport performs the HTTP requests. The default validates and pins
 	// DNS results at connect time. A custom transport MUST validate resolved
 	// addresses at connect time as well (TS: a custom fetch). Nil and
-	// http.DefaultTransport do not, so both get the default.
+	// http.DefaultTransport do not, so both get the default. A plain
+	// *http.Transport with no dialer of its own (DialContext, Dial,
+	// DialTLSContext and DialTLS nil; for example one that only sets
+	// TLSClientConfig or timeouts) is used through a clone that dials with
+	// the default's validating dialer, keeping its TLS settings, timeouts and
+	// limits. When its Proxy applies to a URL the proxy resolves the name, so
+	// that request goes through the transport as is, protected only by the
+	// URL checks above. A transport with its own dialer, or any other
+	// RoundTripper, is used as is.
 	Transport http.RoundTripper
 
 	// ContentSelector selects the main content element of HTML pages. It
@@ -163,11 +171,10 @@ func CreateWebFetchTool(opts Options) (types.Tool, error) {
 
 	// Every URL the tool fetches comes from the model or a redirect: the
 	// runtime default transport (nil or http.DefaultTransport) does no
-	// connect-time DNS validation and is never used for it.
-	transport := opts.Transport
-	if fileutil.IsRuntimeDefaultTransport(transport) {
-		transport = webFetchUntrustedTransport()
-	}
+	// connect-time DNS validation and is never used for it, and a plain
+	// *http.Transport without its own dialer is cloned with the pinned dialer
+	// (fileutil.UntrustedHopTransport).
+	transport := fileutil.UntrustedHopTransport(opts.Transport, webFetchUntrustedTransport())
 	headers := providerutils.WithUserAgentSuffix(
 		map[string]string{"accept": acceptHeader},
 		"ai-sdk-tool-web-fetch/"+version.Version,

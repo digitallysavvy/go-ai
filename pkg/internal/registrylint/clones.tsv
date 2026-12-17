@@ -61,3 +61,7 @@ pkg/ai.cloneModelStruct	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneModelValue	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneStepResultMessages	-	pkg/ai:TestMessagesHandedToCallerCodeAreIndependent,pkg/ai:TestStreamTextMessagesHandedToCallerCodeAreIndependent
 pkg/ai.newCloneCtx	-	pkg/ai:TestCloneNoAliasing,pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller
+pkg/internal/fileutil.cachedPinnedClone	-	pkg/internal/fileutil:TestPinnedCloneConcurrentFirstUseSharesOneClone
+pkg/internal/fileutil.newPinnedClone	-	pkg/internal/fileutil:TestNewPinnedCloneSettings
+pkg/internal/fileutil.pinnedClone	-	pkg/internal/fileutil:TestPinnedCloneConcurrentFirstUseSharesOneClone
+pkg/internal/fileutil.releasePinnedClone	-	pkg/internal/fileutil:TestPinnedCloneReleasedWithSourceTransport

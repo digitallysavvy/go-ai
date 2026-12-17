@@ -84,8 +84,10 @@ type OAuthDiscoveryURL struct {
 
 // OAuthDiscoveryOptions configures MCP OAuth metadata discovery.
 type OAuthDiscoveryOptions struct {
-	ProtocolVersion                string
-	ResourceMetadataURL            string
+	ProtocolVersion     string
+	ResourceMetadataURL string
+	// HTTPClient is used for discovery requests; see AuthOptions.HTTPClient
+	// for how requests to other origins are dialed.
 	HTTPClient                     *http.Client
 	ValidateAuthorizationServerURL func(serverURL string, authorizationServerURL string) error
 

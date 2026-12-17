@@ -36,7 +36,9 @@ type ValidatedEndpointRequest struct {
 	// TransportValidatesDNS declares that Client.Transport (when set) does its
 	// own connect-time DNS validation and pinning, like the TS custom fetch.
 	// Without it, and for a nil Transport or http.DefaultTransport (the TS
-	// global fetch), an untrusted URL is dialed through SafeTransport.
+	// global fetch), an untrusted URL is dialed through SafeTransport. Even
+	// with it, a plain *http.Transport without its own dialer is dialed
+	// through the pinned dialer (see UntrustedHopTransport).
 	TransportValidatesDNS bool
 
 	// RequireDNSValidation (TS requireDnsValidation) rejects an untrusted URL
@@ -45,8 +47,11 @@ type ValidatedEndpointRequest struct {
 	// DNS validation.
 	RequireDNSValidation bool
 
-	// safe replaces SafeTransport for an untrusted URL (tests only).
-	safe http.RoundTripper
+	// Pinned is the DNS-pinning transport for an untrusted URL; nil means
+	// SafeTransport(). Package tests of the callers set it to a pinned
+	// transport with a fake resolver (this package is internal, so SDK
+	// users cannot).
+	Pinned http.RoundTripper
 }
 
 // FetchWithValidatedEndpoint is the Go counterpart of TS
@@ -83,13 +88,14 @@ func FetchWithValidatedEndpoint(ctx context.Context, r ValidatedEndpointRequest)
 			return nil, providererrors.NewDownloadError(r.URL, 0, "",
 				"This server runtime requires a custom fetch with connect-time DNS validation for untrusted URLs", nil)
 		}
+		safe := r.Pinned
+		if safe == nil {
+			safe = SafeTransport()
+		}
 		if custom {
-			transport = callerTransport
+			transport = UntrustedHopTransport(callerTransport, safe)
 		} else {
-			transport = r.safe
-			if transport == nil {
-				transport = SafeTransport()
-			}
+			transport = safe
 		}
 	}
 

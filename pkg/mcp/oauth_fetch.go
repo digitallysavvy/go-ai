@@ -212,21 +212,21 @@ var oauthUntrustedTransport = fileutil.SafeTransport
 // fileutil.FetchWithValidatedEndpoint:
 //   - A trusted hop (same origin as the developer-configured trustedOrigin)
 //     uses the caller's client as it is (nil means http.DefaultTransport).
-//   - An untrusted hop uses the caller's Transport only when it is the
-//     caller's own transport (TS: an injected fetch, which is declared to do
-//     its own connect-time validation). A nil Transport and
-//     http.DefaultTransport do no connect-time DNS validation, so the hop is
-//     dialed through the DNS-pinning transport. The caller's Timeout is kept;
-//     its cookie Jar is not sent to an untrusted host.
+//   - An untrusted hop goes through fileutil.UntrustedHopTransport: a nil
+//     Transport and http.DefaultTransport are replaced by the DNS-pinning
+//     transport, a plain *http.Transport without its own dialer (TLS or
+//     timeout settings only) is cloned with the pinned dialer unless its
+//     Proxy applies to the hop, and any other transport is the caller's own
+//     (TS: an injected fetch, declared to do its own connect-time
+//     validation). The caller's Timeout is kept; its cookie Jar is not sent
+//     to an untrusted host.
 func noRedirectClient(client *http.Client, trusted bool) *http.Client {
 	var c http.Client
 	if client != nil {
 		c = *client
 	}
 	if !trusted {
-		if fileutil.IsRuntimeDefaultTransport(c.Transport) {
-			c.Transport = oauthUntrustedTransport()
-		}
+		c.Transport = fileutil.UntrustedHopTransport(c.Transport, oauthUntrustedTransport())
 		c.Jar = nil
 	}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
