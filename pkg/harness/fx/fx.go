@@ -84,6 +84,11 @@ type Settings struct {
 	// Backend is "", "auto" or "wasm". Go always runs libfx's wasm backend;
 	// "native" (the Node addon) returns a *harness.CapabilityUnsupportedError.
 	Backend string
+	// SessionStorage is an optional caller-provided append-only log for the
+	// session (see SessionStorage). With it the lifecycle state holds only
+	// the id of the last entry, and the session is never written into the
+	// sandbox. Nil, the default, keeps the private state file in the sandbox.
+	SessionStorage SessionStorage
 	// Wasm says where fx-core.wasm comes from; nil downloads and caches the
 	// pinned module on first use (see WasmSource).
 	Wasm *WasmSource

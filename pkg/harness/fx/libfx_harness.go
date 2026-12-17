@@ -252,7 +252,7 @@ func (h *libfxHarness) SupportsBuiltinToolFiltering() bool { return true }
 
 // ValidateLifecycleStateData mirrors TS fxResumeStateSchema.
 func (h *libfxHarness) ValidateLifecycleStateData(data json.RawMessage) error {
-	_, err := parseLibfxResumeData(data)
+	_, err := parseFxResumeStateData(data)
 	return err
 }
 

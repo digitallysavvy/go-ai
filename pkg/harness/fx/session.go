@@ -39,7 +39,9 @@ type libfxSession struct {
 	h        *libfxHarness
 	start    harness.StartOptions
 	isResume bool
-	store    *stateStore
+	store    *stateStore // nil when the session lives in Settings.SessionStorage
+	storage  SessionStorage
+	writer   *sessionStorageWriter
 	remote   *remoteOps
 	auth     fxAuthentication
 	broker   *credentialBroker
@@ -200,13 +202,25 @@ func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartO
 	if resume != nil && (resume.harnessID != HarnessID || resume.spec != harness.SpecificationVersion) {
 		return nil, errors.New("Cannot import lifecycle state from a different harness.") //nolint:staticcheck // matches TS SDK's exact error text
 	}
-	var stateFileName string
+	var stateFileName, leafID string
+	storage := h.settings.SessionStorage
 	if resume != nil {
-		d, err := parseLibfxResumeData(resume.data)
+		d, err := parseFxResumeStateData(resume.data)
 		if err != nil {
 			return nil, err
 		}
-		stateFileName = d.StateFileName
+		switch {
+		case storage != nil && d.LeafID == "":
+			return nil, harness.NewHarnessError(errStorageNeedsLeaf, nil)
+		case storage == nil && d.LeafID != "":
+			return nil, harness.NewHarnessError(errLeafWithoutStorage, nil)
+		case storage == nil && d.File == nil:
+			return nil, errors.New("invalid fx lifecycle state data: this fx harness keeps the session in the sandbox state file, not in the lifecycle state")
+		}
+		leafID = d.LeafID
+		if d.File != nil {
+			stateFileName = d.File.StateFileName
+		}
 	}
 	var auth fxAuthentication
 	var authErr error
@@ -219,13 +233,24 @@ func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartO
 	if sandbox == nil {
 		return nil, errors.New("fx requires a sandbox session")
 	}
-	store, err := newStateStore(ctx, sandbox, opts.SessionID, opts.SessionWorkDir, stateFileName)
-	if err != nil {
-		return nil, err
-	}
+	var store *stateStore
+	var writer *sessionStorageWriter
+	var err error
 	state := &fxStoredState{Version: 1, SDKVersion: libfx.Version}
+	if storage == nil {
+		if store, err = newStateStore(ctx, sandbox, opts.SessionID, opts.SessionWorkDir, stateFileName); err != nil {
+			return nil, err
+		}
+	}
 	if resume != nil {
-		if state, err = store.load(ctx); err != nil {
+		if storage != nil {
+			if state, err = readSessionState(ctx, storage, opts.SessionID, leafID); err != nil {
+				return nil, err
+			}
+			if writer, err = newSessionStorageWriter(storage, opts.SessionID, leafID, state); err != nil {
+				return nil, err
+			}
+		} else if state, err = store.load(ctx); err != nil {
 			return nil, err
 		}
 		required := state.Provider
@@ -238,11 +263,18 @@ func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartO
 	}
 	state.Provider = auth.Provider
 	state.SDKVersion = libfx.Version
+	if storage != nil && writer == nil {
+		if writer, err = newSessionStorageWriter(storage, opts.SessionID, "", nil); err != nil {
+			return nil, err
+		}
+	}
 	s := &libfxSession{
 		h:        h,
 		start:    opts,
 		isResume: resume != nil,
 		store:    store,
+		storage:  storage,
+		writer:   writer,
 		remote:   newRemoteOps(sandbox, opts.SessionWorkDir),
 		auth:     auth,
 		broker:   &credentialBroker{placeholder: newPlaceholderCredential(), real: auth.APIKey},
@@ -270,7 +302,42 @@ func (s *libfxSession) save(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if s.store == nil {
+		// A session storage is written only when the session suspends or
+		// stops (see persist).
+		return nil
+	}
 	return s.store.save(ctx, data)
+}
+
+// persist appends the changes since the last entry to the session storage and
+// returns the id of the entry the session now ends at. Without a session
+// storage it writes the state file instead and returns "". Callers must not
+// hold s.mu.
+func (s *libfxSession) persist(ctx context.Context) (string, error) {
+	if s.writer == nil {
+		return "", s.save(ctx)
+	}
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	s.mu.Lock()
+	snapshot := *s.state
+	if s.state.Turn != nil {
+		turn := *s.state.Turn
+		snapshot.Turn = &turn
+	}
+	s.mu.Unlock()
+	return s.writer.write(ctx, &snapshot)
+}
+
+// lifecycleData is the `data` of the lifecycle states this session returns.
+func (s *libfxSession) lifecycleData() any {
+	if s.writer != nil {
+		return struct {
+			LeafID string `json:"leafId"`
+		}{s.writer.last()}
+	}
+	return libfxResumeData{Version: 1, StateFileName: s.store.fileName}
 }
 
 func (s *libfxSession) SessionID() string { return s.start.SessionID }
@@ -289,7 +356,7 @@ func (s *libfxSession) DoCompact(context.Context, string) error {
 }
 
 func (s *libfxSession) continuation() *harness.ContinueTurnState {
-	st, _ := harness.NewContinueTurnState(HarnessID, libfxResumeData{Version: 1, StateFileName: s.store.fileName})
+	st, _ := harness.NewContinueTurnState(HarnessID, s.lifecycleData())
 	return st
 }
 
@@ -303,13 +370,13 @@ func (s *libfxSession) DoSuspendTurn(ctx context.Context) (*harness.ContinueTurn
 	if active != nil {
 		active.suspend()
 	}
-	if err := s.save(ctx); err != nil {
+	if _, err := s.persist(ctx); err != nil {
 		return nil, err
 	}
 	return s.continuation(), nil
 }
 
-func (s *libfxSession) stop(ctx context.Context) (*harness.ResumeSessionState, error) {
+func (s *libfxSession) stop(ctx context.Context, destroy bool) (*harness.ResumeSessionState, error) {
 	s.mu.Lock()
 	stopped, active := s.stopped, s.active
 	s.mu.Unlock()
@@ -320,11 +387,14 @@ func (s *libfxSession) stop(ctx context.Context) (*harness.ResumeSessionState, e
 		s.mu.Lock()
 		s.stopped = true
 		s.mu.Unlock()
-		if err := s.save(ctx); err != nil {
-			return nil, err
+		// A destroyed session appends nothing to a session storage.
+		if s.writer == nil || !destroy {
+			if _, err := s.persist(ctx); err != nil {
+				return nil, err
+			}
 		}
 	}
-	st, err := harness.NewResumeSessionState(HarnessID, libfxResumeData{Version: 1, StateFileName: s.store.fileName})
+	st, err := harness.NewResumeSessionState(HarnessID, s.lifecycleData())
 	if err != nil {
 		return nil, err
 	}
@@ -338,15 +408,15 @@ func (s *libfxSession) stop(ctx context.Context) (*harness.ResumeSessionState, e
 }
 
 func (s *libfxSession) DoDetach(ctx context.Context) (*harness.ResumeSessionState, error) {
-	return s.stop(ctx)
+	return s.stop(ctx, false)
 }
 
 func (s *libfxSession) DoStop(ctx context.Context) (*harness.ResumeSessionState, error) {
-	return s.stop(ctx)
+	return s.stop(ctx, false)
 }
 
 func (s *libfxSession) DoDestroy(ctx context.Context) error {
-	_, err := s.stop(ctx)
+	_, err := s.stop(ctx, true)
 	return err
 }
 
