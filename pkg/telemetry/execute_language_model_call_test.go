@@ -221,3 +221,40 @@ func stringify(v interface{}) string {
 	b, _ := marshalNoHTMLEscape(v)
 	return string(b)
 }
+
+type v060c6FuncErr func() string
+
+func (f v060c6FuncErr) Error() string { return f() }
+
+// The result view and metadata helper edges.
+func TestV060Core6ExecuteLanguageModelCallViewEdges(t *testing.T) {
+	if r, changed := GenerateResultView.Redact(nil); r != nil || changed {
+		t.Fatalf("nil: %v %v", r, changed)
+	}
+	plain := &types.GenerateResult{Text: "x"}
+	if r, changed := GenerateResultView.Redact(plain); r != plain || changed {
+		t.Fatalf("nothing to redact: %v %v", r, changed)
+	}
+	withHeaders := &types.GenerateResult{
+		RawResponse:     map[string]interface{}{"tools": []interface{}{map[string]interface{}{"type": "mcp", "authorization": "test-secret"}}},
+		ResponseHeaders: map[string]string{"authorization": "Bearer test-secret"},
+	}
+	r, changed := GenerateResultView.Redact(withHeaders)
+	if !changed || strings.Contains(stringify(r.RawResponse), "test-secret") || strings.Contains(stringify(r.ResponseHeaders), "test-secret") {
+		t.Fatalf("view = %v / %v", r.RawResponse, r.ResponseHeaders)
+	}
+	if GenerateResultView.Restore(plain, r, plain) != plain {
+		t.Fatal("restore of another result")
+	}
+	_, url, headers := RedactModelCallMetadata(nil, "https://u:p@x.example/a?k=v", map[string]string{"authorization": "Bearer test-secret"})
+	if url != "https://x.example" || strings.Contains(stringify(headers), "test-secret") {
+		t.Fatalf("metadata = %q %v", url, headers)
+	}
+	f := v060c6FuncErr(func() string { return "e" })
+	if sameError(f, f) {
+		t.Fatal("uncomparable errors compared equal")
+	}
+	if redactModelCallError(nil) != nil || redactModelCallError(errors.New("plain")).Error() != "plain" {
+		t.Fatal("error redaction changed a plain error")
+	}
+}

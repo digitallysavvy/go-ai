@@ -174,3 +174,54 @@ func TestV060Core6GenerateTextExecuteLanguageModelCall(t *testing.T) {
 
 // v060c6Watchdog bounds every call of these tests.
 const v060c6Watchdog = 20 * time.Second
+
+type v060c6PlainStream struct{ provider.TextStream }
+
+type v060c6HeaderStream struct{ provider.TextStream }
+
+func (v060c6HeaderStream) ResponseHeaders() map[string]string {
+	return map[string]string{"authorization": "Bearer " + r102telBodySecret, "x-request-id": "r1"}
+}
+
+type v060c6FuncStream func() (*provider.StreamChunk, error)
+
+func (f v060c6FuncStream) Next() (*provider.StreamChunk, error) { return f() }
+func (v060c6FuncStream) Err() error                            { return nil }
+func (v060c6FuncStream) Close() error                          { return nil }
+
+// The stream view's edges: nil, a stream with no metadata, headers, a
+// replacement over a stream without metadata, uncomparable streams.
+func TestV060Core6TextStreamTelemetryView(t *testing.T) {
+	if v, changed := textStreamTelemetryView.Redact(nil); v != nil || changed {
+		t.Fatalf("nil: %v %v", v, changed)
+	}
+	plain := v060c6PlainStream{testutil.NewMockTextStream(nil)}
+	view, _ := textStreamTelemetryView.Redact(plain)
+	vv := view.(*telemetryStreamView)
+	if vv.RequestBody() != nil || vv.RequestURL() != "" || vv.ResponseHeaders() != nil {
+		t.Fatalf("plain view carries metadata: %+v", vv)
+	}
+	headers, _ := textStreamTelemetryView.Redact(v060c6HeaderStream{testutil.NewMockTextStream(nil)})
+	if h := headers.(*telemetryStreamView).ResponseHeaders(); strings.Contains(v060c6JSON(h), r102telBodySecret) || h["x-request-id"] != "r1" {
+		t.Fatalf("headers view = %v", h)
+	}
+	if got := textStreamTelemetryView.Restore(plain, view, nil); got != nil {
+		t.Fatalf("restore nil = %v", got)
+	}
+	if got := textStreamTelemetryView.Restore(plain, view, view); got != plain {
+		t.Fatalf("restore view = %v, want the original", got)
+	}
+	other := v060c6PlainStream{testutil.NewMockTextStream(nil)}
+	replaced := textStreamTelemetryView.Restore(plain, view, &v060c6BangStream{TextStream: other}).(*telemetryStreamView)
+	if replaced.RequestBody() != nil || replaced.RequestURL() != "" || replaced.ResponseHeaders() != nil {
+		t.Fatalf("replacement over a stream without metadata: %+v", replaced)
+	}
+	withMeta := textStreamTelemetryView.Restore(r102telSecretStream{plain}, view, other).(*telemetryStreamView)
+	if !strings.Contains(v060c6JSON(withMeta.RequestBody()), r102telBodySecret) || withMeta.ResponseHeaders() != nil {
+		t.Fatalf("replacement does not carry the original metadata: %+v", withMeta)
+	}
+	f := v060c6FuncStream(func() (*provider.StreamChunk, error) { return nil, nil })
+	if sameStream(f, f) {
+		t.Fatal("uncomparable streams compared equal")
+	}
+}
