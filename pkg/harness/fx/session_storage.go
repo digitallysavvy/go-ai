@@ -40,9 +40,11 @@ type SessionStorageEntry struct {
 // what changed since the previous entry, and the lifecycle state holds only
 // the id of that entry (`{"leafId": ...}`). Entries are never changed or
 // deleted. A second turn resumed from the same state appends a new branch, and
-// each lifecycle state selects its own branch. Without a SessionStorage, fx
-// keeps the session in a private state file in the sandbox, as before. A
-// session that is destroyed appends nothing. Port of TS FxSessionStorage.
+// each lifecycle state selects its own branch. Without a SessionStorage, the
+// lifecycle state holds the whole session (`{"session": ...}`). Either way the
+// session is never written into the sandbox. A session that is destroyed
+// appends nothing, and a save that failed is retried by the next stop,
+// detach or suspend. Port of TS FxSessionStorage.
 //
 // Implementations must be safe for concurrent use.
 type SessionStorage interface {
@@ -61,20 +63,17 @@ type SessionStorage interface {
 
 // Lifecycle data errors.
 const (
-	errLeafWithoutStorage = "The fx lifecycle state holds a leafId, but createFx has no sessionStorage to load it from."
+	errLeafWithoutStorage = "The fx lifecycle state was saved through a session storage, but createFx has no sessionStorage to load it from."
 	errStorageNeedsLeaf   = "createFx has a sessionStorage, so its lifecycle state must hold a leafId."
 )
 
 // fxResumeData is the parsed lifecycle data of an fx session (TS
-// FxResumeStateData, plus the libfx state-file form Go keeps without a
-// session storage).
+// FxResumeStateData).
 type fxResumeData struct {
 	// LeafID is set for `{"leafId": ...}`.
 	LeafID string
 	// Session is set for `{"session": ...}`.
 	Session *fxStoredState
-	// File is set for the sandbox state-file form.
-	File *libfxResumeData
 }
 
 var sessionProviders = []string{"gateway", "codex", "grok"}
@@ -116,9 +115,8 @@ func parseFxSessionState(raw []byte) (*fxStoredState, error) {
 }
 
 // parseFxResumeStateData validates lifecycle data like TS fxResumeStateSchema:
-// exactly one of `session` and a non-empty `leafId`. Data in the libfx
-// state-file form (no `session`, no `leafId`) is validated by
-// parseLibfxResumeData.
+// exactly one of `session` and a non-empty `leafId`. Data in the old
+// state-file form is refused with an *IncompatibleStateError.
 func parseFxResumeStateData(data json.RawMessage) (fxResumeData, error) {
 	var probe map[string]json.RawMessage
 	if json.Unmarshal(bytes.TrimSpace(data), &probe) != nil || probe == nil {
@@ -127,11 +125,13 @@ func parseFxResumeStateData(data json.RawMessage) (fxResumeData, error) {
 	_, hasSession := probe["session"]
 	_, hasLeaf := probe["leafId"]
 	if !hasSession && !hasLeaf {
-		file, err := parseLibfxResumeData(data)
-		if err != nil {
-			return fxResumeData{}, err
+		if isLegacyACPData(data) {
+			return fxResumeData{}, &IncompatibleStateError{Message: errLegacyStateUnderLibfx, Reason: "sandbox-ACP lifecycle data"}
 		}
-		return fxResumeData{File: &file}, nil
+		if isLibfxData(data) {
+			return fxResumeData{}, &IncompatibleStateError{Message: errStateFileForm, Reason: "sandbox state-file lifecycle data"}
+		}
+		return fxResumeData{}, errors.New("invalid fx lifecycle state data: must hold exactly one of session and leafId")
 	}
 	if len(probe) != 1 {
 		return fxResumeData{}, errors.New("invalid fx lifecycle state data: must hold exactly one of session and leafId")

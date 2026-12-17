@@ -116,7 +116,9 @@ func TestFxLifecycleStateHoldsNoCredentials(t *testing.T) {
 			h, m := newMockHarness(t, settings)
 			if mode == "subscription" {
 				stubSubscription(h, "grok", &fxSubscription{provider: "grok",
-					read:  func(context.Context) (libfx.Credentials, error) { return libfx.Credentials{AccessToken: token, AccountID: "FAKE-account"}, nil },
+					read: func(context.Context) (libfx.Credentials, error) {
+						return libfx.Credentials{AccessToken: token, AccountID: "FAKE-account"}, nil
+					},
 					write: func(context.Context, libfx.Credentials) error { return nil }})
 			}
 			ctx := context.Background()
@@ -193,7 +195,11 @@ func TestFxStateFileFormIsRefused(t *testing.T) {
 				t.Errorf("%s (storage %v): %v", name, withStorage, err)
 			}
 		}
-		assertNoSandboxState(t, sb)
+		sb.mu.Lock()
+		if len(sb.reads) != 0 || len(sb.writes) != 0 || len(sb.commands) != 0 {
+			t.Errorf("sandbox touched (storage %v): reads=%v writes=%d commands=%d", withStorage, sb.reads, len(sb.writes), len(sb.commands))
+		}
+		sb.mu.Unlock()
 	}
 }
 

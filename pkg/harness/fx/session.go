@@ -26,7 +26,8 @@ import (
 
 // Port of TS fx-session.ts: a harness session on the libfx runtime. Each
 // turn starts a fresh core from the session checkpoint, records every model
-// response and tool outcome in a private state file in the sandbox, and
+// response and tool outcome in the session state (in process, and in the
+// lifecycle state or the session storage; never in the sandbox), and
 // checkpoints the core when the turn finishes. A suspended or interrupted
 // turn continues cold from that state: recorded model responses replay
 // without network requests, and a tool call that was executing when the
@@ -39,14 +40,13 @@ type libfxSession struct {
 	h        *libfxHarness
 	start    harness.StartOptions
 	isResume bool
-	store    *stateStore // nil when the session lives in Settings.SessionStorage
 	storage  SessionStorage
 	writer   *sessionStorageWriter
 	remote   *remoteOps
 	auth     fxAuthentication
 	broker   *credentialBroker
 
-	saveMu sync.Mutex // orders snapshots with their writes
+	saveMu sync.Mutex // orders snapshots with their storage writes
 
 	// approvalRequirements is decided once per tool call and shared by the
 	// batch publication and the execution callback (TS approvalRequirements).
@@ -56,7 +56,10 @@ type libfxSession struct {
 	mu      sync.Mutex // guards everything below and every turn's state
 	state   *fxStoredState
 	stopped bool
-	active  *activeTurn
+	// destroyed is set by DoDestroy: the session appends nothing afterwards
+	// and hands out no lifecycle state.
+	destroyed bool
+	active    *activeTurn
 }
 
 // approvalRequirement is one tool call's decided approval requirement.
@@ -202,7 +205,8 @@ func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartO
 	if resume != nil && (resume.harnessID != HarnessID || resume.spec != harness.SpecificationVersion) {
 		return nil, errors.New("Cannot import lifecycle state from a different harness.") //nolint:staticcheck // matches TS SDK's exact error text
 	}
-	var stateFileName, leafID string
+	var leafID string
+	var restored *fxStoredState
 	storage := h.settings.SessionStorage
 	if resume != nil {
 		d, err := parseFxResumeStateData(resume.data)
@@ -214,13 +218,9 @@ func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartO
 			return nil, harness.NewHarnessError(errStorageNeedsLeaf, nil)
 		case storage == nil && d.LeafID != "":
 			return nil, harness.NewHarnessError(errLeafWithoutStorage, nil)
-		case storage == nil && d.File == nil:
-			return nil, errors.New("invalid fx lifecycle state data: this fx harness keeps the session in the sandbox state file, not in the lifecycle state")
 		}
 		leafID = d.LeafID
-		if d.File != nil {
-			stateFileName = d.File.StateFileName
-		}
+		restored = d.Session
 	}
 	var auth fxAuthentication
 	var authErr error
@@ -233,15 +233,9 @@ func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartO
 	if sandbox == nil {
 		return nil, errors.New("fx requires a sandbox session")
 	}
-	var store *stateStore
 	var writer *sessionStorageWriter
 	var err error
 	state := &fxStoredState{Version: 1, SDKVersion: libfx.Version}
-	if storage == nil {
-		if store, err = newStateStore(ctx, sandbox, opts.SessionID, opts.SessionWorkDir, stateFileName); err != nil {
-			return nil, err
-		}
-	}
 	if resume != nil {
 		if storage != nil {
 			if state, err = readSessionState(ctx, storage, opts.SessionID, leafID); err != nil {
@@ -250,8 +244,8 @@ func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartO
 			if writer, err = newSessionStorageWriter(storage, opts.SessionID, leafID, state); err != nil {
 				return nil, err
 			}
-		} else if state, err = store.load(ctx); err != nil {
-			return nil, err
+		} else {
+			state = restored
 		}
 		required := state.Provider
 		if required == "" {
@@ -272,16 +266,12 @@ func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartO
 		h:        h,
 		start:    opts,
 		isResume: resume != nil,
-		store:    store,
 		storage:  storage,
 		writer:   writer,
 		remote:   newRemoteOps(sandbox, opts.SessionWorkDir),
 		auth:     auth,
 		broker:   &credentialBroker{placeholder: newPlaceholderCredential(), real: auth.APIKey},
 		state:    state,
-	}
-	if err := s.save(ctx); err != nil {
-		return nil, err
 	}
 	return s, nil
 }
@@ -292,35 +282,18 @@ type resumeRef struct {
 	data      json.RawMessage
 }
 
-// save writes a snapshot of the state. Callers must not hold s.mu.
-func (s *libfxSession) save(ctx context.Context) error {
-	s.saveMu.Lock()
-	defer s.saveMu.Unlock()
-	s.mu.Lock()
-	data, err := jsstr.Marshal(s.state)
-	s.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	if s.store == nil {
-		// A session storage is written only when the session suspends or
-		// stops (see persist).
-		return nil
-	}
-	return s.store.save(ctx, data)
-}
-
 // persist appends the changes since the last entry to the session storage and
-// returns the id of the entry the session now ends at. Without a session
-// storage it writes the state file instead and returns "". Callers must not
-// hold s.mu.
+// returns the id of the entry the session now ends at (TS writer.write). It is
+// called by every suspend, detach and stop, and a failed append is retried by
+// the next call. Callers must not hold s.mu.
 func (s *libfxSession) persist(ctx context.Context) (string, error) {
-	if s.writer == nil {
-		return "", s.save(ctx)
-	}
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
 	s.mu.Lock()
+	if s.destroyed {
+		s.mu.Unlock()
+		return "", errSessionDestroyed
+	}
 	snapshot := *s.state
 	if s.state.Turn != nil {
 		turn := *s.state.Turn
@@ -330,14 +303,40 @@ func (s *libfxSession) persist(ctx context.Context) (string, error) {
 	return s.writer.write(ctx, &snapshot)
 }
 
-// lifecycleData is the `data` of the lifecycle states this session returns.
-func (s *libfxSession) lifecycleData() any {
+var errSessionDestroyed = errors.New("fx session has been destroyed.") //nolint:staticcheck // same style as the stopped-session error
+
+// sessionLifecycle is the whole session in the lifecycle state (TS
+// FxSessionState): it carries no credential and no sandbox path.
+type sessionLifecycle struct {
+	Provider   string       `json:"provider"`
+	Checkpoint string       `json:"checkpoint,omitempty"`
+	Turn       *fxTurnState `json:"turn,omitempty"`
+}
+
+// lifecycleData is the `data` of the lifecycle states this session returns
+// (TS createLifecycleData): `{"leafId": ...}` after writing the session
+// storage, otherwise `{"session": ...}`, a copy taken under the lock that
+// later turns do not change. Callers must not hold s.mu.
+func (s *libfxSession) lifecycleData(ctx context.Context) (json.RawMessage, error) {
 	if s.writer != nil {
-		return struct {
+		leaf, err := s.persist(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(struct {
 			LeafID string `json:"leafId"`
-		}{s.writer.last()}
+		}{leaf})
 	}
-	return libfxResumeData{Version: 1, StateFileName: s.store.fileName}
+	s.mu.Lock()
+	if s.destroyed {
+		s.mu.Unlock()
+		return nil, errSessionDestroyed
+	}
+	data, err := jsstr.Marshal(struct {
+		Session sessionLifecycle `json:"session"`
+	}{sessionLifecycle{s.state.Provider, s.state.Checkpoint, s.state.Turn}})
+	s.mu.Unlock()
+	return data, err
 }
 
 func (s *libfxSession) SessionID() string { return s.start.SessionID }
@@ -355,9 +354,8 @@ func (s *libfxSession) DoCompact(context.Context, string) error {
 	return harness.NewCapabilityUnsupportedError("Stable libfx does not expose manual context compaction.", HarnessID, nil)
 }
 
-func (s *libfxSession) continuation() *harness.ContinueTurnState {
-	st, _ := harness.NewContinueTurnState(HarnessID, s.lifecycleData())
-	return st
+func (s *libfxSession) continuation(data json.RawMessage) (*harness.ContinueTurnState, error) {
+	return harness.NewContinueTurnState(HarnessID, data)
 }
 
 func (s *libfxSession) DoSuspendTurn(ctx context.Context) (*harness.ContinueTurnState, error) {
@@ -370,31 +368,36 @@ func (s *libfxSession) DoSuspendTurn(ctx context.Context) (*harness.ContinueTurn
 	if active != nil {
 		active.suspend()
 	}
-	if _, err := s.persist(ctx); err != nil {
+	data, err := s.lifecycleData(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return s.continuation(), nil
+	return s.continuation(data)
 }
 
-func (s *libfxSession) stop(ctx context.Context, destroy bool) (*harness.ResumeSessionState, error) {
+// shutdown suspends the active turn and refuses new ones (TS shutdown).
+func (s *libfxSession) shutdown() {
 	s.mu.Lock()
-	stopped, active := s.stopped, s.active
+	active := s.active
 	s.mu.Unlock()
-	if !stopped {
-		if active != nil {
-			active.suspend()
-		}
-		s.mu.Lock()
-		s.stopped = true
-		s.mu.Unlock()
-		// A destroyed session appends nothing to a session storage.
-		if s.writer == nil || !destroy {
-			if _, err := s.persist(ctx); err != nil {
-				return nil, err
-			}
-		}
+	if active != nil {
+		active.suspend()
 	}
-	st, err := harness.NewResumeSessionState(HarnessID, s.lifecycleData())
+	s.mu.Lock()
+	s.stopped = true
+	s.mu.Unlock()
+}
+
+// stop is TS stop(): it writes the session on every call, so a save that
+// failed is retried by the next stop or detach and never answered with an
+// older save point.
+func (s *libfxSession) stop(ctx context.Context) (*harness.ResumeSessionState, error) {
+	s.shutdown()
+	data, err := s.lifecycleData(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, err := harness.NewResumeSessionState(HarnessID, data)
 	if err != nil {
 		return nil, err
 	}
@@ -402,22 +405,28 @@ func (s *libfxSession) stop(ctx context.Context, destroy bool) (*harness.ResumeS
 	open := s.state.Turn != nil
 	s.mu.Unlock()
 	if open {
-		st.ContinueFrom = s.continuation()
+		if st.ContinueFrom, err = s.continuation(data); err != nil {
+			return nil, err
+		}
 	}
 	return st, nil
 }
 
 func (s *libfxSession) DoDetach(ctx context.Context) (*harness.ResumeSessionState, error) {
-	return s.stop(ctx, false)
+	return s.stop(ctx)
 }
 
 func (s *libfxSession) DoStop(ctx context.Context) (*harness.ResumeSessionState, error) {
-	return s.stop(ctx, false)
+	return s.stop(ctx)
 }
 
-func (s *libfxSession) DoDestroy(ctx context.Context) error {
-	_, err := s.stop(ctx, true)
-	return err
+// DoDestroy ends the session without writing anything (TS doDestroy).
+func (s *libfxSession) DoDestroy(context.Context) error {
+	s.shutdown()
+	s.mu.Lock()
+	s.destroyed = true
+	s.mu.Unlock()
+	return nil
 }
 
 // turnSignature hashes the settings a continued turn must not change. Go
@@ -1091,9 +1100,6 @@ func (a *activeTurn) publishToolBatch(ctx context.Context, requestIndex int) err
 		batch = append(batch, entry{record, tool})
 	}
 	s.mu.Unlock()
-	if err := s.save(ctx); err != nil {
-		return err
-	}
 	if err := a.abortErr(); err != nil {
 		return err
 	}
@@ -1158,9 +1164,6 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 	a.deliverWait()
 
 	if status != toolCompleted {
-		if err := s.save(a.ctx); err != nil {
-			return nil, err
-		}
 		s.mu.Lock()
 		switch {
 		case current.Status == toolExecuting:
@@ -1208,9 +1211,6 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 				}
 				s.mu.Unlock()
 				a.deliverWait()
-				if err := s.save(a.ctx); err != nil {
-					return nil, err
-				}
 				s.mu.Lock()
 				if current.Approval == nil {
 					if err := a.waitForLocked(func() bool {
@@ -1240,9 +1240,6 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 				}
 				current.Status = toolExecuting
 				s.mu.Unlock()
-				if err := s.save(a.ctx); err != nil {
-					return nil, err
-				}
 				if err := a.abortErr(); err != nil {
 					return nil, err
 				}
@@ -1292,9 +1289,6 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 		current.Status = toolCompleted
 		s.mu.Unlock()
 	}
-	if err := s.save(a.ctx); err != nil {
-		return nil, err
-	}
 	if err := a.abortErr(); err != nil {
 		return nil, err
 	}
@@ -1303,9 +1297,6 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 	result := current.Result
 	s.mu.Unlock()
 	a.deliverWait()
-	if err := s.save(a.ctx); err != nil {
-		return nil, err
-	}
 	if result == nil {
 		return nil, errors.New("Recorded fx tool result is missing.") //nolint:staticcheck // matches TS SDK's exact error text
 	}
@@ -1578,8 +1569,7 @@ func (a *activeTurn) runTurnBody() {
 		a.deliver()
 		a.err = failure
 	}
-	// The cleanup closes the runtime and saves the session state through the
-	// caller's sandbox, on this goroutine: a panic or Goexit there is the turn's
+	// The cleanup closes the runtime on this goroutine: a panic or Goexit there is the turn's
 	// error like one in the body (round 118: it ended the process).
 	// Once per turn, isolated; ctx never ends.
 	var cerr error
@@ -1614,7 +1604,7 @@ func (a *activeTurn) finishRun(f *guard.Fault) {
 	a.deliver()
 }
 
-// cleanup closes the runtime and the transport and saves (TS finally).
+// cleanup closes the runtime, the transport and the MCP runtime (TS finally).
 func (a *activeTurn) cleanup() error {
 	var first error
 	a.s.mu.Lock()
@@ -1636,17 +1626,11 @@ func (a *activeTurn) cleanup() error {
 	if err := mcpRuntime.close(); err != nil && first == nil {
 		first = err
 	}
-	if err := a.s.save(context.Background()); err != nil && first == nil {
-		first = err
-	}
 	return first
 }
 
 func (a *activeTurn) runBody() error {
 	s := a.s
-	if err := s.save(a.ctx); err != nil {
-		return err
-	}
 	skills, err := skillsInstructions(a.settings.Skills)
 	if err != nil {
 		return err
@@ -1687,7 +1671,6 @@ func (a *activeTurn) runBody() error {
 		responseFormat: a.turn.ResponseFormat,
 		mu:             &s.mu,
 		turn:           a.turn,
-		save:           s.save,
 		network:        network,
 		broker:         s.broker,
 		onRequest: func(requestIndex int, modelID *string) {
@@ -1792,9 +1775,6 @@ func (a *activeTurn) runBody() error {
 		s.mu.Lock()
 		s.state.Checkpoint = base64.StdEncoding.EncodeToString(cp)
 		s.mu.Unlock()
-		if err := s.save(a.ctx); err != nil {
-			return err
-		}
 	}
 	blocks, err := promptBlocks(a.turn.Prompt)
 	if err != nil {
@@ -1845,11 +1825,6 @@ func (a *activeTurn) runBody() error {
 	s.mu.Lock()
 	s.state.Checkpoint = base64.StdEncoding.EncodeToString(cp)
 	s.state.Turn = nil
-	s.mu.Unlock()
-	if err := s.save(a.ctx); err != nil {
-		return err
-	}
-	s.mu.Lock()
 	a.emitLocked(&harness.FinishPart{FinishReason: finishReason, TotalUsage: a.translator.totalUsage()})
 	s.mu.Unlock()
 	a.deliver()
@@ -2054,17 +2029,9 @@ func (a *activeTurn) SubmitToolResult(ctx context.Context, sub harness.ToolResul
 		record.Result = result
 		record.Output = jsonValue(sub.Output)
 		record.Status = toolCompleted
-		s.mu.Unlock()
-		if err := s.save(ctx); err != nil {
-			return err
-		}
-		s.mu.Lock()
 		a.emitToolResultLocked(record)
 		s.mu.Unlock()
 		a.deliver()
-		if err := s.save(ctx); err != nil {
-			return err
-		}
 		s.mu.Lock()
 	}
 	a.notifyLocked()
@@ -2091,11 +2058,6 @@ func (a *activeTurn) SubmitToolApproval(ctx context.Context, approval harness.To
 	if record != nil {
 		cp := ap
 		record.Approval = &cp
-		s.mu.Unlock()
-		if err := s.save(ctx); err != nil {
-			return err
-		}
-		s.mu.Lock()
 	}
 	a.notifyLocked()
 	s.mu.Unlock()
@@ -2126,7 +2088,7 @@ func (a *activeTurn) SubmitUserMessage(ctx context.Context, text string) error {
 	s.mu.Lock()
 	a.recordSteerLocked(text)
 	s.mu.Unlock()
-	return s.save(ctx)
+	return nil
 }
 
 // Interface checks.

@@ -86,8 +86,9 @@ type Settings struct {
 	Backend string
 	// SessionStorage is an optional caller-provided append-only log for the
 	// session (see SessionStorage). With it the lifecycle state holds only
-	// the id of the last entry, and the session is never written into the
-	// sandbox. Nil, the default, keeps the private state file in the sandbox.
+	// the id of the last entry. Nil, the default, puts the whole session in
+	// the lifecycle state (`{"session": ...}`). Either way the session is
+	// never written into the sandbox.
 	SessionStorage SessionStorage
 	// Wasm says where fx-core.wasm comes from; nil downloads and caches the
 	// pinned module on first use (see WasmSource).

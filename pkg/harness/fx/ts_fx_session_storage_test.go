@@ -545,6 +545,8 @@ func TestTSFxSessionLeafWithoutStorageFails(t *testing.T) {
 	_, err := h.DoStart(context.Background(), opts)
 	if err == nil || !strings.Contains(err.Error(), "createFx has no sessionStorage to load it from") {
 		t.Errorf("err = %v", err)
+	} else if err.Error() != "The fx lifecycle state was saved through a session storage, but createFx has no sessionStorage to load it from." {
+		t.Errorf("message differs from TS: %v", err)
 	}
 }
 

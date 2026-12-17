@@ -3,7 +3,6 @@ package fx
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -20,10 +19,6 @@ func countCommand(sb *fakeSandbox, command string) int {
 	return n
 }
 
-// Go idiom: TS keeps lifecycle state in HarnessV1 data and the Go libfx
-// harness keeps it in a sandbox state file, so the TS assertion that the
-// state's data holds a session checkpoint is expressed as the serialized
-// lifecycle state carrying no checkpoint.
 // TS: packages/harness-fx/src/fx-harness.test.ts :: fx session state > returns lifecycle state that later turns do not change
 func TestTSFxLifecycleStateIsNotChangedByLaterTurns(t *testing.T) {
 	h, _ := newMockHarness(t, Settings{})
@@ -51,7 +46,17 @@ func TestTSFxLifecycleStateIsNotChangedByLaterTurns(t *testing.T) {
 	if string(after) != string(snapshot) {
 		t.Errorf("returned lifecycle state changed:\nbefore %s\nafter  %s", snapshot, after)
 	}
-	if strings.Contains(string(snapshot), "checkpoint") {
+	// TS: expect(sessionStateOf(before).checkpoint).toBeUndefined()
+	var data struct {
+		Session map[string]json.RawMessage `json:"session"`
+	}
+	var wire struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(snapshot, &wire); err != nil || json.Unmarshal(wire.Data, &data) != nil || data.Session == nil {
+		t.Fatalf("lifecycle data = %s", snapshot)
+	}
+	if _, ok := data.Session["checkpoint"]; ok {
 		t.Errorf("state before any turn carries a checkpoint: %s", snapshot)
 	}
 }

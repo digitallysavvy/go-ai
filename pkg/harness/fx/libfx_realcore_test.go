@@ -164,7 +164,7 @@ func TestLibfxRealCoreSteeringPersistsAcrossColdContinuation(t *testing.T) {
 	_ = waitDone(t, control)
 	// TS: sessionStateOf(continueFrom).turn.steers equals
 	// [{ text: 'After the tool, reply STEERED.', beforeRequest: 1 }].
-	_, stored := sb.stateFile(t)
+	stored := sessionStateJSON(t, session)
 	var steered struct {
 		Turn struct {
 			Steers []fxSteer `json:"steers"`
@@ -366,6 +366,9 @@ func TestLibfxRealCoreCredentialBrokering(t *testing.T) {
 	gw.mu.Unlock()
 	if strings.Contains(sb.allFiles(), secret) {
 		t.Error("the sandbox state holds the real key")
+	}
+	if strings.Contains(sessionStateJSON(t, session), secret) {
+		t.Error("the session state holds the real key")
 	}
 	if strings.Contains(log.text(), secret) {
 		t.Error("the stream carried the real key")

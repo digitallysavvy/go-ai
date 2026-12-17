@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // Ports of the session-level "parallel fx approvals" and "stable fx
@@ -89,7 +88,7 @@ func TestLibfxRealCoreLaterCustomResultPersistsBeforeCallback(t *testing.T) {
 	if ids := toolCallIDs(events.ofType(harness.PartTypeToolResult)); len(ids) != 1 || ids[0] != tokyo {
 		t.Fatalf("tool results = %v", ids)
 	}
-	_, stored := sb.stateFile(t)
+	stored := sessionStateJSON(t, session)
 	var st struct {
 		Turn struct {
 			Tools []struct {
@@ -196,7 +195,7 @@ func TestLibfxRealCoreBuiltinApprovalsAndLaterDenial(t *testing.T) {
 	_ = waitDone(t, control)
 	// TS: sessionStateOf(continueFrom).turn.tools.map(tool => tool.approval)
 	// equals [undefined, { approved: false, reason: 'Tokyo denied' }].
-	_, storedDenial := sb.stateFile(t)
+	storedDenial := sessionStateJSON(t, session)
 	var denial struct {
 		Turn struct {
 			Tools []struct {
@@ -277,7 +276,7 @@ func TestLibfxRealCoreLegacyStateFirstCallOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = waitDone(t, control)
-	path, content := sb.stateFile(t)
+	content := sessionStateJSON(t, session)
 	var stored map[string]any
 	if err := json.Unmarshal([]byte(content), &stored); err != nil {
 		t.Fatal(err)
@@ -301,8 +300,12 @@ func TestLibfxRealCoreLegacyStateFirstCallOnly(t *testing.T) {
 		}
 	}
 	turn["emittedKeys"] = keys
-	data, _ := json.Marshal(stored)
-	_ = sb.WriteTextFile(ctx, providerutils.SandboxWriteTextFileOptions{Path: path, Content: string(data)})
+	// The edited session goes back in the lifecycle state (TS edits it there).
+	data, _ := json.Marshal(map[string]any{"session": stored})
+	continueFrom, err = harness.NewContinueTurnState(HarnessID, json.RawMessage(data))
+	if err != nil {
+		t.Fatal(err)
+	}
 	resumed, err := h.DoStart(ctx, harness.StartOptions{SandboxSession: sb, SessionID: start.SessionID, SessionWorkDir: start.SessionWorkDir, ContinueFrom: continueFrom})
 	if err != nil {
 		t.Fatal(err)
