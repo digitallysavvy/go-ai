@@ -5,6 +5,7 @@ import "testing"
 // Ports the editing-capability coverage implied by luma-image-model.test.ts
 // (TS #19230): photon models report file support true and mask support
 // false; other model IDs report unknown (nil).
+// TS: packages/luma/src/luma-image-model.test.ts :: LumaImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId
 func TestImageModelSupportsFileAndMaskInputs(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -14,6 +15,7 @@ func TestImageModelSupportsFileAndMaskInputs(t *testing.T) {
 		{"photon-1", "photon-1", boolPtr(true)},
 		{"photon-flash-1", "photon-flash-1", boolPtr(true)},
 		{"unrecognized model", "photon-unknown", nil},
+		{"custom-image-model", "custom-image-model", nil},
 	}
 
 	for _, tt := range tests {
