@@ -1,9 +1,6 @@
-//go:build tsportred
-
-// RED: CheckToolPartsEncodable (pkg/providerutils/tool_parts_encodable.go)
-// fails a prompt whose tool arguments or JSON output hold a reference cycle,
-// and jsonstr writes a *big.Int as a JSON number; TS
-// stringifyWithBigIntAndCycles sends "[Circular]" and the decimal string.
+// TS stringifyWithBigIntAndCycles (the OpenAI-compatible chat converter):
+// a big integer is sent as its decimal string and a repeated ancestor as
+// "[Circular]" (prompt.ToOpenAIMessagesOptions.StringifyBigIntAndCycles).
 
 package openai
 

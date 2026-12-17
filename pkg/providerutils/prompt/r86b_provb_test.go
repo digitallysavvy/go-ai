@@ -26,7 +26,7 @@ func TestR86bprovbToolCallArgumentsRestringified(t *testing.T) {
 		{"{\"a\":1,\"a\":2}", "{\"a\":2}", "{\"a\":2}"},
 		{" {\"a\" : 1e2} ", "{\"a\":100}", "{\"a\":100}"},
 	} {
-		calls := openAIToolCalls([]types.ToolCall{{ID: "c", ToolName: "t", RawArguments: tc.raw}}, true)
+		calls := openAIToolCalls([]types.ToolCall{{ID: "c", ToolName: "t", RawArguments: tc.raw}}, true, false)
 		fn := calls[0]["function"].(map[string]interface{})
 		if got := fn["arguments"]; got != tc.openaiChat {
 			t.Errorf("OpenAI chat arguments for %q = %q, want %q", tc.raw, got, tc.openaiChat)

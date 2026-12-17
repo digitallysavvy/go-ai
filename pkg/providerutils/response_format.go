@@ -224,10 +224,21 @@ func ToolParametersOrEmptyObject(parameters interface{}) interface{} {
 // point, before any request, for a tool call or tool result the converters
 // could not encode.
 func CheckResponseFormatSchema(opts *provider.GenerateOptions) error {
+	return checkResponseFormatSchema(opts, false)
+}
+
+// CheckResponseFormatSchemaWithBigIntAndCycles is CheckResponseFormatSchema
+// for the language models whose converter encodes tool values with
+// StringifyWithBigIntAndCycles (CheckToolPartsEncodableWithBigIntAndCycles).
+func CheckResponseFormatSchemaWithBigIntAndCycles(opts *provider.GenerateOptions) error {
+	return checkResponseFormatSchema(opts, true)
+}
+
+func checkResponseFormatSchema(opts *provider.GenerateOptions, bigIntCycles bool) error {
 	if opts == nil {
 		return nil
 	}
-	if err := CheckToolPartsEncodable(opts.Prompt.Messages); err != nil {
+	if err := checkToolPartsEncodable(opts.Prompt.Messages, bigIntCycles); err != nil {
 		return err
 	}
 	if !IsJSONResponseFormat(opts.ResponseFormat) {
