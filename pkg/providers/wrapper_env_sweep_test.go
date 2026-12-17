@@ -1394,18 +1394,18 @@ func TestWrapperSweepDerivesTheVariablesFromTheCode(t *testing.T) {
 // net.Dial / tls.Dial, or an http.Client with a Transport of its own would
 // bypass the recorder. A new one fails this test until it is read and listed.
 var sweepClientAllowed = map[string]string{
-	"googlevertex/provider.go: http.Client with a Transport":              "found through the import alias `stdhttp`: the token-override and Express Mode clients wrap the caller's transport or http.DefaultTransport read at construction time (the sweep swaps it before it constructs anything), and a placeholder client whose round tripper only returns the construction error",
-	"googlevertex/xai/provider.go: http.Client with a Transport":          "wraps the caller's transport or http.DefaultTransport read at construction time (the sweep swaps it before it constructs anything)",
-	"topaz/video_model.go: http.Client with a Transport":                  "a client over opts.Transport, the transport the model was given (the shared one unless the caller set its own)",
-	"internal/callerclient/callerclient.go: http.Transport":               "a test kit that refuses http.DefaultTransport while it exists; not production code",
-	"internal/callerclient/callerclient.go: http.Client with a Transport": "the same test kit",
-	"../providerutils/websocket/websocket.go: net.Dialer":                 "the websocket dial: the sweep points every endpoint at a local server and a dial hook fails the test on a non-loopback connection",
-	"../providerutils/websocket/websocket.go: tls.Dialer":                 "the same websocket dial (wss)",
-	"../internal/http/client.go: http.Client with a Transport":            "the shared HTTP client: its default client's Transport is swapped by the sweep; the Timeout>0 branch builds its own transport, and the Timeout check below fails any provider that passes a Timeout",
-	"../internal/http/client.go: http.Transport":                          "the same (the default client's transport literal, swapped by the sweep; the Timeout branch is guarded below)",
-	"../internal/fileutil/download.go: http.Client with a Transport":      "the foreign-URL download client (SSRF-pinned): the sweep gives no download URL, and this client strips every credential header on a cross-origin hop",
-	"../internal/fileutil/safe_transport.go: net.Dialer":                  "the SSRF-safe dialer of the foreign-URL download client (see download.go)",
-	"../internal/fileutil/safe_transport.go: http.Transport":              "the SSRF-safe transport of the foreign-URL download client (see download.go)",
+	"googlevertex/provider.go: http.Client with a Transport":                   "found through the import alias `stdhttp`: the token-override and Express Mode clients wrap the caller's transport or http.DefaultTransport read at construction time (the sweep swaps it before it constructs anything), and a placeholder client whose round tripper only returns the construction error",
+	"googlevertex/xai/provider.go: http.Client with a Transport":               "wraps the caller's transport or http.DefaultTransport read at construction time (the sweep swaps it before it constructs anything)",
+	"internal/callerclient/callerclient.go: http.Transport":                    "a test kit that refuses http.DefaultTransport while it exists; not production code",
+	"internal/callerclient/callerclient.go: http.Client with a Transport":      "the same test kit",
+	"../providerutils/websocket/websocket.go: net.Dialer":                      "the websocket dial: the sweep points every endpoint at a local server and a dial hook fails the test on a non-loopback connection",
+	"../providerutils/websocket/websocket.go: tls.Dialer":                      "the same websocket dial (wss)",
+	"../internal/http/client.go: http.Client with a Transport":                 "the shared HTTP client: its default client's Transport is swapped by the sweep; the Timeout>0 branch builds its own transport, and the Timeout check below fails any provider that passes a Timeout",
+	"../internal/http/client.go: http.Transport":                               "the same (the default client's transport literal, swapped by the sweep; the Timeout branch is guarded below)",
+	"../internal/fileutil/download.go: http.Client with a Transport":           "the foreign-URL download client (SSRF-pinned): the sweep gives no download URL, and this client strips every credential header on a cross-origin hop",
+	"../internal/fileutil/safe_transport.go: net.Dialer":                       "the SSRF-safe dialer of the foreign-URL download client (see download.go)",
+	"../internal/fileutil/safe_transport.go: http.Transport":                   "the SSRF-safe transport of the foreign-URL download client (see download.go)",
+	"../internal/fileutil/validated_endpoint.go: http.Client with a Transport": "FetchWithValidatedEndpoint's one-request client; the only provider caller is the topaz input-video upload (PUT to uploadUrls[0] of the express response). It sends only the headers its caller passes (topaz: Content-Type and User-Agent, never the API key or the configured Headers); the provider's own origin goes through the caller's transport (the shared one the sweep replaces), any other URL is validated and dialed through the DNS-pinned SafeTransport; every redirect is an error, so nothing is replayed to another origin. The class sweep cannot reach the upload; TestWrapperSweepTopazUploadCarriesNoCredential drives it",
 }
 
 func TestProviderCodeBuildsNoClientThatBypassesTheSweepRecorder(t *testing.T) {
