@@ -153,12 +153,6 @@ type workflowStreamWriter struct {
 	stepLocalResults  bool
 	stepLocalApproval bool
 	boundaryHeld      bool
-	// stepPendingCalls: the local tool calls of the step in progress that
-	// have no result, denial or approval request yet. When the step ends
-	// with one of them (a client-side tool, TS pausedToolCalls), the loop
-	// stops and its tool results are written without step boundaries, as TS
-	// does.
-	stepPendingCalls map[string]bool
 	// prefixParts is how many parts at the head of step 0 are the results
 	// of resumed approvals, held before step 0 already.
 	prefixParts int
@@ -303,7 +297,6 @@ func (sw *workflowStreamWriter) stepStart(_ context.Context, e ai.OnStepStartEve
 	}
 	sw.boundaryHeld = false
 	sw.stepLocalResults, sw.stepLocalApproval = false, false
-	sw.stepPendingCalls = nil
 	sw.enqueueLocked(sw.outbox.take()...)
 	sw.attempt = attemptIDGenerator()
 	sw.attempts[e.StepNumber] = sw.attempt
@@ -342,7 +335,6 @@ func localWorkflowPart(c provider.StreamChunk) bool {
 func (sw *workflowStreamWriter) part(c provider.StreamChunk) {
 	sw.mu.Lock()
 	defer sw.mu.Unlock()
-	sw.trackPendingCall(c)
 	switch c.Type {
 	case provider.ChunkTypeStart, provider.ChunkTypeStartStep, provider.ChunkTypeFinish,
 		provider.ChunkTypeAbort, provider.ChunkTypePing, provider.ChunkTypeSteeringMessage,
@@ -356,7 +348,7 @@ func (sw *workflowStreamWriter) part(c provider.StreamChunk) {
 		// iterator: streamOutbox.commit(modelCallResult.attemptId)).
 		sw.outbox.commit(sw.attempt)
 		sw.attempt = ""
-		if sw.stepLocalResults && !sw.stepLocalApproval && len(sw.stepPendingCalls) == 0 {
+		if sw.stepLocalResults && !sw.stepLocalApproval {
 			// TS pushes the step boundaries with the tool results.
 			sw.outbox.push(ModelCallStreamPart{Type: provider.ChunkTypeFinishStep}, ModelCallStreamPart{Type: provider.ChunkTypeStartStep})
 			sw.boundaryHeld = true
@@ -532,34 +524,4 @@ func (sw *workflowStreamWriter) wait(ctx context.Context) error {
 	sw.mu.Lock()
 	defer sw.mu.Unlock()
 	return sw.err
-}
-
-// trackPendingCall keeps stepPendingCalls for part c: a local, valid tool
-// call is pending until its result, denial or approval request.
-func (sw *workflowStreamWriter) trackPendingCall(c provider.StreamChunk) {
-	id := ""
-	switch c.Type {
-	case provider.ChunkTypeToolCall:
-		if c.ToolCall != nil && !c.ToolCall.ProviderExecuted && !c.ToolCall.Invalid {
-			if sw.stepPendingCalls == nil {
-				sw.stepPendingCalls = map[string]bool{}
-			}
-			sw.stepPendingCalls[c.ToolCall.ID] = true
-		}
-		return
-	case provider.ChunkTypeToolResult, provider.ChunkTypeToolOutputDenied:
-		if c.ToolResult != nil {
-			id = c.ToolResult.ToolCallID
-		}
-	case provider.ChunkTypeToolApprovalRequest:
-		if c.ToolApprovalRequest != nil {
-			id = c.ToolApprovalRequest.ToolCallID
-			if id == "" {
-				id = c.ToolApprovalRequest.ToolCall.ID
-			}
-		}
-	}
-	if id != "" {
-		delete(sw.stepPendingCalls, id)
-	}
 }
