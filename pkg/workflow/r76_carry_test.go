@@ -367,6 +367,7 @@ func TestR76Carry_StepTelemetryRuntimeContextAndModelCallEndMetadata(t *testing.
 
 // TS model-call-iterator.test.ts "activeTools > passes no tools to the model
 // when prepareStep returns an empty list". Both modes.
+// TS: packages/workflow/src/model-call-iterator.test.ts :: modelCallIterator > activeTools > passes no tools to the model when prepareStep returns an empty list
 func TestR76Carry_PrepareStepEmptyActiveToolsSendsNoTools(t *testing.T) {
 	for _, mode := range []string{"stream", "generate"} {
 		t.Run(mode, func(t *testing.T) {
@@ -447,6 +448,7 @@ func r76carryF(v float64) *float64 { return &v }
 // prepareStep overrides": a setting the hook leaves undefined keeps the
 // current value (mergePrepareStepGenerationSettings copies defined keys
 // only). Go's nil is TS undefined. Both modes.
+// TS: packages/workflow/src/model-call-iterator.test.ts :: modelCallIterator > generation settings > merges defined prepareStep overrides
 func TestR76Carry_PrepareStepMergesDefinedSettingsOnly(t *testing.T) {
 	for _, mode := range []string{"stream", "generate"} {
 		t.Run(mode, func(t *testing.T) {
