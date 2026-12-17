@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -594,5 +595,167 @@ func TestTSPortH3DecideFailureEndsBothSpans(t *testing.T) {
 		if n := len(s.Events()); n != 1 || s.Events()[0].Name != "exception" {
 			t.Errorf("%s events = %d, want 1 exception", s.Name(), n)
 		}
+	}
+}
+
+type h3SpanRow struct {
+	Name   string
+	Ended  bool
+	Status codes.Code
+}
+
+func h3Rows(rec *tracetest.SpanRecorder) []h3SpanRow {
+	var out []h3SpanRow
+	for _, s := range rec.Started() {
+		row := h3SpanRow{Name: s.Name()}
+		for _, e := range rec.Ended() {
+			if e.SpanContext().SpanID() == s.SpanContext().SpanID() {
+				row.Ended, row.Status = true, e.Status().Code
+			}
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// TS: packages/otel/src/open-telemetry.test.ts :: OpenTelemetry > steering interrupt > ends the span of the model call that an interrupt cancels in %s
+func TestTSPortH3SteeringInterruptEndsCancelledCallSpan(t *testing.T) {
+	for _, mode := range []string{"generateText", "streamText"} {
+		t.Run(mode, func(t *testing.T) {
+			rec, tel := h3Run(t)
+			steering := ai.NewSteering()
+			u := h3Usage()
+			var mu sync.Mutex
+			generateCalls, streamCalls := 0, 0
+			interruptAndWait := func(ctx context.Context) error {
+				steering.Steer("Use Paris, Texas instead.", ai.WithSteerInterrupt())
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(30 * time.Second): // watchdog: the interrupt must cancel the call
+					return errors.New("the interrupt did not cancel the model call")
+				}
+			}
+			model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id",
+				DoGenerateFunc: func(ctx context.Context, _ *provider.GenerateOptions) (*types.GenerateResult, error) {
+					mu.Lock()
+					generateCalls++
+					first := generateCalls == 1
+					mu.Unlock()
+					if first {
+						return nil, interruptAndWait(ctx)
+					}
+					return &types.GenerateResult{Text: "It is sunny.", Content: []types.ContentPart{types.TextContent{Text: "It is sunny."}}, FinishReason: types.FinishReasonStop, Usage: u}, nil
+				},
+				DoStreamFunc: func(ctx context.Context, _ *provider.GenerateOptions) (provider.TextStream, error) {
+					mu.Lock()
+					streamCalls++
+					first := streamCalls == 1
+					mu.Unlock()
+					if first {
+						return nil, interruptAndWait(ctx)
+					}
+					return testutil.NewMockTextStream([]provider.StreamChunk{
+						{Type: provider.ChunkTypeText, Text: "It is sunny."},
+						{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop, Usage: &u},
+					}), nil
+				}}
+			var err error
+			if mode == "generateText" {
+				_, err = ai.GenerateText(context.Background(), ai.GenerateTextOptions{Model: model, Prompt: "What is the weather in Paris?", ExperimentalSteering: steering, Telemetry: tel})
+			} else {
+				var res *ai.StreamTextResult
+				if res, err = ai.StreamText(context.Background(), ai.StreamTextOptions{Model: model, Prompt: "What is the weather in Paris?", ExperimentalSteering: steering, Telemetry: tel}); err == nil {
+					err = res.ConsumeStream()
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []h3SpanRow{
+				{"invoke_agent mock-model-id", true, codes.Unset},
+				{"step 1", true, codes.Unset},
+				{"chat mock-model-id", true, codes.Error},
+				{"chat mock-model-id", true, codes.Unset},
+			}
+			if got := h3Rows(rec); !reflect.DeepEqual(got, want) {
+				t.Errorf("spans = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+// TS: packages/otel/src/open-telemetry.test.ts :: OpenTelemetry > stream errors > records and exports streamText spans when the provider stream errors
+func TestTSPortH3StreamErrorRecordsSpans(t *testing.T) {
+	rec, tel := h3Run(t)
+	u := h3Usage()
+	_ = u
+	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id",
+		DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
+			return &h3FailingStream{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeText, Text: "Hello"}}, err: errors.New("socket closed")}, nil
+		}}
+	res, err := ai.StreamText(context.Background(), ai.StreamTextOptions{Model: model, Prompt: "test-input", Telemetry: tel, OnError: func(context.Context, error) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.ConsumeStream()
+	root, step, chat := h3Span(t, rec, "invoke_agent mock-model-id"), h3Span(t, rec, "step 1"), h3Span(t, rec, "chat mock-model-id")
+	for _, s := range []sdktrace.ReadOnlySpan{root, step, chat} {
+		if s.Status().Code != codes.Error {
+			t.Errorf("%s status = %+v, want error", s.Name(), s.Status())
+		}
+		found := false
+		for _, e := range s.Events() {
+			found = found || e.Name == "exception"
+		}
+		if !found {
+			t.Errorf("%s has no exception event", s.Name())
+		}
+	}
+	if step.Parent().SpanID() != root.SpanContext().SpanID() || chat.Parent().SpanID() != step.SpanContext().SpanID() {
+		t.Errorf("hierarchy: step parent %v, chat parent %v", step.Parent().SpanID(), chat.Parent().SpanID())
+	}
+}
+
+type h3FailingStream struct {
+	chunks []provider.StreamChunk
+	err    error
+	i      int
+}
+
+func (s *h3FailingStream) Next() (*provider.StreamChunk, error) {
+	if s.i < len(s.chunks) {
+		s.i++
+		return &s.chunks[s.i-1], nil
+	}
+	return nil, s.err
+}
+func (s *h3FailingStream) Read(p []byte) (int, error) { return 0, s.err }
+func (s *h3FailingStream) Close() error               { return nil }
+func (s *h3FailingStream) Err() error                 { return s.err }
+
+// TS: packages/otel/src/open-telemetry.test.ts :: OpenTelemetry > abort > closes streamText spans when AbortController aborts the stream
+func TestTSPortH3AbortClosesStreamSpans(t *testing.T) {
+	rec, tel := h3Run(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id",
+		DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
+			return &h3FailingStream{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeText, Text: "Hello"}}, err: context.Canceled},// the abort happens when the stream is read past "Hello"
+			nil
+		}}
+	res, err := ai.StreamText(ctx, ai.StreamTextOptions{Model: model, Prompt: "test-input", Telemetry: tel, OnError: func(context.Context, error) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	_ = res.ConsumeStream()
+	want := []h3SpanRow{{Name: "invoke_agent mock-model-id", Ended: true}, {Name: "step 1", Ended: true}, {Name: "chat mock-model-id", Ended: true}}
+	got := h3Rows(rec)
+	for i := range got {
+		got[i].Status = codes.Unset
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("spans = %+v, want %+v", got, want)
 	}
 }
