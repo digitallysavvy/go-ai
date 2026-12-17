@@ -12,7 +12,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/fx/internal/libfx"
 )
 
-// Rulings 20 and 21 (2026-12-17): the libfx session never leaves the process
+// The libfx session never leaves the process
 // and the lifecycle state; a failed save on stop is retried by the next call.
 
 // failingAppendStorage is a session storage whose first failures Appends fail.
@@ -204,7 +204,7 @@ func TestFxStateFileFormIsRefused(t *testing.T) {
 }
 
 // A save that failed on stop is retried by the next DoStop or DoDetach; the
-// call never returns an older save point as success (ruling 21).
+// call never returns an older save point as success.
 func TestFxStopRetriesAFailedSave(t *testing.T) {
 	for _, second := range []string{"stop", "detach"} {
 		t.Run(second, func(t *testing.T) {

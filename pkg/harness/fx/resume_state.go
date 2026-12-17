@@ -9,8 +9,8 @@ import (
 )
 
 // Port of TS fx-resume-state.ts: the session schema the lifecycle data and the
-// session storage entries carry. The session is never written to the sandbox
-// (rulings 20 and 21).
+// session storage entries carry. The session is never written to the sandbox,
+// so the agent cannot read it.
 
 // fxModelOutput is the parsed-output cursor of a recorded model response.
 type fxModelOutput struct {
