@@ -335,6 +335,11 @@ func localWorkflowPart(c provider.StreamChunk) bool {
 func (sw *workflowStreamWriter) part(c provider.StreamChunk) {
 	sw.mu.Lock()
 	defer sw.mu.Unlock()
+	if c.Type == provider.ChunkTypeToolResult && c.ToolResult != nil && c.ToolResult.Preliminary {
+		// TS WorkflowAgent writes only a generator tool's final result to the
+		// writable; the preliminary ones stay on the run's own stream.
+		return
+	}
 	switch c.Type {
 	case provider.ChunkTypeStart, provider.ChunkTypeStartStep, provider.ChunkTypeFinish,
 		provider.ChunkTypeAbort, provider.ChunkTypePing, provider.ChunkTypeSteeringMessage,
