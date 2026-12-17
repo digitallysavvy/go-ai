@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package workflow
 
 import (
@@ -22,17 +20,20 @@ func (o *tsp11HookOutput) ParseCompleteOutput(ctx context.Context, opts ai.Parse
 	return o.Output.ParseCompleteOutput(ctx, opts)
 }
 
-// Finding: Go parses a successful output before it fires onEnd (the end event
-// carries the output); TS fires onEnd first and parses afterwards. A parse
-// failure already runs after onEnd in Go (TestWorkflowGenerateRunsOnEndBeforeOutputParseFailure).
-// Fix site: pkg/agent/toolloop.go, the parse block just above emitFinishEvent.
+// TS fires onEnd first and parses the output afterwards, so the end event
+// carries no parsed output (fixed in pkg/agent/toolloop.go; was red in core-11).
 func TestTSPortCore11_WorkflowAgentGenerateOnEndBeforeParse(t *testing.T) {
 	// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > parses empty stop output and runs onEnd before parsing
 	{
 		var events []string
 		out := &tsp11HookOutput{Output: ai.TextOutput(), onParse: func() { events = append(events, "parse") }}
 		res, err := tsp11Generate(t, &tsp11GenModel{wfScriptModel: wfScriptModel{responses: []types.GenerateResult{tsp11Resp(types.FinishReasonStop)}}},
-			WorkflowAgent{Output: out, OnEnd: func(context.Context, ai.OnFinishEvent) { events = append(events, "end") }}, WorkflowGenerateOptions{})
+			WorkflowAgent{Output: out, OnEnd: func(_ context.Context, e ai.OnFinishEvent) {
+				events = append(events, "end")
+				if e.Output != nil {
+					t.Errorf("end event output = %#v, want none (TS onEnd has no parsed output in generate)", e.Output)
+				}
+			}}, WorkflowGenerateOptions{})
 		if err != nil || res.Output != "" || !reflect.DeepEqual(events, []string{"end", "parse"}) {
 			t.Fatalf("output %#v, events %v, err %v", res.Output, events, err)
 		}

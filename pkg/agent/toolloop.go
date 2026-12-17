@@ -1492,13 +1492,16 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		ai.Notify(ctx, finishEvent, cbs.onFinish)
 	}
 	// TS parses the output only for a stop finish, or a non-tool-calls finish
-	// that produced text, and only after onEnd has run: a parse failure
-	// rejects after the end event, and a tool-calls finish leaves the output
-	// unset instead of failing the call.
+	// that produced text, and only after onEnd has run (generate-text.ts and
+	// workflow-agent.ts generate: notify onEnd, then parseCompleteOutput), so
+	// the end event carries no parsed output: a parse failure rejects after
+	// the end event, and a tool-calls finish leaves the output unset instead
+	// of failing the call.
 	// The output is the prepared call's (TS ToolLoopAgent passes the
 	// prepareCall result to generateText); with no Output it is the text
 	// (TS `output ?? text()`), under the same finish-reason rule.
 	if result.Output == nil && shouldParseAgentOutput(result.FinishReason, result.Text) {
+		emitFinishEvent()
 		// TS WorkflowAgent's generate mode parses the last step's text
 		// (workflow-agent.ts 1666-1681); ContinueOnMissingProviderResult
 		// marks a WorkflowAgent run.
@@ -1507,22 +1510,24 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		}
 		output, err := parseAgentOutput(ctx, fc.Output, result, lastStructuredOutputText)
 		if err != nil {
-			emitFinishEvent()
 			if a.config.OnChainError != nil {
 				a.config.OnChainError(err)
 			}
 			return nil, err
 		}
 		result.Output = output
+		// Call finish callback (legacy): it gets the parsed output.
+		if a.config.OnFinish != nil {
+			a.config.OnFinish(result)
+		}
+		return result, nil
 	}
 
 	// Call finish callback (legacy)
 	if a.config.OnFinish != nil {
 		a.config.OnFinish(result)
 	}
-
 	emitFinishEvent()
-
 	return result, nil
 }
 
