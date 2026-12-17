@@ -135,6 +135,12 @@ func TestTSPortH3UserBinaryImage(t *testing.T) {
 	if got := h3Blocks(t, parts...); !reflect.DeepEqual(got, want) {
 		t.Fatalf("blocks = %#v", got)
 	}
+	// TS builds every message with image or file blocks through
+	// HumanMessage({contentBlocks}): langchain-core adds output_version "v1".
+	msg := ConvertModelMessages([]types.Message{{Role: types.RoleUser, Content: parts}})[0]
+	if !reflect.DeepEqual(msg["response_metadata"], map[string]interface{}{"output_version": "v1"}) {
+		t.Fatalf("response_metadata = %#v", msg["response_metadata"])
+	}
 }
 
 // TS: packages/langchain/src/utils.test.ts :: convertUserContent > should convert image URL strings to canonical image blocks

@@ -12,8 +12,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/fx/internal/libfx"
 )
 
-// The libfx session never leaves the process
-// and the lifecycle state; a failed save on stop is retried by the next call.
+// The libfx session never leaves the process: it lives only in the session
+// storage and the lifecycle state; a failed save on stop is retried by the next call.
 
 // failingAppendStorage is a session storage whose first failures Appends fail.
 type failingAppendStorage struct {

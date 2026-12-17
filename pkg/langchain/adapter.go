@@ -497,7 +497,13 @@ func ConvertModelMessages(messages []types.Message) []LangChainMessage {
 		case types.RoleSystem:
 			out = append(out, wireMessage(LangChainMessage{"type": "system", "content": contentText(message.Content)}))
 		case types.RoleUser:
-			out = append(out, wireMessage(LangChainMessage{"type": "human", "content": convertUserContent(message.Content)}))
+			human := wireMessage(LangChainMessage{"type": "human", "content": convertUserContent(message.Content)})
+			if _, blocks := human["content"].([]interface{}); blocks {
+				// TS builds this message with `new HumanMessage({ contentBlocks })`,
+				// which langchain-core marks with response_metadata.output_version "v1".
+				human["response_metadata"] = map[string]interface{}{"output_version": "v1"}
+			}
+			out = append(out, human)
 		case types.RoleAssistant:
 			out = append(out, convertAssistantContent(message.Content))
 		case types.RoleTool:
