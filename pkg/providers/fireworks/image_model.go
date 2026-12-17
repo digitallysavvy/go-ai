@@ -290,14 +290,18 @@ func (m *ImageModel) pollAsyncResult(ctx context.Context, requestID string, call
 	pollCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var timedOut atomic.Bool
-	afterFunc := m.afterFunc
-	if afterFunc == nil {
-		afterFunc = time.AfterFunc
+	var timer *time.Timer
+	if m.afterFunc != nil {
+		timer = m.afterFunc(time.Duration(timeoutMs)*time.Millisecond, func() {
+			timedOut.Store(true)
+			cancel()
+		})
+	} else {
+		timer = time.AfterFunc(time.Duration(timeoutMs)*time.Millisecond, func() {
+			timedOut.Store(true)
+			cancel()
+		})
 	}
-	timer := afterFunc(time.Duration(timeoutMs)*time.Millisecond, func() {
-		timedOut.Store(true)
-		cancel()
-	})
 	defer timer.Stop()
 
 	for {
