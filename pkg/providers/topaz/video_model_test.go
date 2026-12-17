@@ -166,6 +166,7 @@ func defaultStartOptions() *provider.VideoModelV3StartOptions {
 
 // TestVideoModel_Metadata mirrors TS "exposes provider and model
 // information".
+// TS: packages/topaz/src/topaz-video-model.test.ts :: TopazVideoModel > constructor > exposes provider and model information
 func TestVideoModel_Metadata(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	m := NewVideoModel(prov, VideoModelStarlightPrecise26)
@@ -556,6 +557,7 @@ func TestVideoModel_WarnsAboutUnsupportedOptions(t *testing.T) {
 
 // TestVideoModel_ThrowsWhenSourceMetadataPartial mirrors TS "throws and
 // names the missing metadata when source metadata is partial".
+// TS: packages/topaz/src/topaz-video-model.test.ts :: TopazVideoModel > doStart > throws and names the missing metadata when source metadata is partial
 func TestVideoModel_ThrowsWhenSourceMetadataPartial(t *testing.T) {
 	ts := newVideoTestServer(t)
 	defer ts.server.Close()
@@ -578,6 +580,7 @@ func TestVideoModel_ThrowsWhenSourceMetadataPartial(t *testing.T) {
 
 // TestVideoModel_ThrowsWhenNoVideoReference mirrors TS "throws when no
 // video reference is passed".
+// TS: packages/topaz/src/topaz-video-model.test.ts :: TopazVideoModel > doStart > throws when no video reference is passed
 func TestVideoModel_ThrowsWhenNoVideoReference(t *testing.T) {
 	ts := newVideoTestServer(t)
 	defer ts.server.Close()
@@ -592,6 +595,7 @@ func TestVideoModel_ThrowsWhenNoVideoReference(t *testing.T) {
 
 // TestVideoModel_ThrowsTargetedErrorForStillImage mirrors TS "throws a
 // targeted error when only a still image is passed".
+// TS: packages/topaz/src/topaz-video-model.test.ts :: TopazVideoModel > doStart > throws a targeted error when only a still image is passed
 func TestVideoModel_ThrowsTargetedErrorForStillImage(t *testing.T) {
 	ts := newVideoTestServer(t)
 	defer ts.server.Close()
@@ -607,6 +611,7 @@ func TestVideoModel_ThrowsTargetedErrorForStillImage(t *testing.T) {
 
 // TestVideoModel_ThrowsForUnsupportedContainer mirrors TS "throws for an
 // unsupported container".
+// TS: packages/topaz/src/topaz-video-model.test.ts :: TopazVideoModel > doStart > throws for an unsupported container
 func TestVideoModel_ThrowsForUnsupportedContainer(t *testing.T) {
 	ts := newVideoTestServer(t)
 	defer ts.server.Close()
@@ -775,6 +780,7 @@ func TestVideoModel_ReportsContainerForcedByEncoder(t *testing.T) {
 
 // TestVideoModel_RequiresOutputResolution mirrors TS "requires an output
 // resolution".
+// TS: packages/topaz/src/topaz-video-model.test.ts :: TopazVideoModel > doStart (express) > requires an output resolution
 func TestVideoModel_RequiresOutputResolution(t *testing.T) {
 	ts := newVideoTestServer(t)
 	defer ts.server.Close()

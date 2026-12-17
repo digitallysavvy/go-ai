@@ -155,6 +155,7 @@ func defaultImageOptions(ts *imageTestServer) *provider.ImageGenerateOptions {
 
 // TestImageModel_Metadata mirrors TS "exposes provider and model
 // information".
+// TS: packages/topaz/src/topaz-image-model.test.ts :: TopazImageModel > constructor > exposes provider and model information
 func TestImageModel_Metadata(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	m := NewImageModel(prov, ImageModelWonder35)
@@ -438,6 +439,7 @@ func TestImageModel_WarnsWhenMoreThanOneFile(t *testing.T) {
 
 // TestImageModel_ThrowsWhenNoInputImage mirrors TS "throws when no input
 // image is provided".
+// TS: packages/topaz/src/topaz-image-model.test.ts :: TopazImageModel > doGenerate > throws when no input image is provided
 func TestImageModel_ThrowsWhenNoInputImage(t *testing.T) {
 	ts := newImageTestServer(t)
 	defer ts.server.Close()
@@ -483,6 +485,7 @@ func TestImageModel_ThrowsWhenJobCancelled(t *testing.T) {
 // TestImageModel_ThrowsWhenPollingTimesOut mirrors TS "throws when
 // polling exceeds the timeout" and verifies the abandoned job is
 // canceled.
+// TS: packages/topaz/src/topaz-image-model.test.ts :: TopazImageModel > doGenerate > throws when polling exceeds the timeout
 func TestImageModel_ThrowsWhenPollingTimesOut(t *testing.T) {
 	ts := newImageTestServer(t)
 	defer ts.server.Close()
