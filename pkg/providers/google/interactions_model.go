@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+	"math"
 	"net/http"
 	"reflect"
 	"strings"
@@ -1338,16 +1339,24 @@ func pruneMap(in map[string]interface{}) map[string]interface{} {
 // numberToInt reads a number of any Go integer or float kind (typed-option
 // ruling: numeric helpers accept every kind).
 func numberToInt(v interface{}) (int, bool) {
+	var f float64
 	switch rv := reflect.ValueOf(v); rv.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return int(rv.Int()), true
+		f = float64(rv.Int())
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return int(rv.Uint()), true
+		f = float64(rv.Uint())
 	case reflect.Float32, reflect.Float64:
-		return int(rv.Float()), true
+		f = math.Trunc(rv.Float())
 	default:
 		return 0, false
 	}
+	// zod v4 .int() accepts only safe integers (|n| <= 2^53-1); a larger
+	// value is not a number this option can hold. Fractions are truncated
+	// here and rejected by the caller's own comparison.
+	if !providerutils.IsJSSafeInteger(f) {
+		return 0, false
+	}
+	return providerutils.CoerceInt(f)
 }
 
 func normalizedInteractionID(id string) string {
