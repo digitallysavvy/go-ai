@@ -2,9 +2,11 @@ package deepseek
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -169,5 +171,75 @@ func TestTSPortIsV4ModelAllRows(t *testing.T) {
 		if !isDeepSeekV4Model(id) {
 			t.Errorf("isDeepSeekV4Model(%q) = false", id)
 		}
+	}
+}
+
+// TS: packages/deepseek/src/chat/convert-to-deepseek-chat-messages.test.ts :: convertToDeepSeekChatMessages > preserves prior-turn reasoning and fills absent reasoning for %s
+func TestTSPortConvertPreservesPriorTurnReasoning(t *testing.T) {
+	for _, modelID := range []string{"deepseek-v5-pro", "deepseek-v10-flash", "deepseek-next"} {
+		t.Run(modelID, func(t *testing.T) {
+			m := NewLanguageModel(New(Config{APIKey: "k"}), modelID)
+			text := func(s string) []types.ContentPart { return []types.ContentPart{types.TextContent{Text: s}} }
+			msgs, warnings, err := m.convertMessages([]types.Message{
+				{Role: types.RoleUser, Content: text("Hello")},
+				{Role: types.RoleAssistant, Content: []types.ContentPart{types.ReasoningContent{Text: "Prior-turn reasoning."}, types.TextContent{Text: "Hi"}}},
+				{Role: types.RoleUser, Content: text("Again")},
+				{Role: types.RoleAssistant, Content: text("Hello again")},
+				{Role: types.RoleUser, Content: text("Continue")},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msgs[1]["reasoning_content"] != "Prior-turn reasoning." || msgs[3]["reasoning_content"] != "" || len(warnings) != 0 {
+				t.Fatalf("messages = %#v, warnings = %#v", msgs, warnings)
+			}
+			if _, ok := msgs[3]["reasoning_content"]; !ok {
+				t.Fatal("reasoning_content missing on the second assistant message")
+			}
+		})
+	}
+}
+
+// TS: packages/deepseek/src/chat/deepseek-chat-language-model.test.ts :: DeepSeekChatLanguageModel > doGenerate > tool call > json response format > should send correct request body with schema
+func TestTSPortChatJSONSchemaRequestBody(t *testing.T) {
+	var body map[string]interface{}
+	cfg := Config{APIKey: "test-api-key", HTTPClient: &http.Client{Transport: deepseekRoundTripper(func(r *http.Request) (*http.Response, error) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"id":"x","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}]}`))}, nil
+	})}}
+	m := NewLanguageModel(New(cfg), "deepseek-reasoner")
+	schema := `{"type":"object","properties":{"elements":{"type":"array","items":{"type":"object","properties":{"location":{"type":"string"},"temperature":{"type":"number"},"condition":{"type":"string"}},"required":["location","temperature","condition"],"additionalProperties":false}}},"required":["elements"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"}`
+	_, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{
+		Prompt:         tpcHello(),
+		ResponseFormat: &provider.ResponseFormat{Type: "json", Schema: json.RawMessage(schema)},
+		Tools: []types.Tool{{Name: "weather", Parameters: map[string]interface{}{
+			"type": "object", "properties": map[string]interface{}{"location": map[string]interface{}{"type": "string"}},
+			"required": []interface{}{"location"}, "additionalProperties": false, "$schema": "http://json-schema.org/draft-07/schema#",
+		}}},
+		ProviderOptions: deepseekOpt("thinking", map[string]interface{}{"type": "enabled"}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]interface{}{
+		"messages": []interface{}{
+			map[string]interface{}{"role": "system", "content": "Return JSON that conforms to the following schema: " + schema},
+			map[string]interface{}{"role": "user", "content": "Hello"},
+		},
+		"model":           "deepseek-reasoner",
+		"response_format": map[string]interface{}{"type": "json_object"},
+		"thinking":        map[string]interface{}{"type": "enabled"},
+		"tools": []interface{}{map[string]interface{}{"type": "function", "function": map[string]interface{}{
+			"name": "weather",
+			"parameters": map[string]interface{}{
+				"$schema": "http://json-schema.org/draft-07/schema#", "additionalProperties": false,
+				"properties": map[string]interface{}{"location": map[string]interface{}{"type": "string"}},
+				"required":   []interface{}{"location"}, "type": "object",
+			},
+		}}},
+	}
+	if !reflect.DeepEqual(body, want) {
+		got, _ := json.MarshalIndent(body, "", " ")
+		t.Fatalf("body = %s", got)
 	}
 }

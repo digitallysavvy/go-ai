@@ -486,3 +486,78 @@ func TestTSPortProviderLanguageModelsAndEmbeddings(t *testing.T) {
 	}
 	// Go has no deprecated textEmbeddingModel alias; EmbeddingModel is the only entry point.
 }
+
+// tslmRestore serialises and restores a model like TS roundTripModel.
+func tslmRestore(t *testing.T, p *Provider, modelID string) provider.LanguageModel {
+	t.Helper()
+	model, err := p.LanguageModel(modelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serialized, err := provider.SerializeModel(model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := provider.DeserializeModel(serialized)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return restored
+}
+
+// TS: packages/quiverai/src/quiverai-language-model.test.ts :: QuiverAI language model > workflow serialization > restores QuiverAI HTTP error handling
+func TestTSPortLanguageModelWorkflowRestoresHTTPErrors(t *testing.T) {
+	t.Setenv("QUIVERAI_API_KEY", "test-api-key")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 503, "code": "service_unavailable", "message": "Model capacity is temporarily unavailable.", "request_id": "req_1"})
+	}))
+	defer srv.Close()
+	model := tslmRestore(t, New(Config{BaseURL: srv.URL}), "arrow-2")
+	_, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: quiverPrompt("Create an icon.")})
+	var pe *providererrors.ProviderError
+	if !errors.As(err, &pe) || pe.Message != "Model capacity is temporarily unavailable." || pe.StatusCode != 503 || !pe.IsRetryable() {
+		t.Fatalf("err = %#v", err)
+	}
+}
+
+// TS: packages/quiverai/src/quiverai-language-model.test.ts :: QuiverAI language model > workflow serialization > restores QuiverAI response error metadata in %s
+func TestTSPortLanguageModelWorkflowRestoresResponseErrors(t *testing.T) {
+	t.Setenv("QUIVERAI_API_KEY", "test-api-key")
+	for _, method := range []string{"DoGenerate", "DoStream"} {
+		t.Run(method, func(t *testing.T) {
+			respErr := map[string]interface{}{"code": "service_unavailable", "message": "Try again later.", "status_code": 503}
+			failed := tslmResponse(nil, "failed", map[string]interface{}{"error": respErr})
+			handler := tslmJSON(failed)
+			if method == "DoStream" {
+				handler = tslmSSE(map[string]interface{}{"type": "response.failed", "sequence_number": 0, "response": failed})
+			}
+			p, _ := tslmServer(t, handler)
+			model := tslmRestore(t, p, "arrow-2")
+			opts := &provider.GenerateOptions{Prompt: quiverPrompt("Create an icon.")}
+			if method == "DoGenerate" {
+				_, err := model.DoGenerate(context.Background(), opts)
+				var pe *providererrors.ProviderError
+				if !errors.As(err, &pe) || pe.Message != "Try again later." || pe.StatusCode != 503 || !pe.IsRetryable() {
+					t.Fatalf("err = %#v", err)
+				}
+				return
+			}
+			zero := 0
+			res, err := ai.StreamText(context.Background(), ai.StreamTextOptions{Model: model, Prompt: "Create an icon.", MaxRetries: &zero})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var failure error
+			for chunk := range res.Chunks() {
+				if chunk.Type == provider.ChunkTypeError && failure == nil {
+					failure = chunk.Err
+				}
+			}
+			var se *providererrors.StreamProviderError
+			if !errors.As(failure, &se) || se.StatusCode == nil || *se.StatusCode != 503 || !se.IsRetryable || !strings.Contains(failure.Error(), "Try again later.") {
+				t.Fatalf("failure = %#v", failure)
+			}
+		})
+	}
+}
