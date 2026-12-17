@@ -22,6 +22,7 @@ func TestR110s1SanitizeWarningTextLeavesPlainValues(t *testing.T) {
 }
 
 // deepgram-warning-text.test.ts 14.
+// TS: packages/deepgram/src/deepgram-warning-text.test.ts :: sanitizeWarningText > replaces line breaks, separators, and other control characters with visible escapes
 func TestR110s1SanitizeWarningTextEscapesControlCharacters(t *testing.T) {
 	for in, want := range map[string]string{
 		"a\nb\rc":                      `a\nb\rc`,
@@ -40,6 +41,7 @@ func TestR110s1SanitizeWarningTextEscapesControlCharacters(t *testing.T) {
 }
 
 // deepgram-warning-text.test.ts 23: a key-shaped value stays on one line.
+// TS: packages/deepgram/src/deepgram-warning-text.test.ts :: sanitizeWarningText > keeps key-shaped values used in warning features on one line
 func TestR110s1SanitizeWarningTextKeepsKeysOnOneLine(t *testing.T) {
 	key := "evil\nAI SDK Warning (deepgram.transcription / flux-general-en): forged"
 	got := sanitizeWarningText(key)

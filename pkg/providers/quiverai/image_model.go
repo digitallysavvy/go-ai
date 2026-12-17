@@ -57,6 +57,36 @@ func (m *ImageModel) ModelID() string { return m.modelID }
 
 func (m *ImageModel) MaxImagesPerCall() int { return 16 }
 
+// isKnownImageModel reports whether modelID is one of the documented QuiverAI
+// image models (the TS quiveraiImageModelIds list).
+func isKnownImageModel(modelID string) bool {
+	switch modelID {
+	case ModelArrow1, ModelArrow11, ModelArrow11Max, ModelArrow2, ModelArrow2Telos:
+		return true
+	}
+	return false
+}
+
+// SupportsFileInputs reports true for the documented image models and nil
+// (unknown) for any other model ID, matching the TS capability catalog.
+func (m *ImageModel) SupportsFileInputs() *bool {
+	if !isKnownImageModel(m.modelID) {
+		return nil
+	}
+	v := true
+	return &v
+}
+
+// SupportsMaskInputs reports false whenever file inputs are supported (QuiverAI
+// ignores masks) and nil otherwise.
+func (m *ImageModel) SupportsMaskInputs() *bool {
+	if m.SupportsFileInputs() == nil {
+		return nil
+	}
+	v := false
+	return &v
+}
+
 // isArrow2Model reports whether modelID is one of the Arrow 2 family models,
 // which support SVG editing/animation and a lower output-token ceiling.
 func isArrow2Model(modelID string) bool {

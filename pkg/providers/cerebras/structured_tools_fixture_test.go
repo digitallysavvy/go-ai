@@ -57,6 +57,7 @@ func cerebrasContentKinds(content []types.ContentPart) []string {
 	return kinds
 }
 
+// TS: packages/cerebras/src/cerebras-chat-language-model.test.ts :: doGenerate > finish reason normalization > preserves the captured first tool-call step
 func TestCerebrasFixtureFirstToolCallStepIsPreserved(t *testing.T) {
 	m := cerebrasFixtureModel(t, "application/json", readCerebrasFixture(t, "cerebras-structured-output-tools.1.json"))
 	res, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{

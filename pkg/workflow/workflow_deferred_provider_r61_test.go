@@ -56,6 +56,7 @@ func (m *wfScriptModel) DoStream(_ context.Context, opts *provider.GenerateOptio
 // TS workflow-agent-approval.test.ts "retains deferred provider results and
 // local tool errors", in generate and stream mode: the deferred provider
 // result of the second response is one of the run's tool results.
+// TS: packages/workflow/src/workflow-agent-approval.test.ts :: %s transport-independent approvals > retains deferred provider results and local tool errors
 func TestR61WorkflowRetainsDeferredProviderResultsAndLocalToolErrors(t *testing.T) {
 	responses := func() []types.GenerateResult {
 		first := []types.ContentPart{

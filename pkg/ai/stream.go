@@ -861,6 +861,10 @@ type StreamTextResult struct {
 	// onStreamDone is InternalOptions.onStreamDone, run once before
 	// processingDone closes; streamDoneOnce guards it.
 	onStreamDone func(aibridge.StreamDoneInfo)
+	// streamPartTap and stepAttemptID are InternalOptions.StreamPartTap and
+	// StepAttemptID (a WorkflowAgent Writable); nil otherwise.
+	streamPartTap func(provider.StreamChunk)
+	stepAttemptID func(stepNumber int) string
 	// callerOwnsTelemetryRoot: a WorkflowAgent stream run (onStreamDone
 	// set) reports no telemetry root start/end/error/abort of its own; the
 	// workflow's ai.workflowAgent.stream root is the only root, as TS
@@ -1028,6 +1032,8 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 		result.clock = opts.Internal.now
 		result.callerOwnsTelemetryRoot = opts.Internal.onStreamDone != nil
 		result.callerRootStart = opts.Internal.callerRootStart
+		result.streamPartTap = opts.Internal.StreamPartTap
+		result.stepAttemptID = opts.Internal.StepAttemptID
 	}
 
 	guard.Go("the stream goroutine", func() { result.bootstrapAndStreamSteps(bootstrapCtx, opts, instructionMessages) }, func(f *guard.Fault) { result.bootstrapDone(bootstrapCtx, f) })
@@ -1891,6 +1897,9 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		// they stay available through OnChunk.
 		if !isInternalStreamMarker(c.Type) {
 			r.chunkBuf.push(c)
+			if r.streamPartTap != nil {
+				r.streamPartTap(c)
+			}
 		}
 		// The orphan block error part is enqueued after TS's event processor
 		// (stream-text.ts 1739-1820): it reaches the full stream only, not
@@ -2034,6 +2043,9 @@ func (r *StreamTextResult) deliverPreStreamPart(ctx context.Context, opts Stream
 		return
 	}
 	r.chunkBuf.push(c)
+	if r.streamPartTap != nil {
+		r.streamPartTap(c)
+	}
 	if opts.OnChunk != nil {
 		_ = guard.Call("callback", func() { opts.OnChunk(c) })
 	}
@@ -2205,6 +2217,29 @@ func (r *StreamTextResult) setStreamFailureOutputErr(err error) {
 		return
 	}
 	r.outputErr = err
+}
+
+// withoutToolCallParts returns content without its tool calls and tool
+// results (InternalOptions.OmitWithheldToolCalls).
+func withoutToolCallParts(content []types.ContentPart) []types.ContentPart {
+	out := make([]types.ContentPart, 0, len(content))
+	for _, part := range content {
+		switch part.(type) {
+		case types.ToolCallContent, *types.ToolCallContent, types.ToolResultContent, *types.ToolResultContent:
+			continue
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+// attemptIDOf is the AttemptID of step stepNumber: set only for a
+// WorkflowAgent run that writes to a Writable (stepAttemptID).
+func (r *StreamTextResult) attemptIDOf(stepNumber int) string {
+	if r.stepAttemptID == nil {
+		return ""
+	}
+	return r.stepAttemptID(stepNumber)
 }
 
 // notifyStreamDone runs InternalOptions.onStreamDone once, on the processing
@@ -4160,7 +4195,9 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				continue
 			}
 			if deferToolInputCallbacks(opts.Internal) {
-				deferredToolInputs = recordDeferredToolInput(deferredToolInputs, startedToolInputs, *chunk)
+				if deferredToolInputNeeded(*chunk, startedToolInputs, stepTools) {
+					deferredToolInputs = recordDeferredToolInput(deferredToolInputs, startedToolInputs, *chunk)
+				}
 			} else if err := toolInputCallbacks.handle(stepCtx, *chunk); err != nil {
 				err = r.classifyStepTimeout(stepCtx, ctx, err)
 				r.err = err
@@ -4288,6 +4325,11 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		var violation error
 		if !transformStopped && stepSawFinish {
 			violation = checkToolChoiceViolation(currentToolChoice, stepToolCalls, r.finishReason, stepProvider, stepModelID, stepContent)
+		}
+		if violation != nil && currentToolChoice.Type == types.ToolChoiceNone && opts.Internal != nil && opts.Internal.OmitWithheldToolCalls {
+			stepToolCalls, preRefinementCalls = nil, nil
+			stepInputSchemaInputs = nil
+			stepContent = withoutToolCallParts(stepContent)
 		}
 		if violation != nil {
 			// TS model-call-end carries finishReason "error" for a tool-choice
@@ -4682,6 +4724,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			CallID:                       r.cbCallID,
 			ExperimentalSteeringMessages: r.stepSteering,
 			StepNumber:                   stepIndex,
+			AttemptID:                    r.attemptIDOf(stepIndex),
 			Model:                        types.StepModel{Provider: stepProvider, ModelID: stepModelID},
 			Text:                         stepText,
 			Content:                      stepContent,
@@ -7346,6 +7389,26 @@ func deferToolInputCallbacks(internal *InternalOptions) bool {
 // toolInputLifecycleEvents: a start, a delta after its start, and a tool call
 // whose stream had a start (its tool looked up by the start's tool name) or not
 // (the parsed call's own tool name).
+// deferredToolInputNeeded reports whether the deferred replay needs a tool
+// input part: TS doStreamStep records a tool-input-delta only for a tool
+// with an input delta callback, so a long input streamed for a tool
+// without one is not held. Other parts are recorded as before.
+func deferredToolInputNeeded(chunk provider.StreamChunk, started map[string]string, tools []types.Tool) bool {
+	if chunk.Type != provider.ChunkTypeToolInputDelta {
+		return true
+	}
+	name, ok := started[streamChunkToolCallID(chunk)]
+	if !ok {
+		return true
+	}
+	for i := range tools {
+		if tools[i].Name == name {
+			return tools[i].OnInputDelta != nil
+		}
+	}
+	return false
+}
+
 func recordDeferredToolInput(deferred []provider.StreamChunk, started map[string]string, chunk provider.StreamChunk) []provider.StreamChunk {
 	switch chunk.Type {
 	case provider.ChunkTypeToolInputStart:

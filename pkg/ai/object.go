@@ -1152,17 +1152,11 @@ func generateObjectMode(ctx context.Context, opts GenerateObjectOptions, cc obje
 		PromptMessages:  &genOpts.Prompt,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
-	// Fire step-start/language-model-call-start telemetry (H3 item 1):
-	// GenerateObject previously fired no step/model-call spans at all.
-	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
+	// The object step start telemetry (TS telemetry.onObjectStepStart).
+	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry, opts.ProviderOptions, opts.Headers)
 
 	genResult, err := doGenerateWithRetry(telStep.modelCallCtx, opts.Model, genOpts, *opts.MaxRetries)
 	if err != nil {
-		// Close the step span (and, for the GenAI integration, the nested
-		// "chat" span) opened by fireObjectStepStart above — otherwise they
-		// leak, since no fireObjectStepEnd/fireObjectLanguageModelCallEnd will
-		// ever run for this step (H4 item 2).
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, err)
 		// TS generateObject rethrows the model error unwrapped (the retry utility
 		// builds the RetryError around it).
 		return nil, err
@@ -1171,7 +1165,6 @@ func generateObjectMode(ctx context.Context, opts GenerateObjectOptions, cc obje
 	// A response without any text fails before the step-end event, as in TS
 	// generateObject (extractTextContent(content) === undefined).
 	if noResponseErr := generateObjectNoResponseError(genResult, opts.Model); noResponseErr != nil {
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, noResponseErr)
 		return nil, noResponseErr
 	}
 
@@ -1186,7 +1179,7 @@ func generateObjectMode(ctx context.Context, opts GenerateObjectOptions, cc obje
 	resMeta := generateStepResponseFromGenerateResult(opts.Model, genResult)
 
 	// Fire OnStepFinish after provider returns, BEFORE JSON parsing.
-	Notify(ctx, ObjectOnStepFinishEvent{
+	stepEnd := ObjectOnStepFinishEvent{
 		CallID:           cc.callID,
 		StepNumber:       0,
 		Provider:         opts.Model.Provider(),
@@ -1199,11 +1192,11 @@ func generateObjectMode(ctx context.Context, opts GenerateObjectOptions, cc obje
 		Request:          reqMeta,
 		Response:         resMeta,
 		ProviderMetadata: genResult.ProviderMetadata,
-	}, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
+	}
+	Notify(ctx, stepEnd, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
 	// The telemetry step end follows the user callback (TS
 	// notify([onStepEnd, telemetry.onObjectStepEnd])).
-	fireObjectLanguageModelCallEnd(telStep, opts.Model, opts.ExperimentalTelemetry, genResult.FinishReason, genResult.Usage, generateResultContentParts(genResult), resMeta.ID, genResult.ProviderMetadata, reqMeta.URL)
-	fireObjectStepEnd(telStep, "ai.generateObject", opts.ExperimentalTelemetry, genResult.FinishReason, genResult.Usage, genResult.Text, resMeta.ID, resMeta.ModelID, resMeta.Timestamp, genResult.ProviderMetadata, time.Time{})
+	fireObjectStepEnd(telStep, opts.ExperimentalTelemetry, stepEnd)
 
 	obj, _, _, err := parseGenerateObjectResult(structuredParseResult(genResult), ObjectModeObject, opts.Schema, nil, opts.Model)
 	repairTextFn := effectiveRepairText(opts.RepairText, opts.ExperimentalRepairText)
@@ -1324,15 +1317,10 @@ func generateArrayMode(ctx context.Context, opts GenerateObjectOptions, cc objec
 		PromptMessages:  &genOpts.Prompt,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
-	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
+	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry, opts.ProviderOptions, opts.Headers)
 
 	genResult, err := doGenerateWithRetry(telStep.modelCallCtx, opts.Model, genOpts, *opts.MaxRetries)
 	if err != nil {
-		// Close the step span (and, for the GenAI integration, the nested
-		// "chat" span) opened by fireObjectStepStart above — otherwise they
-		// leak, since no fireObjectStepEnd/fireObjectLanguageModelCallEnd will
-		// ever run for this step (H4 item 2).
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, err)
 		// TS generateObject rethrows the model error unwrapped (the retry utility
 		// builds the RetryError around it).
 		return nil, err
@@ -1341,7 +1329,6 @@ func generateArrayMode(ctx context.Context, opts GenerateObjectOptions, cc objec
 	// A response without any text fails before the step-end event, as in TS
 	// generateObject (extractTextContent(content) === undefined).
 	if noResponseErr := generateObjectNoResponseError(genResult, opts.Model); noResponseErr != nil {
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, noResponseErr)
 		return nil, noResponseErr
 	}
 
@@ -1355,7 +1342,7 @@ func generateArrayMode(ctx context.Context, opts GenerateObjectOptions, cc objec
 	arrReqMeta := generateStepRequestOf(types.StepRequest{Body: genResult.RawRequest, URL: urlnorm.RequestOrigin(genResult.RequestURL)})
 	arrResMeta := generateStepResponseFromGenerateResult(opts.Model, genResult)
 
-	Notify(ctx, ObjectOnStepFinishEvent{
+	stepEnd := ObjectOnStepFinishEvent{
 		CallID:           cc.callID,
 		StepNumber:       0,
 		Provider:         opts.Model.Provider(),
@@ -1368,11 +1355,11 @@ func generateArrayMode(ctx context.Context, opts GenerateObjectOptions, cc objec
 		Request:          arrReqMeta,
 		Response:         arrResMeta,
 		ProviderMetadata: genResult.ProviderMetadata,
-	}, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
+	}
+	Notify(ctx, stepEnd, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
 	// The telemetry step end follows the user callback (TS
 	// notify([onStepEnd, telemetry.onObjectStepEnd])).
-	fireObjectLanguageModelCallEnd(telStep, opts.Model, opts.ExperimentalTelemetry, genResult.FinishReason, genResult.Usage, generateResultContentParts(genResult), arrResMeta.ID, genResult.ProviderMetadata, arrReqMeta.URL)
-	fireObjectStepEnd(telStep, "ai.generateObject", opts.ExperimentalTelemetry, genResult.FinishReason, genResult.Usage, genResult.Text, arrResMeta.ID, arrResMeta.ModelID, arrResMeta.Timestamp, genResult.ProviderMetadata, time.Time{})
+	fireObjectStepEnd(telStep, opts.ExperimentalTelemetry, stepEnd)
 
 	_, arr, _, err := parseGenerateObjectResult(structuredParseResult(genResult), ObjectModeArray, opts.Schema, nil, opts.Model)
 	repairTextFn := effectiveRepairText(opts.RepairText, opts.ExperimentalRepairText)
@@ -1480,15 +1467,10 @@ func generateEnumMode(ctx context.Context, opts GenerateObjectOptions, cc object
 		PromptMessages:  &genOpts.Prompt,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
-	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
+	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry, opts.ProviderOptions, opts.Headers)
 
 	genResult, err := doGenerateWithRetry(telStep.modelCallCtx, opts.Model, genOpts, *opts.MaxRetries)
 	if err != nil {
-		// Close the step span (and, for the GenAI integration, the nested
-		// "chat" span) opened by fireObjectStepStart above — otherwise they
-		// leak, since no fireObjectStepEnd/fireObjectLanguageModelCallEnd will
-		// ever run for this step (H4 item 2).
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, err)
 		// TS generateObject rethrows the model error unwrapped (the retry utility
 		// builds the RetryError around it).
 		return nil, err
@@ -1497,7 +1479,6 @@ func generateEnumMode(ctx context.Context, opts GenerateObjectOptions, cc object
 	// A response without any text fails before the step-end event, as in TS
 	// generateObject (extractTextContent(content) === undefined).
 	if noResponseErr := generateObjectNoResponseError(genResult, opts.Model); noResponseErr != nil {
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, noResponseErr)
 		return nil, noResponseErr
 	}
 
@@ -1511,7 +1492,7 @@ func generateEnumMode(ctx context.Context, opts GenerateObjectOptions, cc object
 	enumReqMeta := generateStepRequestOf(types.StepRequest{Body: genResult.RawRequest, URL: urlnorm.RequestOrigin(genResult.RequestURL)})
 	enumResMeta := generateStepResponseFromGenerateResult(opts.Model, genResult)
 
-	Notify(ctx, ObjectOnStepFinishEvent{
+	stepEnd := ObjectOnStepFinishEvent{
 		CallID:           cc.callID,
 		StepNumber:       0,
 		Provider:         opts.Model.Provider(),
@@ -1524,11 +1505,11 @@ func generateEnumMode(ctx context.Context, opts GenerateObjectOptions, cc object
 		Request:          enumReqMeta,
 		Response:         enumResMeta,
 		ProviderMetadata: genResult.ProviderMetadata,
-	}, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
+	}
+	Notify(ctx, stepEnd, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
 	// The telemetry step end follows the user callback (TS
 	// notify([onStepEnd, telemetry.onObjectStepEnd])).
-	fireObjectLanguageModelCallEnd(telStep, opts.Model, opts.ExperimentalTelemetry, genResult.FinishReason, genResult.Usage, generateResultContentParts(genResult), enumResMeta.ID, genResult.ProviderMetadata, enumReqMeta.URL)
-	fireObjectStepEnd(telStep, "ai.generateObject", opts.ExperimentalTelemetry, genResult.FinishReason, genResult.Usage, genResult.Text, enumResMeta.ID, enumResMeta.ModelID, enumResMeta.Timestamp, genResult.ProviderMetadata, time.Time{})
+	fireObjectStepEnd(telStep, opts.ExperimentalTelemetry, stepEnd)
 
 	_, _, selectedValue, err := parseGenerateObjectResult(structuredParseResult(genResult), ObjectModeEnum, nil, opts.EnumValues, opts.Model)
 	repairTextFn := effectiveRepairText(opts.RepairText, opts.ExperimentalRepairText)
@@ -1630,15 +1611,10 @@ func generateNoSchemaMode(ctx context.Context, opts GenerateObjectOptions, cc ob
 		PromptMessages:  &genOpts.Prompt,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
-	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
+	telStep := fireObjectStepStart(ctx, "ai.generateObject", cc.callID, opts.Model, genOpts, opts.ExperimentalTelemetry, opts.ProviderOptions, opts.Headers)
 
 	genResult, err := doGenerateWithRetry(telStep.modelCallCtx, opts.Model, genOpts, *opts.MaxRetries)
 	if err != nil {
-		// Close the step span (and, for the GenAI integration, the nested
-		// "chat" span) opened by fireObjectStepStart above — otherwise they
-		// leak, since no fireObjectStepEnd/fireObjectLanguageModelCallEnd will
-		// ever run for this step (H4 item 2).
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, err)
 		// TS generateObject rethrows the model error unwrapped (the retry utility
 		// builds the RetryError around it).
 		return nil, err
@@ -1647,7 +1623,6 @@ func generateNoSchemaMode(ctx context.Context, opts GenerateObjectOptions, cc ob
 	// A response without any text fails before the step-end event, as in TS
 	// generateObject (extractTextContent(content) === undefined).
 	if noResponseErr := generateObjectNoResponseError(genResult, opts.Model); noResponseErr != nil {
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, noResponseErr)
 		return nil, noResponseErr
 	}
 
@@ -1661,7 +1636,7 @@ func generateNoSchemaMode(ctx context.Context, opts GenerateObjectOptions, cc ob
 	nsReqMeta := generateStepRequestOf(types.StepRequest{Body: genResult.RawRequest, URL: urlnorm.RequestOrigin(genResult.RequestURL)})
 	nsResMeta := generateStepResponseFromGenerateResult(opts.Model, genResult)
 
-	Notify(ctx, ObjectOnStepFinishEvent{
+	stepEnd := ObjectOnStepFinishEvent{
 		CallID:           cc.callID,
 		StepNumber:       0,
 		Provider:         opts.Model.Provider(),
@@ -1674,11 +1649,11 @@ func generateNoSchemaMode(ctx context.Context, opts GenerateObjectOptions, cc ob
 		Request:          nsReqMeta,
 		Response:         nsResMeta,
 		ProviderMetadata: genResult.ProviderMetadata,
-	}, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
+	}
+	Notify(ctx, stepEnd, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
 	// The telemetry step end follows the user callback (TS
 	// notify([onStepEnd, telemetry.onObjectStepEnd])).
-	fireObjectLanguageModelCallEnd(telStep, opts.Model, opts.ExperimentalTelemetry, genResult.FinishReason, genResult.Usage, generateResultContentParts(genResult), nsResMeta.ID, genResult.ProviderMetadata, nsReqMeta.URL)
-	fireObjectStepEnd(telStep, "ai.generateObject", opts.ExperimentalTelemetry, genResult.FinishReason, genResult.Usage, genResult.Text, nsResMeta.ID, nsResMeta.ModelID, nsResMeta.Timestamp, genResult.ProviderMetadata, time.Time{})
+	fireObjectStepEnd(telStep, opts.ExperimentalTelemetry, stepEnd)
 
 	obj, _, _, err := parseGenerateObjectResult(structuredParseResult(genResult), ObjectModeNoSchema, nil, nil, opts.Model)
 	repairTextFn := effectiveRepairText(opts.RepairText, opts.ExperimentalRepairText)
@@ -2055,7 +2030,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 		PromptMessages:  &genOpts.Prompt,
 	}, resolveObjectOnStepStart(opts.OnStepStart, opts.ExperimentalOnStepStart))
 
-	telStep := fireObjectStepStart(ctx, "ai.streamObject", callID, opts.Model, genOpts, opts.ExperimentalTelemetry)
+	telStep := fireObjectStepStart(ctx, "ai.streamObject", callID, opts.Model, genOpts, opts.ExperimentalTelemetry, opts.ProviderOptions, opts.Headers)
 
 	stream, err := doStreamWithRetry(telStep.modelCallCtx, opts.Model, genOpts, *opts.MaxRetries)
 	if err != nil || stream == nil {
@@ -2066,10 +2041,8 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 		if opts.OnError != nil {
 			_ = guard.Call("callback", func() { opts.OnError(ctx, err) })
 		}
-		// Close the step span (and, for the GenAI integration, the nested
-		// "chat" span) opened by fireObjectStepStart above before the root
-		// FireOnError call below, which only closes the root span (H4 item 2).
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, err)
+		// TS fires onError only: the integrations close the object step's
+		// spans there.
 		telemetry.FireOnError(ctx, telemetry.TelemetryErrorEvent{Settings: opts.ExperimentalTelemetry, CallID: callID, Error: err})
 		// TS streamObject surfaces the model error as is (no "stream error: "
 		// message prefix).
@@ -2317,31 +2290,14 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 	// (sanitized: body as reported, url reduced to its origin).
 	streamReqMeta := generateStepRequestOf(types.StepRequest{Body: streamRequestBody(stream), URL: urlnorm.RequestOrigin(streamRequestURL(stream))})
 
-	// Fire language-model-call-end/step-end telemetry unconditionally, like
-	// the callback events above — TS's TransformStream flush handler always
-	// runs, whether the stream ended cleanly or with a content error (H3
-	// item 1).
-	//
-	// Content is the accumulated text (+ reasoning, if any) rather than nil:
-	// GenAI's OnLanguageModelCallEnd builds gen_ai.output.messages from it
-	// (formatOutputMessages), matching TS's flush handler, which always
-	// passes the accumulated text/reasoning to its language-model-call-end
-	// event regardless of streaming.
-	var streamCallEndContent []types.ContentPart
-	if accumulatedText != "" {
-		streamCallEndContent = append(streamCallEndContent, types.TextContent{Text: accumulatedText})
-	}
-	if accumulatedReasoning != "" {
-		streamCallEndContent = append(streamCallEndContent, types.ReasoningContent{Text: accumulatedReasoning})
-	}
 	// fireStepEnd sends the step end: the user OnStepEnd first, then the
-	// language-model-call-end/step-end telemetry, as TS flush's
+	// object step end telemetry, as TS flush's
 	// notify([onStepFinish, telemetry.onObjectStepEnd]). TS's flush handler
 	// always runs, whether the stream ended cleanly or with a content error
 	// (H3 item 1). TS SDK passes reasoning: undefined here (the streaming
 	// object path does not extract reasoning).
 	fireStepEnd := func() {
-		Notify(ctx, ObjectOnStepFinishEvent{
+		stepEnd := ObjectOnStepFinishEvent{
 			CallID:           callID,
 			StepNumber:       0,
 			Provider:         opts.Model.Provider(),
@@ -2355,18 +2311,17 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 			Request:          streamReqMeta,
 			Response:         streamResMeta,
 			ProviderMetadata: streamProviderMetadata,
-		}, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
-		fireObjectLanguageModelCallEnd(telStep, opts.Model, opts.ExperimentalTelemetry, finishReason, usage, streamCallEndContent, streamResMeta.ID, streamProviderMetadata, streamReqMeta.URL)
-		fireObjectStepEnd(telStep, "ai.streamObject", opts.ExperimentalTelemetry, finishReason, usage, accumulatedText, streamResMeta.ID, streamResMeta.ModelID, streamResMeta.Timestamp, streamProviderMetadata, firstChunkAt)
+		}
+		Notify(ctx, stepEnd, resolveObjectOnStepEnd(opts.OnStepEnd, opts.OnStepFinish))
+		fireObjectStepEnd(telStep, opts.ExperimentalTelemetry, stepEnd)
 	}
 
 	// A stream that itself failed (Next returned an error) ends like TS's
 	// rejected source stream: onError only (above). TS's flush handler never
-	// runs, so there is no onStepFinish and no onFinish. Go still closes the
-	// step and root spans with the error (known difference "StreamObject is
-	// not lazy").
+	// runs, so there is no onStepFinish and no onFinish. The integrations'
+	// OnError closes the object step's spans with the error (known difference
+	// "StreamObject is not lazy").
 	if streamErr != nil && rawStreamErr {
-		fireObjectStepError(telStep, opts.ExperimentalTelemetry, streamErr)
 		telemetry.FireOnError(ctx, telemetry.TelemetryErrorEvent{Settings: opts.ExperimentalTelemetry, CallID: callID, Error: streamErr})
 		return nil, streamErr
 	}

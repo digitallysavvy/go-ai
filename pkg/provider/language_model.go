@@ -357,6 +357,26 @@ type StreamChunk struct {
 	// TextStreamSteeringMessagePart `stepNumber`). nil on every other chunk
 	// type.
 	StepNumber *int
+
+	// AttemptID, CommitAttemptID and WriteID relate a part of a durable
+	// workflow model-call stream to the step execution that wrote it (TS
+	// ModelCallStreamPart `attemptId`, `commitAttemptId`, `writeId`,
+	// packages/workflow). They exist on that raw stream only: provider
+	// models never set them, provider requests never carry them, and
+	// workflow.CreateModelCallToUIChunkTransform drops them before the UI
+	// stream. Empty means unset; an empty id is omitted from JSON, so a part
+	// without ids encodes exactly as before they existed.
+	//
+	// AttemptID identifies one execution of a model step; it is announced
+	// by a reset-step part and tagged on every part that execution writes.
+	AttemptID string `json:"attemptId,omitempty"`
+	// CommitAttemptID names the execution of the previous model step that
+	// the workflow continued with (on a commit-step part or on the next part
+	// the workflow writes).
+	CommitAttemptID string `json:"commitAttemptId,omitempty"`
+	// WriteID identifies a part the workflow asked a step to write; the same
+	// part written again by a re-run of that step carries the same id.
+	WriteID string `json:"writeId,omitempty"`
 }
 
 // ResponseMetadata is the payload of a ChunkTypeResponseMetadata chunk.

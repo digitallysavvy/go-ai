@@ -202,6 +202,16 @@ type r91genTelRecorder struct {
 	mu     sync.Mutex
 	starts []telemetry.TelemetryStartEvent
 	steps  []telemetry.TelemetryStepStartEvent
+	// objectSteps are the object step starts (GenerateObject fires no step
+	// start, TS onObjectStepStart only).
+	objectSteps []telemetry.ObjectStepStartEvent
+}
+
+func (r *r91genTelRecorder) OnObjectStepStart(ctx context.Context, e telemetry.ObjectStepStartEvent) context.Context {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.objectSteps = append(r.objectSteps, e)
+	return ctx
 }
 
 func (r *r91genTelRecorder) OnStart(ctx context.Context, e telemetry.TelemetryStartEvent) context.Context {
@@ -282,8 +292,8 @@ func TestR91genTelemetryPromptFields(t *testing.T) {
 		}
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
-		if len(rec.steps) != 1 || rec.steps[0].System != "sys" {
-			t.Fatalf("object step events = %+v, want System sys", rec.steps)
+		if len(rec.steps) != 0 || len(rec.objectSteps) != 1 || rec.objectSteps[0].System != "sys" {
+			t.Fatalf("step events = %+v, object step events = %+v, want one object step with System sys", rec.steps, rec.objectSteps)
 		}
 	})
 }

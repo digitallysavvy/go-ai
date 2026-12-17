@@ -191,7 +191,9 @@ func TestR88provcBasetenChatModelURLRouting(t *testing.T) {
 		modelURL, id, wantPath, wantModel string
 	}{
 		{srv.URL + "/sync", "", "/v1/chat/completions", "chat"},
+		// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > URL construction > should use modelURL for custom endpoints
 		{srv.URL + "/sync/v1", "", "/sync/v1/chat/completions", "placeholder"},
+		// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > URL construction > should use custom baseURL when provided
 		{"", "", "/v1/chat/completions", "chat"},
 	} {
 		model, err := New(Config{APIKey: "k", BaseURL: srv.URL + "/v1", ModelURL: tc.modelURL}).LanguageModel(tc.id)

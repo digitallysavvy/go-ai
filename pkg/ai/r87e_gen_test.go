@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 
@@ -188,6 +189,13 @@ func (r *r87egenTelemetry) OnStart(ctx context.Context, _ telemetry.TelemetrySta
 func (r *r87egenTelemetry) OnStepEnd(context.Context, telemetry.TelemetryStepEndEvent) {
 	r.add("stepEnd")
 }
+func (r *r87egenTelemetry) OnObjectStepStart(ctx context.Context, _ telemetry.ObjectStepStartEvent) context.Context {
+	r.add("objectStepStart")
+	return ctx
+}
+func (r *r87egenTelemetry) OnObjectStepEnd(context.Context, telemetry.ObjectStepEndEvent) {
+	r.add("objectStepEnd")
+}
 func (r *r87egenTelemetry) OnStepError(context.Context, telemetry.TelemetryErrorEvent) {
 	r.add("stepError")
 }
@@ -238,8 +246,9 @@ func TestR87egenStreamObjectRawStreamFailure(t *testing.T) {
 	if len(got) != 1 || got[0] != "onError" {
 		t.Errorf("callbacks = %v, want [onError]", got)
 	}
-	if ev := rec.got(); len(ev) != 3 || ev[0] != "start" || ev[1] != "stepError" || ev[2] != "error" {
-		t.Errorf("telemetry = %v, want [start stepError error]", ev)
+	// TS: onStart, onObjectStepStart, then onError only (no step error).
+	if ev := strings.Join(rec.got(), " "); ev != "start objectStepStart error" {
+		t.Errorf("telemetry = %v, want [start objectStepStart error]", ev)
 	}
 }
 

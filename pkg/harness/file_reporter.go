@@ -535,3 +535,20 @@ var (
 	_ telemetry.TelemetryIntegration = (*FileReporter)(nil)
 	_ DiagnosticConsumer             = (*FileReporter)(nil)
 )
+
+// OnObjectStepStart records the step-start line of a GenerateObject /
+// StreamObject call, as OnStepStart did for it before v0.6.0.
+func (r *FileReporter) OnObjectStepStart(ctx context.Context, e telemetry.ObjectStepStartEvent) context.Context {
+	return r.OnStepStart(ctx, e.StepStartEvent())
+}
+
+// OnObjectStepEnd records the step-finish line of a GenerateObject /
+// StreamObject call (the object text is its text output).
+func (r *FileReporter) OnObjectStepEnd(ctx context.Context, e telemetry.ObjectStepEndEvent) {
+	r.OnStepEnd(ctx, e.StepEndEvent())
+}
+
+var (
+	_ telemetry.ObjectStepStartHandler = (*FileReporter)(nil)
+	_ telemetry.ObjectStepEndHandler   = (*FileReporter)(nil)
+)

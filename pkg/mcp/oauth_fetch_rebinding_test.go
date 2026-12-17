@@ -32,6 +32,15 @@ var oauthRebindDNS = map[string][]string{
 // counted) before any connect, and an http.DefaultTransport that serves only
 // the given loopback hosts and counts every other request. No request leaves
 // the machine.
+//
+// The http.DefaultTransport write is the property under test, not a
+// convenience: a client with a nil Transport reaches http.DefaultTransport
+// inside net/http, and the product recognises the runtime default by identity
+// (fileutil.IsRuntimeDefaultTransport), so no package seam can observe "the
+// default was used" without a real dial. Because the write is process-wide,
+// no test of the package may leave a transport running (an unclosed
+// HTTPTransport keeps reconnecting through http.DefaultTransport): CI run
+// 49966701027.
 type oauthRebindFixture struct {
 	lookups      atomic.Int32
 	dials        atomic.Int32
