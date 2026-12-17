@@ -457,6 +457,39 @@ type WorkflowStreamOptions struct {
 	OnFinish FinishCallback
 	OnError  ErrorCallback
 	OnAbort  AbortCallback
+
+	// Writable receives the call's raw model-call parts as they are produced
+	// (TS WorkflowAgentStreamOptions.writable). Convert them to UI message
+	// chunks with CreateModelCallToUIChunkTransform where the stream is
+	// read. Before each model call the parts held back by the workflow
+	// (tool results, step boundaries) are written, then a reset-step part
+	// that announces this execution of the model step; every part of the
+	// model's response carries its AttemptID (also on StepResult.AttemptID),
+	// and the first held part written after a model step names it in
+	// CommitAttemptID; held parts carry a WriteID. At the end come the held
+	// parts left, a finish part (SendFinish) and Close (unless
+	// PreventClose). nil: nothing is written, and the call is exactly as
+	// without this option.
+	//
+	// The call never waits for the Writable: a Writable that blocks, fails,
+	// panics or is closed early does not change the call's result, error or
+	// callbacks; it stops the writing (see ModelCallStreamWriter and
+	// WorkflowStreamResult.WaitWritable). TS awaits each write instead.
+	Writable ModelCallStreamWriter
+	// SendFinish says whether a finish part is written to Writable when the
+	// call ends. nil means true (TS sendFinish, default true).
+	SendFinish *bool
+	// PreventClose keeps Writable open when the call ends (TS preventClose,
+	// default false), for example when another call writes to it next.
+	PreventClose bool
+	// WriteIDPrefix is the prefix of the WriteID of every held part this
+	// call writes ("<prefix>-<n>", n counting from 0 in the call). Empty:
+	// one is generated for the call. A durable runtime that runs the call
+	// again after a lost execution must pass a value that is the same on
+	// every run of the call (for example from its own persisted state), so
+	// that a reader drops the held parts a re-run writes again; distinct
+	// calls that share one stream need distinct prefixes.
+	WriteIDPrefix string
 }
 
 // WorkflowResult is the final non-streaming workflow result.
@@ -490,6 +523,19 @@ type WorkflowStreamResult struct {
 	// without one.
 	final *workflowFinalMessages
 	base  *[]types.Message
+	// writer writes the call to WorkflowStreamOptions.Writable (nil without).
+	writer *workflowStreamWriter
+}
+
+// WaitWritable waits until the call has made its last Write and Close on
+// WorkflowStreamOptions.Writable, or ctx ends (then it returns ctx's cause).
+// It returns the first error (or panic) of a Write or Close, nil when there
+// was none or when the call has no Writable. The call's own error is Err.
+func (r *WorkflowStreamResult) WaitWritable(ctx context.Context) error {
+	if r == nil || r.writer == nil {
+		return nil
+	}
+	return r.writer.wait(ctx)
 }
 
 // Messages is the whole conversation after the run (TS WorkflowAgentStreamResult
