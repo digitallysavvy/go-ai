@@ -15,6 +15,7 @@ import (
 // WorkflowAgent adds no local execution-denied result for a provider-executed
 // denial; Go's generate mode added one (generateText's resume ran again in
 // the legacy loop).
+// TS: packages/workflow/src/workflow-agent-approval.test.ts :: %s transport-independent approvals > forwards provider approval responses without local execution (%s)
 func TestR61WorkflowForwardsProviderApprovalResponses(t *testing.T) {
 	for _, mode := range []string{"generate", "stream"} {
 		for _, approved := range []bool{true, false} {

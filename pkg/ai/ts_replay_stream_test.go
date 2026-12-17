@@ -772,6 +772,7 @@ func TestTSReplay_InvalidToolCallSkipsApprovalAndExecution(t *testing.T) {
 
 // stream-text.test.ts describe('options.onChunk') > 'should return events in
 // order'.
+// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > options.onChunk > should return events in order
 func TestTSReplay_StreamText_OnChunkOrder(t *testing.T) {
 	meta := json.RawMessage(`{"provider":{"custom":"value"}}`)
 	model := &testutil.MockLanguageModel{
