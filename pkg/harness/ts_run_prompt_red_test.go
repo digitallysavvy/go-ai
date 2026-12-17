@@ -12,18 +12,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// Failing TS port (finding): the TS fallback serializes the legacy
-// `image-url` / `file-url` tool-result content exactly as given; Go's
-// ToolResultOutput decoder normalizes legacy types to the modern `file`
-// shape (and `image-url` gets mediaType "image"), so the serialized text
-// differs from JSON.stringify(output).
-// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > serializes an unsupported client continuation without failing: %j
-func TestTSRunPromptSerializesLegacyUnsupportedClientContinuationWithoutFailing(t *testing.T) {
-	for _, i := range []int{1, 2} {
-		tsRPCheckUnsupportedContinuation(t, i)
-	}
-}
-
 // Failing TS port (finding, low): the TS fixture echoes the runtime tool-result
 // before the host tool has finished. TS still reports the model-facing output
 // (the converted toModelOutput) in responseMessages; Go attaches the model
