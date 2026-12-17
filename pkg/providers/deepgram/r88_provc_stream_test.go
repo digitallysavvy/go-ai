@@ -288,6 +288,7 @@ var r88provcPCM = provider.AudioFormat{Type: "audio/pcm", Rate: r88provcRate(160
 
 // TS deepgram-streaming-transcription.test.ts (5b89b2560c).
 func TestR88provcDeepgramLiveTranscription(t *testing.T) {
+	// TS: packages/deepgram/src/deepgram-streaming-transcription.test.ts :: Deepgram streaming transcription > uses the live endpoint, auth subprotocols, headers, and streaming options
 	t.Run("live endpoint, auth subprotocols, headers and streaming options", func(t *testing.T) {
 		s := r88provcNewWS(t)
 		m := r88provcStreamModel(s, Config{APIKey: "resolved-key", Headers: map[string]string{"X-Provider": "provider"}})
@@ -326,6 +327,7 @@ func TestR88provcDeepgramLiveTranscription(t *testing.T) {
 		_ = res.Stream.Close()
 	})
 
+	// TS: packages/deepgram/src/deepgram-streaming-transcription.test.ts :: Deepgram streaming transcription > sends binary and base64 audio, skips empty frames, and flushes with CloseStream
 	t.Run("binary audio, empty chunks skipped, CloseStream, Metadata finish", func(t *testing.T) {
 		s := r88provcNewWS(t)
 		res, err := r88provcStreamModel(s, Config{}).DoStream(context.Background(), &provider.TranscriptionStreamOptions{Audio: r88provcDefaultAudio(), InputAudioFormat: r88provcPCM})
@@ -351,6 +353,7 @@ func TestR88provcDeepgramLiveTranscription(t *testing.T) {
 		}
 	})
 
+	// TS: packages/deepgram/src/deepgram-streaming-transcription.test.ts :: Deepgram streaming transcription > authenticates temporary tokens using the %s subprotocol
 	t.Run("Bearer tokens use the bearer subprotocol", func(t *testing.T) {
 		for _, auth := range map[string]string{"authorization": "Bearer temporary-jwt", "Authorization": "bearer temporary-jwt"} {
 			s := r88provcNewWS(t)
@@ -375,6 +378,7 @@ func TestR88provcDeepgramLiveTranscription(t *testing.T) {
 		}
 	})
 
+	// TS: packages/deepgram/src/deepgram-streaming-transcription.test.ts :: Deepgram streaming transcription > rejects unsupported authentication schemes without exposing credentials
 	t.Run("unsupported schemes fail before connecting", func(t *testing.T) {
 		for _, auth := range []string{"Basic secret", ""} {
 			s := r88provcNewWS(t)
@@ -440,6 +444,7 @@ func TestR88provcDeepgramLiveTranscription(t *testing.T) {
 		}
 	})
 
+	// TS: packages/deepgram/src/deepgram-streaming-transcription.test.ts :: Deepgram streaming transcription > keeps only finalized text and joins separate finalized segments
 	t.Run("finalized text only, joined; a clean close after the input finishes without usage", func(t *testing.T) {
 		s := r88provcNewWS(t)
 		res, err := r88provcStreamModel(s, Config{}).DoStream(context.Background(), &provider.TranscriptionStreamOptions{Audio: r88provcDefaultAudio(), InputAudioFormat: r88provcPCM})
@@ -559,6 +564,7 @@ func TestR88provcDeepgramLiveTranscription(t *testing.T) {
 		}
 	})
 
+	// TS: packages/deepgram/src/deepgram-streaming-transcription.test.ts :: Deepgram streaming transcription > supports %s
 	t.Run("G.711 formats", func(t *testing.T) {
 		for typ, enc := range map[string]string{"audio/pcmu": "mulaw", "audio/pcma": "alaw"} {
 			s := r88provcNewWS(t)
@@ -617,6 +623,7 @@ func TestR88provcDeepgramLiveTranscription(t *testing.T) {
 		return first.Warnings, body
 	}
 
+	// TS: packages/deepgram/src/deepgram-streaming-transcription.test.ts :: Deepgram streaming transcription > warns about batch-only options
 	t.Run("batch-only options warn in schema order", func(t *testing.T) {
 		w, body := warnings(t, map[string]interface{}{"summarize": "v2", "detectLanguage": true, "streaming": map[string]interface{}{"interimResults": true}})
 		if len(w) != 2 || w[0].Feature != "providerOptions.deepgram.detectLanguage" || w[1].Feature != "providerOptions.deepgram.summarize" ||
@@ -625,6 +632,7 @@ func TestR88provcDeepgramLiveTranscription(t *testing.T) {
 		}
 	})
 
+	// TS: packages/deepgram/src/deepgram-streaming-transcription.test.ts :: Deepgram streaming transcription > does not warn about explicitly disabled batch-only options
 	t.Run("explicitly disabled batch-only options do not warn", func(t *testing.T) {
 		w, body := warnings(t, map[string]interface{}{"detectLanguage": false, "summarize": false, "utterances": false})
 		if len(w) != 0 || strings.Contains(body, "detect_language") {
