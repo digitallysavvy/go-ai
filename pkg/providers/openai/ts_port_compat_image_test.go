@@ -57,3 +57,19 @@ func TestTSPortCompatImagePropagatesCancellationDuringDownload(t *testing.T) {
 		})
 	}
 }
+
+// TS builds OpenAICompatibleImageModel directly with provider
+// 'openai-compatible'; Go builds it through the provider, whose image model
+// reports '<name>.image' (TS createOpenAICompatible does the same).
+// specificationVersion is a spec accessor; supportsFileInputs and
+// supportsMaskInputs are undefined in TS and nil in Go.
+// TS: packages/openai-compatible/src/image/openai-compatible-image-model.test.ts :: OpenAICompatibleImageModel > constructor > should expose correct provider and model information
+func TestTSPortCompatImageModelInformation(t *testing.T) {
+	m := NewImageModel(New(Config{APIKey: "test-key", Name: "openai-compatible", OpenAICompatible: true}), "dall-e-3")
+	if m.Provider() != "openai-compatible.image" || m.ModelID() != "dall-e-3" || m.MaxImagesPerCall() != 10 {
+		t.Fatalf("provider %q model %q max %d", m.Provider(), m.ModelID(), m.MaxImagesPerCall())
+	}
+	if m.SupportsFileInputs() != nil || m.SupportsMaskInputs() != nil {
+		t.Fatal("file and mask input support must be unset")
+	}
+}
