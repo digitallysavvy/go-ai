@@ -88,6 +88,11 @@ func inferredMessageMetadata(message string) (statusCode int, isRetryable bool, 
 // metadata inference, else the status-code default.
 func NewStreamProviderError(message, providerName, errType string, code interface{}, statusCode *int, isRetryable *bool, data interface{}) *StreamProviderError {
 	resolvedStatus := statusCode
+	if resolvedStatus == nil {
+		// TS normalizeStreamProviderError reads a provider stream error's own
+		// code as the HTTP status when no statusCode is given.
+		resolvedStatus = firstHTTPStatusCode(code)
+	}
 	resolvedRetryable := false
 	if metaStatus, metaRetryable, ok := inferredMessageMetadata(message); ok {
 		if resolvedStatus == nil {
