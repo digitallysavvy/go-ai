@@ -22,7 +22,10 @@ type dsUpload struct {
 	calls  int32
 	header http.Header
 	fields map[string]string
-	file   struct{ name, ctype string }
+	file   struct {
+		name, ctype string
+		size        int
+	}
 }
 
 // dsFilesAPI returns a FilesAPI whose transport records the multipart upload.
@@ -32,6 +35,9 @@ func dsFilesAPI(t *testing.T, cfg Config, body string) (*FilesAPI, *dsUpload) {
 	cfg.APIKey = "test-api-key"
 	cfg.BaseURL = "https://deepseek.example"
 	cfg.HTTPClient = &http.Client{Transport: deepseekRoundTripper(func(r *http.Request) (*http.Response, error) {
+		if err := r.Context().Err(); err != nil {
+			return nil, err // like net/http, an already-cancelled request is never sent
+		}
 		atomic.AddInt32(&rec.calls, 1)
 		rec.header = r.Header.Clone()
 		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -46,7 +52,7 @@ func dsFilesAPI(t *testing.T, cfg Config, body string) (*FilesAPI, *dsUpload) {
 				}
 				b, _ := io.ReadAll(part)
 				if part.FormName() == "file" {
-					rec.file.name, rec.file.ctype = part.FileName(), part.Header.Get("Content-Type")
+					rec.file.name, rec.file.ctype, rec.file.size = part.FileName(), part.Header.Get("Content-Type"), len(b)
 					continue
 				}
 				rec.fields[part.FormName()] = string(b)
