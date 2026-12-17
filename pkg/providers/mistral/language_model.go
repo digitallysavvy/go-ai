@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"reflect"
 	"strings"
@@ -1136,12 +1137,19 @@ func mistralOptionNumber(v interface{}) (float64, bool) {
 // mistralCreatedTimestamp converts a response's `created` (unix seconds) as TS
 // createLanguageModelResponseMetadata does: a present value, 0 included, is
 // new Date(created * 1000) (milliseconds truncated); an absent or null one is
+// no timestamp. A value outside the JS Date range is an Invalid Date in TS:
 // no timestamp.
 func mistralCreatedTimestamp(created *float64) time.Time {
 	if created == nil {
 		return time.Time{}
 	}
-	return time.UnixMilli(int64(*created * 1000))
+	// A value outside the JS Date range (TS TimeClip, |t| > 8.64e15 ms) is
+	// an Invalid Date in TS: no timestamp.
+	ms := *created * 1000
+	if math.IsNaN(ms) || math.IsInf(ms, 0) || math.Abs(ms) > 8.64e15 {
+		return time.Time{}
+	}
+	return time.UnixMilli(int64(ms))
 }
 
 // mistralFunctionToolChoice is the native specific tool choice, in TS key
