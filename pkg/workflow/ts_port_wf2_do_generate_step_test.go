@@ -321,7 +321,7 @@ func TestTSPortWf2DoStreamDefersChunksOfSelfValidatingTools(t *testing.T) {
 		{Name: "validated", Parameters: wf2OwnSchema{inputSchema}},
 		{Name: "plain", Parameters: inputSchema},
 	}
-	wf2Run(t, WorkflowAgent{Model: m, Tools: tools}, WorkflowStreamOptions{Writable: w})
+	_, _ = wf2Run(t, WorkflowAgent{Model: m, Tools: tools}, WorkflowStreamOptions{Writable: w})
 	forTool := func(id string) []string {
 		var out []string
 		w.mu.Lock()

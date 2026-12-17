@@ -82,7 +82,7 @@ func TestTSPortWf2BoundaryNoRetryBeyondDeadline(t *testing.T) {
 		two := 2
 		total := 5 * time.Second
 		_, err := wf2Generate(context.Background(), WorkflowAgent{Model: m, MaxRetries: &two}, WorkflowGenerateOptions{Prompt: "Test generation.", Timeout: &ai.TimeoutConfig{Total: &total}})
-		if err == nil || !(errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) {
+		if err == nil || (!errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled)) {
 			t.Fatalf("error = %v, want an abort or deadline error", err)
 		}
 		if n := m.callCount(); n != 1 {

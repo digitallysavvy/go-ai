@@ -337,7 +337,7 @@ func TestTSPortWf2TelemetryIncludesOnlyOptedInRuntimeContext(t *testing.T) {
 				for _, e := range rec.events {
 					if e.Name == "onStart" || e.Name == "onStepStart" || e.Name == "onStepEnd" || e.Name == "onEnd" {
 						n++
-						if !reflect.DeepEqual(e.Runtime, include.want) && !(len(e.Runtime) == 0 && len(include.want) == 0) {
+						if !reflect.DeepEqual(e.Runtime, include.want) && (len(e.Runtime) != 0 || len(include.want) != 0) {
 							t.Fatalf("%s runtime context = %v, want %v", e.Name, e.Runtime, include.want)
 						}
 					}

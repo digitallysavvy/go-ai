@@ -152,7 +152,7 @@ func wf2LastYield(yield func(interface{}, error) bool) {
 func TestTSPortWf2GeneratorEndEventHasLastYieldedValue(t *testing.T) {
 	var mu sync.Mutex
 	var ends []ai.OnToolCallFinishEvent
-	wf2Run(t, WorkflowAgent{Model: portcarrywfWeatherSteps(), Tools: []types.Tool{wf2GenTool(wf2LastYield)}}, WorkflowStreamOptions{
+	_, _ = wf2Run(t, WorkflowAgent{Model: portcarrywfWeatherSteps(), Tools: []types.Tool{wf2GenTool(wf2LastYield)}}, WorkflowStreamOptions{
 		Prompt: "What is the weather in London?",
 		OnToolExecutionEnd: func(_ context.Context, e ai.OnToolCallFinishEvent) {
 			mu.Lock()
