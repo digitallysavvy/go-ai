@@ -271,6 +271,7 @@
 4c8e86556c3a	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 4cbaa9317261	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 4d47db845c18	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
+4d4b5a6af72d	documented-difference	[documented-difference; owner ruling 2026-12-17] SandboxChannel send failure on an open socket: Go keeps queue, reconnect and replay, so SendWithOptions returns nil where TS rethrows (migration entry 42).
 4d53c9095b36	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: JS prototype semantics of an own __proto__ key (Object.getPrototypeOf, Object.keys); no Go counterpart. [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 4d75ab0dac8c	type-level	[go-typed-api; independent review accept/individual] type-level test: expectTypeOf(chunk).toEqualTypeOf<UIMessageChunk>() asserts a TypeScript type; class: type-level tests
 4d8c8d338633	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
@@ -289,6 +290,7 @@
 4f745bc68e94	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 4fa8496ea240	js-runtime	[js-runtime-mechanics; independent review accept/group] Not replacing a native realpath command registered in the JS Bash instance; JS-only.
 4ffc40e061bc	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
+506c7122f16d	documented-difference	[documented-difference; owner ruling 2026-12-17] after a cancel Go stops writing to the workflow writer; TS writes the held parts when the call ends before it streams.
 50f9577a2aac	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: spies on global.fetch (JS runtime global); Go has net/http DefaultTransport, no replaceable global.
 5125057eaa23	type-level	[go-typed-api; independent review accept/individual] String id plus default provider or gateway for a model kind: Go model fields are typed interfaces (GenerateTextOptions.Model provider.LanguageModel, EmbedOptions.Model, GenerateSpeechOptions.Model, Tr [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 51b5e3ae3ddd	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
@@ -553,6 +555,7 @@
 95fd8bcc0b0a	ts-only-api	[spec-version; independent review accept/group] 'returns the instance as-is' for a v4 model: Go passes the interface value through unchanged, nothing resolves (no version dispatch); patterns as for
 96438035c1bb	js-runtime	[js-runtime-mechanics; independent review accept/group] JS null stringifies to 'Bearer null'; Go AuthToken returns (string, error) and has no null
 967187b10e4a	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
+96a0870e4be1	no-go-counterpart	[provider accessor; owner ruling 2026-12-17] TS skills() returns an AnthropicSkills instance from the aws provider; Go has no such accessor on the provider value.
 96a68eb54ef6	js-runtime	[js-runtime-mechanics; independent review accept/group] vi.spyOn(Buffer.from) call-shape assertion: JS Node Buffer API; Go []byte has no Buffer. Searched: IsUint8Array, isUint8Array, isArrayBuffer, EncodeTo
 96b65e1c5b38	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: JS prototype semantics of an own __proto__ key (Object.getPrototypeOf, Object.keys); no Go counterpart. [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 97800bcf0200	js-runtime	[js-runtime-mechanics; independent review accept/group] delay(null): Go time.Duration cannot be null || PROPOSED N/A: delayInMs null/undefined (JS nullish argument); Go takes a time.Duration, zero is the im
@@ -856,6 +859,7 @@ e38459de116b	no-go-counterpart	[no-go-counterpart; independent review accept/ind
 e3ad8d61edf3	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 e4212e03cfc8	js-runtime	[js-runtime-mechanics; independent review accept/group] asserts a JS property is absent (createOpenAI() has no experimental_live); the Go Provider has no such method, which the compiler enforces [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 e49affb29484	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
+e4afb6b5ec1f	no-go-counterpart	[provider accessor; owner ruling 2026-12-17] TS files() returns an AnthropicFiles instance from the aws provider; Go has no such accessor on the provider value.
 e4e9f638cf4e	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 e57198608817	js-runtime	JSON payloads with __proto__ keys: Go JSON has no prototype keys to reject.
 e5bafa440992	no-go-counterpart	[no-go-counterpart; independent review accept/individual] PROPOSED N/A: asserts that TS replaceBinaryFieldPlaceholders returns a new object and leaves the parsed value untouched; Go has no generic deep replace (see d2b31637abbc), the response struct is decod [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
@@ -913,6 +917,7 @@ f728cc1a24f3	js-runtime	[js-runtime-mechanics; independent review accept/group] 
 f7800acbd4ca	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 f7844338fa85	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 f794dac007ca	js-runtime	[js-runtime-mechanics; independent review accept/group] PROPOSED N/A: generic Resolvable<T> value/promise/async-function polymorphism (JS promises, undefined, TS type inference); Go has no generic resolve,
+f7ccd2855d1f	ts-only-api	[spec-version; owner ruling 2026-12-17] Go has no model specification versions, so the files model has no specificationVersion to report.
 f86152ea9b1a	no-go-counterpart	[other; independent review accept/individual] GET request with API key: the Bedrock provider only issues POST (searched http.MethodGet in pkg/providers/bedrock/**: only the IMDS credential lookup, which carries no key); the mantle transport sets
 f893a178dc74	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
 f8e9bb491759	js-runtime	[js-runtime-mechanics; independent review accept/group] Proposed N/A: asserts JS reference identity of the returned value (toBe); Go validation returns the messages, not the value, and Go values are not sha
@@ -924,6 +929,7 @@ fa886411aade	framework-ui	[realtime browser (title-only, unconfirmed); independe
 fac4f9798738	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod .meta({propertyOrdering}) API; Go struct tags have no meta passthrough (searched propertyOrdering: no hit in non-test Go).
 fbc3fb994311	type-level	[go-typed-api; independent review accept/individual] String id plus default provider or gateway for a model kind: Go model fields are typed interfaces (GenerateTextOptions.Model provider.LanguageModel, EmbedOptions.Model, GenerateSpeechOptions.Model, Tr [other state withheld by another agent: if not accepted here, the withheld state wins; if accepted, reconcile]
 fc0c4d1100ca	no-go-counterpart	[other; independent review accept/individual] same: counts GoogleAuth instances (mock constructor).
+fc305bf567fd	documented-difference	[documented-difference; owner ruling 2026-12-17] harness JSON nested deeper than 10,000 levels is rejected by the Go standard library decoder; TS executes 12,000 levels.
 fc421286ca41	ts-only-api	[spec-version; independent review accept/group] 'returns the instance as-is' for a v4 model: Go passes the interface value through unchanged, nothing resolves (no version dispatch); patterns as for
 fcc2602833fc	ts-only-api	[spec-version; independent review accept/group] Go has one model interface per kind and no model specification versions (no V2/V3/V4 types), so there is nothing to adapt: patterns searched over the
 fcd83a45e746	js-runtime	[js-runtime-mechanics; independent review accept/group] TS fixture uses a JS `this` binding on supportedUrls (JS-only)
