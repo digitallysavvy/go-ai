@@ -104,7 +104,7 @@ func tsp11ContractCore(t *testing.T, m provider.LanguageModel, tools []types.Too
 	t.Helper()
 	opts.Model, opts.Tools, opts.Prompt = m, tools, "What is the weather in London?"
 	// ToolLoopAgent stops after 20 steps; generateText alone after one.
-	opts.StopWhen = []ai.StopCondition{ai.StepCountIs(20)}
+	opts.StopWhen = []ai.StopCondition{ai.IsStepCount(20)}
 	r, err := ai.GenerateText(context.Background(), opts)
 	if err != nil {
 		t.Fatal(err)
@@ -151,8 +151,8 @@ func TestTSPortCore11_WorkflowAgentContract(t *testing.T) {
 		if len(streamed.ToolCalls()) != 0 || len(streamed.ToolResults()) != 0 {
 			t.Fatalf("workflow tool calls %+v, results %+v; want none (final step)", streamed.ToolCalls(), streamed.ToolResults())
 		}
-		if !reflect.DeepEqual(streamed.TotalUsage(), generated.TotalUsage) {
-			t.Fatalf("usage %+v / %+v", streamed.TotalUsage(), generated.TotalUsage)
+		if !reflect.DeepEqual(streamed.Usage(), generated.Usage) {
+			t.Fatalf("usage %+v / %+v", streamed.Usage(), generated.Usage)
 		}
 		msgs := streamed.Messages()
 		if len(msgs) == 0 || msgs[0].Role != types.RoleUser || !reflect.DeepEqual(tsp11Roles(generated.ResponseMessages), []types.MessageRole{types.RoleAssistant, types.RoleTool, types.RoleAssistant}) ||
@@ -167,9 +167,9 @@ func TestTSPortCore11_WorkflowAgentContract(t *testing.T) {
 		r.Usage = types.Usage{}
 		core := tsp11ContractCore(t, tsp11ContractModel(r), nil, ai.GenerateTextOptions{})
 		streamed := tsp11ContractStream(t, WorkflowAgent{Model: tsp11ContractModel(r)}, WorkflowStreamOptions{})
-		u := streamed.TotalUsage()
-		if !reflect.DeepEqual(u, core.TotalUsage) || u.InputTokens != nil || u.OutputTokens != nil || u.TotalTokens != nil {
-			t.Fatalf("usage %+v, core %+v", u, core.TotalUsage)
+		u := streamed.Usage()
+		if !reflect.DeepEqual(u, core.Usage) || u.InputTokens != nil || u.OutputTokens != nil || u.TotalTokens != nil {
+			t.Fatalf("usage %+v, core %+v", u, core.Usage)
 		}
 	})
 
@@ -211,8 +211,8 @@ func TestTSPortCore11_WorkflowAgentContract(t *testing.T) {
 			byCallback[label] = append(byCallback[label], tsp11Roles(e.Messages))
 		}
 		const system = "You are a weather assistant."
-		if _, err := ai.GenerateText(context.Background(), ai.GenerateTextOptions{Model: tsp11ContractModel(responses()...), Tools: []types.Tool{tool("core")}, Prompt: "What is the weather in London?", System: system, StopWhen: []ai.StopCondition{ai.StepCountIs(20)},
-			OnToolCallStart: func(_ context.Context, e ai.OnToolCallStartEvent) { start("core", e) }}); err != nil {
+		if _, err := ai.GenerateText(context.Background(), ai.GenerateTextOptions{Model: tsp11ContractModel(responses()...), Tools: []types.Tool{tool("core")}, Prompt: "What is the weather in London?", System: system, StopWhen: []ai.StopCondition{ai.IsStepCount(20)},
+			OnToolExecutionStart: func(_ context.Context, e ai.OnToolCallStartEvent) { start("core", e) }}); err != nil {
 			t.Fatal(err)
 		}
 		tsp11ContractGenerate(t, WorkflowAgent{Model: tsp11ContractModel(responses()...), Instructions: system, Tools: []types.Tool{tool("generate")},

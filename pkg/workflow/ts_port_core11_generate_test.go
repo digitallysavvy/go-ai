@@ -91,7 +91,7 @@ func tsp11Generate(t *testing.T, m provider.LanguageModel, a WorkflowAgent, opts
 
 func tsp11Core(t *testing.T, m provider.LanguageModel, tools []types.Tool) *ai.GenerateTextResult {
 	t.Helper()
-	r, err := ai.GenerateText(context.Background(), ai.GenerateTextOptions{Model: m, Tools: tools, Prompt: "Find the weather.", StopWhen: []ai.StopCondition{ai.StepCountIs(20)}})
+	r, err := ai.GenerateText(context.Background(), ai.GenerateTextOptions{Model: m, Tools: tools, Prompt: "Find the weather.", StopWhen: []ai.StopCondition{ai.IsStepCount(20)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestTSPortCore11_WorkflowAgentGenerate(t *testing.T) {
 		}
 		core := tsp11Core(t, &tsp11GenModel{wfScriptModel: wfScriptModel{responses: script()}}, []types.Tool{tsp11LookupTool(nil)})
 		for name, same := range map[string]bool{
-			"text": got.Text == core.Text, "finish reason": got.FinishReason == core.FinishReason, "usage": reflect.DeepEqual(got.Usage, core.TotalUsage),
+			"text": got.Text == core.Text, "finish reason": got.FinishReason == core.FinishReason, "usage": reflect.DeepEqual(got.Usage, core.Usage),
 			"tool results": reflect.DeepEqual(got.ToolResults, tsp11NoApproval(core.ToolResults)), "response messages": reflect.DeepEqual(got.ResponseMessages, core.ResponseMessages),
 			"warnings": reflect.DeepEqual(got.Warnings, core.Warnings)} {
 			if !same {
@@ -407,8 +407,8 @@ func TestTSPortCore11_WorkflowAgentGenerate(t *testing.T) {
 			t.Fatal(err)
 		}
 		core := tsp11Core(t, &tsp11GenModel{wfScriptModel: wfScriptModel{responses: []types.GenerateResult{r}}}, nil)
-		if !reflect.DeepEqual(got.Usage, core.TotalUsage) || got.Usage.TotalTokens != nil || got.Steps[0].Usage.TotalTokens != nil {
-			t.Fatalf("usage %+v, core %+v", got.Usage, core.TotalUsage)
+		if !reflect.DeepEqual(got.Usage, core.Usage) || got.Usage.TotalTokens != nil || got.Steps[0].Usage.TotalTokens != nil {
+			t.Fatalf("usage %+v, core %+v", got.Usage, core.Usage)
 		}
 	})
 

@@ -75,7 +75,7 @@ func TestCore12ToolLoopAgentTransformChainOnlyLeavingCallsRun(t *testing.T) {
 			}}
 			a := NewToolLoopAgent(AgentConfig{
 				Model:    model,
-				StopWhen: []ai.StopCondition{ai.StepCountIs(3)},
+				StopWhen: []ai.StopCondition{ai.IsStepCount(3)},
 				Tools: []types.Tool{{
 					Name: "a", Parameters: schema,
 					ToolApproval: types.ToolNeedsApprovalFunc(func(_ context.Context, in map[string]interface{}, _ types.ToolNeedsApprovalOptions) bool {
