@@ -517,10 +517,15 @@ func ConvertModelMessages(messages []types.Message) []LangChainMessage {
 	return out
 }
 
-// ToBaseMessages is an alias for ConvertModelMessages, matching the TypeScript
-// adapter's public conversion entry point.
-func ToBaseMessages(messages []types.Message) []LangChainMessage {
-	return ConvertModelMessages(messages)
+// ToBaseMessages converts AI SDK UI messages to LangChain messages, like TS
+// toBaseMessages: the UI messages go through ai.ConvertToModelMessages first,
+// then ConvertModelMessages. Use ConvertModelMessages for model messages.
+func ToBaseMessages(ctx context.Context, messages []ai.UIMessage) ([]LangChainMessage, error) {
+	modelMessages, err := ai.ConvertToModelMessages(ctx, messages)
+	if err != nil {
+		return nil, err
+	}
+	return ConvertModelMessages(modelMessages), nil
 }
 
 func sendChunk(ctx context.Context, out chan<- ai.UIMessageChunk, chunk ai.UIMessageChunk) bool {
