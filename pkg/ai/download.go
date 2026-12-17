@@ -7,6 +7,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	promptutils "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
@@ -52,8 +53,8 @@ type DownloadOptions struct {
 	// and pins DNS results at connect time (TS createDownload `fetch`, e.g.
 	// guarded-fetch). The URL and every redirect hop are still validated; a
 	// custom Transport is responsible for connect-time address checks. Nil
-	// and http.DefaultTransport (which validates nothing at connect time)
-	// keep the protected default.
+	// (also a typed nil) and http.DefaultTransport (which validates nothing
+	// at connect time) keep the protected default.
 	Transport http.RoundTripper
 }
 
@@ -99,7 +100,8 @@ func CreateURLDownloadWithMetadata(options *DownloadOptions) URLDownloadWithMeta
 		opts.Transport = downloadTransport()
 		// http.DefaultTransport is not a declared validating transport: a
 		// model or document URL must not reach it unpinned (DNS rebinding).
-		if !fileutil.IsRuntimeDefaultTransport(options.Transport) {
+		// A typed nil transport is unset too.
+		if !override.Unset(options.Transport) && !fileutil.IsRuntimeDefaultTransport(options.Transport) {
 			opts.Transport = options.Transport
 		}
 

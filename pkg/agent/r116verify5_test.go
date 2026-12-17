@@ -233,7 +233,6 @@ var r116v5Allow = map[string]string{
 	"content_parts.go:providerToolResultFromResult:tr.Result":                 "data copied into a wire body, event or result (not a per-call option)",
 	"content_parts.go:toolResultContentFromToolResult:result.Result":          "data copied into a wire body, event or result (not a per-call option)",
 	"decision_language_model.go:DoDecide:meta.Body":                           "data copied into a wire body, event or result (not a per-call option)",
-	"download.go:CreateURLDownloadWithMetadata:options.Transport":             "internal state or an options struct already normalised by override.Unset at its single merge site (see TestR116policycallOverrideMergeLint)",
 	"extract.go:extractionFieldsTelemetry:f.Instructions":                     "data copied into a wire body, event or result (not a per-call option)",
 	"loop_telemetry.go:adoptPreparedTelemetry:current.ctx":                    "internal state or an options struct already normalised by override.Unset at its single merge site (see TestR116policycallOverrideMergeLint)",
 	"loop_telemetry.go:endLoopTelemetry:lt.rootCtx":                           "internal state or an options struct already normalised by override.Unset at its single merge site (see TestR116policycallOverrideMergeLint)",

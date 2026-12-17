@@ -95,6 +95,7 @@ func TestCreateURLDownloadRuntimeDefaultTransportIsPinned(t *testing.T) {
 		}{
 			{"default_transport", func() http.RoundTripper { return http.DefaultTransport }},
 			{"nil", func() http.RoundTripper { return nil }},
+			{"typed_nil", func() http.RoundTripper { return (*http.Transport)(nil) }},
 		} {
 			t.Run(host+"/"+declared.name, func(t *testing.T) {
 				f := newDownloadRebindFixture(t)
