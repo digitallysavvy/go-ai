@@ -741,20 +741,24 @@ func TestTSPortH3AbortClosesStreamSpans(t *testing.T) {
 	defer cancel()
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id",
 		DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
-			return &h3FailingStream{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeText, Text: "Hello"}}, err: context.Canceled}, // the abort happens when the stream is read past "Hello"
-				nil
+			// the abort happens when the stream is read past "Hello": the
+			// TS mock calls abortController.abort() and then errors the stream
+			return &l4AbortStream{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeText, Text: "Hello"}}, abort: cancel, err: context.Canceled}, nil
 		}}
 	res, err := ai.StreamText(ctx, ai.StreamTextOptions{Model: model, Prompt: "test-input", Telemetry: tel, OnError: func(context.Context, error) {}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	cancel()
 	_ = res.ConsumeStream()
-	want := []h3SpanRow{{Name: "invoke_agent mock-model-id", Ended: true}, {Name: "step 1", Ended: true}, {Name: "chat mock-model-id", Ended: true}}
-	got := h3Rows(rec)
-	for i := range got {
-		got[i].Status = codes.Unset
+	// TS asserts the names and that every span ended; its onAbort ends them
+	// with a plain end() and sets no status, so each status stays Unset (an
+	// error status would mean the abort took the error path).
+	want := []h3SpanRow{
+		{Name: "invoke_agent mock-model-id", Ended: true, Status: codes.Unset},
+		{Name: "step 1", Ended: true, Status: codes.Unset},
+		{Name: "chat mock-model-id", Ended: true, Status: codes.Unset},
 	}
+	got := h3Rows(rec)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("spans = %+v, want %+v", got, want)
 	}
