@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"math"
 	"reflect"
 	"strings"
@@ -871,9 +870,7 @@ func TestPort2genExtractTelemetryHidesAnswersWhenOutputsAreNotRecorded(t *testin
 			t.Fatalf("%s answers = %v", name, answers)
 		}
 	}
-	// The event carries the fields as an insertion-ordered JSON object
-	// (ai.extraction.fields order, ruling 25); the count is unchanged.
-	if mf, ok := mock.ends[0].Fields.(*jsonorder.Object); !ok || mf.Len() != len(fields) {
+	if mf, ok := mock.ends[0].Fields.(map[string]interface{}); !ok || len(mf) != len(fields) {
 		t.Fatalf("fields = %#v", mock.ends[0].Fields)
 	}
 	if !reflect.DeepEqual(end.Answers, port2genExtractAnswers()) {

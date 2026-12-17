@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
-	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -227,7 +226,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 	// experimental_onExtractionModelCallStart/End. The telemetry package
 	// drops Headers and ProviderOptions and redacts file locations; the
 	// lifecycle callbacks get the unredacted events.
-	telemetryFields := extractionFieldsTelemetry(opts.Fields, opts.FieldOrder)
+	telemetryFields := extractionFieldsTelemetry(opts.Fields)
 	telemetryStart := telemetry.ExtractStartEvent{
 		Settings:        telemetrySettings,
 		CallID:          callID,
@@ -488,31 +487,27 @@ func extractionFieldsJSON(fields map[string]provider.ExtractionField) map[string
 }
 
 // extractionFieldsTelemetry is the JSON form of the fields as TS records
-// them (ai.extraction.fields): camelCase keys, unset values omitted, fields
-// in insertion order (FieldOrder, then the rest sorted), each field's keys in
-// the TS order.
-func extractionFieldsTelemetry(fields map[string]provider.ExtractionField, order []string) *jsonorder.Object {
-	out := jsonorder.New()
-	for _, id := range provider.OrderedKeys(fields, order) {
-		f := fields[id]
-		m := jsonorder.New()
-		m.Set("type", f.Type)
+// them (ai.extraction.fields): camelCase keys, unset values omitted.
+func extractionFieldsTelemetry(fields map[string]provider.ExtractionField) map[string]interface{} {
+	out := make(map[string]interface{}, len(fields))
+	for id, f := range fields {
+		m := map[string]interface{}{"type": f.Type}
 		if f.Instructions != nil {
-			m.Set("instructions", f.Instructions)
+			m["instructions"] = f.Instructions
 		}
 		if f.Unit != "" {
-			m.Set("unit", f.Unit)
+			m["unit"] = f.Unit
 		}
 		if f.Integer != nil {
-			m.Set("integer", *f.Integer)
+			m["integer"] = *f.Integer
 		}
 		if f.Decimals != nil {
-			m.Set("decimals", *f.Decimals)
+			m["decimals"] = *f.Decimals
 		}
 		if f.Items != "" {
-			m.Set("items", f.Items)
+			m["items"] = f.Items
 		}
-		out.Set(id, m)
+		out[id] = m
 	}
 	return out
 }

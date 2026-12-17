@@ -167,6 +167,54 @@ func syncRawArguments(call *types.ToolCall) {
 	}
 }
 
+// transformRawCall is a parsed model tool call as it entered the transform
+// chain: its pre-refinement form (the approval inputSchemaInput) and a
+// snapshot of the call, taken before any transform could edit it.
+type transformRawCall struct {
+	parsed    types.ToolCall
+	toolName  string
+	args      string
+	invalid   bool
+	providerX bool
+}
+
+func newTransformRawCall(parsed, refined types.ToolCall) transformRawCall {
+	args, _ := jsonstr.Marshal(refined.Arguments)
+	return transformRawCall{parsed: parsed, toolName: refined.ToolName, args: string(args), invalid: refined.Invalid, providerX: refined.ProviderExecuted}
+}
+
+// matches reports whether call left the chain as the model sent it (same
+// tool, input, validity and execution side), so it needs no new validation.
+func (raw transformRawCall) matches(call types.ToolCall) bool {
+	args, err := jsonstr.Marshal(call.Arguments)
+	return err == nil && raw.toolName == call.ToolName && raw.args == string(args) &&
+		raw.invalid == call.Invalid && raw.providerX == call.ProviderExecuted
+}
+
+// DuplicateToolCallIDError is the error of a StreamText call whose
+// ExperimentalTransform chain emits two tool calls with the same ID in one
+// step. Neither the duplicate nor any later call of the step runs.
+type DuplicateToolCallIDError struct {
+	ToolCallID string
+}
+
+func (e *DuplicateToolCallIDError) Error() string {
+	return "duplicate tool call id " + e.ToolCallID + " in the transformed stream"
+}
+
+// ToolCallAfterStepEndError is the error part that replaces a tool call that
+// leaves the ExperimentalTransform chain after its step stopped reading model
+// output (for example a call a transform holds until finish-step or finish).
+// The call is not recorded, approved or executed.
+type ToolCallAfterStepEndError struct {
+	ToolCallID string
+	ToolName   string
+}
+
+func (e *ToolCallAfterStepEndError) Error() string {
+	return "tool call " + e.ToolCallID + " (" + e.ToolName + ") left the stream transform after its step ended; it was not executed"
+}
+
 func toolCallContentOf(call types.ToolCall) types.ToolCallContent {
 	return types.ToolCallContent{
 		ToolCallID:       call.ID,
