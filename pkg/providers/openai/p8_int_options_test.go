@@ -1,12 +1,19 @@
 package openai
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -79,5 +86,57 @@ func TestP8IntegerProviderOptionsReachTheWire(t *testing.T) {
 				t.Fatalf("form = %+v", form)
 			}
 		})
+	}
+}
+
+// A 2xx body cut short on the non-streaming path is TS's retryable
+// "Failed to process successful response" APICallError, so the retry layer
+// sends the call again (TS retryWithExponentialBackoff retries every
+// APICallError with isRetryable, whatever the call's side effects: this is a
+// Responses POST, stored by default).
+func TestP8NonStreamingBodyCutShortIsRetried(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("retry-after-ms", "1")
+		if requests.Add(1) == 1 {
+			w.Header().Set("Content-Length", "1000")
+			_, _ = io.WriteString(w, `{"id":"resp_1",`)
+			return // the server closes the connection: the body is cut short
+		}
+		_, _ = io.WriteString(w, `{"id":"resp_1","object":"response","created_at":1,"status":"completed","model":"gpt-5","output":[{"type":"message","id":"m","role":"assistant","status":"completed","content":[{"type":"output_text","text":"ok","annotations":[]}]}],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}`)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second) // watchdog
+	defer cancel()
+	model := NewResponsesLanguageModel(New(Config{APIKey: p8FakeKey("test-", "FAKEkey"), BaseURL: srv.URL}), "gpt-5")
+	res, err := ai.GenerateText(ctx, ai.GenerateTextOptions{Model: model, Prompt: "hi"})
+	if err != nil {
+		t.Fatalf("GenerateText: %v", err)
+	}
+	if res.Text != "ok" || requests.Load() != 2 {
+		t.Fatalf("text = %q after %d requests, want ok after 2", res.Text, requests.Load())
+	}
+}
+
+// The provider's error handler returns that APICallError as is (TS postToApi
+// rethrows an APICallError): status 200, the response headers, retryable.
+func TestP8NonStreamingBodyCutShortIsTheAPICallError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", "1000")
+		_, _ = io.WriteString(w, `{"id":"resp_1",`)
+	}))
+	defer srv.Close()
+	model := NewResponsesLanguageModel(New(Config{APIKey: p8FakeKey("test-", "FAKEkey"), BaseURL: srv.URL}), "gpt-5")
+	_, err := model.DoGenerate(t.Context(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
+	pe, ok := err.(*providererrors.ProviderError)
+	if !ok || pe.Message != providererrors.FailedToProcessSuccessfulResponseMessage || pe.StatusCode != 200 || !pe.IsRetryable() {
+		t.Fatalf("err = %T %v", err, err)
+	}
+	if pe.ResponseHeaders["content-type"] != "application/json" || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("headers = %v, cause = %v", pe.ResponseHeaders, pe.Cause)
 	}
 }
