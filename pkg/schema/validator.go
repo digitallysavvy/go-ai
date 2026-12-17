@@ -193,8 +193,9 @@ func validateDecodedIntoStruct(data interface{}, target reflect.Type) error {
 // required when it has validate:"required" (Validate rejects it missing) or
 // jsonschema:"required"; every other field is optional (zod .optional()), as
 // Validate accepts it missing. A pointer field not marked validate:"required"
-// also accepts null (anyOf with {"type":"null"}, zod .nullish();
-// jsonschema:"required" on a pointer is zod .nullable()). Kinds: string,
+// also accepts null (zod .nullish(); jsonschema:"required" on a pointer is zod
+// .nullable()), written as TS writes it: a plain string, number or boolean as
+// {"type": [T, "null"]}, anything else as anyOf with {"type":"null"}. Kinds: string,
 // boolean, integer (the range of 8 to 32 bit kinds, the safe integer range
 // of zod .int() for the others), number, array with items, []byte as a
 // string, map[string]T as an object with propertyNames and

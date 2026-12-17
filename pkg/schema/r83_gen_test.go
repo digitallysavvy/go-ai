@@ -38,13 +38,16 @@ type r83genZodT struct {
 // A description goes first on an optional field and before the appended
 // additionalProperties false of an object; array bounds precede "type"; only
 // the tighter of minimum/exclusiveMinimum is written; every integer has zod
-// .int()'s safe range.
+// .int()'s safe range. nick and must: the pin's own snapshot
+// (provider-utils schema.test.ts.snap, zod/v4 "should support nullable")
+// writes a nullable plain string as {"type": ["string", "null"]}, not the
+// anyOf zod 4.4.3 printed; v0.6.0 follows the snapshot (key order unchanged).
 func TestR83genStructSchemaZodKeyOrder(t *testing.T) {
 	const want = `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{` +
 		`"obj":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"description":"o","additionalProperties":false},` +
 		`"optObj":{"description":"p","type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false},` +
-		`"nick":{"description":"n","anyOf":[{"type":"string"},{"type":"null"}]},` +
-		`"must":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"m"},` +
+		`"nick":{"description":"n","type":["string","null"]},` +
+		`"must":{"type":["string","null"],"description":"m"},` +
 		`"count":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},` +
 		`"size":{"type":"integer","minimum":0,"maximum":9007199254740991},` +
 		`"score":{"type":"number","minimum":1},` +
