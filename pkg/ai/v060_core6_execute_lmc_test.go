@@ -1,0 +1,176 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/telemetry"
+	"github.com/digitallysavvy/go-ai/pkg/testutil"
+)
+
+type v060c6CtxKey struct{}
+
+// v060c6Executor implements telemetry.LanguageModelCallExecutor: it puts a
+// marker on the ctx the call runs in, records what it sees and optionally
+// replaces a stream.
+type v060c6Executor struct {
+	telemetry.NoopTelemetryIntegration
+	mu       sync.Mutex
+	events   []telemetry.LanguageModelCallStartEvent
+	observed []string
+	bang     bool
+}
+
+func (x *v060c6Executor) ExecuteLanguageModelCall(ctx context.Context, e telemetry.LanguageModelCallStartEvent, execute func(context.Context) (interface{}, error)) (interface{}, error) {
+	res, err := execute(context.WithValue(ctx, v060c6CtxKey{}, "executor"))
+	x.mu.Lock()
+	x.events = append(x.events, e)
+	switch r := res.(type) {
+	case *types.GenerateResult:
+		x.observed = append(x.observed, v060c6JSON(r.RawRequest)+" "+r.RequestURL)
+	case provider.TextStream:
+		var body interface{}
+		if rb, ok := r.(provider.StreamRequestBody); ok {
+			body = rb.RequestBody()
+		}
+		url := ""
+		if ru, ok := r.(provider.StreamRequestURL); ok {
+			url = ru.RequestURL()
+		}
+		x.observed = append(x.observed, v060c6JSON(body)+" "+url)
+		if x.bang {
+			res = &v060c6BangStream{TextStream: r}
+		}
+	}
+	x.mu.Unlock()
+	return res, err
+}
+
+// v060c6BangStream appends "!" to every text delta (TS TransformStream
+// `${chunk}!`).
+type v060c6BangStream struct{ provider.TextStream }
+
+func (s *v060c6BangStream) Next() (*provider.StreamChunk, error) {
+	c, err := s.TextStream.Next()
+	if c != nil && c.Type == provider.ChunkTypeText {
+		cp := *c
+		cp.Text += "!"
+		return &cp, err
+	}
+	return c, err
+}
+
+func v060c6JSON(v interface{}) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func v060c6SecretModel(t *testing.T) *testutil.MockLanguageModel {
+	return &testutil.MockLanguageModel{
+		ProviderName: "prov", ModelName: "mod",
+		DoGenerateFunc: func(ctx context.Context, _ *provider.GenerateOptions) (*types.GenerateResult, error) {
+			if ctx.Value(v060c6CtxKey{}) != "executor" {
+				t.Error("DoGenerate did not run in the executor's context")
+			}
+			return &types.GenerateResult{Text: "done", FinishReason: types.FinishReasonStop, RawRequest: r102telSecretBody(),
+				RequestURL: "https://user:" + r102telBodySecret + "@api.example.com/v1/chat?key=" + r102telBodySecret}, nil
+		},
+		DoStreamFunc: func(ctx context.Context, _ *provider.GenerateOptions) (provider.TextStream, error) {
+			if ctx.Value(v060c6CtxKey{}) != "executor" {
+				t.Error("DoStream did not run in the executor's context")
+			}
+			return r102telSecretStream{testutil.NewMockTextStream([]provider.StreamChunk{
+				{Type: provider.ChunkTypeText, Text: "hello"},
+				{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop},
+			})}, nil
+		},
+	}
+}
+
+func v060c6CheckObserved(t *testing.T, x *v060c6Executor, want int) {
+	t.Helper()
+	if len(x.observed) != want {
+		t.Fatalf("observed %d results, want %d", len(x.observed), want)
+	}
+	for _, o := range x.observed {
+		if strings.Contains(o, r102telBodySecret) || !strings.Contains(o, "[redacted]") || !strings.HasSuffix(o, " https://api.example.com") {
+			t.Fatalf("executor saw %s, want the redacted body and the request origin", o)
+		}
+	}
+	for _, e := range x.events {
+		if e.CallID == "" || e.AIVersion != sdkversion.Version || e.ModelProvider != "prov" || e.ModelID != "mod" {
+			t.Fatalf("event = %+v, want the call's start event", e)
+		}
+	}
+}
+
+// TS: packages/ai/src/telemetry/create-telemetry-dispatcher.test.ts :: createTelemetryDispatcher > executeLanguageModelCall > preserves stream replacements through %s redacted integrations
+//
+// Through StreamText, the TS dispatcher's caller (stream-language-model-call
+// runs doStream inside executeLanguageModelCall). Go input: Go has no
+// per-value redactor annotation; the credential is one the fixed body rules
+// redact (gateway BYOK, MCP authorization), plus one in the request URL. The
+// TS `result toBe original` is asserted as the application's request body
+// still holding the credential (StreamText does not hand out the doStream
+// result itself).
+func TestTSPortV060Core6StreamReplacementsThroughRedactedIntegrations(t *testing.T) {
+	for _, n := range []int{1, 2} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			x := &v060c6Executor{bang: true}
+			integrations := make([]telemetry.TelemetryIntegration, n)
+			for i := range integrations {
+				integrations[i] = x
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), v060c6Watchdog)
+			defer cancel()
+			r, err := StreamText(ctx, StreamTextOptions{Model: v060c6SecretModel(t), Prompt: "hi",
+				Telemetry: &telemetry.Options{Integrations: integrations}, Include: &IncludeOptions{RequestBody: true}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := r.ConsumeStream(); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := r.Text(), "hello"+strings.Repeat("!", n); got != want {
+				t.Fatalf("text = %q, want %q", got, want)
+			}
+			v060c6CheckObserved(t, x, n)
+			if body := v060c6JSON(r.Request().Body); !strings.Contains(body, r102telBodySecret) {
+				t.Fatalf("application request body = %s, want the original credential", body)
+			}
+		})
+	}
+}
+
+// GenerateText runs DoGenerate inside the executors (TS generate-text runs
+// doGenerate inside executeLanguageModelCallInTelemetryContext): the model
+// call gets the executor's ctx, the executor sees a redacted result, the
+// application keeps the original.
+func TestV060Core6GenerateTextExecuteLanguageModelCall(t *testing.T) {
+	x := &v060c6Executor{}
+	ctx, cancel := context.WithTimeout(context.Background(), v060c6Watchdog)
+	defer cancel()
+	res, err := GenerateText(ctx, GenerateTextOptions{Model: v060c6SecretModel(t), Prompt: "hi",
+		Telemetry: &telemetry.Options{Integrations: []telemetry.TelemetryIntegration{x, x}}, Include: &IncludeOptions{RequestBody: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != "done" {
+		t.Fatalf("text = %q", res.Text)
+	}
+	v060c6CheckObserved(t, x, 2)
+	if body := v060c6JSON(res.Request.Body); !strings.Contains(body, r102telBodySecret) {
+		t.Fatalf("application request body = %s, want the original credential", body)
+	}
+}
+
+// v060c6Watchdog bounds every call of these tests.
+const v060c6Watchdog = 20 * time.Second

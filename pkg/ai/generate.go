@@ -154,7 +154,14 @@ func IsGatewayCallRetryable(err error) bool {
 }
 
 func doGenerateWithGatewayRetry(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int) (*types.GenerateResult, error) {
-	result, err := doGenerateWithGatewayRetryRaw(ctx, model, opts, maxRetries)
+	return doGenerateWithGatewayRetryVia(ctx, model, opts, maxRetries, nil)
+}
+
+// doGenerateWithGatewayRetryVia is doGenerateWithGatewayRetry with every
+// attempt made through call (nil: model.DoGenerate). TS runs each attempt of
+// retry(...) inside executeLanguageModelCallInTelemetryContext.
+func doGenerateWithGatewayRetryVia(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int, call modelGenerateCall) (*types.GenerateResult, error) {
+	result, err := doGenerateWithGatewayRetryRaw(ctx, model, opts, maxRetries, call)
 	if err == nil && result == nil {
 		// TS reads the model response right after doGenerate, so a model
 		// that resolves without a result fails the call instead of crashing
@@ -168,10 +175,13 @@ func doGenerateWithGatewayRetry(ctx context.Context, model provider.LanguageMode
 	return result, err
 }
 
-func doGenerateWithGatewayRetryRaw(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int) (*types.GenerateResult, error) {
+func doGenerateWithGatewayRetryRaw(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int, call modelGenerateCall) (*types.GenerateResult, error) {
+	if call == nil {
+		call = model.DoGenerate
+	}
 	retries := gatewayMaxRetries(model, maxRetries)
 	if retries <= 0 {
-		return model.DoGenerate(ctx, opts)
+		return call(ctx, opts)
 	}
 
 	var result *types.GenerateResult
@@ -183,7 +193,7 @@ func doGenerateWithGatewayRetryRaw(ctx context.Context, model provider.LanguageM
 		ShouldRetry:  isGatewayCallRetryable,
 	}, func(retryCtx context.Context) error {
 		var err error
-		result, err = model.DoGenerate(retryCtx, opts)
+		result, err = call(retryCtx, opts)
 		return err
 	})
 	return result, err
@@ -197,6 +207,14 @@ func DoGenerateWithGatewayRetry(ctx context.Context, model provider.LanguageMode
 	return doGenerateWithGatewayRetry(ctx, model, opts, maxRetries)
 }
 
+// DoGenerateWithGatewayRetryInTelemetry is DoGenerateWithGatewayRetry with
+// every attempt run inside the telemetry integrations that implement
+// telemetry.LanguageModelCallExecutor (TS executeLanguageModelCall), e being
+// the call's model-call start event. Used by pkg/agent's step loop.
+func DoGenerateWithGatewayRetryInTelemetry(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int, e telemetry.LanguageModelCallStartEvent) (*types.GenerateResult, error) {
+	return doGenerateWithGatewayRetryVia(ctx, model, opts, maxRetries, generateInTelemetry(model, e))
+}
+
 // doStreamWithGatewayRetryEach calls model.DoStream with the call's retry
 // policy (maxRetries, default 2), running a hook before every attempt after
 // the first. TS streamText retries
@@ -205,8 +223,11 @@ func DoGenerateWithGatewayRetry(ctx context.Context, model provider.LanguageMode
 // with its own onLanguageModelCallStart (callback and telemetry) and call
 // start time. beforeRetry fires those and returns the ctx the attempt's
 // DoStream runs in (the new model-call span's ctx); nil keeps ctx.
-func doStreamWithGatewayRetryEach(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int, beforeRetry func() context.Context) (provider.TextStream, error) {
-	stream, err := doStreamWithGatewayRetryEachRaw(ctx, model, opts, maxRetries, beforeRetry)
+//
+// Every attempt is made through call (nil: model.DoStream), as TS runs the
+// doStream of each attempt inside executeLanguageModelCallInTelemetryContext.
+func doStreamWithGatewayRetryEach(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int, beforeRetry func() context.Context, call modelStreamCall) (provider.TextStream, error) {
+	stream, err := doStreamWithGatewayRetryEachRaw(ctx, model, opts, maxRetries, beforeRetry, call)
 	if err == nil && stream == nil {
 		// TS reads the stream right after doStream, so a model that resolves
 		// without one fails the call instead of crashing it.
@@ -215,10 +236,13 @@ func doStreamWithGatewayRetryEach(ctx context.Context, model provider.LanguageMo
 	return stream, err
 }
 
-func doStreamWithGatewayRetryEachRaw(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int, beforeRetry func() context.Context) (provider.TextStream, error) {
+func doStreamWithGatewayRetryEachRaw(ctx context.Context, model provider.LanguageModel, opts *provider.GenerateOptions, maxRetries *int, beforeRetry func() context.Context, call modelStreamCall) (provider.TextStream, error) {
+	if call == nil {
+		call = model.DoStream
+	}
 	retries := gatewayMaxRetries(model, maxRetries)
 	if retries <= 0 {
-		return model.DoStream(ctx, opts)
+		return call(ctx, opts)
 	}
 
 	var stream provider.TextStream
@@ -238,7 +262,7 @@ func doStreamWithGatewayRetryEachRaw(ctx context.Context, model provider.Languag
 		}
 		attempt++
 		var err error
-		stream, err = model.DoStream(attemptCtx, opts)
+		stream, err = call(attemptCtx, opts)
 		return err
 	})
 	return stream, err
@@ -1648,7 +1672,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// this call — stepCtx itself is unchanged for tool execution, which
 		// should be parented under the step span, not the (by-then-ended)
 		// model-call span.
-		modelCallCtx := telemetry.FireOnLanguageModelCallStart(stepCtx, telemetry.LanguageModelCallStartEvent{
+		languageModelCallStart := telemetry.LanguageModelCallStartEvent{
 			Settings:            telemetrySettings,
 			CallID:              callID,
 			ModelProvider:       stepModel.Provider(),
@@ -1667,7 +1691,8 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			StopSequences:       genOpts.StopSequences,
 			Seed:                genOpts.Seed,
 			Reasoning:           genOpts.Reasoning,
-		})
+		}
+		modelCallCtx := telemetry.FireOnLanguageModelCallStart(stepCtx, languageModelCallStart)
 
 		openStepTelemetryCtx = modelCallCtx
 
@@ -1693,7 +1718,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				zero := 0
 				callRetries = &zero
 			}
-			genResult, err = doGenerateWithGatewayRetry(interruptCtx, stepModel, genOpts, callRetries)
+			genResult, err = doGenerateWithGatewayRetryVia(interruptCtx, stepModel, genOpts, callRetries, generateInTelemetry(stepModel, languageModelCallStart))
 		}
 		stopWatchingInterrupt()
 		interruptCancel()
