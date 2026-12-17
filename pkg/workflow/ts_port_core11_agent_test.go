@@ -382,6 +382,10 @@ type tsp11ErrModel struct {
 	err error
 }
 
+func (m *tsp11ErrModel) DoGenerate(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
+	return nil, m.err
+}
+
 func (m *tsp11ErrModel) DoStream(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
 	return nil, m.err
 }
