@@ -39,6 +39,7 @@ func TestNew_DefaultsAndName(t *testing.T) {
 	}
 }
 
+// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > chatModel > should construct a chat model with correct configuration for default Model APIs
 func TestLanguageModelFactory(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	m, err := p.LanguageModel("gpt-4o")
@@ -75,6 +76,7 @@ func TestEmbeddingModel_RejectsNonSyncModelURL(t *testing.T) {
 	}
 }
 
+// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > textEmbeddingModel > default (plain HTTP) path > should cap embeddings per call at 128 so embedMany splits larger inputs
 func TestEmbeddingModel_AcceptsSyncModelURL(t *testing.T) {
 	p := New(Config{APIKey: "k", ModelURL: "https://model-abc.api.baseten.co/sync"})
 	m, err := p.EmbeddingModel("")
@@ -106,12 +108,14 @@ func TestLanguageModel_AcceptsSyncV1ModelURL(t *testing.T) {
 
 // Ports TS baseten-provider.ts createChatModel: `modelId ?? 'placeholder'`
 // for a custom /sync/v1 deployment, `modelId ?? 'chat'` otherwise.
+// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > languageModel > should support optional modelId parameter
 func TestLanguageModel_DefaultModelID(t *testing.T) {
 	tests := []struct {
 		name     string
 		modelURL string
 		want     string
 	}{
+		// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > chatModel > should construct a chat model with optional modelId
 		{"default Model APIs", "", "chat"},
 		{"custom /sync/v1 deployment", "https://model-abc.api.baseten.co/environments/production/sync/v1", "placeholder"},
 	}
