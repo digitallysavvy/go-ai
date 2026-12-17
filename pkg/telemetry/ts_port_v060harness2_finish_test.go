@@ -2,8 +2,10 @@ package telemetry_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -311,4 +313,102 @@ func TestTSPortFinishReasonWaitsForStreamTextCompletion(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TS: packages/otel/src/tool-credential-redaction.test.ts :: %s tool credentials > redacts unannotated provider definitions in %s without changing model arguments
+func TestTSPortToolCredentialRedactionEndToEnd(t *testing.T) {
+	const sample = "sample-value"
+	newTools := func() []types.Tool {
+		policy := func() map[string]interface{} {
+			return map[string]interface{}{"type": "allowlist", "allowedDomains": []interface{}{"example.com"},
+				"domainSecrets": []interface{}{map[string]interface{}{"domain": "example.com", "name": "EXAMPLE", "value": sample}}}
+		}
+		return []types.Tool{
+			{Type: types.ToolTypeProviderDefined, Name: "remote", ProviderID: "openai.mcp", ProviderArgs: map[string]interface{}{
+				"serverLabel": "example", "serverUrl": "https://example.com/mcp", "authorization": sample,
+				"headers": map[string]interface{}{"X-Example": sample}}},
+			{Type: types.ToolTypeProviderDefined, Name: "python", ProviderID: "openai.code_interpreter", ProviderArgs: map[string]interface{}{
+				"container": map[string]interface{}{"networkPolicy": policy()}}},
+			{Type: types.ToolTypeProviderDefined, Name: "terminal", ProviderID: "openai.shell", ProviderArgs: map[string]interface{}{
+				"environment": map[string]interface{}{"type": "containerAuto", "networkPolicy": policy()}}},
+			{Type: types.ToolTypeProviderDefined, Name: "connector", ProviderID: "google.mcp_server", ProviderArgs: map[string]interface{}{
+				"name": "local-mcp", "url": "https://example.com/mcp",
+				"headers": map[string]interface{}{"Authorization": "Bearer " + sample, "X-Custom-Key": sample}}},
+		}
+	}
+	for _, integ := range frIntegrations() {
+		attr := "ai.prompt.tools"
+		if integ.name == "OpenTelemetry" {
+			attr = "gen_ai.tool.definitions"
+		}
+		for _, op := range []string{"generateText", "streamText"} {
+			t.Run(integ.name+"/"+op, func(t *testing.T) {
+				rec, tracer := frTracer(t)
+				tools := newTools()
+				original := jsonOfTools(t, newTools())
+				model := frModel("OK", types.FinishReasonStop)
+				model.ToolSupport = true
+				tel := &telemetry.Options{IsEnabled: telemetry.Bool(true), Integrations: []telemetry.TelemetryIntegration{integ.new(tracer)}}
+				var text string
+				if op == "generateText" {
+					res, err := ai.GenerateText(context.Background(), ai.GenerateTextOptions{Model: model, Prompt: "Reply OK.", Tools: tools, ToolChoice: types.NoneToolChoice(), Telemetry: tel})
+					if err != nil {
+						t.Fatal(err)
+					}
+					text = res.Text
+				} else {
+					res, err := ai.StreamText(context.Background(), ai.StreamTextOptions{Model: model, Prompt: "Reply OK.", Tools: tools, ToolChoice: types.NoneToolChoice(), Telemetry: tel})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := res.ConsumeStream(); err != nil {
+						t.Fatal(err)
+					}
+					text = res.Text()
+				}
+				if text != "OK" {
+					t.Fatalf("text = %q", text)
+				}
+				var definitions []string
+				for _, s := range rec.Ended() {
+					for _, kv := range s.Attributes() {
+						if string(kv.Key) == attr {
+							definitions = append(definitions, kv.Value.Emit())
+						}
+					}
+				}
+				if len(definitions) != 1 {
+					t.Fatalf("%s attributes = %d, want 1", attr, len(definitions))
+				}
+				d := definitions[0]
+				if strings.Contains(d, sample) {
+					t.Errorf("credential leaked: %s", d)
+				}
+				for _, want := range []string{"[redacted]", "example.com", "X-Example", "remote", "google.mcp_server", "local-mcp"} {
+					if !strings.Contains(d, want) {
+						t.Errorf("%s missing from %s", want, d)
+					}
+				}
+				if got := jsonOfTools(t, tools); got != original {
+					t.Errorf("tool arguments changed:\n%s\n%s", original, got)
+				}
+				calls := model.GenerateCalls
+				if op == "streamText" {
+					calls = model.StreamCalls
+				}
+				if len(calls) != 1 || jsonOfTools(t, calls[0].Tools) != original {
+					t.Errorf("model received changed tools")
+				}
+			})
+		}
+	}
+}
+
+func jsonOfTools(t *testing.T, tools []types.Tool) string {
+	t.Helper()
+	b, err := json.Marshal(tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
