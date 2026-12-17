@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -35,6 +36,7 @@ func TestConvertUserContentLargeBinary(t *testing.T) {
 
 // TS #16320: OpenAI-format tool call arguments are untrusted model output and
 // parse with secureJsonParse; unsafe or invalid JSON falls back to {}.
+// TS: packages/langchain/src/utils.test.ts :: processLangGraphEvent > should fall back to empty arguments for unsafe or invalid tool JSON: %s
 func TestToolCallArgumentsUseSecureJSONParse(t *testing.T) {
 	for _, args := range []string{
 		`{"__proto__":{"polluted":true}}`,
@@ -54,17 +56,21 @@ func TestToolCallArgumentsUseSecureJSONParse(t *testing.T) {
 			close(events)
 			out, errCh := ToUIMessageStream(context.Background(), events)
 			var input interface{}
-			found := false
+			var chunk ai.UIMessageChunk
 			for c := range out {
 				if c["type"] == "tool-input-available" {
-					input, found = c["input"], true
+					input, chunk = c["input"], c
 				}
 			}
 			for range errCh {
 			}
 			m, ok := input.(map[string]interface{})
-			if !found || !ok || len(m) != 0 {
-				t.Fatalf("found=%v input=%#v, want {}", found, input)
+			if chunk == nil || !ok || len(m) != 0 {
+				t.Fatalf("chunk=%v input=%#v, want {}", chunk, input)
+			}
+			// TS: toContainEqual({type, toolCallId, toolName, input: {}, dynamic: true}).
+			if chunk["toolCallId"] != "call-1" || chunk["toolName"] != "get_weather" || chunk["dynamic"] != true {
+				t.Fatalf("chunk = %#v", chunk)
 			}
 		})
 	}

@@ -76,7 +76,7 @@ func TestR94genRunStreamWireMessages(t *testing.T) {
 		`{"content":"sys","additional_kwargs":{},"response_metadata":{},"role":"system"},` +
 		// The multimodal message keeps content (known difference: TS sends
 		// content_blocks, which the server's message coercion drops).
-		`{"content":[{"type":"text","text":"a"},{"type":"image","url":"https://x/i.png"}],"additional_kwargs":{},"response_metadata":{},"role":"human"},` +
+		`{"content":[{"type":"text","text":"a"},{"type":"image","url":"https://x/i.png"}],"additional_kwargs":{},"response_metadata":{"output_version":"v1"},"role":"human"},` +
 		`{"content":"txt","tool_calls":[{"id":"c1","name":"get","args":{"q":"<x>"}}],"invalid_tool_calls":[],"additional_kwargs":{},"response_metadata":{},"role":"ai"},` +
 		`{"content":"only","tool_calls":[],"invalid_tool_calls":[],"additional_kwargs":{},"response_metadata":{},"role":"ai"},` +
 		`{"tool_call_id":"c1","content":"res","additional_kwargs":{},"response_metadata":{},"role":"tool"}]},`

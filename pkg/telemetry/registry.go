@@ -439,6 +439,9 @@ type TelemetryToolCallStartEvent struct {
 	ToolCallID string
 	ToolName   string
 	Args       map[string]interface{}
+	// ProviderExecuted marks a tool the provider runs (TS toolCall.providerExecuted):
+	// its execute_tool span is gen_ai.tool.type "extension".
+	ProviderExecuted bool
 	// ArgsText is the tool call's input as the model sent it (the raw JSON
 	// text), when known. The integrations record Args in its key order (TS
 	// toolCall.input keeps the parsed object's order); without it Args is
@@ -3253,6 +3256,26 @@ func (i LegacyOpenTelemetry) closeOpenChildSpans(callID string, err error) {
 		}
 	}
 }
+
+// ExecuteLanguageModelCall runs the provider call with the call's open step
+// span (ai.<op>.doGenerate / doStream) as the active span, so
+// auto-instrumented provider requests become its children (TS
+// LegacyOpenTelemetry.executeLanguageModelCall). Without an open step span
+// for the call it runs execute unchanged.
+func (i LegacyOpenTelemetry) ExecuteLanguageModelCall(
+	ctx context.Context,
+	e LanguageModelCallStartEvent,
+	execute func(context.Context) (interface{}, error),
+) (interface{}, error) {
+	if e.CallID != "" {
+		if span, ok := i.stepSpanFor(ctx, e.CallID); ok && span != nil {
+			ctx = trace.ContextWithSpan(ctx, span)
+		}
+	}
+	return execute(ctx)
+}
+
+var _ LanguageModelCallExecutor = LegacyOpenTelemetry{}
 
 // ExecuteTool delegates directly to execute. Nested span support can be added here.
 func (i LegacyOpenTelemetry) ExecuteTool(

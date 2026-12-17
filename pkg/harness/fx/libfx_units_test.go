@@ -18,184 +18,26 @@ import (
 // Ports of TS fx-resume-state.test.ts, fx-remote-ops.test.ts and the
 // "tool conversion and permissions" cases of fx-harness.test.ts.
 
-var sampleState = &fxStoredState{Version: 1, SDKVersion: "0.0.14", Checkpoint: "AQID"}
-
-func TestStateStoreRoundTripsSessionDirectories(t *testing.T) {
-	cases := []struct{ sessionID, segment string }{
-		{"session-1", "session-1"},
-		{"../unsafe/session-id", "..%2Funsafe%2Fsession-id"},
-		{"a/b", "a%2Fb"},
-		{"a%2Fb", "a%252Fb"},
-		{"..", "%2E%2E"},
-		{"", "%"},
-	}
-	for _, c := range cases {
-		sb := newFakeSandbox()
-		sb.home = "/sandbox/home"
-		ctx := context.Background()
-		store, err := newStateStore(ctx, sb, c.sessionID, "/sandbox/work", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		dir := "/sandbox/home/.ai-sdk-harness/.agent-runs/" + c.segment + "/fx"
-		file := dir + "/state.json"
-		cmds := sb.commandList()
-		if want := "mkdir -p -- '" + dir + "' && chmod 700 -- '" + dir + "'"; cmds[1] != want {
-			t.Errorf("%q: mkdir = %q", c.sessionID, cmds[1])
-		}
-		if store.fileName != "state.json" {
-			t.Errorf("file name %q", store.fileName)
-		}
-		content, _ := jsstr.Marshal(sampleState)
-		if err := store.save(ctx, content); err != nil {
-			t.Fatal(err)
-		}
-		if len(sb.writes) != 1 || sb.writes[0].Path != file+".tmp" || sb.writes[0].Content != string(content) {
-			t.Errorf("writes = %+v", sb.writes)
-		}
-		if got := sb.commandList()[2]; got != "mv -- '"+file+".tmp' '"+file+"'" {
-			t.Errorf("mv = %q", got)
-		}
-		if len(sb.files) != 1 || sb.files[file] == "" {
-			t.Errorf("files = %v", sb.files)
-		}
-		restored, err := newStateStore(ctx, sb, c.sessionID, "/sandbox/work", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		loaded, err := restored.load(ctx)
-		if err != nil || !reflect.DeepEqual(loaded, sampleState) {
-			t.Errorf("load = %+v, %v", loaded, err)
-		}
-		if len(sb.reads) != 1 || sb.reads[0] != file {
-			t.Errorf("reads = %v", sb.reads)
-		}
-	}
-}
-
-func TestStateStoreSeparatesSessionIDs(t *testing.T) {
-	sb := newFakeSandbox()
-	sb.home = "/sandbox/home"
-	for _, id := range []string{"a/b", "a%2Fb"} {
-		store, err := newStateStore(context.Background(), sb, id, "/sandbox/work", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		content, _ := jsstr.Marshal(sampleState)
-		_ = store.save(context.Background(), content)
-	}
-	for _, f := range []string{"/sandbox/home/.ai-sdk-harness/.agent-runs/a%2Fb/fx/state.json", "/sandbox/home/.ai-sdk-harness/.agent-runs/a%252Fb/fx/state.json"} {
-		if _, ok := sb.files[f]; !ok {
-			t.Errorf("missing %s", f)
-		}
-	}
-}
-
-func TestStateStoreRejectsStateInsideWorkspace(t *testing.T) {
-	for _, work := range []string{"/sandbox/home", "/sandbox/home/.ai-sdk-harness/.agent-runs/session-1", "/sandbox/home/.ai-sdk-harness/.agent-runs/session-1/fx"} {
-		sb := newFakeSandbox()
-		sb.home = "/sandbox/home"
-		_, err := newStateStore(context.Background(), sb, "session-1", work, "")
-		if err == nil || err.Error() != "fx private state must be outside sessionWorkDir." {
-			t.Errorf("%s: %v", work, err)
-		}
-		if len(sb.commandList()) != 1 {
-			t.Errorf("%s: ran %v", work, sb.commandList())
-		}
-	}
-}
-
-func TestStateStoreUsesLifecycleFileName(t *testing.T) {
-	sb := newFakeSandbox()
-	sb.home = "/sandbox/home"
-	store, err := newStateStore(context.Background(), sb, "session-1", "/sandbox/work", "checkpoint.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	content, _ := jsstr.Marshal(sampleState)
-	_ = store.save(context.Background(), content)
-	if store.fileName != "checkpoint.json" {
-		t.Error(store.fileName)
-	}
-	if _, ok := sb.files["/sandbox/home/.ai-sdk-harness/.agent-runs/session-1/fx/checkpoint.json"]; !ok {
-		t.Errorf("files = %v", sb.files)
-	}
-	if loaded, err := store.load(context.Background()); err != nil || !reflect.DeepEqual(loaded, sampleState) {
-		t.Errorf("load = %+v, %v", loaded, err)
-	}
-}
-
-func TestStateStoreRejectsMissingAndInvalidState(t *testing.T) {
-	sb := newFakeSandbox()
-	sb.home = "/sandbox/home"
-	store, _ := newStateStore(context.Background(), sb, "session-1", "/sandbox/work", "")
-	if _, err := store.load(context.Background()); err == nil || err.Error() != "Cannot resume fx: the saved state file is missing." {
-		t.Errorf("missing = %v", err)
-	}
-	for _, content := range []string{
-		"not json",
-		`{"version":2,"sdkVersion":"0.0.14"}`,
-		`{"version":1,"sdkVersion":"0.0.99"}`,
-		`{"version":1,"sdkVersion":"0.0.14","provider":"other"}`,
-		`{"version":1,"sdkVersion":"0.0.14","turn":{"id":"t"}}`,
-		`{"version":1,"sdkVersion":"0.0.14","checkpoint":null}`,
-		`{"version":1,"sdkVersion":"0.0.14","__proto__":{}}`,
-	} {
-		sb.files["/sandbox/home/.ai-sdk-harness/.agent-runs/session-1/fx/state.json"] = content
-		_, err := store.load(context.Background())
-		var inc *IncompatibleStateError
-		if !errors.As(err, &inc) || err.Error() != "Cannot resume fx: the saved state is invalid or incompatible." {
-			t.Errorf("%s: %v", content, err)
-		}
-	}
-	// A 0.0.13 state file still loads.
-	sb.files["/sandbox/home/.ai-sdk-harness/.agent-runs/session-1/fx/state.json"] = `{"version":1,"sdkVersion":"0.0.13","provider":"gateway"}`
-	if _, err := store.load(context.Background()); err != nil {
-		t.Errorf("0.0.13 state: %v", err)
-	}
-}
-
-func TestStateStoreFailedWriteFailsLaterWrites(t *testing.T) {
-	sb := newFakeSandbox()
-	store, _ := newStateStore(context.Background(), sb, "s", "/workspace", "")
-	sb.handle = nil
-	failing := &failingMv{fakeSandbox: sb}
-	store.sandbox = failing
-	if err := store.save(context.Background(), []byte("{}")); err == nil || !strings.Contains(err.Error(), "Unable to persist fx state: denied") {
-		t.Fatalf("save = %v", err)
-	}
-	failing.ok = true
-	if err := store.save(context.Background(), []byte("{}")); err == nil {
-		t.Error("a write after a failed one succeeded")
-	}
-}
-
-type failingMv struct {
-	*fakeSandbox
-	ok bool
-}
-
-func (f *failingMv) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	if strings.HasPrefix(opts.Command, "mv --") && !f.ok {
-		return providerutils.SandboxRunResult{ExitCode: 1, Stderr: "denied"}, nil
-	}
-	return f.fakeSandbox.Run(ctx, opts)
-}
-
 func TestLifecycleDataSchemas(t *testing.T) {
 	h, _ := newMockHarness(t, Settings{})
-	for _, data := range []string{`{"version":1,"stateFileName":"state.json"}`, `{"version":1,"stateFileName":"a.b-c_d.json","extra":true}`} {
+	for _, data := range []string{`{"session":{"provider":"gateway"}}`, `{"leafId":"entry-1"}`} {
 		if err := h.ValidateLifecycleStateData(json.RawMessage(data)); err != nil {
 			t.Errorf("%s: %v", data, err)
 		}
 	}
-	for _, data := range []string{`{"version":2,"stateFileName":"state.json"}`, `{"version":1,"stateFileName":"../x.json"}`, `{"version":1}`, `[]`} {
+	// The old state-file form is refused with the typed error, whatever its fields.
+	var inc *IncompatibleStateError
+	for _, data := range []string{`{"version":1,"stateFileName":"state.json"}`, `{"version":1,"stateFileName":"a.b-c_d.json","extra":true}`, `{"version":2,"stateFileName":"state.json"}`, `{"version":1,"stateFileName":"../x.json"}`} {
+		if err := h.ValidateLifecycleStateData(json.RawMessage(data)); !errors.As(err, &inc) || !strings.Contains(err.Error(), "state file") {
+			t.Errorf("%s: %v", data, err)
+		}
+	}
+	for _, data := range []string{`{"version":1}`, `[]`, `{"session":{"provider":"gateway"},"leafId":"x"}`} {
 		if err := h.ValidateLifecycleStateData(json.RawMessage(data)); err == nil {
 			t.Errorf("%s accepted", data)
 		}
 	}
 	legacy := json.RawMessage(`{"agentIdentity":"fx","acpSessionId":"s1","bridge":{"port":1,"privateKey":"k","lastSeenEventId":0}}`)
-	var inc *IncompatibleStateError
 	if err := h.ValidateLifecycleStateData(legacy); !errors.As(err, &inc) || !strings.Contains(err.Error(), "RuntimeSandboxACP") {
 		t.Errorf("legacy under libfx = %v", err)
 	}
@@ -213,6 +55,11 @@ func TestLifecycleDataSchemas(t *testing.T) {
 	}
 	if err := old.(harness.LifecycleStateValidator).ValidateLifecycleStateData(json.RawMessage(`{"version":1,"stateFileName":"state.json"}`)); !errors.As(err, &inc) || !strings.Contains(err.Error(), "RuntimeLibfx") {
 		t.Errorf("libfx under sandbox-ACP = %v", err)
+	}
+	for _, data := range []string{`{"session":{"provider":"gateway"}}`, `{"leafId":"entry-1"}`} {
+		if err := old.(harness.LifecycleStateValidator).ValidateLifecycleStateData(json.RawMessage(data)); !errors.As(err, &inc) || !strings.Contains(err.Error(), "RuntimeLibfx") {
+			t.Errorf("%s under sandbox-ACP = %v", data, err)
+		}
 	}
 	if err := old.(harness.LifecycleStateValidator).ValidateLifecycleStateData(legacy); err != nil {
 		t.Errorf("legacy under sandbox-ACP = %v", err)

@@ -588,7 +588,7 @@ func TestLibfxTurnFailuresPreserveCheckpoint(t *testing.T) {
 			if err := doTurn(t, s, harness.PromptTurnOptions{Prompt: harness.TextPrompt("baseline")}); err != nil {
 				t.Fatal(err)
 			}
-			_, baselineText := sb.stateFile(t)
+			baselineText := sessionStateJSON(t, s)
 			var baseline fxStoredState
 			_ = json.Unmarshal([]byte(baselineText), &baseline)
 			failure := errors.New(string(phase) + " failed")
@@ -621,7 +621,7 @@ func TestLibfxTurnFailuresPreserveCheckpoint(t *testing.T) {
 			if len(events.ofType(harness.PartTypeFinish)) != 0 {
 				t.Error("finish emitted")
 			}
-			_, storedText := sb.stateFile(t)
+			storedText := sessionStateJSON(t, s)
 			var stored fxStoredState
 			_ = json.Unmarshal([]byte(storedText), &stored)
 			if stored.Turn != nil || stored.Checkpoint != baseline.Checkpoint {
@@ -727,7 +727,7 @@ func TestLibfxFreshPromptAfterFailedColdContinuation(t *testing.T) {
 	if err := waitDone(t, continued); err != failure {
 		t.Fatalf("continued = %v", err)
 	}
-	if _, stored := sb.stateFile(t); strings.Contains(stored, `"turn"`) {
+	if stored := sessionStateJSON(t, resumed); strings.Contains(stored, `"turn"`) {
 		t.Errorf("turn kept after failure: %s", stored)
 	}
 	m.setRun(nil)

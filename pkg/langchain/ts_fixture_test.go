@@ -63,8 +63,11 @@ func TestTSFixtureLangGraphSnapshots(t *testing.T) {
 	var fixtures map[string][]interface{}
 	readGz(t, "testdata/tscases/langgraph_fixtures.json.gz", &fixtures)
 	cases := []struct{ fixture, snapshot string }{
+		// TS: packages/langchain/src/adapter.test.ts :: toUIMessageStream with LangGraph HITL fixture > should correctly transform first request (before approval)
 		{"LANGGRAPH_RESPONSE_1", "langgraph-hitl-request-1"},
+		// TS: packages/langchain/src/adapter.test.ts :: toUIMessageStream with LangGraph HITL fixture > should correctly transform second request (after approval)
 		{"LANGGRAPH_RESPONSE_2", "langgraph-hitl-request-2"},
+		// TS: packages/langchain/src/adapter.test.ts :: toUIMessageStream with LangGraph HITL fixture > should correctly transform reasoning and tool calls
 		{"REACT_AGENT_TOOL_CALLING", "react-agent-tool-calling"},
 	}
 	for _, c := range cases {
@@ -94,8 +97,19 @@ func TestTSFixtureLangGraphSnapshots(t *testing.T) {
 func TestTSFixtureReasoningLifecycleValidForClient(t *testing.T) {
 	var fixtures map[string][]interface{}
 	readGz(t, "testdata/tscases/langgraph_fixtures.json.gz", &fixtures)
-	for name, events := range fixtures {
+	for _, name := range []string{
+		// TS: packages/langchain/src/adapter.test.ts :: toUIMessageStream end-to-end with processUIMessageStream > LANGGRAPH_RESPONSE_1 (GPT-5 reasoning + tool call)
+		"LANGGRAPH_RESPONSE_1",
+		// TS: packages/langchain/src/adapter.test.ts :: toUIMessageStream end-to-end with processUIMessageStream > LANGGRAPH_RESPONSE_2 (GPT-5 HITL follow-up turn)
+		"LANGGRAPH_RESPONSE_2",
+		// TS: packages/langchain/src/adapter.test.ts :: toUIMessageStream end-to-end with processUIMessageStream > REACT_AGENT_TOOL_CALLING (GPT-5 multi-step reasoning + parallel tools)
+		"REACT_AGENT_TOOL_CALLING",
+	} {
+		events := fixtures[name]
 		t.Run(name, func(t *testing.T) {
+			if len(events) == 0 {
+				t.Fatalf("fixture %s is empty or missing", name)
+			}
 			active := map[string]bool{}
 			for _, c := range replayFixture(t, events) {
 				chunk := c.(map[string]interface{})
