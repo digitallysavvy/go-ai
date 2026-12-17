@@ -320,8 +320,9 @@ func TestR102schemaCustomInputTypeIsAnObject(t *testing.T) {
 	if _, err := ttParse(t, tool, map[string]interface{}{"v": "x"}); err == nil {
 		t.Error("the custom decode failure must make the call invalid")
 	}
-	// SchemaFor itself keeps describing the type as any JSON value.
-	if m := r102schemaMap[r102schemaCustom](t); len(m) != 0 {
+	// SchemaFor itself keeps describing the type as any JSON value (only the
+	// draft-07 marker, as TS zodSchema writes it at every root).
+	if m := r102schemaMap[r102schemaCustom](t); len(m) != 1 || m["$schema"] != sfDraft07 {
 		t.Errorf("SchemaFor = %v", m)
 	}
 }
