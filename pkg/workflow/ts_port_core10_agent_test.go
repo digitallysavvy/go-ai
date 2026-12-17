@@ -606,3 +606,77 @@ func TestTSPortCore10_WorkflowAgentPassThrough(t *testing.T) {
 		}
 	})
 }
+
+// tsp10CancelModel cancels the call when its stream opens and returns a
+// stream ending with the context's error: an aborted model step.
+type tsp10CancelModel struct {
+	wfMockModel
+	cancel context.CancelFunc
+}
+
+func (m *tsp10CancelModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	m.opts = append(m.opts, opts)
+	m.cancel()
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestTSPortCore10_WorkflowAgentAbortCallbacks(t *testing.T) {
+	type observed struct {
+		aborts         [][]types.StepResult
+		errors, finish int
+	}
+	run := func(t *testing.T, ctx context.Context, model provider.LanguageModel) (*observed, *WorkflowStreamResult) {
+		o := &observed{}
+		a, err := NewWorkflowAgent(WorkflowAgent{Model: model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := a.StreamWithOptions(ctx, WorkflowStreamOptions{Messages: tsp9bTestPrompt, Writable: &tsp9bWritable{},
+			OnAbort:  func(_ context.Context, steps []types.StepResult) { o.aborts = append(o.aborts, steps) },
+			OnError:  func(context.Context, error) { o.errors++ },
+			OnFinish: func(context.Context, ai.OnFinishEvent) { o.finish++ },
+		})
+		if err != nil {
+			// Go: a call whose context is already done fails at Stream (TS
+			// resolves the stream); the callbacks have run by then.
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("stream: %v", err)
+			}
+			return o, nil
+		}
+		_, _ = r.ReadAll() // waits for the whole run, callbacks included
+		return o, r
+	}
+	check := func(t *testing.T, o *observed) {
+		if len(o.aborts) != 1 || len(o.aborts[0]) != 0 {
+			t.Fatalf("onAbort calls = %+v, want one with steps []", o.aborts)
+		}
+		if o.errors != 0 || o.finish != 0 {
+			t.Fatalf("onError %d, onFinish %d; want neither", o.errors, o.finish)
+		}
+	}
+	// Go: an already aborted signal is an already cancelled context.
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should call onAbort when abort signal is already aborted
+	t.Run("should call onAbort when abort signal is already aborted", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		m := &wfScriptModel{}
+		o, _ := run(t, ctx, m)
+		check(t, o)
+		if len(m.opts) != 0 {
+			t.Fatalf("model calls = %d, want none", len(m.opts))
+		}
+	})
+	// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should handle an aborted model step without calling error or end callbacks
+	t.Run("should handle an aborted model step without calling error or end callbacks", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		m := &tsp10CancelModel{cancel: cancel}
+		o, _ := run(t, ctx, m)
+		if len(m.opts) != 1 {
+			t.Fatalf("model calls = %d", len(m.opts))
+		}
+		check(t, o)
+	})
+}
