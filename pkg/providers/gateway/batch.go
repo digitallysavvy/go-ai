@@ -167,11 +167,14 @@ func (b *Batch) DoGetBatchResults(ctx context.Context, opts provider.BatchV4Oper
 		return nil, err
 	}
 
+	// TS createJsonLinesResponseHandler reads response.body itself: a read
+	// error in the middle of the results is returned as is.
 	httpResp, err := b.provider.client.DoStream(ctx, internalhttp.Request{
-		Method:  http.MethodPost,
-		Path:    "/batch/results",
-		Body:    map[string]interface{}{"batchId": opts.BatchID},
-		Headers: headers,
+		Method:            http.MethodPost,
+		Path:              "/batch/results",
+		Body:              map[string]interface{}{"batchId": opts.BatchID},
+		Headers:           headers,
+		RawBodyReadErrors: true,
 	})
 	if err != nil {
 		return nil, b.handleError(ctx, err)

@@ -248,6 +248,14 @@ type Request struct {
 	// does not go through postToApi / getFromApi and checks `response.body`
 	// itself (for example @vercel/sandbox).
 	KeepNullBody bool
+
+	// RawBodyReadErrors makes DoStream hand out the response body as is: a
+	// read error in the middle of it is returned unchanged instead of the
+	// "Failed to process successful response" APICallError of TS
+	// wrapResponseBodyStream (see successBody). Set it for a port of a TS
+	// handler that reads response.body itself, such as
+	// createJsonLinesResponseHandler (batch result files).
+	RawBodyReadErrors bool
 }
 
 // Response represents an HTTP response
@@ -928,7 +936,12 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 		return nil, SuccessfulResponseFailure(httpResp, &providererrors.EmptyResponseBodyError{})
 	}
 
-	// Return the response for streaming (caller must close Body)
+	// Return the response for streaming (caller must close Body). A read
+	// error in the middle of the body is the TS wrapResponseBodyStream
+	// failure (successBody).
+	if !req.RawBodyReadErrors {
+		wrapSuccessBody(ctx, httpResp)
+	}
 	return httpResp, nil
 }
 
@@ -1109,6 +1122,11 @@ const transportFallbackText = "the transport error could not be read"
 func transportErrorFor(ctx context.Context, err error, ctxErr func() error) error {
 	if err == nil {
 		return nil
+	}
+	if isSuccessfulResponseFailure(err) {
+		// TS handleFetchError returns an APICallError as is: a body read
+		// failure of a successful response is never "Cannot connect to API".
+		return err
 	}
 	rctx := ctx
 	if rctx != nil && rctx.Err() != nil {
