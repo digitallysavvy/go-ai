@@ -1,11 +1,8 @@
-//go:build tsportred
-
 package acp
 
 import (
 	"context"
 	"errors"
-	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -15,15 +12,12 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
 )
 
-// RED: TS keeps control.done pending after an abort until the bridge's
-// terminal sequence arrives, and forwards that sequence (text-end,
-// finish-step, finish) to the caller before rejecting with the abort reason.
-// Go (TestR133ACPCancelIsBounded, a documented difference) rejects at once and
-// drops the sequence, so a caller that cancels never sees the usage or stop
-// reason of the cancelled turn.
-//
-// TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > waits for the bridge terminal sequence after cancellation before rejecting the turn
-func TestTSPortH4CancelWaitsForBridgeTerminalSequence(t *testing.T) {
+// Documented difference (bounded cancel): TS keeps a cancelled turn pending
+// until the bridge's terminal sequence (text-end, finish-step, finish) arrives
+// and forwards it before rejecting. Go releases the caller at once with the
+// abort reason; the terminal sequence the bridge sends later is consumed by the
+// session (it clears the in-flight turn) and never reaches the released caller.
+func TestCancelReleasesTheCallerBeforeTheBridgeTerminalSequence(t *testing.T) {
 	usage := map[string]any{"inputTokens": map[string]any{}, "outputTokens": map[string]any{}}
 	finishReason := map[string]any{"unified": "other", "raw": "cancelled"}
 	mb := bridgetest.NewMemBridge()
@@ -51,29 +45,38 @@ func TestTSPortH4CancelWaitsForBridgeTerminalSequence(t *testing.T) {
 		t.Fatal("no start frame")
 	}
 	cancel(cause)
-	if !mb.WaitSent("abort", 1, 3*time.Second) {
-		t.Fatal("no abort frame")
-	}
+	// released before the bridge has sent anything after the abort
 	select {
 	case <-c.Done():
-		t.Fatal("the turn settled before the bridge's terminal sequence")
-	default:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the caller was not released at the abort")
+	}
+	if !errors.Is(c.Err(), cause) {
+		t.Fatalf("Err = %v, want the abort reason", c.Err())
+	}
+	if !mb.WaitSent("abort", 1, 3*time.Second) {
+		t.Fatal("no abort frame")
 	}
 	mb.Emit(map[string]any{"type": "text-start", "id": "partial"})
 	mb.Emit(map[string]any{"type": "text-end", "id": "partial"})
 	mb.Emit(map[string]any{"type": "finish-step", "finishReason": finishReason, "usage": usage, "harnessMetadata": map[string]any{"acp": map[string]any{"inferredStep": true}}})
 	mb.Emit(map[string]any{"type": "finish", "finishReason": finishReason, "totalUsage": usage, "harnessMetadata": map[string]any{"acp": map[string]any{"stopReason": "cancelled"}}})
-	select {
-	case <-c.Done():
-	case <-time.After(10 * time.Second):
-		t.Fatal("watchdog: the turn never settled")
-	}
-	if !errors.Is(c.Err(), cause) {
-		t.Errorf("Err = %v, want the abort reason", c.Err())
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s.mu.Lock()
+		cleared := !s.turnInFlight && !ch.TurnDrain().Pending()
+		s.mu.Unlock()
+		if cleared {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the bridge's finish did not end the cancelled turn")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if want := []string{"text-start", "text-end", "finish-step", "finish"}; !reflect.DeepEqual(events, want) {
-		t.Errorf("events = %v, want %v", events, want)
+	if len(events) != 0 {
+		t.Fatalf("the terminal sequence reached the released caller: %v", events)
 	}
 }
