@@ -4,15 +4,15 @@ b91324bd64e5	packages/langchain/src/adapter.test.ts	toUIMessageStream > lifecycl
 70486f108cf3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should emit start event on stream initialization	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 d5992c3c33f6	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle text streaming from messages	missing			
 0b3e7f495915	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle tool message output	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
-9ffa2a5b828f	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve bare tool lifecycles when tool call ids repeat across steps	missing			
-5615430ac881	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve bare tool lifecycles when tool call ids repeat across namespaces	missing			
-146d83d7a5e3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should keep an unfinished tool call separate from a bare same-id lifecycle in another namespace	missing			
+9ffa2a5b828f	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve bare tool lifecycles when tool call ids repeat across steps	covered	pkg/langchain/ts_port_v060harness4_adapter_stream_test.go:TestTSPortH4BareToolLifecyclesRepeatAcrossSteps	cite	
+5615430ac881	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve bare tool lifecycles when tool call ids repeat across namespaces	covered	pkg/langchain/ts_port_v060harness4_adapter_stream_test.go:TestTSPortH4BareToolLifecyclesRepeatAcrossNamespaces	cite	
+146d83d7a5e3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should keep an unfinished tool call separate from a bare same-id lifecycle in another namespace	covered	pkg/langchain/ts_port_v060harness4_adapter_stream_test.go:TestTSPortH4UnfinishedToolCallSeparateFromBareLifecycleInOtherNamespace	cite	
 5ddcd1367114	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle custom events	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 18a957f51fd3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle three-element arrays (with namespace)	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 d9d4a40cc7a0	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve interleaved subgraph namespaces without splitting root reasoning	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 4b7763ee4257	packages/langchain/src/adapter.test.ts	toUIMessageStream > should keep child reasoning active when the root step advances	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
-df68ec28f7c1	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve repeated root tool lifecycles while child reasoning remains active	missing			
-63d36e8d45e3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve repeated child tool lifecycles across child steps	missing			
+df68ec28f7c1	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve repeated root tool lifecycles while child reasoning remains active	covered	pkg/langchain/ts_port_v060harness4_adapter_stream_test.go:TestTSPortH4RepeatedRootToolLifecyclesWhileChildReasoningActive	cite	
+63d36e8d45e3	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve repeated child tool lifecycles across child steps	covered	pkg/langchain/ts_port_v060harness4_adapter_stream_test.go:TestTSPortH4RepeatedChildToolLifecyclesAcrossChildSteps	cite	
 f85a3ec159d4	packages/langchain/src/adapter.test.ts	toUIMessageStream > should emit step boundaries for a stream filtered to one subgraph	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 896b5c650edc	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle non-array events as model stream	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 33ed8af58155	packages/langchain/src/adapter.test.ts	toUIMessageStream > should skip messages without id	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
@@ -24,8 +24,8 @@ f85a3ec159d4	packages/langchain/src/adapter.test.ts	toUIMessageStream > should e
 aabddfb84cd5	packages/langchain/src/adapter.test.ts	toUIMessageStream > should not duplicate tool outputs across tools and values modes	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 0ae2b2f9ae78	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle tool calls in additional_kwargs format from values event	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 4cf8ffddd726	packages/langchain/src/adapter.test.ts	toUIMessageStream > should not duplicate tool calls when streamed and in values	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
-03608c66f158	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve tool lifecycles when tool call ids repeat across steps	missing			
-c34302ba1e60	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve values-recovered tool lifecycles when tool call ids repeat across steps	missing			
+03608c66f158	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve tool lifecycles when tool call ids repeat across steps	covered	pkg/langchain/ts_port_v060harness4_adapter_stream_test.go:TestTSPortH4ToolLifecyclesRepeatAcrossSteps	cite	
+c34302ba1e60	packages/langchain/src/adapter.test.ts	toUIMessageStream > should preserve values-recovered tool lifecycles when tool call ids repeat across steps	covered	pkg/langchain/ts_port_v060harness4_adapter_stream_test.go:TestTSPortH4ValuesRecoveredToolLifecyclesRepeatAcrossSteps	cite	
 0c1397c87aab	packages/langchain/src/adapter.test.ts	toUIMessageStream > should skip tool call chunks without id and use values instead	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 d0d46bb31042	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle reasoning content from contentBlocks	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 eb3b532d643b	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle thinking content from contentBlocks (Anthropic-style)	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
@@ -35,25 +35,25 @@ aca9197dffe4	packages/langchain/src/adapter.test.ts	toUIMessageStream > should c
 8c66f1c5e1af	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle reasoning with tool calls	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 d61922f9ed6d	packages/langchain/src/adapter.test.ts	toUIMessageStream > should emit reasoning-end before finish-step when no values event	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 a6ddc81d8f94	packages/langchain/src/adapter.test.ts	toUIMessageStream > should handle model stream with reasoning contentBlocks	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
-e5e5a0bbca53	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert system messages	missing			
-dddc988dfa12	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with text content	missing			
-b52ffa1f90fd	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with array content	missing			
-e52492276330	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with image content (URL)	missing			
-2520e2780da8	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with image content (base64)	missing			
-2123caeb53d1	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with image content (data URL)	missing			
-77099cfb917c	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with file content (URL)	missing			
-4f1d995478c3	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with file content (base64)	missing			
-84e9a1e1bae4	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with mixed multimodal content	missing			
-d4c26017a69e	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with URL object for image	missing			
-eef5cf4d5143	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert image files to canonical image blocks	missing			
-a88f2db120a6	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert assistant messages with text content	missing			
-19149ca44a2f	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert assistant messages with tool calls	missing			
-41e7fc99a1ce	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert tool messages with text output	missing			
-0ac641d0c880	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert tool messages with JSON output	missing			
-10066686c3dc	packages/langchain/src/adapter.test.ts	convertModelMessages > should handle multiple messages in sequence	missing			
-20dcb7672a87	packages/langchain/src/adapter.test.ts	toBaseMessages > should convert UIMessages to LangChain BaseMessages	missing			
-7eed4e7891a0	packages/langchain/src/adapter.test.ts	toBaseMessages > should handle system messages	missing			
-662c1472ff9b	packages/langchain/src/adapter.test.ts	toBaseMessages > should handle user messages with files	missing			
+e5e5a0bbca53	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert system messages	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesSystem	cite	
+dddc988dfa12	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with text content	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesUserText	cite	
+b52ffa1f90fd	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with array content	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesUserArrayContent	cite	
+e52492276330	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with image content (URL)	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesImageURL	cite	
+2520e2780da8	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with image content (base64)	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesImageBase64	cite	
+2123caeb53d1	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with image content (data URL)	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesImageDataURL	cite	
+77099cfb917c	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with file content (URL)	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesFileURL	cite	
+4f1d995478c3	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with file content (base64)	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesFileBase64	cite	
+84e9a1e1bae4	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with mixed multimodal content	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesMixedMultimodal	cite	
+d4c26017a69e	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert user messages with URL object for image	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesImageURLObject	cite	
+eef5cf4d5143	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert image files to canonical image blocks	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesImageFiles	cite	
+a88f2db120a6	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert assistant messages with text content	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesAssistantText	cite	
+19149ca44a2f	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert assistant messages with tool calls	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesAssistantToolCalls	cite	
+41e7fc99a1ce	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert tool messages with text output	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesToolText	cite	
+0ac641d0c880	packages/langchain/src/adapter.test.ts	convertModelMessages > should convert tool messages with JSON output	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesToolJSON	cite	
+10066686c3dc	packages/langchain/src/adapter.test.ts	convertModelMessages > should handle multiple messages in sequence	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ConvertModelMessagesSequence	cite	
+20dcb7672a87	packages/langchain/src/adapter.test.ts	toBaseMessages > should convert UIMessages to LangChain BaseMessages	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ToBaseMessages	cite	
+7eed4e7891a0	packages/langchain/src/adapter.test.ts	toBaseMessages > should handle system messages	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ToBaseMessagesSystem	cite	
+662c1472ff9b	packages/langchain/src/adapter.test.ts	toBaseMessages > should handle user messages with files	covered	pkg/langchain/ts_port_v060harness4_adapter_convert_test.go:TestTSPortH4ToBaseMessagesUserFiles	cite	
 4f6cbe9f953b	packages/langchain/src/adapter.test.ts	toUIMessageStream > should NOT emit tool events for historical tool calls that have ToolMessage responses	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 9f45d7792a66	packages/langchain/src/adapter.test.ts	toUIMessageStream > should emit tool events for new tool calls that do NOT have ToolMessage responses	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 a089d4e56861	packages/langchain/src/adapter.test.ts	toUIMessageStream > should correctly handle mixed historical and new tool calls in same values event	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
@@ -71,67 +71,67 @@ f56a93b2afa2	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangG
 6c6ef0e95375	packages/langchain/src/adapter.test.ts	toUIMessageStream LangGraph finish events > should emit finish-step and finish events for LangGraph streams with steps	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 56a24c886c8b	packages/langchain/src/adapter.test.ts	toUIMessageStream LangGraph finish events > should emit multiple finish-step events when steps change	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 325db526900d	packages/langchain/src/adapter.test.ts	toUIMessageStream LangGraph finish events > should not emit finish-step if no step was started	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
-fd3040e87a22	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph HITL fixture > should correctly transform first request (before approval)	missing			
-f9da9bc51255	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph HITL fixture > should correctly transform second request (after approval)	missing			
-b845958e16e5	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph HITL fixture > should correctly transform reasoning and tool calls	missing			
+fd3040e87a22	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph HITL fixture > should correctly transform first request (before approval)	covered	pkg/langchain/ts_fixture_test.go:TestTSFixtureLangGraphSnapshots#row	cite	
+f9da9bc51255	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph HITL fixture > should correctly transform second request (after approval)	covered	pkg/langchain/ts_fixture_test.go:TestTSFixtureLangGraphSnapshots#row	cite	
+b845958e16e5	packages/langchain/src/adapter.test.ts	toUIMessageStream with LangGraph HITL fixture > should correctly transform reasoning and tool calls	covered	pkg/langchain/ts_fixture_test.go:TestTSFixtureLangGraphSnapshots#row	cite	
 cd5c7224bbfd	packages/langchain/src/adapter.test.ts	toUIMessageStream HITL interrupt key matching with dual streamMode > should match interrupt to tool call emitted via messages mode	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
 a7098374ca82	packages/langchain/src/adapter.test.ts	toUIMessageStream HITL interrupt key matching with dual streamMode > should handle interrupt for tool call only emitted via values mode	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/adapter_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSAdapterCases	tscases	
-2a84e41f45b2	packages/langchain/src/adapter.test.ts	toUIMessageStream end-to-end with processUIMessageStream > LANGGRAPH_RESPONSE_1 (GPT-5 reasoning + tool call)	missing			
-07d4a623c7f5	packages/langchain/src/adapter.test.ts	toUIMessageStream end-to-end with processUIMessageStream > LANGGRAPH_RESPONSE_2 (GPT-5 HITL follow-up turn)	missing			
-7c4d484cd4d9	packages/langchain/src/adapter.test.ts	toUIMessageStream end-to-end with processUIMessageStream > REACT_AGENT_TOOL_CALLING (GPT-5 multi-step reasoning + parallel tools)	missing			
-f6a862da07d0	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with final state for LangGraph streams	missing			
-02f537e91894	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with last values data when multiple values events	missing			
-3938c0b8cb25	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with undefined for model streams	missing			
-31e8e90ea5e7	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with undefined for streamEvents streams	missing			
-c0066be77296	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onError when stream errors	missing			
-77ec77527612	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onAbort when stream is aborted	missing			
-65acb670e06f	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinal before onFinish on success	missing			
-2cec151280ef	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinal before onError on error	missing			
-190f08c80021	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinal before onAbort on abort	missing			
-c9b62aaaeba6	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should support typed state with generic parameter	missing			
-111c127db905	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should await async callbacks in order	missing			
-03cb7fc4845b	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should pass accumulated text to onFinal even on error	missing			
-a259707e7cf5	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should handle [namespace, type, data] format for values events	missing			
-0f6a3f07acb3	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should pass through messages without callbacks	missing			
-14740c70d958	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should pass through messages with empty callbacks object	missing			
-999c2095a525	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onStart once at the beginning	missing			
-bf80ab0854cd	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onStart	missing			
-b8c140f99289	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onToken for each message	missing			
-69dadced8720	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onToken	missing			
-b871baf4911e	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onText for each string message	missing			
-b71826ae600e	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onText	missing			
-53c31fe87708	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onFinal with aggregated response	missing			
-ac4914bfcaa5	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onFinal	missing			
-3b2633bd3c4e	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onFinal with empty string when no messages	missing			
-58532fc1f2a9	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call all callbacks in correct order	missing			
-0288b5ea178c	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should handle single character messages	missing			
-896b97f9bf67	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should handle messages with special characters	missing			
-8cd84b91fa31	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should handle unicode characters	missing			
-3f0a93c22360	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should create transport with options	missing			
-b4d805f72e6b	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should create transport with only url	missing			
-884cd7571b47	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should create transport with custom graphId	missing			
-8ddffab88e65	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should throw error for reconnectToStream	missing			
-0039128aa597	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert text output	missing			
-48cf7779d206	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert error-text output	missing			
-a6eb4f38fbbc	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert json output	missing			
-ca2d50b10f0c	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert error-json output	missing			
-3007dd1ffc88	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert content output with text blocks	missing			
-3345a1d294f7	packages/langchain/src/utils.test.ts	convertToolResultPart > should handle content output with non-text blocks	missing			
-9f9bec07eb73	packages/langchain/src/utils.test.ts	convertAssistantContent > should convert string content	missing			
-ebaab3a90a6c	packages/langchain/src/utils.test.ts	convertAssistantContent > should convert array content with text parts	missing			
-704744778c6b	packages/langchain/src/utils.test.ts	convertAssistantContent > should convert array content with tool calls	missing			
-7c54293f3ec1	packages/langchain/src/utils.test.ts	convertAssistantContent > should handle mixed text and tool calls	missing			
-ea1fa1ee2b77	packages/langchain/src/utils.test.ts	convertAssistantContent > should have no tool_calls when none present	missing			
-7246ed61b1a7	packages/langchain/src/utils.test.ts	convertUserContent > should convert string content	missing			
-442240fd41d2	packages/langchain/src/utils.test.ts	convertUserContent > should convert array content with text parts	missing			
-4406a4669455	packages/langchain/src/utils.test.ts	convertUserContent > should convert binary image parts to canonical image blocks	missing			
-e3cc90a280ef	packages/langchain/src/utils.test.ts	convertUserContent > should convert image URL strings to canonical image blocks	missing			
-ac5dad83aac3	packages/langchain/src/utils.test.ts	convertUserContent > should include non-image file parts using file format	missing			
-470fc2eaea96	packages/langchain/src/utils.test.ts	convertUserContent > should convert image URL objects to canonical image blocks	missing			
-77eee502e6f9	packages/langchain/src/utils.test.ts	convertUserContent > should convert image data URLs to canonical image blocks	missing			
-6f2820b988fd	packages/langchain/src/utils.test.ts	convertUserContent > should convert image file parts to canonical image blocks	missing			
-6250ec8722f9	packages/langchain/src/utils.test.ts	convertUserContent > large binary data > should convert large $name image parts	missing			
-37f3b6086459	packages/langchain/src/utils.test.ts	convertUserContent > large binary data > should convert large $name file parts	missing			
+2a84e41f45b2	packages/langchain/src/adapter.test.ts	toUIMessageStream end-to-end with processUIMessageStream > LANGGRAPH_RESPONSE_1 (GPT-5 reasoning + tool call)	covered	pkg/langchain/ts_fixture_test.go:TestTSFixtureReasoningLifecycleValidForClient#row	cite	
+07d4a623c7f5	packages/langchain/src/adapter.test.ts	toUIMessageStream end-to-end with processUIMessageStream > LANGGRAPH_RESPONSE_2 (GPT-5 HITL follow-up turn)	covered	pkg/langchain/ts_fixture_test.go:TestTSFixtureReasoningLifecycleValidForClient#row	cite	
+7c4d484cd4d9	packages/langchain/src/adapter.test.ts	toUIMessageStream end-to-end with processUIMessageStream > REACT_AGENT_TOOL_CALLING (GPT-5 multi-step reasoning + parallel tools)	covered	pkg/langchain/ts_fixture_test.go:TestTSFixtureReasoningLifecycleValidForClient#row	cite	
+f6a862da07d0	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with final state for LangGraph streams	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksOnFinishState#row	cite	
+02f537e91894	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with last values data when multiple values events	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksOnFinishState#row	cite	
+3938c0b8cb25	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with undefined for model streams	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksOnFinishState#row	cite	
+31e8e90ea5e7	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinish with undefined for streamEvents streams	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksOnFinishState#row	cite	
+c0066be77296	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onError when stream errors	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksErrorAndAbort/onError, no onFinish	cite	
+77ec77527612	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onAbort when stream is aborted	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksErrorAndAbort/onAbort, not onError or onFinish	cite	
+65acb670e06f	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinal before onFinish on success	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksErrorAndAbort#row	cite	
+2cec151280ef	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinal before onError on error	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksErrorAndAbort#row	cite	
+190f08c80021	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should call onFinal before onAbort on abort	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksErrorAndAbort#row	cite	
+c9b62aaaeba6	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should support typed state with generic parameter	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksOnFinishState#row	cite	
+111c127db905	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should await async callbacks in order	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksStartFinalFinishOrderAndAccumulatedText/start, final, finish in order	cite	
+03cb7fc4845b	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should pass accumulated text to onFinal even on error	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksStartFinalFinishOrderAndAccumulatedText/accumulated text reaches onFinal on error	cite	
+a259707e7cf5	packages/langchain/src/adapter.test.ts	toUIMessageStream callbacks > should handle [namespace, type, data] format for values events	covered	pkg/langchain/ts_callbacks_test.go:TestTSCallbacksOnFinishState#row	cite	
+0f6a3f07acb3	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should pass through messages without callbacks	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksPassThroughWithoutCallbacks	cite	
+14740c70d958	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should pass through messages with empty callbacks object	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksPassThroughWithEmptyCallbacks	cite	
+999c2095a525	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onStart once at the beginning	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksOnStartOnce	cite	
+bf80ab0854cd	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onStart	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksAsyncOnStart	cite	
+b8c140f99289	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onToken for each message	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksOnTokenEachMessage	cite	
+69dadced8720	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onToken	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksAsyncOnToken	cite	
+b871baf4911e	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onText for each string message	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksOnTextEachMessage	cite	
+b71826ae600e	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onText	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksAsyncOnText	cite	
+53c31fe87708	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onFinal with aggregated response	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksOnFinalAggregated	cite	
+ac4914bfcaa5	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call async onFinal	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksAsyncOnFinal	cite	
+3b2633bd3c4e	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call onFinal with empty string when no messages	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksOnFinalEmptyStream	cite	
+58532fc1f2a9	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should call all callbacks in correct order	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksCorrectOrder	cite	
+0288b5ea178c	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should handle single character messages	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksSingleCharacterMessages	cite	
+896b97f9bf67	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should handle messages with special characters	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksSpecialCharacters	cite	
+8cd84b91fa31	packages/langchain/src/stream-callbacks.test.ts	createCallbacksTransformer > should handle unicode characters	covered	pkg/langchain/ts_port_v060harness4_stream_callbacks_test.go:TestTSPortH4StreamCallbacksUnicode	cite	
+3f0a93c22360	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should create transport with options	covered	pkg/langchain/ts_port_v060harness4_transport_test.go:TestTSPortH4TransportWithOptions	cite	
+b4d805f72e6b	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should create transport with only url	covered	pkg/langchain/ts_port_v060harness4_transport_test.go:TestTSPortH4TransportWithOnlyURL	cite	
+884cd7571b47	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should create transport with custom graphId	covered	pkg/langchain/ts_port_v060harness4_transport_test.go:TestTSPortH4TransportWithGraphID	cite	
+8ddffab88e65	packages/langchain/src/transport.test.ts	LangSmithDeploymentTransport > should throw error for reconnectToStream	covered	pkg/langchain/ts_port_v060harness4_transport_test.go:TestTSPortH4TransportReconnectNotImplemented	cite	
+0039128aa597	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert text output	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3ToolResultText	cite	
+48cf7779d206	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert error-text output	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3ToolResultErrorText	cite	
+a6eb4f38fbbc	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert json output	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3ToolResultJSON	cite	
+ca2d50b10f0c	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert error-json output	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3ToolResultErrorJSON	cite	
+3007dd1ffc88	packages/langchain/src/utils.test.ts	convertToolResultPart > should convert content output with text blocks	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3ToolResultContentTextBlocks	cite	
+3345a1d294f7	packages/langchain/src/utils.test.ts	convertToolResultPart > should handle content output with non-text blocks	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3ToolResultContentNonTextBlocks	cite	
+9f9bec07eb73	packages/langchain/src/utils.test.ts	convertAssistantContent > should convert string content	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3AssistantString	cite	
+ebaab3a90a6c	packages/langchain/src/utils.test.ts	convertAssistantContent > should convert array content with text parts	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3AssistantTextParts	cite	
+704744778c6b	packages/langchain/src/utils.test.ts	convertAssistantContent > should convert array content with tool calls	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3AssistantToolCalls	cite	
+7c54293f3ec1	packages/langchain/src/utils.test.ts	convertAssistantContent > should handle mixed text and tool calls	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3AssistantMixed	cite	
+ea1fa1ee2b77	packages/langchain/src/utils.test.ts	convertAssistantContent > should have no tool_calls when none present	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3AssistantNoToolCalls	cite	
+7246ed61b1a7	packages/langchain/src/utils.test.ts	convertUserContent > should convert string content	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserString	cite	
+442240fd41d2	packages/langchain/src/utils.test.ts	convertUserContent > should convert array content with text parts	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserTextParts	cite	
+4406a4669455	packages/langchain/src/utils.test.ts	convertUserContent > should convert binary image parts to canonical image blocks	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserBinaryImage	cite	
+e3cc90a280ef	packages/langchain/src/utils.test.ts	convertUserContent > should convert image URL strings to canonical image blocks	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserImageURLString	cite	
+ac5dad83aac3	packages/langchain/src/utils.test.ts	convertUserContent > should include non-image file parts using file format	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserNonImageFile	cite	
+470fc2eaea96	packages/langchain/src/utils.test.ts	convertUserContent > should convert image URL objects to canonical image blocks	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserImageURLObject	cite	
+77eee502e6f9	packages/langchain/src/utils.test.ts	convertUserContent > should convert image data URLs to canonical image blocks	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserImageDataURL	cite	
+6f2820b988fd	packages/langchain/src/utils.test.ts	convertUserContent > should convert image file parts to canonical image blocks	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserImageFilePart	cite	
+6250ec8722f9	packages/langchain/src/utils.test.ts	convertUserContent > large binary data > should convert large $name image parts	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserLargeImage	cite	
+37f3b6086459	packages/langchain/src/utils.test.ts	convertUserContent > large binary data > should convert large $name file parts	covered	pkg/langchain/ts_port_v060harness3_utils_test.go:TestTSPortH3UserLargeFile	cite	
 57fef1709ad1	packages/langchain/src/utils.test.ts	isToolResultPart > should return true for valid tool result parts	missing			
 28317030567f	packages/langchain/src/utils.test.ts	isToolResultPart > should return false for null	missing			
 472ae0c91d9f	packages/langchain/src/utils.test.ts	isToolResultPart > should return false for undefined	missing			
@@ -155,28 +155,28 @@ b751949d9fed	packages/langchain/src/utils.test.ts	isPlainMessageObject > should 
 415b1861f1d2	packages/langchain/src/utils.test.ts	isPlainMessageObject > should return false for non-objects	missing			
 d8128797fd58	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for AIMessageChunk instances	missing			
 de7de6a0d115	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for AIMessageChunk instances from another module build	missing			
-54ffa9a21d0e	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for plain objects with type: ai	missing			
-f183e2a34b67	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for plain objects with type: AIMessageChunk (Python langchain-core RemoteGraph)	missing			
+54ffa9a21d0e	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for plain objects with type: ai	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsAIMessageChunkTypeAI	cite	
+f183e2a34b67	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return true for plain objects with type: AIMessageChunk (Python langchain-core RemoteGraph)	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsAIMessageChunkPythonType	cite	
 3aa38303b6af	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return false for AIMessage instances (not chunks)	missing			
-0b47fc166b57	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return false for plain objects with other types	missing			
-2a8c36abf8ec	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return false for null/undefined	missing			
+0b47fc166b57	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return false for plain objects with other types	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsAIMessageChunkOtherTypes	cite	
+2a8c36abf8ec	packages/langchain/src/utils.test.ts	isAIMessageChunk > should return false for null/undefined	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsAIMessageChunkNil	cite	
 998fd5c3149e	packages/langchain/src/utils.test.ts	isToolMessageType > should return true for ToolMessage instances	missing			
-64e7c52c3db5	packages/langchain/src/utils.test.ts	isToolMessageType > should return true for plain objects with type: tool	missing			
-ba440e84996e	packages/langchain/src/utils.test.ts	isToolMessageType > should return false for other types	missing			
-ee3d57792cbb	packages/langchain/src/utils.test.ts	isToolMessageType > should return false for null/undefined	missing			
+64e7c52c3db5	packages/langchain/src/utils.test.ts	isToolMessageType > should return true for plain objects with type: tool	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsToolMessageTypeTool	cite	
+ba440e84996e	packages/langchain/src/utils.test.ts	isToolMessageType > should return false for other types	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsToolMessageTypeOtherTypes	cite	
+ee3d57792cbb	packages/langchain/src/utils.test.ts	isToolMessageType > should return false for null/undefined	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsToolMessageTypeNil	cite	
 881f5f1d3756	packages/langchain/src/utils.test.ts	getMessageText > should extract text from AIMessageChunk	missing			
-99179f6e5fc3	packages/langchain/src/utils.test.ts	getMessageText > should extract text from plain objects with content	missing			
-4ef2b3407817	packages/langchain/src/utils.test.ts	getMessageText > should extract text from content array with text blocks	missing			
-ec3f8a79fdcc	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for non-text content blocks	missing			
-804aba880662	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for null	missing			
-f6243851bd04	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for objects without content	missing			
-03d549ac2078	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return true for valid image generation outputs	missing			
-0d843ccaf3df	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return false for other types	missing			
-2fce7d8f9c9a	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return false for null/undefined	missing			
-3fa0a110e929	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return false for non-objects	missing			
-265922ca4c1c	packages/langchain/src/utils.test.ts	extractImageOutputs > should extract image generation outputs from additional_kwargs	missing			
-9f0f122dca69	packages/langchain/src/utils.test.ts	extractImageOutputs > should return empty array for undefined additional_kwargs	missing			
-a5a2352a0533	packages/langchain/src/utils.test.ts	extractImageOutputs > should return empty array when tool_outputs is not an array	missing			
+99179f6e5fc3	packages/langchain/src/utils.test.ts	getMessageText > should extract text from plain objects with content	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4GetMessageTextPlainContent	cite	
+4ef2b3407817	packages/langchain/src/utils.test.ts	getMessageText > should extract text from content array with text blocks	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4GetMessageTextTextBlocks	cite	
+ec3f8a79fdcc	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for non-text content blocks	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4GetMessageTextNonTextBlocks	cite	
+804aba880662	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for null	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4GetMessageTextNil	cite	
+f6243851bd04	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for objects without content	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4GetMessageTextWithoutContent	cite	
+03d549ac2078	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return true for valid image generation outputs	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsImageGenerationOutputValid	cite	
+0d843ccaf3df	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return false for other types	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsImageGenerationOutputOtherTypes	cite	
+2fce7d8f9c9a	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return false for null/undefined	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsImageGenerationOutputNil	cite	
+3fa0a110e929	packages/langchain/src/utils.test.ts	isImageGenerationOutput > should return false for non-objects	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsImageGenerationOutputNonObjects	cite	
+265922ca4c1c	packages/langchain/src/utils.test.ts	extractImageOutputs > should extract image generation outputs from additional_kwargs	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4ExtractImageOutputs	cite	
+9f0f122dca69	packages/langchain/src/utils.test.ts	extractImageOutputs > should return empty array for undefined additional_kwargs	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4ExtractImageOutputsUndefinedKwargs	cite	
+a5a2352a0533	packages/langchain/src/utils.test.ts	extractImageOutputs > should return empty array when tool_outputs is not an array	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4ExtractImageOutputsNotArray	cite	
 be3e6fbd9b0e	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle custom events without type field (fallback to data-custom)	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 e6b6bbfe9085	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle custom events with type field (data-{type})	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 38403efe2915	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle custom events with id field (persistent, not transient)	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
@@ -209,7 +209,7 @@ c7ececce41ae	packages/langchain/src/utils.test.ts	processLangGraphEvent > should
 881d867ac793	packages/langchain/src/utils.test.ts	processLangGraphEvent > should emit GPT-5 reasoning from values event when not streamed	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 c00dac942e0d	packages/langchain/src/utils.test.ts	processLangGraphEvent > should not duplicate reasoning already emitted during streaming	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 d32febef98bf	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tool calls in additional_kwargs format	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
-7bd428220194	packages/langchain/src/utils.test.ts	processLangGraphEvent > should fall back to empty arguments for unsafe or invalid tool JSON: %s	missing			
+7bd428220194	packages/langchain/src/utils.test.ts	processLangGraphEvent > should fall back to empty arguments for unsafe or invalid tool JSON: %s	covered	pkg/langchain/adapter_oct27_test.go:TestToolCallArgumentsUseSecureJSONParse	cite	
 339eda7931c3	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle image generation outputs	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 9bc0cd1379cd	packages/langchain/src/utils.test.ts	processLangGraphEvent > should not emit duplicate images	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 154e9500f66f	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle tool call chunks with streaming	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
@@ -227,19 +227,19 @@ f82f685a209c	packages/langchain/src/utils.test.ts	processLangGraphEvent > should
 67c9e409e97b	packages/langchain/src/utils.test.ts	processLangGraphEvent > should generate fallback ID for HITL interrupt without id	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 a3fb0a45c765	packages/langchain/src/utils.test.ts	processLangGraphEvent > should handle JS SDK camelCase interrupt format (actionRequests, args)	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 4c9b2232bc55	packages/langchain/src/utils.test.ts	processLangGraphEvent > should reuse existing tool call ID when interrupt matches previously emitted tool call	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
-cb7b1e036141	packages/langchain/src/utils.test.ts	isCitationContentBlock > should return true for a citation block	missing			
-4bf688452b11	packages/langchain/src/utils.test.ts	isCitationContentBlock > should return false for non-citation blocks	missing			
-d5a6a075bd94	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should extract citation annotations from text content blocks	missing			
-777729c98f98	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should return an empty array when annotations are empty	missing			
-8a718f7010a6	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should return an empty array for plain string content	missing			
-19eedca555d9	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should ignore non-citation annotations	missing			
-53369f551469	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should extract from serialized LangChain messages (kwargs)	missing			
-aeaf572e6c22	packages/langchain/src/utils.test.ts	emitSourceChunks > should emit a source-url chunk for citations with a url	missing			
-8a6b360c5a8a	packages/langchain/src/utils.test.ts	emitSourceChunks > should emit a source-document chunk for url-less citations with a title	missing			
-7fba1621bf8c	packages/langchain/src/utils.test.ts	emitSourceChunks > should skip url-less citations that have no title or source	missing			
-b11934e18345	packages/langchain/src/utils.test.ts	emitSourceChunks > should not collide url-less source ids across differing citation orders	missing			
-b00c61cb3e82	packages/langchain/src/utils.test.ts	emitSourceChunks > should omit providerMetadata when there are no extra fields	missing			
-f6f39f886809	packages/langchain/src/utils.test.ts	emitSourceChunks > should dedupe by sourceId across calls	missing			
+cb7b1e036141	packages/langchain/src/utils.test.ts	isCitationContentBlock > should return true for a citation block	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsCitationContentBlockCitation	cite	
+4bf688452b11	packages/langchain/src/utils.test.ts	isCitationContentBlock > should return false for non-citation blocks	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsCitationContentBlockNonCitation	cite	
+d5a6a075bd94	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should extract citation annotations from text content blocks	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4ExtractCitationsFromTextBlocks	cite	
+777729c98f98	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should return an empty array when annotations are empty	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4ExtractCitationsEmptyAnnotations	cite	
+8a718f7010a6	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should return an empty array for plain string content	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4ExtractCitationsPlainString	cite	
+19eedca555d9	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should ignore non-citation annotations	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4ExtractCitationsIgnoresOtherAnnotations	cite	
+53369f551469	packages/langchain/src/utils.test.ts	extractCitationsFromContentBlocks > should extract from serialized LangChain messages (kwargs)	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4ExtractCitationsSerializedKwargs	cite	
+aeaf572e6c22	packages/langchain/src/utils.test.ts	emitSourceChunks > should emit a source-url chunk for citations with a url	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4EmitSourceChunksURL	cite	
+8a6b360c5a8a	packages/langchain/src/utils.test.ts	emitSourceChunks > should emit a source-document chunk for url-less citations with a title	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4EmitSourceChunksDocument	cite	
+7fba1621bf8c	packages/langchain/src/utils.test.ts	emitSourceChunks > should skip url-less citations that have no title or source	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4EmitSourceChunksSkipsOrphan	cite	
+b11934e18345	packages/langchain/src/utils.test.ts	emitSourceChunks > should not collide url-less source ids across differing citation orders	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4EmitSourceChunksNoCollisionAcrossOrders	cite	
+b00c61cb3e82	packages/langchain/src/utils.test.ts	emitSourceChunks > should omit providerMetadata when there are no extra fields	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4EmitSourceChunksOmitsEmptyProviderMetadata	cite	
+f6f39f886809	packages/langchain/src/utils.test.ts	emitSourceChunks > should dedupe by sourceId across calls	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4EmitSourceChunksDedupesAcrossCalls	cite	
 65cbc059acde	packages/langchain/src/utils.test.ts	processModelChunk - sources > should emit source-url after text for citation annotations	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 e1f763b1b04a	packages/langchain/src/utils.test.ts	processModelChunk - sources > should emit no source chunks when annotations are empty	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
 e664e97f473b	packages/langchain/src/utils.test.ts	processLangGraphEvent - sources > should emit source-url for citations in a messages event	covered-by-fixture	tscases:pkg/langchain/testdata/tscases/utils_cases.json.gz@pkg/langchain/ts_fixture_test.go:TestTSUtilsCases	tscases	
