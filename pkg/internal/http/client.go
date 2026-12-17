@@ -58,8 +58,9 @@ func applyUserAgentSuffix(h http.Header) {
 // its context. As with Node's fetch (undici headersTimeout), the server must
 // start responding within 5 minutes. Like http.DefaultTransport (and Node's
 // fetch connect timeout), the connect is bounded by 30 s and the TLS
-// handshake by 10 s; there is no body timeout, so a long, quiet stream keeps
-// working.
+// handshake by 10 s. As with undici's bodyTimeout, a body read fails once no
+// byte has arrived for 300 s (fileutil.IdleBodyTransport); every byte
+// restarts that bound, so a long stream that keeps sending keeps working.
 var DefaultHTTPClient = &http.Client{
 	Transport: newSharedTransport(5 * time.Minute),
 }
@@ -73,10 +74,11 @@ var sharedDialer = &net.Dialer{
 
 // newSharedTransport is the transport of DefaultHTTPClient and of the client
 // NewClient builds for Config.Timeout: connect and TLS handshake bounded as
-// in http.DefaultTransport. Setting DialContext turns off net/http's
-// automatic HTTP/2, so ForceAttemptHTTP2 restores it.
-func newSharedTransport(responseHeaderTimeout time.Duration) *http.Transport {
-	return &http.Transport{
+// in http.DefaultTransport, and response bodies bounded by
+// fileutil.DefaultBodyIdleTimeout of idle time. Setting DialContext turns off
+// net/http's automatic HTTP/2, so ForceAttemptHTTP2 restores it.
+func newSharedTransport(responseHeaderTimeout time.Duration) http.RoundTripper {
+	return fileutil.NewIdleBodyTransport(&http.Transport{
 		DialContext:           sharedDialer.DialContext,
 		ForceAttemptHTTP2:     true,
 		TLSHandshakeTimeout:   10 * time.Second,
@@ -85,7 +87,7 @@ func newSharedTransport(responseHeaderTimeout time.Duration) *http.Transport {
 		IdleConnTimeout:       90 * time.Second,
 		ResponseHeaderTimeout: responseHeaderTimeout,
 		DisableCompression:    false,
-	}
+	}, fileutil.DefaultBodyIdleTimeout)
 }
 
 // Client wraps an HTTP client with additional utilities

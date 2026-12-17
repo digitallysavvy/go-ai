@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 )
 
 // The shared transports (DefaultHTTPClient and the one NewClient builds for
@@ -32,7 +34,12 @@ func TestSharedTransportsBoundDialAndTLSHandshake(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tr, ok := tc.client.Transport.(*http.Transport)
+			idle, _ := tc.client.Transport.(*fileutil.IdleBodyTransport)
+			var tr *http.Transport
+			ok := idle != nil
+			if ok {
+				tr, ok = idle.Base.(*http.Transport)
+			}
 			if !ok {
 				t.Fatalf("transport = %T, want *http.Transport", tc.client.Transport)
 			}
