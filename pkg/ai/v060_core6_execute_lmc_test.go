@@ -186,8 +186,8 @@ func (v060c6HeaderStream) ResponseHeaders() map[string]string {
 type v060c6FuncStream func() (*provider.StreamChunk, error)
 
 func (f v060c6FuncStream) Next() (*provider.StreamChunk, error) { return f() }
-func (v060c6FuncStream) Err() error                            { return nil }
-func (v060c6FuncStream) Close() error                          { return nil }
+func (v060c6FuncStream) Err() error                             { return nil }
+func (v060c6FuncStream) Close() error                           { return nil }
 
 // The stream view's edges: nil, a stream with no metadata, headers, a
 // replacement over a stream without metadata, uncomparable streams.
