@@ -921,7 +921,12 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 	// Check for error status codes
 	if !statusOK(httpResp.StatusCode) {
 		defer httpResp.Body.Close() //nolint:errcheck
-		errBody, _ := fileutil.ReadResponseWithSizeLimit(httpResp, url, c.maxResponseBytes())
+		errBody, readErr := fileutil.ReadResponseWithSizeLimit(httpResp, url, c.maxResponseBytes())
+		if readErr != nil {
+			if failure := successBodyReadFailure(ctx, httpResp, readErr); failure != readErr {
+				return nil, failure
+			}
+		}
 		return nil, &HTTPStatusError{
 			StatusCode:    httpResp.StatusCode,
 			StatusText:    httpStatusText(httpResp),

@@ -123,7 +123,8 @@ func classifyBodyReadError(ctx context.Context, err error) (abort, retryable boo
 // connection failure.
 func isSuccessfulResponseFailure(err error) bool {
 	pe, ok := err.(*providererrors.ProviderError)
-	return ok && pe != nil && pe.Message == providererrors.FailedToProcessSuccessfulResponseMessage
+	return ok && pe != nil && (pe.Message == providererrors.FailedToProcessSuccessfulResponseMessage ||
+		pe.Message == providererrors.FailedToProcessErrorResponseMessage)
 }
 
 // successBodyReadFailure is the error Do returns when reading a buffered
@@ -137,12 +138,13 @@ func isSuccessfulResponseFailure(err error) bool {
 // unwrapped, an APICallError is returned as is, a cyclic or faulting chain
 // is not retryable.
 //
-// Only a 2xx read failure changes. A size-limit violation (no cause) keeps
-// its non-retryable DownloadError, as does a read failure of an error
-// response (TS "Failed to process error response" is not ported here).
+// A read failure of a non-2xx response is the APICallError "Failed to process
+// error response" (status, response headers, the read error as cause,
+// retryable by its status as an APICallError is), with the same abort rules.
+// A size-limit violation (no cause) keeps its non-retryable DownloadError.
 func successBodyReadFailure(ctx context.Context, resp *http.Response, err error) error {
 	dl, ok := err.(*providererrors.DownloadError)
-	if !ok || dl == nil || dl.Cause == nil || resp == nil || resp.StatusCode < 200 || resp.StatusCode > 299 {
+	if !ok || dl == nil || dl.Cause == nil || resp == nil {
 		return err
 	}
 	cause := dl.Cause
@@ -152,6 +154,11 @@ func successBodyReadFailure(ctx context.Context, resp *http.Response, err error)
 	abort, retryable := classifyBodyReadError(ctx, cause)
 	if abort {
 		return cause
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		failure := SuccessfulResponseFailure(resp, cause)
+		failure.Message = providererrors.FailedToProcessErrorResponseMessage
+		return failure
 	}
 	failure := SuccessfulResponseFailure(resp, cause)
 	if retryable {

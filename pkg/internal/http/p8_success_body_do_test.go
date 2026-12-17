@@ -181,3 +181,50 @@ func TestP8NoResponseErrorKeepsSuccessfulResponseFailure(t *testing.T) {
 		t.Fatal("an ordinary error is not kept")
 	}
 }
+
+// A non-2xx body that breaks while it is read is TS postToApi's APICallError
+// "Failed to process error response" (status, response headers, the read
+// error as cause), retryable by its status (ruling 5).
+func TestDoErrorResponseBodyReadFailure(t *testing.T) {
+	check := func(t *testing.T, err error, status int, retryable bool) {
+		t.Helper()
+		pe, ok := err.(*providererrors.ProviderError)
+		if !ok || pe.Message != providererrors.FailedToProcessErrorResponseMessage {
+			t.Fatalf("err = %T %v, want the %q APICallError", err, err, providererrors.FailedToProcessErrorResponseMessage)
+		}
+		if pe.StatusCode != status || pe.ResponseHeaders["x-request-id"] != "req_1" || pe.IsRetryable() != retryable {
+			t.Fatalf("status %d headers %v retryable %v", pe.StatusCode, pe.ResponseHeaders, pe.IsRetryable())
+		}
+		if !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatal("the read error is not the cause")
+		}
+		if got, ok := NoResponseError(err); !ok || got != err {
+			t.Fatal("NoResponseError must return it as is")
+		}
+	}
+	t.Run("500 is retryable", func(t *testing.T) {
+		_, err := p8Do(context.Background(), 500, &p8Body{prefix: "{", err: io.ErrUnexpectedEOF}, 0)
+		check(t, err, 500, true)
+	})
+	t.Run("400 is not retryable", func(t *testing.T) {
+		_, err := p8Do(context.Background(), 400, &p8Body{prefix: "{", err: io.ErrUnexpectedEOF}, 0)
+		check(t, err, 400, false)
+	})
+	t.Run("a cancel stays unwrapped", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		_, err := p8Do(ctx, 500, &p8Body{prefix: "{", err: context.Canceled, onRead: cancel}, 0)
+		if !errors.Is(err, context.Canceled) || providererrors.IsProviderError(err) {
+			t.Fatalf("err = %T %v", err, err)
+		}
+	})
+	t.Run("a stream error response", func(t *testing.T) {
+		c := NewClient(Config{
+			BaseURL: "http://api.example.invalid",
+			HTTPClient: &http.Client{Transport: p8RoundTrip(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 503, Header: http.Header{"X-Request-Id": {"req_1"}}, Body: &p8Body{prefix: "{", err: io.ErrUnexpectedEOF}, Request: r}, nil
+			})},
+		})
+		_, err := c.DoStream(context.Background(), Request{Method: http.MethodPost, Path: "/v1/x", Body: map[string]interface{}{"a": 1}})
+		check(t, err, 503, true)
+	})
+}
