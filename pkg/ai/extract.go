@@ -3,10 +3,10 @@ package ai
 import (
 	"context"
 	"fmt"
-	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
