@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -781,3 +782,23 @@ func TestTSPortL3RuntimeContextAttributes(t *testing.T) {
 type l3StringError string
 
 func (e l3StringError) Error() string { return string(e) }
+
+// TS: packages/otel/src/legacy-open-telemetry.test.ts :: LegacyOpenTelemetry > executeLanguageModelCall > runs the model call inside the active step span context
+func TestTSPortL3ExecuteLanguageModelCallInStepSpan(t *testing.T) {
+	l := newL3(t, nil)
+	l.start(nil)
+	l.stepStart(nil)
+	var active trace.Span
+	got, err := l.i.ExecuteLanguageModelCall(context.Background(), LanguageModelCallStartEvent{CallID: l.id, Settings: l.set},
+		func(ctx context.Context) (interface{}, error) {
+			active = trace.SpanFromContext(ctx)
+			return "result", nil
+		})
+	if err != nil || got != "result" {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	step := l.spans()[1]
+	if active.SpanContext().SpanID() != step.SpanContext().SpanID() || step.Name() != "ai.generateText.doGenerate" {
+		t.Errorf("active span = %v, want the step span %s", active.SpanContext().SpanID(), step.Name())
+	}
+}
