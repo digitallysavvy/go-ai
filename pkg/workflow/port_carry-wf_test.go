@@ -613,6 +613,7 @@ func portcarrywfContentKinds(parts []types.ContentPart) []string {
 // tool call for ...'): stream() keeps an invalid tool call in the step, marked
 // invalid, with its tool-error, as generate() does; the next request carries
 // one tool message.
+// TS: packages/workflow/src/workflow-agent-stream-invalid-tool-calls.test.ts :: WorkflowAgent stream step results match ToolLoopAgent > keeps the tool call for ${scenario.name}
 func TestPortcarrywfInvalidToolCallsStayInTheStepInBothModes(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -1163,6 +1164,7 @@ func TestPortcarrywfDefaultStepLimitWarning(t *testing.T) {
 // the chunk order of a step with an invalid or valid tool call. Go reports a
 // failed call as a tool-result chunk with an error (there is no tool-error
 // chunk type), so the sequence is compared on the step parts.
+// TS: packages/workflow/src/workflow-agent-stream-invalid-tool-calls.test.ts :: WorkflowAgent stream chunks > writes the same chunks for ${scenario.name}
 func TestPortcarrywfInvalidToolCallChunkOrder(t *testing.T) {
 	cases := []struct {
 		name      string

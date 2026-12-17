@@ -280,6 +280,7 @@ func TestPort2carryPrepareStepUserAgentKeepsAgentSuffix(t *testing.T) {
 // TS 'merges headers returned at step 0 over the call headers': the step's
 // headers join the agent's for that step only, and both steps carry the
 // workflow user-agent suffix.
+// TS: packages/workflow/src/workflow-agent-prepare-step.test.ts :: WorkflowAgent prepareStep results > headers > merges headers returned at step 0 over the call headers
 func TestPort2carryPrepareStepMergesHeadersOverCallHeaders(t *testing.T) {
 	generate, stream := port2carryRunAgent(t, WorkflowAgent{Headers: map[string]string{"x-agent": "agent"}}, func(o *LanguageModelCallOptions) {
 		o.Headers = map[string]string{"x-step": "step"}
