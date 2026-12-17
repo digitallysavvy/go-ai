@@ -124,7 +124,11 @@ func NewSafeDialContext(opts SafeDialOptions) func(ctx context.Context, network,
 // validated DNS results (see NewSafeDialContext). Environment proxies are
 // disabled because a proxy would perform its own, unvalidated resolution.
 func NewSafeTransport(opts SafeDialOptions) *http.Transport {
-	// Same defaults as net/http's DefaultTransport, minus the environment proxy.
+	// Same defaults as net/http's DefaultTransport, minus the environment
+	// proxy, plus the 5 minute response header bound of
+	// internalhttp.DefaultHTTPClient (Node's fetch, undici headersTimeout):
+	// a download with NoTimeout on a context with no deadline must not wait
+	// forever for headers. No body timeout, so large downloads keep working.
 	return &http.Transport{
 		Proxy:                 nil,
 		DialContext:           NewSafeDialContext(opts),
@@ -132,6 +136,7 @@ func NewSafeTransport(opts SafeDialOptions) *http.Transport {
 		MaxIdleConns:          100,
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 5 * time.Minute,
 		ExpectContinueTimeout: 1 * time.Second,
 	}
 }
