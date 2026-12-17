@@ -18,6 +18,7 @@ func tsCompatConvert(t *testing.T, msgs []types.Message, providerName string) in
 	opts := prompt.ToOpenAIMessagesOptions{
 		Provider: "openaiCompatible", ThoughtSignatureKey: "google", AllowVideo: true,
 		ReasoningKey: "reasoning_content", SpreadCompatMetadata: true, FileParts: prompt.FilePartsOpenAICompatible,
+		StringifyBigIntAndCycles: true,
 	}
 	if providerName != "" {
 		opts.Provider = providerName

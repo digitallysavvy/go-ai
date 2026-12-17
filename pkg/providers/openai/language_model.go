@@ -130,7 +130,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 			return nil, err
 		}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
@@ -269,7 +269,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 			return nil, err
 		}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
@@ -569,6 +569,9 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	body["messages"] = []map[string]interface{}{}
 	toOpenAIMessagesOpts := prompt.ToOpenAIMessagesOptions{ThoughtSignatureKey: m.thoughtSignatureKey(), SanitizeReplayedToolCallArguments: native, IncludePromptCacheBreakpoint: native, WrapToolErrorOutputs: native, AllowVideo: m.provider.config.AllowVideo || m.provider.config.OpenAICompatible, SupportsMultiPartToolContent: m.provider.config.SupportsMultiPartToolContent, Provider: m.fileReferenceProvider()}
 	toOpenAIMessagesOpts.FileParts = prompt.FilePartsOpenAIChat
+	// TS: both the OpenAI chat and the OpenAI-compatible chat converters
+	// encode tool values with stringifyWithBigIntAndCycles.
+	toOpenAIMessagesOpts.StringifyBigIntAndCycles = true
 	if !native {
 		toOpenAIMessagesOpts.ReasoningKey = "reasoning_content"
 		toOpenAIMessagesOpts.SpreadCompatMetadata = true

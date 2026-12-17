@@ -526,3 +526,5 @@ pkg/internal/tsrec.subset	decoded:toMatchObject over the FromGo tree and the dec
 pkg/internal/tsrec.findPaths.walk	decoded:walks the TS observation built from the decoded committed recording	-	-	pkg/internal/tsrec/wire.go:155 (test-support recorder/replayer)
 pkg/internal/tsrec.jsonable	decoded:converts Decode output or the fresh FromGo tree back to plain JSON	-	-	pkg/internal/tsrec/replay.go:450 (test-support recorder/replayer)
 pkg/ai.cloneCtx.push	guarded:cycleguard.Ref	-	pkg/ai:TestCloneCycleBelowTheInlineStack,pkg/ai:TestCloneCyclicNeverPointsIntoTheCaller,pkg/ai:TestR105cycNoStackOverflow	(core-ci: the stack of copies being filled, keyed by the Ref Enter returned)
+pkg/providerutils.bigIntCycleWalker.items	guarded:cycleguard.MaxDepth	providerutils.bigIntCycleWalker.items	pkg/providerutils:TestStringifyWithBigIntAndCycles,pkg/providerutils:TestAdversarialKinds	pkg/providerutils/stringify_bigint_cycles.go:135
+pkg/providerutils.bigIntCycleWalker.walk	guarded:cycleguard.MaxDepth	providerutils.StringifyWithBigIntAndCycles	pkg/providerutils:TestStringifyWithBigIntAndCycles,pkg/providerutils:TestAdversarialKinds	pkg/providerutils/stringify_bigint_cycles.go:62

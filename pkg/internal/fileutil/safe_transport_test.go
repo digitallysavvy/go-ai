@@ -358,7 +358,12 @@ func TestSafeTransportBoundsConnectHandshakeAndHeaders(t *testing.T) {
 	if tr.DialContext == nil || !tr.ForceAttemptHTTP2 || tr.Proxy != nil {
 		t.Errorf("DialContext set %v, ForceAttemptHTTP2 %v, Proxy nil %v; want true, true, true", tr.DialContext != nil, tr.ForceAttemptHTTP2, tr.Proxy == nil)
 	}
-	shared, ok := SafeTransport().(*http.Transport)
+	idle, _ := SafeTransport().(*IdleBodyTransport)
+	var shared *http.Transport
+	ok := idle != nil
+	if ok {
+		shared, ok = idle.Base.(*http.Transport)
+	}
 	if !ok || shared.ResponseHeaderTimeout != 5*time.Minute || shared.TLSHandshakeTimeout != 10*time.Second {
 		t.Errorf("SafeTransport() = %T without the same bounds", SafeTransport())
 	}

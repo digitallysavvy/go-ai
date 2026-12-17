@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 )
 
 // TestDoStreamIgnoresDefaultClientTimeout: the shared default client's
@@ -58,7 +60,12 @@ func TestDefaultHTTPClientHasNoWholeRequestTimeout(t *testing.T) {
 	if DefaultHTTPClient.Timeout != 0 {
 		t.Fatalf("DefaultHTTPClient.Timeout = %v, want 0", DefaultHTTPClient.Timeout)
 	}
-	tr, ok := DefaultHTTPClient.Transport.(*http.Transport)
+	idle, _ := DefaultHTTPClient.Transport.(*fileutil.IdleBodyTransport)
+	var tr *http.Transport
+	ok := idle != nil
+	if ok {
+		tr, ok = idle.Base.(*http.Transport)
+	}
 	if !ok || tr.ResponseHeaderTimeout != 5*time.Minute {
 		t.Fatalf("transport = %#v, want a 5 minute response header timeout", DefaultHTTPClient.Transport)
 	}

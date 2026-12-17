@@ -128,7 +128,8 @@ func NewSafeTransport(opts SafeDialOptions) *http.Transport {
 	// proxy, plus the 5 minute response header bound of
 	// internalhttp.DefaultHTTPClient (Node's fetch, undici headersTimeout):
 	// a download with NoTimeout on a context with no deadline must not wait
-	// forever for headers. No body timeout, so large downloads keep working.
+	// forever for headers. Bodies get only an idle bound (SafeTransport), so
+	// large downloads keep working.
 	return &http.Transport{
 		Proxy:                 nil,
 		DialContext:           NewSafeDialContext(opts),
@@ -143,14 +144,16 @@ func NewSafeTransport(opts SafeDialOptions) *http.Transport {
 
 var (
 	defaultSafeTransportOnce sync.Once
-	defaultSafeTransport     *http.Transport
+	defaultSafeTransport     *IdleBodyTransport
 )
 
 // SafeTransport returns the shared DNS-pinning transport used for validated
-// downloads by default.
+// downloads by default. Its response bodies have Node's fetch idle bound
+// (DefaultBodyIdleTimeout): a download that stops sending fails instead of
+// hanging when the caller's context has no deadline.
 func SafeTransport() http.RoundTripper {
 	defaultSafeTransportOnce.Do(func() {
-		defaultSafeTransport = NewSafeTransport(SafeDialOptions{})
+		defaultSafeTransport = NewIdleBodyTransport(NewSafeTransport(SafeDialOptions{}), DefaultBodyIdleTimeout)
 	})
 	return defaultSafeTransport
 }

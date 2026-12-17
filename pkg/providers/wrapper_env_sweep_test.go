@@ -1395,7 +1395,6 @@ func TestWrapperSweepDerivesTheVariablesFromTheCode(t *testing.T) {
 // bypass the recorder. A new one fails this test until it is read and listed.
 var sweepClientAllowed = map[string]string{
 	"googlevertex/provider.go: http.Client with a Transport":                   "found through the import alias `stdhttp`: the token-override and Express Mode clients wrap the caller's transport or http.DefaultTransport read at construction time (the sweep swaps it before it constructs anything), and a placeholder client whose round tripper only returns the construction error",
-	"googlevertex/xai/provider.go: http.Client with a Transport":               "wraps the caller's transport or http.DefaultTransport read at construction time (the sweep swaps it before it constructs anything)",
 	"internal/callerclient/callerclient.go: http.Transport":                    "a test kit that refuses http.DefaultTransport while it exists; not production code",
 	"internal/callerclient/callerclient.go: http.Client with a Transport":      "the same test kit",
 	"../providerutils/websocket/websocket.go: net.Dialer":                      "the websocket dial: the sweep points every endpoint at a local server and a dial hook fails the test on a non-loopback connection",
