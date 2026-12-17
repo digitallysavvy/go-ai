@@ -204,3 +204,20 @@ func (r *TraceTreeReporter) OnFinish(ctx context.Context, e telemetry.TelemetryF
 }
 
 var _ telemetry.TelemetryIntegration = (*TraceTreeReporter)(nil)
+
+// OnObjectStepStart opens the step node of a GenerateObject / StreamObject
+// call, as OnStepStart did for it before v0.6.0.
+func (r *TraceTreeReporter) OnObjectStepStart(ctx context.Context, e telemetry.ObjectStepStartEvent) context.Context {
+	return r.OnStepStart(ctx, e.StepStartEvent())
+}
+
+// OnObjectStepEnd closes the step node of a GenerateObject / StreamObject
+// call.
+func (r *TraceTreeReporter) OnObjectStepEnd(ctx context.Context, e telemetry.ObjectStepEndEvent) {
+	r.OnStepEnd(ctx, e.StepEndEvent())
+}
+
+var (
+	_ telemetry.ObjectStepStartHandler = (*TraceTreeReporter)(nil)
+	_ telemetry.ObjectStepEndHandler   = (*TraceTreeReporter)(nil)
+)

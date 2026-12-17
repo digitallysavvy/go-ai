@@ -50,6 +50,10 @@ func (r *r71genOrderTelemetry) OnStepEnd(context.Context, telemetry.TelemetrySte
 	r.log.add("telemetry.onStepEnd")
 }
 
+func (r *r71genOrderTelemetry) OnObjectStepEnd(context.Context, telemetry.ObjectStepEndEvent) {
+	r.log.add("telemetry.onObjectStepEnd")
+}
+
 func (r *r71genOrderTelemetry) OnFinish(context.Context, telemetry.TelemetryFinishEvent) {
 	r.log.add("telemetry.onEnd")
 }
@@ -173,7 +177,7 @@ func TestR71Gen_GenerateObjectCallbacksRunBeforeTelemetry(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	log.check(t, []string{"onStepEnd", "telemetry.onStepEnd", "onEnd", "telemetry.onEnd"})
+	log.check(t, []string{"onStepEnd", "telemetry.onObjectStepEnd", "onEnd", "telemetry.onEnd"})
 }
 
 // TS stream-object.ts parses (and repairs) the final JSON in the finish part
@@ -211,7 +215,7 @@ func TestR71Gen_StreamObjectRepairsBeforeStepEndAndCallbacksRunFirst(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	log.check(t, []string{"repairText", "onStepEnd", "telemetry.onStepEnd", "onEnd", "telemetry.onEnd"})
+	log.check(t, []string{"repairText", "onStepEnd", "telemetry.onObjectStepEnd", "onEnd", "telemetry.onEnd"})
 	if obj, _ := res.Object.(map[string]interface{}); obj["a"] != float64(1) {
 		t.Fatalf("object = %#v", res.Object)
 	}
@@ -230,7 +234,7 @@ func TestR71Gen_StreamObjectRepairsBeforeStepEndAndCallbacksRunFirst(t *testing.
 	if err == nil {
 		t.Fatal("want the error part's error")
 	}
-	log.check(t, []string{"onStepEnd", "telemetry.onStepEnd", "onEnd", "telemetry.onEnd"})
+	log.check(t, []string{"onStepEnd", "telemetry.onObjectStepEnd", "onEnd", "telemetry.onEnd"})
 }
 
 // TS decide.ts notify([onStart, telemetry.onStart]) and notify([onEnd,

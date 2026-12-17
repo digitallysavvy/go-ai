@@ -7,6 +7,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -19,6 +20,15 @@ type IDGenerator func() string
 type InternalOptions struct {
 	GenerateID     IDGenerator
 	GenerateCallID IDGenerator
+
+	// StreamPartTap, when set, receives every part a StreamText run adds to
+	// its public full stream, in order, on the goroutine that adds it, right
+	// after the part is added. StepAttemptID, when set, gives each step's
+	// StepResult.AttemptID from its step number. WorkflowAgent's stream path
+	// sets both for WorkflowStreamOptions.Writable. Unset, the run is
+	// unchanged.
+	StreamPartTap func(provider.StreamChunk)
+	StepAttemptID func(stepNumber int) string
 
 	// ContinueOnMissingProviderResult answers a provider-executed tool call
 	// that got no result in its response with an empty text result, with a
@@ -161,6 +171,15 @@ type InternalOptions struct {
 	// (invokeToolInputLifecycleCallbacks); plain StreamText fires them as the
 	// chunks arrive, as TS streamText. Used by WorkflowAgent's stream path.
 	DeferToolInputCallbacks bool
+
+	// OmitWithheldToolCalls drops, with tool choice none, the tool calls
+	// and provider tool results the model returned from the step's
+	// ToolCalls, Content and response messages (after the tool choice
+	// violation was found in them): TS doStreamStep builds its step from the
+	// parts streamModelCall forwards, and with tool choice none those are
+	// withheld. Plain StreamText keeps them (TS model-call-end content).
+	// Used by WorkflowAgent's stream path.
+	OmitWithheldToolCalls bool
 
 	// ToolMessagesAsConversationPrompt makes a step's tool execution use the
 	// step's language model prompt (its system message first) as the

@@ -7,7 +7,6 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
-	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	promptutils "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
@@ -49,12 +48,20 @@ type DownloadOptions struct {
 	// Headers are additional HTTP headers to include in download requests.
 	Headers map[string]string
 
-	// Transport, when set, replaces the default transport, which validates
-	// and pins DNS results at connect time (TS createDownload `fetch`, e.g.
-	// guarded-fetch). The URL and every redirect hop are still validated; a
-	// custom Transport is responsible for connect-time address checks. Nil
-	// (also a typed nil) and http.DefaultTransport (which validates nothing
-	// at connect time) keep the protected default.
+	// Transport is the caller's transport for downloads (TS createDownload
+	// `fetch`, e.g. guarded-fetch). The default validates and pins DNS
+	// results at connect time. The URL and every redirect hop are always
+	// validated first. Then:
+	//   - nil (also a typed nil) and http.DefaultTransport keep the pinned
+	//     default;
+	//   - a *http.Transport with no dialer of its own (only TLS settings,
+	//     timeouts, limits) is used through a copy of it that keeps those
+	//     settings but connects only to validated addresses;
+	//   - a *http.Transport whose Proxy applies to the URL is used as is
+	//     (the proxy resolves the name);
+	//   - a *http.Transport with its own Dial/DialContext/DialTLS(Context),
+	//     or any other RoundTripper type, is used as is and is responsible
+	//     for connect-time address checks.
 	Transport http.RoundTripper
 }
 
@@ -97,13 +104,13 @@ func CreateURLDownloadWithMetadata(options *DownloadOptions) URLDownloadWithMeta
 		}
 
 		opts.URLValidator = downloadURLValidator
-		opts.Transport = downloadTransport()
-		// http.DefaultTransport is not a declared validating transport: a
-		// model or document URL must not reach it unpinned (DNS rebinding).
-		// A typed nil transport is unset too.
-		if !override.Unset(options.Transport) && !fileutil.IsRuntimeDefaultTransport(options.Transport) {
-			opts.Transport = options.Transport
-		}
+		// The URL comes from a model or a document: it is an untrusted hop.
+		// Nil, a typed nil and http.DefaultTransport keep the pinned default;
+		// a plain *http.Transport (TLS, timeouts, limits only) is used through
+		// a copy that dials only validated addresses (DNS rebinding); a
+		// transport with its own dialer, an applying proxy or another
+		// RoundTripper type is the caller's.
+		opts.Transport = fileutil.UntrustedHopTransport(options.Transport, downloadTransport())
 
 		result, err := fileutil.DownloadWithMetadata(ctx, url, opts)
 		if err != nil {

@@ -419,6 +419,12 @@ type StepResult struct {
 	// Step number (0-indexed), matching the TypeScript SDK.
 	StepNumber int `json:"stepNumber"`
 
+	// AttemptID identifies the execution of this model step that wrote its
+	// parts to a WorkflowAgent stream Writable (TS DoStreamStepResult
+	// attemptId): every part that execution wrote carries it. Empty when
+	// the step wrote to no Writable.
+	AttemptID string `json:"attemptId,omitempty"`
+
 	// ExperimentalSteeringMessages are the user messages sent with
 	// ExperimentalSteering that were added to the input of this step. Empty
 	// when the step received no steering messages. They are not part of the
