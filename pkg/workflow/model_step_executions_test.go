@@ -312,11 +312,10 @@ func TestTSPortModelStepHidesErrorOfAbandonedExecution(t *testing.T) {
 }
 
 // TS: packages/workflow/src/to-ui-message-chunk.test.ts :: model step executions in createModelCallToUIChunkTransform > shows the error of the execution the workflow continued with
-//
-// Go difference: the workflow UI conversion masks error text by default
-// ("An error occurred."); OnError returning the message gives TS's default
-// errorText.
 func TestTSPortModelStepShowsErrorOfCommittedExecution(t *testing.T) {
+	// Go difference: the workflow UI conversion masks error text by default
+	// ("An error occurred."); OnError returning the message gives TS's
+	// default errorText.
 	failed := cat(firstExecution, one(ModelCallStreamPart{Type: provider.ChunkTypeError, Err: errors.New("model failed"), AttemptID: "a"}))
 	want := ai.UIMessageChunk{"type": "error", "errorText": "model failed"}
 	unmasked := ModelCallToUIChunkTransformOptions{OnError: func(err error) string { return err.Error() }}
