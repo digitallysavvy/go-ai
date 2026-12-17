@@ -213,6 +213,7 @@ func TestTokenHubWarnsOnUnsupportedOptions(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > TokenHub Kling > image-to-video > sends first and last frames as contents
 func TestTokenHubImageToVideoSendsFirstAndLastFrames(t *testing.T) {
 	s := newVideoServer(t)
 	opts := defaultVideoOptions()
@@ -312,6 +313,7 @@ func TestTokenHubMotionControlSendsTheCharacterImageAndMotionVideo(t *testing.T)
 	}
 }
 
+// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > TokenHub Kling > motion control > uses the first image reference as the character image
 func TestTokenHubMotionControlUsesTheFirstImageReference(t *testing.T) {
 	s := newVideoServer(t)
 	opts := defaultVideoOptions()
@@ -353,6 +355,7 @@ func TestTokenHubThrowsWhenNoTaskIDIsReturned(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > TokenHub Kling > doStatus > returns videos and usage for a succeeded task
 func TestTokenHubStatusReturnsVideosAndUsage(t *testing.T) {
 	s := newVideoServer(t)
 	r := status(t, s.model(t, "kling-video-v3"))
@@ -376,18 +379,27 @@ func TestTokenHubStatusVariants(t *testing.T) {
 	s := newVideoServer(t)
 	m := s.model(t, "kling-video-v3")
 	path := "/v1/wand/kling/tasks/" + testTaskID
-	s.set(path, 200, `{"code":0,"data":{"id":"task-123","status":"succeeded","outputs":[{"url":"https://cdn.example.com/video.mp4"}]}}`)
-	if r := status(t, m); r.Status != "completed" {
-		t.Errorf("single task object: %+v", r)
-	}
-	s.set(path, 200, `{"code":0,"data":[{"id":"task-123","status":"processing"}]}`)
-	if r := status(t, m); r.Status != "pending" {
-		t.Errorf("processing: %+v", r)
-	}
-	s.set(path, 200, `{"code":0,"data":[{"id":"task-123","status":"failed","message":"risk control"}]}`)
-	if r := status(t, m); r.Status != "error" || r.Error != "Video generation failed: risk control (task task-123)" {
-		t.Errorf("failed: %+v", r)
-	}
+	// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > TokenHub Kling > doStatus > accepts a single task object in data
+	t.Run("single task object", func(t *testing.T) {
+		s.set(path, 200, `{"code":0,"data":{"id":"task-123","status":"succeeded","outputs":[{"url":"https://cdn.example.com/video.mp4"}]}}`)
+		if r := status(t, m); r.Status != "completed" {
+			t.Errorf("single task object: %+v", r)
+		}
+	})
+	// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > TokenHub Kling > doStatus > returns pending for a processing task
+	t.Run("processing", func(t *testing.T) {
+		s.set(path, 200, `{"code":0,"data":[{"id":"task-123","status":"processing"}]}`)
+		if r := status(t, m); r.Status != "pending" {
+			t.Errorf("processing: %+v", r)
+		}
+	})
+	// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > TokenHub Kling > doStatus > returns an error for a failed task
+	t.Run("failed", func(t *testing.T) {
+		s.set(path, 200, `{"code":0,"data":[{"id":"task-123","status":"failed","message":"risk control"}]}`)
+		if r := status(t, m); r.Status != "error" || r.Error != "Video generation failed: risk control (task task-123)" {
+			t.Errorf("failed: %+v", r)
+		}
+	})
 }
 
 func TestVodSubmitsASignedCreateAigcVideoTaskRequest(t *testing.T) {
@@ -504,6 +516,7 @@ func TestVodStatusReturnsVideosAndUsageForAFinishedTask(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > VOD > doStatus > returns the last-frame image as metadata instead of a video
 func TestVodStatusReturnsTheLastFrameAsMetadata(t *testing.T) {
 	s := newVideoServer(t)
 	s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"FINISH","AigcVideoTask":{"TaskId":"task-123","Status":"FINISH","ErrCode":0,"Output":{"FileInfos":[`+
@@ -521,30 +534,50 @@ func TestVodStatusReturnsTheLastFrameAsMetadata(t *testing.T) {
 
 func TestVodStatusSkipsEmptyURLsAndEmptyValues(t *testing.T) {
 	s := newVideoServer(t)
-	s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"FINISH","AigcVideoTask":{"TaskId":"task-123","Status":"FINISH","ErrCode":0,"Input":{"OutputConfig":{"Resolution":""}},`+
-		`"Output":{"FileInfos":[{"FileUrl":""},{"FileUrl":"https://vod.example.com/out.mp4"}],"Usage":{"OutputSeconds":4,"SpecificationUsages":[{"Specification":"","Category":""}]}}}}}`)
-	r := status(t, s.model(t, "vod/VS/2.0"))
-	meta, _ := json.Marshal(r.ProviderMetadata)
-	if want := `{"tencent":{"taskId":"task-123","usage":{"outputSeconds":4},"videos":[{"duration":4,"url":"https://vod.example.com/out.mp4"}]}}`; r.Status != "completed" || len(r.Videos) != 1 || string(meta) != want {
-		t.Errorf("result = %+v %s", r, meta)
-	}
+	// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > VOD > doStatus > skips file entries with an empty URL
+	t.Run("empty file URL", func(t *testing.T) {
+		s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"FINISH","AigcVideoTask":{"TaskId":"task-123","Status":"FINISH","ErrCode":0,"Output":{"FileInfos":[{"FileUrl":""},{"FileUrl":"https://vod.example.com/out.mp4"}]}}}}`)
+		r := status(t, s.model(t, "vod/VS/2.0"))
+		if r.Status != "completed" || len(r.Videos) != 1 || !reflect.DeepEqual(r.Videos[0], provider.VideoModelV3VideoData{Type: "url", URL: "https://vod.example.com/out.mp4", MediaType: "video/mp4"}) {
+			t.Errorf("result = %+v", r)
+		}
+	})
+	// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > VOD > doStatus > omits an empty resolution and empty specification usages
+	t.Run("empty resolution and usages", func(t *testing.T) {
+		s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"FINISH","AigcVideoTask":{"TaskId":"task-123","Status":"FINISH","ErrCode":0,"Input":{"OutputConfig":{"Resolution":""}},`+
+			`"Output":{"FileInfos":[{"FileUrl":""},{"FileUrl":"https://vod.example.com/out.mp4"}],"Usage":{"OutputSeconds":4,"SpecificationUsages":[{"Specification":"","Category":""}]}}}}}`)
+		r := status(t, s.model(t, "vod/VS/2.0"))
+		meta, _ := json.Marshal(r.ProviderMetadata)
+		if want := `{"tencent":{"taskId":"task-123","usage":{"outputSeconds":4},"videos":[{"duration":4,"url":"https://vod.example.com/out.mp4"}]}}`; r.Status != "completed" || len(r.Videos) != 1 || string(meta) != want {
+			t.Errorf("result = %+v %s", r, meta)
+		}
+	})
 }
 
 func TestVodStatusPendingFailedAndAborted(t *testing.T) {
 	s := newVideoServer(t)
 	m := s.model(t, "vod/VS/2.0")
-	for _, st := range []string{"WAITING", "PROCESSING"} {
-		s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"`+st+`"}}`)
-		if r := status(t, m); r.Status != "pending" {
-			t.Errorf("%s: %+v", st, r)
+	// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > VOD > doStatus > returns pending for status %s
+	t.Run("pending", func(t *testing.T) {
+		for _, st := range []string{"WAITING", "PROCESSING"} {
+			s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"`+st+`"}}`)
+			if r := status(t, m); r.Status != "pending" {
+				t.Errorf("%s: %+v", st, r)
+			}
 		}
-	}
-	s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"FINISH","AigcVideoTask":{"Status":"FINISH","ErrCode":70000,"ErrCodeExt":"ContentModerationFailed","Message":"Content moderation failed."}}}`)
-	if r := status(t, m); r.Status != "error" || r.Error != "Video generation failed (ContentModerationFailed): Content moderation failed. (task task-123)" {
-		t.Errorf("failed: %+v", r)
-	}
-	s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"ABORTED"}}`)
-	if r := status(t, m); r.Status != "error" {
-		t.Errorf("aborted: %+v", r)
-	}
+	})
+	// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > VOD > doStatus > returns an error for a failed task
+	t.Run("failed", func(t *testing.T) {
+		s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"FINISH","AigcVideoTask":{"Status":"FINISH","ErrCode":70000,"ErrCodeExt":"ContentModerationFailed","Message":"Content moderation failed."}}}`)
+		if r := status(t, m); r.Status != "error" || r.Error != "Video generation failed (ContentModerationFailed): Content moderation failed. (task task-123)" {
+			t.Errorf("failed: %+v", r)
+		}
+	})
+	// TS: packages/tencent/src/tencent-video-model.test.ts :: TencentVideoModel > VOD > doStatus > returns an error for an aborted task
+	t.Run("aborted", func(t *testing.T) {
+		s.set("/", 200, `{"Response":{"TaskType":"AigcVideoTask","Status":"ABORTED"}}`)
+		if r := status(t, m); r.Status != "error" {
+			t.Errorf("aborted: %+v", r)
+		}
+	})
 }
