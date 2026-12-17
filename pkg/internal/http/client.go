@@ -56,15 +56,36 @@ func applyUserAgentSuffix(h http.Header) {
 // non-streaming call (a reasoning model, an image generation) or a long
 // stream must not be cut off at an arbitrary limit; callers bound a call with
 // its context. As with Node's fetch (undici headersTimeout), the server must
-// start responding within 5 minutes.
+// start responding within 5 minutes. Like http.DefaultTransport (and Node's
+// fetch connect timeout), the connect is bounded by 30 s and the TLS
+// handshake by 10 s; there is no body timeout, so a long, quiet stream keeps
+// working.
 var DefaultHTTPClient = &http.Client{
-	Transport: &http.Transport{
+	Transport: newSharedTransport(5 * time.Minute),
+}
+
+// sharedDialer bounds the TCP connect of the shared transports, with the
+// values of http.DefaultTransport.
+var sharedDialer = &net.Dialer{
+	Timeout:   30 * time.Second,
+	KeepAlive: 30 * time.Second,
+}
+
+// newSharedTransport is the transport of DefaultHTTPClient and of the client
+// NewClient builds for Config.Timeout: connect and TLS handshake bounded as
+// in http.DefaultTransport. Setting DialContext turns off net/http's
+// automatic HTTP/2, so ForceAttemptHTTP2 restores it.
+func newSharedTransport(responseHeaderTimeout time.Duration) *http.Transport {
+	return &http.Transport{
+		DialContext:           sharedDialer.DialContext,
+		ForceAttemptHTTP2:     true,
+		TLSHandshakeTimeout:   10 * time.Second,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   10,
 		IdleConnTimeout:       90 * time.Second,
-		ResponseHeaderTimeout: 5 * time.Minute,
+		ResponseHeaderTimeout: responseHeaderTimeout,
 		DisableCompression:    false,
-	},
+	}
 }
 
 // Client wraps an HTTP client with additional utilities
@@ -159,12 +180,8 @@ func NewClient(cfg Config) *Client {
 		// Create a new client with custom timeout if specified
 		if cfg.Timeout > 0 {
 			client = &http.Client{
-				Timeout: cfg.Timeout,
-				Transport: &http.Transport{
-					MaxIdleConns:        100,
-					MaxIdleConnsPerHost: 10,
-					IdleConnTimeout:     90 * time.Second,
-				},
+				Timeout:   cfg.Timeout,
+				Transport: newSharedTransport(0),
 			}
 		} else {
 			client = DefaultHTTPClient
