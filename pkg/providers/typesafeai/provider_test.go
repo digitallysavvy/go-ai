@@ -10,6 +10,7 @@ import (
 
 // Ported from packages/typesafe-ai/src/typesafe-ai-provider.test.ts.
 
+// TS: packages/typesafe-ai/src/typesafe-ai-provider.test.ts :: TypeSafe provider > provides the experimental decision capability
 func TestProvider_ProvidesDecisionCapability(t *testing.T) {
 	p := New(Config{})
 	model, err := p.DecisionModel("jev-latest")
@@ -86,6 +87,7 @@ func TestNew_TrailingSlashIsStripped(t *testing.T) {
 	}
 }
 
+// TS: packages/typesafe-ai/src/typesafe-ai-provider.test.ts :: TypeSafe provider > configures the default provider from TYPESAFE_AI_BASE_URL at import time
 func TestNew_BaseURLFromEnvironment(t *testing.T) {
 	var gotPath string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

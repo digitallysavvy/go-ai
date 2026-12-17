@@ -17,7 +17,7 @@ import (
 // Go-native replays of the TS tests the wire replay cannot carry (factory,
 // cancellation and environment cases). See the round 42 report.
 
-// TS: 'retains the deprecated factory alias'.
+// TS: packages/typesafe-ai/src/typesafe-ai-provider.test.ts :: TypeSafe provider > retains the deprecated factory alias
 func TestProvider_RetainsDeprecatedEvaluationFactoryAlias(t *testing.T) {
 	p := New(Config{})
 	m, err := p.EvaluationModel("jev-latest")
@@ -32,7 +32,7 @@ func TestProvider_RetainsDeprecatedEvaluationFactoryAlias(t *testing.T) {
 	}
 }
 
-// TS: 'rejects unsupported %s factories' expects NoSuchModelError.
+// TS: packages/typesafe-ai/src/typesafe-ai-provider.test.ts :: TypeSafe provider > rejects unsupported %s factories
 func TestProvider_UnsupportedFactoriesAreNoSuchModelError(t *testing.T) {
 	p := New(Config{})
 	checks := map[string]error{}
@@ -47,7 +47,7 @@ func TestProvider_UnsupportedFactoriesAreNoSuchModelError(t *testing.T) {
 	}
 }
 
-// TS: 'forwards cancellation to fetch' (one request, abort surfaces).
+// TS: packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts :: forwards cancellation to fetch
 func TestDecisionModel_ForwardsCancellationToHTTP(t *testing.T) {
 	var calls atomic.Int32
 	ctx, cancel := context.WithCancel(context.Background())
@@ -96,8 +96,7 @@ func restoredAuth(t *testing.T, cfg Config) string {
 	return gotAuth
 }
 
-// TS: 'restores authentication from the environment when no headers are
-// serialized'.
+// TS: packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts :: restores authentication from the environment when no headers are serialized
 func TestSerialization_RestoresAuthFromEnvironment(t *testing.T) {
 	t.Setenv("TYPESAFE_AI_API_KEY", "workflow-key")
 	if got := restoredAuth(t, Config{APIKey: "not-serialized"}); got != "Bearer workflow-key" {
