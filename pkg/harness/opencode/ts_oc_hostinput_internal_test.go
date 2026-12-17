@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -256,7 +255,8 @@ func TestTSOCContinuesTurnAbortedDuringApprovalPauseOnlyAfterDrain(t *testing.T)
 	if got := continued.list(); len(got) != 0 {
 		t.Fatalf("continued events = %v, want none", got)
 	}
-	if !strings.Contains(strings.Join(func() []string { b.mu.Lock(); defer b.mu.Unlock(); return b.frames }(), ","), bridge.TypeAbort) {
-		t.Fatal("no abort frame reached the bridge")
-	}
+	// The host wrote the abort when the paused turn was cancelled; the fake
+	// bridge records it on its connection's read loop, which need not have
+	// run yet, so wait for it (bounded) instead of reading the record once.
+	r100toolsaWaitFor(t, "the abort frame to reach the bridge", func() bool { return b.count(bridge.TypeAbort) >= 1 })
 }

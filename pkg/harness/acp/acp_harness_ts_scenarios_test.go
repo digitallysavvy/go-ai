@@ -39,6 +39,61 @@ type tsScenario struct {
 	toolResults []map[string]any
 	approvals   []map[string]any
 	frames      []string
+	lag         *tsBridgeLag
+	nstart      int // start frames the bridge side has read
+}
+
+// tsBridgeLag holds the stopped bridge's read of its `stop` frame until the
+// host spawned the replacement bridge, and the replacement's first `start`
+// until that `stop` was recorded. The host never waits for the bridge to read
+// `stop` when the bridge process has already exited (the fake process exits on
+// its own), so this is one order a run can take; the gate makes it certain.
+type tsBridgeLag struct {
+	secondSpawn chan struct{} // closed when the host spawns the second bridge
+	stopRead    chan struct{} // closed once the first `stop` was recorded
+	spawnOnce   sync.Once
+	stopOnce    sync.Once // the first stop frame
+	readOnce    sync.Once // closes stopRead
+}
+
+// release opens both gates (test cleanup, so a failed run cannot leave a
+// bridge read loop held while the server shuts down).
+func (l *tsBridgeLag) release() {
+	l.spawnOnce.Do(func() { close(l.secondSpawn) })
+	l.readOnce.Do(func() { close(l.stopRead) })
+}
+
+func newTSBridgeLag() *tsBridgeLag {
+	return &tsBridgeLag{secondSpawn: make(chan struct{}), stopRead: make(chan struct{})}
+}
+
+// onFrame runs on the bridge connection's read loop before the frame is
+// recorded.
+func (l *tsBridgeLag) onFrame(sc *tsScenario, ft string) {
+	switch ft {
+	case "stop":
+		first := false
+		l.stopOnce.Do(func() { first = true })
+		if first {
+			<-l.secondSpawn
+			sc.mu.Lock()
+			sc.frames = append(sc.frames, ft)
+			sc.mu.Unlock()
+			l.readOnce.Do(func() { close(l.stopRead) })
+			return
+		}
+	case "start":
+		sc.mu.Lock()
+		sc.nstart++
+		n := sc.nstart
+		sc.mu.Unlock()
+		if n == 2 {
+			<-l.stopRead
+		}
+	}
+	sc.mu.Lock()
+	sc.frames = append(sc.frames, ft)
+	sc.mu.Unlock()
 }
 
 // tsScenarioSandbox is the shared fake sandbox that also remembers every
@@ -50,6 +105,8 @@ type tsScenarioSandbox struct {
 	procs  []*bridgetest.Process
 	nwrite int // WriteTextFile calls (TS `writes.length`)
 	paths  []string
+	nspawn int
+	lag    *tsBridgeLag
 }
 
 func (s *tsScenarioSandbox) WriteTextFile(ctx context.Context, opts providerutils.SandboxWriteTextFileOptions) error {
@@ -72,10 +129,15 @@ func (s *tsScenarioSandbox) writes() int {
 
 func (s *tsScenarioSandbox) Spawn(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxProcess, error) {
 	p, err := s.fakeSandbox.Spawn(ctx, opts)
+	s.pmu.Lock()
+	s.nspawn++
+	n, lag := s.nspawn, s.lag
 	if pr, ok := p.(*bridgetest.Process); ok {
-		s.pmu.Lock()
 		s.procs = append(s.procs, pr)
-		s.pmu.Unlock()
+	}
+	s.pmu.Unlock()
+	if n == 2 && lag != nil {
+		lag.spawnOnce.Do(func() { close(lag.secondSpawn) })
 	}
 	return p, err
 }
@@ -107,7 +169,13 @@ func tsUnknownUsage() map[string]any {
 
 func newTSScenario(t *testing.T, script func(n int, turn *bridgetest.Turn, start map[string]any)) *tsScenario {
 	t.Helper()
-	sc := &tsScenario{t: t}
+	return newTSScenarioLag(t, script, nil)
+}
+
+// newTSScenarioLag is newTSScenario with an optional bridge-side lag gate.
+func newTSScenarioLag(t *testing.T, script func(n int, turn *bridgetest.Turn, start map[string]any), lag *tsBridgeLag) *tsScenario {
+	t.Helper()
+	sc := &tsScenario{t: t, lag: lag}
 	sc.srv = bridgetest.NewServer(bridgetest.Options{
 		PublicKey: bridgeauthkeys.Testing().PublicKey,
 		OnStart: func(turn *bridgetest.Turn, start map[string]any) {
@@ -120,12 +188,23 @@ func newTSScenario(t *testing.T, script func(n int, turn *bridgetest.Turn, start
 				script(n, turn, start)
 			}
 		},
-		OnFrame:        func(ft string) { sc.mu.Lock(); sc.frames = append(sc.frames, ft); sc.mu.Unlock() },
+		OnFrame: func(ft string) {
+			if lag != nil {
+				lag.onFrame(sc, ft)
+				return
+			}
+			sc.mu.Lock()
+			sc.frames = append(sc.frames, ft)
+			sc.mu.Unlock()
+		},
 		OnToolResult:   func(f map[string]any) { sc.mu.Lock(); sc.toolResults = append(sc.toolResults, f); sc.mu.Unlock() },
 		OnToolApproval: func(f map[string]any) { sc.mu.Lock(); sc.approvals = append(sc.approvals, f); sc.mu.Unlock() },
 	})
 	t.Cleanup(sc.srv.Close)
-	sc.sb = &tsScenarioSandbox{fakeSandbox: newFakeSandbox(sc.srv)}
+	if lag != nil {
+		t.Cleanup(lag.release) // runs before srv.Close
+	}
+	sc.sb = &tsScenarioSandbox{fakeSandbox: newFakeSandbox(sc.srv), lag: lag}
 	return sc
 }
 
@@ -147,6 +226,45 @@ func (sc *tsScenario) startFrames() []map[string]any {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 	return append([]map[string]any(nil), sc.starts...)
+}
+
+// bridgeFrames returns the frame types bridge connection i (0-based, in the
+// order the fake bridge accepted them) received, once the fake bridge has read
+// that connection to its end: the analogue of TS channels[i].sent. A host
+// frame is written to its own bridge's connection, but the fake bridge reads
+// each connection on its own goroutine, possibly well after the host call
+// that wrote it returned, so only a finished connection's record is complete.
+func (sc *tsScenario) bridgeFrames(i int) []string {
+	sc.t.Helper()
+	sc.waitFor(fmt.Sprintf("bridge connection %d to end", i), func() bool {
+		c := sc.srv.Conns()
+		return len(c) > i && c[i].Closed
+	})
+	return sc.srv.Conns()[i].Frames
+}
+
+// waitBridgeConnsEnded waits (bounded, like TS vi.waitFor) until the fake
+// bridge has read every authenticated connection to its end. The fake bridge
+// records a host frame on that connection's own read loop, after the host call
+// that wrote it may have returned; once a connection ended, every frame the
+// host wrote on it is recorded, in order. Call it after the session's
+// DoStop/DoDestroy (the bridge closes the connection on stop and destroy).
+func waitBridgeConnsEnded(t *testing.T, srv *bridgetest.Server) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		ended := true
+		for _, c := range srv.Conns() {
+			if c.Authenticated && !c.Closed {
+				ended = false
+			}
+		}
+		if ended {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the fake bridge did not read every connection to its end: %+v", srv.Conns())
+		}
+	}
 }
 
 func (sc *tsScenario) frameTypes() []string {
@@ -257,6 +375,20 @@ func TestTSACPHarnessScenarios(t *testing.T) {
 	}
 }
 
+// TestTSACPHarnessScenariosStoppedBridgeReadsStopLate runs the two cold-restore
+// scenarios with the stopped bridge reading its `stop` only after the host
+// spawned the replacement bridge (CI run 49738001137: "replacement bridge
+// frames = [stop start destroy]" and "last frame sent = \"start\", want stop").
+// DoStop writes `stop` to the stopped bridge's own connection and returns
+// without waiting for the bridge to read it once the bridge process has
+// exited, exactly as TS terminateBridge does; the scenarios must therefore read
+// each bridge connection's own frames (TS `channel.sent`), not one list merged
+// across connections in the order the fake bridge happened to read them.
+func TestTSACPHarnessScenariosStoppedBridgeReadsStopLate(t *testing.T) {
+	t.Run("unsupported cold restore", func(t *testing.T) { tsScenarioUnsupportedColdRestoreLag(t, newTSBridgeLag()) })
+	t.Run("prompt-free cold state", func(t *testing.T) { tsScenarioColdStateFreshGatewayCredentialsLag(t, newTSBridgeLag()) })
+}
+
 // Go idiom: the fake sandbox's $HOME is /home/vercel-sandbox (TS: /home/agent),
 // so the expected path is the TS path with that home.
 func tsScenarioInstallCommandSkills(t *testing.T) {
@@ -292,16 +424,18 @@ func tsScenarioInstallCommandSkills(t *testing.T) {
 	}
 }
 
-func tsScenarioUnsupportedColdRestore(t *testing.T) {
+func tsScenarioUnsupportedColdRestore(t *testing.T) { tsScenarioUnsupportedColdRestoreLag(t, nil) }
+
+func tsScenarioUnsupportedColdRestoreLag(t *testing.T, lag *tsBridgeLag) {
 	const message = "Cold ACP session restoration requires the agent to advertise sessionCapabilities.resume or loadSession; a fresh unrelated ACP session will not be created."
-	sc := newTSScenario(t, func(n int, turn *bridgetest.Turn, _ map[string]any) {
+	sc := newTSScenarioLag(t, func(n int, turn *bridgetest.Turn, _ map[string]any) {
 		if n == 1 {
 			turn.Emit(map[string]any{"type": "bridge-thread", "threadId": "acp-session-1"})
 			turn.Emit(tsFinishFrame("end_turn"))
 			return
 		}
 		turn.Emit(map[string]any{"type": "error", "error": map[string]any{"name": "AI_HarnessBridgeCapabilityUnsupportedError", "message": message}})
-	})
+	}, lag)
 	h, err := CreateACP(testSettings(func(s *Settings) { s.HarnessID = "unsupported-cold-acp" }))
 	if err != nil {
 		t.Fatal(err)
@@ -320,21 +454,19 @@ func tsScenarioUnsupportedColdRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	framesBefore := len(sc.frameTypes())
 
 	_, err = h.DoStart(ctx, harness.StartOptions{SessionID: "session-1", SandboxSession: sc.sb, SessionWorkDir: "/workspace/user-project", ResumeFrom: resumeFrom})
 	var unsupported *harness.CapabilityUnsupportedError
 	if !errors.As(err, &unsupported) {
 		t.Fatalf("DoStart error = %v, want *CapabilityUnsupportedError", err)
 	}
-	// The replacement bridge received the cold-restore start, then destroy.
-	sc.waitFor("destroy frame", func() bool {
-		f := sc.frameTypes()
-		return len(f) >= framesBefore+2 && f[len(f)-1] == "destroy"
-	})
-	f := sc.frameTypes()[framesBefore:]
-	if len(f) != 2 || f[0] != "start" || f[1] != "destroy" {
+	// The replacement bridge received the cold-restore start, then destroy
+	// (TS replacementChannel.sent), on its own connection: the second one.
+	if f := sc.bridgeFrames(1); !reflect.DeepEqual(f, []string{"start", "destroy"}) {
 		t.Fatalf("replacement bridge frames = %v, want [start destroy]", f)
+	}
+	if n := len(sc.srv.Conns()); n != 2 {
+		t.Fatalf("bridge connections = %d, want 2 (one per bridge, no reconnect)", n)
 	}
 	starts := sc.startFrames()
 	if !reflect.DeepEqual(starts[1]["recoveryMode"], map[string]any{"type": "cold-restore", "acpSessionId": "acp-session-1"}) {
@@ -438,9 +570,13 @@ func tsScenarioNewPlaceholdersAfterColdRestore(t *testing.T) {
 // Go idiom: client-app version is the package Version (the TS test pins
 // 0.0.0-test); $HOME of the fake sandbox is /home/vercel-sandbox (TS /home/agent).
 func tsScenarioColdStateFreshGatewayCredentials(t *testing.T) {
+	tsScenarioColdStateFreshGatewayCredentialsLag(t, nil)
+}
+
+func tsScenarioColdStateFreshGatewayCredentialsLag(t *testing.T, lag *tsBridgeLag) {
 	t.Setenv("AI_GATEWAY_API_KEY", "gateway-key-before-stop")
 	t.Setenv("AI_GATEWAY_BASE_URL", "https://gateway.example/custom")
-	sc := newTSScenario(t, func(n int, turn *bridgetest.Turn, start map[string]any) {
+	sc := newTSScenarioLag(t, func(n int, turn *bridgetest.Turn, start map[string]any) {
 		if n == 3 {
 			turn.Emit(map[string]any{"type": "text-start", "id": "answer"})
 			turn.Emit(map[string]any{"type": "text-delta", "id": "answer", "delta": "cedar-lantern"})
@@ -449,7 +585,7 @@ func tsScenarioColdStateFreshGatewayCredentials(t *testing.T) {
 			return
 		}
 		coldRestoreScript(n, turn, start)
-	})
+	}, lag)
 	var prepared int
 	var pmu sync.Mutex
 	h, err := CreateACP(testSettings(func(s *Settings) {
@@ -505,9 +641,9 @@ func tsScenarioColdStateFreshGatewayCredentials(t *testing.T) {
 			t.Fatalf("stopped state contains %q: %s", secret, serializedStopped)
 		}
 	}
-	if f := sc.frameTypes(); f[len(f)-1] != "stop" {
-		t.Fatalf("last frame sent = %q, want stop", f[len(f)-1])
-	}
+	// TS expects firstChannel.sent.at(-1) to be stop here. The first bridge's
+	// connection is checked below, once the fake bridge has read it to its end
+	// (it may read stop only after the replacement was spawned).
 	writeCount := sc.sb.writes()
 
 	t.Setenv("AI_GATEWAY_API_KEY", "gateway-key-after-stop")
@@ -530,6 +666,9 @@ func tsScenarioColdStateFreshGatewayCredentials(t *testing.T) {
 		t.Fatal(resumed.err)
 	}
 	defer func() { _ = resumed.sess.DoDestroy(ctx) }()
+	if f := sc.bridgeFrames(0); len(f) == 0 || f[len(f)-1] != "stop" {
+		t.Fatalf("first bridge frames = %v, want the last to be stop", f)
+	}
 	pmu.Lock()
 	if prepared != 2 {
 		t.Fatalf("PrepareSandbox calls = %d, want 2", prepared)

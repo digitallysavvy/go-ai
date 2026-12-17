@@ -254,9 +254,6 @@ func TestTSReplay_StopAndDestroyIdempotent(t *testing.T) {
 		}
 		_ = sess.DoDestroy(context.Background())
 		_ = sess.DoDestroy(context.Background())
-		// Each command's frame reaches the server before the check below;
-		// a second frame of the same command would follow it on the same
-		// connection, ahead of the next session's frames.
 		for got := false; !got; {
 			select {
 			case ft := <-seen:
@@ -266,6 +263,10 @@ func TestTSReplay_StopAndDestroyIdempotent(t *testing.T) {
 			}
 		}
 	}
+	// A second stop or destroy would follow the first on its own connection,
+	// which the fake bridge reads on its own goroutine (not ordered with the
+	// other session's connection): count only once every connection ended.
+	waitBridgeConnsEnded(t, srv)
 	mu.Lock()
 	defer mu.Unlock()
 	if counts["stop"] != 1 || counts["destroy"] != 1 {

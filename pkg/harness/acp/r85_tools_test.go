@@ -84,7 +84,11 @@ func r85toolsRunResolutionFrames(t *testing.T, resolver ResolveHostToolCallFunc,
 	case <-time.After(3 * time.Second):
 		t.Fatal("turn did not settle")
 	}
-	time.Sleep(20 * time.Millisecond)
+	// Every frame the host wrote is recorded once the bridge read the
+	// connection to its end (the turn's abort may still be unread when the
+	// control settles).
+	_ = sess.DoDestroy(context.Background())
+	waitBridgeConnsEnded(t, srv)
 	mu.Lock()
 	defer mu.Unlock()
 	return append([]map[string]any(nil), results...), append([]harness.StreamPart(nil), parts...), append([]string(nil), frames...), control.Err()

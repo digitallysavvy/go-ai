@@ -31,7 +31,11 @@ func TestR118harnessBridgeCallerFunctions(t *testing.T) {
 		"goexit": func() { runtime.Goexit() },
 	}
 	entries := []string{"needsApproval", "approvalCallback", "schemaValidate"}
-	cancels := []string{"never", "before", "after"}
+	// "during" is "after" with the cancel held until the caller function has
+	// started (the order CI run 49738001137 hit in schemaValidate/after): the
+	// call is past invoke's first cancellation check, and the cancel must still
+	// abort it.
+	cancels := []string{"never", "before", "after", "during"}
 	cells := 0
 	for fname, do := range faults {
 		for _, entry := range entries {
@@ -40,6 +44,12 @@ func TestR118harnessBridgeCallerFunctions(t *testing.T) {
 				name := fname + "/" + entry + "/" + cancelAt
 				t.Run(name, func(t *testing.T) {
 					snap := gosnap.Take()
+					do := do
+					entered, release := make(chan struct{}), make(chan struct{})
+					if cancelAt == "during" {
+						fault := do
+						do = func() { close(entered); <-release; fault() }
+					}
 					var ran sync.Mutex
 					executed := 0
 					tool := types.Tool{Name: "t", Parameters: map[string]interface{}{"type": "object"},
@@ -74,6 +84,13 @@ func TestR118harnessBridgeCallerFunctions(t *testing.T) {
 					switch cancelAt {
 					case "after":
 						cancel()
+					case "during":
+						<-entered
+						cancel()
+						close(release)
+						if err := b.waitCompletion(context.Background()); err != nil {
+							t.Fatal(err)
+						}
 					case "never":
 						// Never cancelled: the call runs into its fault before
 						// shutdown cancels the host calls. Without this wait
@@ -101,6 +118,11 @@ func TestR118harnessBridgeCallerFunctions(t *testing.T) {
 					switch {
 					case cancelAt == "never" && fatal != nil:
 						t.Fatalf("a call that was never cancelled ended the run (fatal=%v)", fatal)
+					case cancelAt == "during" && fatal == nil:
+						// TS races validation, needsApproval and the approval
+						// callback against the abort signal alike: a cancel while
+						// any of them runs aborts the call.
+						t.Fatalf("a call cancelled while its caller function ran settled as a call error, want the abort")
 					case fatal != nil:
 						if committed+queued+pending != 0 {
 							t.Fatalf("aborted run (%v) also settled the call: %d ledger, %d queued, %d pending", fatal, committed, queued, pending)

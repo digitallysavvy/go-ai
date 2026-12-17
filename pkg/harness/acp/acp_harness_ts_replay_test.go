@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -193,7 +194,9 @@ func TestTSACPHarnessTransportsExplicitUnsupportedPermissionModeMappings(t *test
 }
 
 // tsACPSessionWithFrameLog starts a session against a fake bridge that records
-// the type of every frame it receives.
+// the type of every frame it receives. The returned func destroys the session
+// and returns the record once the bridge read the connection to its end, so a
+// frame the host wrote is never missed because the bridge had not read it yet.
 func tsACPSessionWithFrameLog(t *testing.T, id string) (harness.Session, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
@@ -212,7 +215,14 @@ func tsACPSessionWithFrameLog(t *testing.T, id string) (harness.Session, func() 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return sess, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), frames...) }
+	return sess, func() []string {
+		t.Helper()
+		_ = sess.DoDestroy(context.Background())
+		waitBridgeConnsEnded(t, srv)
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), frames...)
+	}
 }
 
 // TS: packages/harness-acp/src/acp-harness.test.ts :: createACP > rejects an already-aborted turn without sending a start frame
@@ -227,8 +237,8 @@ func TestTSACPHarnessRejectsAlreadyAbortedTurnWithoutStartFrame(t *testing.T) {
 	if err != abortError {
 		t.Fatalf("error = %v, want the abort reason", err)
 	}
-	if got := frames(); len(got) != 0 {
-		t.Fatalf("frames sent = %v, want none", got)
+	if got := frames(); !reflect.DeepEqual(got, []string{"destroy"}) {
+		t.Fatalf("frames sent = %v, want none before destroy", got)
 	}
 }
 
@@ -242,7 +252,7 @@ func TestTSACPHarnessRejectsManualCompactionWithoutSendingACommand(t *testing.T)
 			t.Fatalf("DoCompact #%d error = %v", i, err)
 		}
 	}
-	if got := frames(); len(got) != 0 {
-		t.Fatalf("frames sent = %v, want none", got)
+	if got := frames(); !reflect.DeepEqual(got, []string{"destroy"}) {
+		t.Fatalf("frames sent = %v, want none before destroy", got)
 	}
 }
