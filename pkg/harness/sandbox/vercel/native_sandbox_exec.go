@@ -3,11 +3,13 @@ package vercel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path"
 	"strings"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
@@ -213,6 +215,11 @@ func (p *RemoteProcess) ExitCode() (int, bool) {
 	return p.exitCode, p.exited
 }
 
+// maxSandboxFileReadBytes bounds ReadFileToBuffer. The file arrives as an
+// HTTP response stream from the Vercel API, so it gets the SDK's download
+// limit (2 GiB) like every other response body the SDK buffers.
+var maxSandboxFileReadBytes int64 = fileutil.DefaultMaxDownloadSize
+
 // ReadFileToBuffer reads path (resolved against cwd when relative) fully
 // into memory. Returns nil, nil when the file does not exist.
 func (s *Sandbox) ReadFileToBuffer(ctx context.Context, filePath, cwd string) ([]byte, error) {
@@ -229,7 +236,15 @@ func (s *Sandbox) ReadFileToBuffer(ctx context.Context, filePath, cwd string) ([
 		return nil, nil
 	}
 	defer rc.Close() //nolint:errcheck
-	return io.ReadAll(rc)
+	limit := maxSandboxFileReadBytes
+	data, err := io.ReadAll(io.LimitReader(rc, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("Sandbox file %s exceeded maximum size of %d bytes.", filePath, limit) //nolint:staticcheck // sentence-style, like the SDK's download limit error
+	}
+	return data, nil
 }
 
 // WriteFileInput is one file to write via WriteFiles.
