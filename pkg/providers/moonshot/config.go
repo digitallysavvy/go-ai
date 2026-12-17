@@ -30,6 +30,12 @@ type Config struct {
 	// Default: https://api.moonshot.ai/v1
 	BaseURL string
 
+	// ProviderName is the model's provider id (TS model `config.provider`).
+	// Default "moonshotai.chat". The text before the first "." (trimmed) is
+	// the provider-options namespace the model reads (alongside
+	// "moonshot" and "moonshotai") and the providerMetadata key it writes.
+	ProviderName string
+
 	// Headers are custom HTTP headers sent with every request (TS provider
 	// settings `headers`).
 	Headers map[string]string `json:"headers,omitempty"`

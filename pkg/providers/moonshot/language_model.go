@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
@@ -46,7 +47,19 @@ func (m *LanguageModel) SpecificationVersion() string {
 
 // Provider returns the provider name
 func (m *LanguageModel) Provider() string {
+	if m.prov != nil && m.prov.config.ProviderName != "" {
+		return m.prov.config.ProviderName
+	}
 	return "moonshotai.chat"
+}
+
+// optionsName is TS providerOptionsName: config.provider.split('.')[0].trim().
+func (m *LanguageModel) optionsName() string {
+	name := m.Provider()
+	if i := strings.Index(name, "."); i >= 0 {
+		name = name[:i]
+	}
+	return strings.TrimSpace(name)
 }
 
 // ModelID returns the model ID
@@ -94,6 +107,11 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 		if err := providerutils.CheckOptionCycle("moonshotai", opts.ProviderOptions["moonshotai"]); err != nil {
 			return nil, err
 		}
+		if name := m.optionsName(); name != "moonshot" && name != "moonshotai" {
+			if err := providerutils.CheckOptionCycle(name, opts.ProviderOptions[name]); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
@@ -121,7 +139,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	}
 	result.Warnings = append(warnings, result.Warnings...)
 	if raw, ok := cacheWriteTokensByTTL(resp.Headers); ok {
-		if meta, ok := result.ProviderMetadata["moonshotai"].(map[string]json.RawMessage); ok {
+		if meta, ok := result.ProviderMetadata[m.optionsName()].(map[string]json.RawMessage); ok {
 			meta["cacheWriteTokens"] = raw
 		}
 	}
@@ -156,6 +174,11 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 		if err := providerutils.CheckOptionCycle("moonshotai", opts.ProviderOptions["moonshotai"]); err != nil {
 			return nil, err
 		}
+		if name := m.optionsName(); name != "moonshot" && name != "moonshotai" {
+			if err := providerutils.CheckOptionCycle(name, opts.ProviderOptions[name]); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
@@ -177,6 +200,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 	}
 
 	inner := newMoonshotStream(httpResp.Body, opts.IncludeRawChunks)
+	inner.metaKey = m.optionsName()
 	inner.requestBody = reqBody
 	inner.responseHeaders = httpResp.Header
 	return providerutils.WithResponseMetadata(streaming.NewWarningsStream(inner, warnings), httpResp.Header, m.ModelID()), nil
@@ -186,7 +210,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 // body. Mirrors TS MoonshotAIChatLanguageModel.getArgs.
 func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOptions, stream bool) (map[string]interface{}, []types.Warning, error) {
 	moonshotOpts, resolveWarnings := providerutils.ResolveOpenAICompatibleProviderOptions("moonshot", opts.ProviderOptions)
-	mergeMoonshotAIProviderOptions(moonshotOpts, opts.ProviderOptions)
+	mergeMoonshotAIProviderOptions(moonshotOpts, opts.ProviderOptions, m.optionsName())
 	modelOpts, err := parseMoonshotModelOptions(moonshotOpts)
 	if err != nil {
 		return nil, nil, err
@@ -431,7 +455,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		promptMessages = append(promptMessages, prompt.SimpleTextToMessages(opts.Prompt.Text)...)
 	}
 
-	wireMessages, msgWarnings, err := convertToMoonshotChatMessages(m.modelID, promptMessages, responseFormatType)
+	wireMessages, msgWarnings, err := convertToMoonshotChatMessagesNamed(m.modelID, promptMessages, responseFormatType, m.optionsName())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -649,7 +673,7 @@ func (m *LanguageModel) convertResponse(resp moonshotResponse) (*types.GenerateR
 			meta["toolCallTypes"] = b
 		}
 	}
-	result.ProviderMetadata = map[string]interface{}{"moonshotai": meta}
+	result.ProviderMetadata = map[string]interface{}{m.optionsName(): meta}
 
 	return result, nil
 }
@@ -848,6 +872,8 @@ type moonshotStream struct {
 	toolCallTracker  *streaming.StreamingToolCallTracker
 	flushQueue       []*provider.StreamChunk
 	includeRawChunks bool
+	// metaKey is the providerMetadata key (TS providerOptionsName).
+	metaKey string
 
 	isFirstChunk      bool
 	isActiveReasoning bool
@@ -884,6 +910,7 @@ func newMoonshotStream(reader io.ReadCloser, includeRawChunks bool) *moonshotStr
 		parser:           streaming.NewSSEParser(reader),
 		toolCallTracker:  streaming.NewStreamingToolCallTracker(),
 		includeRawChunks: includeRawChunks,
+		metaKey:          "moonshotai",
 		isFirstChunk:     true,
 	}
 }
@@ -1200,7 +1227,7 @@ func (s *moonshotStream) buildProviderMetadata() json.RawMessage {
 	if raw, ok := cacheWriteTokensByTTL(s.responseHeaders); ok {
 		meta["cacheWriteTokens"] = raw
 	}
-	raw, _ := jsonstr.Marshal(map[string]interface{}{"moonshotai": meta})
+	raw, _ := jsonstr.Marshal(map[string]interface{}{s.metaKey: meta})
 	return raw
 }
 
