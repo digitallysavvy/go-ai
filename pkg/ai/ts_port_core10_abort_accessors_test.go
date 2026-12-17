@@ -127,7 +127,7 @@ func TestTSPortCore9b_StreamTextAbortDoesNotWaitForCallbacks(t *testing.T) {
 		}
 	case <-watchdog.C:
 		release()
-		stream.Close()
+		_ = stream.Close()
 		t.Fatal("result accessors did not return while onAbort was still running")
 	}
 	release()
