@@ -82,12 +82,6 @@ func (m *wsModel) DoStream(ctx context.Context, o *provider.GenerateOptions) (pr
 	return m.stream(ctx, n, o)
 }
 
-func (m *wsModel) calls() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.n
-}
-
 // wsChunks is a stream function that answers with fixed chunks.
 func wsChunks(chunks ...provider.StreamChunk) func(context.Context, int, *provider.GenerateOptions) (provider.TextStream, error) {
 	return func(context.Context, int, *provider.GenerateOptions) (provider.TextStream, error) {

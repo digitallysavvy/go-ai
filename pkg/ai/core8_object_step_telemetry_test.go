@@ -10,7 +10,6 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-	otelapi "go.opentelemetry.io/otel/trace"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -185,7 +184,7 @@ func TestCore8ObjectChatSpanResponseModel(t *testing.T) {
 	for _, streaming := range []bool{false, true} {
 		rec := tracetest.NewSpanRecorder()
 		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
-		var tracer otelapi.Tracer = tp.Tracer("core8")
+		tracer := tp.Tracer("core8")
 		s := &telemetry.Options{IsEnabled: telemetry.Bool(true), Integrations: []telemetry.TelemetryIntegration{telemetry.NewOpenTelemetry(telemetry.OpenTelemetryOptions{Tracer: tracer})}}
 		if err := core8RunObject(t, streaming, core8ObjectModel(nil), s); err != nil {
 			t.Fatal(err)
