@@ -741,8 +741,8 @@ func TestTSPortH3AbortClosesStreamSpans(t *testing.T) {
 	defer cancel()
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id",
 		DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
-			return &h3FailingStream{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeText, Text: "Hello"}}, err: context.Canceled},// the abort happens when the stream is read past "Hello"
-			nil
+			return &h3FailingStream{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeText, Text: "Hello"}}, err: context.Canceled}, // the abort happens when the stream is read past "Hello"
+				nil
 		}}
 	res, err := ai.StreamText(ctx, ai.StreamTextOptions{Model: model, Prompt: "test-input", Telemetry: tel, OnError: func(context.Context, error) {}})
 	if err != nil {
