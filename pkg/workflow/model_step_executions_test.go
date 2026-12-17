@@ -499,7 +499,9 @@ func TestModelStepRetainedExecutionsAreBounded(t *testing.T) {
 		t.Fatalf("part of a forgotten execution forwarded: %v", out)
 	}
 	got := tr.Transform(commitStep("b"))
-	want := []ai.UIMessageChunk{{"type": "reset-step"}, {"type": "reset-step"}, {"type": "text-start", "id": "b"}}
+	// The announcing reset-step is not retained (TS returns before pushing
+	// it), so the replay is the transform's reset-step and b's parts.
+	want := []ai.UIMessageChunk{{"type": "reset-step"}, {"type": "text-start", "id": "b"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("commit of a retained execution: got %v, want %v", got, want)
 	}

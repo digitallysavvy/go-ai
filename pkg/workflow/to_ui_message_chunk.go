@@ -119,12 +119,64 @@ type ModelCallToUIChunkTransformOptions struct {
 // ModelCallToUIChunkTransform converts ModelCallStreamPart to UI message
 // chunks, wrapping them with start/start-step and finish-step/finish
 // lifecycle chunks (TS `createModelCallToUIChunkTransform`). It is stateful
-// and single use.
+// and single use, and not safe for concurrent use.
+//
+// A model step can run more than once, and two executions can write to the
+// stream at the same time. Each execution tags its parts with AttemptID and
+// announces itself with a reset-step part. The transform forwards the parts
+// of the latest announced execution and withholds those of the others. When
+// the workflow names another execution as the one it continued with
+// (CommitAttemptID, on a commit-step part or any other part), the transform
+// resets the step and forwards that execution's parts instead. An
+// execution's error part ends the reader's chat, so it is withheld, with the
+// parts after it, until the workflow names that execution or the stream ends
+// (Flush). Parts without an AttemptID (written by v0.5.3 or by a writer that
+// does not identify executions) are always forwarded in place.
+//
+// A step that writes parts on behalf of the workflow can also run more than
+// once. Those parts carry a WriteID, and the transform forwards each of them
+// once.
+//
+// Bounds (as TS): the parts of at most 3 executions are retained
+// (maxRetainedAttempts). When a fourth is announced without a commit, the
+// earliest announced one is forgotten: a later commit naming it is ignored
+// and its later parts are dropped. At most 1024 write ids are remembered
+// (maxRetainedWriteIDs), oldest first out: a repeat of a part whose id was
+// forgotten is forwarded again. The parts of one retained execution are not
+// bounded (one model response).
 type ModelCallToUIChunkTransform struct {
 	uiStartIndex int
 	uiChunkIndex int
 	options      ToUIMessageChunkOptions
+
+	// attempts holds the parts of the executions of the model call in
+	// progress, by attempt id; attemptOrder is their announcement order (TS
+	// Map insertion order: re-announcing keeps the position).
+	attempts     map[string][]ModelCallStreamPart
+	attemptOrder []string
+	// forwarded is the execution whose parts are being forwarded ("" none).
+	forwarded string
+	// withheldFrom is where the forwarded execution's withheld parts start
+	// in its retained parts (its first error part); -1 when none.
+	withheldFrom int
+	// seenBoundary is false until the stream shows where an execution starts
+	// or ends; a reader that joins in the middle of an execution adopts it.
+	seenBoundary bool
+	// seenWriteIDs are the ids of the workflow-written parts already seen;
+	// writeIDOrder is their arrival order, for eviction.
+	seenWriteIDs map[string]struct{}
+	writeIDOrder []string
 }
+
+// maxRetainedAttempts is how many executions of a model call the transform
+// retains at once (TS MAX_RETAINED_ATTEMPTS). More than two executions of
+// one model call are not expected.
+const maxRetainedAttempts = 3
+
+// maxRetainedWriteIDs is how many ids of written parts the transform
+// remembers (TS MAX_RETAINED_WRITE_IDS). A repeated part follows the
+// original closely, since both come from executions of one step.
+const maxRetainedWriteIDs = 1024
 
 // CreateModelCallToUIChunkTransform validates the options and returns a new
 // transform. TS throws RangeError for an invalid uiStartIndex; Go returns the
@@ -140,6 +192,9 @@ func CreateModelCallToUIChunkTransform(opts ...ModelCallToUIChunkTransformOption
 	}
 	return &ModelCallToUIChunkTransform{
 		uiStartIndex: o.UIStartIndex,
+		attempts:     map[string][]ModelCallStreamPart{},
+		withheldFrom: -1,
+		seenWriteIDs: map[string]struct{}{},
 		options: ToUIMessageChunkOptions{
 			SendReasoning:    o.SendReasoning,
 			SendSources:      o.SendSources,
@@ -165,20 +220,152 @@ func (t *ModelCallToUIChunkTransform) Start() []ai.UIMessageChunk {
 	return t.emit(ai.UIMessageChunk{"type": "start"}, ai.UIMessageChunk{"type": "start-step"})
 }
 
-// Transform converts one part; it returns nil when the part produces no UI
-// chunk or the chunk falls before UIStartIndex.
-func (t *ModelCallToUIChunkTransform) Transform(part ModelCallStreamPart) []ai.UIMessageChunk {
+// forward converts one part and appends its UI chunk (if any) to out.
+func (t *ModelCallToUIChunkTransform) forward(out []ai.UIMessageChunk, part ModelCallStreamPart) []ai.UIMessageChunk {
 	c, ok := ToUIMessageChunkWithOptions(part, t.options)
 	if !ok {
-		return nil
+		return out
 	}
-	return t.emit(c)
+	return append(out, t.emit(c)...)
 }
 
-// Flush returns the lifecycle chunks that close the stream (finish-step,
+// forwardWithheld forwards the forwarded execution's withheld parts.
+func (t *ModelCallToUIChunkTransform) forwardWithheld(out []ai.UIMessageChunk) []ai.UIMessageChunk {
+	if t.withheldFrom < 0 || t.forwarded == "" {
+		return out
+	}
+	parts := t.attempts[t.forwarded]
+	if t.withheldFrom < len(parts) {
+		for _, p := range parts[t.withheldFrom:] {
+			out = t.forward(out, p)
+		}
+	}
+	t.withheldFrom = -1
+	return out
+}
+
+func (t *ModelCallToUIChunkTransform) clearAttempts() {
+	clear(t.attempts)
+	t.attemptOrder = t.attemptOrder[:0]
+	t.forwarded = ""
+}
+
+// announce starts retaining the parts of execution id and forwards it.
+func (t *ModelCallToUIChunkTransform) announce(id string) {
+	if _, ok := t.attempts[id]; !ok {
+		t.attemptOrder = append(t.attemptOrder, id)
+	}
+	t.attempts[id] = []ModelCallStreamPart{}
+	t.forwarded = id
+}
+
+// rememberWriteID reports whether id was seen before, and remembers it.
+func (t *ModelCallToUIChunkTransform) rememberWriteID(id string) bool {
+	if _, seen := t.seenWriteIDs[id]; seen {
+		return true
+	}
+	t.seenWriteIDs[id] = struct{}{}
+	t.writeIDOrder = append(t.writeIDOrder, id)
+	if len(t.seenWriteIDs) > maxRetainedWriteIDs {
+		delete(t.seenWriteIDs, t.writeIDOrder[0])
+		t.writeIDOrder = t.writeIDOrder[1:]
+	}
+	return false
+}
+
+// Transform converts one part; it returns nil when the part produces no UI
+// chunk, is withheld or dropped (see the type documentation), or falls
+// before UIStartIndex. A commit can return the reset-step and the replayed
+// parts of the committed execution.
+func (t *ModelCallToUIChunkTransform) Transform(part ModelCallStreamPart) []ai.UIMessageChunk {
+	var out []ai.UIMessageChunk
+
+	if part.WriteID != "" {
+		// A step that writes parts for the workflow can run again.
+		if t.rememberWriteID(part.WriteID) {
+			return nil
+		}
+	}
+
+	if part.CommitAttemptID != "" {
+		t.seenBoundary = true
+		// A commit for an execution that is not retained was applied before,
+		// or names a model call this reader did not see. A step that writes a
+		// commit can run again, so a repeated commit must not end the model
+		// call that is in progress by then.
+		if committed, ok := t.attempts[part.CommitAttemptID]; ok {
+			if part.CommitAttemptID != t.forwarded {
+				// The reader was shown another execution. Replace it.
+				out = append(out, t.emit(ai.UIMessageChunk{"type": "reset-step"})...)
+				for _, p := range committed {
+					out = t.forward(out, p)
+				}
+			} else {
+				out = t.forwardWithheld(out)
+			}
+			t.clearAttempts()
+			t.withheldFrom = -1
+		}
+	}
+
+	if part.Type == ChunkTypeCommitStep {
+		return out
+	}
+
+	attemptID := part.AttemptID
+
+	if part.Type == ChunkTypeResetStep {
+		t.seenBoundary = true
+		// Another execution replaces the forwarded one.
+		t.withheldFrom = -1
+		if attemptID == "" {
+			// Written by a version that does not identify executions.
+			t.clearAttempts()
+		} else {
+			t.announce(attemptID)
+			// Without a commit, executions of earlier model calls stay here.
+			// Keep the few that can still be named.
+			for len(t.attempts) > maxRetainedAttempts {
+				delete(t.attempts, t.attemptOrder[0])
+				t.attemptOrder = t.attemptOrder[1:]
+			}
+		}
+		return t.forward(out, part)
+	}
+
+	if attemptID == "" {
+		return t.forward(out, part)
+	}
+
+	if !t.seenBoundary {
+		t.seenBoundary = true
+		t.announce(attemptID)
+	}
+
+	// Parts of an execution that was never announced here, or that belongs
+	// to a model call the workflow has moved past, are dropped.
+	retained, ok := t.attempts[attemptID]
+	if ok {
+		retained = append(retained, part)
+		t.attempts[attemptID] = retained
+	}
+	if attemptID == t.forwarded {
+		if part.Type == provider.ChunkTypeError && ok && t.withheldFrom < 0 {
+			t.withheldFrom = len(retained) - 1
+		}
+		if t.withheldFrom < 0 {
+			out = t.forward(out, part)
+		}
+	}
+	return out
+}
+
+// Flush returns the forwarded execution's withheld parts (its error and what
+// followed it), then the lifecycle chunks that close the stream (finish-step,
 // finish).
 func (t *ModelCallToUIChunkTransform) Flush() []ai.UIMessageChunk {
-	return t.emit(ai.UIMessageChunk{"type": "finish-step"}, ai.UIMessageChunk{"type": "finish"})
+	out := t.forwardWithheld(nil)
+	return append(out, t.emit(ai.UIMessageChunk{"type": "finish-step"}, ai.UIMessageChunk{"type": "finish"})...)
 }
 
 // Pipe runs the transform over a part channel: Start, Transform per part, then
