@@ -2493,6 +2493,11 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 	// transform chain (TS eventProcessor activeTextContent /
 	// activeReasoningContent).
 	var sinkBlocks orphanBlockTracker
+	// sinkToolCalls holds the step's tool-call parts as they leave the
+	// transform chain, by tool call ID. TS executeToolsFromStream sits after
+	// the experimental_transform stages, so approvals, execution, callbacks
+	// and telemetry see the transformed input.
+	var sinkToolCalls map[string]types.ToolCall
 	var sinkPartialErr error
 	var preliminaryMu sync.Mutex
 	stopTransformStream := StreamTransformStopper(func() { transformStopped = true })
@@ -2555,6 +2560,13 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 					// block parts stays accepted.
 					if out.Type == provider.ChunkTypeStartStep {
 						sinkBlocks.reset()
+						sinkToolCalls = nil
+					}
+					if rec != nil && out.Type == provider.ChunkTypeToolCall && out.ToolCall != nil {
+						if sinkToolCalls == nil {
+							sinkToolCalls = map[string]types.ToolCall{}
+						}
+						sinkToolCalls[out.ToolCall.ID] = *out.ToolCall
 					}
 					orphanErr := sinkBlocks.observe(out)
 					if rec != nil && orphanErr == nil {
@@ -3205,6 +3217,11 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		// resolves them in the stream, right after the call part).
 		eagerApprovals := make(map[string]preResolvedApproval)
 		var pendingApprovalChunks []provider.StreamChunk
+		// deferredEager resolves the approval of the step's latest tool call
+		// once the call has left the experimental_transform chain (its input
+		// may have been transformed).
+		var deferredEager func(types.ToolCall)
+		var deferredEagerCall types.ToolCall
 		// pendingApprovalErr: a tool call's approval resolution failed. TS
 		// executeToolsFromStream enqueues the tool-call part before it
 		// resolves the approval, so the part (and its tool input callbacks)
@@ -3778,17 +3795,28 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				// With tool choice none the call is rejected at the end of the
 				// model call, so no approval is requested for it.
 				if !withholdToolParts && !deferApprovalRequests(opts.Internal) {
-					if pre, approvalChunks, approvalParts, handled := eagerApprovalChunks(stepCtx, refined, &parsed, stepExecutionTools, currentMessages, r.cbRuntimeCtx, r.cbToolsCtx, opts.ToolApproval, opts.ExperimentalToolApprovalSecret, internalApprovalID(opts.Internal, remapGenerateID), r.ctxParents...); handled {
-						if pre.err != nil {
-							// TS resolveToolApproval throws inside the
-							// stream transform: the stream errors once the
-							// tool-call part is forwarded (below).
-							pendingApprovalErr = pre.err
-						} else {
-							eagerApprovals[refined.ID] = pre
-							stepContent = append(stepContent, approvalParts...)
-							pendingApprovalChunks = approvalChunks
+					parsedCall := parsed
+					resolveEager := func(call types.ToolCall) {
+						if pre, approvalChunks, approvalParts, handled := eagerApprovalChunks(stepCtx, call, &parsedCall, stepExecutionTools, currentMessages, r.cbRuntimeCtx, r.cbToolsCtx, opts.ToolApproval, opts.ExperimentalToolApprovalSecret, internalApprovalID(opts.Internal, remapGenerateID), r.ctxParents...); handled {
+							if pre.err != nil {
+								// TS resolveToolApproval throws inside the
+								// stream transform: the stream errors once the
+								// tool-call part is forwarded (below).
+								pendingApprovalErr = pre.err
+							} else {
+								eagerApprovals[call.ID] = pre
+								stepContent = append(stepContent, approvalParts...)
+								pendingApprovalChunks = approvalChunks
+							}
 						}
+					}
+					if rec != nil {
+						// TS resolves the approval for the part that left the
+						// transform chain: wait for it (below).
+						deferredEager = resolveEager
+						deferredEagerCall = refined
+					} else {
+						resolveEager(refined)
 					}
 				}
 			}
@@ -4233,6 +4261,23 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 					openReasoningIDs = removeID(openReasoningIDs, chunk.ID)
 				}
 				forwardThroughTransformChain(0, []provider.StreamChunk{*chunk})
+			}
+			if deferredEager != nil {
+				resolve, call := deferredEager, deferredEagerCall
+				deferredEager = nil
+				if transformed, ok := sinkToolCalls[call.ID]; ok && forwardChunk {
+					// The tool runs with the transformed call, as TS
+					// executeToolsFromStream does.
+					syncRawArguments(&transformed)
+					for i := len(stepToolCalls) - 1; i >= 0; i-- {
+						if stepToolCalls[i].ID == call.ID {
+							stepToolCalls[i] = transformed
+							break
+						}
+					}
+					call = transformed
+				}
+				resolve(call)
 			}
 			if len(pendingInvalidToolErrors) > 0 {
 				invalidChunks := pendingInvalidToolErrors

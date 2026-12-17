@@ -2823,7 +2823,7 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 				execCtx, execCancel = context.WithTimeoutCause(toolTelCtx, *toolTimeout, ai.NewToolTimeoutError(*toolTimeout, context.DeadlineExceeded))
 			}
 			toolStarted := time.Now()
-			toolResult, toolErr := telemetry.FireExecuteToolWithSettings(execCtx, tsettings, call.ToolName, call.Arguments,
+			toolResult, toolErr := telemetry.FireExecuteToolWithSettings(telemetry.ContextWithToolCall(execCtx, telemetry.ToolCall{CallID: eventCallID, ToolCallID: call.ID}), tsettings, call.ToolName, call.Arguments,
 				func(execCtx context.Context, args map[string]interface{}) (interface{}, error) {
 					return tool.Execute(execCtx, args, execOptions)
 				})

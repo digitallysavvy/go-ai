@@ -3224,7 +3224,7 @@ func executeTools(ctx context.Context, toolCalls []types.ToolCall, availableTool
 			// overhead before and after it.
 			var toolStarted, toolEnded time.Time
 			toolResult, toolErr := telemetry.FireExecuteToolWithSettings(
-				execCtx,
+				telemetry.ContextWithToolCall(execCtx, telemetry.ToolCall{CallID: callbacks.callID, ToolCallID: call.ID}),
 				callbacks.telemetrySettings,
 				call.ToolName,
 				call.Arguments,

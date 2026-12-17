@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
@@ -226,7 +227,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 	// experimental_onExtractionModelCallStart/End. The telemetry package
 	// drops Headers and ProviderOptions and redacts file locations; the
 	// lifecycle callbacks get the unredacted events.
-	telemetryFields := extractionFieldsTelemetry(opts.Fields)
+	telemetryFields := extractionFieldsTelemetry(opts.Fields, opts.FieldOrder)
 	telemetryStart := telemetry.ExtractStartEvent{
 		Settings:        telemetrySettings,
 		CallID:          callID,
@@ -487,27 +488,31 @@ func extractionFieldsJSON(fields map[string]provider.ExtractionField) map[string
 }
 
 // extractionFieldsTelemetry is the JSON form of the fields as TS records
-// them (ai.extraction.fields): camelCase keys, unset values omitted.
-func extractionFieldsTelemetry(fields map[string]provider.ExtractionField) map[string]interface{} {
-	out := make(map[string]interface{}, len(fields))
-	for id, f := range fields {
-		m := map[string]interface{}{"type": f.Type}
+// them (ai.extraction.fields): camelCase keys, unset values omitted, fields
+// in insertion order (FieldOrder, then the rest sorted), each field's keys in
+// the TS order.
+func extractionFieldsTelemetry(fields map[string]provider.ExtractionField, order []string) *jsonorder.Object {
+	out := jsonorder.New()
+	for _, id := range provider.OrderedKeys(fields, order) {
+		f := fields[id]
+		m := jsonorder.New()
+		m.Set("type", f.Type)
 		if f.Instructions != nil {
-			m["instructions"] = f.Instructions
+			m.Set("instructions", f.Instructions)
 		}
 		if f.Unit != "" {
-			m["unit"] = f.Unit
+			m.Set("unit", f.Unit)
 		}
 		if f.Integer != nil {
-			m["integer"] = *f.Integer
+			m.Set("integer", *f.Integer)
 		}
 		if f.Decimals != nil {
-			m["decimals"] = *f.Decimals
+			m.Set("decimals", *f.Decimals)
 		}
 		if f.Items != "" {
-			m["items"] = f.Items
+			m.Set("items", f.Items)
 		}
-		out[id] = m
+		out.Set(id, m)
 	}
 	return out
 }
