@@ -95,9 +95,9 @@ func RedactModelCallMetadata(body interface{}, url string, headers map[string]st
 		body = b
 	}
 	if h, ok := redactHeaderMap(reflect.ValueOf(headers)); ok {
-		if m, isMap := h.Interface().(map[string]string); isMap {
-			headers = m
-		}
+		// Fail closed: a redacted map of another type is not shown at all.
+		m, _ := h.Interface().(map[string]string)
+		headers = m
 	}
 	return body, urlnorm.RequestOrigin(url), headers
 }

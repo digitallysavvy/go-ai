@@ -3,7 +3,9 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -223,5 +225,49 @@ func TestV060Core6TextStreamTelemetryView(t *testing.T) {
 	f := v060c6FuncStream(func() (*provider.StreamChunk, error) { return nil, nil })
 	if sameStream(f, f) {
 		t.Fatal("uncomparable streams compared equal")
+	}
+}
+
+type v060c6CloseCountStream struct {
+	provider.TextStream
+	closes int
+}
+
+func (s *v060c6CloseCountStream) Close() error {
+	s.closes++
+	return s.TextStream.Close()
+}
+
+// telemetryStreamView forwards Next and Close to the stream it shows, in both
+// forms (redacted view, replacement with the original's metadata).
+func TestV060Core6TelemetryStreamViewCloseContract(t *testing.T) {
+	for _, name := range []string{"view", "replacement"} {
+		t.Run(name, func(t *testing.T) {
+			inner := &v060c6CloseCountStream{TextStream: testutil.NewMockTextStream([]provider.StreamChunk{{Type: provider.ChunkTypeText, Text: "a"}})}
+			var s provider.TextStream
+			if name == "view" {
+				s, _ = textStreamTelemetryView.Redact(inner)
+			} else {
+				orig := r102telSecretStream{testutil.NewMockTextStream(nil)}
+				view, _ := textStreamTelemetryView.Redact(orig)
+				s = textStreamTelemetryView.Restore(orig, view, inner)
+			}
+			if _, ok := s.(*telemetryStreamView); !ok {
+				t.Fatalf("stream = %T, want *telemetryStreamView", s)
+			}
+			c, err := s.Next()
+			if err != nil || c == nil || c.Text != "a" {
+				t.Fatalf("Next = %v, %v", c, err)
+			}
+			if _, err := s.Next(); !errors.Is(err, io.EOF) {
+				t.Fatalf("Next at end = %v, want io.EOF", err)
+			}
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if inner.closes != 1 {
+				t.Fatalf("inner closes = %d, want 1", inner.closes)
+			}
+		})
 	}
 }
