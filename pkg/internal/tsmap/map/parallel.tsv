@@ -1,16 +1,16 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-8da17e9341bf	packages/parallel/src/parallel-decision-model.test.ts	sends the native contract with configured auth, options and request headers	missing			
-d79a107c9999	packages/parallel/src/parallel-decision-model.test.ts	preserves full precision, citations, confidence, legends and usage	missing			
-944ff7e378dc	packages/parallel/src/parallel-decision-model.test.ts	preserves refusal answers alongside successful answers	missing			
-c841aafec752	packages/parallel/src/parallel-decision-model.test.ts	preserves empty evidence fields: %j	missing			
-fbcfcdf9033b	packages/parallel/src/parallel-decision-model.test.ts	preserves JSON and text state: %j	missing			
-342c8f9b580f	packages/parallel/src/parallel-decision-model.test.ts	rejects unsupported inputs and invalid options before provider I/O	missing			
-d4ed19248432	packages/parallel/src/parallel-decision-model.test.ts	request limits > rejects invalid questions before I/O: %j	missing			
-d8a6762ba79c	packages/parallel/src/parallel-decision-model.test.ts	rejects malformed provider responses	missing			
-40bb98064222	packages/parallel/src/parallel-decision-model.test.ts	preserves provider errors and retry headers (%i)	missing			
-029e416ac7e7	packages/parallel/src/parallel-decision-model.test.ts	passes abort signals through unchanged	missing			
-0222ee40d681	packages/parallel/src/parallel-decision-model.test.ts	warns about unsupported generation and provider options	missing			
-aa837215ca67	packages/parallel/src/parallel-decision-model.test.ts	uses environment auth, the default endpoint, and exported provider	missing			
-3de1585f5451	packages/parallel/src/parallel-decision-model.test.ts	rejects unsupported model families	missing			
+8da17e9341bf	packages/parallel/src/parallel-decision-model.test.ts	sends the native contract with configured auth, options and request headers	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelSendsNativeContract	cite	
+d79a107c9999	packages/parallel/src/parallel-decision-model.test.ts	preserves full precision, citations, confidence, legends and usage	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelResult	cite	
+944ff7e378dc	packages/parallel/src/parallel-decision-model.test.ts	preserves refusal answers alongside successful answers	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelRefusalAndEmptyEvidence/refusal	cite	
+c841aafec752	packages/parallel/src/parallel-decision-model.test.ts	preserves empty evidence fields: %j	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelRefusalAndEmptyEvidence/empty evidence	cite	
+fbcfcdf9033b	packages/parallel/src/parallel-decision-model.test.ts	preserves JSON and text state: %j	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelState	cite	
+342c8f9b580f	packages/parallel/src/parallel-decision-model.test.ts	rejects unsupported inputs and invalid options before provider I/O	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelRejectsBeforeIO/unsupported inputs and options	cite	
+d4ed19248432	packages/parallel/src/parallel-decision-model.test.ts	request limits > rejects invalid questions before I/O: %j	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelRejectsBeforeIO/request limits	cite	
+d8a6762ba79c	packages/parallel/src/parallel-decision-model.test.ts	rejects malformed provider responses	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelRejectsMalformedResponses	cite	
+40bb98064222	packages/parallel/src/parallel-decision-model.test.ts	preserves provider errors and retry headers (%i)	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelProviderErrors	cite	
+029e416ac7e7	packages/parallel/src/parallel-decision-model.test.ts	passes abort signals through unchanged	covered	pkg/providers/parallel/ts_port_parallel_test.go:TestTSPortParallelPassesCancellationToTheRequest	cite	
+0222ee40d681	packages/parallel/src/parallel-decision-model.test.ts	warns about unsupported generation and provider options	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelWarnings	cite	
+aa837215ca67	packages/parallel/src/parallel-decision-model.test.ts	uses environment auth, the default endpoint, and exported provider	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelEnvAuthDefaultsAndFamilies/environment auth and default endpoint	cite	
+3de1585f5451	packages/parallel/src/parallel-decision-model.test.ts	rejects unsupported model families	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelEnvAuthDefaultsAndFamilies/model families	cite	
 e9e4a912fa32	packages/parallel/src/parallel-decision-model.test.ts	serializes model configuration and restores the request contract	missing			
-5fd2df59ec7f	packages/parallel/src/parallel-decision-model.test.ts	forwards future mode strings without a package update	missing			
+5fd2df59ec7f	packages/parallel/src/parallel-decision-model.test.ts	forwards future mode strings without a package update	covered	pkg/providers/parallel/r85_tools_test.go:TestR85toolsParallelEnvAuthDefaultsAndFamilies/future mode strings	cite	

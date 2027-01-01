@@ -1,7 +1,7 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
 10b1351815d2	packages/topaz/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use and caches the validator	missing			
-e7a03d68b86c	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > constructor > exposes provider and model information	missing			
-93743e917916	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > constructor > supports workflow serialization	missing			
+e7a03d68b86c	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > constructor > exposes provider and model information	covered	pkg/providers/topaz/image_model_test.go:TestImageModel_Metadata	cite	
+93743e917916	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > constructor > supports workflow serialization	covered	pkg/providers/topaz/serialization_test.go:TestSerializeAndDeserializeImageModel	cite	
 90bc3a1a97f6	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > submits, polls, downloads and returns the enhanced image	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 66d0cc015326	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > maps the model id onto the Topaz model name and uploads the file	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 79585aeb539b	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > sends the API key on the Topaz endpoints	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -12,23 +12,23 @@ e7a03d68b86c	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > cons
 bb5e1e656d6b	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > polls until the job completes	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 e3270e5c67af	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > warns about options Topaz does not support	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 5a386428d870	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > warns when more than one input file is passed	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-e644a11871ed	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > throws when no input image is provided	missing			
+e644a11871ed	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > throws when no input image is provided	covered	pkg/providers/topaz/image_model_test.go:TestImageModel_ThrowsWhenNoInputImage	cite	
 01c288ec271b	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > throws when the job fails	error-not-compared		error-not-compared	
 7b7a82ab04cd	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > throws when the job is cancelled	error-not-compared		error-not-compared	
-1b5304b6549f	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > throws when polling exceeds the timeout	missing			
+1b5304b6549f	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > throws when polling exceeds the timeout	covered	pkg/providers/topaz/image_model_test.go:TestImageModel_ThrowsWhenPollingTimesOut	cite	
 d1209f87fbe3	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > cancels the job when the caller aborts while polling	error-not-compared		error-not-compared	
 84ab95cd2b22	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > throws when no download URL is returned	error-not-compared		error-not-compared	
 146de2d8c53c	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > surfaces Topaz error details	error-not-compared		error-not-compared	
 e0842e92527a	packages/topaz/src/topaz-image-model.test.ts	TopazImageModel > doGenerate > surfaces the documented image error shape	error-not-compared		error-not-compared	
-5816aeaa62ae	packages/topaz/src/topaz-provider.test.ts	createTopaz > creates image models	missing			
-42ab083d13b1	packages/topaz/src/topaz-provider.test.ts	createTopaz > creates video models	missing			
-12dbefceb9e7	packages/topaz/src/topaz-provider.test.ts	createTopaz > exposes short aliases for both model types	missing			
+5816aeaa62ae	packages/topaz/src/topaz-provider.test.ts	createTopaz > creates image models	covered	pkg/providers/topaz/provider_test.go:TestCreateImageModel	cite	
+42ab083d13b1	packages/topaz/src/topaz-provider.test.ts	createTopaz > creates video models	covered	pkg/providers/topaz/provider_test.go:TestCreateVideoModel	cite	
+12dbefceb9e7	packages/topaz/src/topaz-provider.test.ts	createTopaz > exposes short aliases for both model types	covered	pkg/providers/topaz/provider_test.go:TestAliases	cite	
 2a48f9ce2cf3	packages/topaz/src/topaz-provider.test.ts	createTopaz > reports specification version v4	missing			
-c85195fa9db5	packages/topaz/src/topaz-provider.test.ts	createTopaz > throws NoSuchModelError for unsupported model types	missing			
-548bea364319	packages/topaz/src/topaz-provider.test.ts	createTopaz > sends the API key, custom headers and user agent to a custom base URL	missing			
-a0536f4bd07b	packages/topaz/src/topaz-provider.test.ts	createTopaz > throws when no API key is configured	missing			
-6ded9988e947	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > constructor > exposes provider and model information	missing			
-b4998c70f537	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > constructor > supports workflow serialization	missing			
+c85195fa9db5	packages/topaz/src/topaz-provider.test.ts	createTopaz > throws NoSuchModelError for unsupported model types	covered	pkg/providers/topaz/provider_test.go:TestProvider_UnsupportedModels	cite	
+548bea364319	packages/topaz/src/topaz-provider.test.ts	createTopaz > sends the API key, custom headers and user agent to a custom base URL	covered	pkg/providers/topaz/provider_test.go:TestProvider_SendsAPIKeyCustomHeadersAndUserAgent	cite	
+a0536f4bd07b	packages/topaz/src/topaz-provider.test.ts	createTopaz > throws when no API key is configured	covered	pkg/providers/topaz/ts_port_provider_test.go:TestTSPortTopazThrowsWhenNoAPIKey	cite	
+6ded9988e947	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > constructor > exposes provider and model information	covered	pkg/providers/topaz/video_model_test.go:TestVideoModel_Metadata	cite	
+b4998c70f537	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > constructor > supports workflow serialization	covered	pkg/providers/topaz/serialization_test.go:TestSerializeAndDeserializeVideoModel	cite	
 30aa229d22e6	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > creates an express request with the source metadata and uploads the file	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 8e1f05e38960	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > reports the initial cost estimate without a billed amount	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 2445e6031947	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > sends the API key from a deserialized headers object	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -52,10 +52,10 @@ b19e7f81edd8	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doSt
 8736b6bf68ed	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > sends the API key to the Topaz endpoints	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 58b4cc8b57bd	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > does not warn about an empty prompt	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 df790641e57b	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > warns about options Topaz does not support	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-b3178ea06a05	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > throws and names the missing metadata when source metadata is partial	missing			
-0c9973f91aa1	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > throws when no video reference is passed	missing			
-06c430a72407	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > throws a targeted error when only a still image is passed	missing			
-8087e84912ea	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > throws for an unsupported container	missing			
+b3178ea06a05	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > throws and names the missing metadata when source metadata is partial	covered	pkg/providers/topaz/video_model_test.go:TestVideoModel_ThrowsWhenSourceMetadataPartial	cite	
+0c9973f91aa1	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > throws when no video reference is passed	covered	pkg/providers/topaz/video_model_test.go:TestVideoModel_ThrowsWhenNoVideoReference	cite	
+06c430a72407	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > throws a targeted error when only a still image is passed	covered	pkg/providers/topaz/video_model_test.go:TestVideoModel_ThrowsTargetedErrorForStillImage	cite	
+8087e84912ea	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > throws for an unsupported container	covered	pkg/providers/topaz/video_model_test.go:TestVideoModel_ThrowsForUnsupportedContainer	cite	
 d7f86b93521b	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > warns when more than one reference is passed	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 51aff641aa08	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > surfaces Topaz error details from the create call	error-not-compared		error-not-compared	
 ff4e60672f17	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart > throws when no upload URL is returned	error-not-compared		error-not-compared	
@@ -68,7 +68,7 @@ e7a4a41e23ca	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doSt
 fe5e46f429d0	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart (express) > lets Topaz fetch a URL input instead of downloading and uploading it	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 4933e0eb6386	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart (express) > lets a declared container stand alone	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 bb74835d1a0b	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart (express) > omits the audio codec when audio is dropped	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-c9c9c23a3b5e	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart (express) > requires an output resolution	missing			
+c9c9c23a3b5e	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart (express) > requires an output resolution	covered	pkg/providers/topaz/video_model_test.go:TestVideoModel_RequiresOutputResolution	cite	
 69eca2114ec5	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart (express) > reports an estimate when Topaz can compute one up front	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 7014f0d60a17	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStart (express) > cancels the request when the upload fails	error-not-compared		error-not-compared	
 1d0f2cf13c8e	packages/topaz/src/topaz-video-model.test.ts	TopazVideoModel > doStatus > returns the download URL when the request completes	covered-by-fixture	tswire:topaz.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	

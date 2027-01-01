@@ -1,5 +1,5 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-2196dbc7ea85	packages/hume/src/hume-error.test.ts	humeErrorDataSchema > should parse Hume resource exhausted error	missing			
+2196dbc7ea85	packages/hume/src/hume-error.test.ts	humeErrorDataSchema > should parse Hume resource exhausted error	covered	pkg/providers/hume/ts_port_error_test.go:TestTSPortErrorParsesResourceExhausted	cite	
 15176af382f9	packages/hume/src/hume-speech-model.test.ts	doGenerate > should pass the model and text	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 d29d5edb7d8b	packages/hume/src/hume-speech-model.test.ts	doGenerate > should pass headers	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 0c023a5c37f3	packages/hume/src/hume-speech-model.test.ts	doGenerate > should pass options	covered-by-fixture	tswire:hume.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	

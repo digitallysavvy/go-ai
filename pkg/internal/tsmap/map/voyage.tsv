@@ -18,7 +18,7 @@ c05fc4a17487	packages/voyage/src/reranking/voyage-reranking-model.test.ts	doRera
 f6c77454cad6	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should pass the input_type setting	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 63bc3250ea79	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should pass the output_dimension setting	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 127dd34bbb7a	packages/voyage/src/voyage-embedding-model.test.ts	doEmbed > should pass headers	covered-by-fixture	tswire:voyage.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-7eaf49f7008a	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should create embedding model with correct provider and modelId	missing			
-3d22d98dc07b	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should create reranking model with correct provider and modelId	missing			
-794e1c06483a	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should throw NoSuchModelError for languageModel	missing			
-b80cf9d5cb53	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should throw NoSuchModelError for imageModel	missing			
+7eaf49f7008a	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should create embedding model with correct provider and modelId	covered	pkg/providers/voyage/ts_port_voyage_test.go:TestTSPortVoyageEmbeddingModelInfo	cite	
+3d22d98dc07b	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should create reranking model with correct provider and modelId	covered	pkg/providers/voyage/ts_port_voyage_test.go:TestTSPortVoyageRerankingModelInfo	cite	
+794e1c06483a	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should throw NoSuchModelError for languageModel	covered	pkg/providers/voyage/ts_port_voyage_test.go:TestTSPortVoyageLanguageModelNoSuchModel	cite	
+b80cf9d5cb53	packages/voyage/src/voyage-provider.test.ts	VoyageProvider > should throw NoSuchModelError for imageModel	covered	pkg/providers/voyage/ts_port_voyage_test.go:TestTSPortVoyageImageModelNoSuchModel	cite	

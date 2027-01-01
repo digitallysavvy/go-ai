@@ -1,12 +1,12 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-ba22ff5c8f45	packages/fish-audio/src/fish-audio-error.test.ts	fishAudioErrorDataSchema > should parse a Fish Audio error	missing			
-7a3b2da4d409	packages/fish-audio/src/fish-audio-error.test.ts	fishAudioErrorDataSchema > should tolerate a payload without a message	missing			
-f233ff65ddfb	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should create speech models	missing			
-6a884cf0e6dd	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should create transcription models	missing			
-37b7708db2f2	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should default the transcription model id to `transcribe-1`	missing			
-88b22ec1de5a	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should expose the speech model id and provider	missing			
-10d734f388ce	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should expose the transcription model provider	missing			
-4436de3d6298	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should throw for unsupported model types	missing			
+ba22ff5c8f45	packages/fish-audio/src/fish-audio-error.test.ts	fishAudioErrorDataSchema > should parse a Fish Audio error	covered	pkg/providers/fishaudio/ts_port_fishaudio_test.go:TestTSPortFishAudioErrorParses	cite	
+7a3b2da4d409	packages/fish-audio/src/fish-audio-error.test.ts	fishAudioErrorDataSchema > should tolerate a payload without a message	covered	pkg/providers/fishaudio/ts_port_fishaudio_test.go:TestTSPortFishAudioErrorWithoutMessage	cite	
+f233ff65ddfb	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should create speech models	covered	pkg/providers/fishaudio/ts_port_fishaudio_test.go:TestTSPortFishAudioCreatesSpeechModels	cite	
+6a884cf0e6dd	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should create transcription models	covered	pkg/providers/fishaudio/ts_port_fishaudio_test.go:TestTSPortFishAudioCreatesTranscriptionModels	cite	
+37b7708db2f2	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should default the transcription model id to `transcribe-1`	covered	pkg/providers/fishaudio/ts_port_fishaudio_test.go:TestTSPortFishAudioDefaultTranscriptionModelID	cite	
+88b22ec1de5a	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should expose the speech model id and provider	covered	pkg/providers/fishaudio/ts_port_fishaudio_test.go:TestTSPortFishAudioSpeechModelInfo	cite	
+10d734f388ce	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should expose the transcription model provider	covered	pkg/providers/fishaudio/ts_port_fishaudio_test.go:TestTSPortFishAudioTranscriptionModelInfo	cite	
+4436de3d6298	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should throw for unsupported model types	covered	pkg/providers/fishaudio/ts_port_fishaudio_test.go:TestTSPortFishAudioNoSuchModel	cite	
 2fa53d639545	packages/fish-audio/src/fish-audio-provider.test.ts	createFishAudio > should report specification version v4	missing			
 6e11632c00b0	packages/fish-audio/src/fish-audio-speech-model.test.ts	FishAudioSpeechModel > doGenerate > should generate speech with required parameters	covered-by-fixture	tswire:fish-audio.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 abbc29b2d97a	packages/fish-audio/src/fish-audio-speech-model.test.ts	FishAudioSpeechModel > doGenerate > should send the model id as the `model` header	covered-by-fixture	tswire:fish-audio.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
