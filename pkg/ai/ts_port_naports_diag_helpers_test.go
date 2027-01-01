@@ -29,7 +29,7 @@ func naportsWalkStrings(v reflect.Value, seen map[uintptr]bool, depth int, out *
 		return
 	}
 	if v.CanInterface() {
-		if err, ok := v.Interface().(error); ok && err != nil && !(v.Kind() == reflect.Ptr && v.IsNil()) {
+		if err, ok := v.Interface().(error); ok && err != nil && (v.Kind() != reflect.Pointer || !v.IsNil()) {
 			*out = append(*out, err.Error())
 			for u := errors.Unwrap(err); u != nil; u = errors.Unwrap(u) {
 				*out = append(*out, u.Error())
@@ -39,7 +39,7 @@ func naportsWalkStrings(v reflect.Value, seen map[uintptr]bool, depth int, out *
 	switch v.Kind() {
 	case reflect.String:
 		*out = append(*out, v.String())
-	case reflect.Ptr:
+	case reflect.Pointer:
 		if v.IsNil() {
 			return
 		}
@@ -137,7 +137,7 @@ func naportsTypes(msgs []naportsPublished) []string {
 // naportsField reads a struct field of an event (value or pointer) by name.
 func naportsField(event interface{}, name string) (reflect.Value, bool) {
 	v := reflect.ValueOf(event)
-	for v.Kind() == reflect.Ptr || v.Kind() == reflect.Interface {
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
 		if v.IsNil() {
 			return reflect.Value{}, false
 		}

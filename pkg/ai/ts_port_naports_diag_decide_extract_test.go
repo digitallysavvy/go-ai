@@ -67,7 +67,7 @@ func naportsRuntimeCase(t *testing.T, kind string, include map[string]bool, tele
 		tel = &telemetry.Options{IncludeRuntimeContext: include}
 	}
 	rc := map[string]interface{}{"secret": "hidden"}
-	if want != nil && len(want) > 0 {
+	if len(want) > 0 {
 		rc = map[string]interface{}{"requestId": "request-1", "secret": "hidden"}
 	}
 	var startType telemetry.DiagnosticEventType
