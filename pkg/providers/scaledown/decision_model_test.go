@@ -193,6 +193,7 @@ func TestEncodesDocumentInputAlongsideText(t *testing.T) {
 	}
 }
 
+// TS: packages/scaledown/src/scaledown-decision-model.test.ts :: passes custom settings, call headers, abort signal, and model ID
 func TestPassesCustomSettingsCallHeadersAndModelID(t *testing.T) {
 	f, url := newFake(t, response(), 200)
 	m, _ := New(Config{APIKey: "custom-key", BaseURL: url + "/", Headers: map[string]string{"shared": "provider"}}).DecisionModel("classify")
@@ -208,6 +209,7 @@ func TestPassesCustomSettingsCallHeadersAndModelID(t *testing.T) {
 	}
 }
 
+// TS: packages/scaledown/src/scaledown-decision-model.test.ts :: restores workflow configuration and falls back to environment authentication
 func TestRestoresWorkflowConfigurationAndFallsBackToEnvironmentAuthentication(t *testing.T) {
 	t.Setenv("SCALEDOWN_API_KEY", "env-key")
 	f, url := newFake(t, response(), 200)
@@ -278,6 +280,7 @@ func TestRejectsUnsupportedScoreCriteriaBeforeSendingARequest(t *testing.T) {
 	}
 }
 
+// TS: packages/scaledown/src/scaledown-decision-model.test.ts :: rejects unsupported questions and files before sending a request
 func TestRejectsUnsupportedQuestionsAndFilesBeforeSendingARequest(t *testing.T) {
 	m, f := newModel(t)
 	opts := options()

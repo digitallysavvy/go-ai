@@ -20,6 +20,7 @@ func newTestImageModel(t *testing.T, handler http.HandlerFunc) (*ImageModel, *ht
 }
 
 // TestImageModel_ProviderInfo mirrors TS "should expose correct provider and model information".
+// TS: packages/luma/src/luma-image-model.test.ts :: LumaImageModel > constructor > should expose correct provider and model information
 func TestImageModel_ProviderInfo(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	m := NewImageModel(prov, ModelPhoton1)
@@ -251,28 +252,31 @@ func TestGetEditingOptions_Character(t *testing.T) {
 }
 
 // TestGetEditingOptions_MaskUnsupported mirrors TS "should throw error when mask is provided".
+// TS: packages/luma/src/luma-image-model.test.ts :: LumaImageModel > Image Editing > should throw error when mask is provided
 func TestGetEditingOptions_MaskUnsupported(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	model := NewImageModel(prov, ModelPhoton1)
 
 	_, err := model.getEditingOptions(nil, &provider.ImageFile{Type: "url", URL: "https://example.com/mask.png"}, nil)
-	if err == nil {
-		t.Fatal("expected an error when a mask is provided")
+	if err == nil || !strings.Contains(err.Error(), "Luma AI does not support mask-based image editing") {
+		t.Fatalf("err = %v, want the mask-unsupported error", err)
 	}
 }
 
 // TestGetEditingOptions_NonURLFileRejected mirrors TS "should throw error when base64 file data is provided".
+// TS: packages/luma/src/luma-image-model.test.ts :: LumaImageModel > Image Editing > should throw error when base64 file data is provided
 func TestGetEditingOptions_NonURLFileRejected(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	model := NewImageModel(prov, ModelPhoton1)
 
 	_, err := model.getEditingOptions([]provider.ImageFile{{Type: "file", Data: []byte{1, 2, 3}, MediaType: "image/png"}}, nil, nil)
-	if err == nil {
-		t.Fatal("expected an error for a non-URL file")
+	if err == nil || !strings.Contains(err.Error(), "Luma AI only supports URL-based images") {
+		t.Fatalf("err = %v, want the URL-only error", err)
 	}
 }
 
 // TestGetEditingOptions_TooManyImages mirrors TS "should throw error when more than 4 images for image".
+// TS: packages/luma/src/luma-image-model.test.ts :: LumaImageModel > Image Editing > should throw error when more than 4 images for image
 func TestGetEditingOptions_TooManyImages(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	model := NewImageModel(prov, ModelPhoton1)
@@ -282,12 +286,13 @@ func TestGetEditingOptions_TooManyImages(t *testing.T) {
 		files[i] = provider.ImageFile{Type: "url", URL: "https://example.com/img.jpg"}
 	}
 	_, err := model.getEditingOptions(files, nil, nil)
-	if err == nil {
-		t.Fatal("expected an error for more than 4 reference images")
+	if err == nil || !strings.Contains(err.Error(), "Luma AI image supports up to 4 reference images") {
+		t.Fatalf("err = %v, want the reference image limit error", err)
 	}
 }
 
 // TestGetEditingOptions_ModifyImageRejectsMultiple mirrors TS "should throw error when multiple files for modify_image".
+// TS: packages/luma/src/luma-image-model.test.ts :: LumaImageModel > Image Editing > should throw error when multiple files for modify_image
 func TestGetEditingOptions_ModifyImageRejectsMultiple(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	model := NewImageModel(prov, ModelPhoton1)
@@ -298,8 +303,8 @@ func TestGetEditingOptions_ModifyImageRejectsMultiple(t *testing.T) {
 		{Type: "url", URL: "https://example.com/b.jpg"},
 	}
 	_, err := model.getEditingOptions(files, nil, &ImageModelOptions{ReferenceType: &rt})
-	if err == nil {
-		t.Fatal("expected an error for multiple modify_image files")
+	if err == nil || !strings.Contains(err.Error(), "Luma AI modify_image only supports a single input image") {
+		t.Fatalf("err = %v, want the modify_image single image error", err)
 	}
 }
 

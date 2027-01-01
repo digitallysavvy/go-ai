@@ -63,10 +63,12 @@ import (
 	p_hume "github.com/digitallysavvy/go-ai/pkg/providers/hume"
 	p_liquid "github.com/digitallysavvy/go-ai/pkg/providers/liquid"
 	p_luma "github.com/digitallysavvy/go-ai/pkg/providers/luma"
+	p_minimax "github.com/digitallysavvy/go-ai/pkg/providers/minimax"
 	p_mistral "github.com/digitallysavvy/go-ai/pkg/providers/mistral"
 	p_moonshot "github.com/digitallysavvy/go-ai/pkg/providers/moonshot"
 	p_openai "github.com/digitallysavvy/go-ai/pkg/providers/openai"
 	p_openresponses "github.com/digitallysavvy/go-ai/pkg/providers/openresponses"
+	p_parallel "github.com/digitallysavvy/go-ai/pkg/providers/parallel"
 	p_perplexity "github.com/digitallysavvy/go-ai/pkg/providers/perplexity"
 	p_prodia "github.com/digitallysavvy/go-ai/pkg/providers/prodia"
 	p_quiverai "github.com/digitallysavvy/go-ai/pkg/providers/quiverai"
@@ -121,6 +123,8 @@ var redactionConfigTypes = map[string]reflect.Type{
 	"moonshot":         reflect.TypeOf(p_moonshot.Config{}),
 	"openai":           reflect.TypeOf(p_openai.Config{}),
 	"openresponses":    reflect.TypeOf(p_openresponses.Config{}),
+	"minimax":          reflect.TypeOf(p_minimax.Config{}),
+	"parallel":         reflect.TypeOf(p_parallel.Config{}),
 	"perplexity":       reflect.TypeOf(p_perplexity.Config{}),
 	"prodia":           reflect.TypeOf(p_prodia.Config{}),
 	"quiverai":         reflect.TypeOf(p_quiverai.Config{}),

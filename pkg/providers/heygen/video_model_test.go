@@ -337,6 +337,7 @@ func TestDoStart_UnsupportedSettingsWarn(t *testing.T) {
 	}
 }
 
+// TS: packages/heygen/src/heygen-video-model.test.ts :: HeyGenVideoModel > rejects %s before submitting
 func TestDoStart_RejectsInvalidInputsBeforeSubmitting(t *testing.T) {
 	dur := func(v float64) *float64 { return &v }
 	seed := func(v int) *int { return &v }
@@ -455,6 +456,7 @@ func TestDoStart_RejectsInvalidInputsBeforeSubmitting(t *testing.T) {
 	}
 }
 
+// TS: packages/heygen/src/heygen-video-model.test.ts :: HeyGenVideoModel > validates provider options
 func TestDoStart_ValidatesProviderOptions(t *testing.T) {
 	for _, bad := range []map[string]interface{}{
 		{"promptEnhancement": "unknown"},
@@ -584,6 +586,7 @@ func TestDoStatus_RejectsUnusableResponses(t *testing.T) {
 	}
 }
 
+// TS: packages/heygen/src/heygen-video-model.test.ts :: HeyGenVideoModel > validates operation references: %j
 func TestDoStatus_ValidatesOperationReferences(t *testing.T) {
 	for _, op := range []string{`null`, `{}`, `{"videoId":"","mode":"text_to_video","resolution":"768p"}`, ``} {
 		ts := newTestServer(t)
@@ -667,6 +670,7 @@ func TestMalformedCreateResponseIsRejected(t *testing.T) {
 	}
 }
 
+// TS: packages/heygen/src/heygen-video-model.test.ts :: HeyGenVideoModel > passes abort signals through the configured fetch
 func TestDoStart_AbortSignalCancelsRequest(t *testing.T) {
 	ts := newTestServer(t)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -192,6 +193,7 @@ func TestPerplexityEmbeddingModelOmitsMetadataWhenNoCost(t *testing.T) {
 	}
 }
 
+// TS: packages/perplexity/src/perplexity-embedding-model.test.ts :: doEmbed > should throw when exceeding the max embeddings per call
 func TestPerplexityEmbeddingModelTooManyValues(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	m := NewEmbeddingModel(p, "pplx-embed-v1-4b")
@@ -205,6 +207,9 @@ func TestPerplexityEmbeddingModelTooManyValues(t *testing.T) {
 	}
 	if !providererrors.IsTooManyEmbeddingValuesForCallError(err) {
 		t.Fatalf("error = %v (%T), want TooManyEmbeddingValuesForCallError", err, err)
+	}
+	if !strings.Contains(err.Error(), "Too many values") {
+		t.Fatalf("message = %q, want /Too many values/", err.Error())
 	}
 }
 

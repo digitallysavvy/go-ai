@@ -24,6 +24,7 @@ func refundCall() provider.DecisionCallOptions {
 	}
 }
 
+// TS: packages/liquid/src/liquid-provider.test.ts :: createLiquid > rejects unsupported model types
 func TestProviderRejectsUnsupportedModelTypes(t *testing.T) {
 	p := New(Config{})
 	if p.Name() != "liquid" {
@@ -83,6 +84,7 @@ func TestProviderUsesExplicitOrEnvironmentKeysAndDefaultEndpoint(t *testing.T) {
 	}
 }
 
+// TS: packages/liquid/src/liquid-provider.test.ts :: createLiquid > loads credentials lazily and reports a missing key
 func TestProviderLoadsCredentialsLazilyAndReportsMissingKey(t *testing.T) {
 	t.Setenv("LIQUID_API_KEY", "")
 	m, err := New(Config{}).DecisionModel("d1.2")

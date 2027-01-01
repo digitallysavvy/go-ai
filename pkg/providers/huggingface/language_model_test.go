@@ -369,6 +369,7 @@ func TestDoGenerateConvertsUserImages(t *testing.T) {
 }
 
 // Ported from "message conversion > should throw for file parts with provider references".
+// TS: packages/huggingface/src/responses/huggingface-responses-language-model.test.ts :: HuggingFaceResponsesLanguageModel > message conversion > should throw for file parts with provider references
 func TestDoGenerateFileReferenceUnsupported(t *testing.T) {
 	model, _ := newTestModel(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Fatal("server should not be called")
@@ -384,7 +385,7 @@ func TestDoGenerateFileReferenceUnsupported(t *testing.T) {
 			}},
 		}},
 	})
-	if err == nil || !strings.Contains(err.Error(), "file parts with provider references") {
+	if err == nil || !strings.Contains(err.Error(), "'file parts with provider references' functionality not supported") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -669,18 +670,21 @@ func TestConvertToHuggingFaceResponsesInputMediaTypeResolution(t *testing.T) {
 		fileData  types.FileData
 		wantURL   string
 	}{
+		// TS: packages/huggingface/src/responses/huggingface-responses-language-model.test.ts :: HuggingFaceResponsesLanguageModel > top-level-only media type resolution > passes full image/png through unchanged for inline data
 		{
 			name:      "full media type passes through unchanged",
 			mediaType: "image/png",
 			fileData:  types.FileData{Type: types.FileDataTypeData, Data: pngBase64Bytes},
 			wantURL:   "data:image/png;base64,iVBORw0KGgo=",
 		},
+		// TS: packages/huggingface/src/responses/huggingface-responses-language-model.test.ts :: HuggingFaceResponsesLanguageModel > top-level-only media type resolution > detects image subtype from inline bytes for top-level "image"
 		{
 			name:      "top-level-only detects subtype from bytes",
 			mediaType: "image",
 			fileData:  types.FileData{Type: types.FileDataTypeData, Data: pngBase64Bytes},
 			wantURL:   "data:image/png;base64,iVBORw0KGgo=",
 		},
+		// TS: packages/huggingface/src/responses/huggingface-responses-language-model.test.ts :: HuggingFaceResponsesLanguageModel > top-level-only media type resolution > normalizes image/* wildcard via detection
 		{
 			name:      "wildcard normalizes via detection",
 			mediaType: "image/*",
@@ -701,6 +705,7 @@ func TestConvertToHuggingFaceResponsesInputMediaTypeResolution(t *testing.T) {
 		})
 	}
 
+	// TS: packages/huggingface/src/responses/huggingface-responses-language-model.test.ts :: HuggingFaceResponsesLanguageModel > top-level-only media type resolution > passes through URL source for top-level-only image
 	t.Run("URL source passes through unchanged for top-level-only image", func(t *testing.T) {
 		part, err := hfConvertFileToImagePart(types.FileContent{
 			MediaType: "image",

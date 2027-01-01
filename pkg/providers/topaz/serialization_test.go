@@ -4,6 +4,7 @@ import "testing"
 
 // TestSerializeAndDeserializeImageModel mirrors TS "supports workflow
 // serialization" for TopazImageModel.
+// TS: packages/topaz/src/topaz-image-model.test.ts :: TopazImageModel > constructor > supports workflow serialization
 func TestSerializeAndDeserializeImageModel(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	model, err := p.ImageModel(ImageModelWonder35)
@@ -29,6 +30,7 @@ func TestSerializeAndDeserializeImageModel(t *testing.T) {
 
 // TestSerializeAndDeserializeVideoModel mirrors TS "supports workflow
 // serialization" for TopazVideoModel.
+// TS: packages/topaz/src/topaz-video-model.test.ts :: TopazVideoModel > constructor > supports workflow serialization
 func TestSerializeAndDeserializeVideoModel(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	model, err := p.VideoModel(VideoModelStarlightPrecise26)

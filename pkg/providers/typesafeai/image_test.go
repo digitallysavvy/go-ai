@@ -151,6 +151,7 @@ func TestLongContext_CombinesWithImagesAndWarnsOnlyForUnknown(t *testing.T) {
 	}
 }
 
+// TS: packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts :: long context > rejects invalid longContext values: %j
 func TestLongContext_RejectsInvalidValues(t *testing.T) {
 	for _, v := range []interface{}{"true", 1, nil} {
 		cs := newCaptureServer(t)
@@ -202,6 +203,7 @@ func TestImages_ExplicitReferenceInAssetsStateAndPartName(t *testing.T) {
 	}
 }
 
+// TS: packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts :: image input > rejects invalid references before HTTP: %j
 func TestImages_RejectsInvalidReferencesBeforeHTTP(t *testing.T) {
 	for _, ref := range []interface{}{"", " \t\n", 123, true, nil} {
 		cs := newCaptureServer(t)
@@ -215,6 +217,7 @@ func TestImages_RejectsInvalidReferencesBeforeHTTP(t *testing.T) {
 	}
 }
 
+// TS: packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts :: image input > rejects duplicate image references before HTTP
 func TestImages_RejectsDuplicateReferences(t *testing.T) {
 	cs := newCaptureServer(t)
 	ref := map[string]interface{}{"reference": "[photo]"}
@@ -297,26 +300,32 @@ func TestImages_FreshReferencesPerRequest(t *testing.T) {
 }
 
 func TestImages_RejectsUnsupportedMediaAndData(t *testing.T) {
-	for _, mt := range []string{"application/pdf", "image/webp", "image/gif", "image"} {
-		cs := newCaptureServer(t)
-		_, err := cs.decide(t, provider.DecisionCallOptions{State: []provider.DecisionStatePart{imageFile(mt, "AAAA", nil)}})
-		if !providererrors.IsUnsupportedFunctionalityError(err) || cs.count() != 0 {
-			t.Fatalf("%s: err=%v calls=%d", mt, err, cs.count())
+	// TS: packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts :: image input > rejects unsupported or unrecognized media before HTTP: %s
+	t.Run("media types", func(t *testing.T) {
+		for _, mt := range []string{"application/pdf", "image/webp", "image/gif", "image"} {
+			cs := newCaptureServer(t)
+			_, err := cs.decide(t, provider.DecisionCallOptions{State: []provider.DecisionStatePart{imageFile(mt, "AAAA", nil)}})
+			if !providererrors.IsUnsupportedFunctionalityError(err) || cs.count() != 0 {
+				t.Fatalf("%s: err=%v calls=%d", mt, err, cs.count())
+			}
 		}
-	}
-	for _, fd := range []types.FileData{
-		{Type: types.FileDataTypeURL, URL: "https://example.com/image.png"},
-		{Type: types.FileDataTypeReference, Reference: map[string]string{"typesafe": "file-id"}},
-		{Type: types.FileDataTypeText, Text: "not an image"},
-	} {
-		cs := newCaptureServer(t)
-		_, err := cs.decide(t, provider.DecisionCallOptions{State: []provider.DecisionStatePart{
-			provider.DecisionFilePart(types.FileContent{MediaType: "image/png", FileData: fd}),
-		}})
-		if !providererrors.IsUnsupportedFunctionalityError(err) || cs.count() != 0 {
-			t.Fatalf("%s: err=%v calls=%d", fd.Type, err, cs.count())
+	})
+	// TS: packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts :: image input > rejects unsupported file data before HTTP: $type
+	t.Run("file data", func(t *testing.T) {
+		for _, fd := range []types.FileData{
+			{Type: types.FileDataTypeURL, URL: "https://example.com/image.png"},
+			{Type: types.FileDataTypeReference, Reference: map[string]string{"typesafe": "file-id"}},
+			{Type: types.FileDataTypeText, Text: "not an image"},
+		} {
+			cs := newCaptureServer(t)
+			_, err := cs.decide(t, provider.DecisionCallOptions{State: []provider.DecisionStatePart{
+				provider.DecisionFilePart(types.FileContent{MediaType: "image/png", FileData: fd}),
+			}})
+			if !providererrors.IsUnsupportedFunctionalityError(err) || cs.count() != 0 {
+				t.Fatalf("%s: err=%v calls=%d", fd.Type, err, cs.count())
+			}
 		}
-	}
+	})
 }
 
 // TS #23404: insertReference and duplicate-reference avoidance.
@@ -436,6 +445,7 @@ func TestImages_InsertsOnlyReferencesNotAlreadyPlaced(t *testing.T) {
 	}
 }
 
+// TS: packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts :: image input > rejects insertReference: false without an explicit reference before HTTP
 func TestImages_InsertReferenceFalseNeedsExplicitReference(t *testing.T) {
 	cs := newCaptureServer(t)
 	_, err := cs.decide(t, provider.DecisionCallOptions{State: []provider.DecisionStatePart{

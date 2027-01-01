@@ -122,6 +122,7 @@ func TestCallsTokenHubChatCompletionsWithTheAPIKeyAndUsage(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-provider.test.ts :: createTencent > language models > reads the API key from TENCENT_TOKENHUB_API_KEY
 func TestReadsTheAPIKeyFromTheEnvironment(t *testing.T) {
 	t.Setenv("TENCENT_TOKENHUB_API_KEY", "env-key")
 	srv, rec := providerServer(t)
@@ -143,6 +144,7 @@ func TestThrowsWhenTheAPIKeyIsMissing(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-provider.test.ts :: createTencent > language models > keeps the TokenHub endpoint after workflow serialization
 func TestKeepsTheTokenHubEndpointAfterSerialization(t *testing.T) {
 	t.Setenv("TENCENT_TOKENHUB_API_KEY", "test-key")
 	srv, rec := providerServer(t)
@@ -191,8 +193,12 @@ func TestCreatesVideoModels(t *testing.T) {
 	if _, err := p.VideoModel("vod/VS/2.0"); err != nil {
 		t.Error(err)
 	}
+}
+
+// TS: packages/tencent/src/tencent-provider.test.ts :: createTencent > video models > throws NoSuchModelError for unsupported video model IDs
+func TestThrowsNoSuchModelErrorForUnsupportedVideoModelIDs(t *testing.T) {
 	var nsm *providererrors.NoSuchModelError
-	if m, err := p.VideoModel("not-a-model"); !errors.As(err, &nsm) || m != nil {
+	if m, err := New(Config{}).VideoModel("not-a-model"); !errors.As(err, &nsm) || m != nil {
 		t.Errorf("model %v err = %v", m, err)
 	}
 }
@@ -244,6 +250,7 @@ func TestReadsVodCredentialsFromTheEnvironment(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-provider.test.ts :: createTencent > video models > rejects an invalid SubAppId
 func TestRejectsAnInvalidSubAppID(t *testing.T) {
 	err := startVideo(t, New(Config{SecretID: "AKIDEXAMPLE", SecretKey: "EXAMPLESECRET", SubAppID: "not-a-number"}), "vod/VS/2.0")
 	var settingErr *providererrors.LoadSettingError
@@ -259,6 +266,7 @@ func TestDoesNotNeedVodCredentialsForTokenHubVideoModels(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-provider.test.ts :: createTencent > throws NoSuchModelError for embedding and image models
 func TestThrowsNoSuchModelErrorForUnsupportedModelTypes(t *testing.T) {
 	p := New(Config{})
 	var nsm *providererrors.NoSuchModelError

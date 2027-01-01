@@ -291,6 +291,7 @@ func New(cfg Config) *Provider {
 	// or the default host) nor the OpenAI key variable: without a BaseURL of its
 	// own every request fails before anything is sent.
 	var wrapperErr error
+	emptyEnvBaseURL := false
 	if cfg.NoAPIKey {
 		if baseURL == "" {
 			wrapperErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the OpenAI API URL or OPENAI_BASE_URL", nil)
@@ -299,13 +300,22 @@ func New(cfg Config) *Provider {
 			wrapperErr = providererrors.NewArgumentError("apiKeyEnvVar", "a wrapper provider (Config.NoAPIKey) must not name OPENAI_API_KEY as its key variable", nil)
 		}
 	} else if baseURL == "" {
-		baseURL = os.Getenv("OPENAI_BASE_URL")
+		// TS loadOptionalSetting reads a set-but-empty OPENAI_BASE_URL as the
+		// empty string, which validateBaseURL rejects (os.Getenv cannot
+		// tell it from an unset variable).
+		if v, ok := os.LookupEnv("OPENAI_BASE_URL"); ok {
+			baseURL = v
+			emptyEnvBaseURL = v == ""
+		}
 	}
 	// TS validateBaseURL(loadOptionalSetting(...)): a whitespace-only base
 	// URL (option or OPENAI_BASE_URL) is an InvalidArgumentError. TS throws
 	// from the constructor; New keeps returning a provider (v0.5.2 accepted
 	// these values) and every request fails with that error instead.
 	baseURLErr := providerutils.ValidateBaseURL(baseURL)
+	if emptyEnvBaseURL {
+		baseURLErr = providerutils.ErrEmptyBaseURL
+	}
 	// Go is stricter than TS: a base URL must name a host ("https://", "/" and a
 	// relative URL do not). The check runs on the value as given, before the
 	// trailing slash is removed, so a value like "/" can never become "".

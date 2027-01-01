@@ -180,7 +180,10 @@ func (o ConvertOptions) isToolSearchName(name string) bool {
 // ConvertPromptToInputWithOptions converts a prompt to Responses API input and
 // validates file media types according to OpenAI Responses defaults.
 func ConvertPromptToInputWithOptions(prompt types.Prompt, systemMessageMode string, opts ConvertOptions) ([]interface{}, []types.Warning, error) {
-	if err := providerutils.CheckToolPartsEncodable(prompt.Messages); err != nil {
+	// TS encodes tool-call arguments and json tool outputs with
+	// stringifyWithBigIntAndCycles: a big integer is its decimal string and a
+	// repeated ancestor is "[Circular]".
+	if err := providerutils.CheckToolPartsEncodableWithBigIntAndCycles(prompt.Messages); err != nil {
 		return nil, nil, err
 	}
 	// A Go Prompt.Text prompt is one user text message, as the chat
@@ -922,12 +925,23 @@ func responsesFunctionCallArguments(args map[string]interface{}, raw string) str
 			return providerutils.CompactJSON(json.RawMessage(raw))
 		}
 	}
+	return toolArgumentsText(args, raw)
+}
+
+// toolArgumentsText is ArgumentsJSONText for arguments without input text,
+// encoded as TS stringifyWithBigIntAndCycles does (a cycle is "[Circular]").
+func toolArgumentsText(args map[string]interface{}, raw string) string {
+	if raw == "" && len(args) > 0 {
+		if s, err := providerutils.StringifyWithBigIntAndCycles(args); err == nil {
+			return s
+		}
+	}
 	return providerutils.ArgumentsJSONText(args, raw)
 }
 
 func toolCallContentArguments(part types.ToolCallContent) (map[string]interface{}, string) {
 	if part.Arguments != nil {
-		return part.Arguments, providerutils.ArgumentsJSONText(part.Arguments, part.Input)
+		return part.Arguments, toolArgumentsText(part.Arguments, part.Input)
 	}
 	if part.Input == "" {
 		return map[string]interface{}{}, "{}"
@@ -2470,16 +2484,16 @@ func toolResultOutputBP(tr types.ToolResultContent, opts ConvertOptions, scalarB
 			// tell a failed execution from a successful result (TS #22209).
 			// The wrapped text is already JSON, so it is not re-encoded for
 			// tools with an output schema.
-			if b, err := jsonstr.Marshal(map[string]interface{}{"error": tr.Output.Value}); err == nil {
-				return asOutput(string(b))
+			if b, err := providerutils.StringifyWithBigIntAndCycles(map[string]interface{}{"error": tr.Output.Value}); err == nil {
+				return asOutput(b)
 			}
 		case types.ToolResultOutputText:
 			if s, ok := tr.Output.Value.(string); ok {
 				return asOutput(scalarOutput(s))
 			}
 		case types.ToolResultOutputJSON:
-			if b, err := jsonstr.Marshal(tr.Output.Value); err == nil {
-				return asOutput(string(b))
+			if b, err := providerutils.StringifyWithBigIntAndCycles(tr.Output.Value); err == nil {
+				return asOutput(b)
 			}
 		case types.ToolResultOutputExecutionDenied:
 			reason := tr.Output.ReasonOr("Tool call execution denied.")

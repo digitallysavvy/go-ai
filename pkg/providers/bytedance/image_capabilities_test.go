@@ -4,6 +4,7 @@ import "testing"
 
 // Ports the "capabilities" matrix from bytedance-image-model.test.ts
 // (TS #19230): file-input-capable Seedream models report masks unsupported.
+// TS: packages/bytedance/src/bytedance-image-model.test.ts :: ByteDanceImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId
 func TestImageModelSupportsFileAndMaskInputs(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -17,6 +18,10 @@ func TestImageModelSupportsFileAndMaskInputs(t *testing.T) {
 		{"seedream-5-0-lite", "seedream-5-0-lite-260128", boolPtr(true), boolPtr(false)},
 		{"dola-seedream-5-0-pro", "dola-seedream-5-0-pro-260628", boolPtr(true), boolPtr(false)},
 		{"unknown model", "seedream-unknown", nil, nil},
+		{"not-seedream", "not-seedream", nil, nil},
+		{"custom-seedream-model", "custom-seedream-model", nil, nil},
+		{"seedream-future", "seedream-future", nil, nil},
+		{"custom-image-model", "custom-image-model", nil, nil},
 	}
 
 	for _, tt := range tests {

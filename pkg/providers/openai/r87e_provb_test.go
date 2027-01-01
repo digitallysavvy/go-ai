@@ -234,6 +234,7 @@ func TestR87eprovbSpeechTranslationCloseCodeAndReason(t *testing.T) {
 		frames [][]byte
 		want   string
 	}{
+		// TS: packages/openai/src/speech-translation/openai-speech-translation-model.test.ts :: doStream > should error the stream with close diagnostics when the socket closes before finishing
 		{"code and reason", [][]byte{closeFrame(1011, "internal server error")}, "OpenAI realtime translation WebSocket closed unexpectedly before finishing (code 1011, reason: internal server error)."},
 		{"code only", [][]byte{closeFrame(4000, "")}, "OpenAI realtime translation WebSocket closed unexpectedly before finishing (code 4000)."},
 		{"no close frame", nil, "OpenAI realtime translation WebSocket closed unexpectedly before finishing (code 1006)."},

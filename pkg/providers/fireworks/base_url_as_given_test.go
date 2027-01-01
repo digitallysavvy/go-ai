@@ -2,7 +2,9 @@ package fireworks
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -87,3 +89,42 @@ func TestBaseURLIsUsedAsGiven(t *testing.T) {
 		}
 	}
 }
+
+// The get_result poll request of an async image model uses the base URL as
+// given as well. The submit answers with a request id; the poll answers
+// "Failed", so the call ends after the poll without any image download.
+func TestAsyncPollURLUsesBaseAsGiven(t *testing.T) {
+	for _, c := range []struct{ name, base, prefix string }{
+		{"default", "", "https://api.fireworks.ai/inference/v1"},
+		{"custom with a version", "https://proxy.test/proxy/v2", "https://proxy.test/proxy/v2"},
+		{"trailing slash", "https://proxy.test/proxy/v2/", "https://proxy.test/proxy/v2"},
+		{"host only", "https://proxy.test", "https://proxy.test"},
+		{"already ending in v1", "https://proxy.test/v1", "https://proxy.test/v1"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var reqs []string
+			rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				reqs = append(reqs, r.Method+" "+r.URL.String())
+				body := `{"request_id":"req-1"}`
+				if strings.HasSuffix(r.URL.Path, "/get_result") {
+					body = `{"status":"Failed"}`
+				}
+				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})
+			p := New(Config{APIKey: "k", BaseURL: c.base, HTTPClient: &http.Client{Transport: rt}})
+			m, _ := p.ImageModel(asGivenAsyncModel)
+			_, err := m.DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "x"})
+			if err == nil {
+				t.Fatal("expected the Failed status error")
+			}
+			want := []string{"POST " + c.prefix + "/workflows/" + asGivenAsyncModel, "POST " + c.prefix + "/workflows/" + asGivenAsyncModel + "/get_result"}
+			if !reflect.DeepEqual(reqs, want) {
+				t.Fatalf("requests = %v, want %v", reqs, want)
+			}
+		})
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

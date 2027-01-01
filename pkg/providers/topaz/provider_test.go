@@ -3,12 +3,14 @@ package topaz
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 // TestNewProvider_Defaults mirrors TS "reports specification version v4" /
@@ -48,6 +50,7 @@ func TestNewProvider_CustomBaseURLAndHeaders(t *testing.T) {
 }
 
 // TestCreateImageModel mirrors TS "creates image models".
+// TS: packages/topaz/src/topaz-provider.test.ts :: createTopaz > creates image models
 func TestCreateImageModel(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	m, err := prov.ImageModel(ImageModelWonder35)
@@ -66,6 +69,7 @@ func TestCreateImageModel(t *testing.T) {
 }
 
 // TestCreateVideoModel mirrors TS "creates video models".
+// TS: packages/topaz/src/topaz-provider.test.ts :: createTopaz > creates video models
 func TestCreateVideoModel(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 	m, err := prov.VideoModel(VideoModelStarlightPrecise26)
@@ -84,6 +88,7 @@ func TestCreateVideoModel(t *testing.T) {
 }
 
 // TestAliases mirrors TS "exposes short aliases for both model types".
+// TS: packages/topaz/src/topaz-provider.test.ts :: createTopaz > exposes short aliases for both model types
 func TestAliases(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 
@@ -116,14 +121,16 @@ func TestDefaultModelIDs(t *testing.T) {
 // TestProvider_UnsupportedModels mirrors TS "throws NoSuchModelError for
 // unsupported model types" (language/embedding) plus the other model
 // types Topaz has no support for at all.
+// TS: packages/topaz/src/topaz-provider.test.ts :: createTopaz > throws NoSuchModelError for unsupported model types
 func TestProvider_UnsupportedModels(t *testing.T) {
 	prov := New(Config{APIKey: "test-key"})
 
-	if _, err := prov.LanguageModel("x"); err == nil {
-		t.Error("LanguageModel should be unsupported")
+	var noSuchModel *providererrors.NoSuchModelError
+	if _, err := prov.LanguageModel("x"); !errors.As(err, &noSuchModel) {
+		t.Errorf("LanguageModel err = %v, want NoSuchModelError", err)
 	}
-	if _, err := prov.EmbeddingModel("x"); err == nil {
-		t.Error("EmbeddingModel should be unsupported")
+	if _, err := prov.EmbeddingModel("x"); !errors.As(err, &noSuchModel) {
+		t.Errorf("EmbeddingModel err = %v, want NoSuchModelError", err)
 	}
 	if _, err := prov.SpeechModel("x"); err == nil {
 		t.Error("SpeechModel should be unsupported")
@@ -147,10 +154,13 @@ func TestCreateTopaz(t *testing.T) {
 // API key, custom headers and user agent to a custom base URL", using the
 // video model's DoStatus call (a plain GET against the configured base
 // URL) to inspect the outgoing request.
+// TS: packages/topaz/src/topaz-provider.test.ts :: createTopaz > sends the API key, custom headers and user agent to a custom base URL
 func TestProvider_SendsAPIKeyCustomHeadersAndUserAgent(t *testing.T) {
 	var gotHeader http.Header
+	var gotPath string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotHeader = r.Header.Clone()
+		gotPath = r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"processing"}`))
 	}))
@@ -158,7 +168,7 @@ func TestProvider_SendsAPIKeyCustomHeadersAndUserAgent(t *testing.T) {
 
 	prov := New(Config{
 		APIKey:  "test-key",
-		BaseURL: server.URL,
+		BaseURL: server.URL + "/topaz/",
 		Headers: map[string]string{"X-Custom": "custom-value"},
 	})
 
@@ -173,6 +183,9 @@ func TestProvider_SendsAPIKeyCustomHeadersAndUserAgent(t *testing.T) {
 		t.Fatalf("DoStatus() error: %v", err)
 	}
 
+	if gotPath != "/topaz/video/req-1/status" {
+		t.Errorf("path = %q, want /topaz/video/req-1/status", gotPath)
+	}
 	if got := gotHeader.Get("X-API-Key"); got != "test-key" {
 		t.Errorf("X-API-Key header = %q, want test-key", got)
 	}

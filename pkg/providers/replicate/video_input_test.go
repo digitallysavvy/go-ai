@@ -30,6 +30,7 @@ func TestVideoModel_DoStart_InputMapping(t *testing.T) {
 		{"fps", provider.VideoModelV3CallOptions{Prompt: "p", FPS: &fps}, map[string]interface{}{"prompt": "p", "fps": float64(24)}},
 		{"url image sent directly", provider.VideoModelV3CallOptions{Prompt: "p", Image: &provider.VideoModelV3File{Type: "url", URL: "https://example.com/image.png"}},
 			map[string]interface{}{"prompt": "p", "image": "https://example.com/image.png"}},
+		// TS: packages/replicate/src/replicate-video-model.test.ts :: ReplicateVideoModel > doStart > should convert base64 image to data URI
 		{"file image becomes a data URI", provider.VideoModelV3CallOptions{Prompt: "p", Image: &provider.VideoModelV3File{Type: "file", Data: []byte("hi"), MediaType: "image/png"}},
 			map[string]interface{}{"prompt": "p", "image": "data:image/png;base64,aGk="}},
 		{"provider options", provider.VideoModelV3CallOptions{Prompt: "p", ProviderOptions: map[string]interface{}{"replicate": map[string]interface{}{

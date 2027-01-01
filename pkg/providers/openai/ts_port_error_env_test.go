@@ -1,11 +1,10 @@
-//go:build tsportred
-
 package openai
 
 import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -13,8 +12,9 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// Finding, not credited (run with -tags tsportred): openai-error.test.ts :: openaiErrorDataSchema > should parse OpenRouter resource exhausted error.
-// TS keeps error.code 429 in the parsed value; Go keeps the message but ProviderError.ErrorCode is "" for a numeric code.
+// Go idiom for the schema output: the parsed error value is the ProviderError
+// message (error.message) and Data (the whole parsed body, code kept).
+// TS: packages/openai/src/openai-error.test.ts :: openaiErrorDataSchema > should parse OpenRouter resource exhausted error
 func TestTSPortOpenAIErrorParsesOpenRouterResourceExhausted(t *testing.T) {
 	const message = "{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Resource has been exhausted (e.g. check quota).\",\n    \"status\": \"RESOURCE_EXHAUSTED\"\n  }\n}\n"
 	body := `{"error":{"message":"{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Resource has been exhausted (e.g. check quota).\",\n    \"status\": \"RESOURCE_EXHAUSTED\"\n  }\n}\n","code":429}}`
@@ -33,27 +33,22 @@ func TestTSPortOpenAIErrorParsesOpenRouterResourceExhausted(t *testing.T) {
 	if !errors.As(err, &perr) {
 		t.Fatalf("err = %v", err)
 	}
-	// Go idiom: the schema's parsed value is observable as the error message
-	// and code of the API error (a numeric code is kept as its text).
-	if perr.Message != message || perr.ErrorCode != "429" {
-		t.Fatalf("message = %q, code = %q", perr.Message, perr.ErrorCode)
+	want := map[string]interface{}{"error": map[string]interface{}{"message": message, "code": float64(429)}}
+	if perr.Message != message || !reflect.DeepEqual(perr.Data, want) {
+		t.Fatalf("message = %q, data = %#v", perr.Message, perr.Data)
 	}
 }
 
-// Finding, not credited (run with -tags tsportred): openai-provider.test.ts
-// :: createOpenAI > baseURL configuration > rejects an empty OPENAI_BASE_URL
-// during provider creation. TS treats a present but empty OPENAI_BASE_URL as an
-// invalid base URL; Go reads it with os.Getenv, so empty means unset and the
-// default endpoint is used. (The empty `baseURL` option case cannot be
-// expressed in Go: Config.BaseURL "" is the zero value, "unset".)
-type tsportRedRoundTripper func(*http.Request) (*http.Response, error)
+type tsportRoundTripper func(*http.Request) (*http.Response, error)
 
-func (f tsportRedRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func (f tsportRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestTSPortRedProviderRejectsEmptyOpenAIBaseURLEnv(t *testing.T) {
-	// No network: every request is answered by a fake transport that records it.
+// Go: a set-but-empty OPENAI_BASE_URL is rejected (os.LookupEnv); the empty
+// `baseURL` option of TS is the Go zero value, "unset", and cannot be expressed.
+// TS: packages/openai/src/openai-provider.test.ts :: createOpenAI > baseURL configuration > rejects an empty OPENAI_BASE_URL during provider creation
+func TestTSPortProviderRejectsEmptyOpenAIBaseURLEnv(t *testing.T) {
 	var urls []string
-	client := &http.Client{Transport: tsportRedRoundTripper(func(r *http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: tsportRoundTripper(func(r *http.Request) (*http.Response, error) {
 		urls = append(urls, r.URL.String())
 		return nil, errors.New("fake transport: no network")
 	})}
@@ -64,7 +59,7 @@ func TestTSPortRedProviderRejectsEmptyOpenAIBaseURLEnv(t *testing.T) {
 	}
 	_, err = m.DoGenerate(t.Context(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "Hello"}})
 	var ia *providererrors.InvalidArgumentError
-	if !errors.As(err, &ia) || ia.Field != "baseURL" || ia.Message != "baseURL must be a non-empty string." {
-		t.Fatalf("err = %v (requests to %v), want InvalidArgumentError baseURL 'baseURL must be a non-empty string.'", err, urls)
+	if !errors.As(err, &ia) || ia.Field != "baseURL" || ia.Message != "baseURL must be a non-empty string." || len(urls) != 0 {
+		t.Fatalf("err = %v (requests to %v), want InvalidArgumentError baseURL 'baseURL must be a non-empty string.' and no request", err, urls)
 	}
 }

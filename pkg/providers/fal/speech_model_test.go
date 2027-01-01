@@ -54,6 +54,7 @@ func speechAudioHandler(audio []byte, extraHeaders map[string]string) http.Handl
 
 // TestFalSpeechModel_PassesTextAndDefaultOutputFormat ports "should pass
 // text and default output_format" from fal-speech-model.test.ts.
+// TS: packages/fal/src/fal-speech-model.test.ts :: FalSpeechModel.doGenerate > should pass text and default output_format
 func TestFalSpeechModel_PassesTextAndDefaultOutputFormat(t *testing.T) {
 	var gotBody map[string]interface{}
 	mux := http.NewServeMux()
@@ -83,6 +84,7 @@ func TestFalSpeechModel_PassesTextAndDefaultOutputFormat(t *testing.T) {
 }
 
 // TestFalSpeechModel_PassesHeaders ports "should pass headers".
+// TS: packages/fal/src/fal-speech-model.test.ts :: FalSpeechModel.doGenerate > should pass headers
 func TestFalSpeechModel_PassesHeaders(t *testing.T) {
 	var gotHeaders http.Header
 	mux := http.NewServeMux()
@@ -94,8 +96,11 @@ func TestFalSpeechModel_PassesHeaders(t *testing.T) {
 	})
 	mux.HandleFunc("/files/test.mp3", speechAudioHandler(make([]byte, 10), nil))
 
-	m, srv := newTestSpeechModel(t, mux)
+	srv := httptest.NewServer(mux)
 	defer srv.Close()
+	p := New(Config{APIKey: "test-api-key", Headers: map[string]string{"Custom-Provider-Header": "provider-header-value"}})
+	p.speechHost = srv.URL
+	m := NewSpeechModel(p, "fal-ai/minimax/speech-02-hd")
 
 	_, err := m.DoGenerate(context.Background(), &provider.SpeechGenerateOptions{
 		Text: "Hello from the AI SDK!",
@@ -112,9 +117,13 @@ func TestFalSpeechModel_PassesHeaders(t *testing.T) {
 	if gotHeaders.Get("Custom-Request-Header") != "request-header-value" {
 		t.Fatalf("Custom-Request-Header = %q", gotHeaders.Get("Custom-Request-Header"))
 	}
+	if gotHeaders.Get("Custom-Provider-Header") != "provider-header-value" || gotHeaders.Get("Content-Type") != "application/json" {
+		t.Fatalf("headers = %v", gotHeaders)
+	}
 }
 
 // TestFalSpeechModel_ReturnsAudioData ports "should return audio data".
+// TS: packages/fal/src/fal-speech-model.test.ts :: FalSpeechModel.doGenerate > should return audio data
 func TestFalSpeechModel_ReturnsAudioData(t *testing.T) {
 	audioBuf := make([]byte, 100)
 	for i := range audioBuf {
@@ -149,6 +158,7 @@ func TestFalSpeechModel_ReturnsAudioData(t *testing.T) {
 
 // TestFalSpeechModel_ResponseMetadata ports "should include response data
 // with timestamp, modelId and headers".
+// TS: packages/fal/src/fal-speech-model.test.ts :: FalSpeechModel.doGenerate > should include response data with timestamp, modelId and headers
 func TestFalSpeechModel_ResponseMetadata(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/fal-ai/minimax/speech-02-hd", func(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +181,9 @@ func TestFalSpeechModel_ResponseMetadata(t *testing.T) {
 	if result.Response == nil {
 		t.Fatal("expected response metadata")
 	}
+	if result.Response.Timestamp.IsZero() {
+		t.Fatal("response.timestamp is zero")
+	}
 	if result.Response.ModelID != "fal-ai/minimax/speech-02-hd" {
 		t.Fatalf("response.modelId = %q", result.Response.ModelID)
 	}
@@ -181,6 +194,7 @@ func TestFalSpeechModel_ResponseMetadata(t *testing.T) {
 
 // TestFalSpeechModel_WarningsForUnsupportedSettings ports "should include
 // warnings for unsupported settings".
+// TS: packages/fal/src/fal-speech-model.test.ts :: FalSpeechModel.doGenerate > should include warnings for unsupported settings
 func TestFalSpeechModel_WarningsForUnsupportedSettings(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/fal-ai/minimax/speech-02-hd", func(w http.ResponseWriter, r *http.Request) {

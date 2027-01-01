@@ -170,39 +170,52 @@ func TestKlein_UnsupportedOptionsWarn(t *testing.T) {
 }
 
 func TestKlein_RejectsBeforeSubmission(t *testing.T) {
-	invalid := []map[string]interface{}{
-		{"width": 63, "height": 64}, {"width": 64, "height": 6257}, {"width": 6256, "height": 6256},
-		{"width": 1024}, {"height": 1024}, {"steps": 0}, {"steps": 17},
-		{"safetyTolerance": 8}, {"resolution": "8k"},
-	}
-	for _, o := range invalid {
-		fs := newFlux3Server(t)
-		err := fs.generateKlein(t, &provider.ImageGenerateOptions{ProviderOptions: bflOpts(o)})
-		if err == nil || len(fs.submits) != 0 {
-			t.Fatalf("%v: err=%v submits=%d", o, err, len(fs.submits))
+	// TS: packages/black-forest-labs/src/black-forest-labs-image-model.test.ts :: BlackForestLabsImageModel > FLUX 3 Klein > rejects invalid provider options %j before submission
+	t.Run("invalid provider options", func(t *testing.T) {
+		invalid := []map[string]interface{}{
+			{"width": 63, "height": 64}, {"width": 64, "height": 6257}, {"width": 6256, "height": 6256},
+			{"width": 1024}, {"height": 1024}, {"steps": 0}, {"steps": 17},
+			{"safetyTolerance": 8}, {"resolution": "8k"},
 		}
-	}
-	for _, size := range []string{"63x64", "6257x64", "4096x4108"} {
-		fs := newFlux3Server(t)
-		err := fs.generateKlein(t, &provider.ImageGenerateOptions{Size: size})
-		if err == nil || len(fs.submits) != 0 {
-			t.Fatalf("%s: err=%v submits=%d", size, err, len(fs.submits))
+		for _, o := range invalid {
+			fs := newFlux3Server(t)
+			err := fs.generateKlein(t, &provider.ImageGenerateOptions{ProviderOptions: bflOpts(o)})
+			if err == nil || len(fs.submits) != 0 {
+				t.Fatalf("%v: err=%v submits=%d", o, err, len(fs.submits))
+			}
 		}
-	}
-	fs := newFlux3Server(t)
-	mask := provider.ImageFile{Type: "url", URL: "https://example.com/mask.png"}
-	err := fs.generateKlein(t, &provider.ImageGenerateOptions{Mask: &mask})
-	if err == nil || !strings.Contains(err.Error(), "FLUX 3 image masks") || len(fs.submits) != 0 {
-		t.Fatalf("mask: err=%v", err)
-	}
-	files := make([]provider.ImageFile, 11)
-	for i := range files {
-		files[i] = provider.ImageFile{Type: "url", URL: "https://example.com/image.png"}
-	}
-	err = fs.generateKlein(t, &provider.ImageGenerateOptions{Files: files})
-	if err == nil || err.Error() != "Black Forest Labs supports up to 10 input images." || len(fs.submits) != 0 {
-		t.Fatalf("files: err=%v", err)
-	}
+	})
+	// TS: packages/black-forest-labs/src/black-forest-labs-image-model.test.ts :: BlackForestLabsImageModel > FLUX 3 Klein > rejects unsupported size %s before submission
+	t.Run("unsupported size", func(t *testing.T) {
+		for _, size := range []string{"63x64", "6257x64", "4096x4108"} {
+			fs := newFlux3Server(t)
+			err := fs.generateKlein(t, &provider.ImageGenerateOptions{Size: size})
+			if err == nil || len(fs.submits) != 0 {
+				t.Fatalf("%s: err=%v submits=%d", size, err, len(fs.submits))
+			}
+		}
+	})
+	// TS: packages/black-forest-labs/src/black-forest-labs-image-model.test.ts :: BlackForestLabsImageModel > FLUX 3 Klein > rejects masks before submission
+	t.Run("masks", func(t *testing.T) {
+		fs := newFlux3Server(t)
+		mask := provider.ImageFile{Type: "url", URL: "https://example.com/mask.png"}
+		err := fs.generateKlein(t, &provider.ImageGenerateOptions{Mask: &mask})
+		if err == nil || !strings.Contains(err.Error(), "FLUX 3 image masks") || len(fs.submits) != 0 {
+			t.Fatalf("mask: err=%v", err)
+		}
+	})
+	// TS: packages/black-forest-labs/src/black-forest-labs-image-model.test.ts :: BlackForestLabsImageModel > FLUX 3 Klein > rejects more than ten reference images before submission
+	t.Run("too many reference images", func(t *testing.T) {
+		fs := newFlux3Server(t)
+		files := make([]provider.ImageFile, 11)
+		for i := range files {
+			files[i] = provider.ImageFile{Type: "url", URL: "https://example.com/image.png"}
+		}
+		err := fs.generateKlein(t, &provider.ImageGenerateOptions{Files: files})
+		if err == nil || err.Error() != "Black Forest Labs supports up to 10 input images." || len(fs.submits) != 0 {
+			t.Fatalf("files: err=%v", err)
+		}
+	})
 }
 
 // TS builds width/height with Number(size part) and spreads the explicit

@@ -6,6 +6,7 @@ import (
 	"io"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -410,4 +411,65 @@ func TestTSPortTranscriptionCancelsAudioWhenConnectFails(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	t.Fatal("audio stream was not cancelled")
+}
+
+// gatedAudioStream yields a chunk per Next once gate is closed, until it is
+// cancelled (then Next blocks on the context).
+type gatedAudioStream struct {
+	gate      chan struct{}
+	cancelled chan struct{}
+	once      sync.Once
+}
+
+func (s *gatedAudioStream) Next(ctx context.Context) ([]byte, error) {
+	select {
+	case <-s.gate:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	select {
+	case <-s.cancelled:
+		<-ctx.Done()
+		return nil, ctx.Err()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	default:
+		return []byte{1, 2, 3}, nil
+	}
+}
+
+func (s *gatedAudioStream) Cancel(error) { s.once.Do(func() { close(s.cancelled) }) }
+
+// Go idiom: the TS mock makes ws.send throw for input_audio_buffer.append and
+// the stream fails with 'send failed'. Go cannot make a socket write throw on
+// demand: the server drops the connection after session.update and the audio
+// then keeps arriving, so a failed write (or the read loop seeing the close)
+// ends the stream. The 'send failed' message is therefore not asserted; what
+// is: the stream ends and the audio stream is cancelled.
+// TS: packages/openai/src/transcription/openai-transcription-model.test.ts :: doStream > should cancel the audio stream when an audio send throws mid-stream
+func TestTSPortTranscriptionCancelsAudioWhenSendFails(t *testing.T) {
+	srv := newRealtimeTranscriptionTestServer(t)
+	defer srv.close()
+	model := NewTranscriptionModel(New(Config{APIKey: "test-api-key", BaseURL: srv.ts.URL}), "gpt-realtime-whisper")
+	audio := &gatedAudioStream{gate: make(chan struct{}), cancelled: make(chan struct{})}
+	res, err := model.DoStream(context.Background(), tsTrOptions(func(o *provider.TranscriptionStreamOptions) { o.Audio = audio }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Stream.Close() //nolint:errcheck
+	srv.waitForReceived(t, "session.update", 2*time.Second)
+	srv.closeConnection()
+	close(audio.gate)
+	watchdog := time.AfterFunc(5*time.Second, func() { _ = res.Stream.Close() })
+	defer watchdog.Stop()
+	for {
+		if _, err := res.Stream.Next(); err != nil {
+			break
+		}
+	}
+	select {
+	case <-audio.cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("audio stream was not cancelled")
+	}
 }

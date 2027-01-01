@@ -86,6 +86,7 @@ func r85toolsOptions() provider.DecisionCallOptions {
 	}
 }
 
+// TS: packages/parallel/src/parallel-decision-model.test.ts :: sends the native contract with configured auth, options and request headers
 func TestR85toolsParallelSendsNativeContract(t *testing.T) {
 	s, m, _ := r85toolsSetup(t, r85toolsFixture(t), 200)
 	opts := r85toolsOptions()
@@ -124,6 +125,7 @@ func TestR85toolsParallelSendsNativeContract(t *testing.T) {
 	}
 }
 
+// TS: packages/parallel/src/parallel-decision-model.test.ts :: preserves full precision, citations, confidence, legends and usage
 func TestR85toolsParallelResult(t *testing.T) {
 	fixture := r85toolsFixture(t)
 	_, m, _ := r85toolsSetup(t, fixture, 200)
@@ -168,36 +170,43 @@ func TestR85toolsParallelResult(t *testing.T) {
 }
 
 func TestR85toolsParallelRefusalAndEmptyEvidence(t *testing.T) {
-	fixture := r85toolsFixture(t)
-	answers := fixture["answers"].(map[string]interface{})
-	answers["hasSearch"] = map[string]interface{}{"type": "refusal"}
-	_, m, _ := r85toolsSetup(t, fixture, 200)
-	res, err := m.DoDecide(context.Background(), r85toolsOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Answers["hasSearch"].Type != "refusal" || res.Answers["fit"].Type != "score" {
-		t.Fatalf("answers = %+v", res.Answers)
-	}
-	for _, citations := range []string{`[]`, `[{"url":"https://example.com","excerpts":[]}]`} {
-		f := r85toolsFixture(t)
-		var c interface{}
-		_ = json.Unmarshal([]byte(citations), &c)
-		f["citations"] = c
-		_, m, _ := r85toolsSetup(t, f, 200)
+	// TS: packages/parallel/src/parallel-decision-model.test.ts :: preserves refusal answers alongside successful answers
+	t.Run("refusal", func(t *testing.T) {
+		fixture := r85toolsFixture(t)
+		answers := fixture["answers"].(map[string]interface{})
+		answers["hasSearch"] = map[string]interface{}{"type": "refusal"}
+		_, m, _ := r85toolsSetup(t, fixture, 200)
 		res, err := m.DoDecide(context.Background(), r85toolsOptions())
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, _ := json.Marshal(res.ProviderMetadata["parallel"].(map[string]interface{})["citations"])
-		var gotV interface{}
-		_ = json.Unmarshal(got, &gotV)
-		if !reflect.DeepEqual(gotV, c) {
-			t.Fatalf("citations = %s, want %s", got, citations)
+		if res.Answers["hasSearch"].Type != "refusal" || res.Answers["fit"].Type != "score" {
+			t.Fatalf("answers = %+v", res.Answers)
 		}
-	}
+	})
+	// TS: packages/parallel/src/parallel-decision-model.test.ts :: preserves empty evidence fields: %j
+	t.Run("empty evidence", func(t *testing.T) {
+		for _, citations := range []string{`[]`, `[{"url":"https://example.com","excerpts":[]}]`} {
+			f := r85toolsFixture(t)
+			var c interface{}
+			_ = json.Unmarshal([]byte(citations), &c)
+			f["citations"] = c
+			_, m, _ := r85toolsSetup(t, f, 200)
+			res, err := m.DoDecide(context.Background(), r85toolsOptions())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _ := json.Marshal(res.ProviderMetadata["parallel"].(map[string]interface{})["citations"])
+			var gotV interface{}
+			_ = json.Unmarshal(got, &gotV)
+			if !reflect.DeepEqual(gotV, c) {
+				t.Fatalf("citations = %s, want %s", got, citations)
+			}
+		}
+	})
 }
 
+// TS: packages/parallel/src/parallel-decision-model.test.ts :: preserves JSON and text state: %j
 func TestR85toolsParallelState(t *testing.T) {
 	for _, tc := range []struct {
 		state []provider.DecisionStatePart
@@ -224,25 +233,28 @@ func TestR85toolsParallelState(t *testing.T) {
 
 func TestR85toolsParallelRejectsBeforeIO(t *testing.T) {
 	s, m, _ := r85toolsSetup(t, r85toolsFixture(t), 200)
-	opts := r85toolsOptions()
-	opts.Questions = map[string]provider.DecisionQuestion{"box": {Type: "box", Instructions: "Find a box"}}
-	opts.QuestionOrder = nil
-	var unsupported *providererrors.DecisionUnsupportedQuestionTypeError
-	if _, err := m.DoDecide(context.Background(), opts); !errors.As(err, &unsupported) {
-		t.Fatalf("box err = %v", err)
-	}
-	opts = r85toolsOptions()
-	opts.State = []provider.DecisionStatePart{{Type: "file"}}
-	var unsupportedFn *providererrors.UnsupportedFunctionalityError
-	if _, err := m.DoDecide(context.Background(), opts); !errors.As(err, &unsupportedFn) || err.Error() != "'Parallel Decisions file input' functionality not supported." {
-		t.Fatalf("file err = %v", err)
-	}
-	opts = r85toolsOptions()
-	opts.ProviderOptions = map[string]interface{}{"parallel": map[string]interface{}{"includeExcerpts": "false"}}
 	var invalid *providererrors.InvalidArgumentError
-	if _, err := m.DoDecide(context.Background(), opts); !errors.As(err, &invalid) {
-		t.Fatalf("options err = %v", err)
-	}
+	// TS: packages/parallel/src/parallel-decision-model.test.ts :: rejects unsupported inputs and invalid options before provider I/O
+	t.Run("unsupported inputs and options", func(t *testing.T) {
+		opts := r85toolsOptions()
+		opts.Questions = map[string]provider.DecisionQuestion{"box": {Type: "box", Instructions: "Find a box"}}
+		opts.QuestionOrder = nil
+		var unsupported *providererrors.DecisionUnsupportedQuestionTypeError
+		if _, err := m.DoDecide(context.Background(), opts); !errors.As(err, &unsupported) {
+			t.Fatalf("box err = %v", err)
+		}
+		opts = r85toolsOptions()
+		opts.State = []provider.DecisionStatePart{{Type: "file"}}
+		var unsupportedFn *providererrors.UnsupportedFunctionalityError
+		if _, err := m.DoDecide(context.Background(), opts); !errors.As(err, &unsupportedFn) || err.Error() != "'Parallel Decisions file input' functionality not supported." {
+			t.Fatalf("file err = %v", err)
+		}
+		opts = r85toolsOptions()
+		opts.ProviderOptions = map[string]interface{}{"parallel": map[string]interface{}{"includeExcerpts": "false"}}
+		if _, err := m.DoDecide(context.Background(), opts); !errors.As(err, &invalid) {
+			t.Fatalf("options err = %v", err)
+		}
+	})
 
 	hasSearch := r85toolsOptions().Questions["hasSearch"]
 	many := map[string]provider.DecisionQuestion{}
@@ -257,26 +269,30 @@ func TestR85toolsParallelRejectsBeforeIO(t *testing.T) {
 	for i := range levels {
 		levels[i] = "Level"
 	}
-	for i, questions := range []map[string]provider.DecisionQuestion{
-		{},
-		many,
-		{"bad name": hasSearch},
-		{"choice": {Type: "choice", Instructions: "x", Criteria: map[string]interface{}{"only": "One option"}}},
-		{"choice": {Type: "choice", Instructions: "x", Criteria: choices}},
-		{"score": {Type: "score", Instructions: "x", Criteria: []interface{}{"One level"}}},
-		{"score": {Type: "score", Instructions: "x", Criteria: levels}},
-	} {
-		o := r85toolsOptions()
-		o.Questions, o.QuestionOrder = questions, nil
-		if _, err := m.DoDecide(context.Background(), o); !errors.As(err, &invalid) {
-			t.Errorf("questions %d: err = %v, want InvalidArgumentError", i, err)
+	// TS: packages/parallel/src/parallel-decision-model.test.ts :: request limits > rejects invalid questions before I/O: %j
+	t.Run("request limits", func(t *testing.T) {
+		for i, questions := range []map[string]provider.DecisionQuestion{
+			{},
+			many,
+			{"bad name": hasSearch},
+			{"choice": {Type: "choice", Instructions: "x", Criteria: map[string]interface{}{"only": "One option"}}},
+			{"choice": {Type: "choice", Instructions: "x", Criteria: choices}},
+			{"score": {Type: "score", Instructions: "x", Criteria: []interface{}{"One level"}}},
+			{"score": {Type: "score", Instructions: "x", Criteria: levels}},
+		} {
+			o := r85toolsOptions()
+			o.Questions, o.QuestionOrder = questions, nil
+			if _, err := m.DoDecide(context.Background(), o); !errors.As(err, &invalid) {
+				t.Errorf("questions %d: err = %v, want InvalidArgumentError", i, err)
+			}
 		}
-	}
-	if len(s.calls) != 0 {
-		t.Fatalf("calls = %d, want none", len(s.calls))
-	}
+		if len(s.calls) != 0 {
+			t.Fatalf("calls = %d, want none", len(s.calls))
+		}
+	})
 }
 
+// TS: packages/parallel/src/parallel-decision-model.test.ts :: rejects malformed provider responses
 func TestR85toolsParallelRejectsMalformedResponses(t *testing.T) {
 	mutate := []func(map[string]interface{}){
 		func(f map[string]interface{}) {
@@ -306,6 +322,7 @@ func TestR85toolsParallelRejectsMalformedResponses(t *testing.T) {
 	}
 }
 
+// TS: packages/parallel/src/parallel-decision-model.test.ts :: preserves provider errors and retry headers (%i)
 func TestR85toolsParallelProviderErrors(t *testing.T) {
 	for _, status := range []int{400, 401, 422, 429, 500} {
 		_, m, _ := r85toolsSetup(t, map[string]interface{}{"type": "error", "error": map[string]interface{}{"message": "Request rejected", "ref_id": "error-123"}}, status)
@@ -317,6 +334,7 @@ func TestR85toolsParallelProviderErrors(t *testing.T) {
 	}
 }
 
+// TS: packages/parallel/src/parallel-decision-model.test.ts :: warns about unsupported generation and provider options
 func TestR85toolsParallelWarnings(t *testing.T) {
 	_, m, _ := r85toolsSetup(t, r85toolsFixture(t), 200)
 	opts := r85toolsOptions()
@@ -339,30 +357,49 @@ func TestR85toolsParallelEnvAuthDefaultsAndFamilies(t *testing.T) {
 	s, _, _ := r85toolsSetup(t, r85toolsFixture(t), 200)
 	p := New(Config{BaseURL: s.srv.URL})
 	m, _ := p.DecisionModel("future-mode")
-	res, err := m.DoDecide(context.Background(), r85toolsOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.calls[0].headers.Get("x-api-key") != "environment-key" || s.calls[0].path != "/decisions" || s.calls[0].body["mode"] != "future-mode" || res.Response.ModelID != "future-mode" {
-		t.Fatalf("call = %+v, response = %+v", s.calls[0], res.Response)
-	}
-	if New(Config{}).client == nil || DefaultBaseURL != "https://api.parallel.ai/v1" {
-		t.Fatal("default base URL")
-	}
-	if _, err := p.LanguageModel("fast"); err == nil || !strings.Contains(err.Error(), "No such languageModel") {
-		t.Fatalf("languageModel err = %v", err)
-	}
-	if _, err := p.EmbeddingModel("fast"); err == nil {
-		t.Fatal("embeddingModel")
-	}
-	if _, err := p.ImageModel("fast"); err == nil {
-		t.Fatal("imageModel")
-	}
-	if _, err := p.DecisionModel(""); err == nil || !strings.Contains(err.Error(), "No such decisionModel") {
-		t.Fatalf("empty decision model err = %v", err)
-	}
-	t.Setenv("PARALLEL_API_KEY", "")
-	if _, err := m.DoDecide(context.Background(), r85toolsOptions()); !providererrors.IsLoadAPIKeyError(err) {
-		t.Fatalf("missing key err = %v", err)
-	}
+	// TS: packages/parallel/src/parallel-decision-model.test.ts :: forwards future mode strings without a package update
+	t.Run("future mode strings", func(t *testing.T) {
+		fixture := r85toolsFixture(t)
+		fixture["mode"] = "future-mode"
+		fs, _, _ := r85toolsSetup(t, fixture, 200)
+		fm, _ := New(Config{APIKey: "test-key", BaseURL: fs.srv.URL}).DecisionModel("future-mode")
+		res, err := fm.DoDecide(context.Background(), r85toolsOptions())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fs.calls[0].body["mode"] != "future-mode" || res.Response.ModelID != "future-mode" || res.ProviderMetadata["parallel"].(map[string]interface{})["mode"] != "future-mode" {
+			t.Fatalf("call = %+v, response = %+v, metadata = %v", fs.calls[0], res.Response, res.ProviderMetadata)
+		}
+	})
+	// TS: packages/parallel/src/parallel-decision-model.test.ts :: uses environment auth, the default endpoint, and exported provider
+	t.Run("environment auth and default endpoint", func(t *testing.T) {
+		if New(Config{}).client == nil || DefaultBaseURL != "https://api.parallel.ai/v1" {
+			t.Fatal("default base URL")
+		}
+		if _, err := m.DoDecide(context.Background(), r85toolsOptions()); err != nil {
+			t.Fatal(err)
+		}
+		if s.calls[0].headers.Get("x-api-key") != "environment-key" || s.calls[0].path != "/decisions" {
+			t.Fatalf("calls = %+v", s.calls)
+		}
+		t.Setenv("PARALLEL_API_KEY", "")
+		if _, err := m.DoDecide(context.Background(), r85toolsOptions()); !providererrors.IsLoadAPIKeyError(err) {
+			t.Fatalf("missing key err = %v", err)
+		}
+	})
+	// TS: packages/parallel/src/parallel-decision-model.test.ts :: rejects unsupported model families
+	t.Run("model families", func(t *testing.T) {
+		if _, err := p.LanguageModel("fast"); err == nil || !strings.Contains(err.Error(), "No such languageModel") {
+			t.Fatalf("languageModel err = %v", err)
+		}
+		if _, err := p.EmbeddingModel("fast"); err == nil || !strings.Contains(err.Error(), "No such embeddingModel") {
+			t.Fatalf("embeddingModel err = %v", err)
+		}
+		if _, err := p.ImageModel("fast"); err == nil || !strings.Contains(err.Error(), "No such imageModel") {
+			t.Fatalf("imageModel err = %v", err)
+		}
+		if _, err := p.DecisionModel(""); err == nil || !strings.Contains(err.Error(), "No such decisionModel") {
+			t.Fatalf("empty decision model err = %v", err)
+		}
+	})
 }

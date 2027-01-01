@@ -2,6 +2,7 @@ package openai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -432,4 +433,77 @@ func TestTSPortSpeechTranslationCancelsAudioWhenConnectFails(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	t.Fatal("audio stream was not cancelled")
+}
+
+// The TS fixture openai-realtime-speech-translation.chunks.txt, line by line.
+var tsSTRealResponse = []string{
+	`{"type":"session.created","event_id":"event-created","session":{"id":"session-fixture","type":"translation","expires_at":0,"model":"gpt-realtime-translate","audio":{"input":{"noise_reduction":null,"transcription":null},"output":{"language":"es"}},"include":null}}`,
+	`{"type":"session.updated","event_id":"event-updated","session":{"id":"session-fixture","type":"translation","expires_at":0,"model":"gpt-realtime-translate","audio":{"input":{"noise_reduction":null,"transcription":{"model":"gpt-realtime-whisper"}},"output":{"language":"es"}},"include":null}}`,
+	`{"type":"session.input_transcript.delta","event_id":"event-input-1","delta":" The","elapsed_ms":600}`,
+	`{"type":"session.output_audio.delta","event_id":"event-audio-1","delta":"AQID","sample_rate":24000,"channels":1,"format":"pcm16","elapsed_ms":200}`,
+	`{"type":"session.input_transcript.delta","event_id":"event-input-2","delta":" quick","elapsed_ms":800}`,
+	`{"type":"session.input_transcript.delta","event_id":"event-input-3","delta":" brown","elapsed_ms":1000}`,
+	`{"type":"session.input_transcript.delta","event_id":"event-input-4","delta":" fox","elapsed_ms":1400}`,
+	`{"type":"session.input_transcript.delta","event_id":"event-input-5","delta":" jumps","elapsed_ms":1800}`,
+	`{"type":"session.input_transcript.delta","event_id":"event-input-6","delta":" over","elapsed_ms":2000}`,
+	`{"type":"session.input_transcript.delta","event_id":"event-input-7","delta":" the","elapsed_ms":2200}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-1","delta":"La","elapsed_ms":2400}`,
+	`{"type":"session.input_transcript.delta","event_id":"event-input-8","delta":" lazy","elapsed_ms":2400}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-2","delta":" rápida","elapsed_ms":2600}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-3","delta":" zor","elapsed_ms":3200}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-4","delta":"ra","elapsed_ms":3400}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-5","delta":" marr","elapsed_ms":3400}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-6","delta":"ón","elapsed_ms":3600}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-7","delta":" sal","elapsed_ms":4000}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-8","delta":"ta","elapsed_ms":4200}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-9","delta":" sobre","elapsed_ms":4400}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-10","delta":" el","elapsed_ms":4600}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-11","delta":" perro","elapsed_ms":4800}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-12","delta":" p","elapsed_ms":5000}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-13","delta":"erez","elapsed_ms":5200}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-14","delta":"oso","elapsed_ms":5400}`,
+	`{"type":"session.output_transcript.delta","event_id":"event-output-15","delta":".","elapsed_ms":5600}`,
+	`{"type":"session.closed","event_id":"event-closed"}`,
+}
+
+// TS: packages/openai/src/speech-translation/openai-speech-translation-model.test.ts :: doStream > should parse a real OpenAI Realtime translation response
+func TestTSPortSpeechTranslationParsesRealResponse(t *testing.T) {
+	srv := newRealtimeTranscriptionTestServer(t)
+	defer srv.close()
+	model := NewSpeechTranslationModel(New(Config{APIKey: "test-api-key", BaseURL: srv.ts.URL}), "gpt-realtime-translate")
+	res, err := model.DoStream(context.Background(), tsSTOptions(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Stream.Close() //nolint:errcheck
+	go func() {
+		srv.waitForReceivedTypes(t, "session.update")
+		for _, line := range tsSTRealResponse {
+			var m map[string]interface{}
+			if err := json.Unmarshal([]byte(line), &m); err != nil {
+				return
+			}
+			srv.toSend <- m
+		}
+	}()
+	parts, err := drainUntilTranslationFinishOrError(t, res.Stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var audio []tsSTPart
+	for _, p := range tsSTSummary(parts) {
+		if p.Type == "audio" {
+			audio = append(audio, p)
+		}
+	}
+	if !reflect.DeepEqual(audio, []tsSTPart{{Type: "audio", Audio: string([]byte{1, 2, 3})}}) {
+		t.Fatalf("audio parts = %+v", audio)
+	}
+	sum := tsSTSummary(parts)
+	n := len(sum)
+	const src, out = " The quick brown fox jumps over the lazy", "La rápida zorra marrón salta sobre el perro perezoso."
+	if sum[n-3] != (tsSTPart{Type: "source-transcript-final", Text: src}) || sum[n-2] != (tsSTPart{Type: "output-text-final", Text: out}) ||
+		sum[n-1] != (tsSTPart{Type: "finish", SourceText: src, OutputText: out}) || parts[n-1].Usage != nil {
+		t.Fatalf("tail = %+v", sum[n-3:])
+	}
 }

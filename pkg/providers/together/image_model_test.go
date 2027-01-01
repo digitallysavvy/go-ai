@@ -149,6 +149,7 @@ func TestImageModelDoGenerate(t *testing.T) {
 	}
 }
 
+// TS: packages/togetherai/src/togetherai-image-model.test.ts :: Image Editing > should throw error when mask is provided
 func TestImageModelMaskErrorTextMatchesTS(t *testing.T) {
 	m := NewImageModel(New(Config{APIKey: "k"}), "black-forest-labs/FLUX.1-kontext-pro")
 	_, err := m.DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "p", Mask: &provider.ImageFile{Type: "file", Data: []byte{1}}})

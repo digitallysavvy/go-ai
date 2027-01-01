@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -200,7 +201,11 @@ func TestOpenAIRealtimeCreateClientSecret(t *testing.T) {
 
 func TestOpenAIRealtimeCreateClientSecretRequiresAPIKey(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "")
-	t.Setenv("OPENAI_BASE_URL", "")
+	// A set-but-empty OPENAI_BASE_URL is rejected, so leave it unset.
+	t.Setenv("OPENAI_BASE_URL", "x")
+	if err := os.Unsetenv("OPENAI_BASE_URL"); err != nil {
+		t.Fatal(err)
+	}
 	model := NewRealtimeModel(New(Config{}), "gpt-realtime")
 	_, err := model.DoCreateClientSecret(context.Background(), provider.ClientSecretOptions{})
 	if err == nil || err.Error() != "OpenAI API key is missing. Pass it using the 'apiKey' parameter or the OPENAI_API_KEY environment variable." {

@@ -2,6 +2,7 @@ package mistral
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -75,6 +76,38 @@ func TestBaseURLIsUsedAsGiven(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Ruling 19 for the voice session endpoints: POST /audio/sessions and
+// DELETE /audio/sessions/{id} use the base URL as given.
+func TestRealtimeSessionsUseBaseAsGiven(t *testing.T) {
+	for name, base := range map[string]struct{ base, prefix string }{
+		"default":        {"", "https://api.mistral.ai/v1"},
+		"custom version": {"https://proxy.test/proxy/v2", "https://proxy.test/proxy/v2"},
+		"trailing slash": {"https://proxy.test/proxy/v2/", "https://proxy.test/proxy/v2"},
+		"host only":      {"https://proxy.test", "https://proxy.test"},
+		"ends in v1":     {"https://proxy.test/v1", "https://proxy.test/v1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var reqs []string
+			rt := rtFunc(func(r *http.Request) (*http.Response, error) {
+				reqs = append(reqs, r.Method+" "+r.URL.String())
+				body := `{"id":"s1","participant_token":"t","server_url":"wss://x"}`
+				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})
+			rs := New(Config{APIKey: "k", BaseURL: base.base, HTTPClient: &http.Client{Transport: rt}}).ExperimentalRealtime()
+			if _, err := rs.CreateSession(context.Background(), RealtimeCreateSessionOptions{Model: "m"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := rs.CloseSession(context.Background(), "s1"); err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"POST " + base.prefix + "/audio/sessions", "DELETE " + base.prefix + "/audio/sessions/s1"}
+			if len(reqs) != 2 || reqs[0] != want[0] || reqs[1] != want[1] {
+				t.Fatalf("requests = %v, want %v", reqs, want)
+			}
+		})
 	}
 }
 

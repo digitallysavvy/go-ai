@@ -70,7 +70,7 @@ func r88toolsModel(srv *httptest.Server) provider.LanguageModel {
 	return NewLanguageModel(New(Config{APIKey: "test-api-key", BaseURL: srv.URL}), "minimax-m3.1-flash")
 }
 
-// "sends priority admission when using generate / stream"
+// TS: packages/minimax/src/minimax-chat-language-model.test.ts :: MiniMax service tiers > sends priority admission when using %s
 func TestR88toolsMiniMaxPriorityTier(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		srv, calls := r88toolsServer(t, stream)
@@ -99,36 +99,42 @@ func TestR88toolsMiniMaxPriorityTier(t *testing.T) {
 // omits an Anthropic-only tier"
 func TestR88toolsMiniMaxTierNamespaces(t *testing.T) {
 	srv, calls := r88toolsServer(t, false)
-	if _, err := r88toolsModel(srv).DoGenerate(context.Background(), r88toolsOptions(map[string]interface{}{
-		"anthropic": map[string]interface{}{"serviceTier": "priority"},
-		"minimax":   map[string]interface{}{"serviceTier": "standard"},
-	})); err != nil {
-		t.Fatal(err)
-	}
-	if calls.bodies[0]["service_tier"] != "standard" {
-		t.Fatalf("service_tier = %v", calls.bodies[0]["service_tier"])
-	}
-	res, err := r88toolsModel(srv).DoGenerate(context.Background(), r88toolsOptions(map[string]interface{}{
-		"anthropic": map[string]interface{}{"serviceTier": "auto"},
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := calls.bodies[1]["service_tier"]; ok {
-		t.Fatalf("Anthropic-only tier sent: %v", calls.bodies[1])
-	}
-	found := false
-	for _, w := range res.Warnings {
-		if w.Type == "unsupported" && w.Feature == "serviceTier" {
-			found = true
+	// TS: packages/minimax/src/minimax-chat-language-model.test.ts :: MiniMax service tiers > uses the MiniMax tier over a canonical namespace value
+	t.Run("minimax tier wins", func(t *testing.T) {
+		if _, err := r88toolsModel(srv).DoGenerate(context.Background(), r88toolsOptions(map[string]interface{}{
+			"anthropic": map[string]interface{}{"serviceTier": "priority"},
+			"minimax":   map[string]interface{}{"serviceTier": "standard"},
+		})); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if !found {
-		t.Fatalf("warnings = %+v", res.Warnings)
-	}
+		if calls.bodies[0]["service_tier"] != "standard" {
+			t.Fatalf("service_tier = %v", calls.bodies[0]["service_tier"])
+		}
+	})
+	// TS: packages/minimax/src/minimax-chat-language-model.test.ts :: MiniMax service tiers > warns and omits an Anthropic-only tier
+	t.Run("anthropic-only tier", func(t *testing.T) {
+		res, err := r88toolsModel(srv).DoGenerate(context.Background(), r88toolsOptions(map[string]interface{}{
+			"anthropic": map[string]interface{}{"serviceTier": "auto"},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := calls.bodies[1]["service_tier"]; ok {
+			t.Fatalf("Anthropic-only tier sent: %v", calls.bodies[1])
+		}
+		found := false
+		for _, w := range res.Warnings {
+			if w.Type == "unsupported" && w.Feature == "serviceTier" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("warnings = %+v", res.Warnings)
+		}
+	})
 }
 
-// "rejects an invalid tier %s before sending a request"
+// TS: packages/minimax/src/minimax-chat-language-model.test.ts :: MiniMax service tiers > rejects an invalid tier %s before sending a request
 func TestR88toolsMiniMaxInvalidTier(t *testing.T) {
 	srv, calls := r88toolsServer(t, false)
 	for _, tier := range []interface{}{nil, "invalid"} {

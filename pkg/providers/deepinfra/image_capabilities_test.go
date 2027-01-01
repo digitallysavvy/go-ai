@@ -5,12 +5,14 @@ import "testing"
 // Ports the "supportsFileInputs"/"supportsMaskInputs" coverage implied by
 // deepinfra-image-model.test.ts (TS #19230): known editing-capable models
 // report both capabilities true; unknown models report nil (unknown).
+// TS: packages/deepinfra/src/deepinfra-image-model.test.ts :: DeepInfraImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId
 func TestImageModelSupportsFileAndMaskInputs(t *testing.T) {
 	tests := []struct {
 		name    string
 		modelID string
 		want    *bool
 	}{
+		{"flux-1-kontext-pro", "black-forest-labs/FLUX.1-Kontext-pro", boolPtr(true)},
 		{"flux-1-schnell", "black-forest-labs/FLUX-1-schnell", boolPtr(true)},
 		{"qwen image edit", "Qwen/Qwen-Image-Edit", boolPtr(true)},
 		{"sdxl-turbo", "stabilityai/sdxl-turbo", boolPtr(true)},

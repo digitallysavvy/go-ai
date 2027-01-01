@@ -6,6 +6,7 @@ import "testing"
 // (TS #19230): image-to-image models report file support true, inpainting
 // models additionally report mask support true, text-to-image-only models
 // report false, and unrecognized model IDs report unknown (nil).
+// TS: packages/fal/src/fal-image-model.test.ts :: FalImageModel > capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId
 func TestImageModelSupportsFileAndMaskInputs(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -20,6 +21,16 @@ func TestImageModelSupportsFileAndMaskInputs(t *testing.T) {
 		{"bria text-to-image", "fal-ai/bria/text-to-image/base", boolPtr(false), boolPtr(false)},
 		{"recraft text-to-image", "fal-ai/recraft/v3/text-to-image", boolPtr(false), boolPtr(false)},
 		{"unknown model", "fal-ai/unknown-model", nil, nil},
+		{"flux dev image-to-image", "fal-ai/flux/dev/image-to-image", boolPtr(true), boolPtr(false)},
+		{"flux-2 edit", "fal-ai/flux-2/edit", boolPtr(true), boolPtr(false)},
+		{"flux-pro kontext max", "fal-ai/flux-pro/kontext/max", boolPtr(true), boolPtr(false)},
+		{"custom image model", "custom/image-model", nil, nil},
+		{"custom image-to-image", "custom/image-to-image", nil, nil},
+		{"custom inpainting", "custom/inpainting", nil, nil},
+		{"custom text-to-image", "custom/text-to-image", nil, nil},
+		{"fal-ai custom image-to-image", "fal-ai/custom/image-to-image", nil, nil},
+		{"fal-ai custom inpainting", "fal-ai/custom/inpainting", nil, nil},
+		{"fal-ai custom text-to-image", "fal-ai/custom/text-to-image", nil, nil},
 	}
 
 	for _, tt := range tests {

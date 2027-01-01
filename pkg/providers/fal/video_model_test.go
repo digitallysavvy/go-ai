@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -24,6 +25,7 @@ func newTestVideoModel(t *testing.T, modelID string, mux *http.ServeMux) (*Video
 	return NewVideoModel(p, modelID), srv
 }
 
+// TS: packages/fal/src/fal-video-model.test.ts :: FalVideoModel > constructor > should expose correct provider and model information
 func TestVideoModel_ConstructorInfo(t *testing.T) {
 	model, _ := newTestVideoModel(t, "luma-dream-machine", http.NewServeMux())
 
@@ -328,6 +330,7 @@ func TestVideoModel_DoStart_ProviderOptions(t *testing.T) {
 	})
 }
 
+// TS: packages/fal/src/fal-video-model.test.ts :: FalVideoModel > doStatus > should return completed status with video data
 func TestVideoModel_DoStatus_Completed(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/fal-ai/luma-dream-machine", videoQueueHandler(t, "id", "/fal-ai/luma-dream-machine/requests/id", nil, nil))
@@ -377,8 +380,20 @@ func TestVideoModel_DoStatus_Completed(t *testing.T) {
 	if falMeta["seed"] != 12345 {
 		t.Errorf("seed = %v", falMeta["seed"])
 	}
+	// TS toStrictEqual of the whole provider metadata (compared in its JSON form).
+	// TS: packages/fal/src/fal-video-model.test.ts :: FalVideoModel > doStatus > should include provider metadata in completed status
+	t.Run("provider metadata", func(t *testing.T) {
+		gotMeta, _ := json.Marshal(status.ProviderMetadata)
+		var gotAny, wantAny interface{}
+		_ = json.Unmarshal(gotMeta, &gotAny)
+		_ = json.Unmarshal([]byte(`{"fal":{"videos":[{"url":"https://fal.media/files/video-output.mp4","width":1920,"height":1080,"duration":5,"fps":24,"contentType":"video/mp4"}],"seed":12345,"timings":{"inference":45.5}}}`), &wantAny)
+		if !reflect.DeepEqual(gotAny, wantAny) {
+			t.Errorf("provider metadata = %s", gotMeta)
+		}
+	})
 }
 
+// TS: packages/fal/src/fal-video-model.test.ts :: FalVideoModel > doStatus > should return pending status when request is still in progress
 func TestVideoModel_DoStatus_Pending(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/fal-ai/luma-dream-machine", videoQueueHandler(t, "id", "/fal-ai/luma-dream-machine/requests/id", nil, nil))
@@ -410,6 +425,7 @@ func TestVideoModel_DoStatus_Pending(t *testing.T) {
 	}
 }
 
+// TS: packages/fal/src/fal-video-model.test.ts :: FalVideoModel > doStatus > should throw error when video URL is missing in completed response
 func TestVideoModel_DoStatus_MissingVideoURL(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/fal-ai/luma-dream-machine", videoQueueHandler(t, "id", "/fal-ai/luma-dream-machine/requests/id", nil, nil))
@@ -427,11 +443,12 @@ func TestVideoModel_DoStatus_MissingVideoURL(t *testing.T) {
 	}
 
 	_, err = model.DoStatus(context.Background(), &provider.VideoModelV3StatusOptions{Operation: startResult.Operation})
-	if err == nil {
-		t.Fatal("expected error for missing video URL")
+	if err == nil || !strings.Contains(err.Error(), "No video URL in response") {
+		t.Fatalf("err = %v, want message %q", err, "No video URL in response")
 	}
 }
 
+// TS: packages/fal/src/fal-video-model.test.ts :: FalVideoModel > doStatus > should return error status for non-polling API errors
 func TestVideoModel_DoStatus_APIError(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/fal-ai/luma-dream-machine", videoQueueHandler(t, "id", "/fal-ai/luma-dream-machine/requests/id", nil, nil))
@@ -460,6 +477,9 @@ func TestVideoModel_DoStatus_APIError(t *testing.T) {
 	}
 	if status.Error != "Internal server error" {
 		t.Fatalf("Error = %q", status.Error)
+	}
+	if status.Response.ModelID != "luma-dream-machine" || status.Response.Timestamp.IsZero() {
+		t.Fatalf("Response = %+v", status.Response)
 	}
 }
 

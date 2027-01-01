@@ -394,7 +394,7 @@ func TestPerplexityDoGenerate_ProviderOptionsAndFunctionTools(t *testing.T) {
 	}
 }
 
-// TS: "rejects invalid provider options"
+// TS: packages/perplexity/src/perplexity-language-model.test.ts :: doGenerate > rejects invalid provider options
 func TestPerplexityDoGenerate_RejectsInvalidProviderOptions(t *testing.T) {
 	_, model := newPerplexityTestServer(t, jsonResponseHandler(t, createTestResponse(nil), nil, nil))
 

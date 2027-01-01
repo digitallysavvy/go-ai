@@ -113,7 +113,7 @@ func TestTSPortXAIFilesUploadSendsMultipartPOST(t *testing.T) {
 	}
 }
 
-// TS: ... > should return providerReference with xai key set to id
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should return providerReference with xai key set to id
 func TestTSPortXAIFilesUploadProviderReference(t *testing.T) {
 	_, api := tsXFilesSetup(`{"id":"file-xyz789","object":"file","bytes":3,"created_at":1234567890,"filename":"upload"}`)
 	res, err := tsXUpload(t, api, []byte{1, 2, 3}, nil)
@@ -122,7 +122,7 @@ func TestTSPortXAIFilesUploadProviderReference(t *testing.T) {
 	}
 }
 
-// TS: ... > should include providerMetadata with response data
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should include providerMetadata with response data
 func TestTSPortXAIFilesUploadProviderMetadata(t *testing.T) {
 	_, api := tsXFilesSetup(`{"id":"file-abc123","object":"file","bytes":512,"created_at":1700000000,"filename":"data.csv"}`)
 	res, err := tsXUpload(t, api, []byte{1}, nil)
@@ -147,7 +147,7 @@ func jsonNum(v interface{}) float64 {
 	return -1
 }
 
-// TS: ... > should pass custom filename when provided
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should pass custom filename when provided
 func TestTSPortXAIFilesUploadCustomFilename(t *testing.T) {
 	f, api := tsXFilesSetup(tsXFilesDefault)
 	if _, err := tsXUpload(t, api, []byte{1, 2, 3}, func(o *types.UploadFileOptions) { o.Filename = "custom-name.pdf" }); err != nil {
@@ -158,7 +158,7 @@ func TestTSPortXAIFilesUploadCustomFilename(t *testing.T) {
 	}
 }
 
-// TS: ... > should use default filename "blob" when not provided
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should use default filename "blob" when not provided
 func TestTSPortXAIFilesUploadDefaultFilename(t *testing.T) {
 	f, api := tsXFilesSetup(tsXFilesDefault)
 	if _, err := tsXUpload(t, api, []byte{1, 2, 3}, nil); err != nil {
@@ -169,7 +169,7 @@ func TestTSPortXAIFilesUploadDefaultFilename(t *testing.T) {
 	}
 }
 
-// TS: ... > should pass teamId as team_id when provided
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should pass teamId as team_id when provided
 func TestTSPortXAIFilesUploadTeamID(t *testing.T) {
 	f, api := tsXFilesSetup(tsXFilesDefault)
 	_, err := tsXUpload(t, api, []byte{1}, func(o *types.UploadFileOptions) {
@@ -183,7 +183,7 @@ func TestTSPortXAIFilesUploadTeamID(t *testing.T) {
 	}
 }
 
-// TS: ... > should not include team_id when not provided
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should not include team_id when not provided
 func TestTSPortXAIFilesUploadOmitsTeamID(t *testing.T) {
 	f, api := tsXFilesSetup(tsXFilesDefault)
 	if _, err := tsXUpload(t, api, []byte{1}, nil); err != nil {
@@ -194,7 +194,7 @@ func TestTSPortXAIFilesUploadOmitsTeamID(t *testing.T) {
 	}
 }
 
-// TS: ... > should convert base64 string data to bytes
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should convert base64 string data to bytes
 func TestTSPortXAIFilesUploadBase64Data(t *testing.T) {
 	f, api := tsXFilesSetup(tsXFilesDefault)
 	_, err := api.UploadFile(context.Background(), types.UploadFileOptions{
@@ -210,7 +210,7 @@ func TestTSPortXAIFilesUploadBase64Data(t *testing.T) {
 	}
 }
 
-// TS: ... > should omit null response fields from providerMetadata
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should omit null response fields from providerMetadata
 func TestTSPortXAIFilesUploadOmitsNullResponseFields(t *testing.T) {
 	_, api := tsXFilesSetup(`{"id":"file-abc123","object":"file","bytes":null,"created_at":null,"filename":null}`)
 	res, err := tsXUpload(t, api, []byte{1}, nil)
@@ -223,7 +223,7 @@ func TestTSPortXAIFilesUploadOmitsNullResponseFields(t *testing.T) {
 	}
 }
 
-// TS: ... > should return empty warnings array
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should return empty warnings array
 func TestTSPortXAIFilesUploadEmptyWarnings(t *testing.T) {
 	_, api := tsXFilesSetup(tsXFilesDefault)
 	res, err := tsXUpload(t, api, []byte{1}, nil)
@@ -232,7 +232,7 @@ func TestTSPortXAIFilesUploadEmptyWarnings(t *testing.T) {
 	}
 }
 
-// TS: ... > should have specificationVersion v4
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should have specificationVersion v4
 func TestTSPortXAIFilesSpecificationVersion(t *testing.T) {
 	_, api := tsXFilesSetup(tsXFilesDefault)
 	if got := api.SpecificationVersion(); got != "v4" {
@@ -240,7 +240,7 @@ func TestTSPortXAIFilesSpecificationVersion(t *testing.T) {
 	}
 }
 
-// TS: ... > should have the correct provider name
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should have the correct provider name
 func TestTSPortXAIFilesProviderName(t *testing.T) {
 	_, api := tsXFilesSetup(tsXFilesDefault)
 	if got := api.Provider(); got != "xai.files" {
@@ -248,7 +248,7 @@ func TestTSPortXAIFilesProviderName(t *testing.T) {
 	}
 }
 
-// TS: ... > should append expires_after before the file part
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should append expires_after before the file part
 func TestTSPortXAIFilesUploadExpiresAfterBeforeFile(t *testing.T) {
 	f, api := func() (*tsXFilesFake, *FilesAPI) {
 		f := &tsXFilesFake{body: `{"id":"file-abc123","object":"file","bytes":3,"created_at":1234567890,"filename":"upload","expires_at":1234740690}`, ctype: "application/json"}
@@ -281,7 +281,7 @@ func TestTSPortXAIFilesUploadExpiresAfterBeforeFile(t *testing.T) {
 	}
 }
 
-// TS: ... > should omit expires_after when not requested
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile > should omit expires_after when not requested
 func TestTSPortXAIFilesUploadOmitsExpiresAfter(t *testing.T) {
 	f, api := tsXFilesSetup(tsXFilesDefault)
 	if _, err := tsXUpload(t, api, []byte{1}, nil); err != nil {
@@ -292,7 +292,7 @@ func TestTSPortXAIFilesUploadOmitsExpiresAfter(t *testing.T) {
 	}
 }
 
-// TS: XaiFiles > uploadFile (stream data) > should stream multipart uploads with fields preceding the file part
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile (stream data) > should stream multipart uploads with fields preceding the file part
 func TestTSPortXAIFilesUploadStreamFieldsPrecedeFile(t *testing.T) {
 	f, api := tsXFilesSetup(`{"id":"file-stream1","object":"file","bytes":3,"created_at":1234567890,"filename":"upload"}`)
 	res, err := api.UploadFile(context.Background(), types.UploadFileOptions{
@@ -333,7 +333,7 @@ type tsXCancelReader struct {
 
 func (c *tsXCancelReader) Close() error { c.closed = true; return nil }
 
-// TS: ... (expiresAfter validation) > should cancel stream data when expiresAfter is invalid
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile (expiresAfter validation) > should cancel stream data when expiresAfter is invalid
 func TestTSPortXAIFilesCancelsStreamOnInvalidExpiresAfter(t *testing.T) {
 	f, api := tsXFilesSetup(tsXFilesDefault)
 	s := &tsXCancelReader{Reader: strings.NewReader("x")}
@@ -346,7 +346,7 @@ func TestTSPortXAIFilesCancelsStreamOnInvalidExpiresAfter(t *testing.T) {
 	}
 }
 
-// TS: ... (expiresAfter validation) > should reject invalid expiresAfter %j without a fetch call
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > uploadFile (expiresAfter validation) > should reject invalid expiresAfter %j without a fetch call
 func TestTSPortXAIFilesRejectsInvalidExpiresAfter(t *testing.T) {
 	// 0.5 and 3599.5 are non-integers; Go passes them as the float the caller wrote.
 	for _, v := range []interface{}{100, 0.5, 3599.5, 2592001} {
@@ -360,7 +360,7 @@ func TestTSPortXAIFilesRejectsInvalidExpiresAfter(t *testing.T) {
 	}
 }
 
-// TS: XaiFiles > getFileMetadata > should retrieve file metadata via GET
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > getFileMetadata > should retrieve file metadata via GET
 func TestTSPortXAIFilesGetFileMetadata(t *testing.T) {
 	f, api := tsXFilesSetup(`{"id":"file-abc123","object":"file","bytes":1024,"created_at":1700000000,"expires_at":1700172800,"filename":"test.jsonl"}`)
 	res, err := api.GetFileMetadata(context.Background(), provider.FileMetadataOptions{File: types.ProviderReference{"xai": "file-abc123"}})
@@ -376,7 +376,7 @@ func TestTSPortXAIFilesGetFileMetadata(t *testing.T) {
 	}
 }
 
-// TS: ... > should reject a blank xai file id (%j)
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > getFileMetadata > should reject a blank xai file id (%j)
 func TestTSPortXAIFilesRejectsBlankFileID(t *testing.T) {
 	for _, id := range []string{"", "   "} {
 		_, api := tsXFilesSetup(tsXFilesDefault)
@@ -387,7 +387,7 @@ func TestTSPortXAIFilesRejectsBlankFileID(t *testing.T) {
 	}
 }
 
-// TS: ... > should encode a dot-segment file id (%j) so it cannot retarget the path
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > getFileMetadata > should encode a dot-segment file id (%j) so it cannot retarget the path
 func TestTSPortXAIFilesEncodesDotSegmentFileID(t *testing.T) {
 	for id, want := range map[string]string{".": "https://api.x.ai/v1/files/%252E", "..": "https://api.x.ai/v1/files/%252E%252E"} {
 		f, api := tsXFilesSetup(tsXFilesDefault)
@@ -400,7 +400,7 @@ func TestTSPortXAIFilesEncodesDotSegmentFileID(t *testing.T) {
 	}
 }
 
-// TS: ... > should reject a reference without an xai file id
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > getFileMetadata > should reject a reference without an xai file id
 func TestTSPortXAIFilesRejectsReferenceWithoutXAIID(t *testing.T) {
 	_, api := tsXFilesSetup(tsXFilesDefault)
 	_, err := api.GetFileMetadata(context.Background(), provider.FileMetadataOptions{File: types.ProviderReference{"openai": "file-abc123"}})
@@ -409,7 +409,7 @@ func TestTSPortXAIFilesRejectsReferenceWithoutXAIID(t *testing.T) {
 	}
 }
 
-// TS: XaiFiles > downloadFile > should download file content as a stream
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > downloadFile > should download file content as a stream
 func TestTSPortXAIFilesDownloadsContentAsStream(t *testing.T) {
 	f, api := tsXFilesSetup("{\"result\":\"ok\"}\n")
 	f.ctype = "application/octet-stream"
@@ -423,7 +423,7 @@ func TestTSPortXAIFilesDownloadsContentAsStream(t *testing.T) {
 	}
 }
 
-// TS: ... > should expose the response content type as mediaType (parameters stripped)
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > downloadFile > should expose the response content type as mediaType (parameters stripped)
 func TestTSPortXAIFilesDownloadMediaTypeStripsParameters(t *testing.T) {
 	f, api := tsXFilesSetup("{\"result\":\"ok\"}\n")
 	f.ctype = "application/jsonl; charset=utf-8"
@@ -433,7 +433,7 @@ func TestTSPortXAIFilesDownloadMediaTypeStripsParameters(t *testing.T) {
 	}
 }
 
-// TS: ... > should omit mediaType when the response has no content type
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > downloadFile > should omit mediaType when the response has no content type
 func TestTSPortXAIFilesDownloadOmitsMediaType(t *testing.T) {
 	f, api := tsXFilesSetup("bytes")
 	f.ctype = ""
@@ -444,7 +444,7 @@ func TestTSPortXAIFilesDownloadOmitsMediaType(t *testing.T) {
 	}
 }
 
-// TS: XaiFiles > deleteFile > should delete a file via DELETE
+// TS: packages/xai/src/files/xai-files.test.ts :: XaiFiles > deleteFile > should delete a file via DELETE
 func TestTSPortXAIFilesDeletesFile(t *testing.T) {
 	f, api := tsXFilesSetup(`{"id":"file-abc123","object":"file","deleted":true}`)
 	res, err := api.DeleteFile(context.Background(), provider.DeleteFileOptions{File: types.ProviderReference{"xai": "file-abc123"}})

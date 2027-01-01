@@ -708,3 +708,44 @@ func TestTSPortAzureMaiDimensionsForAspectRatio(t *testing.T) {
 		})
 	}
 }
+
+// Go idiom: the SDK's validated, DNS-pinned downloader fetches URL reference
+// images and cannot be pointed at a fake transport, so the https URL of TS is
+// a data: URL (same downloader, same media type handling). That the abort
+// signal reaches the download is asserted by the aborted-download test below.
+// TS: packages/azure/src/azure-mai-image-model.test.ts :: edits > downloads URL reference images with the abort signal
+func TestTSPortAzureMaiImageDownloadsURLReferenceImages(t *testing.T) {
+	p, rec := tsPortImageSetup(t, Config{}, nil)
+	_, err := tsPortImage(t, p, "MAI-Image-2.6", provider.ImageGenerateOptions{
+		Files: []provider.ImageFile{{Type: "url", URL: "data:image/png;base64,AQ=="}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	images := rec.fileParts("image")
+	if len(images) != 1 || images[0].contentType != "image/png" || string(images[0].data) != "\x01" {
+		t.Fatalf("image parts = %+v", images)
+	}
+}
+
+// Go idiom: the context is cancelled before the call (the TS test aborts while
+// the download is pending); the download fails with the cancellation and no
+// MAI request is made.
+// TS: packages/azure/src/azure-mai-image-model.test.ts :: edits > stops before the MAI request when a download is aborted
+func TestTSPortAzureMaiImageStopsBeforeRequestWhenDownloadAborted(t *testing.T) {
+	p, rec := tsPortImageSetup(t, Config{}, nil)
+	m, err := p.Image("MAI-Image-2.6")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(errors.New("aborted"))
+	_, err = m.DoGenerate(ctx, &provider.ImageGenerateOptions{Prompt: "A red apple",
+		Files: []provider.ImageFile{{Type: "url", URL: "https://example.com/apple.png"}}})
+	if err == nil || !strings.Contains(err.Error(), "aborted") && !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want the abort", err)
+	}
+	if rec.calls != 0 {
+		t.Fatalf("MAI requests = %d, want 0", rec.calls)
+	}
+}

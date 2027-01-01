@@ -56,6 +56,7 @@ func TestTC3SignsAVodRequest(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-cloud-api.test.ts :: getTencentCloudErrorStatusCode > maps %s to %i
 func TestTencentCloudErrorStatusCode(t *testing.T) {
 	for code, want := range map[string]int{
 		"AuthFailure.SignatureFailure":   401,
@@ -171,6 +172,7 @@ func TestPostTencentCloudAPISendsTheSignedPayloadAndProtocolHeaders(t *testing.T
 	}
 }
 
+// TS: packages/tencent/src/tencent-cloud-api.test.ts :: postTencentCloudApi > sends region and session token headers when provided
 func TestPostTencentCloudAPISendsRegionAndSessionToken(t *testing.T) {
 	srv, calls := cloudServer(t, `{"Response":{"TaskId":"task-1"}}`)
 	p := New(Config{VodBaseURL: srv.URL, Region: "ap-singapore"})
@@ -186,6 +188,7 @@ func TestPostTencentCloudAPISendsRegionAndSessionToken(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-cloud-api.test.ts :: postTencentCloudApi > throws an APICallError for a Response.Error returned with HTTP 200
 func TestPostTencentCloudAPIResponseErrorWithHTTP200(t *testing.T) {
 	srv, _ := cloudServer(t, `{"Response":{"Error":{"Code":"AuthFailure.SignatureFailure","Message":"The provided credentials could not be validated."},"RequestId":"req-1"}}`)
 	p := New(Config{VodBaseURL: srv.URL})
@@ -199,6 +202,7 @@ func TestPostTencentCloudAPIResponseErrorWithHTTP200(t *testing.T) {
 	}
 }
 
+// TS: packages/tencent/src/tencent-cloud-api.test.ts :: postTencentCloudApi > marks rate limit errors as retryable
 func TestPostTencentCloudAPIRateLimitIsRetryable(t *testing.T) {
 	srv, _ := cloudServer(t, `{"Response":{"Error":{"Code":"RequestLimitExceeded","Message":"Too many requests."}}}`)
 	p := New(Config{VodBaseURL: srv.URL})

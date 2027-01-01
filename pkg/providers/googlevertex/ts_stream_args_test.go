@@ -194,6 +194,7 @@ func TestTSStreamArrayArgumentsMissingTerminal(t *testing.T) {
 	}
 }
 
+// TS: packages/google/src/google-language-model.test.ts :: doStream > streaming-no-args-tool-call > should emit no-args function calls and preserve thoughtSignature alongside streamed-args calls
 func TestTSStreamNoArgsToolCallKeepsSignature(t *testing.T) {
 	m := vertexFixtureModel(t, "google-stream-no-args-tool-call")
 	chunks := streamAll(t, m, &provider.GenerateOptions{
@@ -207,8 +208,11 @@ func TestTSStreamNoArgsToolCallKeepsSignature(t *testing.T) {
 	var names, inputs []string
 	var themeMeta map[string]map[string]interface{}
 	var startMeta, endMeta string
+	var deltaMetas []string
 	for _, c := range chunks {
 		switch c.Type {
+		case provider.ChunkTypeToolInputDelta:
+			deltaMetas = append(deltaMetas, string(c.ProviderMetadata))
 		case provider.ChunkTypeToolCall:
 			names = append(names, c.ToolCall.ToolName)
 			b, _ := json.Marshal(c.ToolCall.Arguments)
@@ -246,5 +250,11 @@ func TestTSStreamNoArgsToolCallKeepsSignature(t *testing.T) {
 	}
 	if !strings.Contains(endMeta, sig) {
 		t.Fatalf("tool-input-end for the no-args call lacks the signature: %q", endMeta)
+	}
+	// The no-args branch emits no tool-input-delta carrying the signature.
+	for _, m := range deltaMetas {
+		if strings.Contains(m, sig) {
+			t.Fatalf("a tool-input-delta carries the no-args call signature: %s", m)
+		}
 	}
 }

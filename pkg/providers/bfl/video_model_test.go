@@ -17,6 +17,7 @@ func newVideoTestModel(t *testing.T) *VideoModel {
 }
 
 // TestVideoModel_ProviderInfo mirrors TS "should expose correct provider and model information".
+// TS: packages/black-forest-labs/src/black-forest-labs-video-model.test.ts :: BlackForestLabsVideoModel > constructor > should expose correct provider and model information
 func TestVideoModel_ProviderInfo(t *testing.T) {
 	m := newVideoTestModel(t)
 	if m.Provider() != "black-forest-labs.video" {
@@ -323,6 +324,7 @@ func TestBuildVideoArgs_ImageReferenceIgnored(t *testing.T) {
 
 // TestBuildVideoArgs_UntimedKeyframesNeedDuration mirrors
 // "should reject 3 or more untimed keyframes without a duration".
+// TS: packages/black-forest-labs/src/black-forest-labs-video-model.test.ts :: BlackForestLabsVideoModel > keyframes provider option > should reject 3 or more untimed keyframes without a duration
 func TestBuildVideoArgs_UntimedKeyframesNeedDuration(t *testing.T) {
 	m := newVideoTestModel(t)
 	_, _, err := m.buildVideoArgs(&provider.VideoModelV3CallOptions{
@@ -332,8 +334,9 @@ func TestBuildVideoArgs_UntimedKeyframesNeedDuration(t *testing.T) {
 			},
 		},
 	})
-	if err == nil {
-		t.Fatal("expected an error for 3+ untimed keyframes without a duration")
+	want := "FLUX 3 video requires an explicit duration when 3 or more keyframes are sent without a timestamp."
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want %q", err, want)
 	}
 }
 

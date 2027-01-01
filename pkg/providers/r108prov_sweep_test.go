@@ -45,7 +45,7 @@ import (
 // r108provExtraKeys are language-model providers that have no entry in the
 // model deserializer registry; they are built by their constructors.
 var r108provExtraKeys = []string{
-	"minimax", "ollama", "replicate", "vercel",
+	"ollama", "replicate", "vercel",
 	"bedrock-anthropic", "bedrock-mantle", "vertex-anthropic",
 }
 
@@ -67,7 +67,7 @@ var r108provKeyDirs = map[string]string{
 	"moonshot": "moonshot", "moonshotai.chat": "moonshot",
 	"google.generative-ai.interactions": "google", "google.interactions": "google", "google": "google", "google.generative-ai": "google",
 	"gateway": "gateway", "mistral": "mistral", "mistral.chat": "mistral", "groq": "groq", "groq.chat": "groq",
-	"baseten.chat": "baseten", "subquadratic.chat": "subquadratic", "fireworks": "fireworks", "fireworks.chat": "fireworks", "tencent.chat": "tencent",
+	"baseten.chat": "baseten", "minimax.messages": "minimax", "subquadratic.chat": "subquadratic", "fireworks": "fireworks", "fireworks.chat": "fireworks", "tencent.chat": "tencent",
 	"cohere.chat": "cohere", "cohere": "cohere", "cerebras": "cerebras", "cerebras.chat": "cerebras",
 	"prodia.language": "prodia", "deepinfra.chat": "deepinfra", "deepinfra": "deepinfra",
 	"together": "together", "togetherai.chat": "together", "open-responses.responses": "openresponses",
@@ -75,7 +75,7 @@ var r108provKeyDirs = map[string]string{
 
 // r108provExtraDirs are the directories of r108provExtraKeys.
 var r108provExtraDirs = map[string]string{
-	"minimax": "minimax", "ollama": "ollama", "replicate": "replicate", "vercel": "vercel",
+	"ollama": "ollama", "replicate": "replicate", "vercel": "vercel",
 	"bedrock-anthropic": "bedrock/anthropic", "bedrock-mantle": "bedrock/mantle", "vertex-anthropic": "googlevertex/anthropic",
 }
 
@@ -112,7 +112,7 @@ func r108provHasLanguageModel(dir string) (bool, error) {
 // r108provModel builds the language model of key against baseURL.
 func r108provModel(key, baseURL string) (provider.LanguageModel, error) {
 	switch key {
-	case "minimax":
+	case "minimax.messages":
 		return minimax.New(minimax.Config{APIKey: "k", BaseURL: baseURL}).LanguageModel("m")
 	case "ollama":
 		return ollama.New(ollama.Config{BaseURL: baseURL}).LanguageModel("m")
