@@ -116,6 +116,17 @@ func TestTSPortWf3ContractStreamAndGenerateEquivalence(t *testing.T) {
 	if tu.InputTokens == nil || *tu.InputTokens != 6 || tu.OutputTokens == nil || *tu.OutputTokens != 4 {
 		t.Fatalf("total usage = %+v, want 6 in, 4 out", tu)
 	}
+	gu := generated.Usage
+	if gu.InputTokens == nil || *gu.InputTokens != *tu.InputTokens || gu.OutputTokens == nil || *gu.OutputTokens != *tu.OutputTokens ||
+		gu.TotalTokens == nil || tu.TotalTokens == nil || *gu.TotalTokens != *tu.TotalTokens {
+		t.Fatalf("generate usage = %+v, want the stream's total usage %+v", gu, tu)
+	}
+	// Core generate reports all steps' calls and results (one each here); the
+	// stream's first step holds the same call.
+	if len(generated.ToolResults) != 1 || len(generated.Steps[0].ToolCalls) != 1 ||
+		!reflect.DeepEqual(streamed.Steps()[0].ToolCalls, generated.Steps[0].ToolCalls) {
+		t.Fatalf("generate tool results = %d, step 0 tool calls: stream %+v, generate %+v; want 1 result and equal calls", len(generated.ToolResults), streamed.Steps()[0].ToolCalls, generated.Steps[0].ToolCalls)
+	}
 	if m := streamed.Messages(); len(m) == 0 || m[0].Role != types.RoleUser {
 		t.Fatalf("stream messages = %+v, want the input conversation first", m)
 	}

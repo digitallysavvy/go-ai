@@ -91,6 +91,13 @@ func TestTSPortWf3GenerateMultiStepUsesOnlyDoGenerate(t *testing.T) {
 	if got := wf3PartKinds(res.ResponseMessages[0]); !reflect.DeepEqual(got, []string{"reasoning:thinking", "text:Checking.", "tool-call:lookup-1"}) {
 		t.Fatalf("first response message parts = %v", got)
 	}
+	// The first step's content keeps the model order and gains the tool result.
+	if got := wf3ContentKinds(res.Steps[0].Content); !reflect.DeepEqual(got, []string{"other", "text", "tool-call:lookup-1", "tool-result:lookup-1"}) {
+		t.Fatalf("first step content = %v", got)
+	}
+	if len(res.Steps[0].ToolResults) != 1 || res.Steps[0].ToolResults[0].Result != "weather in London" {
+		t.Fatalf("first step tool results = %+v, want weather in London", res.Steps[0].ToolResults)
+	}
 	p := m.calls[1].Prompt.Messages
 	if len(p) != 3 || p[0].Role != types.RoleUser || p[1].Role != types.RoleAssistant || p[2].Role != types.RoleTool {
 		t.Fatalf("second prompt = %+v, want user, assistant, tool", p)
