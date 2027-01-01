@@ -359,7 +359,6 @@ func TestDoStart_RejectsInvalidInputsBeforeSubmitting(t *testing.T) {
 		{"negative duration", func(o *provider.VideoModelV3CallOptions) { o.Duration = dur(-5) }},
 		{"fractional duration", func(o *provider.VideoModelV3CallOptions) { o.Duration = dur(5.5) }},
 		{"negative seed", func(o *provider.VideoModelV3CallOptions) { o.Seed = seed(-1) }},
-		{"large seed", func(o *provider.VideoModelV3CallOptions) { o.Seed = seed(aboveUint32Seed()) }},
 		{"unknown resolution", func(o *provider.VideoModelV3CallOptions) { o.Resolution = "1920x1080" }},
 		{"text adaptive ratio", func(o *provider.VideoModelV3CallOptions) { o.AspectRatio = "adaptive" }},
 		{"unsupported ratio", func(o *provider.VideoModelV3CallOptions) { o.AspectRatio = "2:1" }},
@@ -439,11 +438,17 @@ func TestDoStart_RejectsInvalidInputsBeforeSubmitting(t *testing.T) {
 			})
 		}},
 	}
+	if s, ok := aboveUint32Seed(); ok {
+		cases = append(cases, struct {
+			name   string
+			mutate func(o *provider.VideoModelV3CallOptions)
+		}{"large seed", func(o *provider.VideoModelV3CallOptions) { o.Seed = seed(s) }})
+	}
+	// On a 32-bit platform no int reaches 2^32 (the seed option is an int), so
+	// the "large seed" input cannot be built there and its row is not added;
+	// every other row runs on every platform.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.name == "large seed" && int64(math.MaxInt) < 1<<32 {
-				t.Skip("no int reaches 2^32 on a 32-bit platform")
-			}
 			ts := newTestServer(t)
 			_, err := newModel(ts).DoStart(context.Background(), opts(tc.mutate))
 			if !providererrors.IsInvalidArgumentError(err) {
@@ -728,12 +733,12 @@ func TestDoGenerate_ReportsFailureAndTimeout(t *testing.T) {
 	}
 }
 
-// aboveUint32Seed is 2^32, the first seed HeyGen rejects as too large. On a
-// 32-bit platform no int reaches it and the case is skipped.
-func aboveUint32Seed() int {
+// aboveUint32Seed is 2^32, the first seed HeyGen rejects as too large, where
+// an int can hold it (64-bit platforms); false on a 32-bit platform.
+func aboveUint32Seed() (int, bool) {
 	v := int64(1) << 32
 	if v > math.MaxInt {
-		return math.MaxInt
+		return 0, false
 	}
-	return int(v)
+	return int(v), true
 }

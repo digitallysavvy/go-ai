@@ -57,6 +57,10 @@ func JSONExceeds(v interface{}, limit int) bool {
 type jsonWalk struct {
 	b  *Budget
 	on *Path
+	// cuts counts the containers counted as 1 because they are a cycle or
+	// nested past MaxDepth: a visit that cut one depends on its path and is
+	// not remembered (Budget.Remember).
+	cuts int
 }
 
 var (
@@ -69,8 +73,20 @@ func (w *jsonWalk) walk(rv reflect.Value, entered bool) {
 		// a struct or array value inside is a box this interface may share with
 		// another: the identity is taken here, before Elem (the work of the
 		// value inside is then counted inside the re-entry)
-		defer w.b.Leave(w.b.EnterBox(rv))
+		tok := w.b.EnterBox(rv)
+		defer w.b.Leave(tok)
+		if entered { // the root of CountJSONEntered: its own unit is not counted
+			w.walk(rv.Elem(), entered)
+			return
+		}
+		if _, ok := w.b.Reuse(tok, MemoCountJSON, w.on.Depth()); ok {
+			return
+		}
+		cuts := w.cuts
 		w.walk(rv.Elem(), entered) // the value inside is the one written: one unit, not two
+		if w.cuts == cuts {
+			w.b.Remember(tok, MemoCountJSON, w.on.Depth(), nil)
+		}
 		return
 	}
 	if !entered {
@@ -100,27 +116,24 @@ func (w *jsonWalk) walk(rv reflect.Value, entered bool) {
 		}
 		ref, err := w.on.EnterValue(rv)
 		if err != nil {
+			w.cuts++
 			return
 		}
 		defer w.on.Leave(ref)
-		if !entered {
-			tok := w.b.EnterValue(rv)
-			defer w.b.Leave(tok)
+		if entered {
+			w.container(rv)
+			return
 		}
-		switch rv.Kind() {
-		case reflect.Pointer:
-			w.walk(rv.Elem(), false)
-		case reflect.Map:
-			for it := rv.MapRange(); it.Next() && !w.b.Exceeded(); {
-				if k := it.Key(); k.Kind() == reflect.String {
-					w.b.WorkBytes(k.Len())
-				}
-				w.walk(it.Value(), false)
-			}
-		case reflect.Slice:
-			for i := 0; i < rv.Len() && !w.b.Exceeded(); i++ {
-				w.walk(rv.Index(i), false)
-			}
+		tok := w.b.EnterValue(rv)
+		defer w.b.Leave(tok)
+		depth := w.on.Depth()
+		if _, ok := w.b.Reuse(tok, MemoCountJSON, depth); ok {
+			return
+		}
+		cuts := w.cuts
+		w.container(rv)
+		if w.cuts == cuts {
+			w.b.Remember(tok, MemoCountJSON, depth, nil)
 		}
 	case reflect.Array:
 		for i := 0; i < rv.Len() && !w.b.Exceeded(); i++ {
@@ -130,6 +143,25 @@ func (w *jsonWalk) walk(rv reflect.Value, entered bool) {
 		// The fields encoding/json writes: its own resolution of tags,
 		// promoted fields of embedded structs and name conflicts (jsonFields).
 		w.items(rv, jsonItems(t))
+	}
+}
+
+// container walks what the non-empty pointer, map or slice rv holds.
+func (w *jsonWalk) container(rv reflect.Value) {
+	switch rv.Kind() {
+	case reflect.Pointer:
+		w.walk(rv.Elem(), false)
+	case reflect.Map:
+		for it := rv.MapRange(); it.Next() && !w.b.Exceeded(); {
+			if k := it.Key(); k.Kind() == reflect.String {
+				w.b.WorkBytes(k.Len())
+			}
+			w.walk(it.Value(), false)
+		}
+	case reflect.Slice:
+		for i := 0; i < rv.Len() && !w.b.Exceeded(); i++ {
+			w.walk(rv.Index(i), false)
+		}
 	}
 }
 
@@ -156,6 +188,7 @@ func (w *jsonWalk) items(rv reflect.Value, items []jsonItem) {
 		}
 		ref, err := w.on.EnterValue(f)
 		if err != nil {
+			w.cuts++
 			continue
 		}
 		tok := w.b.EnterValue(f)
