@@ -58,3 +58,23 @@ func TestDownloadToWriterSizeLimitTextNamesHostAndPathOnly(t *testing.T) {
 		sizeLimitAssertClean(t, err)
 	}
 }
+
+// A data: URL over the size limit is named by its scheme only: the payload
+// (and anything after a '?' in it) never reaches Error().
+func TestDataURLSizeLimitTextNamesSchemeOnly(t *testing.T) {
+	raw := "data:text/plain," + strings.Repeat("A", 64) + "?sig=s-marker-9"
+	want := "Download of data: URL exceeded maximum size of 10 bytes."
+	t.Run("DownloadWithMetadata", func(t *testing.T) {
+		_, err := DownloadWithMetadata(context.Background(), raw, DownloadOptions{MaxSize: 10})
+		if err == nil || err.Error() != want {
+			t.Fatalf("err = %v, want %q", err, want)
+		}
+	})
+	t.Run("DownloadToWriter", func(t *testing.T) {
+		var buf bytes.Buffer
+		err := DownloadToWriter(context.Background(), raw, &buf, DownloadOptions{MaxSize: 10})
+		if err == nil || err.Error() != want {
+			t.Fatalf("err = %v, want %q", err, want)
+		}
+	})
+}
