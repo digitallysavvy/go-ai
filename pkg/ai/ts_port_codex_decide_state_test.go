@@ -84,7 +84,7 @@ func TestCodexDecideMissingImage(t *testing.T) {
 	t.Cleanup(func() { downloadTransport = previous })
 	model := codexDecideModel(codexDecideResult(decisionAnswersFixture()))
 	_, err := ExperimentalDecide(t.Context(), DecideOptions{
-		Model: model, State: []provider.DecisionStatePart{codexDecideFilePart("image", "https://example.com/missing.png")},
+		Model: model, State: []provider.DecisionStatePart{codexDecideFilePart("image/png", "https://example.com/missing.png")},
 		Questions: decisionQuestionsFixture(), ExperimentalDownload: CreateDownload(nil),
 	})
 	var download *providererrors.DownloadError
