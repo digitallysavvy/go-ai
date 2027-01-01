@@ -53,14 +53,16 @@ func cigateStrs(v interface{}) []string {
 }
 
 // The race jobs run on Linux with Go 1.26 (mod) and 1.27 and on macOS with
-// Go 1.26 only, on every event; the macOS non-race job covers the whole module
-// in the shards, the split packages and pkg/providers.
+// Go 1.26 only; the os list comes from the mode job (Linux and macOS in full
+// mode, Linux only in quick mode: TestCIModeResolves, TestCIModeJobSets). The
+// macOS non-race job covers the whole module in the shards, the split packages
+// and pkg/providers.
 func TestR120cigateMacOSJobSet(t *testing.T) {
 	env, jobs := readCIWorkflow(t)
 	for _, name := range []string{"test", "test-split", "test-providers"} {
 		m := jobs[name].Strategy.Matrix
-		if got := cigateStrs(m["os"]); !reflect.DeepEqual(got, []string{"ubuntu-latest", "macos-latest"}) {
-			t.Errorf("%s: os = %v", name, got)
+		if got := m["os"]; got != ciModeRaceOSExpr {
+			t.Errorf("%s: os = %v, want %s", name, got, ciModeRaceOSExpr)
 		}
 		if got := cigateStrs(m["go"]); !reflect.DeepEqual(got, []string{"mod", "1.27"}) {
 			t.Errorf("%s: go = %v (ci/** runs both Go versions)", name, got)

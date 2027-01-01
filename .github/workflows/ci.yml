@@ -3,9 +3,18 @@ name: CI
 # The release gate, run as parallel jobs. A final `gate` job needs all of them,
 # so one status says pass or fail.
 #
-# Scratch branches named ci/** run the full gate before a PR branch is updated:
-#   git push origin <branch>:ci/<name>
-# A ci/** push runs everything a pull request runs. The jobs that compare against
+# Scratch branches named ci/** run the gate before a PR branch is updated:
+#   git push origin <branch>:ci/<name>        quick mode
+#   git push origin <branch>:ci/full-<name>   full mode
+# The "Resolve the CI mode" job picks the mode. Full mode (pull requests, main,
+# manual runs and pushes to ci/full-**) runs every job; it is the release gate.
+# Quick mode (every other ci/** push) runs no macOS job: it skips the macOS
+# legs of the race matrices (test, test-split, test-providers), the 7 "Test
+# without -race on macOS" jobs, the 12 "Coverage run on Linux" jobs and the
+# Coverage job; everything else runs as in full mode, including the Linux race
+# jobs on both Go versions. The gate job prints the mode; it accepts those
+# skipped jobs only in quick mode.
+# TestCIModeJobSets (CI scripts) pins both job sets. The jobs that compare against
 # a base (Tests move with code, Append-only tables, Regression tests, changed-line
 # coverage) get theirs from the "Resolve the base" job: the pull request's base,
 # or on a push the input `base` of a manual run, else a `Ci-Base: <sha>` trailer
@@ -76,6 +85,39 @@ env:
   COVER_PROFILES: '19'
 
 jobs:
+  # The CI mode (see the header): full or quick, and the runner list of the
+  # race matrices (test, test-split, test-providers) for that mode.
+  mode:
+    name: Resolve the CI mode
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      race_os: ${{ steps.mode.outputs.race_os }}
+    steps:
+      - name: Resolve the mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          mode=full
+          if [ "$EVENT" = push ]; then
+            case "$REF" in
+              refs/heads/ci/full-*) mode=full ;;
+              refs/heads/ci/*) mode=quick ;;
+            esac
+          fi
+          if [ "$mode" = quick ]; then
+            race_os='["ubuntu-latest"]'
+          else
+            race_os='["ubuntu-latest","macos-latest"]'
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "race_os=$race_os" >> "$GITHUB_OUTPUT"
+          echo "## CI mode: $mode" >> "$GITHUB_STEP_SUMMARY"
+          echo "mode $mode (event $EVENT, ref $REF), race jobs on $race_os"
+
   # The base the comparing jobs use (see the header). Pull requests: the PR's
   # base and head. A ci/** push or a manual run: head = the pushed commit, base
   # from scripts/gate.sh base (a base that cannot be resolved fails here, not
@@ -181,6 +223,7 @@ jobs:
   # that run in parallel; weights are in .github/scripts/shard-weights.txt.
   test:
     name: Test (${{ matrix.go }}, shard ${{ matrix.shard }})${{ matrix.os == 'macos-latest' && ' on macOS' || '' }}
+    needs: mode
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'macos-latest' && 70 || 50 }}
     strategy:
@@ -189,7 +232,8 @@ jobs:
         # "mod" is the Go version in go.mod. Linux runs it and Go 1.27; macOS
         # (darwin-only paths: kqueue, process groups, fd hand-off) runs "mod".
         go: [mod, '1.27']
-        os: [ubuntu-latest, macos-latest]
+        # Quick mode: Linux only (mode job).
+        os: ${{ fromJSON(needs.mode.outputs.race_os) }}
         shard: [0, 1, 2, 3, 4]
         exclude:
           - os: macos-latest
@@ -308,13 +352,15 @@ jobs:
   # matrix lists exactly `test-splits.sh groups` (TestTestSplitsMatchWorkflows).
   test-split:
     name: Test (${{ matrix.go }}, ${{ matrix.group }})${{ matrix.os == 'macos-latest' && ' on macOS' || '' }}
+    needs: mode
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'macos-latest' && 70 || 50 }}
     strategy:
       fail-fast: false
       matrix:
         go: [mod, '1.27']
-        os: [ubuntu-latest, macos-latest]
+        # Quick mode: Linux only (mode job).
+        os: ${{ fromJSON(needs.mode.outputs.race_os) }}
         exclude:
           - os: macos-latest
             go: '1.27'
@@ -439,13 +485,15 @@ jobs:
   # coverage runs below cover it).
   test-providers:
     name: Test providers (${{ matrix.go }}, ${{ matrix.group }})${{ matrix.os == 'macos-latest' && ' on macOS' || '' }}
+    needs: mode
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'macos-latest' && 70 || 50 }}
     strategy:
       fail-fast: false
       matrix:
         go: [mod, '1.27']
-        os: [ubuntu-latest, macos-latest]
+        # Quick mode: Linux only (mode job).
+        os: ${{ fromJSON(needs.mode.outputs.race_os) }}
         exclude:
           - os: macos-latest
             go: '1.27'
@@ -505,9 +553,11 @@ jobs:
   # packages), the split packages whole (test-splits.sh packages) and
   # pkg/providers whole. The race jobs above run the same packages on macOS too
   # (their matrices have os: macos-latest); together they are the full suite on
-  # the platform the laptop uses. No coverage.
+  # the platform the laptop uses. No coverage. Full mode only (see the header).
   test-macos-plain:
     name: Test without -race on macOS (${{ matrix.group }})
+    needs: mode
+    if: needs.mode.outputs.mode == 'full'
     runs-on: macos-latest
     timeout-minutes: 50
     strategy:
@@ -576,6 +626,8 @@ jobs:
   # the macOS ones.
   test-coverage-linux:
     name: Coverage run on Linux, without -race (${{ matrix.group }})
+    needs: mode
+    if: needs.mode.outputs.mode == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -672,11 +724,11 @@ jobs:
   # writes the summary, and publishes the badge from main.
   coverage:
     name: Coverage
-    needs: [base, test-coverage-linux, test-macos-plain]
+    needs: [mode, base, test-coverage-linux, test-macos-plain]
     # Runs after a failed test job too (so the changed-line report of a ci/**
     # push still appears); the profiles of the failed jobs are then missing, the
     # summary says so, and the badge is published only from a green run.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.mode.outputs.mode == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1192,13 +1244,30 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [base, shards-prove, test, test-split, test-norace, test-providers, test-macos-plain, test-coverage-linux, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
+    needs: [mode, base, shards-prove, test, test-split, test-norace, test-providers, test-macos-plain, test-coverage-linux, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Every job must succeed or be skipped. The jobs only quick mode skips
+      # (QUICK_SKIPS) must succeed in full mode; the mode job must succeed and
+      # name the mode. TestCIModeGate (CI scripts) runs this block.
       - name: Require every job to have succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
+          MODE: ${{ needs.mode.outputs.mode }}
+          QUICK_SKIPS: '["test-macos-plain","test-coverage-linux","coverage"]'
         run: |
+          echo "CI mode: ${MODE:-none}"
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
+          if [ "$(echo "$NEEDS" | jq -r '.mode.result')" != success ]; then
+            echo "gate: the mode job did not succeed" >&2
+            exit 1
+          fi
+          case "$MODE" in
+            full|quick) ;;
+            *) echo "gate: unknown CI mode '$MODE'" >&2; exit 1 ;;
+          esac
+          echo "$NEEDS" | jq -e --arg mode "$MODE" --argjson quick "$QUICK_SKIPS" '
+            to_entries | all(.[]; .key as $k |
+              .value.result == "success" or
+              (.value.result == "skipped" and (($quick | index($k)) == null or $mode == "quick")))' > /dev/null
