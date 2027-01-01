@@ -127,6 +127,9 @@ func TestR121ProviderRestoreJSONDoor(t *testing.T) {
 		{Name: "luma-image", Run: func(t *testing.T) {
 			requireProviderRestoreCycle(t, provider.DeserializeImageModel, "luma.image")
 		}},
+		{Name: "parallel-decision", Run: func(t *testing.T) {
+			requireProviderRestoreCycle(t, provider.DeserializeDecisionModel, "parallel.decision")
+		}},
 		{Name: "moonshot-language", Run: func(t *testing.T) {
 			requireProviderRestoreCycle(t, provider.DeserializeModel, "moonshotai.chat")
 		}},

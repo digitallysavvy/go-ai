@@ -373,6 +373,9 @@ func TestTokenHubStatusReturnsVideosAndUsage(t *testing.T) {
 	if !r.Response.Timestamp.Equal(testCurrentDate) || r.Response.ModelID != "kling-video-v3" || r.Response.Headers == nil {
 		t.Errorf("response = %+v", r.Response)
 	}
+	if len(r.Warnings) != 0 {
+		t.Errorf("warnings = %+v", r.Warnings)
+	}
 }
 
 func TestTokenHubStatusVariants(t *testing.T) {

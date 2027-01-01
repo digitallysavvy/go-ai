@@ -150,15 +150,17 @@ func TestTSPortProviderImageCustomBaseURL(t *testing.T) {
 	srv, calls := tsPortServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"images":["data:image/png;base64,AAAA"]}`))
 	})
-	m, err := New(Config{APIKey: "k", BaseURL: srv.URL + "/openai"}).ImageModel("deepinfra-image-model")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "a cat"}); err != nil {
-		t.Fatal(err)
-	}
-	if calls()[0].path != "/inference/deepinfra-image-model" {
-		t.Fatalf("path = %q", calls()[0].path)
+	for i, base := range []string{srv.URL + "/openai", srv.URL} {
+		m, err := New(Config{APIKey: "k", BaseURL: base}).ImageModel("deepinfra-image-model")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "a cat"}); err != nil {
+			t.Fatal(err)
+		}
+		if calls()[i].path != "/inference/deepinfra-image-model" {
+			t.Fatalf("base %q: path = %q", base, calls()[i].path)
+		}
 	}
 }
 

@@ -27,7 +27,10 @@ func TestTSPortParallelPassesCancellationToTheRequest(t *testing.T) {
 	}
 }
 
-// TS: packages/parallel/src/parallel-decision-model.test.ts :: serializes model configuration and restores the request contract
+// Pin of a known difference (ruling, 2027-01-01): Go drops credentials when a
+// decision model is serialized and the restored model reads PARALLEL_API_KEY;
+// TS keeps the resolved headers, so the TS case (x-api-key from the stored
+// config) is not applicable.
 func TestTSPortParallelSerializesAndRestores(t *testing.T) {
 	t.Setenv("PARALLEL_API_KEY", "restored-key")
 	s, m, _ := r85toolsSetup(t, r85toolsFixture(t), 200)

@@ -38,6 +38,15 @@ func confBuild(dir, base string, hdr map[string]string) (p provider.Provider, er
 	return confBuildWith(dir, base, hdr, nil)
 }
 
+// confBaseVersion is the version segment a caller of these providers writes
+// into a custom BaseURL. Since ruling 19 (commit 536a33c8f) a custom BaseURL is
+// used as given, as in TS, and request paths no longer carry the segment, so
+// the harness gives the fixture server's origin the same segment a TS caller
+// would and the recorded request paths stay byte-identical.
+var confBaseVersion = map[string]string{
+	"cohere": "/v2", "mistral": "/v1", "groq": "/v1", "together": "/v1", "fireworks": "/v1",
+}
+
 // confBuildWith is confBuild with a hook that edits the filled config (a
 // reflect.Value of the config struct) before the constructor runs.
 func confBuildWith(dir, base string, hdr map[string]string, mutate func(cfg reflect.Value)) (p provider.Provider, err error) {
@@ -75,7 +84,7 @@ func confBuildWith(dir, base string, hdr map[string]string, mutate func(cfg refl
 	for i := 0; i < cfg.NumField(); i++ {
 		n := cfg.Type().Field(i).Name
 		if strings.HasSuffix(n, "BaseURL") || n == "ModelURL" {
-			set(n, base)
+			set(n, base+confBaseVersion[dir])
 		}
 	}
 	for _, n := range []string{"APIKey", "AccessKey", "SecretKey", "SecretID", "AccessToken", "SecretAccessKey", "AWSSecretAccessKey", "AccessKeyID", "AWSAccessKeyID"} {

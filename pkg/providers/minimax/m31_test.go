@@ -765,9 +765,9 @@ func TestMiniMaxM31PromptCaching(t *testing.T) {
 				body, warnings := m31Call(t, mode, "minimax-m3.1-flash", &provider.GenerateOptions{Prompt: m31Prompt(parts...)})
 				content := body["messages"].([]interface{})[0].(map[string]interface{})["content"].([]interface{})
 				for i, c := range content {
-					_, has := c.(map[string]interface{})["cache_control"]
-					if has != (i < 4) {
-						t.Errorf("block %d cache_control present = %v", i, has)
+					got, has := c.(map[string]interface{})["cache_control"]
+					if has != (i < 4) || (has && !reflect.DeepEqual(got, ephemeral)) {
+						t.Errorf("block %d cache_control = %#v (present %v)", i, got, has)
 					}
 				}
 				if !reflect.DeepEqual(features(warnings), []string{"cacheControl breakpoint limit"}) {

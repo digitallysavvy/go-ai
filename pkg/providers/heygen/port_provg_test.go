@@ -438,6 +438,9 @@ func TestPortprovgHeyGenDecisionLoadsEnvironmentAuthenticationLazily(t *testing.
 	}
 }
 
+// Credentials are not serialized in Go (stricter than TS, which stores the
+// resolved headers); the restored model reads HEYGEN_API_KEY. Same class as
+// known difference K9 (parallel).
 // TS: packages/heygen/src/heygen-decision-model.test.ts :: restores the endpoint and authentication across workflow serialization
 func TestPortprovgHeyGenDecisionWorkflowSerialization(t *testing.T) {
 	h := portprovgSetup(t, portprovgDecisionFixture, 200)
