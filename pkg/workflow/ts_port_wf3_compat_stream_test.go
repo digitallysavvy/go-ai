@@ -310,7 +310,7 @@ func TestTSPortWf3CompatSystemMessageArrayInstructions(t *testing.T) {
 // TS: packages/workflow/src/workflow-agent-compat.test.ts :: WorkflowAgent (ToolLoopAgent compat) > stream > should expose finishReason and totalUsage on the stream result
 func TestTSPortWf3CompatFinishReasonAndTotalUsage(t *testing.T) {
 	st := wf2MustRun(t, WorkflowAgent{Model: wf3Model(wf3Simple())}, WorkflowStreamOptions{Messages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "test"}}}}})
-	u := st.TotalUsage()
+	u := st.Usage()
 	if st.FinishReason() != types.FinishReasonStop || u.InputTokens == nil || *u.InputTokens != 3 || u.OutputTokens == nil || *u.OutputTokens != 10 {
 		t.Fatalf("finishReason = %q, usage = %+v, want stop, 3 input, 10 output", st.FinishReason(), u)
 	}
@@ -872,14 +872,14 @@ func TestTSPortWf3CompatOnToolEndEventInformation(t *testing.T) {
 	wf2MustRun(t, WorkflowAgent{Model: wf3ToolCallModel(`{ "value": "hello" }`), Tools: []types.Tool{wf3EchoTool()}},
 		WorkflowStreamOptions{Messages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "test"}}}},
 			OnToolExecutionEnd: func(_ context.Context, e ai.OnToolCallFinishEvent) { ev = e }})
-	if ev.DurationMs < 0 {
-		t.Fatalf("durationMs = %d, want >= 0", ev.DurationMs)
+	if ev.ToolExecutionMs < 0 {
+		t.Fatalf("durationMs = %d, want >= 0", ev.ToolExecutionMs)
 	}
 	if ev.ToolCall.ToolName != "testTool" || ev.ToolCall.ID != "call-1" || !reflect.DeepEqual(ev.ToolCall.Arguments, map[string]interface{}{"value": "hello"}) {
 		t.Fatalf("toolCall = %+v, want testTool call-1 {value: hello}", ev.ToolCall)
 	}
-	if ev.Error != nil || ev.Result != "hello-result" {
-		t.Fatalf("error = %v, result = %#v, want success with hello-result", ev.Error, ev.Result)
+	if ev.ToolOutput.Error != nil || ev.ToolOutput.Result != "hello-result" {
+		t.Fatalf("error = %v, result = %#v, want success with hello-result", ev.ToolOutput.Error, ev.ToolOutput.Result)
 	}
 	if ev.ToolOutput.Result != "hello-result" {
 		t.Fatalf("toolOutput = %+v, want result hello-result", ev.ToolOutput)
@@ -1367,10 +1367,7 @@ func wf3TelOpts(integrations ...telemetry.TelemetryIntegration) *telemetry.Optio
 func TestTSPortWf3CompatTelemetryPerCallListenersAllEvents(t *testing.T) {
 	rec := &wf3Tel{}
 	wf2MustRun(t, WorkflowAgent{Model: wf3ToolCallModel(""), Tools: []types.Tool{wf3EchoTool()}, Telemetry: wf3TelOpts(rec)}, WorkflowStreamOptions{Messages: wf3UserTest})
-	var got []string
-	for _, n := range rec.names() {
-		got = append(got, n)
-	}
+	got := append([]string(nil), rec.names()...)
 	want := []string{"onStart", "onStepStart", "onToolExecutionStart", "onToolExecutionEnd", "onStepEnd", "onStepStart", "onStepEnd", "onEnd"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("events = %v, want %v", got, want)

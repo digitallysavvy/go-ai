@@ -112,7 +112,7 @@ func TestTSPortWf3ContractStreamAndGenerateEquivalence(t *testing.T) {
 	if len(streamed.ToolCalls()) != 0 || len(streamed.ToolResults()) != 0 {
 		t.Fatalf("stream toolCalls = %d, toolResults = %d, want 0 and 0 (last step)", len(streamed.ToolCalls()), len(streamed.ToolResults()))
 	}
-	tu := streamed.TotalUsage()
+	tu := streamed.Usage()
 	if tu.InputTokens == nil || *tu.InputTokens != 6 || tu.OutputTokens == nil || *tu.OutputTokens != 4 {
 		t.Fatalf("total usage = %+v, want 6 in, 4 out", tu)
 	}
@@ -147,7 +147,7 @@ func TestTSPortWf3ContractUnknownUsageStaysUndefined(t *testing.T) {
 	chunks := wf3TextStream("Done.")
 	chunks[len(chunks)-1].Usage = &types.Usage{}
 	st := wf2MustRun(t, WorkflowAgent{Model: wf3Model(chunks)}, WorkflowStreamOptions{Prompt: wf3Prompt})
-	u := st.TotalUsage()
+	u := st.Usage()
 	if u.InputTokens != nil || u.OutputTokens != nil || u.TotalTokens != nil {
 		t.Fatalf("total usage = %+v, want every count unset", u)
 	}

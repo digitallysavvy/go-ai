@@ -680,6 +680,12 @@ func TestTSPortWf3AgentTimeoutErrorIsAnAbort(t *testing.T) {
 	}
 }
 
+// wf3StartStep and wf3EndStep read the deprecated StepNumber of the tool events:
+// the TS cases assert stepNumber on them.
+func wf3StartStep(e ai.OnToolCallStartEvent) int { return e.StepNumber } //nolint:staticcheck // TS asserts stepNumber
+
+func wf3EndStep(e ai.OnToolCallFinishEvent) int { return e.StepNumber } //nolint:staticcheck // TS asserts stepNumber
+
 // TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass stepNumber to onToolExecutionStart and use discriminated union in onToolExecutionEnd
 func TestTSPortWf3AgentToolCallbacksCarryStepNumberAndSuccess(t *testing.T) {
 	var start ai.OnToolCallStartEvent
@@ -691,12 +697,12 @@ func TestTSPortWf3AgentToolCallbacksCarryStepNumberAndSuccess(t *testing.T) {
 	wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl},
 		OnToolExecutionStart: func(_ context.Context, e ai.OnToolCallStartEvent) { start = e },
 		OnToolExecutionEnd:   func(_ context.Context, e ai.OnToolCallFinishEvent) { end = e }}, WorkflowStreamOptions{})
-	if start.StepNumber != 0 || start.ToolCall.ID != "call-1" || start.ToolCall.ToolName != "testTool" {
-		t.Fatalf("start event = step %d, call %+v; want step 0 and call-1 testTool", start.StepNumber, start.ToolCall)
+	if wf3StartStep(start) != 0 || start.ToolCall.ID != "call-1" || start.ToolCall.ToolName != "testTool" {
+		t.Fatalf("start event = step %d, call %+v; want step 0 and call-1 testTool", wf3StartStep(start), start.ToolCall)
 	}
-	if end.StepNumber != 0 || end.Error != nil || !reflect.DeepEqual(end.Result, map[string]interface{}{"result": "ok"}) || end.DurationMs < 0 ||
+	if wf3EndStep(end) != 0 || end.ToolOutput.Error != nil || !reflect.DeepEqual(end.ToolOutput.Result, map[string]interface{}{"result": "ok"}) || end.ToolExecutionMs < 0 ||
 		end.ToolCall.ID != "call-1" || end.ToolCall.ToolName != "testTool" {
-		t.Fatalf("end event = step %d, error %v, result %#v, call %+v; want step 0, success with output {result: ok}", end.StepNumber, end.Error, end.Result, end.ToolCall)
+		t.Fatalf("end event = step %d, error %v, result %#v, call %+v; want step 0, success with output {result: ok}", wf3EndStep(end), end.ToolOutput.Error, end.ToolOutput.Result, end.ToolCall)
 	}
 }
 
@@ -709,8 +715,8 @@ func TestTSPortWf3AgentToolEndCarriesFailure(t *testing.T) {
 	m := wf3Model(wf3ProviderStep(wf2Call("call-1", "failTool", map[string]interface{}{})), wf2Answer("done"))
 	wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl}, OnToolExecutionEnd: func(_ context.Context, e ai.OnToolCallFinishEvent) { end = e }}, WorkflowStreamOptions{})
 	// TS error is the string "Error: tool failed"; Go carries the error value.
-	if end.StepNumber != 0 || end.Error == nil || end.Error.Error() != "tool failed" || end.DurationMs < 0 {
-		t.Fatalf("end event = step %d, error %v, duration %d; want step 0 and the error \"tool failed\"", end.StepNumber, end.Error, end.DurationMs)
+	if wf3EndStep(end) != 0 || end.ToolOutput.Error == nil || end.ToolOutput.Error.Error() != "tool failed" || end.ToolExecutionMs < 0 {
+		t.Fatalf("end event = step %d, error %v, duration %d; want step 0 and the error \"tool failed\"", wf3EndStep(end), end.ToolOutput.Error, end.ToolExecutionMs)
 	}
 }
 
