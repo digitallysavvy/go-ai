@@ -988,10 +988,10 @@ func TestGenerateText_WithTextOutput(t *testing.T) {
 	}
 }
 
-// TestGenerateText_Output_OnFinishEvent verifies that the OnFinishEvent
-// notification carries the parsed structured output for GenerateText,
-// mirroring TS generate-text.ts's onFinish event (audit row 6669d69 /
-// WG4 item #98).
+// TestGenerateText_Output_OnFinishEvent verifies that the OnFinishEvent of
+// GenerateText carries no parsed output while the result does: at the pinned
+// TS (ai@7.0.187) generate-text.ts notifies onEnd before parseCompleteOutput
+// (the older onFinish event of audit row 6669d69 / WG4 item #98 carried it).
 func TestGenerateText_Output_OnFinishEvent(t *testing.T) {
 	t.Parallel()
 
@@ -1031,12 +1031,13 @@ func TestGenerateText_Output_OnFinishEvent(t *testing.T) {
 		t.Errorf("expected name=widget, got %q", obj.Name)
 	}
 
-	capturedObj, ok := captured.Output.(Obj)
-	if !ok {
-		t.Fatalf("expected OnFinishEvent.Output to be Obj, got %T", captured.Output)
+	// TS generateText notifies onEnd before it parses the output, so its end
+	// event has no output (streamText's has).
+	if captured.Output != nil {
+		t.Errorf("OnFinishEvent.Output = %#v, want nil (TS onEnd runs before the parse)", captured.Output)
 	}
-	if capturedObj.Name != "widget" {
-		t.Errorf("expected OnFinishEvent.Output.Name=widget, got %q", capturedObj.Name)
+	if captured.Text != `{"name":"widget"}` {
+		t.Errorf("OnFinishEvent.Text = %q, want the raw text", captured.Text)
 	}
 }
 

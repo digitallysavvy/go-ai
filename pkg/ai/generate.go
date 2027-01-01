@@ -2403,42 +2403,6 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		result.RawResponse = result.Response.Body
 	}
 
-	// Parse the typed output of the last step (TS generate-text.ts: after the
-	// loop, from lastStep.text/finishReason). The parse error is returned only
-	// after the step-end and end callbacks have fired, as in TS, where
-	// parseCompleteOutput runs after notify(onEnd).
-	var outputParseErr error
-	op, ok := opts.Output.(outputProcessor)
-	if opts.Output == nil {
-		// TS `output ?? text()`: without an Output option the output is the
-		// final step's text.
-		op, ok = &textOutput{}, true
-	}
-	if ok && len(result.Steps) > 0 && shouldParseFinalOutput(result.FinalStep.FinishReason, result.FinalStep.Text) {
-		lastUsage := result.FinalStep.Usage
-		// Select the structured output without changing the complete response
-		// content, text or messages exposed to callers (TS textForOutput).
-		textForOutput := result.FinalStep.Text
-		if lastStructuredOutputText != nil {
-			if rf, rfErr := op.ResponseFormat(ctx); rfErr == nil && rf != nil && rf.Type == "json" {
-				textForOutput = *lastStructuredOutputText
-			}
-		}
-		parsed, parseErr := op.parseCompleteOutput(ctx, ParseCompleteOutputOptions{
-			Text:         textForOutput,
-			Response:     outputParseResponse(result.FinalStep.Response),
-			FinishReason: result.FinalStep.FinishReason,
-			Usage:        &lastUsage,
-		})
-		if parseErr != nil {
-			// TS parseCompleteOutput rejects with its own error (e.g.
-			// NoObjectGeneratedError), which generateText rethrows unchanged.
-			outputParseErr = parseErr
-		} else {
-			result.Output = parsed
-		}
-	}
-
 	// Fire OnFinish — integrations record output attributes and end their spans.
 	telUsage := telemetry.TelemetryUsage{
 		InputTokens:  result.Usage.InputTokens,
@@ -2562,11 +2526,8 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		RuntimeContext:      runtimeContext,
 		ToolsContext:        toolsContext,
 	}
-	if opts.Output != nil {
-		// The end event carries the output only for an Output spec (TS
-		// stream-text onEnd: `...(output != null ? { output } : {})`).
-		finishEvent.Output = result.Output
-	}
+	// TS generateText's onEnd event has no output: the output is parsed
+	// after the end callbacks (below), unlike streamText's.
 	finishEvent.SetAggregatesFromSteps(result.Steps, result.ResponseMessages)
 	Notify(ctx, finishEvent, onEndEvent)
 	endTelemetry.SetEndFromSteps(result.Steps, result.ResponseMessages, string(result.StoppedBy))
@@ -2574,6 +2535,43 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		endTelemetry.HideStepRuntimeContext()
 	}
 	telemetry.FireOnEnd(ctx, endTelemetry)
+
+	// Parse the typed output of the last step (TS generate-text.ts: after
+	// notify([onEnd, telemetry.onEnd]), from lastStep.text/finishReason). The
+	// end callbacks therefore see no parsed output, and a parse error reaches
+	// telemetry onError (the deferred handler) after the end events, as TS
+	// rethrows it from its catch block.
+	var outputParseErr error
+	op, ok := opts.Output.(outputProcessor)
+	if opts.Output == nil {
+		// TS `output ?? text()`: without an Output option the output is the
+		// final step's text.
+		op, ok = &textOutput{}, true
+	}
+	if ok && len(result.Steps) > 0 && shouldParseFinalOutput(result.FinalStep.FinishReason, result.FinalStep.Text) {
+		lastUsage := result.FinalStep.Usage
+		// Select the structured output without changing the complete response
+		// content, text or messages exposed to callers (TS textForOutput).
+		textForOutput := result.FinalStep.Text
+		if lastStructuredOutputText != nil {
+			if rf, rfErr := op.ResponseFormat(ctx); rfErr == nil && rf != nil && rf.Type == "json" {
+				textForOutput = *lastStructuredOutputText
+			}
+		}
+		parsed, parseErr := op.parseCompleteOutput(ctx, ParseCompleteOutputOptions{
+			Text:         textForOutput,
+			Response:     outputParseResponse(result.FinalStep.Response),
+			FinishReason: result.FinalStep.FinishReason,
+			Usage:        &lastUsage,
+		})
+		if parseErr != nil {
+			// TS parseCompleteOutput rejects with its own error (e.g.
+			// NoObjectGeneratedError), which generateText rethrows unchanged.
+			outputParseErr = parseErr
+		} else {
+			result.Output = parsed
+		}
+	}
 
 	if outputParseErr != nil {
 		return nil, outputParseErr
