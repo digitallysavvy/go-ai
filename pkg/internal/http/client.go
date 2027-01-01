@@ -270,8 +270,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
 
-	// Perform request
-	httpResp, err := c.client.Do(httpReq)
+	// Perform request. A redirect to another origin carries no credential
+	// or configured header (see WithFetchRedirects).
+	httpResp, err := WithFetchRedirects(c.client).Do(httpReq)
 	if err != nil {
 		return nil, transportError(err)
 	}
@@ -414,7 +415,7 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 	// Perform request. http.Client.Timeout covers reading the response body,
 	// so the shared default client's 60s budget would cut off long-running
 	// streams (TS fetch has no overall timeout; callers cancel via ctx).
-	httpResp, err := c.streamClient().Do(httpReq)
+	httpResp, err := WithFetchRedirects(c.streamClient()).Do(httpReq)
 	if err != nil {
 		return nil, transportError(err)
 	}
