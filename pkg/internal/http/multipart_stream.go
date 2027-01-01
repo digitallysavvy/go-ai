@@ -71,7 +71,7 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 	}
 
 	pr, pw := io.Pipe()
-	body := &multipartBody{pr: pr, parts: parts, done: make(chan struct{})}
+	body := &multipartBody{pr: pr, parts: parts}
 	body.ctx, body.cancel = context.WithCancel(context.Background())
 
 	// A file part's Content is the caller's io.Reader (and io.Closer): its
@@ -110,7 +110,6 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 			// TS dispose(): release every source part after a failed write
 			body.releaseContents()
 		}
-		close(body.done)
 	})
 
 	return body, "multipart/form-data; boundary=" + boundary, nil
@@ -125,8 +124,7 @@ type multipartBody struct {
 	pr        *io.PipeReader
 	parts     []MultipartStreamPart
 	once      sync.Once
-	completed atomic.Bool   // every part was fully written
-	done      chan struct{} // closed when the writer goroutine has ended
+	completed atomic.Bool // every part was fully written
 }
 
 func (b *multipartBody) Read(p []byte) (int, error) { return b.pr.Read(p) }
@@ -283,7 +281,9 @@ var multipartConnPoll = 100 * time.Millisecond
 // the request is sent on, and the function that ends the watch (call it when
 // the request returned). When the connection is closed while the body is
 // still being written, the body is closed (TS: the failed fetch disposes the
-// multipart body and cancels the pending source read).
+// multipart body and cancels the pending source read). Closing a body that
+// was already written completely releases nothing (releaseContents), so a
+// connection closed after the last byte is harmless.
 //
 // net/http's HTTP/1 transport does not end the request body when the server
 // closes the connection: it waits for its write loop, which waits in the
@@ -313,8 +313,6 @@ func (b *multipartBody) watchConn(closed func() bool, stop <-chan struct{}) {
 	for {
 		select {
 		case <-stop:
-			return
-		case <-b.done:
 			return
 		case <-b.ctx.Done():
 			return
