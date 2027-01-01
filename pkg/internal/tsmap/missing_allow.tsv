@@ -213,7 +213,6 @@ cf79cd4afd4c	packages/ai/src/generate-text/on-warning.test.ts
 5effa36199e3	packages/ai/src/generate-text/resolve-tool-approval.test.ts
 9496bdae2962	packages/ai/src/generate-text/resolve-tool-approval.test.ts
 be9cb1273aa8	packages/ai/src/generate-text/resolve-tool-approval.test.ts
-a1bf7c4512f1	packages/ai/src/generate-text/stream-provider-error.integration.test.ts
 001bf31f6372	packages/ai/src/generate-text/stream-text.test.ts
 1905a16f57be	packages/ai/src/generate-text/stream-text.test.ts
 1ed884e32fc3	packages/ai/src/generate-text/stream-text.test.ts
@@ -1469,8 +1468,6 @@ a29217dcde31	packages/provider-utils/src/create-null-language-model-usage.test.t
 2c7165f7dbf3	packages/provider-utils/src/cross-realm-file-data.node.test.ts
 641cf19ac276	packages/provider-utils/src/cross-realm-file-data.node.test.ts
 a4a0dbd23c51	packages/provider-utils/src/decision-language-model.test.ts
-80d8ec7c81c2	packages/provider-utils/src/delete-from-api.test.ts
-f02eb9b8f46a	packages/provider-utils/src/delete-from-api.test.ts
 cd34f03c9176	packages/provider-utils/src/download-blob.test.ts
 cc4665c837a7	packages/provider-utils/src/extraction-language-model.test.ts
 bac8292bf660	packages/provider-utils/src/fetch-with-validated-redirects.test.ts
@@ -1482,13 +1479,6 @@ c4c4ce37e751	packages/provider-utils/src/generate-id.test.ts
 d4cffe7bdb54	packages/provider-utils/src/generate-id.test.ts
 d887c742db57	packages/provider-utils/src/generate-id.test.ts
 eda1386eed38	packages/provider-utils/src/generate-id.test.ts
-07b568f1f838	packages/provider-utils/src/get-from-api.test.ts
-121db2839001	packages/provider-utils/src/get-from-api.test.ts
-515ed37d2923	packages/provider-utils/src/get-from-api.test.ts
-75bcaf480e41	packages/provider-utils/src/get-from-api.test.ts
-abfef3f9ce4a	packages/provider-utils/src/get-from-api.test.ts
-d8d325e630b6	packages/provider-utils/src/get-from-api.test.ts
-df0921f43eb7	packages/provider-utils/src/get-from-api.test.ts
 0651ebd5f922	packages/provider-utils/src/get-runtime-environment-user-agent.test.ts
 1766003cca39	packages/provider-utils/src/get-runtime-environment-user-agent.test.ts
 38e3d48574f9	packages/provider-utils/src/get-runtime-environment-user-agent.test.ts
@@ -1497,7 +1487,6 @@ df0921f43eb7	packages/provider-utils/src/get-from-api.test.ts
 08f000b20689	packages/provider-utils/src/handle-fetch-error.test.ts
 3d1a93450ecf	packages/provider-utils/src/handle-fetch-error.test.ts
 450d7c55b1ef	packages/provider-utils/src/handle-fetch-error.test.ts
-b6796c84bf3a	packages/provider-utils/src/handle-fetch-error.test.ts
 b6d4c396d554	packages/provider-utils/src/handle-fetch-error.test.ts
 35daf01da22a	packages/provider-utils/src/is-abort-error.test.ts
 58dbaf2c2266	packages/provider-utils/src/is-abort-error.test.ts
@@ -1535,14 +1524,8 @@ e13328ccfa8d	packages/provider-utils/src/parse-json.test.ts
 e21704e31085	packages/provider-utils/src/parse-json.test.ts
 faa8905fa62e	packages/provider-utils/src/parse-json.test.ts
 ff0b4b04815b	packages/provider-utils/src/parse-json.test.ts
-0a112edb044f	packages/provider-utils/src/post-multipart-stream-to-api.test.ts
-12600216b726	packages/provider-utils/src/post-multipart-stream-to-api.test.ts
-19419166ae7b	packages/provider-utils/src/post-multipart-stream-to-api.test.ts
 65cdef5e453c	packages/provider-utils/src/post-multipart-stream-to-api.test.ts
 8aea461f1b06	packages/provider-utils/src/post-multipart-stream-to-api.test.ts
-dd89bf15fbec	packages/provider-utils/src/post-multipart-stream-to-api.test.ts
-eabdbebec0f2	packages/provider-utils/src/post-multipart-stream-to-api.test.ts
-ff1f931b7a6e	packages/provider-utils/src/post-to-api.test.ts
 6c0845fa3edc	packages/provider-utils/src/remove-undefined-entries.test.ts
 7358bea679a4	packages/provider-utils/src/remove-undefined-entries.test.ts
 964a73c6a349	packages/provider-utils/src/remove-undefined-entries.test.ts
@@ -1566,12 +1549,6 @@ e2833ec90d25	packages/provider-utils/src/response-handler.test.ts
 f39bdb89e804	packages/provider-utils/src/response-handler.test.ts
 1660298b1c35	packages/provider-utils/src/schema.test.ts
 4fe0c9449f6e	packages/provider-utils/src/schema.test.ts
-0da6e92aa570	packages/provider-utils/src/secure-json-parse.test.ts
-37ef3567ce7b	packages/provider-utils/src/secure-json-parse.test.ts
-3b2bc79c34f5	packages/provider-utils/src/secure-json-parse.test.ts
-693db63b7dca	packages/provider-utils/src/secure-json-parse.test.ts
-76a8ce443ddc	packages/provider-utils/src/secure-json-parse.test.ts
-f963e4db5e69	packages/provider-utils/src/secure-json-parse.test.ts
 1b201d63a4d8	packages/provider-utils/src/serialize-model-options.test.ts
 1eeeacd41a07	packages/provider-utils/src/serialize-model-options.test.ts
 3e4ebe317a93	packages/provider-utils/src/serialize-model-options.test.ts
