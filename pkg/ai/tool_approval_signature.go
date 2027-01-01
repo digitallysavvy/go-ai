@@ -190,10 +190,39 @@ func canonicalTypedTooLarge(value interface{}, b *cycleguard.Budget) bool {
 	return b.CountJSONEntered(value)
 }
 
+// reuseCanonical answers a re-visit of a map or slice that a canonical writer
+// (writeCanonicalJSON, writeFingerprintCanonical) has already written cleanly
+// at this depth or deeper (ruling 43, cycleguard.Budget.Reuse): the
+// remembered work is charged at once and the remembered bytes are written,
+// so a ladder of shared containers costs its distinct containers, not the
+// whole budget. It reports false when the writer must walk the value.
+func reuseCanonical(buf *bytes.Buffer, limit *cycleguard.Budget, tok cycleguard.BudgetToken, tag cycleguard.MemoTag, path *cycleguard.Path) (bool, error) {
+	out, ok := limit.Reuse(tok, tag, path.Depth())
+	if !ok {
+		return false, nil
+	}
+	if limit.Exceeded() {
+		return true, errCanonicalJSONTooLarge
+	}
+	buf.Write(out.([]byte))
+	return true, nil
+}
+
+// rememberCanonical records the bytes a canonical writer wrote for a map or
+// slice from start, when the visit ended without an error (a cycle, a depth
+// or budget failure is an error in these writers, so no error is a clean
+// visit).
+func rememberCanonical(buf *bytes.Buffer, limit *cycleguard.Budget, tok cycleguard.BudgetToken, tag cycleguard.MemoTag, path *cycleguard.Path, start int, err *error) {
+	if *err != nil || limit == nil {
+		return
+	}
+	limit.Remember(tok, tag, path.Depth(), bytes.Clone(buf.Bytes()[start:]))
+}
+
 // writeCanonicalJSON writes value as canonical JSON. A map or slice that
 // contains itself (or is nested past cycleguard.MaxDepth) is an error, as
 // encoding/json reports it, not an unbounded recursion.
-func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *cycleguard.Budget) error {
+func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *cycleguard.Budget) (err error) {
 	ref, err := path.Enter(value)
 	if err != nil {
 		return err
@@ -264,6 +293,11 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		writeJSNumber(buf, f)
 		return nil
 	case map[string]interface{}:
+		if ok, reused := reuseCanonical(buf, limit, tok, cycleguard.MemoCanonicalJSON, path); ok {
+			return reused
+		}
+		start := buf.Len()
+		defer rememberCanonical(buf, limit, tok, cycleguard.MemoCanonicalJSON, path, start, &err)
 		keys := make([]string, 0, len(v))
 		for key := range v {
 			keys = append(keys, key)
@@ -287,6 +321,11 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		buf.WriteByte('}')
 		return nil
 	case []interface{}:
+		if ok, reused := reuseCanonical(buf, limit, tok, cycleguard.MemoCanonicalJSON, path); ok {
+			return reused
+		}
+		start := buf.Len()
+		defer rememberCanonical(buf, limit, tok, cycleguard.MemoCanonicalJSON, path, start, &err)
 		buf.WriteByte('[')
 		for i, item := range v {
 			if i > 0 {
