@@ -68,6 +68,36 @@ const bigIntCycleMaxWork = cycleguard.WorkLimit
 type bigIntCycleWalker struct {
 	ancestors []ancestorKey
 	budget    *cycleguard.Budget
+	// circular counts the "[Circular]" texts written: a container whose walk
+	// wrote one depends on its ancestors and is not remembered by the budget.
+	circular int
+}
+
+// reuse answers a re-visit of a container from the budget's memo (the result
+// of its earlier clean walk, charged as the work of that walk).
+func (w *bigIntCycleWalker) reuse(tok cycleguard.BudgetToken, depth int) (interface{}, bool, error) {
+	out, ok := w.budget.Reuse(tok, cycleguard.MemoStringify, depth)
+	if !ok {
+		return nil, false, nil
+	}
+	if w.budget.Exceeded() {
+		return nil, true, jsonstr.ErrSharedValueTooLarge
+	}
+	return out, true, nil
+}
+
+// remembered walks a container with f and lets the budget remember the result
+// of a clean walk (no error, no "[Circular]" written inside).
+func (w *bigIntCycleWalker) remembered(tok cycleguard.BudgetToken, depth int, f func() (interface{}, error)) (interface{}, error) {
+	if out, ok, err := w.reuse(tok, depth); ok {
+		return out, err
+	}
+	circular := w.circular
+	out, err := f()
+	if err == nil && w.circular == circular {
+		w.budget.Remember(tok, cycleguard.MemoStringify, depth, out)
+	}
+	return out, err
 }
 
 func (w *bigIntCycleWalker) isAncestor(k ancestorKey) bool {
@@ -95,7 +125,7 @@ func (w *bigIntCycleWalker) walk(rv reflect.Value, depth int) (interface{}, erro
 		// map, slice or pointer inside is entered (and counted) by its own call
 		tok := w.budget.EnterBox(rv)
 		defer w.budget.Leave(tok)
-		return w.walk(rv.Elem(), depth)
+		return w.remembered(tok, depth, func() (interface{}, error) { return w.walk(rv.Elem(), depth) })
 	}
 	// one unit per value, and the container it is
 	w.budget.Work(1)
@@ -140,7 +170,7 @@ func (w *bigIntCycleWalker) walk(rv reflect.Value, depth int) (interface{}, erro
 		if rv.Elem().Kind() == reflect.Struct {
 			return w.asIs(rv)
 		}
-		return w.descend(ancestorKey{p: rv.UnsafePointer()}, func() (interface{}, error) { return w.walk(rv.Elem(), depth+1) })
+		return w.descend(ancestorKey{p: rv.UnsafePointer()}, tok, depth, func() (interface{}, error) { return w.walk(rv.Elem(), depth+1) })
 	case reflect.Map:
 		if rv.IsNil() {
 			return nil, nil
@@ -148,7 +178,7 @@ func (w *bigIntCycleWalker) walk(rv reflect.Value, depth int) (interface{}, erro
 		if t.Key().Kind() != reflect.String {
 			return w.asIs(rv)
 		}
-		return w.descend(ancestorKey{p: rv.UnsafePointer()}, func() (interface{}, error) {
+		return w.descend(ancestorKey{p: rv.UnsafePointer()}, tok, depth, func() (interface{}, error) {
 			out := make(map[string]interface{}, rv.Len())
 			it := rv.MapRange()
 			for it.Next() {
@@ -168,7 +198,7 @@ func (w *bigIntCycleWalker) walk(rv reflect.Value, depth int) (interface{}, erro
 		if t.Elem().Kind() == reflect.Uint8 {
 			return w.asIs(rv)
 		}
-		return w.descend(ancestorKey{p: rv.UnsafePointer(), n: rv.Len()}, func() (interface{}, error) { return w.items(rv, depth) })
+		return w.descend(ancestorKey{p: rv.UnsafePointer(), n: rv.Len()}, tok, depth, func() (interface{}, error) { return w.items(rv, depth) })
 	case reflect.Array:
 		if t.Elem().Kind() == reflect.Uint8 {
 			return w.asIs(rv)
@@ -206,13 +236,17 @@ func (w *bigIntCycleWalker) items(rv reflect.Value, depth int) (interface{}, err
 	return out, nil
 }
 
-// descend walks a container unless it is one of its own ancestors.
-func (w *bigIntCycleWalker) descend(k ancestorKey, f func() (interface{}, error)) (interface{}, error) {
+// descend walks a container unless it is one of its own ancestors; a
+// container walked cleanly before is answered from the budget's memo.
+func (w *bigIntCycleWalker) descend(k ancestorKey, tok cycleguard.BudgetToken, depth int, f func() (interface{}, error)) (interface{}, error) {
 	if k.p != nil && w.isAncestor(k) {
+		w.circular++
 		return "[Circular]", nil
 	}
-	w.ancestors = append(w.ancestors, k)
-	out, err := f()
-	w.ancestors = w.ancestors[:len(w.ancestors)-1]
-	return out, err
+	return w.remembered(tok, depth, func() (interface{}, error) {
+		w.ancestors = append(w.ancestors, k)
+		out, err := f()
+		w.ancestors = w.ancestors[:len(w.ancestors)-1]
+		return out, err
+	})
 }

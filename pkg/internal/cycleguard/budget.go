@@ -96,6 +96,35 @@ type Budget struct {
 	reentered bool
 	over      bool // Exceeded has been true
 	bound     int  // the test step bound (budget_hook.go): 0 in production
+	// calls is the number of Work calls that recorded work: the values a walk
+	// actually visited (a re-visit answered by Reuse is one call).
+	calls int
+	// memo holds the work (and, for a walker that builds a result, the
+	// result) of containers whose visit began after the probe and finished
+	// cleanly (Remember); a re-visit is then charged that work at once
+	// (Reuse) instead of being walked again.
+	memo map[budgetMemoKey]budgetMemo
+}
+
+// MemoTag names the walker a memo entry belongs to: the result one walker
+// keeps for a container means nothing to another.
+type MemoTag uint8
+
+// The walkers that keep memo entries.
+const (
+	MemoCountJSON MemoTag = iota + 1 // CountJSON (no result, work only)
+	MemoStringify                    // providerutils.StringifyWithBigIntAndCycles
+)
+
+type budgetMemoKey struct {
+	ref Ref // the container with its length: a shorter window is another value
+	tag MemoTag
+}
+
+type budgetMemo struct {
+	work  int // the work of the visit, from Enter to Leave
+	depth int // the walker's depth at the visit
+	out   any
 }
 
 // WorkLimit is the limit of the SDK walkers: the work (one unit per value a
@@ -143,6 +172,10 @@ func NewBudget(limit int) *Budget {
 type BudgetToken struct {
 	revisit bool
 	early   bool // entered before the probe: it is on the stack
+	// ref and start are set for a container entered after the probe (the
+	// memo key and the work when it was entered); ref.typ is nil otherwise.
+	ref   Ref
+	start int
 }
 
 // budgetIntMax is the largest value a counter holds: the int limit of the
@@ -183,6 +216,7 @@ func (b *Budget) Work(n int) {
 		return
 	}
 	b.work = satAdd(b.work, n, budgetIntMax)
+	b.calls++
 	if b.bound > 0 && b.work > b.bound {
 		panic(stepBoundPanic{int64(b.work)})
 	}
@@ -273,6 +307,7 @@ func (b *Budget) enter(ref Ref, ok bool) BudgetToken {
 	if !ok {
 		return BudgetToken{}
 	}
+	full := ref
 	ref.len = 0 // windows of one backing array overlap whatever their length
 	if b.work < b.probe {
 		// before the probe a re-entry is not counted (the work so far is under
@@ -286,14 +321,54 @@ func (b *Budget) enter(ref Ref, ok bool) BudgetToken {
 	}
 	b.stack = b.stack[:0]
 	if !b.record(ref) {
-		return BudgetToken{}
+		return BudgetToken{ref: full, start: b.work}
 	}
 	b.reentered = true
 	if b.open == 0 {
 		b.from = b.work
 	}
 	b.open++
-	return BudgetToken{revisit: true}
+	return BudgetToken{revisit: true, ref: full, start: b.work}
+}
+
+// Remember records that the visit of the container t names has finished
+// cleanly at the walker's depth: its result out depends only on the container
+// (no cycle was cut inside it, no error, the walk was not stopped by the
+// budget). Only a visit that began after the probe is remembered: every
+// container inside it has then been recorded, so a later re-visit answered by
+// Reuse leaves the budget's record of containers as a walk would.
+func (b *Budget) Remember(t BudgetToken, tag MemoTag, depth int, out any) {
+	if b == nil || t.ref.typ == nil || t.early || b.work >= budgetIntMax || b.Exceeded() {
+		return
+	}
+	if b.memo == nil {
+		b.memo = map[budgetMemoKey]budgetMemo{}
+	}
+	b.memo[budgetMemoKey{t.ref, tag}] = budgetMemo{work: b.work - t.start, depth: depth, out: out}
+}
+
+// Reuse answers a re-visit of a container the walker has remembered at a depth
+// at least as large as depth (a walk from here stays within the depth bound):
+// it charges the remembered work at once and returns the remembered result,
+// and the walker does not walk the container again. The counters are those a
+// walk would leave, except that a charge that passes the limit stops one unit
+// past it (the budget is then Exceeded, as the walk would have been, and the
+// work of a rejected call stays bounded). A ladder of k levels is then rejected
+// after about the probe plus k visits instead of the whole limit.
+func (b *Budget) Reuse(t BudgetToken, tag MemoTag, depth int) (out any, ok bool) {
+	if b == nil || !t.revisit || b.memo == nil {
+		return nil, false
+	}
+	m, ok := b.memo[budgetMemoKey{t.ref, tag}]
+	if !ok || depth > m.depth {
+		return nil, false
+	}
+	n := m.work
+	if room := b.limit - b.Repeated(); n > room {
+		n = max(room+1, 0)
+	}
+	b.Work(n)
+	return m.out, true
 }
 
 // record remembers ref and reports whether it had been remembered (a re-entry).

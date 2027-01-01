@@ -20,8 +20,9 @@ type bigIntLadderNode struct {
 }
 
 // stringifyWithin runs StringifyWithBigIntAndCycles and fails the test when it
-// does not return within the guard (a walk that expands every path of a
-// ladder never returns; the goroutine is left behind).
+// does not return within the guard. A late walk is then waited for before the
+// test ends, so it does not run on beside the next subtests (a walk that never
+// returns is stopped by the package timeout).
 func stringifyWithin(t *testing.T, v any, guard time.Duration) (string, error) {
 	t.Helper()
 	type res struct {
@@ -37,7 +38,9 @@ func stringifyWithin(t *testing.T, v any, guard time.Duration) (string, error) {
 	case r := <-done:
 		return r.s, r.err
 	case <-time.After(guard):
-		t.Fatalf("StringifyWithBigIntAndCycles did not return within %v", guard)
+		t.Errorf("StringifyWithBigIntAndCycles did not return within %v", guard)
+		<-done
+		t.FailNow()
 		return "", nil
 	}
 }

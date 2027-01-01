@@ -36,6 +36,7 @@ func TestR116verifyrevredactOptionEntryPointsBoundedOnLadders(t *testing.T) {
 				case <-done:
 				case <-time.After(limit):
 					t.Errorf("not finished in %v (exponential walk)", limit)
+					<-done // the late walk does not run on beside the next subtests
 				}
 			})
 		}
