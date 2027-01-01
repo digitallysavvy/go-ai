@@ -13,23 +13,47 @@ Patch release: fixes backported from the v0.6.0 line. Upgrade recommended.
 
 ### Security
 
-- MCP OAuth: discovery requests and token, refresh and registration requests to
-  a host other than the configured MCP server (or loopback authorization
-  server) are dialed through the DNS-pinning transport when the application's
-  `http.Client` has no `Transport` of its own (nil or `http.DefaultTransport`).
-  The application's cookie jar is no longer sent to those hosts.
-- Provider HTTP client: a redirect to another origin (scheme, host or port)
-  carries only `Accept`, `Accept-Encoding`, `Accept-Language`, `User-Agent` and,
-  when the body is resent, `Content-Type`. Provider key headers (`X-Api-Key`,
-  `Api-Key`, `X-Goog-Api-Key`, ...), configured and per-call headers,
-  `Authorization` and cookies are dropped.
+- MCP OAuth: when the application's `http.Client` has no `Transport` of its own
+  (nil or `http.DefaultTransport`), the SDK now dials these requests through
+  its DNS-pinning transport: discovery requests to hosts other than the
+  configured MCP server, and token, refresh and registration requests to any
+  endpoint other than a loopback authorization server, including the MCP
+  server's own origin. The application's cookie jar is not sent with those
+  requests.
+- Provider HTTP client: after a redirect to another origin (scheme, host or
+  port), requests sent through the shared client (`Do` / `DoStream`) keep only
+  `Accept`, `Accept-Encoding`, `Accept-Language`, `User-Agent` and, when the
+  body is resent, `Content-Type`. Provider key headers (`X-Api-Key`, `Api-Key`,
+  `X-Goog-Api-Key`, ...), configured and per-call headers, `Authorization`,
+  cookies and `Referer` are dropped. Some provider requests are sent through
+  their own client and keep Go's default redirect policy; those are covered in
+  v0.6.0.
 - Fx harness: the Grok user info request no longer sends the bearer token to a
   redirect target on another port, scheme or subdomain.
 - Error text: the connection error reads `Cannot connect to API: <cause>`
-  without the request URL, and `DownloadError` and download size-limit
-  messages name the URL by scheme, host and path only (no query, fragment or
-  user info). The full URL stays in `DownloadError.URL` and in the wrapped
-  `*url.Error`.
+  without the request URL. The default `DownloadError` text and the download
+  size-limit messages name the URL by scheme, host and path only (no query,
+  fragment or user info), and a `data:` URL as `data: URL` (the text used to
+  include the whole payload). The full URL stays in `DownloadError.URL` and in
+  the wrapped `*url.Error`. Timeout and cancellation errors and `Invalid URL:`
+  messages still include the full URL.
+
+### Upgrade notes
+
+- MCP OAuth with an `http.Client` whose `Transport` is nil or
+  `http.DefaultTransport`: OAuth requests to an authorization server or MCP
+  server on a private network, reached by a host name that resolves to a
+  private address, now fail. These requests no longer use `HTTP_PROXY` /
+  `HTTPS_PROXY`. To keep the v0.5.3 behaviour, set an explicit `Transport`, for
+  example `http.DefaultTransport.(*http.Transport).Clone()`. Any transport of
+  your own, a clone or a wrapper included, is used as given, and it must then
+  validate the addresses it connects to.
+- A provider base URL, or a proxy or gateway in front of it, that redirects to
+  another scheme, host or port (for example `http` to `https`, a regional
+  subdomain or another port) no longer receives the key headers after the
+  redirect and may answer `401`. Configure the final URL as the base URL.
+- Callers or alerts that match on the old connection or download error text
+  need updating.
 
 ### Fixed
 
