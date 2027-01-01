@@ -178,7 +178,6 @@ func TestR116policycallOverrideMergeLint(t *testing.T) {
 }
 
 var r116policycallOverrideAllow = map[string]string{
-	"generate.go:GenerateText:Output":                       "presence test (finish event carries the output only for an Output spec), not a merge",
 	"decision_language_model.go:DoDecide:Body":              "response body of a model reply (data), not a per-call option",
 	"stream_speech.go:runSpeechStreamPipeBody:Body":         "response body of a stream part (data), not a per-call option",
 	"message.go:toolCallFromWire:ProviderMetadata":          "wire decoding of provider metadata (data), not a per-call option",
