@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai_test
 
 import (
@@ -8,10 +6,10 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/google"
 )
 
-// Red TS port (finding M1): a provider-built StreamProviderError with a
-// 3-digit string code and no status ("429") keeps StatusCode nil and
-// IsRetryable false. TS normalizeStreamProviderError reads the status from
-// the provider stream error's own code (getHttpStatusCode(details.code)).
+// A provider-built StreamProviderError with a 3-digit string code and no
+// status ("429") takes its status from the code and its retryability from the
+// status, as TS normalizeStreamProviderError (getHttpStatusCode(details.code),
+// ruling 4). Was a tsportred test (finding M1) until the fix.
 
 // TS: packages/ai/src/generate-text/stream-provider-error.integration.test.ts :: stream provider error integration > normalizes an actual Google Interactions error event without merging type and code
 func TestTSPortCore9b_StreamProviderErrorGoogleInteractions(t *testing.T) {
