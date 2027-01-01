@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -36,6 +38,73 @@ func wf3Resp(reason types.FinishReason, parts ...types.ContentPart) *types.Gener
 		}
 	}
 	return r
+}
+
+// wf3Fix is wf3Resp with the fixture's warning and raw finish reason that the
+// TS response() helper attaches to every response.
+func wf3Fix(reason types.FinishReason, parts ...types.ContentPart) *types.GenerateResult {
+	r := wf3Resp(reason, parts...)
+	r.Warnings = []types.Warning{{Type: "other", Details: "fixture"}}
+	r.RawFinishReason = "raw-" + string(reason)
+	return r
+}
+
+// wf3CoreLeg runs the scripted responses through the core ToolLoopAgent, the
+// reference leg of the TS comparisons.
+func wf3CoreLeg(t *testing.T, rs []*types.GenerateResult, tools []types.Tool) *ai.GenerateTextResult {
+	t.Helper()
+	core, err := agent.NewToolLoopAgent(agent.AgentConfig{Model: wf3Seq(rs...), Tools: tools}).Generate(context.Background(), agent.AgentGenerateOptions{Prompt: wf3GenPrompt})
+	if err != nil {
+		t.Fatalf("core leg: %v", err)
+	}
+	return core
+}
+
+// wf3SameAsCore compares the fields the TS cases compare with toEqual. The
+// core result holds content, tool calls and results, files and sources of all
+// steps (its Go accessors); the workflow result carries them per step, so they
+// are gathered from its steps.
+func wf3SameAsCore(t *testing.T, res *WorkflowResult, core *ai.GenerateTextResult, fields ...string) {
+	t.Helper()
+	if len(res.Steps) == 0 {
+		t.Fatal("workflow result has no steps")
+	}
+	fin := res.Steps[len(res.Steps)-1]
+	var content []types.ContentPart
+	var calls []types.ToolCall
+	var results []types.ToolResult
+	var files []types.GeneratedFileContent
+	var sources []types.SourceContent
+	for _, s := range res.Steps {
+		content = append(content, s.Content...)
+		calls = append(calls, s.ToolCalls...)
+		results = append(results, s.ToolResults...)
+		files = append(files, s.Files...)
+		sources = append(sources, s.Sources...)
+	}
+	got := map[string]interface{}{
+		"content": content, "text": res.Text, "toolCalls": calls, "toolResults": results,
+		"files": files, "sources": sources, "warnings": res.Warnings, "usage": fin.Usage, "totalUsage": res.Usage,
+		"finishReason": res.FinishReason, "rawFinishReason": fin.RawFinishReason, "responseMessages": res.ResponseMessages, "output": res.Output,
+	}
+	want := map[string]interface{}{
+		"content": core.Content, "text": core.Text, "toolCalls": core.ToolCalls, "toolResults": core.ToolResults,
+		"files": core.Files, "sources": core.Sources, "warnings": core.Warnings, "usage": core.FinalStep.Usage, "totalUsage": core.TotalUsage,
+		"finishReason": core.FinishReason, "rawFinishReason": core.RawFinishReason, "responseMessages": core.ResponseMessages, "output": core.Output,
+	}
+	// ApprovalStatus is a Go-only field (TS tool results have none); the core
+	// path fills "not-applicable", the workflow path leaves it empty.
+	for _, rs := range []interface{}{got["toolResults"], want["toolResults"]} {
+		list := rs.([]types.ToolResult)
+		for i := range list {
+			list[i].ApprovalStatus = ""
+		}
+	}
+	for _, f := range fields {
+		if !reflect.DeepEqual(got[f], want[f]) {
+			t.Errorf("%s: workflow = %#v, core = %#v; TS expects them equal", f, got[f], want[f])
+		}
+	}
 }
 
 func wf3LookupCall(input string) types.ToolCallContent {
@@ -75,9 +144,12 @@ func wf3Gen(t *testing.T, cfg WorkflowAgent, opts WorkflowGenerateOptions) (*Wor
 
 // TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > matches core multi-step results using only doGenerate
 func TestTSPortWf3GenerateMultiStepUsesOnlyDoGenerate(t *testing.T) {
-	m := wf3Seq(
-		wf3Resp(types.FinishReasonToolCalls, types.ReasoningContent{Text: "thinking", ProviderMetadata: json.RawMessage(`{"fixture":{"thought":1}}`)}, types.TextContent{Text: "Checking."}, wf3LookupCall(`{"city":"London"}`)),
-		wf3Resp(types.FinishReasonStop, types.TextContent{Text: "Sunny."}))
+	responses := func() []*types.GenerateResult {
+		return []*types.GenerateResult{
+			wf3Fix(types.FinishReasonToolCalls, types.ReasoningContent{Text: "thinking", ProviderMetadata: json.RawMessage(`{"fixture":{"thought":1}}`)}, types.TextContent{Text: "Checking."}, wf3LookupCall(`{"city":"London"}`)),
+			wf3Fix(types.FinishReasonStop, types.TextContent{Text: "Sunny."})}
+	}
+	m := wf3Seq(responses()...)
 	res, err := wf3Gen(t, WorkflowAgent{Model: m, Tools: []types.Tool{wf3LookupTool()}}, WorkflowGenerateOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -90,6 +162,21 @@ func TestTSPortWf3GenerateMultiStepUsesOnlyDoGenerate(t *testing.T) {
 	}
 	if got := wf3PartKinds(res.ResponseMessages[0]); !reflect.DeepEqual(got, []string{"reasoning:thinking", "text:Checking.", "tool-call:lookup-1"}) {
 		t.Fatalf("first response message parts = %v", got)
+	}
+	// TS compares these 13 fields with ToolLoopAgent.generate on the same
+	// responses (the fixture carries the warning {other, fixture} and the raw
+	// finish reason raw-stop).
+	wf3SameAsCore(t, res, wf3CoreLeg(t, responses(), []types.Tool{wf3LookupTool()}),
+		"content", "text", "toolCalls", "toolResults", "files", "sources", "warnings", "usage", "totalUsage", "finishReason", "rawFinishReason", "responseMessages", "output")
+	fin := res.Steps[1]
+	if fin.RawFinishReason != "raw-stop" || !reflect.DeepEqual(fin.Warnings, []types.Warning{{Type: "other", Details: "fixture"}}) || fin.Text != "Sunny." {
+		t.Fatalf("final step raw finish reason = %q, warnings = %+v, text = %q; want raw-stop, the fixture warning, Sunny.", fin.RawFinishReason, fin.Warnings, fin.Text)
+	}
+	if tu := res.Usage; tu.GetTotalTokens() != 16 {
+		t.Fatalf("total usage = %+v, want 16 tokens over two steps", tu)
+	}
+	if n := len(m.wfMockModel.opts); n != 0 {
+		t.Fatalf("doStream calls = %d, want 0 (generate must not stream)", n)
 	}
 	// The first step's content keeps the model order and gains the tool result.
 	if got := wf3ContentKinds(res.Steps[0].Content); !reflect.DeepEqual(got, []string{"other", "text", "tool-call:lookup-1", "tool-result:lookup-1"}) {
@@ -113,13 +200,16 @@ func TestTSPortWf3GenerateMultiStepUsesOnlyDoGenerate(t *testing.T) {
 // TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves ordered files, sources, reasoning and provider-executed results
 func TestTSPortWf3GeneratePreservesOrderedContent(t *testing.T) {
 	call := types.ToolCallContent{ToolCallID: "server", ToolName: "lookup", Input: `{"city":"London"}`, Arguments: map[string]interface{}{"city": "London"}, ProviderExecuted: true}
-	m := wf3Seq(wf3Resp(types.FinishReasonStop,
+	responses := func() []*types.GenerateResult {
+		return []*types.GenerateResult{wf3Fix(types.FinishReasonStop,
 		types.TextContent{Text: "Answer"},
 		types.GeneratedFileContent{MediaType: "text/plain", Data: []byte("hello")},
 		types.SourceContent{SourceType: "url", ID: "source", URL: "https://example.com"},
 		call,
 		types.ReasoningContent{Text: "Reasoning"},
-		types.ToolResultContent{ToolCallID: "server", ToolName: "lookup", Result: map[string]interface{}{"found": true}, ProviderExecuted: true}))
+		types.ToolResultContent{ToolCallID: "server", ToolName: "lookup", Result: map[string]interface{}{"found": true}, ProviderExecuted: true})}
+	}
+	m := wf3Seq(responses()...)
 	res, err := wf3Gen(t, WorkflowAgent{Model: m, Tools: []types.Tool{wf3LookupTool()}}, WorkflowGenerateOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -156,6 +246,29 @@ func TestTSPortWf3GeneratePreservesOrderedContent(t *testing.T) {
 	}
 	if n := len(res.ResponseMessages); n != 1 || res.ResponseMessages[0].Role != types.RoleAssistant {
 		t.Fatalf("response messages = %+v, want one assistant message", res.ResponseMessages)
+	}
+	// TS: generated.responseMessages toEqual core's. The assistant message keeps
+	// the model order text, file, tool-call, reasoning, tool-result (the source
+	// is not a message part).
+	core := wf3CoreLeg(t, responses(), []types.Tool{wf3LookupTool()})
+	wf3SameAsCore(t, res, core, "toolResults", "responseMessages", "files")
+	var kinds []string
+	for _, p := range res.ResponseMessages[0].Content {
+		kinds = append(kinds, fmt.Sprintf("%T", p))
+	}
+	if want := []string{"types.TextContent", "types.FileContent", "types.ToolCallContent", "types.ReasoningContent", "types.ToolResultContent"}; !reflect.DeepEqual(kinds, want) {
+		t.Fatalf("assistant message parts = %v, want %v", kinds, want)
+	}
+	var coreKinds []string
+	for _, p := range core.Content {
+		coreKinds = append(coreKinds, fmt.Sprintf("%T", p))
+	}
+	var gotKinds []string
+	for _, p := range s.Content {
+		gotKinds = append(gotKinds, fmt.Sprintf("%T", p))
+	}
+	if !reflect.DeepEqual(gotKinds, coreKinds) {
+		t.Fatalf("content part types = %v, core = %v", gotKinds, coreKinds)
 	}
 }
 
@@ -346,6 +459,7 @@ func TestTSPortWf3GenerateDefaultsTo20StepsAndHonorsLimit(t *testing.T) {
 		t.Fatalf("steps = %d, want 20", len(res.Steps))
 	}
 	if res.Output != nil {
+		// Split off as na-proposed #output-access: TS throws NoOutputGeneratedError on access; a Go field has no getter.
 		t.Fatalf("output = %#v, want no output (TS throws NoOutputGeneratedError on access)", res.Output)
 	}
 	lim, err := wf3Gen(t, WorkflowAgent{Model: wf3Seq(rs...), Tools: []types.Tool{wf3LookupTool()}}, WorkflowGenerateOptions{StopWhen: []ai.StopCondition{ai.IsStepCount(2)}})
@@ -365,8 +479,8 @@ func TestTSPortWf3GenerateRetainsInvalidCallAndToolError(t *testing.T) {
 		t.Fatal(err)
 	}
 	s0 := res.Steps[0]
-	if len(s0.ToolCalls) != 1 || !s0.ToolCalls[0].Invalid {
-		t.Fatalf("step 0 tool calls = %+v, want one invalid call", s0.ToolCalls)
+	if len(s0.ToolCalls) != 1 || !s0.ToolCalls[0].Invalid || !s0.ToolCalls[0].Dynamic {
+		t.Fatalf("step 0 tool calls = %+v, want one call with invalid and dynamic set", s0.ToolCalls)
 	}
 	var kinds []string
 	for _, s := range res.Steps {
@@ -418,7 +532,8 @@ func TestTSPortWf3GenerateClientToolsStepEndBeforeEnd(t *testing.T) {
 	add := func(s string) { mu.Lock(); events = append(events, s); mu.Unlock() }
 	tl := types.Tool{Name: "lookup", Description: "l", Parameters: wf3LookupTool().Parameters}
 	m := wf3Seq(wf3Resp(types.FinishReasonToolCalls, types.TextContent{Text: "{"}, wf3LookupCall(`{"city":"London"}`)))
-	res, err := wf3Gen(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl},
+	out := ai.ObjectOutput[map[string]interface{}](ai.ObjectOutputOptions{Schema: wf3NewValueSchema(func() { add("parse") })})
+	res, err := wf3Gen(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl}, Output: out,
 		OnStepEnd: func(context.Context, ai.OnStepFinishEvent) { add("step") },
 		OnEnd:     func(context.Context, ai.OnFinishEvent) { add("end") }}, WorkflowGenerateOptions{})
 	if err != nil {
@@ -427,10 +542,16 @@ func TestTSPortWf3GenerateClientToolsStepEndBeforeEnd(t *testing.T) {
 	if len(res.Steps[0].ToolCalls) != 1 || len(res.Steps[0].ToolResults) != 0 {
 		t.Fatalf("tool calls = %d, results = %d, want 1 and 0", len(res.Steps[0].ToolCalls), len(res.Steps[0].ToolResults))
 	}
+	// The step text "{" is not parsed as the object output and the call does
+	// not fail; TS reads the output getter, which throws NoOutputGeneratedError
+	// (split off as na-proposed #output-access: a Go field cannot throw).
+	if res.Output != nil {
+		t.Fatalf("output = %#v, want none for a tool-call finish", res.Output)
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if !reflect.DeepEqual(events, []string{"step", "end"}) {
-		t.Fatalf("events = %v, want [step end]", events)
+		t.Fatalf("events = %v, want [step end] (no parse)", events)
 	}
 }
 
@@ -438,10 +559,15 @@ func TestTSPortWf3GenerateClientToolsStepEndBeforeEnd(t *testing.T) {
 func TestTSPortWf3GenerateFinishReasonsKeepContent(t *testing.T) {
 	for _, fr := range []types.FinishReason{types.FinishReasonStop, types.FinishReasonLength, types.FinishReasonContentFilter, types.FinishReasonError, types.FinishReasonOther} {
 		t.Run(string(fr), func(t *testing.T) {
-			res, err := wf3Gen(t, WorkflowAgent{Model: wf3Seq(wf3Resp(fr, types.TextContent{Text: "Answer"}))}, WorkflowGenerateOptions{})
+			responses := func() []*types.GenerateResult {
+				return []*types.GenerateResult{wf3Fix(fr, types.TextContent{Text: "Answer"})}
+			}
+			res, err := wf3Gen(t, WorkflowAgent{Model: wf3Seq(responses()...)}, WorkflowGenerateOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
+			// TS: generated.output and responseMessages toEqual core's.
+			wf3SameAsCore(t, res, wf3CoreLeg(t, responses(), nil), "output", "responseMessages")
 			if res.FinishReason != fr || res.Text != "Answer" || len(res.ResponseMessages) != 1 || !reflect.DeepEqual(wf3PartKinds(res.ResponseMessages[0]), []string{"text:Answer"}) {
 				t.Fatalf("finish = %q, text = %q, messages = %+v; want %q, Answer and one assistant message", res.FinishReason, res.Text, res.ResponseMessages, fr)
 			}
