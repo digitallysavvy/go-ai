@@ -748,19 +748,23 @@ func TestTSPortWf3CompatOnFinishBothInOrder(t *testing.T) {
 
 // TS: packages/workflow/src/workflow-agent-compat.test.ts :: WorkflowAgent (ToolLoopAgent compat) > experimental_onStart > stream > should pass correct event information
 //
-// Not made: the TS snapshot embeds the whole mock model object (its recorded
-// calls) and reads temperature and maxOutputTokens as undefined; Go's event
-// carries the model's provider and id and exposes the configured settings.
+// Not made here, split into na-proposed rows (see the report): temperature and
+// maxOutputTokens read as undefined on the TS event (Go's typed event carries
+// the resolved settings) and system undefined (Go's System is the deprecated
+// alias of Instructions). The model snapshot is asserted through the model's
+// recorded call.
 func TestTSPortWf3CompatOnStartEventInformation(t *testing.T) {
 	var ev ai.OnStartEvent
 	temp := 0.7
 	maxTokens := 500
-	wf2MustRun(t, WorkflowAgent{Model: wf3Model(wf3Short()), Instructions: "You are a helpful assistant", Temperature: &temp, MaxTokens: &maxTokens,
+	model := wf3Model(wf3Short())
+	wf2MustRun(t, WorkflowAgent{Model: model, Instructions: "You are a helpful assistant", Temperature: &temp, MaxTokens: &maxTokens,
 		RuntimeContext: map[string]interface{}{"userId": "test-user"}},
 		WorkflowStreamOptions{Messages: wf3Hello, OnStart: func(_ context.Context, e ai.OnStartEvent) { ev = e }})
-	if ev.ModelID == "" {
-		t.Fatal("model id is empty, want the model's id")
+	if ev.ModelID != model.ModelID() || ev.Provider != model.Provider() {
+		t.Fatalf("model = %q/%q, want %q/%q", ev.Provider, ev.ModelID, model.Provider(), model.ModelID())
 	}
+	wf3AssertSnapshotCall(t, model, &temp, &maxTokens)
 	// TS reports the instructions in `instructions` and leaves the deprecated
 	// `system` unset; Go's System is the deprecated alias of Instructions.
 	if ev.Instructions != "You are a helpful assistant" || ev.Prompt != "" {
@@ -772,27 +776,55 @@ func TestTSPortWf3CompatOnStartEventInformation(t *testing.T) {
 	if !reflect.DeepEqual(ev.RuntimeContext, map[string]interface{}{"userId": "test-user"}) {
 		t.Fatalf("runtimeContext = %#v, want {userId: test-user}", ev.RuntimeContext)
 	}
-	if len(ev.ToolsContext) != 0 {
-		t.Fatalf("toolsContext = %#v, want empty", ev.ToolsContext)
+	if ev.ToolsContext == nil || len(ev.ToolsContext) != 0 {
+		t.Fatalf("toolsContext = %#v, want an empty map", ev.ToolsContext)
+	}
+}
+
+// wf3AssertSnapshotCall is the part of the TS inline snapshot that describes the
+// model's recorded doStream call: one call, user-agent header, raw chunks off,
+// tool choice auto, no tools, the system and user prompt, and the given
+// temperature and max output tokens.
+func wf3AssertSnapshotCall(t *testing.T, m *wf2Model, temp *float64, maxTokens *int) {
+	t.Helper()
+	calls := m.callOpts()
+	if len(calls) != 1 {
+		t.Fatalf("model calls = %d, want 1", len(calls))
+	}
+	c := calls[0]
+	if !reflect.DeepEqual(c.Headers, map[string]string{"user-agent": "ai-sdk-agent/workflow"}) || c.IncludeRawChunks ||
+		c.ToolChoice.Type != "auto" || len(c.Tools) != 0 || c.TopP != nil || c.TopK != nil || c.Seed != nil ||
+		c.FrequencyPenalty != nil || c.PresencePenalty != nil || len(c.StopSequences) != 0 || len(c.ProviderOptions) != 0 {
+		t.Fatalf("call = headers %v, raw %v, choice %+v, tools %d; want the user-agent header, raw off, auto, no tools and no other settings", c.Headers, c.IncludeRawChunks, c.ToolChoice, len(c.Tools))
+	}
+	if !reflect.DeepEqual(c.Temperature, temp) || !reflect.DeepEqual(c.MaxTokens, maxTokens) {
+		t.Fatalf("call temperature/maxTokens = %v/%v, want %v/%v", c.Temperature, c.MaxTokens, temp, maxTokens)
+	}
+	if c.Prompt.System != "You are a helpful assistant" || len(c.Prompt.Messages) != 1 ||
+		c.Prompt.Messages[0].Role != types.RoleUser || wf3Text(t, c.Prompt.Messages[0]) != "Hello, world!" {
+		t.Fatalf("call prompt = %+v, want the system and the user message", c.Prompt)
 	}
 }
 
 // TS: packages/workflow/src/workflow-agent-compat.test.ts :: WorkflowAgent (ToolLoopAgent compat) > experimental_onStepStart > stream > should pass correct event information
 //
-// Not made: messagesLength 3 (the TS event shares the messages array that the
-// step later extends; Go's event holds the messages the step started with) and
-// the whole mock model snapshot.
+// Not made here, split into na-proposed rows (see the report): messagesLength 3
+// (JS array aliasing: the TS event shares the messages array that the step later
+// extends) and system undefined (Go's System is the deprecated alias of
+// Instructions).
 func TestTSPortWf3CompatOnStepStartEventInformation(t *testing.T) {
 	var ev ai.OnStepStartEvent
-	wf2MustRun(t, WorkflowAgent{Model: wf3Model(wf3Short()), Instructions: "You are a helpful assistant", RuntimeContext: map[string]interface{}{"userId": "test-user"}},
+	model := wf3Model(wf3Short())
+	wf2MustRun(t, WorkflowAgent{Model: model, Instructions: "You are a helpful assistant", RuntimeContext: map[string]interface{}{"userId": "test-user"}},
 		WorkflowStreamOptions{Messages: wf3Hello, OnStepStart: func(_ context.Context, e ai.OnStepStartEvent) { ev = e }})
 	if ev.StepNumber != 0 || len(ev.Steps) != 0 || ev.Instructions != "You are a helpful assistant" {
 		t.Fatalf("stepNumber = %d, steps = %d, instructions = %q; want 0, 0 and the instructions", ev.StepNumber, len(ev.Steps), ev.Instructions)
 	}
-	if ev.ModelID == "" || ev.ModelProvider == "" {
-		t.Fatalf("model = %q/%q, want the model's provider and id", ev.ModelProvider, ev.ModelID)
+	if ev.ModelID != model.ModelID() || ev.Provider != model.Provider() {
+		t.Fatalf("model = %q/%q, want %q/%q", ev.Provider, ev.ModelID, model.Provider(), model.ModelID())
 	}
-	if !reflect.DeepEqual(ev.RuntimeContext, map[string]interface{}{"userId": "test-user"}) || len(ev.ToolsContext) != 0 {
+	wf3AssertSnapshotCall(t, model, nil, nil)
+	if !reflect.DeepEqual(ev.RuntimeContext, map[string]interface{}{"userId": "test-user"}) || ev.ToolsContext == nil || len(ev.ToolsContext) != 0 {
 		t.Fatalf("runtimeContext = %#v, toolsContext = %#v; want {userId: test-user} and empty", ev.RuntimeContext, ev.ToolsContext)
 	}
 	var hasUser bool

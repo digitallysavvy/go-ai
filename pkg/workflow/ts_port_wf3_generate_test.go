@@ -9,10 +9,12 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
 // Ports of packages/workflow/src/workflow-agent-generate.test.ts. TS compares
@@ -442,8 +444,8 @@ func TestTSPortWf3GenerateFinishReasonsKeepContent(t *testing.T) {
 
 // TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > rejects model failure %s without firing onEnd
 //
-// Not made: the TS rows that throw undefined and false (JS falsy throw
-// values); Go errors are always non-nil.
+// The TS rows that throw undefined and false are split into na-proposed rows
+// (type-level: a Go model call reports failure with a non-nil error value).
 func TestTSPortWf3GenerateModelFailureSkipsOnEnd(t *testing.T) {
 	boom := errors.New("model failed")
 	var mu sync.Mutex
@@ -472,5 +474,113 @@ func TestTSPortWf3GenerateUnknownUsageStaysUnset(t *testing.T) {
 	u := res.Usage
 	if u.InputTokens != nil || u.OutputTokens != nil || u.TotalTokens != nil || u.InputDetails != nil || u.OutputDetails != nil {
 		t.Fatalf("usage = %+v, want every count and detail unset", u)
+	}
+}
+
+// wf3ValueSchema is the TS z.object({ value: z.number() }) as a JSON schema
+// whose validator also records each validation (the output parse) in events.
+type wf3ValueSchema struct {
+	inner  schema.Validator
+	record func()
+}
+
+func wf3NewValueSchema(record func()) wf3ValueSchema {
+	return wf3ValueSchema{record: record, inner: schema.NewJSONSchema(map[string]interface{}{
+		"type": "object", "properties": map[string]interface{}{"value": map[string]interface{}{"type": "number"}},
+		"required": []interface{}{"value"}, "additionalProperties": false})}
+}
+
+func (s wf3ValueSchema) Validator() schema.Validator {
+	return wf3RecordingValidator{Validator: s.inner, record: s.record}
+}
+
+type wf3RecordingValidator struct {
+	schema.Validator
+	record func()
+}
+
+func (v wf3RecordingValidator) Validate(data interface{}) error {
+	if v.record != nil {
+		v.record()
+	}
+	return v.Validator.Validate(data)
+}
+
+// The empty-stop half of the TS case "parses empty stop output and runs onEnd
+// before parsing" (its order half is the red test
+// TestTSPortWf3GenerateEmptyStopOutputParsesAfterOnEnd).
+func TestTSPortWf3GenerateEmptyStopOutputIsEmptyString(t *testing.T) {
+	ends := 0
+	res, err := wf3Gen(t, WorkflowAgent{Model: wf3Seq(wf3Resp(types.FinishReasonStop)), Output: ai.TextOutput(),
+		OnEnd: func(context.Context, ai.OnFinishEvent) { ends++ }}, WorkflowGenerateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Output != "" || ends != 1 {
+		t.Fatalf("output = %#v, onEnd calls = %d; want the empty string and 1", res.Output, ends)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > runs onEnd before an output parse failure
+func TestTSPortWf3GenerateOnEndRunsBeforeOutputParseFailure(t *testing.T) {
+	var mu sync.Mutex
+	ends := 0
+	out := ai.ObjectOutput[map[string]interface{}](ai.ObjectOutputOptions{Schema: wf3NewValueSchema(nil)})
+	_, err := wf3Gen(t, WorkflowAgent{Model: wf3Seq(wf3Resp(types.FinishReasonStop, types.TextContent{Text: "{"})), Output: out,
+		OnEnd: func(context.Context, ai.OnFinishEvent) { mu.Lock(); ends++; mu.Unlock() }}, WorkflowGenerateOptions{})
+	if err == nil {
+		t.Fatal("generate succeeded, want the output parse error")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if ends != 1 {
+		t.Fatalf("onEnd calls = %d, want 1", ends)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > retains metadata with opt-in bodies and omits them by default
+func TestTSPortWf3GenerateRetainsMetadataWithOptInBodies(t *testing.T) {
+	resp := func() *types.GenerateResult {
+		r := wf3Resp(types.FinishReasonStop)
+		r.RawRequest = "request-body"
+		r.RawResponse = "response-body"
+		r.ResponseMetadata = &types.ResponseMetadata{ID: "response-id", Timestamp: time.Unix(0, 0).UTC(), ModelID: "response-model", Headers: map[string]string{"x-fixture": "value"}}
+		r.ResponseHeaders = map[string]string{"x-fixture": "value"}
+		return r
+	}
+	res, err := wf3Gen(t, WorkflowAgent{Model: wf3Seq(resp())}, WorkflowGenerateOptions{Include: &ai.IncludeOptions{RequestBody: true, ResponseBody: true, RequestMessages: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := res.Steps[len(res.Steps)-1]
+	if last.Request.Body != "request-body" || len(last.Request.Messages) != 1 || last.Request.Messages[0].Role != types.RoleUser ||
+		wf3Text(t, last.Request.Messages[0]) != wf3GenPrompt {
+		t.Fatalf("request = %+v, want body request-body and the one user message %q", last.Request, wf3GenPrompt)
+	}
+	r := last.Response
+	if r.ID != "response-id" || !r.Timestamp.Equal(time.Unix(0, 0)) || r.ModelID != "response-model" ||
+		!reflect.DeepEqual(r.Headers, map[string]string{"x-fixture": "value"}) || r.Body != "response-body" {
+		t.Fatalf("response = %+v, want id response-id, timestamp 0, model response-model, header x-fixture and body response-body", r)
+	}
+	omitted, err := wf3Gen(t, WorkflowAgent{Model: wf3Seq(resp())}, WorkflowGenerateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := omitted.Steps[len(omitted.Steps)-1]
+	if o.Request.Body != nil || o.Response.Body != nil {
+		t.Fatalf("default request body %#v / response body %#v, want both unset", o.Request.Body, o.Response.Body)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > uses per-call output overrides
+func TestTSPortWf3GenerateUsesPerCallOutputOverride(t *testing.T) {
+	out := ai.ObjectOutput[map[string]interface{}](ai.ObjectOutputOptions{Schema: wf3NewValueSchema(nil)})
+	res, err := wf3Gen(t, WorkflowAgent{Model: wf3Seq(wf3Resp(types.FinishReasonStop, types.TextContent{Text: "Plain"})), Output: out},
+		WorkflowGenerateOptions{Output: ai.TextOutput()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Output != "Plain" {
+		t.Fatalf("output = %#v, want Plain", res.Output)
 	}
 }
