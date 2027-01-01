@@ -96,8 +96,8 @@ func TestTSPortCodexSmallTextStream(t *testing.T) {
 		resp := rec.Result()
 		defer func() { _ = resp.Body.Close() }()
 		want := http.Header{"Content-Type": {plain}, "Custom-Header": {"test"}}
-		if resp.StatusCode != 200 || http.StatusText(resp.StatusCode) != "OK" || !reflect.DeepEqual(resp.Header, want) {
-			t.Errorf("response status = %d, headers = %v, want 200 and %v", resp.StatusCode, resp.Header, want)
+		if resp.StatusCode != 200 || resp.Status != "200 OK" || !reflect.DeepEqual(resp.Header, want) {
+			t.Errorf("response status = %d %q, headers = %v, want 200 OK and %v", resp.StatusCode, resp.Status, resp.Header, want)
 		}
 		if !slices.Equal(rec.chunks, []string{"test-data"}) {
 			t.Errorf("response chunks = %q", rec.chunks)

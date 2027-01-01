@@ -4,6 +4,8 @@ import (
 	"math"
 	"reflect"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
 
 func TestTSPortCodexSmallCosine(t *testing.T) {
@@ -88,15 +90,26 @@ func TestTSPortCodexSmallMergeObjects(t *testing.T) {
 		}}},
 		// TS: packages/ai/src/util/merge-objects.test.ts :: mergeObjects > should handle empty objects
 		{"EmptyObjects", [][3]string{{`{}`, `{"a":1}`, `{"a":1}`}, {`{"a":1}`, `{}`, `{"a":1}`}}},
+		// TS: packages/ai/src/util/merge-objects.test.ts :: mergeObjects > should handle undefined inputs
+		{"UndefinedInputs", [][3]string{{"", "", ""}, {`{"a":1}`, "", `{"a":1}`}, {"", `{"b":2}`, `{"b":2}`}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			parse := func(s string) map[string]interface{} {
+				if s == "" {
+					return nil
+				}
 				return tsPC14JSON(t, s).(map[string]interface{})
 			}
 			for _, row := range tc.cases {
-				got := mergeUIMaps(parse(row[0]), parse(row[1]))
-				if want := parse(row[2]); !reflect.DeepEqual(got, want) {
-					t.Errorf("merged = %#v, want %#v", got, want)
+				want := parse(row[2])
+				if got := prompt.MergeProviderOptions(parse(row[0]), parse(row[1])); !reflect.DeepEqual(got, want) {
+					t.Errorf("merged provider options = %#v, want %#v", got, want)
+				}
+				// UI metadata reaches the merge only when both values exist.
+				if row[0] != "" && row[1] != "" {
+					if got := mergeUIMaps(parse(row[0]), parse(row[1])); !reflect.DeepEqual(got, want) {
+						t.Errorf("merged UI metadata = %#v, want %#v", got, want)
+					}
 				}
 			}
 		})
