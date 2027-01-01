@@ -244,6 +244,21 @@ func doStreamWithGatewayRetryEachRaw(ctx context.Context, model provider.Languag
 	if retries <= 0 {
 		return call(ctx, opts)
 	}
+	if ctx.Err() != nil {
+		// TS retryWithExponentialBackoff always makes the first attempt, also
+		// with an aborted signal (a provider fetch then rejects at once; a
+		// model that returns a stream is read, and streamText ends with
+		// onAbort, not onError). retry.Do checks the context first, so the
+		// first attempt is made here: a stream, an abort error or a
+		// non-retryable error is returned as is (TS rethrows the first error
+		// unwrapped); a retryable one would wait in TS delay(), which rejects
+		// with the context's own abort error.
+		stream, err := call(ctx, opts)
+		if err == nil || isAbortErr(ctx, err) || !isGatewayCallRetryable(err) {
+			return stream, err
+		}
+		return nil, ctx.Err()
+	}
 
 	var stream provider.TextStream
 	attempt := 0
