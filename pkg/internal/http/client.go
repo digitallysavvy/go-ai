@@ -589,7 +589,13 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	}
 
 	// Create HTTP request
-	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bodyReader)
+	reqCtx := ctx
+	if mb, ok := req.Body.(*multipartBody); ok {
+		var stopWatch func()
+		reqCtx, stopWatch = mb.watchRequest(ctx)
+		defer stopWatch()
+	}
+	httpReq, err := http.NewRequestWithContext(reqCtx, req.Method, url, bodyReader)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create HTTP request: %w", fileutil.WithURLText(err))
 	}
@@ -887,7 +893,13 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 	}
 
 	// Create HTTP request
-	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bodyReader)
+	reqCtx := ctx
+	if mb, ok := req.Body.(*multipartBody); ok {
+		var stopWatch func()
+		reqCtx, stopWatch = mb.watchRequest(ctx)
+		defer stopWatch()
+	}
+	httpReq, err := http.NewRequestWithContext(reqCtx, req.Method, url, bodyReader)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create HTTP request: %w", fileutil.WithURLText(err))
 	}
