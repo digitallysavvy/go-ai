@@ -577,6 +577,9 @@ func normalizeModelPrompt(ctx context.Context, prompt types.Prompt, allowSystem 
 	if err != nil {
 		return types.Prompt{}, err
 	}
+	if err := checkFileMediaTypes(normalized.Messages); err != nil {
+		return types.Prompt{}, err
+	}
 	normalized.Messages = types.ConvertLegacyToolResultContent(normalized.Messages)
 	return normalized, nil
 }
