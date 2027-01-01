@@ -177,6 +177,8 @@ func ExperimentalStartVideo(ctx context.Context, opts StartVideoOptions) (*Start
 		Operation:        startResult.Operation,
 		Warnings:         warnings,
 		ProviderMetadata: startResult.ProviderMetadata,
-		Response:         convertResponseInfo(startResult.Response, startResult.ProviderMetadata, opts.Model),
+		// TS `response: startResult.response`: the provider metadata is on
+		// the result only, not repeated in the response.
+		Response: convertResponseInfo(startResult.Response, nil, opts.Model),
 	}, nil
 }
