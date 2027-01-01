@@ -378,22 +378,22 @@ func SerializeToolSetWithOptions(ctx context.Context, tools []types.Tool, opts S
 // JSON Schema validator (for example a struct-based validator), as TS sets
 // hasOwnValidator when asSchema(inputSchema).validate exists. A schema value
 // that is no schema (a typed nil, or a zero value without a validator) is no
-// input schema (TS asSchema(undefined)).
+// input schema and serializes as TS asSchema(undefined) (noInputSchema).
 func serializeToolParameters(parameters interface{}) (map[string]interface{}, bool, error) {
 	if schema.IsNoneValue(parameters) {
-		return nil, false, nil
+		return noInputSchema(), false, nil
 	}
 	switch s := parameters.(type) {
 	case *schema.OrderedSchema:
 		if s == nil {
-			return nil, false, nil
+			return noInputSchema(), false, nil
 		}
 		// Plain JSON Schema that only keeps its key order: no own validator.
 		params, err := MarshalSchema(s)
 		return params, false, err
 	case schema.Schema:
 		if isNilSchemaValue(s) {
-			return nil, false, nil
+			return noInputSchema(), false, nil
 		}
 		return serializeValidatorSchema(s.Validator())
 	case schema.Validator:
@@ -403,10 +403,16 @@ func serializeToolParameters(parameters interface{}) (map[string]interface{}, bo
 	return params, false, err
 }
 
+// noInputSchema is the schema TS serializes for a tool without an input
+// schema (asSchema(undefined)).
+func noInputSchema() map[string]interface{} {
+	return map[string]interface{}{"type": "object", "properties": map[string]interface{}{}, "additionalProperties": false}
+}
+
 // serializeValidatorSchema is serializeToolParameters for a validator.
 func serializeValidatorSchema(v schema.Validator) (map[string]interface{}, bool, error) {
 	if isNilSchemaValue(v) {
-		return nil, false, nil
+		return noInputSchema(), false, nil
 	}
 	params, err := MarshalSchema(v.JSONSchema())
 	_, plainJSON := v.(*schema.JSONSchemaValidator)
@@ -483,12 +489,11 @@ func ResolveSerializableTools(defs map[string]SerializableToolDef) []types.Tool 
 				resolved.ProviderOptions = providerOptions
 			}
 		case def.Type == "dynamic":
-			// TS resolve builds dynamicTool({description, inputExamples,
-			// providerOptions, inputSchema}): a resolved dynamic tool has no
-			// title, metadata or strict flag.
+			// TS resolve builds dynamicTool({title, metadata, description,
+			// inputExamples, providerOptions, inputSchema}): a resolved
+			// dynamic tool keeps its title and metadata but has no strict
+			// flag.
 			resolved.Type = "dynamic"
-			resolved.Title = ""
-			resolved.Metadata = nil
 			resolved.Strict = nil
 			resolved.ProviderOptions = optionsOrArgs(providerOptions, def.Args)
 		default:

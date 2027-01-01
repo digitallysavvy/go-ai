@@ -2847,7 +2847,7 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 		var err error
 		// The dispatcher exists without telemetry settings too (TS
 		// 679b5b55e8), so globally registered integrations wrap the tool.
-		output, err = telemetry.FireExecuteToolWithSettings(execTelCtx, d.in.Telemetry, raw.ToolName, execArgs, runTool)
+		output, err = telemetry.FireExecuteToolWithSettings(telemetry.ContextWithToolCall(execTelCtx, telemetry.ToolCall{CallID: d.telCallID, ToolCallID: raw.ToolCallID}), d.in.Telemetry, raw.ToolName, execArgs, runTool)
 		d.execMu.Lock()
 		d.toolExecMs[raw.ToolCallID] = time.Since(start).Milliseconds()
 		d.execMu.Unlock()

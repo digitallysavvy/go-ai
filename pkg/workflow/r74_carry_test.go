@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -171,8 +172,10 @@ func TestR74Carry_ResolveDynamicToolDropsTitleMetadataStrict(t *testing.T) {
 		t.Fatalf("tools = %d", len(tools))
 	}
 	dyn, fn := tools[0], tools[1]
-	if dyn.Type != "dynamic" || dyn.Title != "" || dyn.Metadata != nil || dyn.Strict != nil {
-		t.Errorf("dynamic tool = type %q title %q metadata %v strict %v, want dynamic with no title/metadata/strict", dyn.Type, dyn.Title, dyn.Metadata, dyn.Strict)
+	// The pinned TS resolves dynamicTool({title, metadata, ...}): title and
+	// metadata are kept, strict is dropped (spec change, workflow-2 finding).
+	if dyn.Type != "dynamic" || dyn.Title != "Dyn" || !reflect.DeepEqual(dyn.Metadata, map[string]interface{}{"k": "v"}) || dyn.Strict != nil {
+		t.Errorf("dynamic tool = type %q title %q metadata %v strict %v, want dynamic with title and metadata, no strict", dyn.Type, dyn.Title, dyn.Metadata, dyn.Strict)
 	}
 	if dyn.Description != "d" || len(dyn.InputExamples) != 1 {
 		t.Errorf("dynamic tool lost description/inputExamples: %+v", dyn)

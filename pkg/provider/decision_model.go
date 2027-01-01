@@ -19,12 +19,12 @@ import (
 // the TypeScript validator itself treats it structurally.
 type DecisionQuestion struct {
 	// Type is "choice", "score", "boolean", or "box".
-	Type string
+	Type string `json:"type"`
 
 	// Instructions is a JSON-compatible string, map[string]interface{}, or
 	// []interface{}. It may be nil for every question type when the provider
 	// supports it (a boolean question then needs a non-nil criterion).
-	Instructions interface{}
+	Instructions interface{} `json:"instructions,omitempty"`
 
 	// Criteria is interpreted according to Type:
 	//   - "choice": a nonempty map[string]interface{} of option name ->
@@ -41,7 +41,7 @@ type DecisionQuestion struct {
 	// []string score levels or map[string]string options) and passes their
 	// JSON form ([]interface{} / map[string]interface{}) to the model.
 	// Providers called directly through DoDecide expect the generic forms.
-	Criteria interface{}
+	Criteria interface{} `json:"criteria,omitempty"`
 }
 
 // OrderedKeys returns the keys of m in the order a JS object built in that

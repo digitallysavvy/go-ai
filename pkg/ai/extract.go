@@ -236,6 +236,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 		RuntimeContext:  telemetryRuntimeContext(telemetrySettings, opts.RuntimeContext),
 		State:           opts.State,
 		Fields:          telemetryFields,
+		FieldOrder:      opts.FieldOrder,
 		ReferenceDate:   opts.ReferenceDate,
 		MaxOutputTokens: opts.MaxOutputTokens,
 		Reasoning:       opts.Reasoning,
@@ -271,6 +272,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 		ModelID:       model.ModelID(),
 		State:         preparedState,
 		Fields:        telemetryFields,
+		FieldOrder:    opts.FieldOrder,
 		ReferenceDate: opts.ReferenceDate,
 	}
 	modelCallStart.ReferenceDateSet = opts.ReferenceDateSet

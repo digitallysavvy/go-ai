@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package workflow
 
 import (
@@ -9,16 +7,15 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// Red: Go differs from TS (findings in the v060-workflow-2 report).
+// Both cases were red (tsportred, findings in the v060-workflow-2 report)
+// until the core-12 fixes in serializable_schema.go.
 
 // TS: packages/workflow/src/serializable-schema.test.ts :: resolveSerializableTools > round-trips current function and dynamic tool fields
 //
-// Red: ResolveSerializableTools drops a dynamic tool's title and metadata
-// (serializable_schema.go:488-492, a rule from an older TS pin); the pinned TS
-// resolves dynamicTool({title, metadata, ...}). Fix: delete the
-// `resolved.Title = ""` and `resolved.Metadata = nil` lines (Strict stays
-// cleared: dynamicTool takes no strict) and update
-// TestR74Carry_ResolveDynamicToolDropsTitleMetadataStrict.
+// Was red: ResolveSerializableTools dropped a dynamic tool's title and
+// metadata (a rule from an older TS pin); the pinned TS resolves
+// dynamicTool({title, metadata, ...}). Strict stays cleared (dynamicTool
+// takes no strict).
 func TestTSPortWf2ResolveRoundTripsFunctionAndDynamicFields(t *testing.T) {
 	strict := true
 	got := wf2Resolve(t, wf2Serialize(t,
@@ -37,14 +34,9 @@ func TestTSPortWf2ResolveRoundTripsFunctionAndDynamicFields(t *testing.T) {
 
 // TS: packages/workflow/src/serializable-schema.test.ts :: serializeToolSet input schema reuse > serializes tools without an input schema
 //
-// TS also expects additionalProperties: false in the default schema; Go's
-// definition for a tool without a schema has no input schema at all (nil),
-// and ValidateInput of its resolved tool accepts any JSON value.
-//
-// Red: a tool without an input schema serializes to an empty schema
-// (serializable_schema.go serializeToolParameters returns nil); TS serializes
-// asSchema(undefined), {type: object, properties: {}, additionalProperties:
-// false}. Fix: return that schema for a missing input schema.
+// Was red: a tool without an input schema serialized to an empty schema;
+// TS serializes asSchema(undefined), {type: object, properties: {},
+// additionalProperties: false}, as Go does now.
 func TestTSPortWf2SerializeToolWithoutInputSchema(t *testing.T) {
 	tools := []types.Tool{{Name: "noInput", Description: "No input"}}
 	first, err := SerializeToolSet(tools)

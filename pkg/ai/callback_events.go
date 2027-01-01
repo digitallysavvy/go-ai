@@ -548,11 +548,13 @@ type OnFinishEvent struct {
 	RuntimeContext      interface{}
 	ToolsContext        map[string]interface{}
 
-	// Output is the parsed structured output, set only when an Output spec
-	// was configured and parsing succeeded; omitted (nil) when no Output was
-	// configured or when parsing failed (see OutputErr()/OutputErr on the
-	// result instead). Mirrors TS generate-text.ts/stream-text.ts's onEnd/
-	// onFinish event carrying the parsed output (audit row 6669d69 / WG4).
+	// Output is the parsed structured output of StreamText (and of the agent
+	// stream paths), set only when an Output spec was configured and parsing
+	// succeeded; omitted (nil) when no Output was configured or when parsing
+	// failed (see OutputErr()/OutputErr on the result instead), as TS
+	// stream-text.ts's onEnd event. GenerateText and the agent generate paths
+	// leave it nil: TS generate-text.ts notifies onEnd before it parses the
+	// output, so the parsed value is only on the result.
 	Output interface{}
 }
 

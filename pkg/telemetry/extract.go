@@ -4,8 +4,10 @@ import (
 	"context"
 	"net/url"
 	"reflect"
+	"sort"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 
@@ -45,6 +47,11 @@ type ExtractStartEvent struct {
 	// Fields maps field ID to field (JSON-compatible), JSON-encoded as
 	// ai.extraction.fields.
 	Fields interface{}
+	// FieldOrder is the order the caller gave the fields in (TS object
+	// insertion order). When Fields is a map, ai.extraction.fields lists the
+	// fields in this order, then the rest sorted, each field's keys in the TS
+	// order (type, instructions, unit, integer, decimals, items).
+	FieldOrder []string
 	// ReferenceDate is the YYYY-MM-DD date anchoring relative dates, or "".
 	ReferenceDate string
 	// ReferenceDateSet marks ReferenceDate as given when it is "".
@@ -88,6 +95,8 @@ type ExtractionModelCallStartEvent struct {
 	ModelID       string
 	State         interface{}
 	Fields        interface{}
+	// FieldOrder: see ExtractStartEvent.FieldOrder.
+	FieldOrder    []string
 	ReferenceDate string
 	// ReferenceDateSet marks ReferenceDate as given when it is "".
 	ReferenceDateSet bool
@@ -318,7 +327,7 @@ func isNonDataURLString(s string) bool {
 // OpenTelemetry (GenAI semconv): extract spans
 // ---------------------------------------------------------------------------
 
-func (i OpenTelemetry) extractionInputAttrs(settings *Settings, state, fields interface{}, referenceDate string, referenceDateSet bool) []attribute.KeyValue {
+func (i OpenTelemetry) extractionInputAttrs(settings *Settings, state, fields interface{}, fieldOrder []string, referenceDate string, referenceDateSet bool) []attribute.KeyValue {
 	if !i.opts.ExperimentalExtraction || !settings.ShouldRecordInputs() {
 		return nil
 	}
@@ -326,13 +335,63 @@ func (i OpenTelemetry) extractionInputAttrs(settings *Settings, state, fields in
 	if attr, ok := jsonAttr("ai.extraction.state", state); ok {
 		attrs = append(attrs, attr)
 	}
-	if attr, ok := jsonAttr("ai.extraction.fields", fields); ok {
+	if attr, ok := jsonAttr("ai.extraction.fields", orderedExtractionFields(fields, fieldOrder)); ok {
 		attrs = append(attrs, attr)
 	}
 	if referenceDate != "" || referenceDateSet {
 		attrs = append(attrs, attribute.String("ai.extraction.referenceDate", referenceDate))
 	}
 	return attrs
+}
+
+// extractionFieldKeyOrder is the key order of one field in TS
+// ai.extraction.fields (the order core builds the field object in).
+var extractionFieldKeyOrder = []string{"type", "instructions", "unit", "integer", "decimals", "items"}
+
+// orderedExtractionFields returns fields with a defined JSON key order when it
+// is a map: the fields in order (then the rest sorted, JS key order), each
+// field's keys in extractionFieldKeyOrder. Any other value is returned as is.
+func orderedExtractionFields(fields interface{}, order []string) interface{} {
+	m, ok := fields.(map[string]interface{})
+	if !ok {
+		return fields
+	}
+	out := jsonorder.New()
+	for _, id := range extractionOrderedKeys(m, order) {
+		field, ok := m[id].(map[string]interface{})
+		if !ok {
+			out.Set(id, m[id])
+			continue
+		}
+		obj := jsonorder.New()
+		for _, k := range extractionOrderedKeys(field, extractionFieldKeyOrder) {
+			obj.Set(k, field[k])
+		}
+		out.Set(id, obj)
+	}
+	return out
+}
+
+// extractionOrderedKeys lists the keys of m in order (keys m lacks and
+// repeats skipped), then the rest sorted, in JS object key order (integer
+// keys first), like provider.OrderedKeys.
+func extractionOrderedKeys(m map[string]interface{}, order []string) []string {
+	out := make([]string, 0, len(m))
+	seen := make(map[string]bool, len(m))
+	for _, k := range order {
+		if _, ok := m[k]; ok && !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	rest := make([]string, 0, len(m)-len(out))
+	for k := range m {
+		if !seen[k] {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(rest)
+	return jsonorder.JSKeyOrder(append(out, rest...))
 }
 
 // OnExtractStart creates the root "extract {modelId}" span, mirroring TS
@@ -367,7 +426,7 @@ func (i OpenTelemetry) OnExtractStart(ctx context.Context, e ExtractStartEvent) 
 		baseSupp = append(baseSupp, headerAttributes(e.Headers)...)
 	}
 	span.SetAttributes(baseSupp...)
-	span.SetAttributes(i.extractionInputAttrs(e.Settings, e.State, e.Fields, e.ReferenceDate, e.ReferenceDateSet)...)
+	span.SetAttributes(i.extractionInputAttrs(e.Settings, e.State, e.Fields, e.FieldOrder, e.ReferenceDate, e.ReferenceDateSet)...)
 	if e.CallID != "" {
 		st := genAIState(i.stateKey(e.CallID))
 		st.mu.Lock()
@@ -418,7 +477,7 @@ func (i OpenTelemetry) OnExtractionModelCallStart(ctx context.Context, e Extract
 		attribute.String("gen_ai.request.model", e.ModelID),
 	)
 	span.SetAttributes(genAIBaseSupplemental(i.stateKey(e.CallID))...)
-	span.SetAttributes(i.extractionInputAttrs(e.Settings, e.State, e.Fields, e.ReferenceDate, e.ReferenceDateSet)...)
+	span.SetAttributes(i.extractionInputAttrs(e.Settings, e.State, e.Fields, e.FieldOrder, e.ReferenceDate, e.ReferenceDateSet)...)
 	if e.CallID != "" {
 		genAICallSpans.Store(genAISpanKey("extraction", i.stateKey(e.CallID)), otelSpanEntry{span: span})
 	}

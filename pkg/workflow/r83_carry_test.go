@@ -91,7 +91,8 @@ func TestR83carryBareValidatorHasOwnValidator(t *testing.T) {
 }
 
 // A schema value that is no schema (typed nil or zero value) is no input
-// schema (TS asSchema(undefined)), not a panic.
+// schema, not a panic: it serializes as TS asSchema(undefined), the empty
+// object schema (spec change, workflow-2 finding; was nil).
 func TestR83carryNilSchemaValues(t *testing.T) {
 	var nilSimple *schema.SimpleJSONSchema
 	var nilStruct *schema.StructValidator
@@ -106,7 +107,8 @@ func TestR83carryNilSchemaValues(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if defs["t"].InputSchema != nil || defs["t"].HasOwnValidator {
+			want := map[string]interface{}{"type": "object", "properties": map[string]interface{}{}, "additionalProperties": false}
+			if !reflect.DeepEqual(defs["t"].InputSchema, want) || defs["t"].HasOwnValidator {
 				t.Fatalf("def = %#v", defs["t"])
 			}
 		})
