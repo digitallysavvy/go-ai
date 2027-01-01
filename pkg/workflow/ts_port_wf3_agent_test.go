@@ -597,3 +597,129 @@ func TestTSPortWf3AgentPrepareStepGetsStepInformation(t *testing.T) {
 		t.Fatalf("prepareStep calls = %+v, want one call with a model, step 0, no steps and one message", calls)
 	}
 }
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should keep onError handling at the WorkflowAgent boundary
+//
+// TS asserts the callback is not handed on to the (mocked) iterator; the Go
+// observable is that a model failure reaches onError exactly once.
+func TestTSPortWf3AgentOnErrorHandledOnceAtAgentBoundary(t *testing.T) {
+	boom := errors.New("model exploded")
+	var mu sync.Mutex
+	var errs []error
+	a, err := NewWorkflowAgent(WorkflowAgent{Model: &wf2FailingModel{err: boom}, MaxRetries: wf2Int(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, serr := a.StreamWithOptions(context.Background(), WorkflowStreamOptions{Messages: tsp9bTestPrompt, Writable: &tsp9bWritable{},
+		OnError: func(_ context.Context, e error) { mu.Lock(); errs = append(errs, e); mu.Unlock() }})
+	if serr == nil && r != nil {
+		serr = r.ConsumeStream()
+	}
+	if !errors.Is(serr, boom) {
+		t.Fatalf("stream error = %v, want the model error", serr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(errs) != 1 || !errors.Is(errs[0], boom) {
+		t.Fatalf("onError calls = %v, want exactly one with the model error", errs)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should convert tool execution error to error-text result instead of failing stream
+func TestTSPortWf3AgentToolErrorBecomesErrorTextResult(t *testing.T) {
+	m := tsp10OneCallModel(`{}`)
+	tl := tsp10TestTool("failingTool", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return nil, errors.New("Tool execution failed")
+	})
+	m.responses[0] = tsp9bToolStep(types.ToolCallContent{ToolCallID: "test-call-id", ToolName: "failingTool", Input: `{}`})
+	wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl}}, WorkflowStreamOptions{})
+	r := tsp10ModelToolResults(t, m)
+	if len(r) != 1 || r[0].ToolCallID != "test-call-id" || r[0].ToolName != "failingTool" || r[0].Output == nil ||
+		r[0].Output.Type != types.ToolResultOutputErrorText || r[0].Output.Value != "Error: Tool execution failed" {
+		t.Fatalf("tool results = %+v (output %+v), want error-text \"Error: Tool execution failed\"", r, tsp10Output(r))
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should call onFinish with steps and messages when streaming completes
+func TestTSPortWf3AgentOnFinishGetsStepsMessagesAndContexts(t *testing.T) {
+	var ev ai.OnFinishEvent
+	var n int
+	wf3AgentRun(t, WorkflowAgent{Model: &wfScriptModel{}, RuntimeContext: map[string]interface{}{"a": 1.0}, ToolsContext: map[string]interface{}{}},
+		WorkflowStreamOptions{OnFinish: func(_ context.Context, e ai.OnFinishEvent) { ev = e; n++ }})
+	if n != 1 || len(ev.Steps) != 1 || len(ev.Messages) == 0 || ev.RuntimeContext == nil || ev.ToolsContext == nil {
+		t.Fatalf("onFinish calls = %d, steps = %d, messages = %d, runtimeContext %#v, toolsContext %#v; want 1, 1 step, messages and both contexts", n, len(ev.Steps), len(ev.Messages), ev.RuntimeContext, ev.ToolsContext)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should classify timeout errors as aborts
+func TestTSPortWf3AgentTimeoutErrorIsAnAbort(t *testing.T) {
+	timeoutErr := ai.NewToolTimeoutError(time.Second, context.DeadlineExceeded)
+	var mu sync.Mutex
+	var aborts [][]types.StepResult
+	var errs, finishes int
+	a, err := NewWorkflowAgent(WorkflowAgent{Model: &wf2FailingModel{err: timeoutErr}, MaxRetries: wf2Int(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, serr := a.StreamWithOptions(context.Background(), WorkflowStreamOptions{Messages: tsp9bTestPrompt, Writable: &tsp9bWritable{},
+		OnAbort:  func(_ context.Context, s []types.StepResult) { mu.Lock(); aborts = append(aborts, s); mu.Unlock() },
+		OnError:  func(context.Context, error) { mu.Lock(); errs++; mu.Unlock() },
+		OnFinish: func(context.Context, ai.OnFinishEvent) { mu.Lock(); finishes++; mu.Unlock() }})
+	if serr == nil && r != nil {
+		serr = r.ConsumeStream()
+	}
+	if !errors.Is(serr, timeoutErr) {
+		t.Fatalf("stream error = %v, want the timeout error", serr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(aborts) != 1 || len(aborts[0]) != 0 || errs != 0 || finishes != 0 {
+		t.Fatalf("onAbort = %v, onError calls = %d, onFinish calls = %d; want one abort with no steps and no error or finish", aborts, errs, finishes)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass stepNumber to onToolExecutionStart and use discriminated union in onToolExecutionEnd
+func TestTSPortWf3AgentToolCallbacksCarryStepNumberAndSuccess(t *testing.T) {
+	var start ai.OnToolCallStartEvent
+	var end ai.OnToolCallFinishEvent
+	tl := tsp10TestTool("testTool", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return map[string]interface{}{"result": "ok"}, nil
+	})
+	m := wf3Model(wf3ProviderStep(wf2Call("call-1", "testTool", map[string]interface{}{})), wf2Answer("done"))
+	wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl},
+		OnToolExecutionStart: func(_ context.Context, e ai.OnToolCallStartEvent) { start = e },
+		OnToolExecutionEnd:   func(_ context.Context, e ai.OnToolCallFinishEvent) { end = e }}, WorkflowStreamOptions{})
+	if start.StepNumber != 0 || start.ToolCall.ID != "call-1" || start.ToolCall.ToolName != "testTool" {
+		t.Fatalf("start event = step %d, call %+v; want step 0 and call-1 testTool", start.StepNumber, start.ToolCall)
+	}
+	if end.StepNumber != 0 || end.Error != nil || !reflect.DeepEqual(end.Result, map[string]interface{}{"result": "ok"}) || end.DurationMs < 0 ||
+		end.ToolCall.ID != "call-1" || end.ToolCall.ToolName != "testTool" {
+		t.Fatalf("end event = step %d, error %v, result %#v, call %+v; want step 0, success with output {result: ok}", end.StepNumber, end.Error, end.Result, end.ToolCall)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass success: false in onToolExecutionEnd when tool errors
+func TestTSPortWf3AgentToolEndCarriesFailure(t *testing.T) {
+	var end ai.OnToolCallFinishEvent
+	tl := tsp10TestTool("failTool", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return nil, errors.New("tool failed")
+	})
+	m := wf3Model(wf3ProviderStep(wf2Call("call-1", "failTool", map[string]interface{}{})), wf2Answer("done"))
+	wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl}, OnToolExecutionEnd: func(_ context.Context, e ai.OnToolCallFinishEvent) { end = e }}, WorkflowStreamOptions{})
+	// TS error is the string "Error: tool failed"; Go carries the error value.
+	if end.StepNumber != 0 || end.Error == nil || end.Error.Error() != "tool failed" || end.DurationMs < 0 {
+		t.Fatalf("end event = step %d, error %v, duration %d; want step 0 and the error \"tool failed\"", end.StepNumber, end.Error, end.DurationMs)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass steps to onStepStart callback
+//
+// TS asserts the callback is handed to the mocked iterator; the Go observable is
+// that the step-start callback fires for the step, with no earlier steps.
+func TestTSPortWf3AgentOnStepStartFiresWithSteps(t *testing.T) {
+	var evs []ai.OnStepStartEvent
+	wf3AgentRun(t, WorkflowAgent{Model: &wfScriptModel{}, OnStepStart: func(_ context.Context, e ai.OnStepStartEvent) { evs = append(evs, e) }}, WorkflowStreamOptions{})
+	if len(evs) != 1 || evs[0].StepNumber != 0 || len(evs[0].Steps) != 0 {
+		t.Fatalf("onStepStart events = %+v, want one for step 0 with no earlier steps", evs)
+	}
+}
