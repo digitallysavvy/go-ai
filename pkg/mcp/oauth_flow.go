@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 )
 
 // AuthResult is the outcome of Auth: AUTHORIZED means valid tokens are now
@@ -889,12 +891,21 @@ func doOAuthTokenPOST(ctx context.Context, httpClient *http.Client, endpoint str
 	return oauthTokenPOSTClient(httpClient, allowLoopback).Do(req)
 }
 
+// oauthTokenPOSTClient applies the rule of noRedirectClient: an endpoint
+// that is not the loopback authorization server's own origin is dialed
+// through the DNS-pinning transport unless the caller's client has its own
+// Transport (nil and http.DefaultTransport do not count), and the caller's
+// cookie Jar is not sent to it.
 func oauthTokenPOSTClient(httpClient *http.Client, allowLoopback bool) *http.Client {
 	var c http.Client
 	if httpClient != nil {
 		c = *httpClient
-	} else if !allowLoopback {
-		c.Transport = oauthUntrustedTransport()
+	}
+	if !allowLoopback {
+		if fileutil.IsRuntimeDefaultTransport(c.Transport) {
+			c.Transport = oauthUntrustedTransport()
+		}
+		c.Jar = nil
 	}
 	c.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
 		return fmt.Errorf("mcp oauth: unexpected redirect to %s", req.URL)

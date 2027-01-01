@@ -149,3 +149,23 @@ func SafeTransport() http.RoundTripper {
 	})
 	return defaultSafeTransport
 }
+
+// IsRuntimeDefaultTransport reports whether rt does no connect-time DNS
+// validation of its own: it is nil (an http.Client then uses
+// http.DefaultTransport) or it is http.DefaultTransport. Such a transport
+// never counts as a caller's own validating transport for an untrusted URL.
+//
+// When rt and http.DefaultTransport hold the same uncomparable dynamic type,
+// == would panic; identity cannot be told, so it is reported as the runtime
+// default, the answer that keeps DNS pinning.
+func IsRuntimeDefaultTransport(rt http.RoundTripper) (isDefault bool) {
+	if rt == nil {
+		return true
+	}
+	defer func() {
+		if recover() != nil {
+			isDefault = true
+		}
+	}()
+	return rt == http.DefaultTransport
+}
