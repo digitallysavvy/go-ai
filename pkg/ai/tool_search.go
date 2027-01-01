@@ -21,6 +21,9 @@ const ToolSearchDefaultName = "toolSearch"
 // returns per search when config.MaxResults is left unset.
 const ToolSearchDefaultMaxResults = 5
 
+// maxSafeInteger is JavaScript's Number.MAX_SAFE_INTEGER (2**53 - 1).
+const maxSafeInteger = int64(1)<<53 - 1
+
 // ToolSearchCandidate re-exports types.ToolSearchCandidate so callers can
 // write ai.ToolSearchCandidate.
 type ToolSearchCandidate = types.ToolSearchCandidate
@@ -42,8 +45,9 @@ type ToolSearchConfig struct {
 
 	// MaxResults caps the number of matching tools returned per search.
 	// Zero (the default) uses ToolSearchDefaultMaxResults (5). A negative
-	// value panics with an InvalidArgumentError, mirroring the TypeScript
-	// SDK's toolSearch({ maxResults }) synchronous validation throw.
+	// value, or one above 2**53-1, panics with an InvalidArgumentError,
+	// mirroring the TypeScript SDK's toolSearch({ maxResults }) synchronous
+	// validation throw (a positive safe integer).
 	MaxResults int
 
 	// Search optionally selects and ranks eligible deferred tools, instead
@@ -63,7 +67,7 @@ type ToolSearchConfig struct {
 // MCPConfig.Name for the same reason).
 //
 // Panics with a *providererrors.InvalidArgumentError if config.MaxResults is
-// negative.
+// negative or above 2**53-1 (TS: not a positive safe integer).
 func ToolSearch(config ...ToolSearchConfig) types.Tool {
 	name := ToolSearchDefaultName
 	maxResults := ToolSearchDefaultMaxResults
@@ -77,7 +81,9 @@ func ToolSearch(config ...ToolSearchConfig) types.Tool {
 		}
 		search = config[0].Search
 	}
-	if maxResults < 1 {
+	// TS Number.isSafeInteger(maxResults) && maxResults >= 1; int64 keeps
+	// the comparison valid where int is 32 bits.
+	if maxResults < 1 || int64(maxResults) > maxSafeInteger {
 		panic(&providererrors.InvalidArgumentError{
 			Field:   "maxResults",
 			Value:   maxResults,
