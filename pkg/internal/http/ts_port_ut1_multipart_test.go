@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -33,7 +34,7 @@ func ut1Client(rt ut1RoundTripper) *Client {
 
 func ut1JSONResponse(status int, statusText, body string) *http.Response {
 	return &http.Response{
-		StatusCode: status, Status: statusText, ContentLength: -1,
+		StatusCode: status, Status: fmt.Sprintf("%d %s", status, statusText), ContentLength: -1,
 		Header: http.Header{"Content-Type": {"application/json"}},
 		Body:   io.NopCloser(strings.NewReader(body)),
 	}
@@ -45,9 +46,11 @@ func ut1Upload(t *testing.T, parts []MultipartStreamPart, headers map[string]str
 	t.Helper()
 	var seen *http.Request
 	var raw []byte
+	var readErr error
 	client := ut1Client(func(r *http.Request) (*http.Response, error) {
 		seen = r
-		raw, _ = io.ReadAll(r.Body)
+		raw, readErr = io.ReadAll(r.Body)
+		_ = r.Body.Close() // a RoundTripper closes the request body
 		return ut1JSONResponse(status, http.StatusText(status), respBody), nil
 	})
 	body, ct, err := NewMultipartStreamBody(parts)
@@ -62,16 +65,19 @@ func ut1Upload(t *testing.T, parts []MultipartStreamPart, headers map[string]str
 		ID string `json:"id"`
 	}
 	err = client.DoJSON(context.Background(), Request{Method: http.MethodPost, Path: "/files", Headers: h, Body: body}, &out)
+	if readErr != nil {
+		t.Fatalf("reading the request body: %v", readErr)
+	}
 	return seen, raw, out.ID, err
 }
 
-func ut1ParseForm(t *testing.T, contentType string, raw []byte) (names []string, values map[string]string, files map[string][]byte, fileNames map[string]string) {
+func ut1ParseForm(t *testing.T, contentType string, raw []byte) (names []string, values map[string]string, files map[string][]byte, fileNames, fileTypes map[string]string) {
 	t.Helper()
 	_, params, err := mime.ParseMediaType(contentType)
 	if err != nil {
 		t.Fatal(err)
 	}
-	values, files, fileNames = map[string]string{}, map[string][]byte{}, map[string]string{}
+	values, files, fileNames, fileTypes = map[string]string{}, map[string][]byte{}, map[string]string{}, map[string]string{}
 	mr := multipart.NewReader(bytes.NewReader(raw), params["boundary"])
 	for {
 		part, err := mr.NextPart()
@@ -85,6 +91,7 @@ func ut1ParseForm(t *testing.T, contentType string, raw []byte) (names []string,
 		names = append(names, part.FormName())
 		if part.FileName() != "" {
 			files[part.FormName()], fileNames[part.FormName()] = data, part.FileName()
+			fileTypes[part.FormName()] = part.Header.Get("Content-Type")
 		} else {
 			values[part.FormName()] = string(data)
 		}
@@ -108,7 +115,7 @@ func TestTSPortUT1MultipartSendsParseableBodyInOrder(t *testing.T) {
 	if !strings.HasPrefix(ct, "multipart/form-data; boundary=ai-sdk-multipart-") || req.Header.Get("Authorization") != "Bearer test" {
 		t.Fatalf("headers content-type %q authorization %q", ct, req.Header.Get("Authorization"))
 	}
-	names, values, files, fileNames := ut1ParseForm(t, ct, raw)
+	names, values, files, fileNames, fileTypes := ut1ParseForm(t, ct, raw)
 	if strings.Join(names, ",") != "purpose,expires_after[seconds],file" {
 		t.Fatalf("part order = %v", names)
 	}
@@ -118,8 +125,8 @@ func TestTSPortUT1MultipartSendsParseableBodyInOrder(t *testing.T) {
 	if fileNames["file"] != "batch.jsonl" || string(files["file"]) != "{\"a\":1}\n{\"b\":2}\n" {
 		t.Fatalf("file %q = %q", fileNames["file"], files["file"])
 	}
-	if !strings.Contains(string(raw), "Content-Type: application/jsonl") {
-		t.Fatalf("file part has no application/jsonl type: %q", raw)
+	if fileTypes["file"] != "application/jsonl" {
+		t.Fatalf("file part type = %q, want application/jsonl", fileTypes["file"])
 	}
 }
 
@@ -132,7 +139,7 @@ func TestTSPortUT1MultipartDefaultsFilenameAndMediaType(t *testing.T) {
 	if !strings.Contains(string(raw), "Content-Type: application/octet-stream") {
 		t.Fatalf("body has no default media type: %q", raw)
 	}
-	_, _, files, fileNames := ut1ParseForm(t, req.Header.Get("Content-Type"), raw)
+	_, _, files, fileNames, _ := ut1ParseForm(t, req.Header.Get("Content-Type"), raw)
 	if fileNames["file"] != "blob" || string(files["file"]) != "raw-bytes" {
 		t.Fatalf("file name %q content %q, want blob and raw-bytes (a part without a filename= would be a scalar field)", fileNames["file"], files["file"])
 	}
