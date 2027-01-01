@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	neturl "net/url"
 	"reflect"
 	"sort"
 	"strings"
@@ -590,7 +591,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	// Create HTTP request
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bodyReader)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create HTTP request: %w", err)
+		return nil, fmt.Errorf("failed to create HTTP request: %w", fileutil.WithURLText(err))
 	}
 
 	// Add default headers
@@ -623,7 +624,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 			if cause, ok := FetchRejectionCause(err); ok {
 				return nil, cause
 			}
-			return nil, err
+			return nil, fileutil.WithURLText(err)
 		}
 		return nil, transportErrorForRequest(ctx, err, c.client, start)
 	}
@@ -888,7 +889,7 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 	// Create HTTP request
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, url, bodyReader)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create HTTP request: %w", err)
+		return nil, fmt.Errorf("failed to create HTTP request: %w", fileutil.WithURLText(err))
 	}
 
 	// Add default headers
@@ -1187,7 +1188,7 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error, clie
 	})
 	if fault != nil {
 		if fault.Kind == guard.Abandoned {
-			return err
+			return fileutil.WithURLText(err)
 		}
 		return fault
 	}
@@ -1204,28 +1205,37 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error, clie
 		return withAlso(cls.rejection, also)
 	}
 	if cls.canceled || (ctxErr != nil && ctxErr() != nil) || cls.clientTimeout || (ctxErr == nil && cls.deadlineNoHdr) {
-		return withAlso(err, also)
+		return withAlso(fileutil.WithURLText(err), also)
 	}
 	if cls.unreadable {
 		// TS handleFetchError stops at a cyclic cause chain and returns the
 		// error as is: a chain that cannot be read cannot be told from a
 		// connection failure, so it is not wrapped as one (and not retried).
-		return err
+		return fileutil.WithURLText(err)
 	}
 	return &connectError{err: err, text: transportErrorText(rctx, err), deadline: cls.deadline, also: also}
 }
 
-// transportErrorText reads err.Error() through guard.Inspect (fixed text on a
-// fault): at most guard.MaxErrorText bytes at a character boundary, valid UTF-8
+// transportErrorText reads the text of err through guard.Inspect (fixed text on
+// a fault): at most guard.MaxErrorText bytes at a character boundary, valid UTF-8
 // (a bad byte becomes U+FFFD), and a cut text ends with the SDK's truncation
-// marker (the one of the tool output) so the cut is visible.
+// marker (the one of the tool output) so the cut is visible. For the
+// *url.Error of an http.Client it is the text of the cause, without the
+// `Get "<url>": ` prefix (TS handleFetchError: `Cannot connect to API:
+// ${cause.message}`, the URL in its own field); any URL of a *url.Error
+// elsewhere in the chain is named by its host and path only
+// (fileutil.URLForText). The URL stays in the chain for errors.As.
 func transportErrorText(ctx context.Context, err error) string {
 	type text struct {
 		s       string
 		omitted int // characters left out
 	}
 	t, fault := guard.Inspect(ctx, "transport error text", err, func(e error) text {
-		s := strings.ToValidUTF8(e.Error(), "\uFFFD")
+		s := e.Error()
+		if ue, ok := e.(*neturl.Error); ok && ue != nil && ue.Err != nil {
+			s = ue.Err.Error()
+		}
+		s = strings.ToValidUTF8(fileutil.ScrubURLText(s, e), "\uFFFD")
 		if len(s) <= guard.MaxErrorText {
 			return text{s: s}
 		}

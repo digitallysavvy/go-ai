@@ -139,3 +139,18 @@ func TestTSPortUT1GetFromAPISendsHeadersOnCredentialedOrigin(t *testing.T) {
 		t.Fatalf("authorization = %q, want Bearer secret", got)
 	}
 }
+
+// TS: packages/provider-utils/src/get-from-api.test.ts :: getFromApi > should handle network errors
+//
+// The Go transport's *url.Error is the TS TypeError('fetch failed'): its Err
+// is the cause whose message follows "Cannot connect to API: ".
+func TestTSPortUT1GetFromAPIHandlesNetworkErrors(t *testing.T) {
+	tr := &tsPortDLTransport{routes: []tsPortDLRoute{func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("Failed to connect")
+	}}}
+	var got ut1GetResult
+	err := ut1GetClient(tr, nil).GetJSON(context.Background(), "/data", &got)
+	if err == nil || !strings.Contains(err.Error(), "Cannot connect to API: Failed to connect") {
+		t.Fatalf("err = %v, want one that contains %q", err, "Cannot connect to API: Failed to connect")
+	}
+}

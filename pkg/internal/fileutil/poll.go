@@ -38,7 +38,7 @@ func PollJSON(ctx context.Context, rawURL string, opts DownloadOptions, target i
 	if target != nil {
 		// A provider response: keys match exactly, as zod does.
 		if err := jsonexact.Unmarshal(result.Data, target); err != nil {
-			return nil, fmt.Errorf("fileutil: failed to decode poll response from %s: %w", rawURL, err)
+			return nil, fmt.Errorf("fileutil: failed to decode poll response from %s: %w", URLForText(rawURL), err)
 		}
 	}
 	return result, nil

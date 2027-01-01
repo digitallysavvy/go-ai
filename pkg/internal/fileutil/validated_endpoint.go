@@ -107,7 +107,7 @@ func FetchWithValidatedEndpoint(ctx context.Context, r ValidatedEndpointRequest)
 		}
 	}
 	c.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		return fmt.Errorf("%w: the request was redirected to %s", ErrValidatedEndpointRedirect, req.URL.Redacted())
+		return fmt.Errorf("%w: the request was redirected to %s", ErrValidatedEndpointRedirect, URLForText(req.URL.String()))
 	}
 
 	var body *bytes.Reader
@@ -121,10 +121,11 @@ func FetchWithValidatedEndpoint(ctx context.Context, r ValidatedEndpointRequest)
 		req, err = http.NewRequestWithContext(ctx, r.Method, r.URL, nil)
 	}
 	if err != nil {
-		return nil, err
+		return nil, WithURLText(err)
 	}
 	for k, v := range r.Header {
 		req.Header[k] = append([]string(nil), v...)
 	}
-	return c.Do(req)
+	resp, err := c.Do(req)
+	return resp, WithURLText(err)
 }

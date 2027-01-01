@@ -17,11 +17,11 @@ import (
 func ValidateDownloadURL(raw string) error {
 	normalizedRaw, normalizeErr := normalizeEscapedURLHost(raw)
 	if normalizeErr != nil {
-		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", raw), normalizeErr)
+		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", URLForText(raw)), normalizeErr)
 	}
 	parsed, err := url.Parse(normalizedRaw)
 	if err != nil || parsed.Scheme == "" {
-		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", raw), err)
+		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", URLForText(raw)), WithURLText(err))
 	}
 	if parsed.Scheme == "data" {
 		return nil
@@ -30,7 +30,7 @@ func ValidateDownloadURL(raw string) error {
 		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("URL scheme must be http, https, or data, got %s:", parsed.Scheme), nil)
 	}
 	if err := validateURLPort(parsed); err != nil {
-		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", raw), err)
+		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", URLForText(raw)), WithURLText(err))
 	}
 	host := NormalizeHostname(parsed.Hostname())
 	if host == "" {
@@ -42,14 +42,14 @@ func ValidateDownloadURL(raw string) error {
 	if strings.HasPrefix(parsed.Host, "[") && strings.Contains(parsed.Host, "]") {
 		ip := net.ParseIP(host)
 		if ip == nil {
-			return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", raw), nil)
+			return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", URLForText(raw)), nil)
 		}
 		if isBlockedIP(ip) {
 			return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("URL with IPv6 address %s is not allowed", canonicalIPv6Hostname(ip)), nil)
 		}
 	}
 	if ip, display, invalid := parseLiteralIP(host); invalid {
-		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", raw), nil)
+		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", URLForText(raw)), nil)
 	} else if ip != nil && isBlockedIP(ip) {
 		return providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("URL with IP address %s is not allowed", display), nil)
 	}
