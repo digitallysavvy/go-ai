@@ -12,6 +12,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
+	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -1022,14 +1023,16 @@ func (e *DownloadError) Error() string {
 		return e.Message
 	}
 	// TS download-error.ts 19-21: the cause wins whenever it is set; the
-	// status line is the default only without a cause.
+	// status line is the default only without a cause. The URL is named by
+	// scheme, host and path (known difference K10); e.URL keeps it as given.
+	u := urlnorm.ForText(e.URL)
 	if e.Cause != nil {
-		return fmt.Sprintf("Failed to download %s: %v", e.URL, e.Cause)
+		return fmt.Sprintf("Failed to download %s: %v", u, e.Cause)
 	}
 	if e.StatusCode > 0 {
-		return fmt.Sprintf("Failed to download %s: %d %s", e.URL, e.StatusCode, e.StatusText)
+		return fmt.Sprintf("Failed to download %s: %d %s", u, e.StatusCode, e.StatusText)
 	}
-	return fmt.Sprintf("Failed to download %s", e.URL)
+	return fmt.Sprintf("Failed to download %s", u)
 }
 
 // Unwrap returns the underlying cause
