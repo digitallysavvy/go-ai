@@ -79,9 +79,7 @@ func ToUIMessageChunkWithOptions(part ModelCallStreamPart, opts ToUIMessageChunk
 		// The workflow transform supplies the outer start and finish.
 		return nil, false
 	case ChunkTypeCommitStep:
-		// A commit marker has no UI chunk (the transform acts on it); it is
-		// not passed on to ai.ToUIMessageChunk, which rejects types it does
-		// not know.
+		// A commit marker has no UI chunk (the transform acts on it).
 		return nil, false
 	}
 
@@ -104,8 +102,25 @@ func ToUIMessageChunkWithOptions(part ModelCallStreamPart, opts ToUIMessageChunk
 		}
 		return chunk, ok
 	default:
-		return ai.ToUIMessageChunk(part, options)
+		return workflowKnownUIMessageChunk(part, options)
 	}
+}
+
+// workflowKnownUIMessageChunk is ai.ToUIMessageChunk for a part the workflow
+// did not convert itself. TS workflow toUIMessageChunk returns undefined for
+// a part type it does not know (model-call-start, model-call-end, ...), where
+// ai.ToUIMessageChunk throws "Unknown chunk type": such a part gives no chunk
+// here. Any other panic is passed on.
+func workflowKnownUIMessageChunk(part ModelCallStreamPart, options ai.UIMessageStreamResultOptions) (chunk ai.UIMessageChunk, ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, unknown := r.(*ai.UnknownChunkTypeError); !unknown {
+				panic(r)
+			}
+			chunk, ok = nil, false
+		}
+	}()
+	return ai.ToUIMessageChunk(part, options)
 }
 
 // ModelCallToUIChunkTransformOptions configures CreateModelCallToUIChunkTransform.
