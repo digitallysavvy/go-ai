@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.4] - 2027-01-01
+
+Patch release: fixes backported from the v0.6.0 line. Upgrade recommended.
+
+### Security
+
+- MCP OAuth: discovery requests and token, refresh and registration requests to
+  a host other than the configured MCP server (or loopback authorization
+  server) are dialed through the DNS-pinning transport when the application's
+  `http.Client` has no `Transport` of its own (nil or `http.DefaultTransport`).
+  The application's cookie jar is no longer sent to those hosts.
+- Provider HTTP client: a redirect to another origin (scheme, host or port)
+  carries only `Accept`, `Accept-Encoding`, `Accept-Language`, `User-Agent` and,
+  when the body is resent, `Content-Type`. Provider key headers (`X-Api-Key`,
+  `Api-Key`, `X-Goog-Api-Key`, ...), configured and per-call headers,
+  `Authorization` and cookies are dropped.
+- Fx harness: the Grok user info request no longer sends the bearer token to a
+  redirect target on another port, scheme or subdomain.
+- Error text: the connection error reads `Cannot connect to API: <cause>`
+  without the request URL, and `DownloadError` and download size-limit
+  messages name the URL by scheme, host and path only (no query, fragment or
+  user info). The full URL stays in `DownloadError.URL` and in the wrapped
+  `*url.Error`.
+
+### Fixed
+
+- The SDK version reported in `User-Agent` headers is `0.5.4`.
+
 ## [0.5.3] - 2026-10-27
 
 Patch release: bug and security fixes backported from the v0.6.0 line.
@@ -1325,7 +1353,8 @@ Apache 2.0 - See LICENSE for details
 
 ---
 
-[Unreleased]: https://github.com/digitallysavvy/go-ai/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/digitallysavvy/go-ai/compare/v0.5.4...HEAD
+[0.5.4]: https://github.com/digitallysavvy/go-ai/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/digitallysavvy/go-ai/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/digitallysavvy/go-ai/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/digitallysavvy/go-ai/compare/v0.5.0...v0.5.1
