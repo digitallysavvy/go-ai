@@ -161,9 +161,10 @@ func (p *Provider) Client() *http.Client {
 // (TS withoutTrailingSlash(options.baseURL) ?? 'https://api.cohere.com/v2'):
 // the default carries the version segment, request paths do not.
 func normalizeBaseURL(base string) string {
-	base = strings.TrimRight(base, "/")
 	if base == "" {
 		return DefaultBaseURL
 	}
-	return base
+	// One trailing slash, as TS withoutTrailingSlash: a base URL that is only
+	// slashes must not turn into the default host.
+	return strings.TrimSuffix(base, "/")
 }
