@@ -292,19 +292,27 @@ var multipartConnPoll = 100 * time.Millisecond
 func (b *multipartBody) watchRequest(ctx context.Context) (context.Context, func()) {
 	stop := make(chan struct{})
 	var once sync.Once
-	trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
-		closed := connClosedProbe(info.Conn)
-		if closed == nil {
-			return
-		}
-		guard.Go("multipart connection watch", func() { b.watchConn(closed, stop) }, func(f *guard.Fault) {
-			if f != nil {
-				// the watch could not finish: tear the upload down (fail closed)
-				_ = b.Close()
-			}
-		})
-	}}
+	trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) { b.startWatch(info.Conn, stop) }}
 	return httptrace.WithClientTrace(ctx, trace), func() { once.Do(func() { close(stop) }) }
+}
+
+// startWatch watches conn until stop is closed, when conn offers a probe
+// (connClosedProbe); it reports whether a watch was started.
+func (b *multipartBody) startWatch(conn net.Conn, stop <-chan struct{}) bool {
+	closed := connClosedProbe(conn)
+	if closed == nil {
+		return false
+	}
+	guard.Go("multipart connection watch", func() { b.watchConn(closed, stop) }, b.watchEnded)
+	return true
+}
+
+// watchEnded is the done of the watch goroutine: a fault of it tears the
+// upload down (fail closed).
+func (b *multipartBody) watchEnded(f *guard.Fault) {
+	if f != nil {
+		_ = b.Close()
+	}
 }
 
 func (b *multipartBody) watchConn(closed func() bool, stop <-chan struct{}) {
