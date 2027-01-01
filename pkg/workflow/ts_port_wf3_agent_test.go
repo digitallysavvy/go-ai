@@ -440,3 +440,160 @@ func TestTSPortWf3AgentInvalidToolCallStaysOnErrorPath(t *testing.T) {
 		t.Fatalf("first step = calls %+v, results %+v; want the invalid call and no results", s0.ToolCalls, s0.ToolResults)
 	}
 }
+
+func wf3Roles(ms []types.Message) []types.MessageRole {
+	var out []types.MessageRole
+	for _, m := range ms {
+		out = append(out, m.Role)
+	}
+	return out
+}
+
+// wf3TextTool is a tool that records the conversation it is given.
+func wf3TextTool(name string, rec func(id string, o types.ToolExecutionOptions), result interface{}) types.Tool {
+	tl := tsp10TestTool(name, func(_ context.Context, _ map[string]interface{}, o types.ToolExecutionOptions) (interface{}, error) {
+		rec(o.ToolCallID, o)
+		return result, nil
+	})
+	return tl
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution with messages > should pass conversation messages to tool execute function
+//
+// TS injects the conversation; Go builds it from the run: the tool gets the
+// conversation without the assistant message that holds the current call.
+func TestTSPortWf3AgentToolGetsConversationMessages(t *testing.T) {
+	var got []types.Message
+	var id string
+	tl := wf3TextTool("testTool", func(i string, o types.ToolExecutionOptions) { id, got = i, o.Messages }, map[string]interface{}{"result": "success"})
+	m := wf3Model(wf3ProviderStep(wf2Call("test-call-id", "testTool", map[string]interface{}{"query": "weather"})), wf2Answer("done"))
+	wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl}}, WorkflowStreamOptions{Messages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "What is the weather?"}}}}})
+	if id != "test-call-id" || len(got) != 1 || got[0].Role != types.RoleUser || wf3Text(t, got[0]) != "What is the weather?" {
+		t.Fatalf("tool call id %q, messages %+v; want test-call-id and only the user message", id, got)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution with messages > should pass messages to multiple tools in parallel execution
+func TestTSPortWf3AgentParallelToolsGetSameMessages(t *testing.T) {
+	var mu sync.Mutex
+	seen := map[string][]types.Message{}
+	rec := func(name string) func(string, types.ToolExecutionOptions) {
+		return func(_ string, o types.ToolExecutionOptions) { mu.Lock(); seen[name] = o.Messages; mu.Unlock() }
+	}
+	m := wf3Model(wf3ProviderStep(wf2Call("weather-call", "weatherTool", map[string]interface{}{"city": "NYC"}), wf2Call("news-call", "newsTool", map[string]interface{}{"topic": "tech"})), wf2Answer("done"))
+	wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{wf3TextTool("weatherTool", rec("weatherTool"), map[string]interface{}{"temp": 72.0}), wf3TextTool("newsTool", rec("newsTool"), map[string]interface{}{"headlines": []interface{}{"News 1"}})}},
+		WorkflowStreamOptions{Messages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "Weather and news please"}}}}})
+	mu.Lock()
+	defer mu.Unlock()
+	for _, name := range []string{"weatherTool", "newsTool"} {
+		if g := seen[name]; len(g) != 1 || g[0].Role != types.RoleUser || wf3Text(t, g[0]) != "Weather and news please" {
+			t.Fatalf("%s messages = %+v, want only the user message", name, g)
+		}
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution with messages > should pass updated messages on subsequent tool call rounds
+func TestTSPortWf3AgentToolGetsGrowingMessagesPerRound(t *testing.T) {
+	var rounds [][]types.Message
+	tl := wf3TextTool("searchTool", func(_ string, o types.ToolExecutionOptions) { rounds = append(rounds, o.Messages) }, map[string]interface{}{"found": true})
+	m := wf3Model(wf3ProviderStep(wf2Call("search-1", "searchTool", map[string]interface{}{"query": "cats"})), wf3ProviderStep(wf2Call("search-2", "searchTool", map[string]interface{}{"query": "dogs"})), wf2Answer("done"))
+	wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl}}, WorkflowStreamOptions{Messages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "Search for cats"}}}}})
+	if len(rounds) != 2 {
+		t.Fatalf("tool rounds = %d, want 2", len(rounds))
+	}
+	if !reflect.DeepEqual(wf3Roles(rounds[0]), []types.MessageRole{types.RoleUser}) || !reflect.DeepEqual(wf3Roles(rounds[1]), []types.MessageRole{types.RoleUser, types.RoleAssistant, types.RoleTool}) {
+		t.Fatalf("message roles per round = %v, %v; want [user] then [user assistant tool]", wf3Roles(rounds[0]), wf3Roles(rounds[1]))
+	}
+	if r := wf3PromptToolResult(rounds[1], "search-1"); r == nil || r.ToolName != "searchTool" {
+		t.Fatalf("round 2 messages = %+v, want the result of search-1 and not the search-2 call", rounds[1])
+	}
+	if len(rounds[1]) <= len(rounds[0]) {
+		t.Fatalf("round lengths = %d, %d; want growth", len(rounds[0]), len(rounds[1]))
+	}
+}
+
+// prepareStep ports. TS mocks the iterator and only checks that prepareStep was
+// handed on; Go ports observe the hook where the loop calls it. A Go hook
+// returns the options it wants (an unchanged copy is TS's empty object).
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should pass prepareStep callback to modelCallIterator
+func TestTSPortWf3AgentPrepareStepIsCalledForTheStep(t *testing.T) {
+	var calls int
+	wf3AgentRun(t, WorkflowAgent{Model: &wfScriptModel{}}, WorkflowStreamOptions{PrepareStep: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+		calls++
+		return o, nil
+	}})
+	if calls != 1 {
+		t.Fatalf("prepareStep calls = %d, want 1", calls)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should pass stream instructions and initial messages to prepareStep
+func TestTSPortWf3AgentStreamInstructionsReachPrepareStepAndPrompt(t *testing.T) {
+	m := &wfScriptModel{}
+	var sys string
+	var msgs []types.Message
+	wf3AgentRun(t, WorkflowAgent{Model: m, Instructions: "constructor instructions"}, WorkflowStreamOptions{Instructions: "stream instructions",
+		PrepareStep: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+			sys, msgs = o.System, o.Messages
+			return o, nil
+		}})
+	if sys != "stream instructions" || len(msgs) != 1 || msgs[0].Role != types.RoleUser || wf3Text(t, msgs[0]) != "test" {
+		t.Fatalf("prepareStep saw system %q, messages %+v; want the stream instructions and the user message", sys, msgs)
+	}
+	if p := m.opts[0].Prompt; p.System != "stream instructions" || len(p.Messages) != 1 || p.Messages[0].Role != types.RoleUser {
+		t.Fatalf("model prompt = %+v, want the stream instructions as system and the user message", p)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should allow prepareStep to modify messages
+func TestTSPortWf3AgentPrepareStepModifiesMessages(t *testing.T) {
+	m := &wfScriptModel{}
+	injected := types.Message{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "injected message"}}}
+	wf3AgentRun(t, WorkflowAgent{Model: m}, WorkflowStreamOptions{PrepareStep: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+		o.Messages = append(append([]types.Message{}, o.Messages...), injected)
+		return o, nil
+	}})
+	p := m.opts[0].Prompt.Messages
+	if len(p) != 2 || wf3Text(t, p[0]) != "test" || wf3Text(t, p[1]) != "injected message" {
+		t.Fatalf("model prompt = %+v, want the user message and the injected one", p)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should allow prepareStep to change model dynamically
+func TestTSPortWf3AgentPrepareStepChangesModelDynamically(t *testing.T) {
+	first := wf3Model(wf3ProviderStep(wf2Call("c1", "testTool", map[string]interface{}{})))
+	second := wf3Model(wf2Answer("from second"))
+	tl := tsp10TestTool("testTool", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return "ok", nil
+	})
+	wf3AgentRun(t, WorkflowAgent{Model: first, Tools: []types.Tool{tl}}, WorkflowStreamOptions{PrepareStep: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+		if o.StepNumber > 0 {
+			o.Model = second
+			return o, nil
+		}
+		return o, nil
+	}})
+	if len(first.callOpts()) != 1 || len(second.callOpts()) != 1 {
+		t.Fatalf("model calls: first %d, second %d; want 1 and 1", len(first.callOpts()), len(second.callOpts()))
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should provide step information to prepareStep callback
+func TestTSPortWf3AgentPrepareStepGetsStepInformation(t *testing.T) {
+	m := &wfScriptModel{}
+	type info struct {
+		model interface{}
+		step  int
+		steps int
+		msgs  int
+	}
+	var calls []info
+	wf3AgentRun(t, WorkflowAgent{Model: m}, WorkflowStreamOptions{PrepareStep: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+		calls = append(calls, info{o.Model, o.StepNumber, len(o.PreviousSteps), len(o.Messages)})
+		return o, nil
+	}})
+	if len(calls) != 1 || calls[0].model == nil || calls[0].step != 0 || calls[0].steps != 0 || calls[0].msgs != 1 {
+		t.Fatalf("prepareStep calls = %+v, want one call with a model, step 0, no steps and one message", calls)
+	}
+}
