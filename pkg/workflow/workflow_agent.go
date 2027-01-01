@@ -2721,6 +2721,7 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 	if ovr.Timeout != nil {
 		timeout = ovr.Timeout
 	}
+	timeout = workflowDeadlineTimeout(timeout)
 	download := w.ExperimentalDownload
 	if govr.ExperimentalDownload != nil {
 		download = govr.ExperimentalDownload
@@ -2882,7 +2883,7 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 				o.MaxRetries = v
 			}
 			if v := callSetting(ovr.Timeout, govr.Timeout); v != nil {
-				o.Timeout = v
+				o.Timeout = workflowDeadlineTimeout(v)
 			}
 			if v := callSetting(ovr.Reasoning, govr.Reasoning); v != nil {
 				o.Reasoning = v
