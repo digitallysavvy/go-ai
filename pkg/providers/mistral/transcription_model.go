@@ -24,8 +24,8 @@ import (
 
 // TranscriptionModel implements the provider.TranscriptionModel interface for
 // Mistral's Voxtral transcription models: batch transcription (POST
-// /v1/audio/transcriptions, DoTranscribe) and realtime streaming over the
-// /v1/audio/transcriptions/realtime WebSocket (DoStream, TS b26902ea1a).
+// /audio/transcriptions, DoTranscribe) and realtime streaming over the
+// /audio/transcriptions/realtime WebSocket (DoStream, TS b26902ea1a).
 type TranscriptionModel struct {
 	provider *Provider
 	modelID  string
@@ -80,7 +80,7 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method:  "POST",
-		Path:    "/v1/audio/transcriptions",
+		Path:    "/audio/transcriptions",
 		Body:    body,
 		Headers: internalhttp.MergeHeaders(opts.Headers, map[string]string{"Content-Type": contentType}),
 	})

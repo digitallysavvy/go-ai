@@ -71,6 +71,16 @@ type ToOpenAIMessagesOptions struct {
 	// this false.
 	WrapToolErrorOutputs bool
 
+	// StringifyBigIntAndCycles encodes tool-call arguments and json,
+	// error-json and content tool outputs with
+	// providerutils.StringifyWithBigIntAndCycles: a big integer is its decimal
+	// string and a value that is its own ancestor is "[Circular]", where every
+	// other converter rejects the prompt. Only the converters whose TS
+	// counterpart calls stringifyWithBigIntAndCycles set it: OpenAI's chat
+	// conversion (convert-to-openai-chat-messages.ts) and the OpenAI-compatible
+	// chat conversion (convert-to-openai-compatible-chat-messages.ts).
+	StringifyBigIntAndCycles bool
+
 	// AssistantToolCallContentMode selects what "content" an assistant
 	// message with tool calls emits, matching each TS converter's own
 	// ternary exactly -- they differ per provider:
@@ -246,7 +256,11 @@ func ToOpenAIMessagesWithWarnings(messages []types.Message, opts ...ToOpenAIMess
 	if opt.FileParts == FilePartsLegacy && opt.CompatFileValidation {
 		opt.FileParts = FilePartsOpenAICompatible
 	}
-	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+	check := providerutils.CheckToolPartsEncodable
+	if opt.StringifyBigIntAndCycles {
+		check = providerutils.CheckToolPartsEncodableWithBigIntAndCycles
+	}
+	if err := check(messages); err != nil {
 		return nil, nil, err
 	}
 	refs := &providerRefResolver{provider: opt.Provider, strict: opt.FileParts == FilePartsOpenAICompatible}
@@ -286,8 +300,14 @@ func ValidateProviderFileReferences(messages []types.Message, providerName strin
 // NoSuchProviderReferenceError) the TS converter for mode raises for a user
 // file part. Providers whose request builders cannot return an error call it
 // before building the body.
+//
+// It validates file parts only: the conversion uses the lenient tool-value
+// encoding (StringifyBigIntAndCycles), because every caller runs its own
+// tool-part check first (CheckResponseFormatSchema or its
+// WithBigIntAndCycles variant), which decides whether a cycle or a big
+// integer in a tool value is an error for that provider.
 func ValidateOpenAIFileParts(messages []types.Message, mode FilePartMode, providerName string) error {
-	_, err := ToOpenAIMessagesWithError(messages, ToOpenAIMessagesOptions{Provider: providerName, FileParts: mode})
+	_, err := ToOpenAIMessagesWithError(messages, ToOpenAIMessagesOptions{Provider: providerName, FileParts: mode, StringifyBigIntAndCycles: true})
 	return err
 }
 
@@ -348,7 +368,7 @@ func toOpenAIMessages(messages []types.Message, opt ToOpenAIMessagesOptions, ref
 							continue
 						}
 					}
-					text := openAIToolResultTextWithErrors(p, opt.WrapToolErrorOutputs)
+					text := openAIToolResultTextWithErrors(p, opt.WrapToolErrorOutputs, opt.StringifyBigIntAndCycles)
 					if opt.IncludePromptCacheBreakpoint {
 						if bp, ok := openAIToolResultPromptCacheBreakpoint(p); ok {
 							toolMsg["content"] = []map[string]interface{}{
@@ -433,7 +453,7 @@ func toOpenAIMessages(messages []types.Message, opt ToOpenAIMessagesOptions, ref
 			}
 		}
 		if msg.Role == types.RoleAssistant && len(msg.ToolCalls) > 0 {
-			toolCalls := openAIToolCalls(msg.ToolCalls, opt.SanitizeReplayedToolCallArguments)
+			toolCalls := openAIToolCalls(msg.ToolCalls, opt.SanitizeReplayedToolCallArguments, opt.StringifyBigIntAndCycles)
 			if opt.SpreadCompatMetadata {
 				for _, part := range msg.Content {
 					if tc, ok := part.(types.ToolCallContent); ok {
@@ -641,7 +661,7 @@ func toOpenAIMessages(messages []types.Message, opt ToOpenAIMessagesOptions, ref
 	return result
 }
 
-func openAIToolCalls(toolCalls []types.ToolCall, sanitizeReplayedArguments bool) []map[string]interface{} {
+func openAIToolCalls(toolCalls []types.ToolCall, sanitizeReplayedArguments, bigIntCycles bool) []map[string]interface{} {
 	result := make([]map[string]interface{}, 0, len(toolCalls))
 	for _, tc := range toolCalls {
 		arguments := tc.RawArguments
@@ -685,8 +705,7 @@ func openAIToolCalls(toolCalls []types.ToolCall, sanitizeReplayedArguments bool)
 			if args == nil {
 				args = map[string]interface{}{}
 			}
-			argsJSON, _ := jsonstr.Marshal(args)
-			arguments = string(argsJSON)
+			arguments = stringifyToolValue(args, bigIntCycles)
 		}
 		result = append(result, map[string]interface{}{
 			"id":   tc.ID,
@@ -856,16 +875,16 @@ func openAIToolResultPromptCacheBreakpoint(p types.ToolResultContent) (interface
 // resolveToolOutput (shared with the Anthropic converter) also handles the
 // legacy Result/Error fields (P1-1 7259126).
 func openAIToolResultText(p types.ToolResultContent) string {
-	return openAIToolResultTextWithErrors(p, false)
+	return openAIToolResultTextWithErrors(p, false, false)
 }
 
 // openAIToolResultTextWithErrors is openAIToolResultText with optional
 // {"error": value} wrapping of error-text / error-json outputs (OpenAI's own
 // chat converter only; see ToOpenAIMessagesOptions.WrapToolErrorOutputs).
-func openAIToolResultTextWithErrors(p types.ToolResultContent, wrapErrors bool) string {
+func openAIToolResultTextWithErrors(p types.ToolResultContent, wrapErrors, bigIntCycles bool) string {
 	out := resolveToolOutput(p)
 	if wrapErrors && (out.kind == "error-text" || out.kind == "error-json") {
-		return jsonStringify(map[string]interface{}{"error": out.value})
+		return stringifyToolValue(map[string]interface{}{"error": out.value}, bigIntCycles)
 	}
 	switch out.kind {
 	case "text", "error-text":
@@ -886,10 +905,23 @@ func openAIToolResultTextWithErrors(p types.ToolResultContent, wrapErrors bool) 
 		if value == nil {
 			value = []types.ToolResultContentBlock{}
 		}
-		return jsonStringify(value)
+		return stringifyToolValue(value, bigIntCycles)
 	default: // json, error-json
-		return jsonStringify(out.value)
+		return stringifyToolValue(out.value, bigIntCycles)
 	}
+}
+
+// stringifyToolValue is JSON.stringify of a tool value, or TS
+// stringifyWithBigIntAndCycles when bigIntCycles is set
+// (ToOpenAIMessagesOptions.StringifyBigIntAndCycles). The prompt was checked
+// before conversion, so the fallback is never reached in practice.
+func stringifyToolValue(v interface{}, bigIntCycles bool) string {
+	if bigIntCycles {
+		if s, err := providerutils.StringifyWithBigIntAndCycles(v); err == nil {
+			return s
+		}
+	}
+	return jsonStringify(v)
 }
 
 // openAIToolResultContentParts converts a "content" kind tool-result

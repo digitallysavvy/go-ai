@@ -318,6 +318,7 @@ func TestPortProvcImageUsage(t *testing.T) {
 
 // 'rejects %s before HTTP' (audio files, unsupported image types, file
 // references), plus the bare detection failure.
+// TS: packages/baseten/src/baseten-decision-model.test.ts :: state > rejects %s before HTTP
 func TestPortProvcRejectsUnsupportedFilesBeforeHTTP(t *testing.T) {
 	cases := map[string]provider.DecisionStatePart{
 		"audio files":              portprovcFile("audio/wav", portprovcData(portprovcPNG)),
@@ -378,6 +379,7 @@ func TestPortProvcSendsNullScoreLevels(t *testing.T) {
 }
 
 // 'rejects Box questions before HTTP'
+// TS: packages/baseten/src/baseten-decision-model.test.ts :: questions > rejects Box questions before HTTP
 func TestPortProvcRejectsBoxBeforeHTTP(t *testing.T) {
 	s, m := portprovcSetup(t, portprovcFixture(t, "decisions.json"), 200)
 	opts := portprovcOptions()
@@ -391,6 +393,7 @@ func TestPortProvcRejectsBoxBeforeHTTP(t *testing.T) {
 }
 
 // describe('request limits'): rejects %s before HTTP.
+// TS: packages/baseten/src/baseten-decision-model.test.ts :: request limits > rejects %s before HTTP
 func TestPortProvcRequestLimits(t *testing.T) {
 	choices := func(n int) map[string]interface{} {
 		out := map[string]interface{}{}
@@ -570,6 +573,7 @@ func TestPortProvcPreservesValidationErrorMessages(t *testing.T) {
 // 'restores the endpoint and authentication across workflow serialization':
 // the endpoint and static headers survive; the API key is never serialized
 // (Go drops credentials), so the restored model reads BASETEN_API_KEY.
+// TS: packages/baseten/src/baseten-decision-model.test.ts :: restores the endpoint and authentication across workflow serialization
 func TestPortProvcWorkflowSerialization(t *testing.T) {
 	s, m := portprovcSetup(t, portprovcFixture(t, "decisions.json"), 200)
 	serialized := m.Serialize()

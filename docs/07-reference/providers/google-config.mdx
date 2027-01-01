@@ -20,6 +20,8 @@ The tables on this page are generated from the Go source. For usage, see the [Go
 | `APIKeyFunc` | `providerutils.APIKeyFunc` | APIKeyFunc resolves the API key before each request (TS apiKey given as a function, 7716e189ee). It cannot be combined with APIKey; the environment variable is not read, and its result is sent as is (an empty or blank result fails the request with a LoadAPIKeyError). |
 | `BaseURL` | `string` | BaseURL is the base URL for the Google API (default: https://generativelanguage.googleapis.com) |
 | `Headers` | `map[string]string` | Headers are custom HTTP headers to include in requests. |
+| `HeadersFunc` | `func() (map[string]string, error)` | HeadersFunc resolves extra request headers for every request (TS `headers` given as a function). Same shape as openai.Config.HeadersFunc. Its result is layered over Headers and the API key; an error fails the request before anything is sent. |
+| `HeadersFuncCtx` | `func(ctx context.Context) (map[string]string, error)` | HeadersFuncCtx is HeadersFunc with the request's context (TS async headers). It is called after HeadersFunc and layered over its result. |
 | `Name` | `string` | Name overrides the provider name returned by Provider.Name(). Defaults to "google.generative-ai". |
 | `HTTPClient` | `*http.Client` | HTTPClient overrides the HTTP client used for requests. |
 | `GenerateID` | `func() string` | GenerateID generates the ids the chat and Interactions models create (tool calls without an id, sources, processing steps) and the batch displayName suffix ("ai-sdk-batch-" plus the id). TS `generateId`; defaults to a random id. |

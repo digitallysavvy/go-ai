@@ -35,7 +35,7 @@ var deepseekResponsesOptionsSchema = providerutils.OptionSchema{
 	"topLogprobs":     providerutils.OptInt(&zero, &twenty),
 	"userId": providerutils.OptAnd(
 		providerutils.OptMatch(deepseekUserIDPattern, "userId must match /^[a-zA-Z0-9_-]+$/"),
-		providerutils.OptStringLen(0, 512),
+		deepseekUserIDMax,
 	),
 }
 

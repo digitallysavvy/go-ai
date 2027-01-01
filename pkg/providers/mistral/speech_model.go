@@ -17,7 +17,7 @@ import (
 )
 
 // SpeechModel implements the provider.SpeechModel interface for Mistral's
-// Voxtral text-to-speech models (POST /v1/audio/speech). Generation is
+// Voxtral text-to-speech models (POST /audio/speech). Generation is
 // non-streaming; both saved voice IDs (Voice) and one-off reference audio
 // clips (providerOptions.mistral.refAudio, base64-encoded) are supported,
 // mirroring ai/packages/mistral/src/mistral-speech-model.ts.
@@ -71,7 +71,7 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	}
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method:  http.MethodPost,
-		Path:    "/v1/audio/speech",
+		Path:    "/audio/speech",
 		Body:    []byte(orderedBody),
 		Headers: opts.Headers,
 	})
@@ -166,7 +166,7 @@ func redactedSpeechRequestBody(body map[string]interface{}) map[string]interface
 	return redacted
 }
 
-// buildRequestBody builds the /v1/audio/speech request body. Mistral speech
+// buildRequestBody builds the /audio/speech request body. Mistral speech
 // models do not support instructions/speed/language, so those options
 // produce "unsupported" warnings rather than being forwarded (matching TS).
 // refAudio, when present via providerOptions.mistral.refAudio, takes

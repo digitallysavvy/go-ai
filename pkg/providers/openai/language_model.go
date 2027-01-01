@@ -130,7 +130,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 			return nil, err
 		}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
@@ -269,7 +269,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 			return nil, err
 		}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
@@ -306,6 +306,7 @@ func (m *LanguageModel) openChatStream(ctx context.Context, opts *provider.Gener
 	inner.requestBody = reqBody
 	inner.requestURL = m.chatRequestURL()
 	inner.compat = m.provider.config.OpenAICompatible
+	inner.convertUsageHook = m.provider.config.ConvertUsage
 	if inner.compat {
 		inner.metaKey = providerutils.ResolveOpenAICompatibleMetadataKey(m.compatName(), opts.ProviderOptions)
 		if ex := m.provider.config.MetadataExtractor; ex != nil {
@@ -569,6 +570,9 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	body["messages"] = []map[string]interface{}{}
 	toOpenAIMessagesOpts := prompt.ToOpenAIMessagesOptions{ThoughtSignatureKey: m.thoughtSignatureKey(), SanitizeReplayedToolCallArguments: native, IncludePromptCacheBreakpoint: native, WrapToolErrorOutputs: native, AllowVideo: m.provider.config.AllowVideo || m.provider.config.OpenAICompatible, SupportsMultiPartToolContent: m.provider.config.SupportsMultiPartToolContent, Provider: m.fileReferenceProvider()}
 	toOpenAIMessagesOpts.FileParts = prompt.FilePartsOpenAIChat
+	// TS: both the OpenAI chat and the OpenAI-compatible chat converters
+	// encode tool values with stringifyWithBigIntAndCycles.
+	toOpenAIMessagesOpts.StringifyBigIntAndCycles = true
 	if !native {
 		toOpenAIMessagesOpts.ReasoningKey = "reasoning_content"
 		toOpenAIMessagesOpts.SpreadCompatMetadata = true
@@ -1040,9 +1044,26 @@ func chatHasFunctionTool(tools []types.Tool) bool {
 // convertUsage converts the wire usage with the model's token accounting.
 func (m *LanguageModel) convertUsage(usage openAIUsage) types.Usage {
 	if m.provider.config.OpenAICompatible {
+		if hook := m.provider.config.ConvertUsage; hook != nil {
+			return hook(compatUsageObject(usage))
+		}
 		return convertCompatUsage(usage)
 	}
 	return convertOpenAIUsage(usage)
+}
+
+// compatUsageObject is the usage object as the provider sent it (the typed
+// fields when the wire object was not kept).
+func compatUsageObject(usage openAIUsage) map[string]interface{} {
+	if usage.rawFull != nil {
+		return usage.rawFull
+	}
+	obj := map[string]interface{}{
+		"prompt_tokens":     usage.PromptTokens,
+		"completion_tokens": usage.CompletionTokens,
+		"total_tokens":      usage.TotalTokens,
+	}
+	return obj
 }
 
 // convertResponse converts an OpenAI response to GenerateResult
@@ -1595,6 +1616,8 @@ type openAIStream struct {
 	// annotations/logprobs); metaKey is the providerMetadata namespace.
 	compat  bool
 	metaKey string
+	// convertUsageHook is Config.ConvertUsage (compat only).
+	convertUsageHook func(map[string]interface{}) types.Usage
 	// metaExtractor is the Config.MetadataExtractor stream extractor
 	// (compat only).
 	metaExtractor StreamMetadataExtractor
@@ -2217,6 +2240,9 @@ func (s *openAIStream) endStream() {
 				convert = convertCompatUsage
 			}
 			u := convert(*s.usage)
+			if s.compat && s.convertUsageHook != nil {
+				u = s.convertUsageHook(compatUsageObject(*s.usage))
+			}
 			finish.Usage = &u
 			details = s.usage.CompletionTokensDetails
 		}

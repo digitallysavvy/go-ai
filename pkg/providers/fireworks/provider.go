@@ -4,7 +4,6 @@ import (
 	"context"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	stdhttp "net/http"
-	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -59,7 +58,7 @@ func New(cfg Config) *Provider {
 	}
 	baseURL := cfg.BaseURL
 	if baseURL == "" {
-		baseURL = "https://api.fireworks.ai/inference"
+		baseURL = "https://api.fireworks.ai/inference/v1"
 	}
 	baseURL = trimBaseURL(baseURL)
 
@@ -105,14 +104,14 @@ func (p *Provider) Name() string {
 func (p *Provider) CompletionModel(modelID string) (provider.LanguageModel, error) {
 	baseURL := p.config.BaseURL
 	if baseURL == "" {
-		baseURL = "https://api.fireworks.ai/inference"
+		baseURL = "https://api.fireworks.ai/inference/v1"
 	}
 	return openai.New(openai.Config{
 		APIKey:            p.config.APIKey,
 		APIKeyFunc:        p.config.APIKeyFunc,
 		APIKeyEnvVar:      "FIREWORKS_API_KEY",
 		APIKeyDescription: "Fireworks API key",
-		BaseURL:           trimBaseURL(baseURL) + "/v1",
+		BaseURL:           trimBaseURL(baseURL),
 		Headers:           p.config.Headers,
 		Name:              "fireworks",
 		OpenAICompatible:  true,
@@ -171,9 +170,7 @@ func (p *Provider) Client() *http.Client {
 	return p.client
 }
 
-// trimBaseURL mirrors TS withoutTrailingSlash and also accepts TS-style base
-// URLs that already carry the "/v1" segment: every request path in this
-// package starts with "/v1/", so ".../v1" must not double it.
+// trimBaseURL is TS withoutTrailingSlash: the base URL is used as given.
 func trimBaseURL(baseURL string) string {
-	return strings.TrimSuffix(providerutils.WithoutTrailingSlash(baseURL), "/v1")
+	return providerutils.WithoutTrailingSlash(baseURL)
 }

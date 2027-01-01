@@ -939,11 +939,21 @@ func tsRPJSONEqual(t *testing.T, got any, want string) bool {
 	return reflect.DeepEqual(g, w)
 }
 
-// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > serializes an unsupported client continuation without failing: %j
+// Assertion of: runPrompt tool model output > serializes an unsupported client continuation without failing: %j
+// (parts 0, 3 and 4). The TS directive is on
+// TestTSRunPromptSerializesLegacyUnsupportedClientContinuationWithoutFailing,
+// which runs all five parts.
 func TestTSRunPromptSerializesUnsupportedClientContinuationWithoutFailing(t *testing.T) {
-	// Parts 1 and 2 (legacy image-url / file-url) are in the tsportred
-	// file: Go's decoder rewrites them to the modern file shape.
 	for _, i := range []int{0, 3, 4} {
+		tsRPCheckUnsupportedContinuation(t, i)
+	}
+}
+
+// The whole TS table, including the legacy image-url / file-url parts 1 and 2,
+// which were tagged tsportred as a finding and pass since phase 14.
+// TS: packages/harness/src/agent/internal/run-prompt.test.ts :: runPrompt tool model output > serializes an unsupported client continuation without failing: %j
+func TestTSRunPromptSerializesLegacyUnsupportedClientContinuationWithoutFailing(t *testing.T) {
+	for i := range tsRPUnsupportedParts {
 		tsRPCheckUnsupportedContinuation(t, i)
 	}
 }

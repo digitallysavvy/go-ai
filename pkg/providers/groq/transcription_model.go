@@ -200,7 +200,7 @@ func (m *TranscriptionModel) generate(ctx context.Context, in groqTranscribeInpu
 
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method:  "POST",
-		Path:    "/v1/audio/transcriptions",
+		Path:    "/audio/transcriptions",
 		Body:    body,
 		Headers: internalhttp.MergeHeaders(in.headers, map[string]string{"Content-Type": contentType}),
 	})

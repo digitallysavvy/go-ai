@@ -497,7 +497,13 @@ func ConvertModelMessages(messages []types.Message) []LangChainMessage {
 		case types.RoleSystem:
 			out = append(out, wireMessage(LangChainMessage{"type": "system", "content": contentText(message.Content)}))
 		case types.RoleUser:
-			out = append(out, wireMessage(LangChainMessage{"type": "human", "content": convertUserContent(message.Content)}))
+			human := wireMessage(LangChainMessage{"type": "human", "content": convertUserContent(message.Content)})
+			if _, blocks := human["content"].([]interface{}); blocks {
+				// TS builds this message with `new HumanMessage({ contentBlocks })`,
+				// which langchain-core marks with response_metadata.output_version "v1".
+				human["response_metadata"] = map[string]interface{}{"output_version": "v1"}
+			}
+			out = append(out, human)
 		case types.RoleAssistant:
 			out = append(out, convertAssistantContent(message.Content))
 		case types.RoleTool:
@@ -511,10 +517,15 @@ func ConvertModelMessages(messages []types.Message) []LangChainMessage {
 	return out
 }
 
-// ToBaseMessages is an alias for ConvertModelMessages, matching the TypeScript
-// adapter's public conversion entry point.
-func ToBaseMessages(messages []types.Message) []LangChainMessage {
-	return ConvertModelMessages(messages)
+// ToBaseMessages converts AI SDK UI messages to LangChain messages, like TS
+// toBaseMessages: the UI messages go through ai.ConvertToModelMessages first,
+// then ConvertModelMessages. Use ConvertModelMessages for model messages.
+func ToBaseMessages(ctx context.Context, messages []ai.UIMessage) ([]LangChainMessage, error) {
+	modelMessages, err := ai.ConvertToModelMessages(ctx, messages)
+	if err != nil {
+		return nil, err
+	}
+	return ConvertModelMessages(modelMessages), nil
 }
 
 func sendChunk(ctx context.Context, out chan<- ai.UIMessageChunk, chunk ai.UIMessageChunk) bool {

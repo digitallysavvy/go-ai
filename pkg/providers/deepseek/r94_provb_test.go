@@ -143,6 +143,7 @@ func (r *r94provbClosingReader) Close() error             { r.closed = true; ret
 // TestR94provbFilesStreamUploadUnsupported (cr-r94-prova-to-provb): TS
 // convertInlineFileDataToUint8Array cancels a stream and throws
 // UnsupportedFunctionalityError('streaming file upload') before any request.
+// TS: packages/deepseek/src/files/deepseek-files.test.ts :: DeepSeek Files - uploadFile > should reject stream data at runtime and cancel the stream
 func TestR94provbFilesStreamUploadUnsupported(t *testing.T) {
 	stream := &r94provbClosingReader{}
 	_, err := New(Config{APIKey: "k", BaseURL: "http://127.0.0.1:1"}).Files().UploadFile(context.Background(), types.UploadFileOptions{

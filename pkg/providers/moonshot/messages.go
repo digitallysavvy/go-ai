@@ -46,6 +46,13 @@ var supportedVideoMediaTypes = []string{
 // responseFormatType is the *wire* response_format.type ("json_schema" |
 // "json_object" | ""), used to validate Partial Mode.
 func convertToMoonshotChatMessages(modelID string, messages []types.Message, responseFormatType string) ([]interface{}, []types.Warning, error) {
+	return convertToMoonshotChatMessagesNamed(modelID, messages, responseFormatType, "")
+}
+
+// convertToMoonshotChatMessagesNamed is convertToMoonshotChatMessages with TS
+// providerOptionsName: a custom provider-options namespace read for the
+// message options.
+func convertToMoonshotChatMessagesNamed(modelID string, messages []types.Message, responseFormatType, optionsName string) ([]interface{}, []types.Warning, error) {
 	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
 		return nil, nil, err
 	}
@@ -54,7 +61,7 @@ func convertToMoonshotChatMessages(modelID string, messages []types.Message, res
 	dynamicTools := getLanguageModelRow(modelID).dynamicTools
 
 	for index, msg := range messages {
-		msgOpts, err := parseMoonshotMessageOptions(msg.ProviderOptions)
+		msgOpts, err := parseMoonshotMessageOptions(msg.ProviderOptions, optionsName)
 		if err != nil {
 			return nil, nil, err
 		}

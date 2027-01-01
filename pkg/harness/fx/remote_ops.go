@@ -1057,3 +1057,25 @@ func classSingleRune(item string) (rune, bool) {
 		return r, true
 	}
 }
+
+// posixRelative mirrors path.posix.relative for absolute paths.
+func posixRelative(from, to string) string {
+	f := strings.Split(strings.Trim(posixpath.Resolve("/", from), "/"), "/")
+	t := strings.Split(strings.Trim(posixpath.Resolve("/", to), "/"), "/")
+	if len(f) == 1 && f[0] == "" {
+		f = nil
+	}
+	if len(t) == 1 && t[0] == "" {
+		t = nil
+	}
+	i := 0
+	for i < len(f) && i < len(t) && f[i] == t[i] {
+		i++
+	}
+	parts := make([]string, 0, len(f)-i+len(t)-i)
+	for range f[i:] {
+		parts = append(parts, "..")
+	}
+	parts = append(parts, t[i:]...)
+	return strings.Join(parts, "/")
+}

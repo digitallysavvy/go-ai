@@ -112,6 +112,7 @@ func m(kv ...interface{}) map[string]interface{} {
 	return out
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should stream text deltas and audio over the stream-input WebSocket
 func TestSpeechStream_StreamsTextDeltasAndAudio(t *testing.T) {
 	speed := 1.1
 	r24 := 24000
@@ -190,6 +191,7 @@ func toJSON(t *testing.T, v interface{}) string {
 	return string(data)
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should hold partial words until a word boundary and flush the rest at the end
 func TestSpeechStream_HoldsPartialWordsUntilBoundary(t *testing.T) {
 	result, server := startSpeech(t, "eleven_flash_v2_5", &provider.SpeechStreamOptions{
 		Text: speechTexts("Hel", "lo wor", "ld, how a", "re", " you"),
@@ -210,6 +212,7 @@ func TestSpeechStream_HoldsPartialWordsUntilBoundary(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should not hold text without spaces indefinitely
 func TestSpeechStream_DoesNotHoldTextWithoutSpacesIndefinitely(t *testing.T) {
 	_, server := startSpeech(t, "eleven_flash_v2_5", &provider.SpeechStreamOptions{
 		Text: speechTexts("こんにちは", "世界。次", strings.Repeat("x", 100)),
@@ -244,6 +247,7 @@ func withKeepalive(t *testing.T, d time.Duration) {
 	t.Cleanup(func() { speechKeepaliveInterval = old })
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should send keepalives while the text stream is idle, and none after the input ends
 func TestSpeechStream_KeepalivesWhileIdleAndNoneAfterInputEnds(t *testing.T) {
 	withKeepalive(t, 40*time.Millisecond)
 	text := newSpeechText(provider.SpeechStreamTextPart{Text: "Thinking... "})
@@ -279,6 +283,7 @@ func TestSpeechStream_KeepalivesWhileIdleAndNoneAfterInputEnds(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should not send keepalives when inactivityTimeout is set explicitly
 func TestSpeechStream_NoKeepalivesWhenInactivityTimeoutIsSet(t *testing.T) {
 	withKeepalive(t, 30*time.Millisecond)
 	text := newSpeechText(provider.SpeechStreamTextPart{Text: "Thinking... "})
@@ -294,6 +299,7 @@ func TestSpeechStream_NoKeepalivesWhenInactivityTimeoutIsSet(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should error when a text part requests a different voice
 func TestSpeechStream_ErrorsWhenAPartRequestsAnotherVoice(t *testing.T) {
 	result, _ := startSpeech(t, "eleven_flash_v2_5", &provider.SpeechStreamOptions{
 		Voice: "voice-1",
@@ -309,6 +315,7 @@ func TestSpeechStream_ErrorsWhenAPartRequestsAnotherVoice(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should default the voice and output format
 func TestSpeechStream_DefaultsVoiceAndOutputFormat(t *testing.T) {
 	result, server := startSpeech(t, "eleven_flash_v2_5", &provider.SpeechStreamOptions{Text: speechTexts("Hi")})
 	want := "ws://" + strings.TrimPrefix(server.ts.URL, "http://") + "/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM/stream-input?model_id=eleven_flash_v2_5&output_format=mp3_44100_128"
@@ -317,6 +324,7 @@ func TestSpeechStream_DefaultsVoiceAndOutputFormat(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should include raw chunks when requested
 func TestSpeechStream_IncludesRawChunks(t *testing.T) {
 	result, server := startSpeech(t, "eleven_flash_v2_5", &provider.SpeechStreamOptions{Text: speechTexts("Hi"), IncludeRawChunks: true})
 	server.waitForCount(t, 3, 2*time.Second)
@@ -337,6 +345,7 @@ func TestSpeechStream_IncludesRawChunks(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should warn about unsupported options
 func TestSpeechStream_WarnsAboutUnsupportedOptions(t *testing.T) {
 	result, _ := startSpeech(t, "eleven_flash_v2_5", &provider.SpeechStreamOptions{
 		Text: speechTexts("Hi"), Instructions: "whisper",
@@ -353,6 +362,7 @@ func TestSpeechStream_WarnsAboutUnsupportedOptions(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should error on a server error message
 func TestSpeechStream_ServerErrorMessageFailsTheStream(t *testing.T) {
 	result, server := startSpeech(t, "eleven_flash_v2_5", &provider.SpeechStreamOptions{Text: speechTexts("Hi")})
 	server.waitForCount(t, 3, 2*time.Second)
@@ -363,16 +373,18 @@ func TestSpeechStream_ServerErrorMessageFailsTheStream(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should error when the socket closes before isFinal
 func TestSpeechStream_ErrorsWhenSocketClosesBeforeIsFinal(t *testing.T) {
 	result, server := startSpeech(t, "eleven_flash_v2_5", &provider.SpeechStreamOptions{Text: speechTexts("Hi")})
 	server.waitForCount(t, 3, 2*time.Second)
-	server.closeConnection()
+	server.closeConnectionWith(1008, "Have not received new text")
 	_, err := collectSpeech(t, result.Stream)
-	if err == nil || err.Error() != "ElevenLabs speech stream closed before completion (code 1000)." {
+	if err == nil || err.Error() != "ElevenLabs speech stream closed before completion (code 1008: Have not received new text)." {
 		t.Fatalf("err = %v", err)
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should close the socket and cancel the text when the stream is cancelled
 func TestSpeechStream_CloseCancelsTextAndSocket(t *testing.T) {
 	text := speechTexts()
 	text.block = true
@@ -384,8 +396,10 @@ func TestSpeechStream_CloseCancelsTextAndSocket(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("text was not cancelled when the stream was closed")
 	}
+	server.waitClosed(t, 2*time.Second)
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should close the socket on abort
 func TestSpeechStream_ContextCancelStopsTheStream(t *testing.T) {
 	server := newRealtimeTestServer(t)
 	defer server.close()
@@ -407,6 +421,7 @@ func TestSpeechStream_ContextCancelStopsTheStream(t *testing.T) {
 	if !text.wasCancelled() {
 		t.Fatal("text was not cancelled")
 	}
+	server.waitClosed(t, 2*time.Second)
 }
 
 func TestSpeechStream_CancelsTextWhenDialFails(t *testing.T) {
@@ -425,6 +440,7 @@ func TestSpeechStream_CancelsTextWhenDialFails(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: ElevenLabsSpeechModel.doStream > should send versioned pronunciation dictionary locators
 func TestSpeechStream_SendsVersionedPronunciationLocators(t *testing.T) {
 	_, server := startSpeech(t, "eleven_flash_v2_5", &provider.SpeechStreamOptions{
 		Text: speechTexts("Hi"),
@@ -509,12 +525,14 @@ func TestSpeechStream_BoundsServerFrameSize(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: countCodePoints > should count astral characters once
 func TestCountCodePoints(t *testing.T) {
 	if got := countCodePoints("a👋é"); got != 3 {
 		t.Fatalf("got %d", got)
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: getElevenLabsAudioFormat > should map %s
 func TestGetElevenLabsAudioFormat(t *testing.T) {
 	r := func(v int) *int { return &v }
 	for in, want := range map[string]provider.AudioFormat{
@@ -531,6 +549,7 @@ func TestGetElevenLabsAudioFormat(t *testing.T) {
 	}
 }
 
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: toElevenLabsStreamOutputFormat > should map %j to %s
 func TestToElevenLabsStreamOutputFormat(t *testing.T) {
 	r := func(v int) *int { return &v }
 	ok := []struct {
@@ -552,6 +571,11 @@ func TestToElevenLabsStreamOutputFormat(t *testing.T) {
 			t.Errorf("%+v: got %q, %v; want %q", c.in, got, err, c.want)
 		}
 	}
+}
+
+// TS: packages/elevenlabs/src/elevenlabs-speech-stream.test.ts :: toElevenLabsStreamOutputFormat > should reject %j
+func TestToElevenLabsStreamOutputFormatRejects(t *testing.T) {
+	r := func(v int) *int { return &v }
 	for _, bad := range []*provider.AudioFormat{
 		{Type: "audio/pcm", Rate: r(11025)}, {Type: "audio/wav"}, {Type: "audio/mpeg", Rate: r(48000)},
 	} {

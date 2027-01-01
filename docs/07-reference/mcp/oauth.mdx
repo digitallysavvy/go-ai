@@ -44,7 +44,7 @@ Set `HasAuthorizationCode` (with `AuthorizationCode`, `CallbackState` and `Callb
 | `HasCallbackIssuer` | `bool` | HasCallbackIssuer marks the `iss` parameter as present even when its value is empty (`?iss=`). TS validates `callbackIssuer != null`, so an empty value is rejected unless it equals the expected issuer. |
 | `Scope` | `string` | Scope is an explicit scope override, typically extracted from a 401 challenge via ExtractWWWAuthenticateParams (hash 1011e33). |
 | `ResourceMetadataURL` | `*url.URL` |  |
-| `HTTPClient` | `*http.Client` |  |
+| `HTTPClient` | `*http.Client` | HTTPClient is used for the OAuth requests. Requests to an origin other than the configured MCP server (or its trusted authorization server) are dialed through the SDK's DNS-pinning dialer when its Transport is nil, http.DefaultTransport, or a plain \*http.Transport without its own dialer whose Proxy does not apply (a clone keeps its TLS settings and timeouts). Another transport is trusted to validate resolved addresses itself. |
 
 {/* /gen:fields */}
 
@@ -190,7 +190,7 @@ Discovery refuses unsafe endpoints. It applies an SSRF guard to every hop of met
 | --- | --- | --- |
 | `ProtocolVersion` | `string` |  |
 | `ResourceMetadataURL` | `string` |  |
-| `HTTPClient` | `*http.Client` |  |
+| `HTTPClient` | `*http.Client` | HTTPClient is used for discovery requests; see AuthOptions.HTTPClient for how requests to other origins are dialed. |
 | `ValidateAuthorizationServerURL` | `func(serverURL string, authorizationServerURL string) error` |  |
 | `TrustedOrigin` | `string` | TrustedOrigin is a developer-configured origin whose discovery hops skip the SSRF guard in DiscoverAuthorizationServerMetadata (TS trustedOrigin). It must never be derived from response data. See TrustedOAuthAuthorizationServerOrigin. |
 

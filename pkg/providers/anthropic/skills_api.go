@@ -8,6 +8,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"mime/multipart"
+	"strings"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -57,10 +58,10 @@ func (s *SkillsAPI) UploadSkill(ctx context.Context, opts types.UploadSkillOptio
 		return nil, internalhttp.UnwrapFetchRejection(err) // TS: a rejected fetch or header resolution is thrown as is
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 { // TS !response.ok
-		return nil, anthropicHTTPErrorText(s.provider.Name(), resp.StatusCode, resp.HTTPStatusText(), resp.Headers, resp.Body, nil)
+		return nil, anthropicHTTPErrorText(s.providerName(), resp.StatusCode, resp.HTTPStatusText(), resp.Headers, resp.Body, nil)
 	}
 	resp.Body = []byte(textdecode.UTF8(resp.Body)) // TS response.text() before JSON.parse
-	if err := anthropicSchemaValidator(s.provider.Name(), zSkillResponse)(resp.StatusCode, resp.Headers, resp.Body); err != nil {
+	if err := anthropicSchemaValidator(s.providerName(), zSkillResponse)(resp.StatusCode, resp.Headers, resp.Body); err != nil {
 		return nil, err
 	}
 
@@ -134,10 +135,10 @@ func (s *SkillsAPI) fetchVersionMetadata(ctx context.Context, skillID, version s
 	// error instead, matching TS's anthropicFailedResponseHandler, which
 	// throws on any non-2xx response from this endpoint.
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 { // TS !response.ok
-		return nil, anthropicHTTPErrorText(s.provider.Name(), resp.StatusCode, resp.HTTPStatusText(), resp.Headers, resp.Body, nil)
+		return nil, anthropicHTTPErrorText(s.providerName(), resp.StatusCode, resp.HTTPStatusText(), resp.Headers, resp.Body, nil)
 	}
 	resp.Body = []byte(textdecode.UTF8(resp.Body)) // TS response.text() before JSON.parse
-	if err := anthropicSchemaValidator(s.provider.Name(), zSkillVersionResponse)(resp.StatusCode, resp.Headers, resp.Body); err != nil {
+	if err := anthropicSchemaValidator(s.providerName(), zSkillVersionResponse)(resp.StatusCode, resp.Headers, resp.Body); err != nil {
 		return nil, err
 	}
 	var out skillVersionMetadata
@@ -166,4 +167,10 @@ func chooseFilename(filename string) string {
 		return "blob"
 	}
 	return filename
+}
+
+// providerName is the name the skills errors carry. TS builds AnthropicSkills
+// with `${providerName.replace('.messages', ”)}.skills`.
+func (s *SkillsAPI) providerName() string {
+	return strings.Replace(s.provider.Name(), ".messages", "", 1) + ".skills"
 }

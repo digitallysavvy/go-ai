@@ -97,6 +97,7 @@ func r81carryRun(ctx context.Context, a *WorkflowAgent, stream bool, limit *int)
 	return err
 }
 
+// TS: packages/workflow/src/workflow-agent-concurrency.test.ts :: WorkflowAgent.${mode} toolCallConcurrency > continues queued calls after a tool error
 func TestR81carryWorkflowQueuedCallsContinueAfterToolError(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stream=%v", stream), func(t *testing.T) {
@@ -132,6 +133,7 @@ func TestR81carryWorkflowQueuedCallsContinueAfterToolError(t *testing.T) {
 	}
 }
 
+// TS: packages/workflow/src/workflow-agent-concurrency.test.ts :: WorkflowAgent.${mode} toolCallConcurrency > does not start queued calls after abort
 func TestR81carryWorkflowQueuedCallsNotStartedAfterAbort(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stream=%v", stream), func(t *testing.T) {

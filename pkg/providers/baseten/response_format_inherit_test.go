@@ -15,6 +15,7 @@ import (
 // The OpenAI-compatible chat model this provider builds on sends
 // response_format as json_schema (TS supportsStructuredOutputs: true) to
 // /chat/completions.
+// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > chatModel > supportsStructuredOutputs > should be set for the default Model APIs path
 func TestInheritedChatResponseFormat(t *testing.T) {
 	var gotPath string
 	var gotBody map[string]interface{}

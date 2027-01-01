@@ -166,7 +166,7 @@ func TestR82provbCompatChatWireThroughProviders(t *testing.T) {
 		config    map[string]bool
 		build     mk
 	}{
-		{"together", "togetherai", tsfixture.WireSuite{GoAdds: "/v1", RootBase: true, PrepareTest: r82provbIncludeUsage, Skip: map[string]string{
+		{"together", "togetherai", tsfixture.WireSuite{PrepareTest: r82provbIncludeUsage, Skip: map[string]string{
 			// getModelStructuredOutputSupport(modelId) is false for the
 			// test model ids.
 			"~response format > should use json_schema":                                             "TS togetherai enables structured outputs per model id; not for this test model",
@@ -176,7 +176,7 @@ func TestR82provbCompatChatWireThroughProviders(t *testing.T) {
 		}}, map[string]bool{"includeUsage": true}, func(b, k string, h map[string]string) provider.Provider {
 			return together.New(together.Config{APIKey: k, BaseURL: b, Headers: h})
 		}},
-		{"fireworks", "fireworks", tsfixture.WireSuite{GoAdds: "/inference", GoPrefix: func(string) string { return "/inference" }, PrepareTest: r82provbIncludeUsage}, map[string]bool{"includeUsage": true, "supportsStructuredOutputs": true}, func(b, k string, h map[string]string) provider.Provider {
+		{"fireworks", "fireworks", tsfixture.WireSuite{PrepareTest: r82provbIncludeUsage}, map[string]bool{"includeUsage": true, "supportsStructuredOutputs": true}, func(b, k string, h map[string]string) provider.Provider {
 			return fireworks.New(fireworks.Config{APIKey: k, BaseURL: b, Headers: h})
 		}},
 		{"gmicloud", "gmicloud", tsfixture.WireSuite{PrepareTest: r82provbIncludeUsage}, map[string]bool{"includeUsage": true}, func(b, k string, h map[string]string) provider.Provider {

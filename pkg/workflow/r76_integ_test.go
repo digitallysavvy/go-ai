@@ -118,6 +118,7 @@ func (s *r76integEOFStream) Close() error { return nil }
 // before advancing the agent step": the stream-mode model step records the
 // tool input lifecycle and the iterator replays it after the step returned,
 // with the tool's context (invokeToolInputLifecycleCallbacks).
+// TS: packages/workflow/src/model-call-iterator.test.ts :: modelCallIterator > replays tool input callbacks in order before advancing the agent step
 func TestR76Integ_StreamReplaysToolInputCallbacksAfterModelStep(t *testing.T) {
 	var mu sync.Mutex
 	var log []string

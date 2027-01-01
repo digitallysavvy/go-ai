@@ -70,7 +70,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	if opts == nil {
 		opts = &provider.GenerateOptions{}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
@@ -116,7 +116,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 	if opts == nil {
 		opts = &provider.GenerateOptions{}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
@@ -166,7 +166,7 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	// AllowVideo: true -- zai wraps @ai-sdk/openai-compatible's
 	// OpenAICompatibleChatLanguageModel in TS, which supports video_url
 	// content parts (7dd9ec320c).
-	toOpenAIMessagesOpts := prompt.ToOpenAIMessagesOptions{AllowVideo: true, Provider: "zai", ThoughtSignatureKey: "zai", ReasoningKey: "reasoning_content", SpreadCompatMetadata: true, FileParts: prompt.FilePartsOpenAICompatible}
+	toOpenAIMessagesOpts := prompt.ToOpenAIMessagesOptions{AllowVideo: true, Provider: "zai", ThoughtSignatureKey: "zai", ReasoningKey: "reasoning_content", SpreadCompatMetadata: true, FileParts: prompt.FilePartsOpenAICompatible, StringifyBigIntAndCycles: true}
 	var messageWarnings []types.Warning
 	var convErr error
 	if opts.Prompt.IsMessages() {

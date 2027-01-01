@@ -103,7 +103,7 @@ func (m *RerankingModel) DoRerank(ctx context.Context, opts *provider.RerankOpti
 	httpResp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
 		ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaTogetherRerank),
 		Method:           http.MethodPost,
-		Path:             "/v1/rerank",
+		Path:             "/rerank",
 		Body:             reqBody,
 		Headers:          opts.Headers,
 	}, &response)

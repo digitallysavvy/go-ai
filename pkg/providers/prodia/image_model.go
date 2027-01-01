@@ -31,6 +31,10 @@ func NewImageModel(prov *Provider, modelID string) *ImageModel {
 	}
 }
 
+// MaxImagesPerCall is 1: Prodia generates one image per request (TS
+// maxImagesPerCall = 1).
+func (m *ImageModel) MaxImagesPerCall() int { return 1 }
+
 // SpecificationVersion returns the specification version
 func (m *ImageModel) SpecificationVersion() string {
 	return "v4"

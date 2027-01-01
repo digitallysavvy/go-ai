@@ -4,9 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // TS withoutTrailingSlash(baseURL): a trailing slash must not produce "//".
@@ -27,22 +30,67 @@ func TestBaseURLTrailingSlashTrimmed(t *testing.T) {
 	}
 }
 
-// A TS-style baseURL that already carries /v1 must not double the segment.
-func TestBaseURLWithVersionSegment(t *testing.T) {
-	var path string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path = r.URL.Path
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte("{}"))
-	}))
-	defer srv.Close()
-	for _, base := range []string{srv.URL + "/v1", srv.URL + "/v1/", srv.URL} {
-		p := New(Config{APIKey: "k", BaseURL: base})
-		if _, err := p.Client().Do(context.Background(), internalhttp.Request{Method: http.MethodPost, Path: "/v1/chat/completions", Body: map[string]interface{}{}}); err != nil {
-			t.Fatal(err)
-		}
-		if path != "/v1/chat/completions" {
-			t.Fatalf("base %q: path = %q", base, path)
+// Ruling 19: the base URL is used as given (TS): the default carries /v1,
+// request paths do not, nothing is added or stripped, and a base that
+// already ends in /v1 keeps working.
+func TestBaseURLIsUsedAsGiven(t *testing.T) {
+	endpoints := map[string]func(p *Provider){
+		"/chat/completions": func(p *Provider) {
+			m, _ := p.LanguageModel("m")
+			_, _ = m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
+		},
+		"/conversations": func(p *Provider) {
+			_, _ = p.ConversationModel("m").DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}})
+		},
+		"/embeddings": func(p *Provider) {
+			m, _ := p.EmbeddingModel("m")
+			_, _ = m.DoEmbed(context.Background(), "x", nil)
+		},
+		"/audio/speech": func(p *Provider) {
+			m, _ := p.SpeechModel("m")
+			_, _ = m.DoGenerate(context.Background(), &provider.SpeechGenerateOptions{Text: "x"})
+		},
+		"/audio/transcriptions": func(p *Provider) {
+			m, _ := p.TranscriptionModel("m")
+			_, _ = m.DoTranscribe(context.Background(), &provider.TranscriptionOptions{Audio: []byte{1}, MimeType: "audio/wav"})
+		},
+	}
+	for name, base := range map[string]struct{ base, prefix string }{
+		"default":        {"", "https://api.mistral.ai/v1"},
+		"custom version": {"https://proxy.test/proxy/v2", "https://proxy.test/proxy/v2"},
+		"trailing slash": {"https://proxy.test/proxy/v2/", "https://proxy.test/proxy/v2"},
+		"host only":      {"https://proxy.test", "https://proxy.test"},
+		"ends in v1":     {"https://proxy.test/v1", "https://proxy.test/v1"},
+	} {
+		for path, call := range endpoints {
+			t.Run(name+path, func(t *testing.T) {
+				var urls []string
+				rt := rtFunc(func(r *http.Request) (*http.Response, error) {
+					urls = append(urls, r.URL.String())
+					return &http.Response{StatusCode: 200, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+				})
+				call(New(Config{APIKey: "k", BaseURL: base.base, HTTPClient: &http.Client{Transport: rt}}))
+				if len(urls) == 0 || strings.SplitN(urls[0], "?", 2)[0] != base.prefix+path {
+					t.Fatalf("urls = %v, want %s%s", urls, base.prefix, path)
+				}
+			})
 		}
 	}
 }
+
+// The realtime transcription WebSocket URL uses the base URL as given.
+func TestRealtimeTranscriptionURLUsesBaseAsGiven(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://api.mistral.ai/v1":   "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=m",
+		"https://proxy.test/proxy/v2": "wss://proxy.test/proxy/v2/audio/transcriptions/realtime?model=m",
+		"https://proxy.test":          "wss://proxy.test/audio/transcriptions/realtime?model=m",
+	} {
+		if got, err := mistralRealtimeTranscriptionURL(base, "m"); err != nil || got != want {
+			t.Errorf("%s: got %q, %v; want %q", base, got, err, want)
+		}
+	}
+}
+
+type rtFunc func(*http.Request) (*http.Response, error)
+
+func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

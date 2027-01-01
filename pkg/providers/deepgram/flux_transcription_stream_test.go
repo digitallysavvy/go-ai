@@ -266,6 +266,7 @@ func TestR110s2FluxStreamingTranscription(t *testing.T) {
 		typ     string
 		silence string
 	}{{"audio/pcmu", "\xff"}, {"audio/pcma", "\xd5"}} {
+		// TS: packages/deepgram/src/deepgram-flux-streaming-transcription.test.ts :: Deepgram Flux streaming transcription > uses the silence value of %s for keepalives
 		t.Run("uses the silence value of "+tc.typ+" for keepalives", func(t *testing.T) {
 			fake := r110s2UseFakeTimer(t)
 			s := r110s2NewWS(t)
@@ -501,6 +502,7 @@ func TestR110s2FluxStreamingTranscription(t *testing.T) {
 		}, "language_hint is not supported"},
 		{"an abnormal close code", func(t *testing.T, s *r110s2WS) { s.closeFrame(t, 1011, "server error") }, "closed unexpectedly (1011): server error"},
 	} {
+		// TS: packages/deepgram/src/deepgram-flux-streaming-transcription.test.ts :: Deepgram Flux streaming transcription > errors the stream on %s
 		t.Run("errors the stream on "+tc.name, func(t *testing.T) {
 			s := r110s2NewWS(t)
 			res := r110s2Start(t, s, "flux-general-en", provider.TranscriptionStreamOptions{})
@@ -530,6 +532,7 @@ func TestR110s2FluxStreamingTranscription(t *testing.T) {
 		if !mip {
 			name = "sends mipOptOut false as mip_opt_out on /v2/listen"
 		}
+		// TS: packages/deepgram/src/deepgram-flux-streaming-transcription.test.ts :: Deepgram Flux streaming transcription > sends mipOptOut %s as mip_opt_out on /v2/listen
 		t.Run(name, func(t *testing.T) {
 			s := r110s2NewWS(t)
 			res := r110s2Start(t, s, "flux-general-en", provider.TranscriptionStreamOptions{
@@ -643,6 +646,7 @@ func TestR110s2NovaStreamingTranscription(t *testing.T) {
 		if !mip {
 			name = "sends mipOptOut false as mip_opt_out on /v1/listen"
 		}
+		// TS: packages/deepgram/src/deepgram-streaming-transcription.test.ts :: Deepgram streaming transcription > sends mipOptOut %s as mip_opt_out on /v1/listen
 		t.Run(name, func(t *testing.T) {
 			s := r110s2NewWS(t)
 			res := r110s2Start(t, s, "nova-3", provider.TranscriptionStreamOptions{

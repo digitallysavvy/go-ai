@@ -5,8 +5,6 @@ import (
 	"fmt"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	stdhttp "net/http"
-	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -44,8 +42,8 @@ type Config struct {
 	APIKeyFunc providerutils.APIKeyFunc `json:"-"`
 
 	// BaseURL is the base URL for the Cohere API including the version
-	// (default: https://api.cohere.com/v2). A host-only value such as
-	// "https://api.cohere.com" gets "/v2" appended, as v0.5.2 callers expected.
+	// (default: https://api.cohere.com/v2). It is used as given, as in TS:
+	// a host-only value such as "https://api.cohere.com" requests "/chat".
 	BaseURL string
 
 	// Headers are custom HTTP headers to include in requests.
@@ -159,24 +157,13 @@ func (p *Provider) Client() *http.Client {
 	return p.client
 }
 
-// normalizeBaseURL applies the default and keeps custom base URLs working:
-// v0.5.2 appended "/v2/chat" to the configured base, so a base that does not
-// already end in a version segment (a host, or a proxy path) meant "<base>/v2"
-// (v0.5.3 behavior, kept for compatibility).
+// normalizeBaseURL applies the default and uses a custom base URL as given
+// (TS withoutTrailingSlash(options.baseURL) ?? 'https://api.cohere.com/v2'):
+// the default carries the version segment, request paths do not.
 func normalizeBaseURL(base string) string {
 	base = strings.TrimRight(base, "/")
 	if base == "" {
 		return DefaultBaseURL
 	}
-	u, err := url.Parse(base)
-	if err != nil || u.Host == "" {
-		return base
-	}
-	last := u.Path[strings.LastIndex(u.Path, "/")+1:]
-	if versionSegment.MatchString(last) {
-		return base
-	}
-	return base + "/v2"
+	return base
 }
-
-var versionSegment = regexp.MustCompile(`^v[0-9]+$`)

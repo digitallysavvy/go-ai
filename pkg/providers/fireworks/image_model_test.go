@@ -90,7 +90,7 @@ func newAsyncTestServer(t *testing.T, modelID, requestID string, pollResponses [
 func providerForAsyncServer(serverURL string) *Provider {
 	return New(Config{
 		APIKey:              "test-key",
-		BaseURL:             serverURL,
+		BaseURL:             serverURL + "/v1",
 		ImagePollIntervalMs: 10, // fast for tests
 	})
 }
@@ -221,7 +221,7 @@ func TestDoGenerateAsync_MultiPollSuccess(t *testing.T) {
 	defer ts.server.Close()
 
 	// ImagePollIntervalMs: 10 keeps the test fast
-	prov := New(Config{APIKey: "test-key", BaseURL: ts.server.URL, ImagePollIntervalMs: 10})
+	prov := New(Config{APIKey: "test-key", BaseURL: ts.server.URL + "/v1", ImagePollIntervalMs: 10})
 	model := NewImageModel(prov, modelID)
 
 	result, err := model.DoGenerate(context.Background(), &provider.ImageGenerateOptions{
@@ -280,7 +280,7 @@ func TestDoGenerateAsync_TimesOutOnWallClockDeadline(t *testing.T) {
 
 	prov := New(Config{
 		APIKey:              "test-key",
-		BaseURL:             server.URL,
+		BaseURL:             server.URL + "/v1",
 		ImagePollIntervalMs: 1,
 		ImagePollTimeoutMs:  pollTimeoutMs,
 	})
@@ -348,7 +348,7 @@ func TestDoGenerateAsync_DownloadIsNotBoundByPollDeadline(t *testing.T) {
 
 	prov := New(Config{
 		APIKey:              "test-key",
-		BaseURL:             server.URL,
+		BaseURL:             server.URL + "/v1",
 		ImagePollIntervalMs: 1,
 		ImagePollTimeoutMs:  pollTimeoutMs,
 	})

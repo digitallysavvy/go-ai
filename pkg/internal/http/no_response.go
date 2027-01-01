@@ -12,9 +12,17 @@ import "github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 // turns it into the retryable "Cannot connect to API" APICallError, which
 // each handler keeps building. An error that carries an HTTP status
 // (*HTTPStatusError) is never one.
+//
+// The "Failed to process successful response" APICallError that Do returns
+// for a 2xx body that breaks partway (successBodyReadFailure) is returned
+// unchanged with true as well: TS postToApi rethrows an APICallError as is,
+// so the handler keeps its status, response headers and retryability.
 func NoResponseError(err error) (error, bool) {
 	if err == nil {
 		return nil, false
+	}
+	if isSuccessfulResponseFailure(err) {
+		return err, true
 	}
 	var statusErr *HTTPStatusError
 	if errwalk.AsTarget(err, &statusErr) {

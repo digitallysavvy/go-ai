@@ -27,22 +27,15 @@ func newTurnState() *fxTurnState {
 type transportHarness struct {
 	mu      sync.Mutex
 	turn    *fxTurnState
-	saves   int
 	fetches int
 }
 
 func (h *transportHarness) options(network libfx.FetchFunc) transportOptions {
 	return transportOptions{
-		baseURL: "https://ai-gateway.vercel.sh",
-		headers: map[string]string{},
-		mu:      &h.mu,
-		turn:    h.turn,
-		save: func(context.Context) error {
-			h.mu.Lock()
-			h.saves++
-			h.mu.Unlock()
-			return nil
-		},
+		baseURL:       "https://ai-gateway.vercel.sh",
+		headers:       map[string]string{},
+		mu:            &h.mu,
+		turn:          h.turn,
 		onRequest:     func(int, *string) {},
 		beforeRelease: func(context.Context, int, bool) error { return nil },
 		network: func(req *http.Request) (*http.Response, error) {
@@ -271,8 +264,8 @@ func TestTransportRecordsBeforeExecutableFramesAndReplays(t *testing.T) {
 	o.beforeRelease = func(context.Context, int, bool) error {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		if !h.turn.Models[0].Complete || h.saves == 0 {
-			t.Error("released before the response was recorded and saved")
+		if !h.turn.Models[0].Complete {
+			t.Error("released before the response was recorded")
 		}
 		return nil
 	}

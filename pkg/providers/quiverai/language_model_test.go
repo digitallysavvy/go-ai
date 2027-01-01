@@ -182,6 +182,7 @@ func TestLanguageModelGeneratesText(t *testing.T) {
 	}
 }
 
+// TS: packages/quiverai/src/quiverai-language-model.test.ts :: QuiverAI language model > validates QuiverAI reasoning values
 func TestLanguageModelValidatesReasoningValues(t *testing.T) {
 	p, _ := newQuiverTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Fatal("request should not be sent for invalid reasoning options")
@@ -214,6 +215,7 @@ func TestLanguageModelValidatesReasoningValues(t *testing.T) {
 	}
 }
 
+// TS: packages/quiverai/src/quiverai-language-model.test.ts :: QuiverAI language model > warns and omits structured output settings
 func TestLanguageModelWarnsAndOmitsStructuredOutput(t *testing.T) {
 	var requestBody map[string]interface{}
 	p, _ := newQuiverTestServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -719,6 +721,7 @@ func TestLanguageModelStreamedFailureEvents(t *testing.T) {
 	}
 }
 
+// TS: packages/quiverai/src/quiverai-language-model.test.ts :: QuiverAI language model > cancels a Responses request with the supplied abort signal
 func TestLanguageModelCancelsRequest(t *testing.T) {
 	started := make(chan struct{})
 	block := make(chan struct{})

@@ -56,15 +56,38 @@ func applyUserAgentSuffix(h http.Header) {
 // non-streaming call (a reasoning model, an image generation) or a long
 // stream must not be cut off at an arbitrary limit; callers bound a call with
 // its context. As with Node's fetch (undici headersTimeout), the server must
-// start responding within 5 minutes.
+// start responding within 5 minutes. Like http.DefaultTransport (and Node's
+// fetch connect timeout), the connect is bounded by 30 s and the TLS
+// handshake by 10 s. As with undici's bodyTimeout, a body read fails once no
+// byte has arrived for 300 s (fileutil.IdleBodyTransport); every byte
+// restarts that bound, so a long stream that keeps sending keeps working.
 var DefaultHTTPClient = &http.Client{
-	Transport: &http.Transport{
+	Transport: newSharedTransport(5 * time.Minute),
+}
+
+// sharedDialer bounds the TCP connect of the shared transports, with the
+// values of http.DefaultTransport.
+var sharedDialer = &net.Dialer{
+	Timeout:   30 * time.Second,
+	KeepAlive: 30 * time.Second,
+}
+
+// newSharedTransport is the transport of DefaultHTTPClient and of the client
+// NewClient builds for Config.Timeout: connect and TLS handshake bounded as
+// in http.DefaultTransport, and response bodies bounded by
+// fileutil.DefaultBodyIdleTimeout of idle time. Setting DialContext turns off
+// net/http's automatic HTTP/2, so ForceAttemptHTTP2 restores it.
+func newSharedTransport(responseHeaderTimeout time.Duration) http.RoundTripper {
+	return fileutil.NewIdleBodyTransport(&http.Transport{
+		DialContext:           sharedDialer.DialContext,
+		ForceAttemptHTTP2:     true,
+		TLSHandshakeTimeout:   10 * time.Second,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   10,
 		IdleConnTimeout:       90 * time.Second,
-		ResponseHeaderTimeout: 5 * time.Minute,
+		ResponseHeaderTimeout: responseHeaderTimeout,
 		DisableCompression:    false,
-	},
+	}, fileutil.DefaultBodyIdleTimeout)
 }
 
 // Client wraps an HTTP client with additional utilities
@@ -159,12 +182,8 @@ func NewClient(cfg Config) *Client {
 		// Create a new client with custom timeout if specified
 		if cfg.Timeout > 0 {
 			client = &http.Client{
-				Timeout: cfg.Timeout,
-				Transport: &http.Transport{
-					MaxIdleConns:        100,
-					MaxIdleConnsPerHost: 10,
-					IdleConnTimeout:     90 * time.Second,
-				},
+				Timeout:   cfg.Timeout,
+				Transport: newSharedTransport(0),
 			}
 		} else {
 			client = DefaultHTTPClient
@@ -231,6 +250,14 @@ type Request struct {
 	// does not go through postToApi / getFromApi and checks `response.body`
 	// itself (for example @vercel/sandbox).
 	KeepNullBody bool
+
+	// RawBodyReadErrors makes DoStream hand out the response body as is: a
+	// read error in the middle of it is returned unchanged instead of the
+	// "Failed to process successful response" APICallError of TS
+	// wrapResponseBodyStream (see successBody). Set it for a port of a TS
+	// handler that reads response.body itself, such as
+	// createJsonLinesResponseHandler (batch result files).
+	RawBodyReadErrors bool
 }
 
 // Response represents an HTTP response
@@ -588,6 +615,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	}
 
 	// Perform request
+	start := time.Now()
 	httpResp, err := WithFetchRedirects(c.client).Do(httpReq)
 	if err != nil {
 		if req.RawFetch {
@@ -597,7 +625,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 			}
 			return nil, err
 		}
-		return nil, TransportErrorCtx(ctx, err)
+		return nil, transportErrorForRequest(ctx, err, c.client, start)
 	}
 	defer httpResp.Body.Close() //nolint:errcheck
 
@@ -606,6 +634,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	// hostile or broken endpoint cannot exhaust memory.
 	respBody, err := fileutil.ReadResponseWithSizeLimit(httpResp, url, c.maxResponseBytes())
 	if err != nil {
+		if !req.RawFetch {
+			return nil, successBodyReadFailure(ctx, httpResp, err)
+		}
 		return nil, err
 	}
 
@@ -883,15 +914,22 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 	// so a timeout set on the shared default client would cut off
 	// long-running streams (TS fetch has no overall timeout; callers cancel
 	// via ctx); streamClient drops it.
-	httpResp, err := WithFetchRedirects(c.streamClient()).Do(httpReq)
+	hc := c.streamClient()
+	start := time.Now()
+	httpResp, err := WithFetchRedirects(hc).Do(httpReq)
 	if err != nil {
-		return nil, TransportErrorCtx(ctx, err)
+		return nil, transportErrorForRequest(ctx, err, hc, start)
 	}
 
 	// Check for error status codes
 	if !statusOK(httpResp.StatusCode) {
 		defer httpResp.Body.Close() //nolint:errcheck
-		errBody, _ := fileutil.ReadResponseWithSizeLimit(httpResp, url, c.maxResponseBytes())
+		errBody, readErr := fileutil.ReadResponseWithSizeLimit(httpResp, url, c.maxResponseBytes())
+		if readErr != nil {
+			if failure := successBodyReadFailure(ctx, httpResp, readErr); failure != readErr {
+				return nil, failure
+			}
+		}
 		return nil, &HTTPStatusError{
 			StatusCode:    httpResp.StatusCode,
 			StatusText:    httpStatusText(httpResp),
@@ -911,7 +949,12 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 		return nil, SuccessfulResponseFailure(httpResp, &providererrors.EmptyResponseBodyError{})
 	}
 
-	// Return the response for streaming (caller must close Body)
+	// Return the response for streaming (caller must close Body). A read
+	// error in the middle of the body is the TS wrapResponseBodyStream
+	// failure (successBody).
+	if !req.RawBodyReadErrors {
+		wrapSuccessBody(ctx, httpResp)
+	}
 	return httpResp, nil
 }
 
@@ -1053,14 +1096,32 @@ func transportError(err error) error { return TransportError(err) }
 // transport failures read and retry like the internal client's; with the
 // request's context at hand, TransportErrorCtx tells a dial timeout from the
 // caller's deadline.
-func TransportError(err error) error { return transportErrorFor(context.Background(), err, nil) }
+func TransportError(err error) error {
+	return transportErrorFor(context.Background(), err, nil, false)
+}
 
 // TransportErrorCtx is TransportError for a request made with ctx: once ctx
 // is done the failure is the caller's abort or deadline and is returned
 // unchanged, and a timeout while ctx is still live is the transport's own
 // (a connect, TLS or response-header timeout), which TS retries.
 func TransportErrorCtx(ctx context.Context, err error) error {
-	return transportErrorFor(ctx, err, ctx.Err)
+	return transportErrorFor(ctx, err, ctx.Err, false)
+}
+
+// transportErrorForRequest is TransportErrorCtx for a request that hc started
+// at start. net/http marks its own Client.Timeout in the error text
+// ("Client.Timeout exceeded") only when its timer goroutine has run before the
+// transport returns; the request context it derives from the same Timeout can
+// end the request first, and the error is then a plain "context deadline
+// exceeded" (the order is a race inside net/http). The elapsed time decides it
+// whatever that order: the deadline net/http sets is start + Timeout or
+// later, so a deadline error after at least the client's Timeout is the
+// client's timeout (returned unchanged, TS TimeoutError); before it, the
+// deadline is the transport's own (a connect, TLS or response-header
+// timeout), which TS retries.
+func transportErrorForRequest(ctx context.Context, err error, hc *http.Client, start time.Time) error {
+	timedOut := hc != nil && hc.Timeout > 0 && time.Since(start) >= hc.Timeout
+	return transportErrorFor(ctx, err, ctx.Err, timedOut)
 }
 
 // transportReadBound bounds the read of a transport error whose request
@@ -1088,10 +1149,17 @@ const transportFallbackText = "the transport error could not be read"
 // guard.Inspect and the result never runs them again (connectError carries the
 // text). An error that could not be read is not classified as a connection
 // failure (it is not retried): the fault is the result, or err unchanged when
-// the request context ended first.
-func transportErrorFor(ctx context.Context, err error, ctxErr func() error) error {
+// the request context ended first. clientTimedOut reports that the request
+// has run for its http.Client's whole Timeout (transportErrorForRequest): a
+// deadline is then the client's timeout even without net/http's mark.
+func transportErrorFor(ctx context.Context, err error, ctxErr func() error, clientTimedOut bool) error {
 	if err == nil {
 		return nil
+	}
+	if isSuccessfulResponseFailure(err) {
+		// TS handleFetchError returns an APICallError as is: a body read
+		// failure of a successful response is never "Cannot connect to API".
+		return err
 	}
 	rctx := ctx
 	if rctx != nil && rctx.Err() != nil {
@@ -1122,6 +1190,11 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error) erro
 			return err
 		}
 		return fault
+	}
+	if clientTimedOut && cls.deadline {
+		// the request ran for its client's whole Timeout: the deadline is the
+		// client's even without net/http's mark (transportErrorForRequest)
+		cls.clientTimeout = true
 	}
 	var also error // the caller's own upload read error, for the caller's errors.Is / As
 	if cls.upload != nil {

@@ -101,6 +101,14 @@ func floatToInt(f float64) (int, bool) {
 	return int(f), true
 }
 
+// IsJSSafeInteger reports whether f is an integer that JS
+// Number.isSafeInteger accepts (|f| <= 2^53-1). zod v4 z.number().int()
+// allows exactly these, so an option TS declares .int() rejects anything
+// else: a fraction, NaN, an infinity, or a whole number of larger magnitude.
+func IsJSSafeInteger(f float64) bool {
+	return f == math.Trunc(f) && math.Abs(f) <= maxSafeInteger
+}
+
 // ResolveEmbeddingDimensions picks the embedding output dimensions to send:
 // an explicit provider option value wins over the top-level dimensions
 // setting (TS `providerOptions.dimensions ?? dimensions`). ok is false when

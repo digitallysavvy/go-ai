@@ -69,6 +69,23 @@ func r111tailPositions() []r111tailPos {
 	}
 }
 
+// r111tailCircularProviders are the language models whose TS converter is
+// convertToOpenAICompatibleChatMessages (or OpenAI's chat converter), which
+// encodes tool-call arguments and json, error-json and content outputs with
+// stringifyWithBigIntAndCycles: a cycle there is sent as "[Circular]", not
+// rejected (prompt.ToOpenAIMessagesOptions.StringifyBigIntAndCycles).
+var r111tailCircularProviders = map[string]bool{
+	"baseten": true, "deepinfra": true, "fireworks": true, "gmicloud": true, "ollama": true,
+	"subquadratic": true, "tencent": true, "together": true, "vercel": true, "zai": true,
+}
+
+// r111tailCircularPositions are the tool values those converters stringify.
+var r111tailCircularPositions = map[string]bool{
+	"toolcall-arguments": true, "toolcall-arguments-pointer-part": true, "toolcalls-field": true,
+	"result-legacy": true, "result-legacy-member": true, "result-output-json": true,
+	"result-output-error-json": true, "result-output-content-value": true,
+}
+
 func TestR111tailUnencodableToolPartsAreAnErrorOnEveryLanguageModel(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs every provider")
@@ -108,9 +125,13 @@ func TestR111tailUnencodableToolPartsAreAnErrorOnEveryLanguageModel(t *testing.T
 					o := r111prov2Run(dir, cell.Kind, cell.Method, &c)
 					cases++
 					bad := ""
+					circular := val.name == "cycle" && r111tailCircularProviders[dir] && r111tailCircularPositions[pos.name]
 					switch {
 					case o.pnc != "" || o.hang != "":
 						bad = "crash"
+					case circular && (o.err != nil || o.reqs != 1 || !strings.Contains(o.bodies, `[Circular]`)):
+						bad = fmt.Sprintf("want the cycle sent as [Circular] (err %v)", o.err)
+					case circular:
 					case o.err == nil || o.reqs != 0:
 						bad = "want an error and zero requests"
 					case !strings.Contains(o.err.Error(), `"c1"`) || !strings.Contains(o.err.Error(), "cannot be encoded as JSON"):
