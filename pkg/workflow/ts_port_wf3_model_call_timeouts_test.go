@@ -315,6 +315,8 @@ func wf3mctRunStream(t *testing.T, ctx context.Context, model provider.LanguageM
 	if err == nil {
 		wf3tmoWithin(t, "the stream", func() { _, err = res.ReadAll() })
 	}
+	// The writer goroutine may still be delivering parts: let the bubble settle.
+	synctest.Wait()
 	parts.mu.Lock()
 	defer parts.mu.Unlock()
 	for _, p := range parts.parts {
