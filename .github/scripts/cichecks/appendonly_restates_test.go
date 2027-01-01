@@ -28,8 +28,8 @@ func newAORestRepo(t *testing.T) *aoRestRepo {
 	t.Helper()
 	r := &aoRestRepo{t: t, dir: t.TempDir()}
 	r.git("init", "-q", "-b", "main")
-	r.write(aoRestF, "# header\nk1\tv1\nk2\tv2\nk3\tv3\n")
-	r.write(aoRestG, "# header\ng1\tv1\ng2\tv2\n")
+	r.write(aoRestF, "# header\nk1\tv1\nk2\tv2\nk3\tv3\ns1\tf\n")
+	r.write(aoRestG, "# header\ng1\tv1\ng2\tv2\ns1\tg\n")
 	r.write(aoRestT, "package a\n")
 	r.commit("base")
 	return r
@@ -161,6 +161,13 @@ func TestAppendOnlyRestates(t *testing.T) {
 			r.commit("drop k2 silently")
 			return r.commit("restate\n\nSpec-Change-Restates(" + x + "): " + aoRestF + ": k1 is gone")
 		}, wantFail: true, wantText: "k2"},
+		{name: "restatement does not cover the same key removed from another file", build: func(r *aoRestRepo, base string) string {
+			r.dropRow(aoRestG, "s1")
+			x := r.commit("drop s1 of y\n\nSpec-Change: s1 is gone")
+			r.dropRow(aoRestF, "s1")
+			r.commit("drop s1 of x silently")
+			return r.commit("restate\n\nSpec-Change-Restates(" + x + "): " + aoRestG + ": s1 is gone")
+		}, wantFail: true, wantText: aoRestF},
 		{name: "two bare commits, one restated", build: func(r *aoRestRepo, base string) string {
 			r.dropRow(aoRestF, "k1")
 			x := r.commit("drop k1\n\nSpec-Change: k1 is gone")
