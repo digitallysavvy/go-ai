@@ -60,10 +60,14 @@ func wf2ReadFileStep() []provider.StreamChunk {
 func TestTSPortWf2IteratorNormalizesInputWithOriginalSchema(t *testing.T) {
 	var mu sync.Mutex
 	var available []map[string]interface{}
+	var validated []interface{}
 	tool := types.Tool{
 		Name:       "search",
 		Parameters: map[string]interface{}{"type": "object"},
 		ValidateInput: func(in interface{}) (interface{}, error) {
+			mu.Lock()
+			validated = append(validated, in)
+			mu.Unlock()
 			m := in.(map[string]interface{})
 			return map[string]interface{}{"query": strings.ToUpper(m["query"].(string)), "limit": float64(5)}, nil
 		},
@@ -91,6 +95,11 @@ func TestTSPortWf2IteratorNormalizesInputWithOriginalSchema(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
+	// TS inputSchemaInput: the validator gets the raw model input.
+	raw := map[string]interface{}{"query": "docs", "limit": "5", "extra": true}
+	if len(validated) == 0 || !reflect.DeepEqual(validated[0], raw) {
+		t.Fatalf("ValidateInput first input = %v, want the raw input %v", validated, raw)
+	}
 	if len(available) != 1 || !reflect.DeepEqual(available[0], want) {
 		t.Fatalf("onInputAvailable inputs = %v, want [%v]", available, want)
 	}

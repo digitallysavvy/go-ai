@@ -3,11 +3,16 @@ package http
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"io"
+	"net"
+	"net/http/httptrace"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -267,3 +272,89 @@ type multipartReadError struct {
 }
 
 func (e *multipartReadError) Error() string { return e.text }
+
+// multipartConnPoll is how often an upload whose connection is known checks
+// whether the connection was closed (see watchRequest).
+var multipartConnPoll = 100 * time.Millisecond
+
+// watchRequest returns ctx with a client trace that watches the connection
+// the request is sent on, and the function that ends the watch (call it when
+// the request returned). When the connection is closed while the body is
+// still being written, the body is closed (TS: the failed fetch disposes the
+// multipart body and cancels the pending source read). Closing a body that
+// was already written completely releases nothing (releaseContents), so a
+// connection closed after the last byte is harmless.
+//
+// net/http's HTTP/1 transport does not end the request body when the server
+// closes the connection: it waits for its write loop, which waits in the
+// body's Read for the next bytes of a file part, so without this the
+// request would not return until the caller's source yields.
+func (b *multipartBody) watchRequest(ctx context.Context) (context.Context, func()) {
+	stop := make(chan struct{})
+	var once sync.Once
+	trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) { b.startWatch(info.Conn, stop) }}
+	return httptrace.WithClientTrace(ctx, trace), func() { once.Do(func() { close(stop) }) }
+}
+
+// startWatch watches conn until stop is closed, when conn offers a probe
+// (connClosedProbe); it reports whether a watch was started.
+func (b *multipartBody) startWatch(conn net.Conn, stop <-chan struct{}) bool {
+	closed := connClosedProbe(conn)
+	if closed == nil {
+		return false
+	}
+	guard.Go("multipart connection watch", func() { b.watchConn(closed, stop) }, b.watchEnded)
+	return true
+}
+
+// watchEnded is the done of the watch goroutine: a fault of it tears the
+// upload down (fail closed).
+func (b *multipartBody) watchEnded(f *guard.Fault) {
+	if f != nil {
+		_ = b.Close()
+	}
+}
+
+func (b *multipartBody) watchConn(closed func() bool, stop <-chan struct{}) {
+	ticker := time.NewTicker(multipartConnPoll)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-b.ctx.Done():
+			return
+		case <-ticker.C:
+			if closed() {
+				_ = b.Close()
+				return
+			}
+		}
+	}
+}
+
+// connClosedProbe returns a check that reports whether conn (or the network
+// connection under a TLS connection) has been closed, without reading from
+// or writing to it; nil when the connection offers no such check.
+func connClosedProbe(conn net.Conn) func() bool {
+	for range 4 {
+		switch c := conn.(type) {
+		case *tls.Conn:
+			conn = c.NetConn()
+		case syscall.Conn:
+			rc, err := c.SyscallConn()
+			if err != nil {
+				return nil
+			}
+			// Control fails once the file descriptor is closed
+			return func() bool { return rc.Control(func(uintptr) {}) != nil }
+		default:
+			inner, ok := conn.(interface{ NetConn() net.Conn })
+			if !ok {
+				return nil
+			}
+			conn = inner.NetConn()
+		}
+	}
+	return nil
+}

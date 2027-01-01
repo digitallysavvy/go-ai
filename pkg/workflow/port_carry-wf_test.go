@@ -620,10 +620,11 @@ func TestPortcarrywfInvalidToolCallsStayInTheStepInBothModes(t *testing.T) {
 		call        provider.StreamChunk
 		wantContent []string
 		wantInvalid bool
+		wantTool    string
 	}{
-		{"an unknown tool", portcarrywfCall("missing-call", "missing", map[string]interface{}{"city": "London"}), []string{"text", "tool-call", "tool-error"}, true},
-		{"tool input that fails the schema", portcarrywfCall("weather-call", "weather", map[string]interface{}{"city": 42.0}), []string{"text", "tool-call", "tool-error"}, true},
-		{"a valid tool call", portcarrywfCall("weather-call", "weather", map[string]interface{}{"city": "London"}), []string{"text", "tool-call", "tool-result"}, false},
+		{"an unknown tool", portcarrywfCall("missing-call", "missing", map[string]interface{}{"city": "London"}), []string{"text", "tool-call", "tool-error"}, true, "missing"},
+		{"tool input that fails the schema", portcarrywfCall("weather-call", "weather", map[string]interface{}{"city": 42.0}), []string{"text", "tool-call", "tool-error"}, true, "weather"},
+		{"a valid tool call", portcarrywfCall("weather-call", "weather", map[string]interface{}{"city": "London"}), []string{"text", "tool-call", "tool-result"}, false, "weather"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -643,6 +644,9 @@ func TestPortcarrywfInvalidToolCallsStayInTheStepInBothModes(t *testing.T) {
 				}
 				if len(steps[0].ToolCalls) != 1 || steps[0].ToolCalls[0].Invalid != c.wantInvalid {
 					t.Fatalf("%s step tool calls = %+v, want one call with invalid=%v", mode, steps[0].ToolCalls, c.wantInvalid)
+				}
+				if steps[0].ToolCalls[0].ToolName != c.wantTool {
+					t.Fatalf("%s step tool call name = %q, want %q", mode, steps[0].ToolCalls[0].ToolName, c.wantTool)
 				}
 				// TS: an invalid call is also dynamic; a valid one is not.
 				if steps[0].ToolCalls[0].Dynamic != c.wantInvalid {

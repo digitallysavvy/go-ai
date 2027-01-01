@@ -194,7 +194,7 @@ func DownloadWithMetadata(ctx context.Context, url string, opts DownloadOptions)
 			return nil, err
 		}
 		if int64(len(data)) > opts.MaxSize {
-			return nil, providererrors.NewDownloadError(url, 0, "", fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", url, opts.MaxSize), nil)
+			return nil, providererrors.NewDownloadError(url, 0, "", fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", URLForText(url), opts.MaxSize), nil)
 		}
 		return &DownloadResult{Data: data, ContentType: dataURLMediaType(url)}, nil
 	}
@@ -204,7 +204,7 @@ func DownloadWithMetadata(ctx context.Context, url string, opts DownloadOptions)
 	// Create request with context for cancellation support
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return nil, providererrors.NewDownloadError(url, 0, "", "", err)
+		return nil, providererrors.NewDownloadError(url, 0, "", "", WithURLText(err))
 	}
 
 	// Add custom headers (proxy/metadata/cookie/hop-by-hop headers stripped).
@@ -231,7 +231,7 @@ func DownloadWithMetadata(ctx context.Context, url string, opts DownloadOptions)
 		if resp.Request != nil && resp.Request.URL != nil {
 			current = resp.Request.URL.String()
 		}
-		return nil, providererrors.NewDownloadError(url, 0, "", fmt.Sprintf("Redirect from %s could not be validated and was blocked", current), nil)
+		return nil, providererrors.NewDownloadError(url, 0, "", fmt.Sprintf("Redirect from %s could not be validated and was blocked", URLForText(current)), nil)
 	}
 
 	// Check status code
@@ -285,7 +285,7 @@ func DownloadToWriter(ctx context.Context, url string, writer io.Writer, opts Do
 			return err
 		}
 		if int64(len(data)) > opts.MaxSize {
-			return providererrors.NewDownloadError(url, 0, "", fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", url, opts.MaxSize), nil)
+			return providererrors.NewDownloadError(url, 0, "", fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", URLForText(url), opts.MaxSize), nil)
 		}
 		_, err = writer.Write(data)
 		return err
@@ -296,7 +296,7 @@ func DownloadToWriter(ctx context.Context, url string, writer io.Writer, opts Do
 	// Create request with context for cancellation support
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return providererrors.NewDownloadError(url, 0, "", "", err)
+		return providererrors.NewDownloadError(url, 0, "", "", WithURLText(err))
 	}
 
 	// Add custom headers (proxy/metadata/cookie/hop-by-hop headers stripped).
@@ -335,7 +335,7 @@ func DownloadToWriter(ctx context.Context, url string, writer io.Writer, opts Do
 			0,
 			"",
 			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes (Content-Length: %d).",
-				url, opts.MaxSize, contentLength),
+				URLForText(url), opts.MaxSize, contentLength),
 			nil,
 		)
 	}
@@ -353,7 +353,7 @@ func DownloadToWriter(ctx context.Context, url string, writer io.Writer, opts Do
 					url,
 					0,
 					"",
-					fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", url, opts.MaxSize),
+					fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", URLForText(url), opts.MaxSize),
 					nil,
 				)
 			}
@@ -603,7 +603,7 @@ func ReadResponseWithSizeLimit(resp *http.Response, rawURL string, maxBytes int6
 			resp.StatusCode,
 			responseStatusText(resp),
 			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes (Content-Length: %d).",
-				rawURL, maxBytes, contentLength),
+				URLForText(rawURL), maxBytes, contentLength),
 			nil,
 		)
 	}
@@ -623,7 +623,7 @@ func ReadResponseWithSizeLimit(resp *http.Response, rawURL string, maxBytes int6
 			rawURL,
 			resp.StatusCode,
 			responseStatusText(resp),
-			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", rawURL, maxBytes),
+			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", URLForText(rawURL), maxBytes),
 			nil,
 		)
 	}
@@ -722,7 +722,7 @@ func downloadRequestError(raw string, err error) *providererrors.DownloadError {
 	if errors.As(err, &downloadErr) {
 		return downloadErr
 	}
-	return providererrors.NewDownloadError(raw, 0, "", "", err)
+	return providererrors.NewDownloadError(raw, 0, "", "", WithURLText(err))
 }
 
 // decodeDataURL follows the fetch data: URL processor that TS download relies
@@ -732,7 +732,7 @@ func downloadRequestError(raw string, err error) *providererrors.DownloadError {
 func decodeDataURL(raw string) ([]byte, error) {
 	comma := strings.IndexByte(raw, ',')
 	if comma < 0 {
-		return nil, providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", raw), nil)
+		return nil, providererrors.NewDownloadError(raw, 0, "", fmt.Sprintf("Invalid URL: %s", URLForText(raw)), nil)
 	}
 	meta := raw[len("data:"):comma]
 	payload := raw[comma+1:]
