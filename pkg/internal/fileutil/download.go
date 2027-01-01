@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/version"
@@ -240,7 +241,7 @@ func DownloadToWriter(ctx context.Context, url string, writer io.Writer, opts Do
 			0,
 			"",
 			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes (Content-Length: %d).",
-				url, opts.MaxSize, contentLength),
+				urlnorm.ForText(url), opts.MaxSize, contentLength),
 			nil,
 		)
 	}
@@ -259,7 +260,7 @@ func DownloadToWriter(ctx context.Context, url string, writer io.Writer, opts Do
 			url,
 			0,
 			"",
-			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", url, opts.MaxSize),
+			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", urlnorm.ForText(url), opts.MaxSize),
 			nil,
 		)
 	}
@@ -397,7 +398,7 @@ func ReadResponseWithSizeLimit(resp *http.Response, rawURL string, maxBytes int6
 			resp.StatusCode,
 			responseStatusText(resp),
 			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes (Content-Length: %d).",
-				rawURL, maxBytes, contentLength),
+				urlnorm.ForText(rawURL), maxBytes, contentLength),
 			nil,
 		)
 	}
@@ -416,7 +417,7 @@ func ReadResponseWithSizeLimit(resp *http.Response, rawURL string, maxBytes int6
 			rawURL,
 			resp.StatusCode,
 			responseStatusText(resp),
-			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", rawURL, maxBytes),
+			fmt.Sprintf("Download of %s exceeded maximum size of %d bytes.", urlnorm.ForText(rawURL), maxBytes),
 			nil,
 		)
 	}
