@@ -19,10 +19,10 @@ import (
 
 // wf3abCalls records the callbacks of the constructor and of the call.
 type wf3abCalls struct {
-	mu                                             sync.Mutex
-	ctorErrors, callErrors, ctorAborts, callAborts []error
-	ctorAbortSteps, callAbortSteps                 [][]types.StepResult
-	ctorAbortCount, callAbortCount                 int
+	mu                             sync.Mutex
+	ctorErrors, callErrors         []error
+	ctorAbortSteps, callAbortSteps [][]types.StepResult
+	ctorAbortCount, callAbortCount int
 }
 
 func (c *wf3abCalls) ctor(model *testutil.MockLanguageModel) WorkflowAgent {

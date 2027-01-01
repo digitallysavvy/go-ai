@@ -32,9 +32,9 @@ import (
 
 const (
 	wf3tmoPrompt = "What is the weather in London?"
-	wf3tmoMs     = time.Millisecond
+	wf3tmoTick   = time.Millisecond
 	// wf3tmoElapsedMax is the TS upper bound on elapsed time (1500 ms).
-	wf3tmoElapsedMax = 1500 * wf3tmoMs
+	wf3tmoElapsedMax = 1500 * wf3tmoTick
 )
 
 func wf3tmoDur(ms float64) *time.Duration {
@@ -194,7 +194,7 @@ func TestTSPortWf3TimeoutEmptyTextDeltasDoNotResetTheChunkTimer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		segs := wf3tmoHello()
 		for i := 0; i < 20; i++ {
-			segs = append(segs, portcarrywfSegment{after: 20 * wf3tmoMs, chunks: []provider.StreamChunk{portcarrywfTextDelta("text-1", "")}})
+			segs = append(segs, portcarrywfSegment{after: 20 * wf3tmoTick, chunks: []provider.StreamChunk{portcarrywfTextDelta("text-1", "")}})
 		}
 		wf3tmoBothAbort(t, segs, &ai.TimeoutConfig{PerChunk: wf3tmoDur(100)}, "Chunk timeout of 100ms exceeded", false)
 	})
@@ -226,7 +226,7 @@ func TestTSPortWf3TimeoutTextDeltasResetTheChunkTimer(t *testing.T) {
 		for _, d := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
 			deltas = append(deltas, portcarrywfTextDelta("text-1", d))
 		}
-		segs := wf3tmoDeltaSegments(portcarrywfTextStart("text-1"), deltas, 40*wf3tmoMs,
+		segs := wf3tmoDeltaSegments(portcarrywfTextStart("text-1"), deltas, 40*wf3tmoTick,
 			provider.StreamChunk{Type: provider.ChunkTypeTextEnd, ID: "text-1"}, portcarrywfFinishStop())
 		ws, cs := wf3tmoBothSteps(t, segs, &ai.TimeoutConfig{PerChunk: wf3tmoDur(150)}, nil)
 		if len(ws) != 1 || len(cs) != 1 || ws[0].Text != "abcdefgh" || ws[0].Text != cs[0].Text {
@@ -242,7 +242,7 @@ func TestTSPortWf3TimeoutReasoningDeltasResetTheChunkTimer(t *testing.T) {
 		for _, d := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
 			deltas = append(deltas, provider.StreamChunk{Type: provider.ChunkTypeReasoning, ID: "reasoning-1", Text: d, Reasoning: d})
 		}
-		segs := wf3tmoDeltaSegments(provider.StreamChunk{Type: provider.ChunkTypeReasoningStart, ID: "reasoning-1"}, deltas, 40*wf3tmoMs,
+		segs := wf3tmoDeltaSegments(provider.StreamChunk{Type: provider.ChunkTypeReasoningStart, ID: "reasoning-1"}, deltas, 40*wf3tmoTick,
 			provider.StreamChunk{Type: provider.ChunkTypeReasoningEnd, ID: "reasoning-1"}, portcarrywfFinishStop())
 		ws, cs := wf3tmoBothSteps(t, segs, &ai.TimeoutConfig{PerChunk: wf3tmoDur(150)}, nil)
 		if len(ws) != 1 || len(cs) != 1 || ws[0].ReasoningText != "abcdefgh" || ws[0].ReasoningText != cs[0].ReasoningText {
@@ -260,7 +260,7 @@ func TestTSPortWf3TimeoutToolInputDeltasResetTheChunkTimer(t *testing.T) {
 		}
 		segs := wf3tmoDeltaSegments(
 			provider.StreamChunk{Type: provider.ChunkTypeToolInputStart, ID: "call-1", ToolCall: &types.ToolCall{ID: "call-1", ToolName: "weather"}},
-			deltas, 40*wf3tmoMs,
+			deltas, 40*wf3tmoTick,
 			provider.StreamChunk{Type: provider.ChunkTypeToolInputEnd, ID: "call-1"},
 			portcarrywfCall("call-1", "weather", map[string]interface{}{"city": "London"}),
 			provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, Usage: &types.Usage{InputTokens: portcarrywfInt(3), OutputTokens: portcarrywfInt(2)}},
@@ -311,11 +311,11 @@ func TestTSPortWf3TimeoutStepTimerStartsAgainForEveryModelCall(t *testing.T) {
 				timeout := &ai.TimeoutConfig{PerStep: wf3tmoDur(150)}
 				tools := []types.Tool{portcarrywfWeatherTool(nil)}
 				zero := 0
-				w, err := NewWorkflowAgent(WorkflowAgent{Model: wf3tmoDelayed(wf3tmoWeatherResponses(), 80*wf3tmoMs), Tools: tools, MaxRetries: &zero})
+				w, err := NewWorkflowAgent(WorkflowAgent{Model: wf3tmoDelayed(wf3tmoWeatherResponses(), 80*wf3tmoTick), Tools: tools, MaxRetries: &zero})
 				if err != nil {
 					t.Fatal(err)
 				}
-				core := agent.NewToolLoopAgent(agent.AgentConfig{Model: wf3tmoDelayed(wf3tmoWeatherResponses(), 80*wf3tmoMs), Tools: tools, MaxRetries: &zero})
+				core := agent.NewToolLoopAgent(agent.AgentConfig{Model: wf3tmoDelayed(wf3tmoWeatherResponses(), 80*wf3tmoTick), Tools: tools, MaxRetries: &zero})
 
 				var wSteps, cSteps []types.StepResult
 				var wText, cText string
@@ -444,7 +444,7 @@ func TestTSPortWf3TimeoutGenerateRejectsWithTotalTimeoutInBothAgents(t *testing.
 func TestTSPortWf3TimeoutGenerateIgnoresChunkTimeouts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		delayed := func() *testutil.MockLanguageModel {
-			return wf3tmoDelayed(portcarrywfModel(portcarrywfTextStep("It is 18°C.")), 60*wf3tmoMs)
+			return wf3tmoDelayed(portcarrywfModel(portcarrywfTextStep("It is 18°C.")), 60*wf3tmoTick)
 		}
 		timeout := &ai.TimeoutConfig{FirstChunk: wf3tmoDur(10), PerChunk: wf3tmoDur(10)}
 		zero := 0
@@ -476,7 +476,7 @@ func TestTSPortWf3TimeoutExternalAbortEndsStreamBeforeLongStepTimeout(t *testing
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		time.AfterFunc(50*wf3tmoMs, cancel)
+		time.AfterFunc(50*wf3tmoTick, cancel)
 		var mu sync.Mutex
 		aborts := 0
 		start := time.Now()
@@ -548,7 +548,7 @@ func TestTSPortWf3TimeoutCountsSDKRetriesInsideTheStepTimeout(t *testing.T) {
 // timeout on a model that the test expects not to be called, and returns what
 // TS reads: the stream's steps and onAbort count with the model's stream
 // calls, and the generate error with the model's generate calls.
-func wf3tmoInvalid(t *testing.T, mode string, timeout *ai.TimeoutConfig) (err error, modelCalls int) {
+func wf3tmoInvalid(t *testing.T, mode string, timeout *ai.TimeoutConfig) (modelCalls int, err error) {
 	t.Helper()
 	m := wf3tmoModel(wf3tmoConst([]portcarrywfSegment{{chunks: []provider.StreamChunk{portcarrywfFinishStop()}, close: true}}), true)
 	w, werr := NewWorkflowAgent(WorkflowAgent{Model: m, MaxRetries: wf3tmoNoRetries()})
@@ -560,7 +560,7 @@ func wf3tmoInvalid(t *testing.T, mode string, timeout *ai.TimeoutConfig) (err er
 	} else {
 		_, err = w.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Prompt: wf3tmoPrompt, Timeout: timeout})
 	}
-	return err, len(m.contexts()) + len(m.GenerateCalls)
+	return len(m.contexts()) + len(m.GenerateCalls), err
 }
 
 // TS: packages/workflow/src/workflow-agent-timeout-contract.test.ts :: WorkflowAgent timeout configuration > timeout validation > ${mode}() rejects %s before the model call
@@ -569,8 +569,8 @@ func wf3tmoInvalid(t *testing.T, mode string, timeout *ai.TimeoutConfig) (err er
 // in stream and generate. NaN, Infinity and non-number values are split off
 // as #non-finite (type-level).
 func TestTSPortWf3TimeoutValidationRejectsBeforeTheModelCall(t *testing.T) {
-	over := time.Duration(1<<31) * wf3tmoMs
-	negative := -wf3tmoMs
+	over := time.Duration(1<<31) * wf3tmoTick
+	negative := -wf3tmoTick
 	cases := []struct {
 		name      string
 		timeout   ai.TimeoutConfig
@@ -585,7 +585,7 @@ func TestTSPortWf3TimeoutValidationRejectsBeforeTheModelCall(t *testing.T) {
 			t.Run(mode+"/"+c.name, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					timeout := c.timeout
-					err, calls := wf3tmoInvalid(t, mode, &timeout)
+					calls, err := wf3tmoInvalid(t, mode, &timeout)
 					var invalid *providererrors.InvalidArgumentError
 					if !errors.As(err, &invalid) || !strings.Contains(err.Error(), c.parameter) {
 						t.Fatalf("err = %v (%T), want an InvalidArgumentError containing %q", err, err, c.parameter)

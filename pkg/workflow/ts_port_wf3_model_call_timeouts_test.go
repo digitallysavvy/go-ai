@@ -103,11 +103,11 @@ func TestTSPortWf3ModelCallTimeoutsStepTimeoutAbortsWithTheStepError(t *testing.
 	synctest.Test(t, func(t *testing.T) {
 		r := wf3mctStart(t, context.Background(), nil, &ai.TimeoutConfig{PerStep: wf3tmoDur(250)})
 		synctest.Wait()
-		wf3mctAdvance(249 * wf3tmoMs)
+		wf3mctAdvance(249 * wf3tmoTick)
 		if err := r.ctx(t).Err(); err != nil {
 			t.Fatalf("model call context after 249 ms = %v, want not aborted", err)
 		}
-		wf3mctAdvance(wf3tmoMs)
+		wf3mctAdvance(wf3tmoTick)
 		if r.ctx(t).Err() == nil {
 			t.Fatal("model call context after 250 ms is not aborted")
 		}
@@ -121,7 +121,7 @@ func TestTSPortWf3ModelCallTimeoutsFirstChunkFiresWithoutOutput(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := wf3mctStart(t, context.Background(), nil, &ai.TimeoutConfig{FirstChunk: wf3tmoDur(100)})
 		synctest.Wait()
-		wf3mctAdvance(100 * wf3tmoMs)
+		wf3mctAdvance(100 * wf3tmoTick)
 		if r.ctx(t).Err() == nil {
 			t.Fatal("model call context after 100 ms is not aborted")
 		}
@@ -133,19 +133,19 @@ func TestTSPortWf3ModelCallTimeoutsFirstChunkFiresWithoutOutput(t *testing.T) {
 // TS: packages/workflow/src/model-call-timeouts.test.ts :: createModelCallTimeouts > cancels the first-chunk timeout on the first output chunk
 func TestTSPortWf3ModelCallTimeoutsFirstChunkCancelledByOutput(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := wf3mctStart(t, context.Background(), []portcarrywfSegment{wf3mctText(50*wf3tmoMs, "a")},
+		r := wf3mctStart(t, context.Background(), []portcarrywfSegment{wf3mctText(50*wf3tmoTick, "a")},
 			&ai.TimeoutConfig{FirstChunk: wf3tmoDur(100), PerChunk: wf3tmoDur(500)})
 		synctest.Wait()
-		wf3mctAdvance(50 * wf3tmoMs)
+		wf3mctAdvance(50 * wf3tmoTick)
 		if got := r.texts(); len(got) != 1 {
 			t.Fatalf("text parts after 50 ms = %v, want the output chunk", got)
 		}
-		wf3mctAdvance(200 * wf3tmoMs)
+		wf3mctAdvance(200 * wf3tmoTick)
 		if err := r.ctx(t).Err(); err != nil {
 			t.Fatalf("model call context 250 ms in = %v, want not aborted", err)
 		}
 		// The chunk timeout (500 ms after the chunk) still ends the run.
-		wf3mctAdvance(300 * wf3tmoMs)
+		wf3mctAdvance(300 * wf3tmoTick)
 		wf3tmoWantTimeout(t, "cause", context.Cause(r.ctx(t)), "Chunk timeout of 500ms exceeded")
 		r.wait(t)
 	})
@@ -157,18 +157,18 @@ func TestTSPortWf3ModelCallTimeoutsFirstChunkCancelledByOutput(t *testing.T) {
 // #timer-count; Go timers are not countable.
 func TestTSPortWf3ModelCallTimeoutsChunkTimerRestartsOnEachOutputChunk(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := wf3mctStart(t, context.Background(), []portcarrywfSegment{wf3mctText(0, "a"), wf3mctText(80*wf3tmoMs, "b")},
+		r := wf3mctStart(t, context.Background(), []portcarrywfSegment{wf3mctText(0, "a"), wf3mctText(80*wf3tmoTick, "b")},
 			&ai.TimeoutConfig{PerChunk: wf3tmoDur(100)})
 		synctest.Wait()
-		wf3mctAdvance(80 * wf3tmoMs)
-		wf3mctAdvance(80 * wf3tmoMs)
+		wf3mctAdvance(80 * wf3tmoTick)
+		wf3mctAdvance(80 * wf3tmoTick)
 		if got := r.texts(); len(got) != 2 {
 			t.Fatalf("text parts = %v, want both output chunks", got)
 		}
 		if err := r.ctx(t).Err(); err != nil {
 			t.Fatalf("model call context 160 ms in = %v, want not aborted", err)
 		}
-		wf3mctAdvance(20 * wf3tmoMs)
+		wf3mctAdvance(20 * wf3tmoTick)
 		if r.ctx(t).Err() == nil {
 			t.Fatal("model call context 180 ms in is not aborted")
 		}
@@ -187,7 +187,7 @@ func TestTSPortWf3ModelCallTimeoutsNoTimeoutFiresAfterTheRunEnded(t *testing.T) 
 		segs := []portcarrywfSegment{{chunks: []provider.StreamChunk{portcarrywfTextStart("text-1"), portcarrywfTextDelta("text-1", "Hello"), {Type: provider.ChunkTypeTextEnd, ID: "text-1"}, portcarrywfFinishStop()}, close: true}}
 		r := wf3mctStart(t, context.Background(), segs, &ai.TimeoutConfig{PerStep: wf3tmoDur(500), FirstChunk: wf3tmoDur(100), PerChunk: wf3tmoDur(100)})
 		r.wait(t)
-		wf3mctAdvance(1000 * wf3tmoMs)
+		wf3mctAdvance(1000 * wf3tmoTick)
 		var te *ai.TimeoutError
 		if cause := context.Cause(r.ctx(t)); errors.As(cause, &te) {
 			t.Fatalf("model call context cause after the run = %v, want no timeout", cause)
@@ -211,7 +211,7 @@ func TestTSPortWf3ModelCallTimeoutsNoTimerForAnAlreadyAbortedContext(t *testing.
 		d := wf3tmoDur(100)
 		r := wf3mctStart(t, ctx, []portcarrywfSegment{wf3mctText(0, "a")}, &ai.TimeoutConfig{PerStep: d, FirstChunk: d, PerChunk: d})
 		r.wait(t)
-		wf3mctAdvance(1000 * wf3tmoMs)
+		wf3mctAdvance(1000 * wf3tmoTick)
 		var te *ai.TimeoutError
 		for i, c := range r.model.contexts() {
 			if c.Err() == nil {
@@ -246,7 +246,7 @@ func TestTSPortWf3ModelCallTimeoutsCallerReasonIsTheCause(t *testing.T) {
 		if c.Err() == nil || context.Cause(c) != reason {
 			t.Fatalf("model call context err = %v, cause = %v, want aborted with the caller's reason", c.Err(), context.Cause(c))
 		}
-		wf3mctAdvance(500 * wf3tmoMs)
+		wf3mctAdvance(500 * wf3tmoTick)
 		if context.Cause(c) != reason {
 			t.Fatalf("cause after the step timeout's time = %v, want still the caller's reason", context.Cause(c))
 		}
@@ -348,7 +348,7 @@ func TestTSPortWf3ModelCallTimeoutsReadEndsWhenTheContextEndsDuringARead(t *test
 		s := newWf3mctStream(nil, portcarrywfTextStart("text-1"), portcarrywfTextDelta("text-1", "first"))
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		time.AfterFunc(20*wf3tmoMs, cancel)
+		time.AfterFunc(20*wf3tmoTick, cancel)
 		start := time.Now()
 		texts, _, _ := wf3mctRunStream(t, ctx, wf3mctStreamModel(s))
 		if len(texts) != 1 || texts[0] != "first" {
@@ -401,7 +401,7 @@ func TestTSPortWf3ModelCallTimeoutsReadRethrowsAStreamError(t *testing.T) {
 		sentinel := errors.New("provider stream failed")
 		s := newWf3mctStream(sentinel)
 		_, res, err := wf3mctRunStream(t, context.Background(), wf3mctStreamModel(s))
-		if !errors.Is(err, sentinel) && !(res != nil && errors.Is(res.Err(), sentinel)) {
+		if !errors.Is(err, sentinel) && (res == nil || !errors.Is(res.Err(), sentinel)) {
 			t.Fatalf("stream error = %v, result error = %v, want the provider's error", err, func() error {
 				if res != nil {
 					return res.Err()
